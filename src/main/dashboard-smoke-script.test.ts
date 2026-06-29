@@ -530,6 +530,7 @@ describe("dashboard product smoke script", () => {
                 policy: {
                   defaultMode: "ask",
                   allowedHosts: [],
+                  currentTurnGrants: [],
                   currentTurnAllowedHosts: [],
                   blockedHosts: []
                 },
@@ -949,6 +950,7 @@ describe("dashboard product smoke script", () => {
               policy: {
                 defaultMode: "ask",
                 allowedHosts: [],
+                currentTurnGrants: [],
                 currentTurnAllowedHosts: [],
                 blockedHosts: []
               },
@@ -973,7 +975,14 @@ describe("dashboard product smoke script", () => {
               policy: {
                 defaultMode: "ask",
                 allowedHosts: [],
-                currentTurnAllowedHosts: ["dashboard-smoke.example"],
+                currentTurnGrants: [
+                  {
+                    host: "dashboard-smoke.example",
+                    turnId: "dashboard:2026-06-20T00:00:00.000Z",
+                    expiresAt: "2026-06-20T00:05:00.000Z"
+                  }
+                ],
+                currentTurnAllowedHosts: [],
                 blockedHosts: []
               }
             }
@@ -991,7 +1000,14 @@ describe("dashboard product smoke script", () => {
               policy: {
                 defaultMode: "ask",
                 allowedHosts: [],
-                currentTurnAllowedHosts: ["dashboard-smoke.example"],
+                currentTurnGrants: [
+                  {
+                    host: "dashboard-smoke.example",
+                    turnId: "dashboard:2026-06-20T00:00:00.000Z",
+                    expiresAt: "2026-06-20T00:05:00.000Z"
+                  }
+                ],
+                currentTurnAllowedHosts: [],
                 blockedHosts: []
               }
             }
@@ -1012,6 +1028,7 @@ describe("dashboard product smoke script", () => {
               policy: {
                 defaultMode: "ask",
                 allowedHosts: [],
+                currentTurnGrants: [],
                 currentTurnAllowedHosts: [],
                 blockedHosts: []
               }
@@ -2156,6 +2173,7 @@ describe("dashboard product smoke script", () => {
                 policy: {
                   defaultMode: "ask",
                   allowedHosts: ["example.com"],
+                  currentTurnGrants: [],
                   currentTurnAllowedHosts: ["turn.example"],
                   blockedHosts: ["blocked.example"]
                 }

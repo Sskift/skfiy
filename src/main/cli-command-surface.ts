@@ -62,11 +62,7 @@ import {
   type ChromeExtensionTabDiscoveryInvoker,
   type ChromeExtensionTabDiscoveryResult
 } from "./chrome-extension-page-control.js";
-import {
-  createRuntimeSnapshotStatePath,
-  createRuntimeTurnMarkerStatePath,
-  RUNTIME_TURN_MARKER_SCHEMA_VERSION
-} from "./runtime-snapshot.js";
+import { createRuntimeEvidence } from "./runtime-evidence.js";
 import {
   LOCAL_ORIGIN_PET_SKIN_DISPLAY_NAME,
   LOCAL_ORIGIN_PET_SKIN_SLUG,
@@ -148,8 +144,6 @@ const SMOKE_SCRIPT_FILES: Record<SmokeTarget, string> = {
   finder: "scripts/smoke-finder-product.mjs",
   "money-run": "scripts/smoke-money-run-supervision.mjs"
 };
-const RUNTIME_EVIDENCE_RECENT_SECONDS = 300;
-const RUNTIME_EVIDENCE_SKEW_SECONDS = 5;
 const DEFAULT_DASHBOARD_URL = "http://127.0.0.1:8787/";
 
 const SYSTEM_SETTINGS_PRIVACY_PANE_URL_PREFIX =
@@ -2785,292 +2779,30 @@ function readRuntimeSnapshotEvidence(homeDir: string, generatedAt: string): Reco
     };
   }
 
-  const snapshotPath = createRuntimeSnapshotStatePath(homeDir);
-  const turnMarker = readRuntimeTurnMarkerEvidence(homeDir, generatedAt);
-  if (!existsSync(snapshotPath)) {
-    const markerState = readString(turnMarker?.state);
-    if (markerState === "recent" || markerState === "stale") {
-      const state = markerState === "recent" ? "missing-after-turn" : "stale-after-turn";
-      const emptyReasonCode = state === "missing-after-turn"
-        ? "runtime-snapshot-missing-after-turn"
-        : "runtime-snapshot-stale-after-turn";
-      const reason = markerState === "recent"
-        ? "Runtime snapshot is missing even though a recent runtime turn marker exists."
-        : "Runtime snapshot is missing and the last runtime turn marker is stale.";
-      const currentTurn = readRecord(turnMarker?.currentTurn);
-      const staleTurn = markerState === "stale" ? currentTurn : undefined;
-
-      return compactRecord({
-        state,
-        path: snapshotPath,
-        marker: turnMarker,
-        markerPath: readString(turnMarker?.path),
-        markerObservedAt: readString(turnMarker?.observedAt),
-        markerAgeSeconds: readNumber(turnMarker?.ageSeconds),
-        emptyReasonCode,
-        reason,
-        currentTurn: markerState === "stale" ? {
-          state: "unknown",
-          source: "runtime-turn-marker",
-          emptyReasonCode,
-          reason
-        } : {
-          ...(currentTurn ?? {
-            state: "unknown",
-            source: "runtime-turn-marker"
-          }),
-          emptyReasonCode,
-          reason
-        },
-        replay: {
-          state: "empty",
-          source: "runtime-snapshot",
-          emptyReasonCode,
-          reason
-        },
-        ...(staleTurn ? {
-          staleEvidence: {
-            currentTurn: staleTurn
-          }
-        } : {})
-      });
-    }
-
-    return {
-      state: "missing",
-      path: snapshotPath,
-      freshInstall: true,
-      emptyReasonCode: "runtime-snapshot-missing",
-      reason: "Runtime snapshot has not been recorded yet.",
-      currentTurn: {
-        state: "idle",
-        source: "runtime-snapshot",
-        freshInstall: true,
-        emptyReasonCode: "runtime-snapshot-missing"
-      },
-      replay: {
-        state: "empty",
-        source: "runtime-snapshot",
-        freshInstall: true,
-        emptyReasonCode: "runtime-snapshot-missing"
-      }
-    };
-  }
-
-  try {
-    const parsed = readRecord(JSON.parse(readFileSync(snapshotPath, "utf8")));
-    const currentTurn = readRecord(parsed?.currentTurn);
-    const replay = readRecord(parsed?.replay);
-
-    if (parsed?.schemaVersion !== 1 || !currentTurn || !replay) {
-      return {
-        state: "invalid",
-        path: snapshotPath,
-        currentTurn: {
-          state: "unknown",
-          source: "runtime-snapshot"
-        },
-        reason: "Runtime snapshot is not a valid skfiy snapshot."
-      };
-    }
-
-    const observedAt = readString(parsed.observedAt);
-    const ageSeconds = readObservedAgeSeconds(observedAt, generatedAt);
-    const staleByAge = ageSeconds !== undefined && ageSeconds > RUNTIME_EVIDENCE_RECENT_SECONDS;
-    const staleByMarker = isRuntimeMarkerNewerThanSnapshot(turnMarker, observedAt);
-    const state = staleByAge || staleByMarker ? "stale-after-turn" : "available";
-    const summarizedCurrentTurn = summarizeRuntimeCurrentTurn(currentTurn);
-    const summarizedReplay = summarizeRuntimeReplay(replay);
-    const markerCurrentTurn = readString(turnMarker?.state) === "recent"
-      ? readRecord(turnMarker?.currentTurn)
-      : undefined;
-
-    if (state === "stale-after-turn") {
-      const emptyReasonCode = "runtime-snapshot-stale-after-turn";
-      const reason = staleByMarker
-        ? "Runtime snapshot is older than the latest runtime turn evidence."
-        : "Runtime snapshot is older than the live evidence freshness window.";
-
-      return compactRecord({
-        state,
-        path: snapshotPath,
-        observedAt,
-        ageSeconds,
-        stale: true,
-        emptyReasonCode,
-        marker: turnMarker,
-        markerPath: readString(turnMarker?.path),
-        markerObservedAt: readString(turnMarker?.observedAt),
-        markerAgeSeconds: readNumber(turnMarker?.ageSeconds),
-        reason,
-        currentTurn: {
-          ...(markerCurrentTurn ?? {
-            state: "unknown",
-            source: "runtime-snapshot"
-          }),
-          stale: true,
-          emptyReasonCode,
-          reason
-        },
-        replay: {
-          state: "empty",
-          source: "runtime-snapshot",
-          stale: true,
-          emptyReasonCode,
-          reason
-        },
-        staleEvidence: {
-          currentTurn: summarizedCurrentTurn,
-          replay: summarizedReplay
-        }
-      });
-    }
-
-    return compactRecord({
-      state,
-      path: snapshotPath,
-      observedAt,
-      ageSeconds,
-      marker: turnMarker,
-      markerPath: readString(turnMarker?.path),
-      markerObservedAt: readString(turnMarker?.observedAt),
-      markerAgeSeconds: readNumber(turnMarker?.ageSeconds),
-      currentTurn: summarizedCurrentTurn,
-      replay: summarizedReplay
-    });
-  } catch (error) {
-    return {
-      state: "invalid",
-      path: snapshotPath,
-      currentTurn: {
-        state: "unknown",
-        source: "runtime-snapshot"
-      },
-      reason: readErrorMessage(error)
-    };
-  }
-}
-
-function readRuntimeTurnMarkerEvidence(
-  homeDir: string,
-  generatedAt: string
-): Record<string, unknown> | undefined {
-  const markerPath = createRuntimeTurnMarkerStatePath(homeDir);
-  if (!existsSync(markerPath)) {
-    return undefined;
-  }
-
-  try {
-    const parsed = readRecord(JSON.parse(readFileSync(markerPath, "utf8")));
-    if (!parsed) {
-      return {
-        state: "invalid",
-        path: markerPath,
-        reason: "Runtime turn marker is not a JSON object."
-      };
-    }
-    if (parsed.schemaVersion !== RUNTIME_TURN_MARKER_SCHEMA_VERSION) {
-      return {
-        state: "invalid",
-        path: markerPath,
-        reason: "Runtime turn marker is not a valid skfiy marker."
-      };
-    }
-
-    const stat = statSync(markerPath);
-    const observedAt =
-      readString(parsed.observedAt)
-      ?? readString(parsed.updatedAt)
-      ?? readString(parsed.lastTurnAt);
-    const ageSeconds =
-      readObservedAgeSeconds(observedAt, generatedAt)
-      ?? readArtifactAgeSeconds(stat.mtimeMs, generatedAt);
-    const currentTurn = summarizeRuntimeTurnMarkerCurrentTurn(parsed);
-    const recent = ageSeconds !== undefined && ageSeconds <= RUNTIME_EVIDENCE_RECENT_SECONDS;
-
-    return compactRecord({
-      state: recent ? "recent" : "stale",
-      path: markerPath,
-      observedAt,
-      mtimeMs: stat.mtimeMs,
-      ageSeconds,
-      recent,
-      currentTurn
-    });
-  } catch (error) {
-    return {
-      state: "invalid",
-      path: markerPath,
-      reason: readErrorMessage(error)
-    };
-  }
-}
-
-function summarizeRuntimeTurnMarkerCurrentTurn(marker: Record<string, unknown>): Record<string, unknown> {
-  const nestedTurn =
-    readRecord(marker.currentTurn)
-    ?? readRecord(marker.turn)
-    ?? readRecord(marker.event)
-    ?? marker;
-  const state = readString(nestedTurn.state) ?? readString(nestedTurn.status) ?? "unknown";
-  const latestMessage = readString(nestedTurn.latestMessage) ?? readString(nestedTurn.message);
-
-  return summarizeRuntimeCurrentTurn({
-    ...nestedTurn,
-    state,
-    source: "runtime-turn-marker",
-    ...(latestMessage ? { latestMessage } : {})
+  const evidence = createRuntimeEvidence({ homeDir, generatedAt });
+  return stripFalseFreshInstall({
+    ...evidence.status,
+    currentTurn: readRecord(evidence.status.currentTurn) ?? evidence.currentTurn,
+    replay: readRecord(evidence.status.replay) ?? evidence.replay
   });
 }
 
-function isRuntimeMarkerNewerThanSnapshot(
-  marker: Record<string, unknown> | undefined,
-  snapshotObservedAt: string | undefined
-): boolean {
-  const markerObservedAt = readString(marker?.observedAt);
-  if (readString(marker?.state) !== "recent" || !markerObservedAt || !snapshotObservedAt) {
-    return false;
+function stripFalseFreshInstall(status: Record<string, unknown>): Record<string, unknown> {
+  const next = { ...status };
+  if (next.freshInstall === false) {
+    delete next.freshInstall;
   }
 
-  const markerMs = Date.parse(markerObservedAt);
-  const snapshotMs = Date.parse(snapshotObservedAt);
-  if (!Number.isFinite(markerMs) || !Number.isFinite(snapshotMs)) {
-    return false;
+  for (const key of ["currentTurn", "replay"]) {
+    const panel = readRecord(next[key]);
+    if (panel?.freshInstall === false) {
+      const nextPanel = { ...panel };
+      delete nextPanel.freshInstall;
+      next[key] = nextPanel;
+    }
   }
 
-  return markerMs - snapshotMs > RUNTIME_EVIDENCE_SKEW_SECONDS * 1000;
-}
-
-function summarizeRuntimeCurrentTurn(currentTurn: Record<string, unknown>): Record<string, unknown> {
-  return compactRecord({
-    state: readString(currentTurn.state) ?? "unknown",
-    source: readString(currentTurn.source) ?? "runtime-snapshot",
-    command: sanitizeStatusEvidenceString(readString(currentTurn.command)),
-    targetApp: sanitizeStatusEvidenceString(readString(currentTurn.targetApp)),
-    targetBundleId: readString(currentTurn.targetBundleId),
-    risk: readString(currentTurn.risk),
-    approvalRequired: readBoolean(currentTurn.approvalRequired),
-    approvalState: readString(currentTurn.approvalState),
-    stopState: readString(currentTurn.stopState),
-    updateSource: readString(currentTurn.updateSource),
-    latestMessage: sanitizeStatusEvidenceString(readString(currentTurn.latestMessage)),
-    latestAction: summarizeNamedStatusRecord(readRecord(currentTurn.latestAction), ["type", "action", "stage", "status"]),
-    latestVerification: summarizeNamedStatusRecord(readRecord(currentTurn.latestVerification), ["actionType", "status", "message", "reason"]),
-    latestScreenshot: summarizeNamedStatusRecord(readRecord(currentTurn.latestScreenshot), ["stage", "bundleId", "recommendation", "sourceCount"])
-  });
-}
-
-function summarizeRuntimeReplay(replay: Record<string, unknown>): Record<string, unknown> {
-  return compactRecord({
-    state: readString(replay.state) ?? "unknown",
-    source: readString(replay.source) ?? "runtime-snapshot",
-    outcome: readString(replay.outcome),
-    screenshotCount: readNumber(replay.screenshotCount),
-    actionCount: readNumber(replay.actionCount),
-    verificationCount: readNumber(replay.verificationCount),
-    timelineCount: readNumber(replay.timelineCount),
-    latestMessage: sanitizeStatusEvidenceString(readString(replay.latestMessage))
-  });
+  return next;
 }
 
 function summarizeNamedStatusRecord(
@@ -3196,8 +2928,14 @@ function createDashboardSmokeAttemptSummary(
     dashboardSnapshot: compactRecord({
       state: readString(readRecord(snapshot?.runtimeHealth)?.dashboard ? "available" : undefined),
       runtimeSnapshotState: readString(runtimeSnapshot?.state),
-      currentTurn: summarizeRuntimeCurrentTurn(readRecord(snapshot?.currentTurn) ?? {}),
-      replay: summarizeRuntimeReplay(readRecord(snapshot?.replay) ?? {}),
+      currentTurn: summarizeNamedStatusRecord(
+        readRecord(snapshot?.currentTurn),
+        ["state", "source", "command", "targetApp", "latestMessage", "updateSource"]
+      ),
+      replay: summarizeNamedStatusRecord(
+        readRecord(snapshot?.replay),
+        ["state", "source", "outcome", "screenshotCount", "actionCount", "verificationCount", "timelineCount", "latestMessage"]
+      ),
       smokeTargets: artifacts.map((artifact) => readString(artifact.target)).filter(Boolean),
       alertCount: Array.isArray(snapshot?.alerts) ? snapshot.alerts.length : undefined
     })
@@ -5061,8 +4799,15 @@ function countChromeHostPolicyEntries(policy: Record<string, unknown> | undefine
   }
 
   return readStringArray(policy.allowedHosts).length
+    + readRecordArray(policy.currentTurnGrants).length
     + readStringArray(policy.currentTurnAllowedHosts).length
     + readStringArray(policy.blockedHosts).length;
+}
+
+function readRecordArray(value: unknown): Array<Record<string, unknown>> {
+  return Array.isArray(value)
+    ? value.filter((item): item is Record<string, unknown> => Boolean(readRecord(item)))
+    : [];
 }
 
 function createChromeExtensionAdapterStatus(
@@ -5481,6 +5226,7 @@ async function readChromeHostPolicyForStatus(
       policy: {
         defaultMode: "ask",
         allowedHosts: [],
+        currentTurnGrants: [],
         currentTurnAllowedHosts: [],
         blockedHosts: []
       },
@@ -6802,7 +6548,12 @@ async function runChromeHostPolicyCli({
   });
   const policy = applyChromeHostPolicyAction(current.policy, {
     action: invocation.options.action,
-    host
+    host,
+    ...createChromeHostPolicyActionGrantMetadata(
+      invocation.options.action,
+      generatedAt ?? new Date().toISOString(),
+      "cli"
+    )
   });
   const hostPolicy = await writeChromeHostPolicyState({
     homeDir,
@@ -6896,6 +6647,26 @@ function normalizeChromePolicySetAction(value: string | undefined): ChromeHostPo
   }
 
   return undefined;
+}
+
+function createChromeHostPolicyActionGrantMetadata(
+  action: ChromeHostPolicyAction,
+  createdAt: string,
+  source: string
+): Record<string, string> {
+  if (action !== "allow_current_turn") {
+    return {};
+  }
+
+  const createdAtMs = Date.parse(createdAt);
+  const safeCreatedAt = Number.isFinite(createdAtMs) ? createdAt : new Date().toISOString();
+  const safeCreatedAtMs = Date.parse(safeCreatedAt);
+
+  return {
+    turnId: `${source}:${safeCreatedAt}`,
+    createdAt: safeCreatedAt,
+    expiresAt: new Date(safeCreatedAtMs + 5 * 60 * 1000).toISOString()
+  };
 }
 
 function normalizeChromePolicyHostForCli(value: string | undefined): string | undefined {

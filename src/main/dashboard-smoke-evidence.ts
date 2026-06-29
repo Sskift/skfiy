@@ -1,6 +1,8 @@
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 import {
   STALE_SMOKE_EVIDENCE_SECONDS,
+  SUPPORTED_SMOKE_TARGET_ORDER,
   SUPPORTED_SMOKE_TARGETS
 } from "./dashboard-data-constants.js";
 import {
@@ -24,6 +26,7 @@ export function readLatestSmokeArtifacts(
     return [];
   }
 
+  const currentHead = readSmokeCurrentHead(rootDir, io);
   const latestByTarget = new Map<string, Record<string, unknown>>();
 
   for (const entry of io.readdir(smokeDir)) {
@@ -52,6 +55,7 @@ export function readLatestSmokeArtifacts(
       target,
       result: typeof artifact.result === "string" ? artifact.result : "unknown",
       path: artifactPath,
+      ...readSmokeArtifactCommitEvidence(artifact, currentHead),
       ...(typeof artifact.productPath === "string" ? { productPath: artifact.productPath } : {}),
       ...(!supported ? {
         evidenceStatus: "unsupported",
@@ -646,23 +650,134 @@ function readSmokeTarget(entry: string, artifact: Record<string, unknown>): stri
   }
 
   const normalized = path.basename(entry, ".json").toLowerCase();
-  const knownTargets = [
-    "automation-monitor",
-    "ui",
-    "desktop-session",
-    "ghostty",
-    "chrome",
-    "cli",
-    "codex-plugin",
-    "dashboard",
-    "finder",
-    "money-run"
-  ];
-
-  return knownTargets.find((target) =>
+  return SUPPORTED_SMOKE_TARGET_ORDER.find((target) =>
     normalized === target
     || normalized.startsWith(`${target}-`)
     || normalized.startsWith(`${target}_`)
     || normalized.startsWith(`${target}.`)
   ) ?? "unknown";
+}
+
+function readSmokeCurrentHead(rootDir: string, io: DashboardWorkspaceIo): Record<string, unknown> {
+  try {
+    const injected = io.gitHead?.(rootDir);
+    if (injected) {
+      return normalizeSmokeGitHead(injected);
+    }
+  } catch (error) {
+    return {
+      state: "unknown",
+      reason: error instanceof Error ? error.message : String(error)
+    };
+  }
+
+  const result = spawnSync("git", ["-C", rootDir, "rev-parse", "HEAD"], { encoding: "utf8" });
+  if (result.status !== 0) {
+    return {
+      state: "unknown",
+      reason: readSmokeSpawnMessage(result, "current git HEAD could not be read.")
+    };
+  }
+
+  return normalizeSmokeGitHead({
+    state: "present",
+    commitSha: `${result.stdout ?? ""}`.trim()
+  });
+}
+
+function normalizeSmokeGitHead(value: Record<string, unknown>): Record<string, unknown> {
+  const commitSha = normalizeSmokeCommitSha(value.commitSha ?? value.gitCommit);
+  if (!commitSha) {
+    return {
+      state: "unknown",
+      reason: typeof value.reason === "string"
+        ? value.reason
+        : "current git HEAD is not a full commit SHA."
+    };
+  }
+
+  return {
+    state: "present",
+    commitSha,
+    shortCommit: commitSha.slice(0, 7)
+  };
+}
+
+function readSmokeArtifactCommitEvidence(
+  artifact: Record<string, unknown>,
+  currentHead: Record<string, unknown>
+): Record<string, unknown> {
+  const artifactCommitSha = readSmokeArtifactCommitSha(artifact);
+  const currentHeadCommitSha = normalizeSmokeCommitSha(currentHead.commitSha);
+
+  if (!artifactCommitSha && !currentHeadCommitSha) {
+    return {};
+  }
+
+  if (!currentHeadCommitSha) {
+    return {
+      commitEvidence: {
+        state: "unknown",
+        ...(artifactCommitSha ? { artifactCommitSha } : {}),
+        reason: typeof currentHead.reason === "string"
+          ? currentHead.reason
+          : "Current git HEAD is required to compare smoke evidence."
+      }
+    };
+  }
+
+  if (!artifactCommitSha) {
+    return {
+      commitEvidence: {
+        state: "missing",
+        currentHeadCommitSha,
+        reason: "Smoke artifact does not include commit evidence."
+      }
+    };
+  }
+
+  return {
+    commitEvidence: artifactCommitSha === currentHeadCommitSha
+      ? {
+          state: "current",
+          artifactCommitSha,
+          currentHeadCommitSha
+        }
+      : {
+          state: "behind-head",
+          artifactCommitSha,
+          currentHeadCommitSha
+        }
+  };
+}
+
+function readSmokeArtifactCommitSha(artifact: Record<string, unknown>): string | undefined {
+  const buildIdentity = readRecord(artifact.buildIdentity);
+  const runtime = readRecord(artifact.runtime);
+  const runtimeBuildIdentity = readRecord(runtime?.buildIdentity);
+
+  return normalizeSmokeCommitSha(
+    artifact.commitSha
+    ?? artifact.gitCommit
+    ?? buildIdentity?.commitSha
+    ?? buildIdentity?.gitCommit
+    ?? runtimeBuildIdentity?.commitSha
+    ?? runtimeBuildIdentity?.gitCommit
+  );
+}
+
+function normalizeSmokeCommitSha(value: unknown): string | undefined {
+  const commitSha = typeof value === "string" ? value.trim() : "";
+  return /^[a-f0-9]{40}$/i.test(commitSha) ? commitSha : undefined;
+}
+
+function readSmokeSpawnMessage(
+  result: ReturnType<typeof spawnSync>,
+  fallback: string
+): string {
+  if (result.error) {
+    return result.error.message;
+  }
+
+  return `${result.stderr ?? ""}${result.stdout ?? ""}`.trim() || fallback;
 }

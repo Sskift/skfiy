@@ -711,6 +711,7 @@ function hasNativeHostBridgeEvidence(run) {
       || run.hostPolicyResponse.hostPolicy.state === "invalid")
     && run.hostPolicyResponse.hostPolicy.policy?.defaultMode === "ask"
     && Array.isArray(run.hostPolicyResponse.hostPolicy.policy?.allowedHosts)
+    && Array.isArray(run.hostPolicyResponse.hostPolicy.policy?.currentTurnGrants)
     && Array.isArray(run.hostPolicyResponse.hostPolicy.policy?.currentTurnAllowedHosts)
     && Array.isArray(run.hostPolicyResponse.hostPolicy.policy?.blockedHosts)
     && typeof run.heartbeatPath === "string"

@@ -94,9 +94,13 @@ export async function applyApprovedChromeTaskHostPolicy({
       };
     }
 
+    const createdAt = new Date().toISOString();
     const nextPolicy = applyChromeHostPolicyAction(current.policy, {
       action: "allow_current_turn",
-      host
+      host,
+      turnId: `approval:${createdAt}`,
+      createdAt,
+      expiresAt: new Date(Date.parse(createdAt) + 5 * 60 * 1000).toISOString()
     });
     const state = await writeChromeHostPolicyState({
       homeDir,

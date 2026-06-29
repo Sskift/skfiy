@@ -346,7 +346,7 @@ describe("readUserAttentionSummary", () => {
         {
           code: "runtime-snapshot-invalid",
           severity: "warning",
-          message: "Runtime snapshot was invalid; skfiy isolated it and wrote a clean replacement."
+          message: "Runtime snapshot is invalid; run explicit runtime repair before trusting live turn evidence."
         }
       ]
     });
@@ -354,7 +354,7 @@ describe("readUserAttentionSummary", () => {
     expect(summary).toMatchObject({
       title: "Waiting on you",
       value: "runtime-snapshot-invalid",
-      detail: "Runtime snapshot was invalid; skfiy isolated it and wrote a clean replacement.",
+      detail: "Runtime snapshot is invalid; run explicit runtime repair before trusting live turn evidence.",
       tone: "warning",
       source: "Runtime snapshot"
     });

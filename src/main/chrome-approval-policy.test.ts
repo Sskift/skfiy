@@ -56,17 +56,33 @@ describe("Chrome approval host policy", () => {
       state: {
         path: statePath,
         policy: {
-          currentTurnAllowedHosts: ["example.com"]
+          currentTurnGrants: [
+            {
+              host: "example.com",
+              turnId: expect.stringMatching(/^approval:/),
+              createdAt: expect.any(String),
+              expiresAt: expect.any(String)
+            }
+          ],
+          currentTurnAllowedHosts: []
         }
       }
     });
 
-    expect(JSON.parse(io.files[statePath])).toEqual({
+    expect(JSON.parse(io.files[statePath])).toMatchObject({
       schemaVersion: 1,
       policy: {
         defaultMode: "ask",
         allowedHosts: [],
-        currentTurnAllowedHosts: ["example.com"],
+        currentTurnGrants: [
+          {
+            host: "example.com",
+            turnId: expect.stringMatching(/^approval:/),
+            createdAt: expect.any(String),
+            expiresAt: expect.any(String)
+          }
+        ],
+        currentTurnAllowedHosts: [],
         blockedHosts: []
       }
     });

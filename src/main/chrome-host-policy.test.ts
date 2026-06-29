@@ -37,6 +37,7 @@ describe("Chrome host policy", () => {
     expect(policy).toEqual({
       defaultMode: "ask",
       allowedHosts: [],
+      currentTurnGrants: [],
       currentTurnAllowedHosts: [],
       blockedHosts: []
     });
@@ -47,22 +48,55 @@ describe("Chrome host policy", () => {
     });
   });
 
-  it("supports current-turn allow, always allow, and block with block taking priority", () => {
+  it("supports turn-scoped allow grants, always allow, and block with block taking priority", () => {
     let policy = createDefaultChromeHostPolicy();
     policy = applyChromeHostPolicyAction(policy, {
       action: "allow_current_turn",
-      host: "Example.com"
+      host: "Example.com",
+      turnId: "turn-123",
+      expiresAt: "2026-06-20T00:05:00.000Z",
+      createdAt: "2026-06-20T00:00:00.000Z"
     });
     policy = applyChromeHostPolicyAction(policy, {
       action: "always_allow",
       host: "docs.example.com"
     });
 
-    expect(decideChromeHostPolicy(policy, "https://example.com/page")).toEqual({
+    expect(policy.currentTurnAllowedHosts).toEqual([]);
+    expect(policy.currentTurnGrants).toEqual([{
+      host: "example.com",
+      turnId: "turn-123",
+      expiresAt: "2026-06-20T00:05:00.000Z",
+      createdAt: "2026-06-20T00:00:00.000Z"
+    }]);
+    expect(decideChromeHostPolicy(policy, "https://example.com/page", {
+      turnId: "turn-123",
+      now: "2026-06-20T00:03:00.000Z"
+    })).toEqual({
       decision: "allow",
       host: "example.com",
       reason: "current_turn_allowed_host",
-      scope: "current_turn"
+      scope: "current_turn",
+      grant: {
+        turnId: "turn-123",
+        expiresAt: "2026-06-20T00:05:00.000Z"
+      }
+    });
+    expect(decideChromeHostPolicy(policy, "https://example.com/page", {
+      turnId: "turn-456",
+      now: "2026-06-20T00:03:00.000Z"
+    })).toEqual({
+      decision: "ask",
+      host: "example.com",
+      reason: "default_ask"
+    });
+    expect(decideChromeHostPolicy(policy, "https://example.com/page", {
+      turnId: "turn-123",
+      now: "2026-06-20T00:06:00.000Z"
+    })).toEqual({
+      decision: "ask",
+      host: "example.com",
+      reason: "default_ask"
     });
     expect(decideChromeHostPolicy(policy, "docs.example.com")).toEqual({
       decision: "allow",
@@ -78,6 +112,7 @@ describe("Chrome host policy", () => {
 
     expect(blockedPolicy).toMatchObject({
       allowedHosts: ["docs.example.com"],
+      currentTurnGrants: [],
       currentTurnAllowedHosts: [],
       blockedHosts: ["example.com"]
     });
@@ -108,6 +143,7 @@ describe("Chrome host policy", () => {
       policy: {
         defaultMode: "ask",
         allowedHosts: ["Example.com", "bad host"],
+        currentTurnGrants: [],
         currentTurnAllowedHosts: ["https://Turn.Example/path"],
         blockedHosts: ["blocked.example"]
       },
@@ -119,6 +155,7 @@ describe("Chrome host policy", () => {
       policy: {
         defaultMode: "ask",
         allowedHosts: ["example.com"],
+        currentTurnGrants: [],
         currentTurnAllowedHosts: ["turn.example"],
         blockedHosts: ["blocked.example"]
       }
@@ -128,6 +165,7 @@ describe("Chrome host policy", () => {
       policy: {
         defaultMode: "ask",
         allowedHosts: ["example.com"],
+        currentTurnGrants: [],
         currentTurnAllowedHosts: ["turn.example"],
         blockedHosts: ["blocked.example"]
       }
@@ -202,6 +240,7 @@ describe("Chrome host policy", () => {
     })).toEqual({
       defaultMode: "ask",
       allowedHosts: ["example.com"],
+      currentTurnGrants: [],
       currentTurnAllowedHosts: ["turn.example:8443"],
       blockedHosts: ["blocked.example"]
     });

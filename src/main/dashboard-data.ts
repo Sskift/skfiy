@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -21,13 +20,7 @@ import {
   type ChromeHostPolicy,
   type ChromeHostPolicyState
 } from "./chrome-host-policy.js";
-import {
-  createRuntimeSnapshotFromReplay,
-  createRuntimeSnapshotStatePath,
-  createRuntimeTurnMarkerStatePath,
-  RUNTIME_SNAPSHOT_SCHEMA_VERSION,
-  RUNTIME_TURN_MARKER_SCHEMA_VERSION
-} from "./runtime-snapshot.js";
+import { createRuntimeEvidence } from "./runtime-evidence.js";
 import {
   readInitialAssistantAgentSettings,
   type AssistantAgentProviderId,
@@ -89,14 +82,6 @@ import {
 } from "./dashboard-browser-context-evidence.js";
 import {
   MONEY_RUN_SESSION_NAME,
-  RECENT_RUNTIME_TURN_MARKER_SECONDS,
-  RUNTIME_SNAPSHOT_MISSING_AFTER_STALE_TURN_REASON,
-  RUNTIME_SNAPSHOT_MISSING_AFTER_TURN_REASON,
-  RUNTIME_SNAPSHOT_MISSING_EMPTY_REASON_CODE,
-  RUNTIME_SNAPSHOT_MISSING_REASON,
-  RUNTIME_SNAPSHOT_STALE_AFTER_TURN_REASON,
-  RUNTIME_SNAPSHOT_STALE_BY_AGE_REASON,
-  RUNTIME_SNAPSHOT_STALE_EMPTY_REASON_CODE,
   SUPPORTED_SMOKE_TARGETS,
   TMUX_PANE_FORMAT,
   TMUX_TAIL_LINES,
@@ -1376,29 +1361,13 @@ function createDashboardAlerts({
     });
   }
 
-  if (runtimeSnapshot?.state === "repaired" || runtimeSnapshot?.state === "isolated") {
+  if (runtimeSnapshot?.state === "invalid") {
     alerts.push({
       code: "runtime-snapshot-invalid",
       severity: "warning",
-      message: runtimeSnapshot.state === "repaired"
-        ? "Runtime snapshot was invalid; skfiy isolated it and wrote a clean replacement."
-        : "Runtime snapshot was invalid and isolated; a clean replacement was not written.",
+      message: "Runtime snapshot is invalid; run explicit runtime repair before trusting live turn evidence.",
       ...(typeof runtimeSnapshot.path === "string" ? { path: runtimeSnapshot.path } : {}),
-      ...(typeof runtimeSnapshot.isolatedPath === "string"
-        ? { isolatedPath: runtimeSnapshot.isolatedPath }
-        : {}),
       ...(typeof runtimeSnapshot.reason === "string" ? { reason: runtimeSnapshot.reason } : {})
-    });
-    alerts.push({
-      code: "runtime-snapshot-repaired",
-      severity: "warning",
-      message: runtimeSnapshot.state === "repaired"
-        ? "Runtime snapshot was isolated and replaced with an empty snapshot."
-        : "Runtime snapshot was isolated, but the empty replacement could not be written.",
-      ...(typeof runtimeSnapshot.path === "string" ? { path: runtimeSnapshot.path } : {}),
-      ...(typeof runtimeSnapshot.isolatedPath === "string"
-        ? { isolatedPath: runtimeSnapshot.isolatedPath }
-        : {})
     });
   }
 
@@ -1427,23 +1396,6 @@ function createDashboardAlerts({
       ...(Number.isFinite(runtimeSnapshot.snapshotAgeSeconds)
         ? { snapshotAgeSeconds: runtimeSnapshot.snapshotAgeSeconds }
         : {})
-    });
-  }
-
-  if (runtimeSnapshot?.state === "repair-failed") {
-    alerts.push({
-      code: "runtime-snapshot-invalid",
-      severity: "error",
-      message: "Runtime snapshot is invalid and could not be isolated.",
-      ...(typeof runtimeSnapshot.path === "string" ? { path: runtimeSnapshot.path } : {}),
-      ...(typeof runtimeSnapshot.reason === "string" ? { reason: runtimeSnapshot.reason } : {})
-    });
-    alerts.push({
-      code: "runtime-snapshot-repair-failed",
-      severity: "error",
-      message: "Runtime snapshot is invalid and could not be isolated.",
-      ...(typeof runtimeSnapshot.path === "string" ? { path: runtimeSnapshot.path } : {}),
-      ...(typeof runtimeSnapshot.reason === "string" ? { reason: runtimeSnapshot.reason } : {})
     });
   }
 
@@ -1526,461 +1478,11 @@ function readWorkspaceRuntimeSnapshot(
   replay: Record<string, unknown>;
   status: Record<string, unknown>;
 } {
-  const homeDir = io.homeDir?.();
-  if (!homeDir) {
-    const reason = "Home directory is required to locate the runtime snapshot.";
-    return {
-      ...createMissingRuntimePanels(reason),
-      status: {
-        state: "unavailable",
-        reason
-      }
-    };
-  }
-
-  const snapshotPath = createRuntimeSnapshotStatePath(homeDir);
-  const markerPath = createRuntimeTurnMarkerStatePath(homeDir);
-  const marker = readRuntimeTurnMarkerEvidence(io, markerPath, observedAt);
-  if (!io.exists(snapshotPath)) {
-    if (marker) {
-      const markerState = marker.state === "stale" ? "stale-after-turn" : "missing-after-turn";
-      const emptyReasonCode = markerState === "stale-after-turn"
-        ? "runtime-snapshot-stale-after-turn"
-        : "runtime-snapshot-missing-after-turn";
-      const reason = markerState === "stale-after-turn"
-        ? RUNTIME_SNAPSHOT_MISSING_AFTER_STALE_TURN_REASON
-        : RUNTIME_SNAPSHOT_MISSING_AFTER_TURN_REASON;
-      const markerMetadata = {
-        emptyReasonCode,
-        freshInstall: false,
-        markerPath,
-        markerObservedAt: marker.observedAt,
-        markerState: marker.state,
-        ...(typeof marker.ageSeconds === "number" ? { markerAgeSeconds: marker.ageSeconds } : {})
-      };
-
-      return {
-        currentTurn: marker.state === "stale"
-          ? {
-              state: "unknown",
-              source: "runtime-turn-marker",
-              reason,
-              ...markerMetadata,
-              path: snapshotPath,
-              staleEvidence: {
-                currentTurn: marker.currentTurn
-              }
-            }
-          : {
-              state: typeof marker.currentTurn.state === "string" ? marker.currentTurn.state : "idle",
-              ...marker.currentTurn,
-              reason,
-              ...markerMetadata,
-              path: snapshotPath
-            },
-        replay: {
-          state: "empty",
-          source: "runtime-snapshot",
-          reason,
-          ...markerMetadata,
-          path: snapshotPath
-        },
-        status: {
-          state: markerState,
-          path: snapshotPath,
-          reason,
-          ...markerMetadata,
-          ...(marker.state === "stale"
-            ? {
-                currentTurn: {
-                  state: "unknown",
-                  source: "runtime-turn-marker",
-                  reason,
-                  ...markerMetadata
-                },
-                staleEvidence: {
-                  currentTurn: marker.currentTurn
-                }
-              }
-            : {})
-        }
-      };
-    }
-
-    const reason = RUNTIME_SNAPSHOT_MISSING_REASON;
-    const missingMetadata = {
-      emptyReasonCode: RUNTIME_SNAPSHOT_MISSING_EMPTY_REASON_CODE,
-      freshInstall: true
-    };
-
-    return {
-      ...createMissingRuntimePanels(reason, snapshotPath, undefined, missingMetadata),
-      status: {
-        state: "missing",
-        path: snapshotPath,
-        reason,
-        ...missingMetadata
-      }
-    };
-  }
-
-  let snapshotText: string;
-  try {
-    snapshotText = io.readFile(snapshotPath);
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    return {
-      ...createMissingRuntimePanels(reason, snapshotPath),
-      status: {
-        state: "unavailable",
-        path: snapshotPath,
-        reason
-      }
-    };
-  }
-
-  try {
-    const parsed = JSON.parse(snapshotText) as unknown;
-    const snapshot = readRecord(parsed);
-    const currentTurn = readRecord(snapshot?.currentTurn);
-    const replay = readRecord(snapshot?.replay);
-    const snapshotObservedAt = typeof snapshot?.observedAt === "string"
-      ? snapshot.observedAt
-      : undefined;
-
-    if (
-      snapshot?.schemaVersion !== RUNTIME_SNAPSHOT_SCHEMA_VERSION
-      || !snapshotObservedAt
-      || !currentTurn
-      || !replay
-    ) {
-      return repairRuntimeSnapshot({
-        io,
-        snapshotPath,
-        snapshotText,
-        observedAt,
-        reason: "Runtime snapshot is not a valid skfiy snapshot."
-      });
-    }
-
-    const snapshotAgeSeconds = readObservedAgeSeconds(snapshotObservedAt, observedAt);
-    const staleByMarker =
-      marker?.state === "recent" && isRuntimeSnapshotOlderThanMarker(snapshotObservedAt, marker.observedAt);
-    const staleByAge =
-      snapshotAgeSeconds !== undefined && snapshotAgeSeconds > RECENT_RUNTIME_TURN_MARKER_SECONDS;
-
-    if (staleByMarker || staleByAge) {
-      const markerMetadata = {
-        freshInstall: false,
-        stale: true,
-        emptyReasonCode: RUNTIME_SNAPSHOT_STALE_EMPTY_REASON_CODE,
-        ...(marker ? {
-          markerPath,
-          markerObservedAt: marker.observedAt,
-          markerState: marker.state
-        } : {}),
-        ...(typeof marker?.ageSeconds === "number" ? { markerAgeSeconds: marker.ageSeconds } : {}),
-        ...(typeof snapshotAgeSeconds === "number" ? { snapshotAgeSeconds } : {})
-      };
-      const reason = staleByMarker
-        ? RUNTIME_SNAPSHOT_STALE_AFTER_TURN_REASON
-        : RUNTIME_SNAPSHOT_STALE_BY_AGE_REASON;
-
-      return {
-        currentTurn: {
-          ...(staleByMarker && marker
-            ? marker.currentTurn
-            : {
-                state: "unknown",
-                source: "runtime-snapshot"
-              }),
-          reason,
-          ...markerMetadata
-        },
-        replay: {
-          state: "empty",
-          source: "runtime-snapshot",
-          reason,
-          ...markerMetadata
-        },
-        status: {
-          state: "stale-after-turn",
-          path: snapshotPath,
-          observedAt: snapshotObservedAt,
-          reason,
-          ...markerMetadata,
-          currentTurn: {
-            ...(staleByMarker && marker
-              ? marker.currentTurn
-              : {
-                  state: "unknown",
-                  source: "runtime-snapshot"
-                }),
-            reason,
-            ...markerMetadata
-          },
-          replay: {
-            state: "empty",
-            source: "runtime-snapshot",
-            reason,
-            ...markerMetadata
-          },
-          staleEvidence: {
-            currentTurn: { ...currentTurn },
-            replay: { ...replay }
-          }
-        }
-      };
-    }
-
-    return {
-      currentTurn: { ...currentTurn },
-      replay: { ...replay },
-      status: {
-        state: "available",
-        path: snapshotPath,
-        observedAt: snapshotObservedAt
-      }
-    };
-  } catch (error) {
-    return repairRuntimeSnapshot({
-      io,
-      snapshotPath,
-      snapshotText,
-      observedAt,
-      reason: error instanceof Error ? error.message : String(error)
-    });
-  }
-}
-
-function readRuntimeTurnMarkerEvidence(
-  io: DashboardWorkspaceIo,
-  markerPath: string,
-  generatedAt: string
-): {
-  state: "recent" | "stale";
-  observedAt: string;
-  ageSeconds?: number;
-  currentTurn: Record<string, unknown>;
-} | undefined {
-  if (!io.exists(markerPath)) {
-    return undefined;
-  }
-
-  try {
-    const parsed = readRecord(JSON.parse(io.readFile(markerPath)));
-    const currentTurn = readRecord(parsed?.currentTurn);
-    const observedAt = typeof parsed?.observedAt === "string" ? parsed.observedAt : undefined;
-
-    if (
-      parsed?.schemaVersion !== RUNTIME_TURN_MARKER_SCHEMA_VERSION
-      || !observedAt
-      || !currentTurn
-    ) {
-      return undefined;
-    }
-
-    const ageSeconds = readObservedAgeSeconds(observedAt, generatedAt);
-    return {
-      state: ageSeconds !== undefined && ageSeconds <= RECENT_RUNTIME_TURN_MARKER_SECONDS
-        ? "recent"
-        : "stale",
-      observedAt,
-      ...(ageSeconds !== undefined ? { ageSeconds } : {}),
-      currentTurn: summarizeRuntimeTurnMarkerCurrentTurn(currentTurn)
-    };
-  } catch {
-    return undefined;
-  }
-}
-
-function summarizeRuntimeTurnMarkerCurrentTurn(
-  currentTurn: Record<string, unknown>
-): Record<string, unknown> {
-  const state = readSanitizedString(currentTurn.state)
-    ?? readSanitizedString(currentTurn.status)
-    ?? "unknown";
-  const command = readSanitizedString(currentTurn.command);
-  const targetApp = readSanitizedString(currentTurn.targetApp);
-  const latestMessage = readSanitizedString(currentTurn.latestMessage)
-    ?? readSanitizedString(currentTurn.message);
-
-  return {
-    state,
-    source: "runtime-turn-marker",
-    ...(command ? { command } : {}),
-    ...(targetApp ? { targetApp } : {}),
-    ...(typeof currentTurn.targetBundleId === "string"
-      ? { targetBundleId: currentTurn.targetBundleId }
-      : {}),
-    ...(typeof currentTurn.risk === "string" ? { risk: currentTurn.risk } : {}),
-    ...(typeof currentTurn.approvalRequired === "boolean"
-      ? { approvalRequired: currentTurn.approvalRequired }
-      : {}),
-    ...(typeof currentTurn.approvalState === "string"
-      ? { approvalState: currentTurn.approvalState }
-      : {}),
-    ...(typeof currentTurn.stopState === "string" ? { stopState: currentTurn.stopState } : {}),
-    ...(typeof currentTurn.updateSource === "string"
-      ? { updateSource: currentTurn.updateSource }
-      : {}),
-    ...(latestMessage ? { latestMessage } : {})
-  };
-}
-
-function readSanitizedString(value: unknown): string | undefined {
-  return typeof value === "string" ? sanitizeRuntimeEvidenceString(value) : undefined;
-}
-
-function sanitizeRuntimeEvidenceString(value: string): string {
-  return value
-    .replace(
-      /\b(?:token|access_token|refresh_token|id_token|api_key|authorization|cookie)=([^&\s"']+)/gi,
-      "redacted=[redacted]"
-    )
-    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/g, "Bearer [redacted]");
-}
-
-function isRuntimeSnapshotOlderThanMarker(snapshotObservedAt: string, markerObservedAt: string): boolean {
-  const snapshotObservedAtMs = Date.parse(snapshotObservedAt);
-  const markerObservedAtMs = Date.parse(markerObservedAt);
-
-  return Number.isFinite(snapshotObservedAtMs)
-    && Number.isFinite(markerObservedAtMs)
-    && markerObservedAtMs > snapshotObservedAtMs;
-}
-
-function repairRuntimeSnapshot({
-  io,
-  snapshotPath,
-  snapshotText,
-  observedAt,
-  reason
-}: {
-  io: DashboardWorkspaceIo;
-  snapshotPath: string;
-  snapshotText: string;
-  observedAt: string;
-  reason: string;
-}): {
-  currentTurn: Record<string, unknown>;
-  replay: Record<string, unknown>;
-  status: Record<string, unknown>;
-} {
-  const sha256 = createSha256(snapshotText);
-  const isolatedPath = createCorruptRuntimeSnapshotPath(snapshotPath, observedAt, sha256);
-  const replacement = createRuntimeSnapshotFromReplay({ replay: null, observedAt });
-  const replacementText = `${JSON.stringify(replacement, null, 2)}\n`;
-  let isolated = false;
-
-  try {
-    if (!io.rename || !io.writeFile) {
-      throw new Error("Dashboard runtime snapshot IO does not support repair writes.");
-    }
-
-    io.rename(snapshotPath, isolatedPath);
-    isolated = true;
-    io.writeFile(snapshotPath, replacementText);
-
-    const recovery = {
-      state: "repaired",
-      isolatedPath,
-      replacementPath: snapshotPath,
-      sha256,
-      observedAt
-    };
-
-    return {
-      ...createMissingRuntimePanels(reason, snapshotPath, recovery, {
-        emptyReasonCode: "runtime-snapshot-invalid"
-      }),
-      status: {
-        state: "repaired",
-        path: snapshotPath,
-        isolatedPath,
-        replacementPath: snapshotPath,
-        sha256,
-        observedAt,
-        reason,
-        emptyReasonCode: "runtime-snapshot-invalid"
-      }
-    };
-  } catch (error) {
-    const repairError = error instanceof Error ? error.message : String(error);
-    const state = isolated ? "isolated" : "repair-failed";
-    const recovery = {
-      state,
-      isolatedPath,
-      replacementPath: snapshotPath,
-      sha256,
-      observedAt,
-      reason: repairError
-    };
-
-    return {
-      ...createMissingRuntimePanels(reason, snapshotPath, recovery, {
-        emptyReasonCode: "runtime-snapshot-invalid"
-      }),
-      status: {
-        state,
-        path: snapshotPath,
-        isolatedPath,
-        replacementPath: snapshotPath,
-        sha256,
-        observedAt,
-        reason,
-        emptyReasonCode: "runtime-snapshot-invalid",
-        repairError
-      }
-    };
-  }
-}
-
-function createCorruptRuntimeSnapshotPath(
-  snapshotPath: string,
-  observedAt: string,
-  sha256: string
-): string {
-  const timestamp = observedAt.replace(/[^0-9A-Za-z]/g, "");
-  return `${snapshotPath}.corrupt-${timestamp}-${sha256.slice(0, 12)}.json`;
-}
-
-function createMissingRuntimePanels(
-  reason: string,
-  pathValue?: string,
-  recovery?: Record<string, unknown>,
-  metadata: Record<string, unknown> = {}
-): {
-  currentTurn: Record<string, unknown>;
-  replay: Record<string, unknown>;
-} {
-  return {
-    currentTurn: {
-      state: recovery || metadata.emptyReasonCode === "runtime-snapshot-invalid" ? "unknown" : "idle",
-      source: "runtime-snapshot",
-      reason,
-      ...metadata,
-      ...(pathValue ? { path: pathValue } : {}),
-      ...(recovery ? { recovery } : {})
-    },
-    replay: {
-      state: "empty",
-      source: "runtime-snapshot",
-      reason,
-      ...metadata,
-      ...(pathValue ? { path: pathValue } : {}),
-      ...(recovery ? { recovery } : {})
-    }
-  };
-}
-
-function readObservedAgeSeconds(observedAt: string, generatedAt: string): number | undefined {
-  const observedAtMs = Date.parse(observedAt);
-  const generatedAtMs = Date.parse(generatedAt);
-
-  return Number.isFinite(observedAtMs) && Number.isFinite(generatedAtMs)
-    ? Math.max(0, Math.floor((generatedAtMs - observedAtMs) / 1000))
-    : undefined;
+  return createRuntimeEvidence({
+    homeDir: io.homeDir?.(),
+    generatedAt: observedAt,
+    io
+  });
 }
 
 function readWorkspaceLongHorizon(io: DashboardWorkspaceIo): Record<string, unknown> {
@@ -2494,7 +1996,16 @@ function createChromeHostPolicyEntries(policy: ChromeHostPolicy): Array<Record<s
     ...policy.currentTurnAllowedHosts.map((host) => ({
       host,
       scope: "current-turn",
+      legacy: true,
       decision: "allow"
+    })),
+    ...policy.currentTurnGrants.map((grant) => ({
+      host: grant.host,
+      scope: "current-turn",
+      decision: "allow",
+      turnId: grant.turnId,
+      expiresAt: grant.expiresAt,
+      ...(grant.createdAt ? { createdAt: grant.createdAt } : {})
     })),
     ...policy.blockedHosts.map((host) => ({
       host,
@@ -2810,10 +2321,6 @@ function readSpawnMessage(
   }
 
   return `${result.stderr ?? ""}${result.stdout ?? ""}`.trim() || fallback;
-}
-
-function createSha256(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
 }
 
 function normalizeTmuxResult(result: DashboardTmuxResult): DashboardTmuxResult {

@@ -5,6 +5,7 @@ export const MESSAGE_SCHEMA_VERSION = 1;
 export const HOST_POLICY_SHAPE = Object.freeze({
   defaultMode: "ask",
   allowedHosts: [],
+  currentTurnGrants: [],
   currentTurnAllowedHosts: [],
   blockedHosts: []
 });
@@ -203,6 +204,7 @@ async function readHostPolicy() {
 function countHostPolicyEntries(policy) {
   return [
     policy?.allowedHosts,
+    policy?.currentTurnGrants,
     policy?.currentTurnAllowedHosts,
     policy?.blockedHosts
   ].reduce((count, entries) => {
@@ -1029,6 +1031,9 @@ function createDiagnostics(policy, syncStatus, currentTab, devReload) {
   const nativeHostLastError = syncStatus.lastError ?? syncStatus.error ?? null;
   const hostPolicyEntryCounts = {
     allowedHosts: Array.isArray(policy.allowedHosts) ? policy.allowedHosts.length : 0,
+    currentTurnGrants: Array.isArray(policy.currentTurnGrants)
+      ? policy.currentTurnGrants.length
+      : 0,
     currentTurnAllowedHosts: Array.isArray(policy.currentTurnAllowedHosts)
       ? policy.currentTurnAllowedHosts.length
       : 0,
@@ -1092,10 +1097,28 @@ function decideHostPolicy(policy, host) {
   if (policy.blockedHosts.includes(host)) {
     return { decision: "blocked", reason: "blocked_host" };
   }
-  if (policy.allowedHosts.includes(host) || policy.currentTurnAllowedHosts.includes(host)) {
+  if (
+    policy.allowedHosts.includes(host)
+    || policy.currentTurnAllowedHosts.includes(host)
+    || hasActiveCurrentTurnGrant(policy, host)
+  ) {
     return { decision: "allowed", reason: "host_allowed" };
   }
   return { decision: policy.defaultMode, reason: "default_policy" };
+}
+
+function hasActiveCurrentTurnGrant(policy, host) {
+  if (!Array.isArray(policy.currentTurnGrants)) {
+    return false;
+  }
+
+  const now = Date.now();
+  return policy.currentTurnGrants.some((grant) =>
+    grant
+    && grant.host === host
+    && typeof grant.expiresAt === "string"
+    && Date.parse(grant.expiresAt) > now
+  );
 }
 
 function normalizeSyncTrigger(trigger) {

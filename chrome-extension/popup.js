@@ -6,6 +6,7 @@ const MESSAGE_SCHEMA_VERSION = 1;
 const HOST_POLICY_SHAPE = Object.freeze({
   defaultMode: "ask",
   allowedHosts: [],
+  currentTurnGrants: [],
   currentTurnAllowedHosts: [],
   blockedHosts: []
 });
@@ -46,7 +47,24 @@ function labelForPolicy(policy, host) {
   if (policy?.currentTurnAllowedHosts?.includes(host)) {
     return "Allowed this turn";
   }
+  if (hasActiveCurrentTurnGrant(policy, host)) {
+    return "Allowed this turn";
+  }
   return DEFAULT_POLICY_LABEL;
+}
+
+function hasActiveCurrentTurnGrant(policy, host) {
+  if (!Array.isArray(policy?.currentTurnGrants)) {
+    return false;
+  }
+
+  const now = Date.now();
+  return policy.currentTurnGrants.some((grant) =>
+    grant
+    && grant.host === host
+    && typeof grant.expiresAt === "string"
+    && Date.parse(grant.expiresAt) > now
+  );
 }
 
 function formatPolicyReason(hostPolicy) {

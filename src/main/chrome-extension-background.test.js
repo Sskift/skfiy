@@ -607,6 +607,7 @@ describe("Chrome extension background policy sync", () => {
     mock.storage[HOST_POLICY_STORAGE_KEY] = {
       defaultMode: "ask",
       allowedHosts: ["example.com"],
+      currentTurnGrants: [],
       currentTurnAllowedHosts: ["turn.example"],
       blockedHosts: ["blocked.example"]
     };
@@ -1312,6 +1313,7 @@ describe("Chrome extension background policy sync", () => {
     expect(mock.storage[HOST_POLICY_STORAGE_KEY]).toEqual({
       defaultMode: "ask",
       allowedHosts: ["example.com"],
+      currentTurnGrants: [],
       currentTurnAllowedHosts: ["turn.example"],
       blockedHosts: ["blocked.example"]
     });

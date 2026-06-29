@@ -192,6 +192,9 @@ function summarizeExtension(extension: Record<string, unknown> | undefined): Rec
       defaultMode: readSafeString(policy?.defaultMode),
       entryCount: Array.isArray(hostPolicy.entries) ? hostPolicy.entries.length : undefined,
       allowedHostCount: Array.isArray(policy?.allowedHosts) ? policy.allowedHosts.length : undefined,
+      currentTurnGrantCount: Array.isArray(policy?.currentTurnGrants)
+        ? policy.currentTurnGrants.length
+        : undefined,
       currentTurnAllowedHostCount: Array.isArray(policy?.currentTurnAllowedHosts)
         ? policy.currentTurnAllowedHosts.length
         : undefined,

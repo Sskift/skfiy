@@ -923,6 +923,9 @@ function readChromeHostPolicyEntries(
 
   return [
     ...readStringArray(policy?.allowedHosts).map((host) => `allow:always:${host}`),
+    ...readRecordArray(policy?.currentTurnGrants).map((grant) =>
+      `allow:current-turn:${readString(grant.host) ?? "unknown"}:${readString(grant.turnId) ?? "unknown"}`
+    ),
     ...readStringArray(policy?.currentTurnAllowedHosts).map((host) => `allow:current-turn:${host}`),
     ...readStringArray(policy?.blockedHosts).map((host) => `block:host:${host}`)
   ];

@@ -788,6 +788,7 @@ describe("Chrome Native Messaging bridge runtime", () => {
         policy: {
           defaultMode: "ask",
           allowedHosts: ["Example.com"],
+          currentTurnGrants: [],
           currentTurnAllowedHosts: ["turn.example"],
           blockedHosts: ["blocked.example"]
         }
@@ -824,6 +825,7 @@ describe("Chrome Native Messaging bridge runtime", () => {
         policy: {
           defaultMode: "ask",
           allowedHosts: ["example.com"],
+          currentTurnGrants: [],
           currentTurnAllowedHosts: ["turn.example"],
           blockedHosts: ["blocked.example"]
         }

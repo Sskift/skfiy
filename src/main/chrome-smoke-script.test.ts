@@ -1029,6 +1029,7 @@ function createPassingNativeHostBridgeRun() {
         policy: {
           defaultMode: "ask",
           allowedHosts: [],
+          currentTurnGrants: [],
           currentTurnAllowedHosts: [],
           blockedHosts: []
         }
@@ -1056,6 +1057,7 @@ function createPassingNativeHostBridgeRun() {
         defaultMode: "ask",
         entryCount: 0,
         allowedHosts: 0,
+        currentTurnGrants: 0,
         currentTurnAllowedHosts: 0,
         blockedHosts: 0
       }
@@ -1186,6 +1188,7 @@ function createPassingInstalledExtensionRun(productPath: string) {
       policy: {
         defaultMode: "ask",
         allowedHosts: [],
+        currentTurnGrants: [],
         currentTurnAllowedHosts: [],
         blockedHosts: []
       },
@@ -1234,6 +1237,7 @@ function createPassingInstalledExtensionRun(productPath: string) {
           defaultMode: "ask",
           entryCount: 0,
           allowedHosts: 0,
+          currentTurnGrants: 0,
           currentTurnAllowedHosts: 0,
           blockedHosts: 0
         },

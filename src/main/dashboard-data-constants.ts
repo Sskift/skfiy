@@ -6,7 +6,7 @@ export const REQUIRED_DOGFOOD_WORKFLOWS = [
   "finder-file",
   "browser-fallback"
 ] as const;
-export const SUPPORTED_SMOKE_TARGETS = new Set<string>([
+export const SUPPORTED_SMOKE_TARGET_ORDER = [
   "automation-monitor",
   "chrome",
   "cli",
@@ -17,7 +17,8 @@ export const SUPPORTED_SMOKE_TARGETS = new Set<string>([
   "ghostty",
   "money-run",
   "ui"
-]);
+] as const;
+export const SUPPORTED_SMOKE_TARGETS = new Set<string>(SUPPORTED_SMOKE_TARGET_ORDER);
 export const ACCEPTED_DOGFOOD_LABEL = "dogfood:accepted";
 export const DOGFOOD_WORKFLOW_LABEL_PREFIX = "workflow:";
 export const MONEY_RUN_SESSION_NAME = "money-run";

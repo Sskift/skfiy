@@ -146,6 +146,7 @@ export async function createChromeReadinessDiagnostics({
     ? readChromeApprovalPolicyHost(approvalProbeCommand)
     : undefined;
   const hostPolicyEntryCount = hostPolicyState.policy.allowedHosts.length
+    + hostPolicyState.policy.currentTurnGrants.length
     + hostPolicyState.policy.currentTurnAllowedHosts.length
     + hostPolicyState.policy.blockedHosts.length;
   const state = deriveChromeReadinessState({

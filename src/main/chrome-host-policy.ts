@@ -13,8 +13,16 @@ export type ChromeBrowserDataExposure = "browser_history" | "download_filename";
 export interface ChromeHostPolicy {
   defaultMode: ChromeHostPolicyDefaultMode;
   allowedHosts: string[];
+  currentTurnGrants: ChromeHostPolicyCurrentTurnGrant[];
   currentTurnAllowedHosts: string[];
   blockedHosts: string[];
+}
+
+export interface ChromeHostPolicyCurrentTurnGrant {
+  host: string;
+  turnId: string;
+  expiresAt: string;
+  createdAt?: string;
 }
 
 export interface ChromeHostPolicyIo {
@@ -39,6 +47,14 @@ export interface ChromeHostPolicyState {
 export interface ChromeHostPolicyActionInput {
   action: ChromeHostPolicyAction;
   host: unknown;
+  turnId?: unknown;
+  expiresAt?: unknown;
+  createdAt?: unknown;
+}
+
+export interface ChromeHostPolicyDecisionContext {
+  turnId?: unknown;
+  now?: unknown;
 }
 
 export type ChromeHostPolicyDecision =
@@ -47,6 +63,10 @@ export type ChromeHostPolicyDecision =
       host: string;
       reason: "always_allowed_host" | "current_turn_allowed_host";
       scope: "always" | "current_turn";
+      grant?: {
+        turnId: string;
+        expiresAt: string;
+      };
     }
   | {
       decision: "ask";
@@ -75,6 +95,7 @@ export function createDefaultChromeHostPolicy(): ChromeHostPolicy {
   return {
     defaultMode: "ask",
     allowedHosts: [],
+    currentTurnGrants: [],
     currentTurnAllowedHosts: [],
     blockedHosts: []
   };
@@ -204,10 +225,13 @@ export function normalizeChromeHostPolicy(value: unknown): ChromeHostPolicy {
   const allowedSet = new Set(allowedHosts);
   const currentTurnAllowedHosts = normalizeHostList(record.currentTurnAllowedHosts)
     .filter((host) => !blockedSet.has(host) && !allowedSet.has(host));
+  const currentTurnGrants = normalizeCurrentTurnGrants(record.currentTurnGrants)
+    .filter((grant) => !blockedSet.has(grant.host) && !allowedSet.has(grant.host));
 
   return {
     defaultMode: "ask",
     allowedHosts,
+    currentTurnGrants,
     currentTurnAllowedHosts,
     blockedHosts
   };
@@ -215,7 +239,8 @@ export function normalizeChromeHostPolicy(value: unknown): ChromeHostPolicy {
 
 export function decideChromeHostPolicy(
   policy: ChromeHostPolicy,
-  hostOrUrl: unknown
+  hostOrUrl: unknown,
+  context: ChromeHostPolicyDecisionContext = {}
 ): ChromeHostPolicyDecision {
   const host = normalizeChromeHost(hostOrUrl);
   if (!host) {
@@ -241,6 +266,27 @@ export function decideChromeHostPolicy(
       host,
       reason: "always_allowed_host",
       scope: "always"
+    };
+  }
+
+  const turnId = readNonEmptyString(context.turnId);
+  const nowMs = readPolicyDecisionNowMs(context.now);
+  const grant = normalizedPolicy.currentTurnGrants.find((candidate) =>
+    candidate.host === host
+    && candidate.turnId === turnId
+    && Date.parse(candidate.expiresAt) > nowMs
+  );
+
+  if (grant) {
+    return {
+      decision: "allow",
+      host,
+      reason: "current_turn_allowed_host",
+      scope: "current_turn",
+      grant: {
+        turnId: grant.turnId,
+        expiresAt: grant.expiresAt
+      }
     };
   }
 
@@ -273,22 +319,26 @@ export function applyChromeHostPolicyAction(
 
   const allowedHosts = removeHost(nextPolicy.allowedHosts, host);
   const currentTurnAllowedHosts = removeHost(nextPolicy.currentTurnAllowedHosts, host);
+  const currentTurnGrants = removeHostGrants(nextPolicy.currentTurnGrants, host);
   const blockedHosts = removeHost(nextPolicy.blockedHosts, host);
 
   if (input.action === "always_allow") {
     return {
       ...nextPolicy,
       allowedHosts: [...allowedHosts, host],
+      currentTurnGrants,
       currentTurnAllowedHosts,
       blockedHosts
     };
   }
 
   if (input.action === "allow_current_turn") {
+    const grant = createChromeHostPolicyCurrentTurnGrant(host, input);
     return {
       ...nextPolicy,
       allowedHosts,
-      currentTurnAllowedHosts: [...currentTurnAllowedHosts, host],
+      currentTurnGrants: [...currentTurnGrants, grant],
+      currentTurnAllowedHosts,
       blockedHosts
     };
   }
@@ -297,6 +347,7 @@ export function applyChromeHostPolicyAction(
     return {
       ...nextPolicy,
       allowedHosts,
+      currentTurnGrants,
       currentTurnAllowedHosts,
       blockedHosts: [...blockedHosts, host]
     };
@@ -305,6 +356,7 @@ export function applyChromeHostPolicyAction(
   return {
     ...nextPolicy,
     allowedHosts,
+    currentTurnGrants,
     currentTurnAllowedHosts,
     blockedHosts
   };
@@ -347,6 +399,95 @@ function normalizeHostList(value: unknown): string[] {
   return hosts;
 }
 
+function normalizeCurrentTurnGrants(value: unknown): ChromeHostPolicyCurrentTurnGrant[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const grants: ChromeHostPolicyCurrentTurnGrant[] = [];
+  const seen = new Set<string>();
+
+  for (const entry of value) {
+    const record = readRecord(entry);
+    if (!record) {
+      continue;
+    }
+
+    const host = normalizeChromeHost(record.host);
+    const turnId = readNonEmptyString(record.turnId);
+    const expiresAt = readIsoTimestamp(record.expiresAt);
+    const createdAt = readIsoTimestamp(record.createdAt);
+
+    if (!host || !turnId || !expiresAt) {
+      continue;
+    }
+
+    const key = `${host}\0${turnId}\0${expiresAt}`;
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    grants.push({
+      host,
+      turnId,
+      expiresAt,
+      ...(createdAt ? { createdAt } : {})
+    });
+  }
+
+  return grants;
+}
+
+function createChromeHostPolicyCurrentTurnGrant(
+  host: string,
+  input: ChromeHostPolicyActionInput
+): ChromeHostPolicyCurrentTurnGrant {
+  const createdAt = readIsoTimestamp(input.createdAt) ?? new Date().toISOString();
+  const createdAtMs = Date.parse(createdAt);
+  const expiresAt = readIsoTimestamp(input.expiresAt)
+    ?? new Date(createdAtMs + 5 * 60 * 1000).toISOString();
+  const turnId = readNonEmptyString(input.turnId) ?? `manual:${createdAt}`;
+
+  return {
+    host,
+    turnId,
+    expiresAt,
+    createdAt
+  };
+}
+
+function readPolicyDecisionNowMs(value: unknown): number {
+  if (value instanceof Date) {
+    const timestamp = value.getTime();
+    return Number.isFinite(timestamp) ? timestamp : Date.now();
+  }
+
+  if (typeof value === "string") {
+    const timestamp = Date.parse(value);
+    return Number.isFinite(timestamp) ? timestamp : Date.now();
+  }
+
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value;
+  }
+
+  return Date.now();
+}
+
+function readIsoTimestamp(value: unknown): string | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+
+  const input = value.trim();
+  const timestamp = Date.parse(input);
+  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : undefined;
+}
+
+function readNonEmptyString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+}
+
 function normalizeChromeHost(value: unknown): string {
   if (typeof value !== "string") {
     return "";
@@ -378,6 +519,13 @@ function normalizeChromeHost(value: unknown): string {
 
 function removeHost(hosts: string[], host: string): string[] {
   return hosts.filter((candidate) => candidate !== host);
+}
+
+function removeHostGrants(
+  grants: ChromeHostPolicyCurrentTurnGrant[],
+  host: string
+): ChromeHostPolicyCurrentTurnGrant[] {
+  return grants.filter((candidate) => candidate.host !== host);
 }
 
 function readRecord(value: unknown): Record<string, unknown> | undefined {

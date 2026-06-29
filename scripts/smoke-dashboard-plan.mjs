@@ -704,6 +704,7 @@ function hasChromeHostPolicyEvidence(hostPolicy) {
     && hostPolicy.path.includes("Application Support/skfiy/chrome-host-policy.json")
     && hostPolicy.policy?.defaultMode === "ask"
     && Array.isArray(hostPolicy.policy?.allowedHosts)
+    && Array.isArray(hostPolicy.policy?.currentTurnGrants)
     && Array.isArray(hostPolicy.policy?.currentTurnAllowedHosts)
     && Array.isArray(hostPolicy.policy?.blockedHosts);
 }
@@ -733,10 +734,10 @@ function hasDashboardChromeHostPolicyApiEvidence(api) {
     && setBody?.action === "allow_current_turn"
     && setBody?.host === "dashboard-smoke.example"
     && hasChromeHostPolicyEvidence(setBody?.hostPolicy)
-    && setBody.hostPolicy.policy.currentTurnAllowedHosts?.includes("dashboard-smoke.example")
+    && hasCurrentTurnGrantForHost(setBody.hostPolicy.policy, "dashboard-smoke.example")
     && showConfigured?.command === "dashboard chrome policy show"
     && hasChromeHostPolicyEvidence(showConfigured?.hostPolicy)
-    && configuredPolicy?.currentTurnAllowedHosts?.includes("dashboard-smoke.example")
+    && hasCurrentTurnGrantForHost(configuredPolicy, "dashboard-smoke.example")
     && resetBody?.command === "dashboard chrome policy reset"
     && resetBody?.source === "dashboard"
     && resetBody?.plannedMutation === true
@@ -744,6 +745,15 @@ function hasDashboardChromeHostPolicyApiEvidence(api) {
     && resetBody?.result === "reset"
     && hasChromeHostPolicyEvidence(resetBody?.hostPolicy)
     && resetBody.hostPolicy.state === "default";
+}
+
+function hasCurrentTurnGrantForHost(policy, host) {
+  return Array.isArray(policy?.currentTurnGrants)
+    && policy.currentTurnGrants.some((grant) =>
+      grant?.host === host
+      && typeof grant?.turnId === "string"
+      && typeof grant?.expiresAt === "string"
+    );
 }
 
 function hasDashboardPersonalMemoryApiEvidence(api) {

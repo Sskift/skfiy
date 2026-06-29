@@ -2425,6 +2425,9 @@ function createNativeHostBridgeDiagnostics({
       allowedHosts: Array.isArray(hostPolicy?.policy?.allowedHosts)
         ? hostPolicy.policy.allowedHosts.length
         : 0,
+      currentTurnGrants: Array.isArray(hostPolicy?.policy?.currentTurnGrants)
+        ? hostPolicy.policy.currentTurnGrants.length
+        : 0,
       currentTurnAllowedHosts: Array.isArray(hostPolicy?.policy?.currentTurnAllowedHosts)
         ? hostPolicy.policy.currentTurnAllowedHosts.length
         : 0,
@@ -2524,6 +2527,7 @@ function hasNativeHostBridgeDiagnostics(diagnostics) {
 function countChromeHostPolicyEntries(policy) {
   return [
     policy?.allowedHosts,
+    policy?.currentTurnGrants,
     policy?.currentTurnAllowedHosts,
     policy?.blockedHosts
   ].reduce((count, entries) => count + (Array.isArray(entries) ? entries.length : 0), 0);

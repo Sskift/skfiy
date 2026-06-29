@@ -5509,6 +5509,7 @@ describe("CLI command surface", () => {
         policy: {
           defaultMode: "ask",
           allowedHosts: [],
+          currentTurnGrants: [],
           currentTurnAllowedHosts: [],
           blockedHosts: []
         },
@@ -5545,6 +5546,7 @@ describe("CLI command surface", () => {
         policy: {
           defaultMode: "ask",
           allowedHosts: ["example.com"],
+          currentTurnGrants: [],
           currentTurnAllowedHosts: [],
           blockedHosts: []
         }
@@ -5555,6 +5557,7 @@ describe("CLI command surface", () => {
       policy: {
         defaultMode: "ask",
         allowedHosts: ["example.com"],
+        currentTurnGrants: [],
         currentTurnAllowedHosts: [],
         blockedHosts: []
       }
@@ -5578,6 +5581,7 @@ describe("CLI command surface", () => {
         policy: {
           defaultMode: "ask",
           allowedHosts: [],
+          currentTurnGrants: [],
           currentTurnAllowedHosts: [],
           blockedHosts: []
         },

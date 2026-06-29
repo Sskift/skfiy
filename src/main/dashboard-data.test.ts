@@ -1352,6 +1352,9 @@ describe("dashboard snapshot data", () => {
         productPath: "old"
       }),
       "/repo/.skfiy-smoke/dashboard-current.json": JSON.stringify({
+        buildIdentity: {
+          gitCommit: "fedcba9876543210fedcba9876543210fedcba98"
+        },
         result: "passed",
         productPath: "dist/skfiy -> skfiy dashboard -> loopback dashboard server",
         cliOutput: {
@@ -1399,6 +1402,7 @@ describe("dashboard snapshot data", () => {
         }
       }),
       "/repo/.skfiy-smoke/chrome-dashboard-native-bridge-postbuild.json": JSON.stringify({
+        commitSha: "def4567890abcdef1234567890abcdef12345678",
         result: "passed",
         productPath: "renderer -> preload -> main -> CDP -> Chrome",
         readinessDiagnostics: {
@@ -1514,6 +1518,7 @@ describe("dashboard snapshot data", () => {
         }
       }),
       "/repo/.skfiy-smoke/cli-current.json": JSON.stringify({
+        commitSha: "fedcba9876543210fedcba9876543210fedcba98",
         result: "passed",
         productPath: "dist/skfiy -> skfiy CLI command matrix"
       }),
@@ -2041,6 +2046,11 @@ describe("dashboard snapshot data", () => {
         target: "chrome",
         result: "passed",
         path: "/repo/.skfiy-smoke/chrome-dashboard-native-bridge-postbuild.json",
+        commitEvidence: {
+          state: "behind-head",
+          artifactCommitSha: "def4567890abcdef1234567890abcdef12345678",
+          currentHeadCommitSha: "fedcba9876543210fedcba9876543210fedcba98"
+        },
         productPath: "renderer -> preload -> main -> CDP -> Chrome",
         mtimeMs: Date.parse("2026-06-19T23:59:30.000Z"),
         ageSeconds: 30,
@@ -2144,6 +2154,11 @@ describe("dashboard snapshot data", () => {
         target: "cli",
         result: "passed",
         path: "/repo/.skfiy-smoke/cli-current.json",
+        commitEvidence: {
+          state: "current",
+          artifactCommitSha: "fedcba9876543210fedcba9876543210fedcba98",
+          currentHeadCommitSha: "fedcba9876543210fedcba9876543210fedcba98"
+        },
         productPath: "dist/skfiy -> skfiy CLI command matrix",
         mtimeMs: Date.parse("2026-06-19T23:59:00.000Z"),
         ageSeconds: 60,
@@ -2153,6 +2168,11 @@ describe("dashboard snapshot data", () => {
         target: "codex-plugin",
         result: "passed",
         path: "/repo/.skfiy-smoke/codex-plugin-current.json",
+        commitEvidence: {
+          state: "missing",
+          currentHeadCommitSha: "fedcba9876543210fedcba9876543210fedcba98",
+          reason: "Smoke artifact does not include commit evidence."
+        },
         productPath: "plugin scaffold -> staged marketplace install -> .mcp.json -> packaged skfiy CLI -> MCP stdio",
         mtimeMs: Date.parse("2026-06-19T23:58:00.000Z"),
         ageSeconds: 120,
@@ -2162,6 +2182,11 @@ describe("dashboard snapshot data", () => {
         target: "dashboard",
         result: "passed",
         path: "/repo/.skfiy-smoke/dashboard-current.json",
+        commitEvidence: {
+          state: "current",
+          artifactCommitSha: "fedcba9876543210fedcba9876543210fedcba98",
+          currentHeadCommitSha: "fedcba9876543210fedcba9876543210fedcba98"
+        },
         productPath: "dist/skfiy -> skfiy dashboard -> loopback dashboard server",
         mtimeMs: Date.parse("2026-06-20T00:00:00.000Z"),
         ageSeconds: 0,
@@ -2171,6 +2196,11 @@ describe("dashboard snapshot data", () => {
         target: "finder",
         result: "blocked",
         path: "/repo/.skfiy-smoke/finder-current.json",
+        commitEvidence: {
+          state: "missing",
+          currentHeadCommitSha: "fedcba9876543210fedcba9876543210fedcba98",
+          reason: "Smoke artifact does not include commit evidence."
+        },
         productPath: "dist/skfiy.app -> Finder",
         finder: {
           result: "blocked",
@@ -2438,9 +2468,6 @@ describe("dashboard snapshot data", () => {
       freshInstall: true,
       path: runtimePath
     });
-    expect(snapshot.alerts).not.toContainEqual(expect.objectContaining({
-      code: "runtime-snapshot-repaired"
-    }));
     expect(JSON.stringify(snapshot)).not.toContain("token=");
   });
 
@@ -2695,7 +2722,7 @@ describe("dashboard snapshot data", () => {
     });
   });
 
-  it("isolates a damaged runtime snapshot and replaces it with a clean empty snapshot", () => {
+  it("reports a damaged runtime snapshot without mutating files during dashboard reads", () => {
     const descriptor = createDashboardDescriptor({ port: 8787 });
     const runtimePath = createRuntimeSnapshotStatePath("/Users/tester");
     const files: Record<string, string> = {
@@ -2741,101 +2768,51 @@ describe("dashboard snapshot data", () => {
       })
     };
 
-    const firstSnapshot = createDashboardWorkspaceSnapshot({
+    const snapshot = createDashboardWorkspaceSnapshot({
       rootDir: "/repo",
       descriptor,
       generatedAt: "2026-06-20T00:00:00.000Z",
       io
     });
 
-    expect(renamed).toHaveLength(1);
-    expect(renamed[0].fromPath).toBe(runtimePath);
-    expect(renamed[0].toPath).toMatch(
-      /runtime-snapshot\.json\.corrupt-20260620T000000000Z-[a-f0-9]{12}\.json$/
-    );
-    expect(files[renamed[0].toPath]).toBe("{ damaged runtime snapshot");
-    expect(writes).toHaveLength(1);
-    expect(writes[0].targetPath).toBe(runtimePath);
-    expect(JSON.parse(files[runtimePath])).toMatchObject({
-      schemaVersion: 1,
-      observedAt: "2026-06-20T00:00:00.000Z",
-      currentTurn: {
-        state: "idle",
-        source: "runtime-snapshot"
-      },
-      replay: {
-        state: "empty",
-        source: "runtime-snapshot"
-      }
-    });
-    expect(firstSnapshot.runtimeHealth.runtimeSnapshot).toMatchObject({
-      state: "repaired",
+    expect(renamed).toEqual([]);
+    expect(writes).toEqual([]);
+    expect(files[runtimePath]).toBe("{ damaged runtime snapshot");
+    expect(snapshot.runtimeHealth.runtimeSnapshot).toMatchObject({
+      state: "invalid",
       path: runtimePath,
-      isolatedPath: renamed[0].toPath,
-      replacementPath: runtimePath,
       sha256: expect.stringMatching(/^[a-f0-9]{64}$/),
       emptyReasonCode: "runtime-snapshot-invalid",
-      reason: expect.stringContaining("JSON")
+      reason: expect.stringContaining("JSON"),
+      repairAvailable: true,
+      mutatesOnRead: false
     });
-    expect(firstSnapshot.currentTurn).toMatchObject({
+    expect(snapshot.currentTurn).toMatchObject({
       state: "unknown",
       source: "runtime-snapshot",
       emptyReasonCode: "runtime-snapshot-invalid",
       path: runtimePath,
       recovery: {
-        state: "repaired",
-        isolatedPath: renamed[0].toPath,
-        replacementPath: runtimePath
+        state: "repair-available",
+        replacementPath: runtimePath,
+        mutatesOnRead: false
       }
     });
-    expect(firstSnapshot.replay).toMatchObject({
+    expect(snapshot.replay).toMatchObject({
       state: "empty",
       source: "runtime-snapshot",
       recovery: {
-        state: "repaired"
+        state: "repair-available",
+        mutatesOnRead: false
       }
     });
-    expect(firstSnapshot.alerts).toContainEqual({
+    expect(snapshot.alerts).toContainEqual({
       code: "runtime-snapshot-invalid",
       severity: "warning",
-      message: "Runtime snapshot was invalid; skfiy isolated it and wrote a clean replacement.",
+      message: "Runtime snapshot is invalid; run explicit runtime repair before trusting live turn evidence.",
       path: runtimePath,
-      isolatedPath: renamed[0].toPath,
       reason: expect.stringContaining("JSON")
     });
-    expect(firstSnapshot.alerts).toContainEqual({
-      code: "runtime-snapshot-repaired",
-      severity: "warning",
-      message: "Runtime snapshot was isolated and replaced with an empty snapshot.",
-      path: runtimePath,
-      isolatedPath: renamed[0].toPath
-    });
-    expect(JSON.stringify(firstSnapshot)).not.toContain("token=");
-
-    renamed.length = 0;
-    writes.length = 0;
-
-    const secondSnapshot = createDashboardWorkspaceSnapshot({
-      rootDir: "/repo",
-      descriptor,
-      generatedAt: "2026-06-20T00:01:00.000Z",
-      io
-    });
-
-    expect(renamed).toEqual([]);
-    expect(writes).toEqual([]);
-    expect(secondSnapshot.runtimeHealth.runtimeSnapshot).toMatchObject({
-      state: "available",
-      path: runtimePath,
-      observedAt: "2026-06-20T00:00:00.000Z"
-    });
-    expect(secondSnapshot.currentTurn).toMatchObject({
-      state: "idle",
-      source: "runtime-snapshot"
-    });
-    expect(secondSnapshot.currentTurn).not.toHaveProperty("recovery");
-    expect(secondSnapshot.alerts).not.toContainEqual(expect.objectContaining({
-      code: "runtime-snapshot-repaired"
-    }));
+    expect(JSON.stringify(snapshot)).not.toContain("token=");
   });
 });
