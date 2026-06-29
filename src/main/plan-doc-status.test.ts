@@ -2,6 +2,21 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
+interface LatestAlphaEvidence {
+  appName: string;
+  tagName: string;
+  releaseUrl: string;
+  commitSha: string;
+  zipSha256: string;
+  smokeArtifacts: {
+    ui: string;
+    ghostty: string;
+    chrome: string;
+    finder: string;
+    moneyRun: string;
+  };
+}
+
 const activePlanPath = path.join(
   process.cwd(),
   "docs",
@@ -12,6 +27,15 @@ const activePlanPath = path.join(
 
 function normalizeMarkdownText(value: string): string {
   return value.replace(/\s+/g, " ");
+}
+
+function readLatestAlphaEvidence(): LatestAlphaEvidence {
+  return JSON.parse(
+    readFileSync(
+      path.join(process.cwd(), "docs", "release-evidence", "latest-alpha.json"),
+      "utf8"
+    )
+  ) as LatestAlphaEvidence;
 }
 
 describe("implementation plan status docs", () => {
@@ -27,18 +51,35 @@ describe("implementation plan status docs", () => {
   it("documents the current local packaged-app evidence in README instead of plan archives", () => {
     const readme = readFileSync(path.join(process.cwd(), "README.md"), "utf8");
 
-    expect(readme).toContain("## Current Local Status");
+    expect(readme).toContain("## Current Local Evidence");
     expect(readme).toContain("<commit>");
     expect(readme).toContain("Finder Automation");
     expect(readme).toContain(".skfiy-smoke/finder-<commit>.json");
     expect(readme).not.toContain("skfiy-alpha-2e292e9");
   });
 
-  it("documents the local Computer Use verification workflow", () => {
+  it("keeps latest published alpha release evidence internally consistent without voice artifacts", () => {
+    const evidence = readLatestAlphaEvidence();
+    const shortSha = evidence.commitSha.slice(0, 7);
+
+    expect(evidence.appName).toBe("skfiy");
+    expect(evidence.tagName).toBe(`skfiy-alpha-${shortSha}`);
+    expect(evidence.releaseUrl).toContain(evidence.tagName);
+    expect(evidence.zipSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(evidence.smokeArtifacts.ui).toContain(shortSha);
+    expect(evidence.smokeArtifacts.ghostty).toContain(shortSha);
+    expect(evidence.smokeArtifacts.chrome).toContain(shortSha);
+    expect(evidence.smokeArtifacts.finder).toContain(shortSha);
+    expect(evidence.smokeArtifacts.moneyRun).toContain(shortSha);
+    expect(JSON.stringify(evidence.smokeArtifacts)).not.toContain("voice");
+  });
+
+  it("documents the active alpha and dogfood workflow around Computer Use gates", () => {
     const readme = readFileSync(path.join(process.cwd(), "README.md"), "utf8");
     const workflow = readFileSync(path.join(process.cwd(), "docs", "development-workflow.md"), "utf8");
+    const internalAlpha = readFileSync(path.join(process.cwd(), "docs", "internal-alpha-build.md"), "utf8");
     const activePlan = readFileSync(activePlanPath, "utf8");
-    const combined = [readme, workflow, activePlan].join("\n");
+    const combined = [readme, workflow, internalAlpha, activePlan].join("\n");
 
     expect(combined).toContain("agent-first");
     expect(combined).toContain("Computer Use is a tool capability");
@@ -51,9 +92,6 @@ describe("implementation plan status docs", () => {
     expect(combined).toContain("npm run smoke:money-run");
     expect(combined).toContain("dist/skfiy.app");
     expect(combined).toContain("dist/skfiy");
-    expect(combined).not.toContain("npm run alpha:artifact");
-    expect(combined).not.toContain("npm run dogfood:");
-    expect(combined).not.toContain("/api/evidence-summary");
   });
 
   it("documents generic visible-app control as a staged Computer Use readiness gap", () => {
@@ -102,12 +140,17 @@ describe("implementation plan status docs", () => {
     expect(activePlan).not.toContain("native-macos voice");
   });
 
-  it("documents panic stop behavior in the local product workflow", () => {
+  it("documents panic stop behavior evidence in alpha and report instructions", () => {
     const readme = readFileSync(path.join(process.cwd(), "README.md"), "utf8");
     const workflow = readFileSync(path.join(process.cwd(), "docs", "development-workflow.md"), "utf8");
+    const alphaBuild = readFileSync(path.join(process.cwd(), "docs", "internal-alpha-build.md"), "utf8");
     const activePlan = readFileSync(activePlanPath, "utf8");
+    const issueTemplate = readFileSync(
+      path.join(process.cwd(), ".github", "ISSUE_TEMPLATE", "skfiy-dogfood.yml"),
+      "utf8"
+    );
 
-    const combined = [readme, workflow, activePlan].join("\n");
+    const combined = [readme, workflow, alphaBuild, activePlan, issueTemplate].join("\n");
 
     expect(combined).toContain("stopTurnBehavior");
     expect(combined).toContain("Task stopped");

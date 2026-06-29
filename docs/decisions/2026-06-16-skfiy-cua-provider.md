@@ -6,7 +6,7 @@ Date: 2026-06-16
 
 Decision: local deterministic baseline, external CUA evaluation, no default cloud autonomy.
 
-skfiy should keep `local-deterministic` as the default planner for local validation. `external-cua` remains an opt-in evaluation mode behind explicit endpoint and API key settings. `disabled` remains a first-class fail closed mode for users and reviewers who need to turn Computer Use planning off without changing the rest of the app.
+skfiy should keep `local-deterministic` as the default planner for internal dogfood. `external-cua` remains an opt-in evaluation mode behind explicit endpoint and API key settings. `disabled` remains a first-class fail closed mode for users, dogfooders, and reviewers who need to turn Computer Use planning off without changing the rest of the app.
 
 This is a product safety decision, not a claim that the local planner is smarter. The local baseline is reproducible, inspectable, and already wired through skfiy's permission preflight, app allowlist, Ghostty isolation, approval flow, screenshots, and replay logs. External CUA providers can improve planning quality, but they must prove they can preserve those same guardrails before they become default.
 
@@ -37,8 +37,7 @@ AIME remains the likely distribution and assistant workflow home after skfiy pro
 
 Trigger to promote external CUA from evaluation mode to candidate default only when all of these are true:
 
-- Local verification passes `npm run typecheck -- --pretty false`, `npx vitest run --reporter=dot`, `npm run build`, and the product-path UI, Dashboard, Chrome, Finder, Ghostty, provider-readiness, and money-run smokes when those routes are in scope.
-- Smoke commands that support strict gating must run with `--require-passed` before promotion.
+- Each internal dogfood report first passes `npm run dogfood:verify -- --manifest <alpha-manifest> --require-passed` on its own machine, then the aggregated `.skfiy-dogfood/internal-alpha-cohort.json` passes `npm run dogfood:cohort -- --cohort <path> --require-passed` with 3-5 distinct real testers and all required workflow ids covered by passed product-path reports.
 - Ghostty, Chrome, Finder, and UI product smokes all pass through `dist/skfiy.app`, LaunchServices `open`, and `runnerHasTmux=false`.
 - The provider returns an inspectable rationale plus a bounded action or command schema that skfiy can validate before execution.
 - External provider failures, timeouts, policy denials, malformed actions, and prompt-injection detections fail closed with replay evidence.
@@ -49,7 +48,7 @@ Trigger to promote external CUA from evaluation mode to candidate default only w
 
 - Do not bind skfiy's default planner to any cloud model or single provider yet.
 - Keep the `external-cua` API route-scoped and evidence-gated. The terminal adapter is the first evaluation schema, not the permanent Computer Use limit.
-- Keep model/provider settings visible in the right-click settings panel, but treat external CUA as an advanced evaluation setting.
+- Keep model/provider settings visible in the right-click settings panel, but treat external CUA as an advanced dogfood setting.
 - Continue designing the local runtime so it can host either OpenAI Computer Use, AIOS Computer Use, or an AIME-owned planner later.
 - Record provider label, command/action, rationale, permission state, and replay artifacts on every external CUA turn.
 
@@ -65,4 +64,4 @@ Trigger to promote external CUA from evaluation mode to candidate default only w
 - Internal AIOS/OSNative source: `topic_id=7651761166716242924`, `id=7641453941858929614`.
 - Internal OpenClaw/UI-TARS sources: https://bytetech.info/articles/7462432482143502351?from=skill and https://bytetech.info/articles/7612929796696932388?from=skill
 - Internal OpenClaw VM source: https://bytetech.info/articles/7611067042372059162?from=skill
-- Local implementation references: `src/main/planner-provider-settings.ts`, `src/main/planner-provider-runtime.ts`, `src/main/external-cua-planner.ts`, and the product-path smoke scripts under `scripts/smoke-*.mjs`.
+- Local implementation evidence: `src/main/planner-provider-settings.ts`, `src/main/planner-provider-runtime.ts`, `src/main/external-cua-planner.ts`, `scripts/verify-dogfood-artifacts.mjs`, and `scripts/verify-dogfood-cohort.mjs`.

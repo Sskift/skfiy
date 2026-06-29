@@ -48,7 +48,8 @@ describe("dashboard status descriptor", () => {
       "app-policy",
       "smoke-evidence",
       "long-horizon-supervision",
-      "alerts"
+      "alerts",
+      "dogfood-release"
     ]);
     expect(panels.map((panel) => panel.id)).toEqual(DASHBOARD_PANEL_IDS);
     expect(panels.map((panel) => panel.title)).toEqual([
@@ -58,9 +59,10 @@ describe("dashboard status descriptor", () => {
       "Current turn",
       "Replay timeline",
       "App policy",
-      "Smoke status",
+      "Smoke evidence",
       "Long-horizon supervision",
-      "Alerts"
+      "Alerts",
+      "Dogfood/release"
     ]);
   });
 
@@ -112,7 +114,8 @@ describe("dashboard status descriptor", () => {
         "desktop-locked-or-asleep",
         "helper-not-signed",
         "extension-disconnected",
-        "smoke-evidence-stale"
+        "smoke-evidence-stale",
+        "release-artifact-older-than-head"
       ]
     });
   });

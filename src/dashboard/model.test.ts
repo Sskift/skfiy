@@ -403,6 +403,7 @@ function createSnapshot(): DashboardSnapshot {
       actionCount: 1
     },
     smokeEvidence: { artifacts: [] },
+    dogfoodRelease: {},
     longHorizon: {},
     personalMemory: {
       userEntryCount: 1,

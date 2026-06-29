@@ -12,7 +12,7 @@ tab is ready for skfiy browser control.
 - Packaged native host executable: `dist/skfiy`
 - Chrome Native Messaging manifest for Google Chrome:
   `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json`
-- Chrome Native Messaging manifest for Chromium validation:
+- Chrome Native Messaging manifest for Chromium dogfood:
   `~/Library/Application Support/Chromium/NativeMessagingHosts/com.sskift.skfiy.json`
 - Extension heartbeat:
   `~/Library/Application Support/skfiy/chrome-extension-connection.json`
@@ -46,7 +46,7 @@ npm run build
 ./dist/skfiy chrome extension-info --json
 ```
 
-3. Open Chromium for validation, or Chrome for Testing for automated unpacked
+3. Open Chromium for dogfood, or Chrome for Testing for automated unpacked
    smoke. Use branded Chrome only when explicitly testing a manually installed
    extension in that browser.
 
@@ -318,13 +318,13 @@ summarizes manifest id/version, Native Messaging handshake state, health
 protocol state, content-script state, and pageControl state in one small
 contract for dashboards or handoff reports.
 
-## Chromium Dashboard Validation
+## Chromium Dashboard Dogfood
 
-Use Chromium for dashboard web-control validation. Do not run this path against
-the user's primary branded Chrome profile unless the test is explicitly scoped
-to that browser.
+Use Chromium for dashboard web-control dogfood. Do not run this path against the
+user's primary branded Chrome profile unless the test is explicitly scoped to
+that browser.
 
-The current manually installed Chromium extension id used for validation is:
+The current manually installed Chromium extension id used for dogfood is:
 
 ```text
 plcpkkhlcacihjfohlojdknnkademlno
@@ -355,7 +355,7 @@ smoke starts `dist/skfiy dashboard` with `SKFIY_CHROME_APP_NAME=Chromium`, then
 exercises `/api/chrome-control-action` through the installed extension id. The
 artifact should include `extensionChromeAppName: "Chromium"` and
 `dashboardChromeControlActionApi.result: "passed"` for a completed dashboard
-validation loop.
+dogfood loop.
 
 ## Common Blockers
 
@@ -364,7 +364,7 @@ validation loop.
 - Native host missing: run `./dist/skfiy chrome install-host --extension-id <id>`.
 - Chromium native host missing: verify
   `~/Library/Application Support/Chromium/NativeMessagingHosts/com.sskift.skfiy.json`
-  separately before dashboard validation, because the Chromium path must allow the
+  separately before dashboard dogfood, because the Chromium path must allow the
   Chromium extension id.
 - Native host mismatched: rebuild and reinstall after the extension id or CLI
   path changes.

@@ -26,7 +26,7 @@ describe("AIME integration decision record", () => {
       "bytedcli insearch query",
       "2026-06-16",
       "Trigger to revisit",
-      "npm run build",
+      "dogfood:verify",
       "require-passed"
     ];
 

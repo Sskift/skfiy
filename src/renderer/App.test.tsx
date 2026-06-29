@@ -383,7 +383,7 @@ describe("App", () => {
     expect(within(settings).getByText("日常设置")).toBeInTheDocument();
     expect(within(settings).queryByText("Computer Use Planner")).not.toBeInTheDocument();
     expect(within(settings).queryByText("Release gate")).not.toBeInTheDocument();
-    expect(within(settings).queryByText("Smoke status")).not.toBeInTheDocument();
+    expect(within(settings).queryByText("Smoke evidence")).not.toBeInTheDocument();
 
     fireEvent.click(within(settings).getByText("诊断/高级"));
 

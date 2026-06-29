@@ -6,13 +6,13 @@ Date: 2026-06-16
 
 Decision: Option A now, Option B later.
 
-skfiy should continue as a standalone experimental shell until it proves native desktop Computer Use through packaged-app local validation. The intended later integration path is Option B: skfiy as AIME native Computer Use plugin, if AIME or AIOS exposes a stable plugin/runtime contract that can preserve skfiy's permission model, replay evidence, and agent-first pet control surface.
+skfiy should continue as a standalone experimental shell until it proves native desktop Computer Use through packaged-app dogfood evidence. The intended later integration path is Option B: skfiy as AIME native Computer Use plugin, if AIME or AIOS exposes a stable plugin/runtime contract that can preserve skfiy's permission model, replay evidence, and agent-first pet control surface.
 
 ## Options
 
 Option A: skfiy as standalone experimental shell.
 
-This keeps the product surface, permissions, validation gates, and native macOS Computer Use loop under one repo while the risk is still high. It is the right current choice because the missing proof points are still skfiy-owned: packaged-app build, focused tests, and Ghostty/Chrome/Finder/UI product smokes with `--require-passed` where a route is expected to pass.
+This keeps the product surface, permissions, dogfood gates, and native macOS Computer Use loop under one repo while the risk is still high. It is the right current choice because the missing evidence is still skfiy-owned: `dogfood:verify`, `dogfood:cohort`, Ghostty/Chrome/Finder `require-passed`, and 3-5 user dogfood runs.
 
 Option B: skfiy as AIME native Computer Use plugin.
 
@@ -44,16 +44,16 @@ Search limitations: Feishu drive/message sources returned partial authentication
 
 Revisit this decision when any of these become true:
 
-- Local packaged-app verification repeatedly passes on real machines for the routes being promoted, including `npm run build`, full typecheck/vitest, and product-path smokes for UI, Dashboard, Chrome, Finder, Ghostty, provider readiness, and money-run as applicable.
+- Single-user `npm run dogfood:verify -- --manifest <alpha-manifest> --require-passed` reports are collected from 3-5 real internal dogfood machines, and the aggregated cohort passes `npm run dogfood:cohort -- --cohort <path> --require-passed`.
 - AIME Buddy exposes a supported plugin API for native macOS app observation/action, permission onboarding, and replay surfaces.
 - AIOS Computer Use exposes a stable native macOS runtime that covers screenshot, accessibility tree, click/type/scroll/drag, app activation, and action verification.
 - AIME product direction explicitly adopts native app Computer Use beyond browser control and task notification.
-- skfiy's standalone pet UX stops adding value over AIME-owned UX in real local validation runs.
+- skfiy's standalone pet UX stops adding value over AIME-owned UX in real dogfood reports.
 
 ## Consequences
 
 - Continue building and validating skfiy as a packaged binary app, not a tmux/backend-only demo.
-- Keep AIME integration boundaries explicit: planner/provider config, app adapter contracts, replay artifacts, and smoke outputs.
-- Do not block native Computer Use validation on AIME integration.
+- Keep AIME integration boundaries explicit: planner/provider config, app adapter contracts, replay artifacts, and dogfood verifier outputs.
+- Do not block native Computer Use dogfood on AIME integration.
 - Do not position skfiy as competing with AIME's browser assistant or Lark/workflow automation. The wedge is native desktop control with agent-first, permissioned execution.
-- Prepare for Option B by keeping the runtime separable: helper commands, product-path smoke scripts, and replay outputs should be usable as plugin acceptance inputs.
+- Prepare for Option B by keeping the runtime separable: helper commands, product-path smoke scripts, manifest artifacts, single-user verifier reports, and cohort verifier reports should be usable as plugin acceptance evidence.

@@ -25,7 +25,7 @@ describe("CUA provider decision record", () => {
       "Responses API",
       "terminal adapter first",
       "not the permanent Computer Use limit",
-      "product-path smoke scripts",
+      "dogfood:verify",
       "require-passed",
       "fail closed",
       "Trigger to promote external CUA"

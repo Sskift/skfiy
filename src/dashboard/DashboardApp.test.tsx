@@ -125,6 +125,21 @@ const snapshot: DashboardSnapshot = {
       { target: "dashboard", result: "passed" }
     ]
   },
+  dogfoodRelease: {
+    state: "waiting-for-dogfood",
+    releaseDrift: {
+      state: "behind-head",
+      releaseCommitSha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      currentHeadCommitSha: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    cohort: {
+      state: "present",
+      acceptedReportCount: 1,
+      distinctRealTesterCount: 1,
+      ready: false,
+      passedReady: false
+    }
+  },
   longHorizon: {
     state: "observing",
     session: "money-run"
@@ -541,9 +556,9 @@ describe("DashboardApp", () => {
     const activity = screen.getByRole("region", { name: "Activity" });
     expect(within(activity).getByRole("heading", { name: "Activity" })).toBeInTheDocument();
     expect(within(activity).getByRole("heading", { name: "Latest blocker" })).toBeInTheDocument();
-    expect(within(activity).getByRole("heading", { name: "Runtime status" })).toBeInTheDocument();
-    expect(within(activity).getByText("turn idle")).toBeInTheDocument();
-    expect(within(activity).getAllByText("Actions").length).toBeGreaterThan(0);
+    expect(within(activity).getByRole("heading", { name: "Runtime evidence" })).toBeInTheDocument();
+    expect(within(activity).getByText("release behind-head")).toBeInTheDocument();
+    expect(within(activity).getByText("cohort 1/1")).toBeInTheDocument();
 
     const nextAction = screen.getByRole("region", { name: "Next action" });
     expect(within(nextAction).getByRole("heading", { name: "Grant Screen Recording" })).toBeInTheDocument();
@@ -573,7 +588,7 @@ describe("DashboardApp", () => {
 
     expect(screen.getByRole("region", { name: "Activity" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Knowledge graph" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Runtime status" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Release gate" })).toBeInTheDocument();
   });
 
   it("frames Computer Use as an agent tool layer instead of a primary chat surface", async () => {

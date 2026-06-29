@@ -99,6 +99,7 @@ export interface DashboardSnapshot {
   smokeEvidence: {
     artifacts: Array<Record<string, unknown>>;
   };
+  dogfoodRelease: Record<string, unknown>;
   longHorizon: Record<string, unknown>;
   automation?: Record<string, unknown>;
   alerts: Array<Record<string, unknown>>;

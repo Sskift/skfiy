@@ -336,6 +336,12 @@ export type CliCommandInvocation =
       json: boolean;
       jsonOutputPath: string;
       options: Record<string, never>;
+    }
+  | {
+      kind: "alpha-artifact";
+      path: "alpha artifact";
+      json: boolean;
+      options: Record<string, never>;
     };
 
 export type NormalizeCliCommandResult =
@@ -673,6 +679,14 @@ const COMMANDS: CliCommandDefinition[] = [
     plannedMutation: false,
     executesSystemMutation: false,
     outputShape: "release-check"
+  },
+  {
+    path: "alpha artifact",
+    summary: "Plan alpha artifact creation without mutating the system.",
+    jsonOutput: true,
+    plannedMutation: true,
+    executesSystemMutation: false,
+    outputShape: "alpha-artifact"
   }
 ];
 
@@ -1000,6 +1014,15 @@ export function normalizeCliCommand(
       path: "release check",
       json: argv.includes("--json"),
       jsonOutputPath: resolveOptionPath(argv, "--json-output", rootDir, ""),
+      options: {}
+    });
+  }
+
+  if (command === "alpha" && argv[1] === "artifact") {
+    return ok({
+      kind: "alpha-artifact",
+      path: "alpha artifact",
+      json: argv.includes("--json"),
       options: {}
     });
   }
@@ -1355,7 +1378,14 @@ export function createCliOutput(
     };
   }
 
-  throw new Error("Unsupported CLI invocation.");
+  return {
+    schemaVersion: 1,
+    command: "alpha artifact",
+    generatedAt,
+    plannedMutation: true,
+    executesSystemMutation: false,
+    result: "not-run"
+  };
 }
 
 function createDashboardProbeNotRunOutput({
@@ -1375,10 +1405,12 @@ function createDashboardProbeNotRunOutput({
     endpoints: createDashboardProbeEndpoints(invocation.options.url),
     fetch: {
       descriptor: { state: "unknown" },
-      snapshot: { state: "unknown" }
+      snapshot: { state: "unknown" },
+      operatorEvidence: { state: "unknown" }
     },
     descriptor: { state: "unknown" },
     snapshot: { state: "unknown" },
+    operatorEvidence: { state: "unknown" },
     operatorReadiness: { state: "unknown" }
   };
 }
@@ -1414,8 +1446,9 @@ async function createDashboardProbeRunOutput({
   });
   const descriptorUrl = createDashboardDescriptorUrl(invocation.options.url);
   const snapshotUrl = createDashboardSnapshotUrl(invocation.options.url);
+  const operatorEvidenceUrl = createDashboardOperatorEvidenceUrl(invocation.options.url);
 
-  if (!descriptorUrl || !snapshotUrl) {
+  if (!descriptorUrl || !snapshotUrl || !operatorEvidenceUrl) {
     return {
       ...baseOutput,
       result: "error",
@@ -1431,19 +1464,35 @@ async function createDashboardProbeRunOutput({
         snapshot: {
           state: "not-probed",
           reason: "Invalid dashboard URL."
+        },
+        operatorEvidence: {
+          state: "not-probed",
+          reason: "Invalid dashboard URL."
         }
       }
     };
   }
 
-  const [descriptorProbe, snapshotProbe] = await Promise.all([
+  const [descriptorProbe, snapshotProbe, operatorEvidenceProbe] = await Promise.all([
     fetchDashboardJson(descriptorUrl),
-    fetchDashboardJson(snapshotUrl)
+    fetchDashboardJson(snapshotUrl),
+    invocation.subcommand === "status"
+      ? fetchDashboardJson(operatorEvidenceUrl)
+      : Promise.resolve({
+          state: "not-requested",
+          url: operatorEvidenceUrl,
+          reason: "dashboard snapshot returns the full snapshot and does not fetch operator evidence."
+        } as Record<string, unknown>)
   ]);
   const descriptorBody = readRecord(descriptorProbe.body);
   const snapshotBody = readRecord(snapshotProbe.body);
+  const operatorEvidenceBody = readRecord(operatorEvidenceProbe.body);
   const result = descriptorProbe.state === "reachable"
     && snapshotProbe.state === "reachable"
+    && (
+      invocation.subcommand === "snapshot"
+      || operatorEvidenceProbe.state === "reachable"
+    )
     ? "ok"
     : "error";
   const operatorReadiness = sanitizeTokenFree(
@@ -1454,11 +1503,15 @@ async function createDashboardProbeRunOutput({
     result,
     fetch: {
       descriptor: createDashboardFetchSummary(descriptorProbe),
-      snapshot: createDashboardFetchSummary(snapshotProbe)
+      snapshot: createDashboardFetchSummary(snapshotProbe),
+      operatorEvidence: createDashboardFetchSummary(operatorEvidenceProbe)
     },
     descriptor: descriptorBody
       ? sanitizeTokenFree(descriptorBody)
       : createDashboardFetchSummary(descriptorProbe),
+    operatorEvidence: operatorEvidenceBody
+      ? sanitizeTokenFree(operatorEvidenceBody)
+      : createDashboardFetchSummary(operatorEvidenceProbe),
     operatorReadiness
   };
 
@@ -1534,6 +1587,10 @@ function createDashboardProbeEndpoints(dashboardUrl: string): Record<string, str
   }
   if (snapshotUrl) {
     endpoints.snapshot = sanitizeDashboardUrlForOutput(snapshotUrl);
+  }
+  const operatorEvidenceUrl = createDashboardOperatorEvidenceUrl(dashboardUrl);
+  if (operatorEvidenceUrl) {
+    endpoints.operatorEvidence = sanitizeDashboardUrlForOutput(operatorEvidenceUrl);
   }
 
   return endpoints;
@@ -2213,7 +2270,7 @@ function createDoctorOutput({
       code: "cli-binary-missing",
       severity: "error",
       message: `Packaged skfiy CLI is missing at ${statusInput.cliShimPath}.`,
-      nextAction: "Run `npm run build` so dist/skfiy exists before product smoke runs."
+      nextAction: "Run `npm run build` so dist/skfiy exists before product smoke or dogfood runs."
     });
   }
 
@@ -5377,6 +5434,10 @@ function createDashboardDescriptorUrl(dashboardUrl: string | undefined): string 
 
 function createDashboardSnapshotUrl(dashboardUrl: string | undefined): string | undefined {
   return createDashboardRelativeUrl("/snapshot.json", dashboardUrl);
+}
+
+function createDashboardOperatorEvidenceUrl(dashboardUrl: string | undefined): string | undefined {
+  return createDashboardRelativeUrl("/api/operator-evidence", dashboardUrl);
 }
 
 function createDashboardApiUrl(dashboardUrl: string | undefined): string | undefined {
