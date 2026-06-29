@@ -902,6 +902,96 @@ describe("dogfood artifact verifier", () => {
     });
   });
 
+  it("accepts default focus opt-in blockers without treating them as missing evidence", async () => {
+    const {
+      verifyDogfoodArtifacts
+    } = await import(pathToFileURL(modulePath).href) as {
+      verifyDogfoodArtifacts: (
+        input: Record<string, unknown>,
+        io?: Record<string, unknown>
+      ) => Promise<Record<string, unknown>>;
+    };
+    const manifestPath = "/repo/.skfiy-alpha/skfiy.json";
+    const uiSmokePath = "/repo/.skfiy-smoke/ui.json";
+    const ghosttySmokePath = "/repo/.skfiy-smoke/ghostty.json";
+    const chromeSmokePath = "/repo/.skfiy-smoke/chrome.json";
+    const finderSmokePath = "/repo/.skfiy-smoke/finder.json";
+    const dashboardSmokePath = "/repo/.skfiy-smoke/dashboard.json";
+    const moneyRunSmokePath = "/repo/.skfiy-smoke/money-run.json";
+    const zipPath = "/repo/.skfiy-alpha/skfiy.zip";
+
+    await expect(verifyDogfoodArtifacts({
+      manifestPath,
+      requirePassed: false
+    }, createMemoryIo(createFocusOptInBlockedDogfoodFiles({
+      manifestPath,
+      uiSmokePath,
+      ghosttySmokePath,
+      chromeSmokePath,
+      finderSmokePath,
+      dashboardSmokePath,
+      moneyRunSmokePath,
+      zipPath
+    })))).resolves.toMatchObject({
+      result: "passed",
+      errors: [],
+      checks: expect.arrayContaining([
+        expect.objectContaining({ id: "ghostty.focusOptInBlocker", ok: true }),
+        expect.objectContaining({ id: "finder.focusOptInBlocker", ok: true }),
+        expect.objectContaining({ id: "moneyRun.focusOptInBlocker", ok: true }),
+        expect.objectContaining({ id: "chrome.fallbackFocusOptInBlocker", ok: true }),
+        expect.objectContaining({ id: "chrome.fallbackSwitchFocusOptInBlocker", ok: true })
+      ])
+    });
+  });
+
+  it("keeps require-passed strict when focus opt-in blockers are present", async () => {
+    const {
+      verifyDogfoodArtifacts
+    } = await import(pathToFileURL(modulePath).href) as {
+      verifyDogfoodArtifacts: (
+        input: Record<string, unknown>,
+        io?: Record<string, unknown>
+      ) => Promise<Record<string, unknown>>;
+    };
+    const manifestPath = "/repo/.skfiy-alpha/skfiy.json";
+    const uiSmokePath = "/repo/.skfiy-smoke/ui.json";
+    const ghosttySmokePath = "/repo/.skfiy-smoke/ghostty.json";
+    const chromeSmokePath = "/repo/.skfiy-smoke/chrome.json";
+    const finderSmokePath = "/repo/.skfiy-smoke/finder.json";
+    const dashboardSmokePath = "/repo/.skfiy-smoke/dashboard.json";
+    const moneyRunSmokePath = "/repo/.skfiy-smoke/money-run.json";
+    const zipPath = "/repo/.skfiy-alpha/skfiy.zip";
+
+    await expect(verifyDogfoodArtifacts({
+      manifestPath,
+      requirePassed: true
+    }, createMemoryIo(createFocusOptInBlockedDogfoodFiles({
+      manifestPath,
+      uiSmokePath,
+      ghosttySmokePath,
+      chromeSmokePath,
+      finderSmokePath,
+      dashboardSmokePath,
+      moneyRunSmokePath,
+      zipPath
+    })))).resolves.toMatchObject({
+      result: "failed",
+      errors: expect.arrayContaining([
+        expect.stringContaining("ghostty.requirePassed"),
+        expect.stringContaining("finder.requirePassed"),
+        expect.stringContaining("moneyRun.result"),
+        expect.stringContaining("chrome.fallback"),
+        expect.stringContaining("chrome.fallbackSwitch")
+      ]),
+      checks: expect.arrayContaining([
+        expect.objectContaining({ id: "ghostty.focusOptInBlocker", ok: true }),
+        expect.objectContaining({ id: "finder.focusOptInBlocker", ok: true }),
+        expect.objectContaining({ id: "moneyRun.focusOptInBlocker", ok: true })
+      ])
+    });
+  });
+
   it("accepts passed desktop-session preflight evidence on passed Ghostty and Finder smokes", async () => {
     const {
       verifyDogfoodArtifacts
@@ -2504,6 +2594,130 @@ describe("dogfood artifact verifier", () => {
       ])
     });
   });
+function createFocusOptInBlockedDogfoodFiles({
+  manifestPath,
+  uiSmokePath,
+  ghosttySmokePath,
+  chromeSmokePath,
+  finderSmokePath,
+  dashboardSmokePath,
+  moneyRunSmokePath,
+  zipPath
+}: {
+  manifestPath: string;
+  uiSmokePath: string;
+  ghosttySmokePath: string;
+  chromeSmokePath: string;
+  finderSmokePath: string;
+  dashboardSmokePath: string;
+  moneyRunSmokePath: string;
+  zipPath: string;
+}) {
+  return {
+    [manifestPath]: {
+      schemaVersion: 1,
+      appName: "skfiy",
+      commitSha: "abc123",
+      bundleIdentifier: "com.sskift.skfiy",
+      zip: { path: zipPath, bytes: 42, sha256: empty42ByteZipSha256 },
+      uiSmokeArtifactPath: uiSmokePath,
+      smokeArtifactPath: ghosttySmokePath,
+      chromeSmokeArtifactPath: chromeSmokePath,
+      finderSmokeArtifactPath: finderSmokePath,
+      dashboardSmokeArtifactPath: dashboardSmokePath,
+      moneyRunSmokeArtifactPath: moneyRunSmokePath,
+      requiredDogfoodEvidence: requiredManifestEvidence
+    },
+    [zipPath]: Buffer.alloc(42),
+    [uiSmokePath]: createUiSmokeArtifact(uiSmokePath),
+    [ghosttySmokePath]: createFocusOptInBlockedArtifact({
+      artifactPath: ghosttySmokePath,
+      scriptName: "smoke:ghostty",
+      productPath: "renderer -> preload -> main -> helper -> Ghostty",
+      reasonTarget: "Ghostty/skfiy"
+    }),
+    [chromeSmokePath]: {
+      ...createChromeSmokeArtifact(chromeSmokePath),
+      fallbackRun: createChromeFocusOptInSkippedRun({
+        productPath: "renderer -> preload -> main -> helper observe_app -> Chrome screenshot fallback"
+      }),
+      fallbackSwitchRun: createChromeFocusOptInSkippedRun({
+        productPath: "renderer -> preload -> main -> CDP failure -> helper observe_app -> Chrome screenshot fallback",
+        configuredEndpoint: "http://127.0.0.1:10444"
+      })
+    },
+    [finderSmokePath]: {
+      ...createFocusOptInBlockedArtifact({
+        artifactPath: finderSmokePath,
+        scriptName: "smoke:finder",
+        productPath: "renderer -> preload -> main -> helper observe_app -> fs -> Finder",
+        reasonTarget: "Finder/skfiy"
+      }),
+      targetMode: "current-finder-folder",
+      beforeTree: [],
+      afterTree: []
+    },
+    [dashboardSmokePath]: createDashboardSmokeArtifact(dashboardSmokePath),
+    [moneyRunSmokePath]: {
+      ...createFocusOptInBlockedArtifact({
+        artifactPath: moneyRunSmokePath,
+        scriptName: "smoke:money-run",
+        productPath: "LaunchServices -> renderer -> preload -> main -> tmux supervision -> tmux read-only probes",
+        reasonTarget: "skfiy"
+      }),
+      approvalRequired: true,
+      mutatesSession: false
+    }
+  };
+}
+
+function createFocusOptInBlockedArtifact({
+  artifactPath,
+  scriptName,
+  productPath,
+  reasonTarget
+}: {
+  artifactPath: string;
+  scriptName: string;
+  productPath: string;
+  reasonTarget: string;
+}) {
+  return {
+    result: "blocked",
+    appLaunchViaOpen: false,
+    launchSkipped: true,
+    runnerHasTmux: false,
+    requiresFocusSteal: true,
+    stealsFocus: false,
+    productPath,
+    artifactPath,
+    reason: `${scriptName} product path requires frontmost app control. Re-run with --allow-focus-steal only when it is acceptable to focus ${reasonTarget} and use the active desktop.`,
+    cleanup: {
+      attempted: false,
+      result: "not-needed"
+    },
+    events: []
+  };
+}
+
+function createChromeFocusOptInSkippedRun({
+  productPath,
+  configuredEndpoint
+}: {
+  productPath: string;
+  configuredEndpoint?: string;
+}) {
+  return {
+    command: "打开 Chrome 测试页面 file:///tmp/skfiy-chrome.html 并提取正文",
+    productPath,
+    ...(configuredEndpoint ? { configuredEndpoint } : {}),
+    result: "skipped",
+    requiresFocusSteal: true,
+    reason: "quiet-background-mode",
+    nextAction: "Re-run with --allow-focus-steal to exercise the screenshot fallback lane."
+  };
+}
+
 });
 
 function createMemoryIo(files: Record<string, unknown>) {

@@ -441,7 +441,7 @@ export async function verifyDogfoodArtifacts(options, io = createDefaultIo()) {
   }
 
   if (moneyRun) {
-    verifyMoneyRunSmoke(moneyRun, moneyRunSmokeArtifactPath, checks);
+    verifyMoneyRunSmoke(moneyRun, moneyRunSmokeArtifactPath, options, checks);
   }
 
   check(
@@ -644,6 +644,7 @@ async function verifyCurrentHead(manifest, options, io, checks) {
 
 function verifyGhosttySmoke(artifact, expectedPath, options, checks) {
   const desktopPreflightBlocked = hasDesktopPreflightBlockedEvidence(artifact);
+  const focusOptInBlocked = hasFocusOptInBlockedEvidence(artifact, "smoke:ghostty");
 
   check(
     checks,
@@ -661,8 +662,31 @@ function verifyGhosttySmoke(artifact, expectedPath, options, checks) {
     checks,
     "ghostty.requirePassed",
     !options.requirePassed || artifact.result === "passed",
-    "Ghostty smoke must be passed when --require-passed is used"
+    "Ghostty smoke must be passed when --require-passed is used; rerun with --allow-focus-steal for frontmost Ghostty/skfiy evidence"
   );
+
+  if (artifact.result === "blocked" && artifact.requiresFocusSteal === true) {
+    check(
+      checks,
+      "ghostty.focusOptInBlocker",
+      focusOptInBlocked,
+      "Ghostty blocked smoke must record a quiet focus opt-in blocker with stealsFocus=false, launchSkipped=true, and cleanup.result=not-needed"
+    );
+    check(
+      checks,
+      "ghostty.runnerHasTmux",
+      artifact.runnerHasTmux === false,
+      "Ghostty smoke must not run under tmux"
+    );
+    check(
+      checks,
+      "ghostty.productPath",
+      artifact.productPath === GHOSTTY_PRODUCT_PATH,
+      `Ghostty smoke productPath must be ${GHOSTTY_PRODUCT_PATH}`
+    );
+    return;
+  }
+
   check(
     checks,
     "ghostty.appLaunchViaOpen",
@@ -729,6 +753,16 @@ function verifyGhosttySmoke(artifact, expectedPath, options, checks) {
 }
 
 function verifyChromeSmoke(artifact, expectedPath, options, checks) {
+  const fallbackFocusOptInBlocked = hasChromeFallbackFocusOptInBlocker(
+    artifact.fallbackRun,
+    "renderer -> preload -> main -> helper observe_app -> Chrome screenshot fallback"
+  );
+  const fallbackSwitchFocusOptInBlocked = hasChromeFallbackFocusOptInBlocker(
+    artifact.fallbackSwitchRun,
+    "renderer -> preload -> main -> CDP failure -> helper observe_app -> Chrome screenshot fallback",
+    { requireConfiguredEndpoint: true }
+  );
+
   check(
     checks,
     "chrome.artifactPath",
@@ -828,15 +862,32 @@ function verifyChromeSmoke(artifact, expectedPath, options, checks) {
   check(
     checks,
     "chrome.fallback",
-    hasChromeFallbackEvidence(artifact.fallbackRun),
-    "Chrome smoke must include screenshot fallback evidence for no-CDP mode"
+    hasChromeFallbackEvidence(artifact.fallbackRun) || (!options.requirePassed && fallbackFocusOptInBlocked),
+    "Chrome smoke must include screenshot fallback evidence for no-CDP mode, or a quiet focus opt-in blocker before release"
   );
+  if (artifact.fallbackRun?.result === "skipped" || artifact.fallbackRun?.requiresFocusSteal === true) {
+    check(
+      checks,
+      "chrome.fallbackFocusOptInBlocker",
+      fallbackFocusOptInBlocked,
+      "Chrome fallback skipped lane must record requiresFocusSteal=true and a --allow-focus-steal next action"
+    );
+  }
   check(
     checks,
     "chrome.fallbackSwitch",
-    hasChromeFallbackSwitchEvidence(artifact.fallbackSwitchRun),
-    "Chrome smoke must include configured-CDP failure switching evidence for screenshot fallback mode"
+    hasChromeFallbackSwitchEvidence(artifact.fallbackSwitchRun)
+      || (!options.requirePassed && fallbackSwitchFocusOptInBlocked),
+    "Chrome smoke must include configured-CDP failure switching evidence for screenshot fallback mode, or a quiet focus opt-in blocker before release"
   );
+  if (artifact.fallbackSwitchRun?.result === "skipped" || artifact.fallbackSwitchRun?.requiresFocusSteal === true) {
+    check(
+      checks,
+      "chrome.fallbackSwitchFocusOptInBlocker",
+      fallbackSwitchFocusOptInBlocked,
+      "Chrome fallback-switch skipped lane must record requiresFocusSteal=true, configuredEndpoint, and a --allow-focus-steal next action"
+    );
+  }
   check(
     checks,
     "chrome.chromeProcessesAfterCleanup",
@@ -854,6 +905,7 @@ function verifyChromeSmoke(artifact, expectedPath, options, checks) {
 function verifyFinderSmoke(artifact, expectedPath, options, checks) {
   const desktopPreflightBlocked = hasDesktopPreflightBlockedEvidence(artifact);
   const permissionBlocked = desktopPreflightBlocked || hasPermissionBlockedFinderSmoke(artifact);
+  const focusOptInBlocked = hasFocusOptInBlockedEvidence(artifact, "smoke:finder");
 
   check(
     checks,
@@ -871,8 +923,31 @@ function verifyFinderSmoke(artifact, expectedPath, options, checks) {
     checks,
     "finder.requirePassed",
     !options.requirePassed || artifact.result === "passed",
-    "Finder smoke must be passed when --require-passed is used"
+    "Finder smoke must be passed when --require-passed is used; rerun with --allow-focus-steal for frontmost Finder/skfiy evidence"
   );
+
+  if (artifact.result === "blocked" && artifact.requiresFocusSteal === true) {
+    check(
+      checks,
+      "finder.focusOptInBlocker",
+      focusOptInBlocked,
+      "Finder blocked smoke must record a quiet focus opt-in blocker with stealsFocus=false, launchSkipped=true, and cleanup.result=not-needed"
+    );
+    check(
+      checks,
+      "finder.runnerHasTmux",
+      artifact.runnerHasTmux === false,
+      "Finder smoke must not run under tmux"
+    );
+    check(
+      checks,
+      "finder.productPath",
+      artifact.productPath === readExpectedFinderProductPath(artifact.targetMode),
+      `Finder smoke productPath must be ${readExpectedFinderProductPath(artifact.targetMode)}`
+    );
+    return;
+  }
+
   check(
     checks,
     "finder.appLaunchViaOpen",
@@ -989,7 +1064,10 @@ function verifyFinderSmoke(artifact, expectedPath, options, checks) {
   );
 }
 
-function verifyMoneyRunSmoke(artifact, expectedPath, checks) {
+function verifyMoneyRunSmoke(artifact, expectedPath, options, checks) {
+  const focusOptInBlocked = hasFocusOptInBlockedEvidence(artifact, "smoke:money-run")
+    && artifact.mutatesSession === false;
+
   check(
     checks,
     "moneyRun.artifactPath",
@@ -999,9 +1077,32 @@ function verifyMoneyRunSmoke(artifact, expectedPath, checks) {
   check(
     checks,
     "moneyRun.result",
-    artifact.result === "passed",
-    "money-run supervision smoke must pass before it can count as long-horizon evidence"
+    artifact.result === "passed" || (!options.requirePassed && focusOptInBlocked),
+    "money-run supervision smoke must pass before it can count as long-horizon evidence, or record a quiet focus opt-in blocker before release"
   );
+
+  if (artifact.result === "blocked" && artifact.requiresFocusSteal === true) {
+    check(
+      checks,
+      "moneyRun.focusOptInBlocker",
+      focusOptInBlocked,
+      "money-run blocked smoke must record a quiet focus opt-in blocker with stealsFocus=false, launchSkipped=true, mutatesSession=false, and cleanup.result=not-needed"
+    );
+    check(
+      checks,
+      "moneyRun.runnerHasTmux",
+      artifact.runnerHasTmux === false,
+      "money-run smoke runner must not be inside tmux"
+    );
+    check(
+      checks,
+      "moneyRun.productPath",
+      artifact.productPath === MONEY_RUN_PRODUCT_PATH,
+      `money-run smoke productPath must be ${MONEY_RUN_PRODUCT_PATH}`
+    );
+    return;
+  }
+
   check(
     checks,
     "moneyRun.appLaunchViaOpen",
@@ -1267,6 +1368,20 @@ function isDesktopPreflightBlockedReason(preflight) {
 
   return preflight.display?.mainDisplayAsleep === true
     && preflight.reason.includes("Main display is asleep");
+}
+
+function hasFocusOptInBlockedEvidence(artifact, scriptName) {
+  return artifact?.result === "blocked"
+    && artifact.appLaunchViaOpen === false
+    && artifact.launchSkipped === true
+    && artifact.requiresFocusSteal === true
+    && artifact.stealsFocus === false
+    && artifact.runnerHasTmux === false
+    && artifact.cleanup?.attempted === false
+    && artifact.cleanup?.result === "not-needed"
+    && typeof artifact.reason === "string"
+    && artifact.reason.includes(`${scriptName} product path requires frontmost app control`)
+    && artifact.reason.includes("--allow-focus-steal");
 }
 
 function hasRequiredPermissionRows(value) {
@@ -1658,6 +1773,22 @@ function hasChromeFallbackSwitchEvidence(value) {
   }
 
   return false;
+}
+
+function hasChromeFallbackFocusOptInBlocker(value, productPath, options = {}) {
+  return Boolean(value)
+    && value.result === "skipped"
+    && value.productPath === productPath
+    && value.requiresFocusSteal === true
+    && value.reason === "quiet-background-mode"
+    && typeof value.command === "string"
+    && value.command.length > 0
+    && typeof value.nextAction === "string"
+    && value.nextAction.includes("--allow-focus-steal")
+    && (
+      options.requireConfiguredEndpoint !== true
+      || (typeof value.configuredEndpoint === "string" && value.configuredEndpoint.length > 0)
+    );
 }
 
 function hasChromeFormFieldEvidence(value) {
