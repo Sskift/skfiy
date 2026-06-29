@@ -7,12 +7,6 @@ import {
   renameSync as fsRenameSync,
   writeFileSync as fsWriteFileSync
 } from "node:fs";
-import {
-  mkdir as fsMkdir,
-  readFile as fsReadFile,
-  rename as fsRename,
-  writeFile as fsWriteFile
-} from "node:fs/promises";
 import path from "node:path";
 import type {
   DashboardDescriptor,
@@ -42,10 +36,6 @@ import {
   type ChromeHostPolicyResetIo
 } from "./chrome-host-policy.js";
 import { DASHBOARD_RUNTIME_SNAPSHOT_STALE_SECONDS } from "../shared/dashboard-runtime.js";
-import {
-  createRuntimeSnapshotStatePath,
-  RUNTIME_SNAPSHOT_SCHEMA_VERSION
-} from "./runtime-snapshot.js";
 import {
   createDashboardBuildIdentity
 } from "./dashboard-runtime-identity.js";
@@ -98,6 +88,16 @@ import {
   createDashboardProviderSettingsResponse,
   type DashboardProviderSettingsStore
 } from "./dashboard-provider-settings.js";
+import {
+  appendDashboardChromeControlActivity,
+  attachDashboardChromeControlActivity,
+  createDashboardChromeControlActivityEntry,
+  persistDashboardChromeControlActivity,
+  type DashboardChromeControlActivityEntry,
+  type DashboardChromeControlActivityIo,
+  type DashboardChromeControlActivityStore
+} from "./dashboard-chrome-control-activity.js";
+import { createBuiltDashboardHttpResponse } from "./dashboard-static-assets.js";
 
 export interface DashboardHttpRequest {
   method?: string;
@@ -156,31 +156,11 @@ export type DashboardChromeControlPopupOpener = (
   input: DashboardChromeControlPopupOpenInput
 ) => Promise<void>;
 
-export interface DashboardChromeControlActivityEntry {
-  kind: "chrome-control-action";
-  title: string;
-  target: {
-    app: string;
-    host?: string;
-    tabId?: number;
-  };
-  result: "verified" | "blocked" | "failed";
-  blockerReason?: string | null;
-  command: string;
-  timestamp: string;
-}
-
-export interface DashboardChromeControlActivityStore {
-  entries: DashboardChromeControlActivityEntry[];
-}
-
-export interface DashboardChromeControlActivityIo {
-  exists?: (targetPath: string) => boolean | Promise<boolean>;
-  mkdir: (targetPath: string) => Promise<void>;
-  readFile: (targetPath: string) => Promise<string>;
-  writeFile: (targetPath: string, content: string) => Promise<void>;
-  rename?: (oldPath: string, newPath: string) => Promise<void>;
-}
+export type {
+  DashboardChromeControlActivityEntry,
+  DashboardChromeControlActivityIo,
+  DashboardChromeControlActivityStore
+};
 
 export interface DashboardServer {
   bind: {
@@ -469,111 +449,6 @@ async function handleDashboardServerRequest({
 
   response.writeHead(dashboardResponse.status, dashboardResponse.headers);
   response.end(dashboardResponse.body);
-}
-
-async function createBuiltDashboardHttpResponse({
-  method,
-  url,
-  rootDir
-}: {
-  method: string;
-  url: URL;
-  rootDir?: string;
-}): Promise<DashboardHttpResponse | undefined> {
-  if (!rootDir || (method !== "GET" && method !== "HEAD")) {
-    return undefined;
-  }
-
-  const rendererDir = path.resolve(rootDir, "dist", "renderer");
-  if (url.pathname === "/" || url.pathname === "/index.html") {
-    return readStaticDashboardFile({
-      targetPath: path.join(rendererDir, "dashboard.html"),
-      contentType: "text/html; charset=utf-8",
-      cacheControl: "no-store",
-      method
-    });
-  }
-
-  if (!url.pathname.startsWith("/assets/")) {
-    return undefined;
-  }
-
-  const relativePath = decodeStaticDashboardPath(url.pathname);
-  if (!relativePath) {
-    return textResponse(400, "Bad Request\n", {}, method === "HEAD" ? "" : undefined);
-  }
-
-  const targetPath = path.resolve(rendererDir, relativePath);
-  const rendererPrefix = `${rendererDir}${path.sep}`;
-  if (!targetPath.startsWith(rendererPrefix)) {
-    return textResponse(403, "Forbidden\n", {}, method === "HEAD" ? "" : undefined);
-  }
-
-  return readStaticDashboardFile({
-    targetPath,
-    contentType: readDashboardAssetContentType(targetPath),
-    cacheControl: "public, max-age=31536000, immutable",
-    method
-  });
-}
-
-function decodeStaticDashboardPath(pathname: string): string | undefined {
-  try {
-    const decoded = decodeURIComponent(pathname);
-    return decoded.replace(/^\/+/, "");
-  } catch {
-    return undefined;
-  }
-}
-
-async function readStaticDashboardFile({
-  targetPath,
-  contentType,
-  cacheControl,
-  method
-}: {
-  targetPath: string;
-  contentType: string;
-  cacheControl: string;
-  method: string;
-}): Promise<DashboardHttpResponse | undefined> {
-  try {
-    const body = await fsReadFile(targetPath, "utf8");
-    return {
-      status: 200,
-      headers: {
-        "content-type": contentType,
-        "cache-control": cacheControl,
-        "x-content-type-options": "nosniff"
-      },
-      body: method === "HEAD" ? "" : body
-    };
-  } catch (error) {
-    const code = typeof error === "object" && error && "code" in error
-      ? (error as { code?: unknown }).code
-      : undefined;
-    if (code === "ENOENT" || code === "ENOTDIR") {
-      return undefined;
-    }
-    throw error;
-  }
-}
-
-function readDashboardAssetContentType(targetPath: string): string {
-  const extension = path.extname(targetPath).toLowerCase();
-  if (extension === ".js" || extension === ".mjs") {
-    return "text/javascript; charset=utf-8";
-  }
-  if (extension === ".css") {
-    return "text/css; charset=utf-8";
-  }
-  if (extension === ".svg") {
-    return "image/svg+xml";
-  }
-  if (extension === ".json") {
-    return "application/json; charset=utf-8";
-  }
-  return "application/octet-stream";
 }
 
 function createDescriptorFromOptions(
@@ -3607,178 +3482,6 @@ function createDashboardChromeControlStdoutSummary(
     action: parsed?.action,
     targetTabId: parsed?.targetTabId,
     reason: parsed?.reason
-  };
-}
-
-function createDashboardChromeControlActivityEntry({
-  action,
-  chromeAppName,
-  host,
-  targetTabId,
-  result,
-  blockerReason,
-  command,
-  generatedAt
-}: {
-  action: DashboardChromeControlAction;
-  chromeAppName: string;
-  host?: string;
-  targetTabId: number;
-  result: DashboardChromeControlActivityEntry["result"];
-  blockerReason: string | null;
-  command: string;
-  generatedAt: string;
-}): DashboardChromeControlActivityEntry {
-  return {
-    kind: "chrome-control-action",
-    title: `Chrome ${action}`,
-    target: {
-      app: chromeAppName,
-      host,
-      tabId: targetTabId
-    },
-    result,
-    blockerReason,
-    command,
-    timestamp: generatedAt
-  };
-}
-
-function appendDashboardChromeControlActivity(
-  store: DashboardChromeControlActivityStore | undefined,
-  entry: DashboardChromeControlActivityEntry
-): void {
-  if (!store) {
-    return;
-  }
-
-  store.entries = [...store.entries, entry].slice(-20);
-}
-
-async function persistDashboardChromeControlActivity({
-  homeDir,
-  entry,
-  io = createDefaultDashboardChromeControlActivityIo()
-}: {
-  homeDir?: string;
-  entry: DashboardChromeControlActivityEntry;
-  io?: DashboardChromeControlActivityIo;
-}): Promise<void> {
-  if (!homeDir) {
-    throw new Error("Home directory is required to persist Chrome control Activity.");
-  }
-
-  const snapshotPath = createRuntimeSnapshotStatePath(homeDir);
-  const snapshot = await readDashboardRuntimeSnapshotForActivity(snapshotPath, io);
-  const currentTurn = {
-    ...(readRecord(snapshot.currentTurn) ?? {}),
-    chromeControlActivity: entry
-  };
-  const existingReplay = readRecord(snapshot.replay) ?? {};
-  const existingActions = Array.isArray(existingReplay.chromeControlActions)
-    ? existingReplay.chromeControlActions.filter((value) => readRecord(value))
-    : [];
-  const replay = {
-    state: typeof existingReplay.state === "string" ? existingReplay.state : "available",
-    source: typeof existingReplay.source === "string" ? existingReplay.source : "runtime-snapshot",
-    ...existingReplay,
-    chromeControlActions: [...existingActions, entry].slice(-20)
-  };
-  const nextSnapshot = {
-    schemaVersion: RUNTIME_SNAPSHOT_SCHEMA_VERSION,
-    observedAt: entry.timestamp,
-    ...snapshot,
-    currentTurn,
-    replay
-  };
-  const text = `${JSON.stringify(nextSnapshot, null, 2)}\n`;
-
-  await io.mkdir(path.dirname(snapshotPath));
-  if (io.rename) {
-    const tempPath = `${snapshotPath}.tmp-${process.pid}-${Date.now()}`;
-    await io.writeFile(tempPath, text);
-    await io.rename(tempPath, snapshotPath);
-  } else {
-    await io.writeFile(snapshotPath, text);
-  }
-}
-
-async function readDashboardRuntimeSnapshotForActivity(
-  snapshotPath: string,
-  io: DashboardChromeControlActivityIo
-): Promise<Record<string, unknown>> {
-  try {
-    if (io.exists && !await io.exists(snapshotPath)) {
-      return createEmptyDashboardRuntimeSnapshotForActivity();
-    }
-
-    const parsed = JSON.parse(await io.readFile(snapshotPath)) as unknown;
-    const snapshot = readRecord(parsed);
-    if (snapshot?.schemaVersion !== RUNTIME_SNAPSHOT_SCHEMA_VERSION) {
-      return createEmptyDashboardRuntimeSnapshotForActivity();
-    }
-
-    return snapshot;
-  } catch (error) {
-    const nodeError = error as NodeJS.ErrnoException;
-    if (nodeError?.code === "ENOENT") {
-      return createEmptyDashboardRuntimeSnapshotForActivity();
-    }
-    throw error;
-  }
-}
-
-function createEmptyDashboardRuntimeSnapshotForActivity(): Record<string, unknown> {
-  return {
-    schemaVersion: RUNTIME_SNAPSHOT_SCHEMA_VERSION,
-    observedAt: new Date().toISOString(),
-    currentTurn: {
-      state: "idle",
-      source: "runtime-snapshot"
-    },
-    replay: {
-      state: "available",
-      source: "runtime-snapshot",
-      chromeControlActions: []
-    }
-  };
-}
-
-function createDefaultDashboardChromeControlActivityIo(): DashboardChromeControlActivityIo {
-  return {
-    mkdir: async (targetPath) => {
-      await fsMkdir(targetPath, { recursive: true });
-    },
-    readFile: (targetPath) => fsReadFile(targetPath, "utf8"),
-    writeFile: (targetPath, content) => fsWriteFile(targetPath, content, "utf8"),
-    rename: (oldPath, newPath) => fsRename(oldPath, newPath)
-  };
-}
-
-function attachDashboardChromeControlActivity(
-  snapshot: DashboardSnapshot,
-  store: DashboardChromeControlActivityStore | undefined
-): DashboardSnapshot {
-  if (!store || store.entries.length === 0) {
-    return snapshot;
-  }
-
-  const currentTurn = {
-    ...snapshot.currentTurn,
-    chromeControlActivity: store.entries.at(-1)
-  };
-  const existingReplayActions = Array.isArray(snapshot.replay.chromeControlActions)
-    ? snapshot.replay.chromeControlActions
-    : [];
-  const replay = {
-    ...snapshot.replay,
-    chromeControlActions: [...existingReplayActions, ...store.entries].slice(-20)
-  };
-
-  return {
-    ...snapshot,
-    currentTurn,
-    replay
   };
 }
 
