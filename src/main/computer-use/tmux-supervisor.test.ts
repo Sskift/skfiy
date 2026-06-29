@@ -412,6 +412,7 @@ describe("money-run supervision smoke script", () => {
     );
 
     expect(scriptSource).toContain("SKFIY_SMOKE_RUNTIME=1");
+    expect(scriptSource).toContain("createSmokeArtifactEvidence");
     expect(scriptSource).toContain("--env");
   });
 
