@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 function readChromeProductSmokeContractSource(): string {
   return [
     "scripts/smoke-chrome-product.mjs",
+    "scripts/smoke-chrome-page-control-evidence.mjs",
     "scripts/smoke-chrome-product-constants.mjs"
   ].map((sourcePath) => readFileSync(path.join(process.cwd(), sourcePath), "utf8"))
     .join("\n");
