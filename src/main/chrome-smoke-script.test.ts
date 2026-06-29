@@ -482,6 +482,18 @@ describe("Chrome product smoke script", () => {
     expect(source).not.toContain('document.querySelector("#submit").addEventListener("click"');
   });
 
+  it("records explicit opt-in and cleanup evidence for Chrome fallback lanes", () => {
+    const source = readChromeProductSmokeContractSource();
+
+    expect(source).toContain("fallback.cleanup");
+    expect(source).toContain("fallbackSwitch.cleanup");
+    expect(source).toContain("cleanupSkfiyFocusLane");
+    expect(source).toContain("requiresFocusSteal: true");
+    expect(source).toContain("stealsFocus: true");
+    expect(source).toContain("stealsFocus: false");
+    expect(source).toContain('result: "not-needed"');
+  });
+
   it("classifies installed Chrome extension action smoke and screenshot blocker lanes", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs");
     const {

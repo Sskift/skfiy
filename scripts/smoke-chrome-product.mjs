@@ -78,6 +78,7 @@ async function main() {
     appPath: options.appPath,
     chromeAppName: options.chromeAppName,
     launchMode: options.launchMode,
+    requiresFocusSteal: options.allowFocusSteal === true,
     stealsFocus: options.allowFocusSteal === true,
     launch: formatLaunchCommand(options, chromeEndpoint),
     fallbackLaunch: formatFallbackLaunchCommand(options),
@@ -357,10 +358,14 @@ async function main() {
         evidence.fallbackRun = {
           command: evidence.command,
           productPath: FALLBACK_PRODUCT_PATH,
+          requiresFocusSteal: true,
+          stealsFocus: true,
           appLaunchViaOpen: true,
           runnerHasTmux: Boolean(process.env.TMUX),
+          cleanup: fallback.cleanup,
           events: fallback.events,
           processesAfterLaunch: fallback.processesAfterLaunch,
+          processesAfterCleanup: fallback.processesAfterCleanup,
           result: classifyChromeFallbackSmokeEvidence({
             events: fallback.events,
             appLaunchViaOpen: true,
@@ -385,10 +390,14 @@ async function main() {
           productPath: FALLBACK_SWITCH_PRODUCT_PATH,
           configuredEndpoint: fallbackSwitch.configuredEndpoint,
           launch: fallbackSwitch.launch,
+          requiresFocusSteal: true,
+          stealsFocus: true,
           appLaunchViaOpen: true,
           runnerHasTmux: Boolean(process.env.TMUX),
+          cleanup: fallbackSwitch.cleanup,
           events: fallbackSwitch.events,
           processesAfterLaunch: fallbackSwitch.processesAfterLaunch,
+          processesAfterCleanup: fallbackSwitch.processesAfterCleanup,
           result: classifyChromeFallbackSwitchEvidence({
             events: fallbackSwitch.events,
             appLaunchViaOpen: true,
@@ -497,6 +506,11 @@ function createFocusStealingLaneSkippedRun({
     ...(launch ? { launch } : {}),
     result: "skipped",
     requiresFocusSteal: true,
+    stealsFocus: false,
+    cleanup: {
+      attempted: false,
+      result: "not-needed"
+    },
     reason: "quiet-background-mode",
     nextAction: "Re-run with --allow-focus-steal to exercise the screenshot fallback lane."
   };
@@ -2428,6 +2442,7 @@ async function runChromeFallbackProductCommand(options, command) {
   const processesAfterLaunch = await readSkfiyProcesses();
   const page = await waitForRendererPage(options.port, options.timeoutMs);
   const cdp = await createCdpClient(page.webSocketDebuggerUrl);
+  let events = [];
 
   try {
     await cdp.send("Runtime.enable");
@@ -2438,13 +2453,16 @@ async function runChromeFallbackProductCommand(options, command) {
       returnByValue: true
     });
 
-    return {
-      events: await runChromeProductCommand(cdp, command, options),
-      processesAfterLaunch
-    };
+    events = await runChromeProductCommand(cdp, command, options);
   } finally {
     cdp.close();
   }
+
+  return {
+    events,
+    processesAfterLaunch,
+    ...await cleanupSkfiyFocusLane()
+  };
 }
 
 async function runChromeFallbackSwitchProductCommand(options, command) {
@@ -2456,6 +2474,7 @@ async function runChromeFallbackSwitchProductCommand(options, command) {
   const processesAfterLaunch = await readSkfiyProcesses();
   const page = await waitForRendererPage(options.port, options.timeoutMs);
   const cdp = await createCdpClient(page.webSocketDebuggerUrl);
+  let events = [];
 
   try {
     await cdp.send("Runtime.enable");
@@ -2466,15 +2485,32 @@ async function runChromeFallbackSwitchProductCommand(options, command) {
       returnByValue: true
     });
 
-    return {
-      configuredEndpoint,
-      launch,
-      events: await runChromeProductCommand(cdp, command, options),
-      processesAfterLaunch
-    };
+    events = await runChromeProductCommand(cdp, command, options);
   } finally {
     cdp.close();
   }
+
+  return {
+    configuredEndpoint,
+    launch,
+    events,
+    processesAfterLaunch,
+    ...await cleanupSkfiyFocusLane()
+  };
+}
+
+async function cleanupSkfiyFocusLane() {
+  await quitSkfiy();
+  await sleep(500);
+  const processesAfterCleanup = await readSkfiyProcesses();
+
+  return {
+    cleanup: {
+      attempted: true,
+      result: processesAfterCleanup.length === 0 ? "passed" : "processes-still-running"
+    },
+    processesAfterCleanup
+  };
 }
 
 async function runChromeBringYourOwnCurrentPageCommand(cdp, options, evidence) {

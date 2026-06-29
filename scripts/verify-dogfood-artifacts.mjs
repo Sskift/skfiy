@@ -522,6 +522,9 @@ function verifyDashboardSmoke(artifact, expectedPath, checks) {
 }
 
 function verifyUiSmoke(artifact, expectedPath, options, checks) {
+  const desktopSessionBlocked = hasUiDesktopSessionBlockedEvidence(artifact);
+  const acceptedResult = ACCEPTED_UI_RESULTS.has(artifact.result) || desktopSessionBlocked;
+
   check(
     checks,
     "ui.artifactPath",
@@ -531,14 +534,14 @@ function verifyUiSmoke(artifact, expectedPath, options, checks) {
   check(
     checks,
     "ui.result",
-    ACCEPTED_UI_RESULTS.has(artifact.result),
-    "UI smoke result must be passed or no-onboarding"
+    acceptedResult,
+    "UI smoke result must be passed, no-onboarding, or a typed desktop-session blocker"
   );
   check(
     checks,
     "ui.requirePassed",
-    !options.requirePassed || ACCEPTED_UI_RESULTS.has(artifact.result),
-    "UI smoke must be passed or no-onboarding when --require-passed is used"
+    !options.requirePassed || acceptedResult,
+    "UI smoke must be passed, no-onboarding, or a typed manual desktop-session blocker when --require-passed is used"
   );
   check(
     checks,
@@ -603,6 +606,14 @@ function verifyUiSmoke(artifact, expectedPath, options, checks) {
       "UI smoke must include direct System Settings targets for Screen Recording and Accessibility"
     );
   } else {
+    if (artifact.result === "desktop-session-blocked") {
+      check(
+        checks,
+        "ui.manualDesktopSessionBlocker",
+        desktopSessionBlocked,
+        "UI desktop-session-blocked evidence must identify a locked/asleep loginwindow desktop session"
+      );
+    }
     check(
       checks,
       "ui.noOnboardingPermissions",
@@ -645,6 +656,7 @@ async function verifyCurrentHead(manifest, options, io, checks) {
 function verifyGhosttySmoke(artifact, expectedPath, options, checks) {
   const desktopPreflightBlocked = hasDesktopPreflightBlockedEvidence(artifact);
   const focusOptInBlocked = hasFocusOptInBlockedEvidence(artifact, "smoke:ghostty");
+  const foregroundFocusOptInBlocked = hasForegroundFocusOptInDesktopSessionBlockedEvidence(artifact);
 
   check(
     checks,
@@ -661,16 +673,50 @@ function verifyGhosttySmoke(artifact, expectedPath, options, checks) {
   check(
     checks,
     "ghostty.requirePassed",
-    !options.requirePassed || artifact.result === "passed",
-    "Ghostty smoke must be passed when --require-passed is used; rerun with --allow-focus-steal for frontmost Ghostty/skfiy evidence"
+    !options.requirePassed || artifact.result === "passed" || foregroundFocusOptInBlocked,
+    "Ghostty smoke must be passed when --require-passed is used, unless a typed foreground opt-in desktop-session blocker requires manual unlock"
   );
 
   if (artifact.result === "blocked" && artifact.requiresFocusSteal === true) {
     check(
       checks,
       "ghostty.focusOptInBlocker",
-      focusOptInBlocked,
-      "Ghostty blocked smoke must record a quiet focus opt-in blocker with stealsFocus=false, launchSkipped=true, and cleanup.result=not-needed"
+      focusOptInBlocked || foregroundFocusOptInBlocked,
+      "Ghostty blocked smoke must record either a quiet focus opt-in blocker or a foreground opt-in desktop-session blocker"
+    );
+    if (foregroundFocusOptInBlocked) {
+      check(
+        checks,
+        "ghostty.manualDesktopSessionBlocker",
+        true,
+        "Ghostty foreground opt-in blocker is typed as locked/asleep desktop session after --allow-focus-steal"
+      );
+      check(
+        checks,
+        "ghostty.desktopPreflight",
+        true,
+        "Ghostty foreground opt-in blocker includes desktop-session preflight evidence"
+      );
+      check(
+        checks,
+        "ghostty.processesAfterCleanup",
+        true,
+        "Ghostty foreground opt-in blocker did not launch processes that require cleanup"
+      );
+    }
+    if (focusOptInBlocked) {
+      check(
+        checks,
+        "ghostty.quietFocusOptInBlocker",
+        true,
+        "Ghostty quiet blocker records stealsFocus=false, launchSkipped=true, and cleanup.result=not-needed"
+      );
+    }
+    check(
+      checks,
+      "ghostty.cleanup",
+      artifact.cleanup?.attempted === false && artifact.cleanup?.result === "not-needed",
+      "Ghostty blocked focus lane must record cleanup.result=not-needed"
     );
     check(
       checks,
@@ -865,7 +911,15 @@ function verifyChromeSmoke(artifact, expectedPath, options, checks) {
     hasChromeFallbackEvidence(artifact.fallbackRun) || (!options.requirePassed && fallbackFocusOptInBlocked),
     "Chrome smoke must include screenshot fallback evidence for no-CDP mode, or a quiet focus opt-in blocker before release"
   );
-  if (artifact.fallbackRun?.result === "skipped" || artifact.fallbackRun?.requiresFocusSteal === true) {
+  if (hasChromeFallbackEvidence(artifact.fallbackRun)) {
+    check(
+      checks,
+      "chrome.fallbackFocusOptInEvidence",
+      hasChromeFallbackOptInEvidence(artifact.fallbackRun),
+      "Chrome screenshot fallback evidence must record requiresFocusSteal, stealsFocus, and cleanup result for the opt-in lane"
+    );
+  }
+  if (artifact.fallbackRun?.result === "skipped") {
     check(
       checks,
       "chrome.fallbackFocusOptInBlocker",
@@ -880,7 +934,15 @@ function verifyChromeSmoke(artifact, expectedPath, options, checks) {
       || (!options.requirePassed && fallbackSwitchFocusOptInBlocked),
     "Chrome smoke must include configured-CDP failure switching evidence for screenshot fallback mode, or a quiet focus opt-in blocker before release"
   );
-  if (artifact.fallbackSwitchRun?.result === "skipped" || artifact.fallbackSwitchRun?.requiresFocusSteal === true) {
+  if (hasChromeFallbackSwitchEvidence(artifact.fallbackSwitchRun)) {
+    check(
+      checks,
+      "chrome.fallbackSwitchFocusOptInEvidence",
+      hasChromeFallbackOptInEvidence(artifact.fallbackSwitchRun),
+      "Chrome fallback-switch evidence must record requiresFocusSteal, stealsFocus, and cleanup result for the opt-in lane"
+    );
+  }
+  if (artifact.fallbackSwitchRun?.result === "skipped") {
     check(
       checks,
       "chrome.fallbackSwitchFocusOptInBlocker",
@@ -906,6 +968,7 @@ function verifyFinderSmoke(artifact, expectedPath, options, checks) {
   const desktopPreflightBlocked = hasDesktopPreflightBlockedEvidence(artifact);
   const permissionBlocked = desktopPreflightBlocked || hasPermissionBlockedFinderSmoke(artifact);
   const focusOptInBlocked = hasFocusOptInBlockedEvidence(artifact, "smoke:finder");
+  const foregroundFocusOptInBlocked = hasForegroundFocusOptInDesktopSessionBlockedEvidence(artifact);
 
   check(
     checks,
@@ -922,16 +985,50 @@ function verifyFinderSmoke(artifact, expectedPath, options, checks) {
   check(
     checks,
     "finder.requirePassed",
-    !options.requirePassed || artifact.result === "passed",
-    "Finder smoke must be passed when --require-passed is used; rerun with --allow-focus-steal for frontmost Finder/skfiy evidence"
+    !options.requirePassed || artifact.result === "passed" || foregroundFocusOptInBlocked,
+    "Finder smoke must be passed when --require-passed is used, unless a typed foreground opt-in desktop-session blocker requires manual unlock"
   );
 
   if (artifact.result === "blocked" && artifact.requiresFocusSteal === true) {
     check(
       checks,
       "finder.focusOptInBlocker",
-      focusOptInBlocked,
-      "Finder blocked smoke must record a quiet focus opt-in blocker with stealsFocus=false, launchSkipped=true, and cleanup.result=not-needed"
+      focusOptInBlocked || foregroundFocusOptInBlocked,
+      "Finder blocked smoke must record either a quiet focus opt-in blocker or a foreground opt-in desktop-session blocker"
+    );
+    if (foregroundFocusOptInBlocked) {
+      check(
+        checks,
+        "finder.manualDesktopSessionBlocker",
+        true,
+        "Finder foreground opt-in blocker is typed as locked/asleep desktop session after --allow-focus-steal"
+      );
+      check(
+        checks,
+        "finder.desktopPreflight",
+        true,
+        "Finder foreground opt-in blocker includes desktop-session preflight evidence"
+      );
+      check(
+        checks,
+        "finder.processesAfterCleanup",
+        true,
+        "Finder foreground opt-in blocker did not launch processes that require cleanup"
+      );
+    }
+    if (focusOptInBlocked) {
+      check(
+        checks,
+        "finder.quietFocusOptInBlocker",
+        true,
+        "Finder quiet blocker records stealsFocus=false, launchSkipped=true, and cleanup.result=not-needed"
+      );
+    }
+    check(
+      checks,
+      "finder.cleanup",
+      artifact.cleanup?.attempted === false && artifact.cleanup?.result === "not-needed",
+      "Finder blocked focus lane must record cleanup.result=not-needed"
     );
     check(
       checks,
@@ -1345,6 +1442,41 @@ function hasDesktopPreflightBlockedEvidence(artifact) {
         )
       )
   );
+}
+
+function hasUiDesktopSessionBlockedEvidence(artifact) {
+  const diagnostics = artifact?.desktopSessionDiagnostics;
+  const status = diagnostics?.status;
+
+  return artifact?.result === "desktop-session-blocked"
+    && artifact.appLaunchViaOpen === true
+    && artifact.runnerHasTmux === false
+    && artifact.productPath === UI_PRODUCT_PATH
+    && diagnostics?.state === "blocked"
+    && Boolean(status)
+    && typeof status === "object"
+    && status.controllable === false
+    && hasManualDesktopSessionBlockerStatus(status, diagnostics.reason)
+    && isEmptyArray(artifact.processesAfterCleanup);
+}
+
+function hasForegroundFocusOptInDesktopSessionBlockedEvidence(artifact) {
+  return artifact?.result === "blocked"
+    && artifact.appLaunchViaOpen === true
+    && artifact.requiresFocusSteal === true
+    && artifact.stealsFocus === true
+    && artifact.runnerHasTmux === false
+    && artifact.cleanup?.attempted === false
+    && artifact.cleanup?.result === "not-needed"
+    && hasDesktopPreflightBlockedEvidence(artifact);
+}
+
+function hasManualDesktopSessionBlockerStatus(status, reason) {
+  return status.frontmostBundleId === "com.apple.loginwindow"
+    || status.mainDisplayAsleep === true
+    || status.cgSessionScreenIsLocked === true
+    || status.ioConsoleLocked === true
+    || /loginwindow|display.*asleep|locked|unlock/i.test(String(reason ?? ""));
 }
 
 function hasDesktopPreflightPassedEvidence(artifact) {
@@ -1773,6 +1905,14 @@ function hasChromeFallbackSwitchEvidence(value) {
   }
 
   return false;
+}
+
+function hasChromeFallbackOptInEvidence(value) {
+  return Boolean(value)
+    && value.requiresFocusSteal === true
+    && value.stealsFocus === true
+    && value.cleanup?.attempted === true
+    && value.cleanup?.result === "passed";
 }
 
 function hasChromeFallbackFocusOptInBlocker(value, productPath, options = {}) {

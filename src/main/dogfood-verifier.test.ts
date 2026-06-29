@@ -327,8 +327,15 @@ describe("dogfood artifact verifier", () => {
       result: "fallback-blocked",
       command: "打开 Chrome 测试页面 file:///tmp/skfiy-chrome.html 并提取正文",
       productPath: "renderer -> preload -> main -> helper observe_app -> Chrome screenshot fallback",
+      requiresFocusSteal: true,
+      stealsFocus: true,
       appLaunchViaOpen: true,
       runnerHasTmux: false,
+      cleanup: {
+        attempted: true,
+        result: "passed"
+      },
+      processesAfterCleanup: [],
       events: [
         {
           status: "needs_confirmation",
@@ -341,8 +348,15 @@ describe("dogfood artifact verifier", () => {
       command: "打开 Chrome 测试页面 file:///tmp/skfiy-chrome.html 并提取正文",
       productPath: "renderer -> preload -> main -> CDP failure -> helper observe_app -> Chrome screenshot fallback",
       configuredEndpoint: "http://127.0.0.1:65530",
+      requiresFocusSteal: true,
+      stealsFocus: true,
       appLaunchViaOpen: true,
       runnerHasTmux: false,
+      cleanup: {
+        attempted: true,
+        result: "passed"
+      },
+      processesAfterCleanup: [],
       events: [
         {
           status: "executing",
@@ -1168,6 +1182,113 @@ describe("dogfood artifact verifier", () => {
       checks: expect.arrayContaining([
         expect.objectContaining({ id: "ghostty.desktopPreflight", ok: true }),
         expect.objectContaining({ id: "finder.desktopPreflight", ok: true })
+      ])
+    });
+  });
+
+  it("accepts foreground opt-in desktop-session blockers as typed manual blockers under require-passed", async () => {
+    const {
+      verifyDogfoodArtifacts
+    } = await import(pathToFileURL(modulePath).href) as {
+      verifyDogfoodArtifacts: (
+        input: Record<string, unknown>,
+        io?: Record<string, unknown>
+      ) => Promise<Record<string, unknown>>;
+    };
+    const manifestPath = "/repo/.skfiy-alpha/skfiy.json";
+    const uiSmokePath = "/repo/.skfiy-smoke/ui.json";
+    const ghosttySmokePath = "/repo/.skfiy-smoke/ghostty.json";
+    const chromeSmokePath = "/repo/.skfiy-smoke/chrome.json";
+    const finderSmokePath = "/repo/.skfiy-smoke/finder.json";
+    const zipPath = "/repo/.skfiy-alpha/skfiy.zip";
+    const desktopPreflight = createDisplayAsleepPreflightBlockedEvidence();
+    const desktopPreflightEvent = {
+      status: "failed",
+      message: desktopPreflight.reason,
+      desktopPreflight
+    };
+    const uiDesktopSessionDiagnostics = {
+      state: "blocked",
+      status: {
+        controllable: false,
+        frontmostBundleId: "com.apple.loginwindow",
+        frontmostLocalizedName: "loginwindow",
+        frontmostProcessIdentifier: 591,
+        mainDisplayAsleep: true
+      },
+      reason: "Main display is asleep and desktop session is locked by loginwindow (pid 591). Wake and unlock the Mac, then retry."
+    };
+    const createForegroundDesktopBlocker = (artifactPath: string, productPath: string) => ({
+      result: "blocked",
+      appLaunchViaOpen: true,
+      runnerHasTmux: false,
+      requiresFocusSteal: true,
+      stealsFocus: true,
+      cleanup: {
+        attempted: false,
+        result: "not-needed"
+      },
+      productPath,
+      artifactPath,
+      desktopPreflight,
+      events: [desktopPreflightEvent]
+    });
+
+    await expect(verifyDogfoodArtifacts({
+      manifestPath,
+      requirePassed: true
+    }, createMemoryIo({
+      [manifestPath]: {
+        schemaVersion: 1,
+        appName: "skfiy",
+        commitSha: "abc123",
+        bundleIdentifier: "com.sskift.skfiy",
+        zip: { path: zipPath, bytes: 42, sha256: empty42ByteZipSha256 },
+        uiSmokeArtifactPath: uiSmokePath,
+        smokeArtifactPath: ghosttySmokePath,
+        chromeSmokeArtifactPath: chromeSmokePath,
+        finderSmokeArtifactPath: finderSmokePath,
+        requiredDogfoodEvidence: requiredManifestEvidence
+      },
+      [zipPath]: Buffer.alloc(42),
+      [uiSmokePath]: {
+        ...createUiSmokeArtifact(uiSmokePath),
+        result: "desktop-session-blocked",
+        onboardingVisible: false,
+        permissionRows: [],
+        permissions: {
+          screenRecording: { state: "granted" },
+          accessibility: { state: "granted" }
+        },
+        desktopSessionDiagnostics: uiDesktopSessionDiagnostics
+      },
+      [ghosttySmokePath]: createForegroundDesktopBlocker(
+        ghosttySmokePath,
+        "renderer -> preload -> main -> helper -> Ghostty"
+      ),
+      [chromeSmokePath]: createChromeSmokeArtifact(chromeSmokePath),
+      [finderSmokePath]: {
+        ...createForegroundDesktopBlocker(
+          finderSmokePath,
+          "renderer -> preload -> main -> helper observe_app -> helper finder item layout -> helper drag -> fs -> Finder"
+        ),
+        targetMode: "item-drag-drop",
+        finderObservation: {
+          result: "blocked",
+          reason: desktopPreflight.reason
+        }
+      }
+    }))).resolves.toMatchObject({
+      result: "passed",
+      errors: [],
+      checks: expect.arrayContaining([
+        expect.objectContaining({ id: "ui.manualDesktopSessionBlocker", ok: true }),
+        expect.objectContaining({ id: "ghostty.requirePassed", ok: true }),
+        expect.objectContaining({ id: "ghostty.manualDesktopSessionBlocker", ok: true }),
+        expect.objectContaining({ id: "finder.requirePassed", ok: true }),
+        expect.objectContaining({ id: "finder.manualDesktopSessionBlocker", ok: true }),
+        expect.objectContaining({ id: "chrome.fallbackFocusOptInEvidence", ok: true }),
+        expect.objectContaining({ id: "chrome.fallbackSwitchFocusOptInEvidence", ok: true })
       ])
     });
   });
@@ -2713,6 +2834,11 @@ function createChromeFocusOptInSkippedRun({
     ...(configuredEndpoint ? { configuredEndpoint } : {}),
     result: "skipped",
     requiresFocusSteal: true,
+    stealsFocus: false,
+    cleanup: {
+      attempted: false,
+      result: "not-needed"
+    },
     reason: "quiet-background-mode",
     nextAction: "Re-run with --allow-focus-steal to exercise the screenshot fallback lane."
   };
