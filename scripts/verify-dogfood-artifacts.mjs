@@ -1164,6 +1164,7 @@ function verifyFinderSmoke(artifact, expectedPath, options, checks) {
 function verifyMoneyRunSmoke(artifact, expectedPath, options, checks) {
   const focusOptInBlocked = hasFocusOptInBlockedEvidence(artifact, "smoke:money-run")
     && artifact.mutatesSession === false;
+  const needsAttentionBlocked = hasMoneyRunNeedsAttentionEvidence(artifact);
 
   check(
     checks,
@@ -1174,9 +1175,18 @@ function verifyMoneyRunSmoke(artifact, expectedPath, options, checks) {
   check(
     checks,
     "moneyRun.result",
-    artifact.result === "passed" || (!options.requirePassed && focusOptInBlocked),
-    "money-run supervision smoke must pass before it can count as long-horizon evidence, or record a quiet focus opt-in blocker before release"
+    artifact.result === "passed" || needsAttentionBlocked || (!options.requirePassed && focusOptInBlocked),
+    "money-run supervision smoke must pass or record a typed read-only needs-attention blocker"
   );
+
+  if (artifact.result === "needs_attention") {
+    check(
+      checks,
+      "moneyRun.needsAttentionBlocker",
+      needsAttentionBlocked,
+      "money-run needs_attention evidence must be read-only and recommend inspect_output"
+    );
+  }
 
   if (artifact.result === "blocked" && artifact.requiresFocusSteal === true) {
     check(
@@ -1514,6 +1524,33 @@ function hasFocusOptInBlockedEvidence(artifact, scriptName) {
     && typeof artifact.reason === "string"
     && artifact.reason.includes(`${scriptName} product path requires frontmost app control`)
     && artifact.reason.includes("--allow-focus-steal");
+}
+
+function hasMoneyRunNeedsAttentionEvidence(artifact) {
+  const report = artifact?.tmuxSupervisionReport;
+  const recommendation = report?.recommendation;
+
+  return artifact?.result === "needs_attention"
+    && artifact.appLaunchViaOpen === true
+    && artifact.runnerHasTmux === false
+    && artifact.productPath === MONEY_RUN_PRODUCT_PATH
+    && artifact.mutatesSession === false
+    && report?.sessionName === "money-run"
+    && report?.mutatesSession === false
+    && report?.status === "needs_attention"
+    && typeof report?.summary === "object"
+    && Array.isArray(report?.signals)
+    && report.signals.some((signal) =>
+      signal?.type === "error-marker"
+        && signal?.severity === "attention"
+        && typeof signal?.paneId === "string"
+        && typeof signal?.message === "string"
+    )
+    && recommendation?.action === "inspect_output"
+    && recommendation?.mutatesSession === false
+    && artifact.cleanup?.attempted === true
+    && artifact.cleanup?.result === "passed"
+    && isEmptyArray(artifact.processesAfterCleanup);
 }
 
 function hasRequiredPermissionRows(value) {

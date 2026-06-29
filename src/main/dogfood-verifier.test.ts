@@ -1293,6 +1293,100 @@ describe("dogfood artifact verifier", () => {
     });
   });
 
+  it("accepts money-run needs_attention as a typed read-only live-session blocker", async () => {
+    const {
+      verifyDogfoodArtifacts
+    } = await import(pathToFileURL(modulePath).href) as {
+      verifyDogfoodArtifacts: (
+        input: Record<string, unknown>,
+        io?: Record<string, unknown>
+      ) => Promise<Record<string, unknown>>;
+    };
+    const manifestPath = "/repo/.skfiy-alpha/skfiy.json";
+    const uiSmokePath = "/repo/.skfiy-smoke/ui.json";
+    const ghosttySmokePath = "/repo/.skfiy-smoke/ghostty.json";
+    const chromeSmokePath = "/repo/.skfiy-smoke/chrome.json";
+    const finderSmokePath = "/repo/.skfiy-smoke/finder.json";
+    const moneyRunSmokePath = "/repo/.skfiy-smoke/money-run.json";
+    const zipPath = "/repo/.skfiy-alpha/skfiy.zip";
+
+    await expect(verifyDogfoodArtifacts({
+      manifestPath,
+      requirePassed: true
+    }, createMemoryIo({
+      [manifestPath]: {
+        schemaVersion: 1,
+        appName: "skfiy",
+        commitSha: "abc123",
+        bundleIdentifier: "com.sskift.skfiy",
+        zip: { path: zipPath, bytes: 42, sha256: empty42ByteZipSha256 },
+        uiSmokeArtifactPath: uiSmokePath,
+        smokeArtifactPath: ghosttySmokePath,
+        chromeSmokeArtifactPath: chromeSmokePath,
+        finderSmokeArtifactPath: finderSmokePath,
+        moneyRunSmokeArtifactPath: moneyRunSmokePath,
+        requiredDogfoodEvidence: requiredManifestEvidence
+      },
+      [zipPath]: Buffer.alloc(42),
+      [uiSmokePath]: createUiSmokeArtifact(uiSmokePath),
+      [ghosttySmokePath]: createPassedGhosttySmokeArtifact(ghosttySmokePath),
+      [chromeSmokePath]: createChromeSmokeArtifact(chromeSmokePath),
+      [finderSmokePath]: createFinderSmokeArtifact(finderSmokePath),
+      [moneyRunSmokePath]: {
+        result: "needs_attention",
+        appLaunchViaOpen: true,
+        runnerHasTmux: false,
+        productPath: "LaunchServices -> renderer -> preload -> main -> tmux supervision -> tmux read-only probes",
+        artifactPath: moneyRunSmokePath,
+        events: [
+          {
+            status: "approval_required",
+            message: "Approval required: money-run tmux supervision is read-only but requires user approval."
+          }
+        ],
+        approvalRequired: true,
+        mutatesSession: false,
+        tmuxSupervisionReport: {
+          sessionName: "money-run",
+          mutatesSession: false,
+          status: "needs_attention",
+          summary: {
+            windowCount: 1,
+            paneCount: 1
+          },
+          signals: [
+            {
+              type: "error-marker",
+              severity: "attention",
+              paneId: "%4",
+              matchedText: "FAILED",
+              message: "tmux pane %4 recent output contains an obvious error marker."
+            }
+          ],
+          recommendation: {
+            action: "inspect_output",
+            reason: "money-run recent output contains an obvious error marker in pane %4.",
+            mutatesSession: false
+          }
+        },
+        cleanup: {
+          attempted: true,
+          result: "passed"
+        },
+        processesAfterCleanup: []
+      }
+    }))).resolves.toMatchObject({
+      result: "passed",
+      errors: [],
+      checks: expect.arrayContaining([
+        expect.objectContaining({ id: "moneyRun.result", ok: true }),
+        expect.objectContaining({ id: "moneyRun.needsAttentionBlocker", ok: true }),
+        expect.objectContaining({ id: "moneyRun.readOnly", ok: true }),
+        expect.objectContaining({ id: "moneyRun.report", ok: true })
+      ])
+    });
+  });
+
   it("fails UI smoke evidence that omits desktop session diagnostics", async () => {
     const {
       verifyDogfoodArtifacts
