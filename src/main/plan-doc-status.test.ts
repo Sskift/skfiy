@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 interface LatestAlphaEvidence {
   appName: string;
   tagName: string;
-  releaseUrl: string;
+  releaseUrl?: string;
+  releaseStatus?: string;
   commitSha: string;
   zipSha256: string;
   smokeArtifacts: {
@@ -58,13 +59,17 @@ describe("implementation plan status docs", () => {
     expect(readme).not.toContain("skfiy-alpha-2e292e9");
   });
 
-  it("keeps latest published alpha release evidence internally consistent without voice artifacts", () => {
+  it("keeps latest alpha evidence internally consistent without voice artifacts", () => {
     const evidence = readLatestAlphaEvidence();
     const shortSha = evidence.commitSha.slice(0, 7);
 
     expect(evidence.appName).toBe("skfiy");
     expect(evidence.tagName).toBe(`skfiy-alpha-${shortSha}`);
-    expect(evidence.releaseUrl).toContain(evidence.tagName);
+    if (typeof evidence.releaseUrl === "string") {
+      expect(evidence.releaseUrl).toContain(evidence.tagName);
+    } else {
+      expect(evidence.releaseStatus).toBe("not-published");
+    }
     expect(evidence.zipSha256).toMatch(/^[a-f0-9]{64}$/);
     expect(evidence.smokeArtifacts.ui).toContain(shortSha);
     expect(evidence.smokeArtifacts.ghostty).toContain(shortSha);

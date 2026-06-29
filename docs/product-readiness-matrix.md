@@ -209,12 +209,13 @@ top of that baseline.
 - money-run supervision is still non-mutating. If pane output contains an error
   marker such as an `AttributeError`, status and Dashboard should report
   `money-run-needs-attention` with recommendation action `inspect_output`.
-- Local alpha evidence was regenerated for `7666314` and passed
-  `dogfood:verify --require-current-head` at that commit. It is not published
-  dogfood evidence: `docs/release-evidence/latest-alpha.json` still points to
-  `2e292e9`, the tracking issue input is missing, and broader release ownership
-  has not accepted the current branch as publishable dogfood. Any later source
-  commit must regenerate alpha evidence before publication.
+- Local alpha evidence was regenerated for `04bba51` and is recorded as a
+  local `not-published` alpha in `docs/release-evidence/latest-alpha.json`.
+  It is not GitHub release evidence: UI, Ghostty, and Finder foreground lanes
+  are blocked by the locked/asleep desktop session, the tracking issue input is
+  missing, and broader release ownership has not accepted the current branch as
+  publishable dogfood. Any later source commit must regenerate alpha evidence
+  before publication.
 
 ## Subagent Convergence
 
@@ -242,14 +243,15 @@ authorization, release evidence, and product design gaps.
   Installed-extension execution with the real Chromium id now has a passed local
   action smoke; dashboard and Chrome smokes still both need to stay in the
   release gate so the operator surface and CLI proof cannot drift apart.
-- Release SRE: `7666314` local alpha evidence is verifier-checkable with UI,
-  Ghostty, Chrome, Finder, and dashboard artifacts for that commit, but
-  `latest-alpha.json` remains the old published `2e292e9`. `dogfood:status`
-  correctly emits `missing-tracking-issue` until a tracking issue/file is
-  provided. After `7627010`, that `7666314` alpha is stale and any new app-code
-  commit must regenerate alpha evidence before publication. Current-head status
-  now emits the app-relevant changed files, commit-scoped smoke artifact paths,
-  the rerun smoke commands, and the matching `alpha:artifact` command.
+- Release SRE: `04bba51` local alpha evidence is verifier-checkable with UI,
+  Ghostty, Chrome, Finder, dashboard, and money-run artifacts for that commit,
+  and `latest-alpha.json` points at that local unsigned artifact without a
+  `releaseUrl`. `dogfood:status` must keep emitting typed blockers until the
+  locked/asleep desktop session is cleared and a tracking issue/file is
+  provided. Any new app-code commit must regenerate alpha evidence before
+  publication. Current-head status now emits the app-relevant changed files,
+  commit-scoped smoke artifact paths, the rerun smoke commands, and the
+  matching `alpha:artifact` command.
 - Real Computer Use: pet drag/click/stop, Ghostty recovery, Chrome CDP/native
   host paths, Finder Automation, and automation-monitor observation have real
   evidence. Frontmost or other-app routing remains future adapter work and is
@@ -259,7 +261,7 @@ authorization, release evidence, and product design gaps.
 | --- | --- | --- | --- | --- |
 | P0 | Agent and routing | Runtime approval now preserves a single `{turnId, toolCallId}` through app-policy approval, orchestrator approval, denial, stop, bypass, completion, and replay evidence. Main/preload/renderer now share canonical `planned`, `running`, `denied`, `blocked`, `failed`, `cancelled`, and `completed` task states. | Keep route, replay, preload, renderer, and pet status contracts aligned as more terminal states are added. | `npx vitest run src/main/assistant-computer-use-executor.test.ts src/main/assistant-tools-main-wiring.test.ts src/main/approval-bypass-main-wiring.test.ts src/main/runtime-snapshot.test.ts src/main/computer-use/turn-replay-store.test.ts src/main/computer-use/turn-transcript.test.ts src/renderer/App.test.tsx src/main/task-status-contract.test.ts --reporter=dot` |
 | P0 | Dashboard and settings | React now owns provider, Computer Use, Browser, Dogfood/release, replay, Chrome/Finder/Ghostty readiness, Chrome page action controls, Chrome host-policy controls, dashboard build identity, and automation monitor scheduler lifecycle. Provider settings expose Codex/Claude Code/Hermes readiness without leaking cwd/token-like paths, Computer Use Planner settings live under Agent tools as advanced tool-layer settings, and the overview leads with the operator workspace before the auxiliary evidence graph. Real Chromium extension id `plcpkkhlcacihjfohlojdknnkademlno` now proves installed-extension Native Messaging and page actions through a passed local action smoke. Dashboard smoke is a no-open Dashboard product path and now passes when the Dashboard accurately surfaces missing fresh Chrome evidence as typed `needs-evidence`. | Keep the installed-extension action smoke and dashboard smoke together in the release gate so the selected target tab, host-policy state, page actions, provider health, scheduler state, stale-dashboard detection, and operator surface all stay aligned. | `npx vitest run src/dashboard/DashboardApp.test.tsx src/main/dashboard-data.test.ts src/main/dashboard-server.test.ts src/main/dashboard-status.test.ts src/main/dashboard-evidence-summary.test.ts src/main/dashboard-smoke-script.test.ts --reporter=dot` and `npm run smoke:dashboard -- --cli dist/skfiy --extension-chrome-app "Chromium" --extension-id <id> --require-passed --output .skfiy-smoke/dashboard-<commit>.json` |
-| P0 | Release and dogfood SRE | `docs/release-evidence/latest-alpha.json` still points to old published commit `2e292e9`; alpha evidence for `7666314` verifies locally, but any later source commit must regenerate it before publication. `dogfood:status` now turns stale app-code HEAD into machine-readable refresh commands instead of a vague handoff note. | Publish/update latest-alpha only if release ownership accepts the locked-desktop Ghostty/Finder blocker artifacts and a tracking issue/file is provided; otherwise rerun the status-emitted current-head smokes and then the emitted `alpha:artifact` command. | `npm run dogfood:verify -- --manifest <current-alpha-manifest> --require-current-head` plus `npx vitest run src/main/dogfood-status.test.ts --reporter=dot` |
+| P0 | Release and dogfood SRE | `docs/release-evidence/latest-alpha.json` now points to local unsigned `04bba51` alpha evidence without a `releaseUrl`; this is not a published release. UI, Ghostty, and Finder foreground lanes are typed `desktop-session-blocked` manual blockers until the Mac is awake and unlocked. | Publish only after release ownership accepts the evidence, a tracking issue/file is provided, and strict foreground smokes are rerun on an unlocked desktop; otherwise keep the local alpha marked `not-published`. | `npm run dogfood:verify -- --manifest <current-alpha-manifest> --require-current-head --require-passed` plus `npx vitest run src/main/dogfood-status.test.ts src/main/dogfood-verifier.test.ts --reporter=dot` |
 | P0 | Release and dogfood SRE | Current machine evidence proves UI, Chrome paths, Ghostty recovery, Finder Automation, Dashboard, provider readiness collection, and automation-monitor observation. Remaining live blockers must stay typed: Browser Context may be blocked by host policy or Chrome optional permission, money-run may need output inspection, provider dry-run may be `auth-or-permission-blocked`, provider version probes may be `version-check-failed`, and dashboard readiness may be stale-build blocked. | Record blocker artifacts first, then rerun strict smokes after the specific host policy, Chrome permission, provider auth/version issue, dashboard runtime, or monitored pane issue is resolved. | `npm run smoke:desktop-session -- --output .skfiy-smoke/desktop-session-<commit>.json` plus strict smoke reruns |
 | P0 | Release and dogfood SRE | Dashboard and automation-monitor smokes are first-class alpha manifest/verifier/status/publish/prepare inputs, and `dogfood:status` can emit non-mutating blocker status with current-head refresh commands. Dashboard and automation-monitor artifacts exist locally, but release evidence must be regenerated after each source commit and accepted by release ownership before publication. | Keep regenerated alpha evidence local until release ownership accepts blockers and tracking issue state exists; regenerate after each source commit using commit-scoped smoke paths. | `npx vitest run src/main/alpha-artifact.test.ts src/main/alpha-github-release.test.ts src/main/dogfood-status.test.ts src/main/dogfood-verifier.test.ts src/main/alpha-dogfood-prepare.test.ts --reporter=dot` |
 | P0 | Computer Use adapters | Unknown-app routing must clarify until a named adapter contract and packaged smoke evidence exist. Route selection is based on current evidence-backed adapters, not a permanent app list. | Keep not-yet-adapted visible-app detection returning `needs_clarification`; Ghostty, Chrome/Chromium, Finder, and money-run supervision are the current verified routes while broader Computer Use adapter work continues after the Repair Gate. | `npx vitest run src/main/task-routing.test.ts src/main/plan-doc-status.test.ts --reporter=dot` plus boundary `rg` |

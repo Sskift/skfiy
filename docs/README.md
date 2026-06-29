@@ -17,8 +17,9 @@ their contracts have been folded into the active plan, canonical docs, or tests.
   Native Messaging, Browser Context readiness, and recovery docs.
 - `product-readiness-matrix.md`: supervisor-facing product boundary,
   workstream ownership, real-scenario acceptance, and QA/SRE gate.
-- `release-evidence/latest-alpha.json`: latest published alpha pointer used by
-  dashboard and dogfood readiness checks.
+- `release-evidence/latest-alpha.json`: latest alpha pointer used by dashboard
+  and dogfood readiness checks. A `releaseUrl` is present only after a real
+  GitHub alpha release is published.
 - `superpowers/plans/2026-06-23-pet-agent-browser-dashboard.md`: the single
   active implementation plan for Pet usability, Background Agent provider
   selection, Chrome browser context, Dashboard visibility, and validation.
