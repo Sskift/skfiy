@@ -33,7 +33,7 @@ focus. The `release` profile combines contract and packaged no-focus checks.
 The `field` profile is opt-in only because it can activate skfiy, Ghostty,
 Finder, Chromium/Chrome, or other target apps.
 
-Use these individual smoke targets when a touched surface needs direct evidence:
+Use these individual smoke targets when a touched surface needs direct verification:
 
 - `npm run smoke:ui -- --output .skfiy-smoke/ui-current.json`
 - `npm run smoke:dashboard -- --output .skfiy-smoke/dashboard-current.json`
@@ -45,17 +45,22 @@ Use these individual smoke targets when a touched surface needs direct evidence:
 
 `--require-passed` is only appropriate after `smoke:desktop-session` passes and Screen Recording plus Accessibility are granted to the packaged `skfiy.app` identity.
 
-## Dogfood Flow
+## Local Verification Flow
 
 1. Build and package `dist/skfiy.app` plus `dist/skfiy`.
 2. Run `smoke:v2 --profile release`, then UI, Dashboard, Ghostty, Chrome,
    Finder, and optional money-run smokes when those surfaces changed.
-3. Create the alpha artifact with `npm run alpha:artifact`, passing the active smoke artifact paths.
-4. Verify with `npm run dogfood:verify -- --manifest <alpha-manifest>`.
-5. Assign real testers with `npm run dogfood:tester`; it runs packaged-app smokes sequentially and creates a checked issue draft.
-6. Maintainers review reports before adding `dogfood:accepted` and workflow labels.
+3. Keep smoke JSON only while it is useful for debugging the current change.
+4. Do not create release, cohort, or tester-proof artifacts from local smoke output.
 
-Dogfood reports require UI/Ghostty/Chrome/Finder artifact paths, app bundle preflight, pet drag proof, panic stop evidence, Computer Use screenshots/actions when available, and accepted GitHub issue source metadata.
+## Release Check
+
+Use the macOS release dry-run only to inspect signing and notarization
+readiness. It writes machine-readable JSON and does not publish anything:
+
+```bash
+npm run release:mac:check -- --json-output .skfiy-release/mac-release-check.json
+```
 
 ## Dashboard
 
@@ -64,16 +69,13 @@ The dashboard is user-facing, not developer-only. It should show:
 - Agent provider connection and configuration state.
 - Computer Use readiness: desktop session, Screen Recording, Accessibility, Finder, Chrome bridge.
 - Current turn and replay timeline.
-- Recent smoke evidence and dogfood readiness.
+- Recent smoke results.
 - Long-horizon money-run supervision status.
 
 Default Dashboard UX should lead with chat readiness, Browser Context, and
-anything waiting for the user. Release evidence, smoke detail, planner settings,
-and the Knowledge graph are operator/evidence surfaces, not the ordinary first
-decision path.
+anything waiting for the user. Smoke detail, planner settings, and the Knowledge
+graph stay in secondary operator areas, not the ordinary first decision path.
 
-Use `/api/evidence-summary` for compact supervision/status cards that need
-allowlisted health signals. Use `/snapshot.json` for the detailed operator
-Dashboard state.
+Use `/snapshot.json` for detailed Dashboard state.
 
 Do not add in-app audio input, input-method provider, or transcript panels.

@@ -109,7 +109,7 @@ describe("createTurnReplayStore", () => {
       command: "打开 Chrome 测试页面",
       route: "chrome",
       decision: "bypassed",
-      reason: "Dogfood bypass enabled."
+      reason: "Local validation bypass enabled."
     });
     store.recordComputerUseEvent({
       type: "tool_result",

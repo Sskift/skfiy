@@ -898,9 +898,6 @@ describe("dashboard snapshot data", () => {
           }
         ]
       },
-      dogfoodRelease: {
-        state: "unknown"
-      },
       longHorizon: {
         state: "not-running",
         session: "money-run"
@@ -1108,7 +1105,7 @@ describe("dashboard snapshot data", () => {
     expect(snapshot.alerts).toContainEqual({
       code: "smoke-evidence-unsupported",
       severity: "warning",
-      message: "Unsupported smoke evidence is ignored for product readiness: voice.",
+      message: "Unsupported smoke output is ignored for product readiness: voice.",
       unsupportedTargets: ["voice"],
       unsupportedPassedTargets: ["voice"]
     });
@@ -1225,7 +1222,7 @@ describe("dashboard snapshot data", () => {
     }));
   });
 
-  it("synthesizes not-probed pageControl and alerts when connected Chrome has no readiness evidence", () => {
+  it("synthesizes not-probed pageControl and alerts when connected Chrome has no readiness signal", () => {
     const snapshot = createDashboardSnapshot({
       generatedAt: "2026-06-20T00:00:00.000Z",
       descriptor: createDashboardDescriptor({ port: 8787 }),
@@ -1556,85 +1553,6 @@ describe("dashboard snapshot data", () => {
           reason: "Desktop preflight blocked."
         }
       }),
-      "/repo/docs/release-evidence/latest-alpha.json": JSON.stringify({
-        schemaVersion: 1,
-        appName: "skfiy",
-        tagName: "skfiy-alpha-def4567",
-        releaseUrl: "https://github.com/Sskift/skfiy/releases/tag/skfiy-alpha-def4567",
-        commitSha: "def4567890abcdef1234567890abcdef12345678",
-        artifactBaseName: "skfiy-0.1.0-def4567-macos-unsigned",
-        manifestPath: ".skfiy-alpha/skfiy-0.1.0-def4567-macos-unsigned.json",
-        zipPath: ".skfiy-alpha/skfiy-0.1.0-def4567-macos-unsigned.zip",
-        zipSha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-        smokeArtifacts: {
-          ui: ".skfiy-smoke/ui-def4567.json",
-          ghostty: ".skfiy-smoke/ghostty-def4567.json",
-          chrome: ".skfiy-smoke/chrome-def4567.json",
-          finder: ".skfiy-smoke/finder-def4567.json",
-          moneyRun: ".skfiy-smoke/money-run-def4567.json"
-        },
-        dogfoodStatus: "waiting-for-dogfood",
-        publishedAt: "2026-06-19T17:56:02.518Z"
-      }),
-      "/repo/.skfiy-alpha/skfiy-0.1.0-def4567-macos-unsigned.json": JSON.stringify({
-        schemaVersion: 1,
-        appName: "skfiy",
-        commitSha: "def4567890abcdef1234567890abcdef12345678",
-        bundleIdentifier: "com.sskift.skfiy",
-        artifactBaseName: "skfiy-0.1.0-def4567-macos-unsigned",
-        zip: {
-          path: ".skfiy-alpha/skfiy-0.1.0-def4567-macos-unsigned.zip",
-          sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-        }
-      }),
-      "/repo/.skfiy-alpha/skfiy-0.1.0-def4567-macos-unsigned.zip": "zip-bytes",
-      "/repo/.skfiy-dogfood/internal-alpha-cohort.json": JSON.stringify({
-        schemaVersion: 1,
-        cohortName: "internal-alpha",
-        manifestPath: "/repo/.skfiy-alpha/skfiy-0.1.0-def4567-macos-unsigned.json",
-        reports: [
-          {
-            testerId: "tester-a",
-            result: "passed",
-            workflows: ["coding-terminal", "screenshot-inspection"],
-            source: {
-              type: "github-issue",
-              issueUrl: "https://github.com/Sskift/skfiy/issues/101",
-              issueLabels: [
-                "dogfood:accepted",
-                "workflow:coding-terminal",
-                "workflow:screenshot-inspection"
-              ]
-            }
-          },
-          {
-            testerId: "tester-b",
-            result: "passed",
-            workflows: ["finder-file"],
-            source: {
-              type: "github-issue",
-              issueUrl: "https://github.com/Sskift/skfiy/issues/102",
-              issueLabels: [
-                "dogfood:accepted",
-                "workflow:finder-file"
-              ]
-            }
-          },
-          {
-            testerId: "tester-c",
-            result: "blocked",
-            workflows: ["browser-fallback"],
-            source: {
-              type: "github-issue",
-              issueUrl: "https://github.com/Sskift/skfiy/issues/103",
-              issueLabels: [
-                "dogfood:accepted",
-                "workflow:browser-fallback"
-              ]
-            }
-          }
-        ]
-      }),
       "/Users/tester/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json": JSON.stringify({
         name: "com.sskift.skfiy",
         description: "skfiy desktop Computer Use bridge",
@@ -1729,13 +1647,6 @@ describe("dashboard snapshot data", () => {
       })
     };
     const directories: Record<string, string[]> = {
-      "/repo/docs": ["release-evidence"],
-      "/repo/docs/release-evidence": ["latest-alpha.json"],
-      "/repo/.skfiy-alpha": [
-        "skfiy-0.1.0-def4567-macos-unsigned.json",
-        "skfiy-0.1.0-def4567-macos-unsigned.zip"
-      ],
-      "/repo/.skfiy-dogfood": ["internal-alpha-cohort.json"],
       "/repo/.skfiy-smoke": [
         "dashboard-old.json",
         "dashboard-current.json",
@@ -1963,70 +1874,6 @@ describe("dashboard snapshot data", () => {
         requiredTargets: ["chrome", "cli"],
         recentPassedTargets: ["chrome", "cli", "codex-plugin", "dashboard"],
         missingTargets: []
-      }
-    });
-    expect(snapshot.dogfoodRelease).toMatchObject({
-      state: "cohort-ready",
-      latestAlpha: {
-        state: "published",
-        path: "/repo/docs/release-evidence/latest-alpha.json",
-        tagName: "skfiy-alpha-def4567",
-        releaseUrl: "https://github.com/Sskift/skfiy/releases/tag/skfiy-alpha-def4567",
-        commitSha: "def4567890abcdef1234567890abcdef12345678",
-        shortCommit: "def4567",
-        artifactBaseName: "skfiy-0.1.0-def4567-macos-unsigned",
-        manifestPath: "/repo/.skfiy-alpha/skfiy-0.1.0-def4567-macos-unsigned.json",
-        zipPath: "/repo/.skfiy-alpha/skfiy-0.1.0-def4567-macos-unsigned.zip",
-        zipSha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-        dogfoodStatus: "waiting-for-dogfood",
-        publishedAt: "2026-06-19T17:56:02.518Z"
-      },
-      currentHead: {
-        state: "present",
-        commitSha: "fedcba9876543210fedcba9876543210fedcba98",
-        shortCommit: "fedcba9"
-      },
-      releaseDrift: {
-        state: "behind-head",
-        releaseCommitSha: "def4567890abcdef1234567890abcdef12345678",
-        currentHeadCommitSha: "fedcba9876543210fedcba9876543210fedcba98"
-      },
-      manifest: {
-        state: "present",
-        path: "/repo/.skfiy-alpha/skfiy-0.1.0-def4567-macos-unsigned.json",
-        appName: "skfiy",
-        commitSha: "def4567890abcdef1234567890abcdef12345678",
-        bundleIdentifier: "com.sskift.skfiy",
-        zipSha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-        sha256: expect.stringMatching(/^[a-f0-9]{64}$/)
-      },
-      cohort: {
-        state: "present",
-        path: "/repo/.skfiy-dogfood/internal-alpha-cohort.json",
-        cohortName: "internal-alpha",
-        manifestPath: "/repo/.skfiy-alpha/skfiy-0.1.0-def4567-macos-unsigned.json",
-        totalReports: 3,
-        acceptedReportCount: 3,
-        distinctRealTesterCount: 3,
-        ready: true,
-        passedReady: false,
-        workflowCoverage: {
-          "coding-terminal": true,
-          "screenshot-inspection": true,
-          "finder-file": true,
-          "browser-fallback": true
-        },
-        passedWorkflowCoverage: {
-          "coding-terminal": true,
-          "screenshot-inspection": true,
-          "finder-file": true,
-          "browser-fallback": false
-        },
-        acceptedReportIssueUrls: [
-          "https://github.com/Sskift/skfiy/issues/101",
-          "https://github.com/Sskift/skfiy/issues/102",
-          "https://github.com/Sskift/skfiy/issues/103"
-        ]
       }
     });
     expect(snapshot.permissions).toEqual({
@@ -2329,13 +2176,6 @@ describe("dashboard snapshot data", () => {
     expect(snapshot.alerts).not.toContainEqual(expect.objectContaining({
       code: "finder-automation-unknown"
     }));
-    expect(snapshot.alerts).toContainEqual({
-      code: "release-artifact-older-than-head",
-      severity: "warning",
-      message: "Latest alpha release is older than current git HEAD.",
-      releaseCommitSha: "def4567890abcdef1234567890abcdef12345678",
-      currentHeadCommitSha: "fedcba9876543210fedcba9876543210fedcba98"
-    });
     expect(JSON.stringify(snapshot)).not.toContain("token=");
   });
 
@@ -2378,7 +2218,7 @@ describe("dashboard snapshot data", () => {
           sensitivePause: false,
           pauseCount: 0,
           checkedRuns: 0,
-          reason: "Chrome smoke artifact has not reported page-level safety evidence yet."
+          reason: "Chrome smoke artifact has not reported page-level safety status yet."
         }
       })
     ]);

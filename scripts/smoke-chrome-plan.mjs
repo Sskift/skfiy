@@ -26,7 +26,7 @@ export const CHROME_EXTENSION_SETUP_GUIDE_REQUIRED_TERMS = [
   "Refresh host policy",
   "Host permission",
   "Page session",
-  "Chromium Dashboard Dogfood",
+  "Chromium Dashboard Validation",
   "plcpkkhlcacihjfohlojdknnkademlno",
   "Application Support/Chromium/NativeMessagingHosts/com.sskift.skfiy.json",
   "--extension-chrome-app \"Chromium\"",

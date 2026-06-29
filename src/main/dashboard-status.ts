@@ -9,8 +9,7 @@ export const DASHBOARD_PANEL_IDS = [
   "app-policy",
   "smoke-evidence",
   "long-horizon-supervision",
-  "alerts",
-  "dogfood-release"
+  "alerts"
 ] as const;
 
 export type DashboardPanelId = typeof DASHBOARD_PANEL_IDS[number];
@@ -133,7 +132,7 @@ const DASHBOARD_PANELS: DashboardPanel[] = [
   },
   {
     id: "smoke-evidence",
-    title: "Smoke evidence",
+    title: "Smoke status",
     signals: [
       "ui",
       "ghostty",
@@ -163,20 +162,7 @@ const DASHBOARD_PANELS: DashboardPanel[] = [
       "desktop-locked-or-asleep",
       "helper-not-signed",
       "extension-disconnected",
-      "smoke-evidence-stale",
-      "release-artifact-older-than-head"
-    ],
-    actions: []
-  },
-  {
-    id: "dogfood-release",
-    title: "Dogfood/release",
-    signals: [
-      "current-alpha",
-      "manifest",
-      "zip-checksum",
-      "accepted-reports",
-      "cohort-coverage"
+      "smoke-evidence-stale"
     ],
     actions: []
   }

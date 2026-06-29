@@ -37,10 +37,6 @@ export const CLI_COMMAND_MATRIX = [
     args: ["release", "check", "--json-output", "__CLI_SMOKE_RELEASE_JSON__"]
   },
   {
-    id: "alpha-artifact-json",
-    args: ["alpha", "artifact"]
-  },
-  {
     id: "smoke-dashboard-json",
     args: [
       "smoke",
@@ -167,13 +163,13 @@ export function createCliSmokeHelpText(defaults) {
   return `Usage: npm run smoke:cli -- [options]
 
 Runs the built skfiy CLI through a binary command matrix:
-dist/skfiy -> commands/status/doctor/chrome status/mcp/dashboard/release/alpha/smoke dashboard.
+dist/skfiy -> commands/status/doctor/chrome status/mcp/dashboard/release/smoke dashboard.
 
 Options:
   --cli <path>            Built CLI path. Default: ${defaults.cliPath}
   --isolated-home <path>  Temporary HOME for Chrome host status. Default: ${defaults.isolatedHomeDir}
   --timeout-ms <ms>       Wait time for each CLI command. Default: ${defaults.timeoutMs}
-  --profile <full|basic>  Matrix profile. basic skips release/alpha/nested dashboard smoke.
+  --profile <full|basic>  Matrix profile. basic skips release/nested dashboard smoke.
   --output <path>         Persist JSON evidence to a file.
   --require-passed        Exit 2 unless the CLI smoke result is passed.
   -h, --help              Show this help.

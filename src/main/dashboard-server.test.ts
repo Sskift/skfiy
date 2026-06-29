@@ -211,7 +211,6 @@ function createChromeControlDashboardSnapshot({
     smokeEvidence: {
       artifacts: chromeArtifact ? [{ target: "chrome", result: "passed", ...chromeArtifact }] : []
     },
-    dogfoodRelease: { state: "unknown" },
     longHorizon: { state: "unknown" },
     alerts: []
   };
@@ -294,7 +293,7 @@ describe("dashboard loopback HTTP response helper", () => {
     expect(response.body).toContain("skfiy Dashboard");
     expect(response.body).toContain("/descriptor.json");
     expect(response.body).toContain("/snapshot.json");
-    expect(response.body).toContain("/api/evidence-summary");
+    expect(response.body).not.toContain("/api/evidence-summary");
     expect(response.body).toContain('aria-label="skfiy user dashboard"');
     expect(response.body).toContain('data-user-panel="home"');
     expect(response.body).toContain('data-user-panel="approvals"');
@@ -307,35 +306,30 @@ describe("dashboard loopback HTTP response helper", () => {
     expect(response.body).toContain("Advanced Diagnostics");
     expect(response.body).toContain("runtime-health");
     expect(response.body).toContain("operator-readiness");
-    expect(response.body).toContain("/api/operator-evidence");
-    expect(response.body).toContain("data-evidence-summary-panel");
-    expect(response.body).toContain("data-evidence-summary-status");
-    expect(response.body).toContain("data-evidence-summary-body");
-    expect(response.body).toContain("data-operator-evidence-panel");
-    expect(response.body).toContain("data-operator-evidence-status");
-    expect(response.body).toContain("data-operator-evidence-body");
+    expect(response.body).not.toContain("/api/operator-evidence");
+    expect(response.body).not.toContain("data-evidence-summary-panel");
+    expect(response.body).not.toContain("data-evidence-summary-status");
+    expect(response.body).not.toContain("data-evidence-summary-body");
+    expect(response.body).not.toContain("data-operator-evidence-panel");
+    expect(response.body).not.toContain("data-operator-evidence-status");
+    expect(response.body).not.toContain("data-operator-evidence-body");
     expect(response.body).toContain("data-dashboard-root");
     expect(response.body).toContain("data-snapshot-state");
     expect(response.body).toContain("Loading snapshot");
     expect(response.body).toContain('data-panel-body="runtime-health"');
     expect(response.body).toContain('data-panel-body="operator-readiness"');
     expect(response.body).toContain('data-panel-body="long-horizon-supervision"');
-    expect(response.body).toContain('data-panel-body="dogfood-release"');
+    expect(response.body).not.toContain('data-panel-body="dogfood-release"');
     expect(response.body).toContain('new EventSource("/events")');
     expect(response.body).toContain('fetch("/snapshot.json", { cache: "no-store" })');
     expect(response.body).toContain("/api/chrome-host-policy");
     expect(response.body).toContain("/api/chrome-control-action");
     expect(response.body).toContain("data-chrome-control-launcher");
     expect(response.body).toContain("launchChromeControlAction(");
-    expect(response.body).toContain("renderEvidenceSummaryPanel(snapshot)");
-    expect(response.body).toContain("createEvidenceSummaryLanes(snapshot)");
-    expect(response.body).toContain("createChromeSetupGuide(extension, nativeHost, chromeArtifact)");
-    expect(response.body).toContain("pageSafetyEvidenceState(pageSafety.state)");
-    expect(response.body).toContain("data-evidence-lanes");
-    expect(response.body).toContain("data-evidence-lane");
-    expect(response.body).toContain("data-evidence-next-actions");
-    expect(response.body).toContain("data-evidence-commands");
-    expect(response.body).toContain("skfiy chrome install-host --extension-id");
+    expect(response.body).not.toContain("renderEvidenceSummaryPanel(snapshot)");
+    expect(response.body).not.toContain("createEvidenceSummaryLanes(snapshot)");
+    expect(response.body).toContain("renderSmokeEvidencePanel(snapshot)");
+    expect(response.body).toContain("createFinderSmokeRows(finderArtifact)");
     expect(response.body).toContain("renderAppPolicyPanel(snapshot)");
     expect(response.body).toContain("createChromePageSafetyRows(chromeArtifact)");
     expect(response.body).toContain("createChromePageControlRows(snapshot, chromeArtifact)");
@@ -348,7 +342,8 @@ describe("dashboard loopback HTTP response helper", () => {
     expect(response.body).toContain("click/fill/submit/scroll");
     expect(response.body).toContain("pageControl reason");
     expect(response.body).toContain("pageControl next");
-    expect(response.body).toContain("pageControlEvidenceState(pageControl.state)");
+    expect(response.body).toContain("formatChromePageControlCapability(capabilities.domActions)");
+    expect(response.body).toContain("formatChromePageControlActions(capabilities)");
     expect(response.body).toContain("sensitive-form-prefill");
     expect(response.body).toContain("createFinderSmokeRows(finderArtifact)");
     expect(response.body).toContain("desktop preflight");
@@ -363,7 +358,7 @@ describe("dashboard loopback HTTP response helper", () => {
     expect(response.body).toContain('createChromePolicyButton("reset", "Reset")');
     expect(response.body).toContain("formatChromePolicyEntries(hostPolicy, policy)");
     expect(response.body).toContain("renderLongHorizonPanel");
-    expect(response.body).toContain("renderOperatorEvidencePanel(snapshot)");
+    expect(response.body).not.toContain("renderOperatorEvidencePanel(snapshot)");
     expect(response.body).toContain("renderOperatorReadinessPanel(snapshot)");
     expect(response.body).toContain("groupAlerts(alerts)");
     expect(response.body).toContain("createAlertBand(group)");
@@ -1052,7 +1047,6 @@ describe("dashboard loopback HTTP response helper", () => {
         ]
       },
       smokeEvidence: { artifacts: [] },
-      dogfoodRelease: { state: "unknown" },
       longHorizon: { state: "unknown" },
       alerts: []
     });
@@ -1107,7 +1101,6 @@ describe("dashboard loopback HTTP response helper", () => {
         freshInstall: true
       },
       smokeEvidence: { artifacts: [] },
-      dogfoodRelease: { state: "unknown" },
       longHorizon: { state: "unknown" },
       alerts: []
     });
@@ -1145,7 +1138,6 @@ describe("dashboard loopback HTTP response helper", () => {
           currentTurn: { state: "idle" },
           replay: { state: "empty" },
           smokeEvidence: { artifacts: [] },
-          dogfoodRelease: { state: "unknown" },
           longHorizon: { state: "unknown" },
           alerts: []
         })
@@ -1188,7 +1180,6 @@ describe("dashboard loopback HTTP response helper", () => {
           currentTurn: { state: "idle" },
           replay: { state: "empty" },
           smokeEvidence: { artifacts: [] },
-          dogfoodRelease: { state: "unknown" },
           longHorizon: { state: "unknown", session: "money-run" },
           alerts: []
         })
@@ -1215,446 +1206,9 @@ describe("dashboard loopback HTTP response helper", () => {
       currentTurn: { state: "idle" },
       replay: { state: "empty" },
       smokeEvidence: { artifacts: [] },
-      dogfoodRelease: { state: "unknown" },
       longHorizon: { session: "money-run" }
     });
     expect(response.body).not.toContain("token=");
-  });
-
-  it("serves a token-free operator evidence summary for CLI and plugin consumers", () => {
-    const response = createDashboardHttpResponse(
-      {
-        method: "GET",
-        url: "http://127.0.0.1:8787/api/operator-evidence?token=ignored"
-      },
-      {
-        port: 8787,
-        createSnapshot: ({ descriptor }) => ({
-          schemaVersion: 1,
-          generatedAt: "2026-06-20T00:00:00.000Z",
-          descriptor,
-          runtimeHealth: {
-            dashboard: { state: "running", url: descriptor.url },
-            extension: {
-              state: "native-host-installed",
-              bridge: "native-messaging",
-              liveConnection: "stale",
-              nativeHostState: "installed",
-              connection: {
-                state: "stale",
-                liveConnection: "stale",
-                ageSeconds: 120,
-                observedAt: "2026-06-19T23:58:00.000Z",
-                launchOrigin: "https://example.test/?token=secret-token",
-                messageType: "skfiy.page.observe"
-              },
-              hostPolicy: {
-                state: "configured",
-                source: "chrome-host-policy-file",
-                policy: {
-                  defaultMode: "ask",
-                  allowedHosts: ["example.test"],
-                  currentTurnAllowedHosts: ["turn.test"],
-                  blockedHosts: ["blocked.test"]
-                },
-                entries: [
-                  { decision: "allow", scope: "always", host: "example.test" },
-                  { decision: "allow", scope: "current-turn", host: "turn.test" },
-                  { decision: "block", scope: "host", host: "blocked.test" }
-                ]
-              }
-            },
-            nativeHost: {
-              state: "installed",
-              hostName: "com.sskift.skfiy",
-              manifestPath: "/tmp/token=secret-token/native-host.json",
-              allowedOrigins: ["chrome-extension://abcdefghijklmnopabcdefghijklmnop/"]
-            }
-          },
-          operatorReadiness: {
-            state: "needs-evidence",
-            commandSurface: {
-              state: "ready",
-              path: "/tmp/token=secret-token/skfiy"
-            },
-            extensionReadiness: {
-              state: "needs-evidence",
-              nativeHostState: "installed",
-              reason: "token=secret-token"
-            },
-            packagedBinary: {
-              state: "ready",
-              signingState: "valid"
-            },
-            recentSmokeEvidence: {
-              state: "needs-evidence",
-              missingTargets: ["cli"],
-              recentPassedTargets: ["chrome"]
-            }
-          },
-          permissions: {},
-          currentTurn: {
-            state: "approval_required",
-            source: "runtime-snapshot",
-            targetApp: "Chrome token=secret-token",
-            risk: "medium",
-            approvalState: "pending",
-            command: "open https://example.test/?token=secret-token"
-          },
-          replay: {
-            state: "available",
-            source: "runtime-snapshot",
-            screenshotCount: 2,
-            actionCount: 3,
-            verificationCount: 1,
-            timelineTail: ["token=secret-token"]
-          },
-          smokeEvidence: {
-            artifacts: [
-              {
-                target: "chrome",
-                result: "passed",
-                path: "/tmp/token=secret-token/chrome.json",
-                ageSeconds: 60
-              },
-              {
-                target: "cli",
-                result: "failed",
-                blocker: "token=secret-token",
-                stale: true,
-                ageSeconds: 90_000
-              }
-            ]
-          },
-          dogfoodRelease: { state: "unknown" },
-          longHorizon: { state: "unknown" },
-          alerts: [
-            {
-              code: "chrome-extension-heartbeat-stale",
-              severity: "warning",
-              message: "token=secret-token"
-            }
-          ]
-        })
-      }
-    );
-
-    expect(response.status).toBe(200);
-    expect(response.headers["content-type"]).toBe("application/json; charset=utf-8");
-    expect(response.headers["cache-control"]).toBe("no-store");
-
-    const evidence = JSON.parse(response.body);
-    expect(evidence).toMatchObject({
-      schemaVersion: 1,
-      generatedAt: "2026-06-20T00:00:00.000Z",
-      descriptor: {
-        schemaVersion: 1,
-        url: "http://127.0.0.1:8787/",
-        bind: {
-          host: "127.0.0.1",
-          port: 8787
-        },
-        auth: {
-          mode: "optional-token",
-          tokenPrinted: false
-        },
-        panelCount: expect.any(Number)
-      },
-      snapshot: {
-        schemaVersion: 1,
-        generatedAt: "2026-06-20T00:00:00.000Z",
-        currentTurn: {
-          state: "approval_required",
-          source: "runtime-snapshot",
-          targetApp: "Chrome redacted-secret",
-          risk: "medium",
-          approvalState: "pending"
-        },
-        replay: {
-          state: "available",
-          source: "runtime-snapshot",
-          screenshotCount: 2,
-          actionCount: 3,
-          verificationCount: 1
-        },
-        readiness: {
-          state: "needs-evidence",
-          stateCounts: {
-            ready: 2,
-            "needs-evidence": 2
-          },
-          smokeMissingTargets: ["cli"]
-        },
-        alerts: {
-          total: 1,
-          bySeverity: {
-            error: 0,
-            warning: 1,
-            info: 0
-          },
-          codes: ["chrome-extension-heartbeat-stale"]
-        },
-        extension: {
-          state: "native-host-installed",
-          bridge: "native-messaging",
-          liveConnection: "stale",
-          nativeHostState: "installed",
-          connection: {
-            state: "stale",
-            liveConnection: "stale",
-            ageSeconds: 120,
-            observedAt: "2026-06-19T23:58:00.000Z",
-            messageType: "skfiy.page.observe"
-          },
-          hostPolicy: {
-            state: "configured",
-            source: "chrome-host-policy-file",
-            defaultMode: "ask",
-            entryCount: 3,
-            allowedHostCount: 1,
-            currentTurnAllowedHostCount: 1,
-            blockedHostCount: 1
-          }
-        },
-        nativeHost: {
-          state: "installed",
-          hostName: "com.sskift.skfiy",
-          allowedOriginCount: 1
-        },
-        smokeEvidence: {
-          total: 2,
-          passed: 1,
-          failed: 1,
-          stale: 1,
-          targets: ["chrome", "cli"],
-          staleTargets: ["cli"],
-          newestAgeSeconds: 60,
-          oldestAgeSeconds: 90_000
-        }
-      },
-      status: {
-        state: "needs-attention",
-        dashboardUrl: "http://127.0.0.1:8787/",
-        bind: {
-          host: "127.0.0.1",
-          port: 8787
-        },
-        currentTurnState: "approval_required",
-        replayState: "available",
-        readinessState: "needs-evidence",
-        alertCount: 1,
-        errorAlertCount: 0,
-        warningAlertCount: 1,
-        extensionState: "native-host-installed",
-        nativeHostState: "installed",
-        smokeArtifactCount: 2
-      },
-      outputPolicy: {
-        tokenFree: true,
-        source: "allowlisted-dashboard-summary"
-      }
-    });
-    expect(evidence.snapshot.currentTurn).not.toHaveProperty("command");
-    expect(evidence.snapshot.replay).not.toHaveProperty("timelineTail");
-    expect(response.body).not.toContain("ignored");
-    expect(response.body).not.toContain("secret-token");
-    expect(response.body).not.toContain("token=secret-token");
-    expect(response.body).not.toContain("/tmp/token=secret-token");
-  });
-
-  it("serves operator evidence HEAD without a body", () => {
-    const response = createDashboardHttpResponse(
-      {
-        method: "HEAD",
-        url: "http://127.0.0.1:8787/api/operator-evidence"
-      },
-      {
-        port: 8787
-      }
-    );
-
-    expect(response.status).toBe(200);
-    expect(response.headers["content-type"]).toBe("application/json; charset=utf-8");
-    expect(response.headers["cache-control"]).toBe("no-store");
-    expect(response.body).toBe("");
-  });
-
-  it("serves a dashboard evidence summary for operator, Codex plugin, and Chrome extension supervision", () => {
-    const response = createDashboardHttpResponse(
-      {
-        method: "GET",
-        url: "http://127.0.0.1:8787/api/evidence-summary?token=ignored"
-      },
-      {
-        port: 8787,
-        createSnapshot: ({ descriptor }) => ({
-          schemaVersion: 1,
-          generatedAt: "2026-06-20T00:00:00.000Z",
-          descriptor,
-          runtimeHealth: {
-            dashboard: { state: "running", url: descriptor.url },
-            extension: {
-              state: "native-host-installed",
-              liveConnection: "stale",
-              setupGuide: {
-                nextActions: [
-                  "Refresh the extension native-host heartbeat."
-                ],
-                commands: [
-                  {
-                    id: "status",
-                    label: "Status",
-                    command: "skfiy chrome status --json --extension-id abcdefghijklmnopabcdefghijklmnop"
-                  },
-                  {
-                    id: "smoke",
-                    label: "Smoke",
-                    command: "npm run smoke:chrome -- --output .skfiy-smoke/chrome-page.json"
-                  }
-                ]
-              }
-            },
-            nativeHost: {
-              state: "installed",
-              hostName: "com.sskift.skfiy"
-            }
-          },
-          operatorReadiness: {
-            state: "needs-evidence"
-          },
-          permissions: {},
-          currentTurn: {
-            state: "idle",
-            command: "open https://example.test/?token=secret-token"
-          },
-          replay: {
-            state: "available",
-            screenshotCount: 2
-          },
-          smokeEvidence: {
-            artifacts: [
-              {
-                target: "codex-plugin",
-                result: "passed",
-                productPath: "codex plugin marketplace add -> installed skfiy CLI -> MCP stdio",
-                ageSeconds: 30
-              },
-              {
-                target: "chrome",
-                result: "passed",
-                productPath: "renderer -> preload -> main -> CDP -> Chrome",
-                ageSeconds: 45,
-                nativeHostBridge: {
-                  result: "passed"
-                },
-                installedExtension: {
-                  result: "blocked",
-                  blockedReason: "branded_chrome_load_extension_removed"
-                }
-              }
-            ]
-          },
-          dogfoodRelease: { state: "unknown" },
-          longHorizon: {
-            state: "observing",
-            session: "money-run",
-            mutatesSession: false
-          },
-          alerts: [
-            {
-              code: "chrome-extension-heartbeat-stale",
-              severity: "warning",
-              message: "token=secret-token"
-            }
-          ]
-        })
-      }
-    );
-
-    expect(response.status).toBe(200);
-    expect(response.headers["content-type"]).toBe("application/json; charset=utf-8");
-    expect(response.headers["cache-control"]).toBe("no-store");
-
-    const summary = JSON.parse(response.body);
-    expect(summary).toMatchObject({
-      schemaVersion: 1,
-      generatedAt: "2026-06-20T00:00:00.000Z",
-      dashboard: {
-        url: "http://127.0.0.1:8787/",
-        endpoint: "/api/evidence-summary"
-      },
-      status: {
-        state: "needs-evidence",
-        laneCount: 3,
-        readyLaneCount: 1,
-        blockedLaneCount: 0,
-        attentionLaneCount: 2
-      },
-      outputPolicy: {
-        tokenFree: true,
-        source: "dashboard-evidence-summary"
-      }
-    });
-    expect(summary.lanes.map((lane: { id: string; state: string }) => [lane.id, lane.state])).toEqual([
-      ["computer-use-operator", "needs-evidence"],
-      ["codex-plugin", "ready"],
-      ["chrome-extension", "needs-evidence"]
-    ]);
-    expect(summary.lanes.find((lane: { id: string }) => lane.id === "chrome-extension")).toMatchObject({
-      setupGuide: {
-        source: "runtime",
-        nativeHostState: "installed",
-        liveConnectionState: "stale",
-        nextActions: [
-          "Refresh the extension native-host heartbeat."
-        ],
-        commands: [
-          {
-            id: "status",
-            label: "Status",
-            command: "skfiy chrome status --json --extension-id abcdefghijklmnopabcdefghijklmnop"
-          },
-          {
-            id: "smoke",
-            label: "Smoke",
-            command: "npm run smoke:chrome -- --output .skfiy-smoke/chrome-page.json"
-          }
-        ]
-      }
-    });
-    expect(response.body).not.toContain("ignored");
-    expect(response.body).not.toContain("secret-token");
-    expect(response.body).not.toContain("token=secret-token");
-  });
-
-  it("serves evidence summary HEAD without a body", () => {
-    const response = createDashboardHttpResponse(
-      {
-        method: "HEAD",
-        url: "http://127.0.0.1:8787/api/evidence-summary"
-      },
-      {
-        port: 8787
-      }
-    );
-
-    expect(response.status).toBe(200);
-    expect(response.headers["content-type"]).toBe("application/json; charset=utf-8");
-    expect(response.headers["cache-control"]).toBe("no-store");
-    expect(response.body).toBe("");
-  });
-
-  it("rejects mutating operator evidence requests", () => {
-    const response = createDashboardHttpResponse({
-      method: "POST",
-      url: "http://127.0.0.1:8787/api/operator-evidence"
-    });
-
-    expect(response).toMatchObject({
-      status: 405,
-      body: "Method Not Allowed\n"
-    });
-    expect(response.headers["allow"]).toBe("GET, HEAD");
   });
 
   it("serves a workspace-backed snapshot when a root directory is provided", () => {
@@ -1780,7 +1334,6 @@ describe("dashboard loopback HTTP response helper", () => {
         currentTurn: { state: "idle" },
         replay: { state: "empty" },
         smokeEvidence: { artifacts: [] },
-        dogfoodRelease: { state: "unknown" },
         longHorizon: { state: "unknown" },
         alerts: []
       })
@@ -2807,7 +2360,6 @@ describe("dashboard loopback HTTP response helper", () => {
         ]
       },
       smokeEvidence: { artifacts: [] },
-      dogfoodRelease: { state: "unknown" },
       longHorizon: { state: "unknown" },
       alerts: []
     });

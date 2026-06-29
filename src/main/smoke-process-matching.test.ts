@@ -12,7 +12,7 @@ describe("smoke process matching", () => {
     };
 
     expect(filterSkfiyAppProcessLines([
-      "80605 npm run dogfood:tester -- --app /repo/dist/skfiy.app --tester-id local",
+      "80605 npm run smoke:ui -- --app /repo/dist/skfiy.app --output ui.json",
       "80673 node scripts/smoke-ui-product.mjs --app /repo/dist/skfiy.app --output ui.json",
       "80749 /repo/dist/skfiy.app/Contents/MacOS/skfiy --remote-debugging-port=9310",
       "80750 /repo/dist/skfiy.app/Contents/Frameworks/Electron Helper (GPU).app/Contents/MacOS/Electron Helper (GPU)"

@@ -188,7 +188,7 @@ describe("dashboard product smoke script", () => {
     });
     expect(createDashboardHelpText(defaults)).toContain("smoke:dashboard");
     expect(createDashboardHelpText(defaults)).toContain('--extension-chrome-app <name>');
-    expect(createDashboardHelpText(defaults)).toContain('Use "Chromium" for dogfood.');
+    expect(createDashboardHelpText(defaults)).toContain("Browser app for installed-extension dashboard action smoke.");
     expect(createDashboardHelpText(defaults)).toContain("--require-passed");
   });
 
@@ -671,61 +671,6 @@ describe("dashboard product smoke script", () => {
                 }
               }
             ]
-          },
-          dogfoodRelease: {
-            state: "cohort-ready",
-            latestAlpha: {
-              state: "published",
-              tagName: "skfiy-alpha-def4567",
-              releaseUrl: "https://github.com/Sskift/skfiy/releases/tag/skfiy-alpha-def4567",
-              commitSha: "def4567890abcdef1234567890abcdef12345678",
-              manifestPath: "/repo/.skfiy-alpha/skfiy-0.1.0-def4567-macos-unsigned.json",
-              zipPath: "/repo/.skfiy-alpha/skfiy-0.1.0-def4567-macos-unsigned.zip",
-              zipSha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-            },
-            currentHead: {
-              state: "present",
-              commitSha: "fedcba9876543210fedcba9876543210fedcba98",
-              shortCommit: "fedcba9"
-            },
-            releaseDrift: {
-              state: "behind-head",
-              releaseCommitSha: "def4567890abcdef1234567890abcdef12345678",
-              currentHeadCommitSha: "fedcba9876543210fedcba9876543210fedcba98"
-            },
-            manifest: {
-              state: "present",
-              path: "/repo/.skfiy-alpha/skfiy-0.1.0-def4567-macos-unsigned.json",
-              sha256: "abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd",
-              commitSha: "def4567890abcdef1234567890abcdef12345678",
-              bundleIdentifier: "com.sskift.skfiy",
-              zipSha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-            },
-            cohort: {
-              state: "present",
-              totalReports: 3,
-              acceptedReportCount: 3,
-              distinctRealTesterCount: 3,
-              ready: true,
-              passedReady: false,
-              workflowCoverage: {
-                "coding-terminal": true,
-                "screenshot-inspection": true,
-                "finder-file": true,
-                "browser-fallback": true
-              },
-              passedWorkflowCoverage: {
-                "coding-terminal": true,
-                "screenshot-inspection": true,
-                "finder-file": true,
-                "browser-fallback": false
-              },
-              acceptedReportIssueUrls: [
-                "https://github.com/Sskift/skfiy/issues/101",
-                "https://github.com/Sskift/skfiy/issues/102",
-                "https://github.com/Sskift/skfiy/issues/103"
-              ]
-            }
           },
           longHorizon: {
             state: "observing",
@@ -1848,7 +1793,7 @@ describe("dashboard product smoke script", () => {
           "Ghostty readiness",
           "Activity",
           "Latest blocker",
-          "Runtime evidence",
+          "Runtime status",
           "Assistant providers",
           "Computer Use Planner settings",
           "Knowledge graph",
@@ -1899,7 +1844,7 @@ describe("dashboard product smoke script", () => {
           "Ghostty readiness",
           "Activity",
           "Latest blocker",
-          "Runtime evidence",
+          "Runtime status",
           "Assistant providers",
           "Computer Use Planner settings",
           "Knowledge graph",
@@ -2309,29 +2254,6 @@ describe("dashboard product smoke script", () => {
           longHorizon: {
             session: "money-run"
           }
-        }
-      }
-    })).toBe("failed");
-    expect(classifyDashboardSmokeEvidence({
-      ...passedEvidence,
-      snapshotResponse: {
-        ...passedEvidence.snapshotResponse,
-        body: {
-          ...passedEvidence.snapshotResponse.body,
-          dogfoodRelease: {
-            ...passedEvidence.snapshotResponse.body.dogfoodRelease,
-            releaseDrift: undefined
-          }
-        }
-      }
-    })).toBe("failed");
-    expect(classifyDashboardSmokeEvidence({
-      ...passedEvidence,
-      snapshotResponse: {
-        ...passedEvidence.snapshotResponse,
-        body: {
-          ...passedEvidence.snapshotResponse.body,
-          dogfoodRelease: undefined
         }
       }
     })).toBe("failed");
