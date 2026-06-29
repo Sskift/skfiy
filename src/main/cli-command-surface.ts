@@ -3095,67 +3095,29 @@ function summarizeNamedStatusRecord(
   return Object.keys(summary).length > 0 ? summary : undefined;
 }
 
-function readLatestDashboardSmokeEvidence(
-  rootDir: string,
-  generatedAt: string
-): Record<string, unknown> {
-  const smokeDir = path.join(rootDir, ".skfiy-smoke");
-
-  if (!existsSync(smokeDir)) {
+function readLatestDashboardSmokeEvidence(rootDir: string, generatedAt: string): Record<string, unknown> {
+  const result = readSmokeArtifactCandidates(rootDir, isDashboardSmokeArtifact);
+  if (!result.ok) {
     return {
-      state: "missing",
-      directory: smokeDir,
-      reason: "No dashboard smoke artifact has been collected yet."
+      state: result.state,
+      directory: result.directory,
+      reason: result.reason
     };
   }
 
-  const candidates: Array<{
-    artifact: Record<string, unknown>;
-    filePath: string;
-    mtimeMs: number;
-  }> = [];
-
-  try {
-    for (const entry of readdirSync(smokeDir, { withFileTypes: true })) {
-      if (!entry.isFile() || !entry.name.endsWith(".json")) {
-        continue;
-      }
-
-      const filePath = path.join(smokeDir, entry.name);
-      const artifact = readSmokeArtifactFile(filePath);
-
-      if (!artifact || !isDashboardSmokeArtifact(entry.name, artifact)) {
-        continue;
-      }
-
-      candidates.push({
-        artifact,
-        filePath,
-        mtimeMs: statSync(filePath).mtimeMs
-      });
-    }
-  } catch (error) {
-    return {
-      state: "unavailable",
-      directory: smokeDir,
-      reason: readErrorMessage(error)
-    };
-  }
-
-  const sortedCandidates = candidates.sort((left, right) => right.mtimeMs - left.mtimeMs);
-  const latest = sortedCandidates[0];
+  const latest = result.candidates[0];
 
   if (!latest) {
     return {
       state: "missing",
-      directory: smokeDir,
+      directory: result.directory,
       reason: "No dashboard smoke artifact has been collected yet."
     };
   }
 
   return createDashboardSmokeEvidenceSummary({
     latest,
-    lastPassing: sortedCandidates.find(({ artifact }) => readString(artifact.result) === "passed"),
+    lastPassing: result.candidates.find(({ artifact }) => readString(artifact.result) === "passed"),
     generatedAt
   });
 }
@@ -3164,7 +3126,7 @@ function isDashboardSmokeArtifact(fileName: string, artifact: Record<string, unk
   return fileName.startsWith("dashboard") || readString(artifact.target) === "dashboard";
 }
 
-interface DashboardSmokeCandidate {
+interface SmokeArtifactCandidate {
   artifact: Record<string, unknown>;
   filePath: string;
   mtimeMs: number;
@@ -3175,8 +3137,8 @@ function createDashboardSmokeEvidenceSummary({
   lastPassing,
   generatedAt
 }: {
-  latest: DashboardSmokeCandidate;
-  lastPassing: DashboardSmokeCandidate | undefined;
+  latest: SmokeArtifactCandidate;
+  lastPassing: SmokeArtifactCandidate | undefined;
   generatedAt: string;
 }): Record<string, unknown> {
   const latestAttempt = createDashboardSmokeAttemptSummary(latest, generatedAt);
@@ -3397,22 +3359,50 @@ function withChromePageCapabilityStatus<TStatus extends Record<string, unknown>>
 }
 
 function readLatestFinderSmokeEvidence(rootDir: string): Record<string, unknown> {
-  const smokeDir = path.join(rootDir, ".skfiy-smoke");
+  const result = readSmokeArtifactCandidates(rootDir, isFinderSmokeArtifact);
+  if (!result.ok) {
+    return {
+      state: result.state,
+      automationEvidence: "unknown",
+      directory: result.directory,
+      reason: result.reason
+    };
+  }
 
-  if (!existsSync(smokeDir)) {
+  const latest = result.candidates[0];
+
+  if (!latest) {
     return {
       state: "missing",
       automationEvidence: "unknown",
-      directory: smokeDir,
+      directory: result.directory,
       reason: "No Finder smoke artifact has been collected yet."
     };
   }
 
-  const candidates: Array<{
-    artifact: Record<string, unknown>;
-    filePath: string;
-    mtimeMs: number;
-  }> = [];
+  return createFinderSmokeEvidenceSummary(latest);
+}
+
+type SmokeArtifactScanResult =
+  | { ok: true; directory: string; candidates: SmokeArtifactCandidate[] }
+  | { ok: false; state: "missing" | "unavailable"; directory: string; reason: string };
+
+function readSmokeArtifactCandidates(
+  rootDir: string,
+  matches: (fileName: string, artifact: Record<string, unknown>) => boolean
+): SmokeArtifactScanResult {
+  const smokeDir = path.join(rootDir, ".skfiy-smoke");
+
+  if (!existsSync(smokeDir)) {
+    return {
+      ok: false,
+      state: "missing",
+      directory: smokeDir,
+      reason: "No smoke artifact directory has been collected yet."
+    };
+  }
+
+  const candidates: SmokeArtifactCandidate[] = [];
 
   try {
     for (const entry of readdirSync(smokeDir, { withFileTypes: true })) {
@@ -3423,7 +3413,7 @@ function readLatestFinderSmokeEvidence(rootDir: string): Record<string, unknown>
       const filePath = path.join(smokeDir, entry.name);
       const artifact = readSmokeArtifactFile(filePath);
 
-      if (!artifact || !isFinderSmokeArtifact(entry.name, artifact)) {
+      if (!artifact || !matches(entry.name, artifact)) {
         continue;
       }
 
@@ -3435,25 +3425,18 @@ function readLatestFinderSmokeEvidence(rootDir: string): Record<string, unknown>
     }
   } catch (error) {
     return {
+      ok: false,
       state: "unavailable",
-      automationEvidence: "unknown",
       directory: smokeDir,
       reason: readErrorMessage(error)
     };
   }
 
-  const latest = candidates.sort((left, right) => right.mtimeMs - left.mtimeMs)[0];
-
-  if (!latest) {
-    return {
-      state: "missing",
-      automationEvidence: "unknown",
-      directory: smokeDir,
-      reason: "No Finder smoke artifact has been collected yet."
-    };
-  }
-
-  return createFinderSmokeEvidenceSummary(latest);
+  return {
+    ok: true,
+    directory: smokeDir,
+    candidates: candidates.sort((left, right) => right.mtimeMs - left.mtimeMs)
+  };
 }
 
 function readSmokeArtifactFile(filePath: string): Record<string, unknown> | undefined {

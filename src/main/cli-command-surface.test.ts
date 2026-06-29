@@ -69,6 +69,40 @@ function createMemoryChromeIo(files: Record<string, string>) {
   };
 }
 
+function createInstalledStatusReader(
+  rootDir = "/repo",
+  overrides: Record<string, unknown> = {}
+) {
+  return async () => ({
+    app: { state: "installed", path: path.join(rootDir, "dist", "skfiy.app") },
+    cli: { state: "installed", path: path.join(rootDir, "dist", "skfiy") },
+    helper: {
+      state: "installed",
+      path: path.join(rootDir, "dist", "skfiy.app", "Contents", "MacOS", "skfiy-helper")
+    },
+    permissions: {
+      screenRecording: "granted",
+      accessibility: "granted",
+      finderAutomation: "granted"
+    },
+    desktopSession: { state: "controllable", controllable: true },
+    extension: { state: "unknown" },
+    nativeHost: {
+      state: "unknown",
+      extensionIds: [],
+      cliShimPath: path.join(rootDir, "dist", "skfiy")
+    },
+    dashboard: { state: "not-running" },
+    moneyRun: {
+      state: "observing",
+      session: "money-run",
+      source: "tmux-read-only-probe",
+      mutatesSession: false
+    },
+    ...overrides
+  });
+}
+
 describe("CLI command surface", () => {
   it("defines operator commands and marks mutation-capable commands explicitly", () => {
     const surface = createCliCommandSurface();
@@ -1528,26 +1562,7 @@ describe("CLI command surface", () => {
       "skfiy",
       "runtime-snapshot.json"
     );
-    const statusReader = async () => ({
-      app: { state: "installed", path: "/repo/dist/skfiy.app" },
-      cli: { state: "installed", path: "/repo/dist/skfiy" },
-      helper: { state: "installed", path: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper" },
-      permissions: {
-        screenRecording: "granted",
-        accessibility: "granted",
-        finderAutomation: "granted"
-      },
-      desktopSession: { state: "controllable", controllable: true },
-      extension: { state: "unknown" },
-      nativeHost: { state: "unknown", extensionIds: [], cliShimPath: "/repo/dist/skfiy" },
-      dashboard: { state: "not-running" },
-      moneyRun: {
-        state: "observing",
-        session: "money-run",
-        source: "tmux-read-only-probe",
-        mutatesSession: false
-      }
-    });
+    const statusReader = createInstalledStatusReader();
 
     try {
       mkdirSync(path.dirname(snapshotPath), { recursive: true });
@@ -1630,26 +1645,7 @@ describe("CLI command surface", () => {
     const snapshotPath = createRuntimeSnapshotStatePath(homeDir);
     const markerPath = createRuntimeTurnMarkerStatePath(homeDir);
     const stderr: string[] = [];
-    const statusReader = async () => ({
-      app: { state: "installed", path: "/repo/dist/skfiy.app" },
-      cli: { state: "installed", path: "/repo/dist/skfiy" },
-      helper: { state: "installed", path: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper" },
-      permissions: {
-        screenRecording: "granted",
-        accessibility: "granted",
-        finderAutomation: "granted"
-      },
-      desktopSession: { state: "controllable", controllable: true },
-      extension: { state: "unknown" },
-      nativeHost: { state: "unknown", extensionIds: [], cliShimPath: "/repo/dist/skfiy" },
-      dashboard: { state: "not-running" },
-      moneyRun: {
-        state: "observing",
-        session: "money-run",
-        source: "tmux-read-only-probe",
-        mutatesSession: false
-      }
-    });
+    const statusReader = createInstalledStatusReader();
 
     try {
       const cleanStdout: string[] = [];
@@ -1760,26 +1756,7 @@ describe("CLI command surface", () => {
   it("reports stale-after-turn when the runtime turn marker is no longer recent", async () => {
     const homeDir = createTempRoot();
     const markerPath = createRuntimeTurnMarkerStatePath(homeDir);
-    const statusReader = async () => ({
-      app: { state: "installed", path: "/repo/dist/skfiy.app" },
-      cli: { state: "installed", path: "/repo/dist/skfiy" },
-      helper: { state: "installed", path: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper" },
-      permissions: {
-        screenRecording: "granted",
-        accessibility: "granted",
-        finderAutomation: "granted"
-      },
-      desktopSession: { state: "controllable", controllable: true },
-      extension: { state: "unknown" },
-      nativeHost: { state: "unknown", extensionIds: [], cliShimPath: "/repo/dist/skfiy" },
-      dashboard: { state: "not-running" },
-      moneyRun: {
-        state: "observing",
-        session: "money-run",
-        source: "tmux-read-only-probe",
-        mutatesSession: false
-      }
-    });
+    const statusReader = createInstalledStatusReader();
 
     try {
       mkdirSync(path.dirname(markerPath), { recursive: true });
@@ -1864,26 +1841,7 @@ describe("CLI command surface", () => {
   it("does not treat a stale failed runtime snapshot as the current live turn", async () => {
     const homeDir = createTempRoot();
     const snapshotPath = createRuntimeSnapshotStatePath(homeDir);
-    const statusReader = async () => ({
-      app: { state: "installed", path: "/repo/dist/skfiy.app" },
-      cli: { state: "installed", path: "/repo/dist/skfiy" },
-      helper: { state: "installed", path: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper" },
-      permissions: {
-        screenRecording: "granted",
-        accessibility: "granted",
-        finderAutomation: "granted"
-      },
-      desktopSession: { state: "controllable", controllable: true },
-      extension: { state: "unknown" },
-      nativeHost: { state: "unknown", extensionIds: [], cliShimPath: "/repo/dist/skfiy" },
-      dashboard: { state: "not-running" },
-      moneyRun: {
-        state: "observing",
-        session: "money-run",
-        source: "tmux-read-only-probe",
-        mutatesSession: false
-      }
-    });
+    const statusReader = createInstalledStatusReader();
 
     try {
       mkdirSync(path.dirname(snapshotPath), { recursive: true });
@@ -2205,22 +2163,7 @@ describe("CLI command surface", () => {
     const jsonStdout: string[] = [];
     const textStdout: string[] = [];
     const stderr: string[] = [];
-    const statusReader = async () => ({
-      app: { state: "installed", path: path.join(rootDir, "dist", "skfiy.app") },
-      cli: { state: "installed", path: path.join(rootDir, "dist", "skfiy") },
-      helper: {
-        state: "installed",
-        path: path.join(rootDir, "dist", "skfiy.app", "Contents", "MacOS", "skfiy-helper")
-      },
-      permissions: {
-        screenRecording: "granted",
-        accessibility: "granted",
-        finderAutomation: "granted"
-      },
-      desktopSession: {
-        state: "controllable",
-        controllable: true
-      },
+    const statusReader = createInstalledStatusReader(rootDir, {
       extension: {
         state: "connected",
         bridge: "native-messaging",
@@ -2249,12 +2192,6 @@ describe("CLI command surface", () => {
       dashboard: {
         state: "running",
         url: "http://127.0.0.1:8787/"
-      },
-      moneyRun: {
-        state: "observing",
-        session: "money-run",
-        source: "tmux-read-only-probe",
-        mutatesSession: false
       }
     });
 
@@ -2461,22 +2398,7 @@ describe("CLI command surface", () => {
     const failedSmokePath = path.join(smokeDir, "dashboard-failed.json");
     const jsonStdout: string[] = [];
     const stderr: string[] = [];
-    const statusReader = async () => ({
-      app: { state: "installed", path: path.join(rootDir, "dist", "skfiy.app") },
-      cli: { state: "installed", path: path.join(rootDir, "dist", "skfiy") },
-      helper: {
-        state: "installed",
-        path: path.join(rootDir, "dist", "skfiy.app", "Contents", "MacOS", "skfiy-helper")
-      },
-      permissions: {
-        screenRecording: "granted",
-        accessibility: "granted",
-        finderAutomation: "granted"
-      },
-      desktopSession: {
-        state: "controllable",
-        controllable: true
-      },
+    const statusReader = createInstalledStatusReader(rootDir, {
       extension: {
         state: "unknown",
         bridge: "native-messaging",
@@ -2593,22 +2515,7 @@ describe("CLI command surface", () => {
     const stderr: string[] = [];
     const hostPolicyPath = "/Users/tester/Library/Application Support/skfiy/chrome-host-policy.json";
     const heartbeatPath = "/Users/tester/Library/Application Support/skfiy/chrome-extension-connection.json";
-    const statusReader = async () => ({
-      app: { state: "installed", path: "/repo/dist/skfiy.app" },
-      cli: { state: "installed", path: "/repo/dist/skfiy" },
-      helper: {
-        state: "installed",
-        path: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper"
-      },
-      permissions: {
-        screenRecording: "granted",
-        accessibility: "granted",
-        finderAutomation: "granted"
-      },
-      desktopSession: {
-        state: "controllable",
-        controllable: true
-      },
+    const statusReader = createInstalledStatusReader("/repo", {
       extension: {
         state: "connected",
         bridge: "native-messaging",
@@ -2649,12 +2556,6 @@ describe("CLI command surface", () => {
             state: "reachable"
           }
         }
-      },
-      moneyRun: {
-        state: "observing",
-        session: "money-run",
-        source: "tmux-read-only-probe",
-        mutatesSession: false
       }
     });
 
@@ -2801,16 +2702,7 @@ describe("CLI command surface", () => {
     const statusStdout: string[] = [];
     const doctorStdout: string[] = [];
     const stderr: string[] = [];
-    const statusReader = async () => ({
-      app: { state: "installed", path: "/repo/dist/skfiy.app" },
-      cli: { state: "installed", path: "/repo/dist/skfiy" },
-      helper: { state: "installed", path: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper" },
-      permissions: {
-        screenRecording: "granted",
-        accessibility: "granted",
-        finderAutomation: "granted"
-      },
-      desktopSession: { state: "controllable", controllable: true },
+    const statusReader = createInstalledStatusReader("/repo", {
       extension: {
         state: "connected",
         bridge: "native-messaging",
@@ -2846,13 +2738,7 @@ describe("CLI command surface", () => {
         cliShimPath: "/repo/dist/skfiy",
         extensionIds: ["abcdefghijklmnopabcdefghijklmnop"]
       },
-      dashboard: { state: "not-running" },
-      moneyRun: {
-        state: "observing",
-        session: "money-run",
-        source: "tmux-read-only-probe",
-        mutatesSession: false
-      }
+      dashboard: { state: "not-running" }
     });
 
     await expect(runSkfiyCli({
@@ -2903,16 +2789,7 @@ describe("CLI command surface", () => {
   it("does not treat Chrome internal pages as actionable Browser Context readiness blockers", async () => {
     const statusStdout: string[] = [];
     const stderr: string[] = [];
-    const statusReader = async () => ({
-      app: { state: "installed", path: "/repo/dist/skfiy.app" },
-      cli: { state: "installed", path: "/repo/dist/skfiy" },
-      helper: { state: "installed", path: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper" },
-      permissions: {
-        screenRecording: "granted",
-        accessibility: "granted",
-        finderAutomation: "granted"
-      },
-      desktopSession: { state: "controllable", controllable: true },
+    const statusReader = createInstalledStatusReader("/repo", {
       extension: {
         state: "connected",
         bridge: "native-messaging",
@@ -2965,12 +2842,6 @@ describe("CLI command surface", () => {
           }
         }
       },
-      moneyRun: {
-        state: "observing",
-        session: "money-run",
-        source: "tmux-read-only-probe",
-        mutatesSession: false
-      }
     });
 
     await expect(runSkfiyCli({
@@ -3011,16 +2882,7 @@ describe("CLI command surface", () => {
   it("keeps Browser Context readiness blockers for ordinary HTTPS pages", async () => {
     const statusStdout: string[] = [];
     const stderr: string[] = [];
-    const statusReader = async () => ({
-      app: { state: "installed", path: "/repo/dist/skfiy.app" },
-      cli: { state: "installed", path: "/repo/dist/skfiy" },
-      helper: { state: "installed", path: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper" },
-      permissions: {
-        screenRecording: "granted",
-        accessibility: "granted",
-        finderAutomation: "granted"
-      },
-      desktopSession: { state: "controllable", controllable: true },
+    const statusReader = createInstalledStatusReader("/repo", {
       extension: {
         state: "connected",
         bridge: "native-messaging",
@@ -3186,16 +3048,7 @@ describe("CLI command surface", () => {
   it("does not keep a stale Browser Context host-policy blocker after the active host is allowed", async () => {
     const statusStdout: string[] = [];
     const stderr: string[] = [];
-    const statusReader = async () => ({
-      app: { state: "installed", path: "/repo/dist/skfiy.app" },
-      cli: { state: "installed", path: "/repo/dist/skfiy" },
-      helper: { state: "installed", path: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper" },
-      permissions: {
-        screenRecording: "granted",
-        accessibility: "granted",
-        finderAutomation: "granted"
-      },
-      desktopSession: { state: "controllable", controllable: true },
+    const statusReader = createInstalledStatusReader("/repo", {
       extension: {
         state: "connected",
         bridge: "native-messaging",
@@ -3258,12 +3111,6 @@ describe("CLI command surface", () => {
             state: "reachable"
           }
         }
-      },
-      moneyRun: {
-        state: "observing",
-        session: "money-run",
-        source: "tmux-read-only-probe",
-        mutatesSession: false
       }
     });
 
@@ -3303,22 +3150,7 @@ describe("CLI command surface", () => {
     const statusStdout: string[] = [];
     const doctorStdout: string[] = [];
     const stderr: string[] = [];
-    const statusReader = async () => ({
-      app: { state: "installed", path: "/repo/dist/skfiy.app" },
-      cli: { state: "installed", path: "/repo/dist/skfiy" },
-      helper: {
-        state: "installed",
-        path: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper"
-      },
-      permissions: {
-        screenRecording: "granted",
-        accessibility: "granted",
-        finderAutomation: "granted"
-      },
-      desktopSession: {
-        state: "controllable",
-        controllable: true
-      },
+    const statusReader = createInstalledStatusReader("/repo", {
       extension: {
         state: "connected",
         bridge: "native-messaging",
@@ -3370,12 +3202,6 @@ describe("CLI command surface", () => {
             state: "reachable"
           }
         }
-      },
-      moneyRun: {
-        state: "observing",
-        session: "money-run",
-        source: "tmux-read-only-probe",
-        mutatesSession: false
       }
     });
 
