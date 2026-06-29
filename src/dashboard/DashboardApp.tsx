@@ -200,24 +200,26 @@ export function DashboardApp({
 
   const refresh = useCallback(async () => {
     setIsRefreshing(true);
-    const [snapshotResult, providerSettingsResult] = await Promise.allSettled([
-      loadSnapshot(),
-      loadProviderSettings()
-    ]);
+    const snapshotPromise = loadSnapshot().then(
+      (loadedSnapshot) => {
+        setSnapshot(loadedSnapshot);
+        setError(null);
+      },
+      (snapshotError: unknown) => {
+        setError(readErrorMessage(snapshotError));
+      }
+    );
+    const providerSettingsPromise = loadProviderSettings().then(
+      (loadedProviderSettings) => {
+        setProviderSettings(loadedProviderSettings);
+        setProviderSettingsError(null);
+      },
+      (settingsError: unknown) => {
+        setProviderSettingsError(readErrorMessage(settingsError));
+      }
+    );
 
-    if (snapshotResult.status === "fulfilled") {
-      setSnapshot(snapshotResult.value);
-      setError(null);
-    } else {
-      setError(readErrorMessage(snapshotResult.reason));
-    }
-
-    if (providerSettingsResult.status === "fulfilled") {
-      setProviderSettings(providerSettingsResult.value);
-      setProviderSettingsError(null);
-    } else {
-      setProviderSettingsError(readErrorMessage(providerSettingsResult.reason));
-    }
+    await Promise.all([snapshotPromise, providerSettingsPromise]);
 
     setProviderSettingsNotice(null);
     setIsRefreshing(false);
