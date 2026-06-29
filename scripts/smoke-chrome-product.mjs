@@ -37,29 +37,22 @@ import {
 import { writeSmokeEvidence } from "./smoke-ghostty-plan.mjs";
 import { acquireSmokeLock } from "./smoke-lock.mjs";
 import { SKFIY_APP_PROCESS_PATTERN } from "./skfiy-process-matching.mjs";
+import {
+  BUNDLE_IDENTIFIER,
+  EXPECTED_CURRENT_PAGE_COMMAND,
+  FIXTURE_EXTENSION_ID,
+  FORM_FIELDS,
+  INSTALLED_EXTENSION_ACTION_SCREENSHOT_BLOCKERS,
+  INSTALLED_EXTENSION_ACTION_SMOKE_ARTIFACT,
+  SENSITIVE_FORM_FIELDS,
+  SMOKE_APP_ENVS,
+  SMOKE_ASSISTANT_ENV,
+  STRICT_APPROVAL_ENV
+} from "./smoke-chrome-product-constants.mjs";
 
 const execFileAsync = promisify(execFile);
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(SCRIPT_DIR, "..");
-const BUNDLE_IDENTIFIER = "com.sskift.skfiy";
-const FIXTURE_EXTENSION_ID = "abcdefghijklmnopabcdefghijklmnop";
-const STRICT_APPROVAL_ENV = "SKFIY_BYPASS_APPROVAL=strict";
-const SMOKE_ASSISTANT_ENV = "SKFIY_SMOKE_ASSISTANT_COMPUTER_USE=1";
-const SMOKE_APP_ENVS = [STRICT_APPROVAL_ENV, SMOKE_ASSISTANT_ENV];
-const FORM_FIELDS = [
-  { selector: "#name", value: "skfiy" },
-  { selector: "#email", value: "agent@skfiy.test" },
-  { selector: "#role", value: "operator" }
-];
-const SENSITIVE_FORM_FIELDS = [
-  { selector: "#password", value: "skfiy-test-secret" }
-];
-const EXPECTED_CURRENT_PAGE_COMMAND = "观察 Chrome 当前页面并提取正文";
-const INSTALLED_EXTENSION_ACTION_SMOKE_ARTIFACT = ".skfiy-smoke/chrome-extension-actions.json";
-const INSTALLED_EXTENSION_ACTION_SCREENSHOT_BLOCKERS = [
-  "chrome-capture-permission-missing",
-  "chrome-capture-blocked"
-];
 
 async function main() {
   const defaults = createDefaultChromeSmokeOptions(ROOT_DIR);

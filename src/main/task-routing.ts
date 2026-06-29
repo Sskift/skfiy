@@ -6,7 +6,7 @@ export const GHOSTTY_BUNDLE_ID = "com.mitchellh.ghostty";
 export const CHROME_BUNDLE_ID = "com.google.Chrome";
 export const FINDER_BUNDLE_ID = "com.apple.finder";
 const GENERIC_VISIBLE_APP_CLARIFICATION_REASON =
-  "Generic visible-app control is not a supported product route yet. Name Ghostty, Chrome/Chromium, Finder, or money-run supervision.";
+  "Generic visible-app control is a staged Computer Use readiness gap. Name a verified route (Ghostty, Chrome/Chromium, Finder, or money-run supervision) or wait for an adapter contract and smoke evidence.";
 
 export type ExecutableCommandRoute =
   | { kind: "ghostty"; bundleId: typeof GHOSTTY_BUNDLE_ID }

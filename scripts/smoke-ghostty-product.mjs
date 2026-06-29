@@ -53,6 +53,8 @@ async function main() {
     plannerMode: options.plannerMode,
     launch: formatLaunchCommand(options),
     appLaunchViaOpen: true,
+    requiresFocusSteal: true,
+    stealsFocus: options.allowFocusSteal === true,
     runnerHasTmux: Boolean(process.env.TMUX),
     productPath: PRODUCT_PATH,
     approvalBypassEnv: STRICT_APPROVAL_ENV,
@@ -66,6 +68,7 @@ async function main() {
     appPolicySettings: undefined,
     replayRecords: [],
     screenshots: [],
+    cleanup: undefined,
     result: "not-run"
   };
   let smokeLock;
@@ -191,10 +194,13 @@ async function main() {
     evidence.error = error instanceof Error ? error.message : String(error);
     process.exitCode = 1;
   } finally {
+    let cleanupAttempted = false;
     if (!options.keepOpen && launchedSkfiy) {
+      cleanupAttempted = true;
       await quitSkfiy();
     }
     if (!options.keepOpen && shouldCleanupGhosttySessions) {
+      cleanupAttempted = true;
       await quitSkfiyGhosttySessions();
     }
     if (!options.keepOpen && (launchedSkfiy || shouldCleanupGhosttySessions)) {
@@ -202,6 +208,13 @@ async function main() {
       evidence.processesAfterCleanup = await readSkfiyProcesses();
       evidence.skfiyGhosttyProcessesAfterCleanup = await readSkfiyGhosttyProcesses();
     }
+    evidence.cleanup = createCleanupEvidence({
+      keepOpen: options.keepOpen,
+      cleanupAttempted,
+      launchedSkfiy,
+      skfiyProcesses: evidence.processesAfterCleanup,
+      ghosttyProcesses: evidence.skfiyGhosttyProcessesAfterCleanup
+    });
     await smokeLock?.release();
 
     if (options.outputPath) {
@@ -426,6 +439,32 @@ async function quitSkfiyGhosttySessions() {
 
 async function readSkfiyProcesses() {
   return readProcessLines(SKFIY_APP_PROCESS_PATTERN);
+}
+
+function createCleanupEvidence({
+  keepOpen,
+  cleanupAttempted,
+  launchedSkfiy,
+  skfiyProcesses,
+  ghosttyProcesses
+}) {
+  if (!cleanupAttempted) {
+    return {
+      attempted: false,
+      result: keepOpen && launchedSkfiy ? "kept-open" : "not-needed"
+    };
+  }
+
+  const skfiyProcessCount = Array.isArray(skfiyProcesses) ? skfiyProcesses.length : undefined;
+  const ghosttyProcessCount = Array.isArray(ghosttyProcesses) ? ghosttyProcesses.length : undefined;
+  const leftoverCount = (skfiyProcessCount ?? 0) + (ghosttyProcessCount ?? 0);
+
+  return {
+    attempted: true,
+    result: leftoverCount === 0 ? "passed" : "needs-attention",
+    ...(skfiyProcessCount !== undefined ? { skfiyProcessCount } : {}),
+    ...(ghosttyProcessCount !== undefined ? { ghosttyProcessCount } : {})
+  };
 }
 
 async function readSkfiyGhosttyProcesses() {

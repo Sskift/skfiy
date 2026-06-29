@@ -182,6 +182,7 @@ export function createDefaultSmokeV2Options(rootDir = process.cwd()) {
     dashboardTimeoutMs: DEFAULT_DASHBOARD_TIMEOUT_MS,
     fieldTimeoutMs: DEFAULT_FIELD_TIMEOUT_MS,
     ghosttyTimeoutMs: DEFAULT_GHOSTTY_TIMEOUT_MS,
+    allowFocusSteal: false,
     requirePassed: false,
     dryRun: false,
     help: false
@@ -236,6 +237,9 @@ export function parseSmokeV2Args(argv, defaults) {
       case "--require-passed":
         options.requirePassed = true;
         break;
+      case "--allow-focus-steal":
+        options.allowFocusSteal = true;
+        break;
       case "--dry-run":
         options.dryRun = true;
         break;
@@ -263,7 +267,8 @@ export function createSmokeV2Plan(options = {}) {
     moneyRunSession: String(options.moneyRunSession ?? DEFAULT_MONEY_RUN_SESSION),
     dashboardTimeoutMs: Number(options.dashboardTimeoutMs ?? DEFAULT_DASHBOARD_TIMEOUT_MS),
     fieldTimeoutMs: Number(options.fieldTimeoutMs ?? DEFAULT_FIELD_TIMEOUT_MS),
-    ghosttyTimeoutMs: Number(options.ghosttyTimeoutMs ?? DEFAULT_GHOSTTY_TIMEOUT_MS)
+    ghosttyTimeoutMs: Number(options.ghosttyTimeoutMs ?? DEFAULT_GHOSTTY_TIMEOUT_MS),
+    allowFocusSteal: options.allowFocusSteal === true
   };
   const scenarioIds = PROFILE_SCENARIOS[normalized.profile];
   if (!scenarioIds) {
@@ -280,12 +285,15 @@ export function createSmokeV2Plan(options = {}) {
     const extraArgs = typeof definition.args === "function"
       ? definition.args(normalized)
       : definition.args;
+    const requiresFocusSteal = definition.focusMode === "frontmost-app";
+    const stealsFocus = requiresFocusSteal && normalized.allowFocusSteal;
     const command = [
       "npm",
       "run",
       definition.script,
       "--",
       ...extraArgs,
+      ...(stealsFocus ? ["--allow-focus-steal"] : []),
       "--output",
       artifactPath
     ];
@@ -297,7 +305,8 @@ export function createSmokeV2Plan(options = {}) {
       command,
       artifactPath,
       focusMode: definition.focusMode,
-      stealsFocus: definition.focusMode === "frontmost-app",
+      requiresFocusSteal,
+      stealsFocus,
       acceptedResults: [...definition.acceptedResults]
     };
   });
@@ -310,6 +319,7 @@ export function classifySmokeV2Scenario({
   command,
   artifactPath,
   focusMode,
+  requiresFocusSteal,
   stealsFocus,
   acceptedResults = ["passed"],
   rawArtifact,
@@ -329,6 +339,7 @@ export function classifySmokeV2Scenario({
     command,
     artifactPath,
     ...(focusMode ? { focusMode } : {}),
+    ...(typeof requiresFocusSteal === "boolean" ? { requiresFocusSteal } : {}),
     ...(typeof stealsFocus === "boolean" ? { stealsFocus } : {}),
     result,
     accepted,
@@ -430,6 +441,7 @@ Options:
   --session <name>              money-run tmux session. Default: ${defaults.moneyRunSession}
   --timeout-ms <ms>             Dashboard and field smoke timeout.
   --require-passed              Exit non-zero unless aggregate result is passed.
+  --allow-focus-steal           Opt in field smokes to focus skfiy/Ghostty/Finder/Chrome.
   --dry-run                     Print/write the planned scenarios without executing them.
   -h, --help                    Show this help.
 `;

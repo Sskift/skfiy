@@ -2798,6 +2798,7 @@ function readRuntimeSnapshotEvidence(homeDir: string, generatedAt: string): Reco
         ? "Runtime snapshot is missing even though a recent runtime turn marker exists."
         : "Runtime snapshot is missing and the last runtime turn marker is stale.";
       const currentTurn = readRecord(turnMarker?.currentTurn);
+      const staleTurn = markerState === "stale" ? currentTurn : undefined;
 
       return compactRecord({
         state,
@@ -2808,7 +2809,12 @@ function readRuntimeSnapshotEvidence(homeDir: string, generatedAt: string): Reco
         markerAgeSeconds: readNumber(turnMarker?.ageSeconds),
         emptyReasonCode,
         reason,
-        currentTurn: {
+        currentTurn: markerState === "stale" ? {
+          state: "unknown",
+          source: "runtime-turn-marker",
+          emptyReasonCode,
+          reason
+        } : {
           ...(currentTurn ?? {
             state: "unknown",
             source: "runtime-turn-marker"
@@ -2821,7 +2827,12 @@ function readRuntimeSnapshotEvidence(homeDir: string, generatedAt: string): Reco
           source: "runtime-snapshot",
           emptyReasonCode,
           reason
-        }
+        },
+        ...(staleTurn ? {
+          staleEvidence: {
+            currentTurn: staleTurn
+          }
+        } : {})
       });
     }
 
@@ -2868,6 +2879,52 @@ function readRuntimeSnapshotEvidence(homeDir: string, generatedAt: string): Reco
     const staleByAge = ageSeconds !== undefined && ageSeconds > RUNTIME_EVIDENCE_RECENT_SECONDS;
     const staleByMarker = isRuntimeMarkerNewerThanSnapshot(turnMarker, observedAt);
     const state = staleByAge || staleByMarker ? "stale-after-turn" : "available";
+    const summarizedCurrentTurn = summarizeRuntimeCurrentTurn(currentTurn);
+    const summarizedReplay = summarizeRuntimeReplay(replay);
+    const markerCurrentTurn = readString(turnMarker?.state) === "recent"
+      ? readRecord(turnMarker?.currentTurn)
+      : undefined;
+
+    if (state === "stale-after-turn") {
+      const emptyReasonCode = "runtime-snapshot-stale-after-turn";
+      const reason = staleByMarker
+        ? "Runtime snapshot is older than the latest runtime turn evidence."
+        : "Runtime snapshot is older than the live evidence freshness window.";
+
+      return compactRecord({
+        state,
+        path: snapshotPath,
+        observedAt,
+        ageSeconds,
+        stale: true,
+        emptyReasonCode,
+        marker: turnMarker,
+        markerPath: readString(turnMarker?.path),
+        markerObservedAt: readString(turnMarker?.observedAt),
+        markerAgeSeconds: readNumber(turnMarker?.ageSeconds),
+        reason,
+        currentTurn: {
+          ...(markerCurrentTurn ?? {
+            state: "unknown",
+            source: "runtime-snapshot"
+          }),
+          stale: true,
+          emptyReasonCode,
+          reason
+        },
+        replay: {
+          state: "empty",
+          source: "runtime-snapshot",
+          stale: true,
+          emptyReasonCode,
+          reason
+        },
+        staleEvidence: {
+          currentTurn: summarizedCurrentTurn,
+          replay: summarizedReplay
+        }
+      });
+    }
 
     return compactRecord({
       state,
@@ -2878,11 +2935,8 @@ function readRuntimeSnapshotEvidence(homeDir: string, generatedAt: string): Reco
       markerPath: readString(turnMarker?.path),
       markerObservedAt: readString(turnMarker?.observedAt),
       markerAgeSeconds: readNumber(turnMarker?.ageSeconds),
-      reason: state === "stale-after-turn"
-        ? "Runtime snapshot is older than the latest runtime turn evidence."
-        : undefined,
-      currentTurn: summarizeRuntimeCurrentTurn(currentTurn),
-      replay: summarizeRuntimeReplay(replay)
+      currentTurn: summarizedCurrentTurn,
+      replay: summarizedReplay
     });
   } catch (error) {
     return {
@@ -3088,7 +3142,8 @@ function readLatestDashboardSmokeEvidence(
     };
   }
 
-  const latest = candidates.sort((left, right) => right.mtimeMs - left.mtimeMs)[0];
+  const sortedCandidates = candidates.sort((left, right) => right.mtimeMs - left.mtimeMs);
+  const latest = sortedCandidates[0];
 
   if (!latest) {
     return {
@@ -3098,28 +3153,36 @@ function readLatestDashboardSmokeEvidence(
     };
   }
 
-  return createDashboardSmokeEvidenceSummary(latest, generatedAt);
+  return createDashboardSmokeEvidenceSummary({
+    latest,
+    lastPassing: sortedCandidates.find(({ artifact }) => readString(artifact.result) === "passed"),
+    generatedAt
+  });
 }
 
 function isDashboardSmokeArtifact(fileName: string, artifact: Record<string, unknown>): boolean {
   return fileName.startsWith("dashboard") || readString(artifact.target) === "dashboard";
 }
 
-function createDashboardSmokeEvidenceSummary(
-  latest: {
-    artifact: Record<string, unknown>;
-    filePath: string;
-    mtimeMs: number;
-  },
-  generatedAt: string
-): Record<string, unknown> {
-  const snapshot = readRecord(readRecord(latest.artifact.snapshotResponse)?.body);
-  const runtimeSnapshot = readRecord(readRecord(snapshot?.runtimeHealth)?.runtimeSnapshot);
-  const smokeEvidence = readRecord(snapshot?.smokeEvidence);
-  const artifacts = Array.isArray(smokeEvidence?.artifacts)
-    ? smokeEvidence.artifacts.filter((item): item is Record<string, unknown> => Boolean(readRecord(item)))
-    : [];
-  const ageSeconds = readArtifactAgeSeconds(latest.mtimeMs, generatedAt);
+interface DashboardSmokeCandidate {
+  artifact: Record<string, unknown>;
+  filePath: string;
+  mtimeMs: number;
+}
+
+function createDashboardSmokeEvidenceSummary({
+  latest,
+  lastPassing,
+  generatedAt
+}: {
+  latest: DashboardSmokeCandidate;
+  lastPassing: DashboardSmokeCandidate | undefined;
+  generatedAt: string;
+}): Record<string, unknown> {
+  const latestAttempt = createDashboardSmokeAttemptSummary(latest, generatedAt);
+  const lastPassingEvidence = lastPassing
+    ? createDashboardSmokeAttemptSummary(lastPassing, generatedAt)
+    : undefined;
   const result = readString(latest.artifact.result) ?? "unknown";
 
   return compactRecord({
@@ -3129,9 +3192,43 @@ function createDashboardSmokeEvidenceSummary(
     timestamp: readString(latest.artifact.timestamp),
     productPath: readString(latest.artifact.productPath),
     mtimeMs: latest.mtimeMs,
-    ageSeconds,
+    ageSeconds: readArtifactAgeSeconds(latest.mtimeMs, generatedAt),
     runtimeSnapshotCoverage: summarizeNamedStatusRecord(
       readRecord(latest.artifact.runtimeSnapshotCoverage),
+      ["result", "reason"]
+    ),
+    lastAttempt: latestAttempt,
+    lastPassingEvidence
+  });
+}
+
+function createDashboardSmokeAttemptSummary(
+  candidate: {
+    artifact: Record<string, unknown>;
+    filePath: string;
+    mtimeMs: number;
+  },
+  generatedAt: string
+): Record<string, unknown> {
+  const snapshot = readRecord(readRecord(candidate.artifact.snapshotResponse)?.body);
+  const runtimeSnapshot = readRecord(readRecord(snapshot?.runtimeHealth)?.runtimeSnapshot);
+  const smokeEvidence = readRecord(snapshot?.smokeEvidence);
+  const artifacts = Array.isArray(smokeEvidence?.artifacts)
+    ? smokeEvidence.artifacts.filter((item): item is Record<string, unknown> => Boolean(readRecord(item)))
+    : [];
+  const ageSeconds = readArtifactAgeSeconds(candidate.mtimeMs, generatedAt);
+  const result = readString(candidate.artifact.result) ?? "unknown";
+
+  return compactRecord({
+    state: result,
+    result,
+    path: candidate.filePath,
+    timestamp: readString(candidate.artifact.timestamp),
+    productPath: readString(candidate.artifact.productPath),
+    mtimeMs: candidate.mtimeMs,
+    ageSeconds,
+    runtimeSnapshotCoverage: summarizeNamedStatusRecord(
+      readRecord(candidate.artifact.runtimeSnapshotCoverage),
       ["result", "reason"]
     ),
     dashboardSnapshot: compactRecord({
@@ -3221,12 +3318,15 @@ function formatCurrentTurnText(currentTurn: Record<string, unknown> | undefined)
   const command = readString(currentTurn?.command);
   const targetApp = readString(currentTurn?.targetApp);
   const latestMessage = readString(currentTurn?.latestMessage);
+  const state = readString(currentTurn?.state) ?? "unknown";
+  const source = readString(currentTurn?.updateSource)
+    ?? (state === "unknown" ? readString(currentTurn?.source) : undefined);
   const parts = [
-    readString(currentTurn?.state) ?? "unknown",
+    state,
     targetApp ? `target=${targetApp}` : undefined,
     readString(currentTurn?.approvalState) ? `approval=${readString(currentTurn?.approvalState)}` : undefined,
     readString(currentTurn?.stopState) ? `stop=${readString(currentTurn?.stopState)}` : undefined,
-    readString(currentTurn?.updateSource) ? `source=${readString(currentTurn?.updateSource)}` : undefined,
+    source ? `source=${source}` : undefined,
     command ? `command=${JSON.stringify(command)}` : undefined,
     latestMessage ? `message=${JSON.stringify(latestMessage)}` : undefined
   ].filter(Boolean);
@@ -5456,13 +5556,12 @@ async function readDashboardStatus(
       return discovered ?? { state: "not-running" };
     }
 
+    const stateEvidence = discovered ? createDashboardStateEvidence(discovered) : undefined;
+
     return {
       state: descriptorProbe.state === "blocked" ? "blocked" : "not-running",
       url: effectiveDashboardUrl,
-      ...(discovered ? { source: "dashboard-server-state" } : {}),
-      ...(readString(discovered?.statePath) ? { statePath: readString(discovered?.statePath) } : {}),
-      ...(readNumber(discovered?.pid) !== undefined ? { pid: readNumber(discovered?.pid) } : {}),
-      ...(readString(discovered?.startedAt) ? { startedAt: readString(discovered?.startedAt) } : {}),
+      ...(discovered ? { source: "dashboard-probe", stateEvidence } : {}),
       status: descriptorProbe.status,
       reason: descriptorProbe.reason,
       api: {

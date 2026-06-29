@@ -8,10 +8,12 @@ skfiy for desktop control, skfiy turns that bounded intent into a permissioned
 Computer Use tool request, checks app policy, permissions, risk, and approval,
 and then records replay evidence.
 
-Ghostty, Chromium/Chrome, Finder, screenshots, and tmux supervision are the
-current product routes for Computer Use evidence; generic visible-app control
-remains a design direction until it has an adapter contract and real smoke
-evidence.
+The final Computer Use goal is broad desktop/app control. Ghostty,
+Chromium/Chrome, Finder, and tmux are the verified routes in the current Repair
+Gate; app-agnostic desktop primitives remain internal building blocks until a
+new route has an adapter contract, policy checks, and packaged smoke evidence.
+Generic visible-app control remains a staged readiness gap, not a permanent
+Computer Use boundary.
 
 The first version keeps the public surface narrow while the control loop is
 hardened: the desktop pet opens the Background Agent, app policy gates any

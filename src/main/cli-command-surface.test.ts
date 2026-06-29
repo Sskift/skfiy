@@ -1834,14 +1834,115 @@ describe("CLI command surface", () => {
           }
         },
         currentTurn: {
-          state: "completed",
+          state: "unknown",
           source: "runtime-turn-marker",
-          command: "open Chrome",
           emptyReasonCode: "runtime-snapshot-stale-after-turn"
+        },
+        staleEvidence: {
+          currentTurn: {
+            state: "completed",
+            source: "runtime-turn-marker",
+            command: "open Chrome",
+            latestMessage: "Done."
+          }
         }
       });
       expect(output.runtimeSnapshot.freshInstall).toBeUndefined();
+      expect(output.evidence.currentTurn).toMatchObject({
+        state: "unknown",
+        source: "runtime-turn-marker",
+        emptyReasonCode: "runtime-snapshot-stale-after-turn"
+      });
       expect(textStdout.join("")).toContain("runtime-snapshot: stale-after-turn marker-age=600s");
+      expect(textStdout.join("")).toContain("current-turn: unknown source=runtime-turn-marker");
+      expect(stderr).toEqual([]);
+    } finally {
+      rmSync(homeDir, { recursive: true, force: true });
+    }
+  });
+
+  it("does not treat a stale failed runtime snapshot as the current live turn", async () => {
+    const homeDir = createTempRoot();
+    const snapshotPath = createRuntimeSnapshotStatePath(homeDir);
+    const statusReader = async () => ({
+      app: { state: "installed", path: "/repo/dist/skfiy.app" },
+      cli: { state: "installed", path: "/repo/dist/skfiy" },
+      helper: { state: "installed", path: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper" },
+      permissions: {
+        screenRecording: "granted",
+        accessibility: "granted",
+        finderAutomation: "granted"
+      },
+      desktopSession: { state: "controllable", controllable: true },
+      extension: { state: "unknown" },
+      nativeHost: { state: "unknown", extensionIds: [], cliShimPath: "/repo/dist/skfiy" },
+      dashboard: { state: "not-running" },
+      moneyRun: {
+        state: "observing",
+        session: "money-run",
+        source: "tmux-read-only-probe",
+        mutatesSession: false
+      }
+    });
+
+    try {
+      mkdirSync(path.dirname(snapshotPath), { recursive: true });
+      writeFileSync(snapshotPath, `${JSON.stringify({
+        schemaVersion: 1,
+        observedAt: "2026-06-20T00:00:00.000Z",
+        currentTurn: {
+          state: "failed",
+          command: "old smoke turn",
+          latestMessage: "Previous smoke failed.",
+          updateSource: "smoke-artifact"
+        },
+        replay: {
+          state: "available",
+          outcome: "failed",
+          screenshotCount: 1,
+          actionCount: 2
+        }
+      }, null, 2)}\n`);
+
+      const jsonStdout: string[] = [];
+      const stderr: string[] = [];
+
+      await expect(runSkfiyCli({
+        argv: ["status", "--json"],
+        rootDir: "/repo",
+        homeDir,
+        generatedAt: "2026-06-20T00:10:00.000Z",
+        statusReader,
+        stdout: { write: (chunk: string) => jsonStdout.push(chunk) },
+        stderr: { write: (chunk: string) => stderr.push(chunk) }
+      })).resolves.toBe(0);
+
+      const output = JSON.parse(jsonStdout.join(""));
+      expect(output.runtimeSnapshot).toMatchObject({
+        state: "stale-after-turn",
+        stale: true,
+        currentTurn: {
+          state: "unknown",
+          source: "runtime-snapshot",
+          emptyReasonCode: "runtime-snapshot-stale-after-turn"
+        },
+        staleEvidence: {
+          currentTurn: {
+            state: "failed",
+            command: "old smoke turn",
+            latestMessage: "Previous smoke failed."
+          },
+          replay: {
+            state: "available",
+            outcome: "failed"
+          }
+        }
+      });
+      expect(output.evidence.currentTurn).toMatchObject({
+        state: "unknown",
+        source: "runtime-snapshot",
+        emptyReasonCode: "runtime-snapshot-stale-after-turn"
+      });
       expect(stderr).toEqual([]);
     } finally {
       rmSync(homeDir, { recursive: true, force: true });
@@ -2316,14 +2417,27 @@ describe("CLI command surface", () => {
         runtimeSnapshotCoverage: {
           result: "passed"
         },
-        dashboardSnapshot: {
-          runtimeSnapshotState: "available",
-          currentTurn: {
-            state: "approval_required",
-            command: "open https://example.test/?redacted=[redacted]"
-          },
-          smokeTargets: ["chrome", "cli"],
-          alertCount: 0
+        lastAttempt: {
+          state: "passed",
+          result: "passed",
+          path: dashboardSmokePath,
+          dashboardSnapshot: {
+            runtimeSnapshotState: "available",
+            currentTurn: {
+              state: "approval_required",
+              command: "open https://example.test/?redacted=[redacted]"
+            },
+            smokeTargets: ["chrome", "cli"],
+            alertCount: 0
+          }
+        },
+        lastPassingEvidence: {
+          state: "passed",
+          result: "passed",
+          path: dashboardSmokePath,
+          dashboardSnapshot: {
+            runtimeSnapshotState: "available"
+          }
         }
       }
     });
@@ -2334,6 +2448,140 @@ describe("CLI command surface", () => {
     expect(textStdout.join("")).toContain(`dashboard smoke: state=passed path=${dashboardSmokePath}`);
     expect(`${jsonStdout.join("")}\n${textStdout.join("")}`).not.toContain("secret-token");
     expect(`${jsonStdout.join("")}\n${textStdout.join("")}`).not.toContain("smoke-token");
+    expect(stderr).toEqual([]);
+
+    rmSync(rootDir, { recursive: true, force: true });
+  });
+
+  it("keeps failed dashboard smoke turns as last-attempt evidence instead of current status", async () => {
+    const rootDir = createTempRoot();
+    const homeDir = path.join(rootDir, "home");
+    const smokeDir = path.join(rootDir, ".skfiy-smoke");
+    const passedSmokePath = path.join(smokeDir, "dashboard-passed.json");
+    const failedSmokePath = path.join(smokeDir, "dashboard-failed.json");
+    const jsonStdout: string[] = [];
+    const stderr: string[] = [];
+    const statusReader = async () => ({
+      app: { state: "installed", path: path.join(rootDir, "dist", "skfiy.app") },
+      cli: { state: "installed", path: path.join(rootDir, "dist", "skfiy") },
+      helper: {
+        state: "installed",
+        path: path.join(rootDir, "dist", "skfiy.app", "Contents", "MacOS", "skfiy-helper")
+      },
+      permissions: {
+        screenRecording: "granted",
+        accessibility: "granted",
+        finderAutomation: "granted"
+      },
+      desktopSession: {
+        state: "controllable",
+        controllable: true
+      },
+      extension: {
+        state: "unknown",
+        bridge: "native-messaging",
+        liveConnection: "unknown",
+        nativeHostState: "unknown"
+      },
+      nativeHost: {
+        state: "unknown",
+        cliShimPath: path.join(rootDir, "dist", "skfiy"),
+        extensionIds: []
+      },
+      dashboard: {
+        state: "not-running"
+      }
+    });
+
+    mkdirSync(smokeDir, { recursive: true });
+    writeFileSync(passedSmokePath, `${JSON.stringify({
+      timestamp: "2026-06-20T00:00:01.000Z",
+      result: "passed",
+      target: "dashboard",
+      snapshotResponse: {
+        status: 200,
+        body: {
+          runtimeHealth: {
+            dashboard: { state: "running" },
+            runtimeSnapshot: { state: "available" }
+          },
+          currentTurn: { state: "completed", source: "runtime-snapshot" },
+          replay: { state: "available", source: "runtime-snapshot" },
+          smokeEvidence: { artifacts: [] }
+        }
+      }
+    }, null, 2)}\n`);
+    writeFileSync(failedSmokePath, `${JSON.stringify({
+      timestamp: "2026-06-20T00:00:10.000Z",
+      result: "failed",
+      target: "dashboard",
+      snapshotResponse: {
+        status: 200,
+        body: {
+          runtimeHealth: {
+            dashboard: { state: "running" },
+            runtimeSnapshot: { state: "available" }
+          },
+          currentTurn: {
+            state: "failed",
+            source: "runtime-snapshot",
+            latestMessage: "Previous smoke failed."
+          },
+          replay: {
+            state: "available",
+            source: "runtime-snapshot",
+            outcome: "failed"
+          },
+          smokeEvidence: { artifacts: [] }
+        }
+      }
+    }, null, 2)}\n`);
+    utimesSync(passedSmokePath, new Date("2026-06-20T00:00:01.000Z"), new Date("2026-06-20T00:00:01.000Z"));
+    utimesSync(failedSmokePath, new Date("2026-06-20T00:00:10.000Z"), new Date("2026-06-20T00:00:10.000Z"));
+
+    await expect(runSkfiyCli({
+      argv: ["status", "--json"],
+      rootDir,
+      homeDir,
+      generatedAt: "2026-06-20T00:00:15.000Z",
+      statusReader,
+      stdout: { write: (chunk: string) => jsonStdout.push(chunk) },
+      stderr: { write: (chunk: string) => stderr.push(chunk) }
+    })).resolves.toBe(0);
+
+    const output = JSON.parse(jsonStdout.join(""));
+    expect(output.evidence.currentTurn).toMatchObject({
+      state: "idle",
+      source: "runtime-snapshot",
+      emptyReasonCode: "runtime-snapshot-missing"
+    });
+    expect(output.evidence.dashboardSmoke).toMatchObject({
+      state: "failed",
+      result: "failed",
+      path: failedSmokePath,
+      lastAttempt: {
+        state: "failed",
+        result: "failed",
+        path: failedSmokePath,
+        dashboardSnapshot: {
+          currentTurn: {
+            state: "failed",
+            latestMessage: "Previous smoke failed."
+          }
+        }
+      },
+      lastPassingEvidence: {
+        state: "passed",
+        result: "passed",
+        path: passedSmokePath,
+        dashboardSnapshot: {
+          currentTurn: {
+            state: "completed"
+          }
+        }
+      }
+    });
+    expect(output.evidence.dashboardSmoke.dashboardSnapshot).toBeUndefined();
     expect(stderr).toEqual([]);
 
     rmSync(rootDir, { recursive: true, force: true });
@@ -4406,6 +4654,71 @@ describe("CLI command surface", () => {
           resolve();
         });
       });
+    }
+  });
+
+  it("keeps stale dashboard server state separate when the descriptor is not reachable", async () => {
+    const homeDir = createTempRoot();
+    const statePath = createDashboardServerStatePath(homeDir);
+    const dashboardUrl = "http://127.0.0.1:45454/";
+    const startedAt = "2026-06-20T00:00:00.000Z";
+    const stdout: string[] = [];
+    const stderr: string[] = [];
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("connection refused"));
+
+    mkdirSync(path.dirname(statePath), { recursive: true });
+    writeFileSync(statePath, `${JSON.stringify(createDashboardServerState({
+      pid: 99_999_999,
+      url: dashboardUrl,
+      bind: {
+        host: "127.0.0.1",
+        port: 45_454
+      },
+      startedAt,
+      rootDir: "/repo"
+    }), null, 2)}\n`);
+
+    try {
+      await expect(runSkfiyCli({
+        argv: ["status", "--json"],
+        rootDir: "/repo",
+        homeDir,
+        generatedAt: startedAt,
+        stdout: { write: (chunk: string) => stdout.push(chunk) },
+        stderr: { write: (chunk: string) => stderr.push(chunk) }
+      })).resolves.toBe(0);
+
+      const output = JSON.parse(stdout.join(""));
+      expect(output).toMatchObject({
+        schemaVersion: 1,
+        command: "status",
+        dashboard: {
+          state: "not-running",
+          source: "dashboard-probe",
+          url: dashboardUrl,
+          stateEvidence: {
+            state: "not-running",
+            source: "dashboard-server-state",
+            statePath,
+            url: dashboardUrl,
+            pid: 99_999_999,
+            startedAt,
+            reason: "Recorded dashboard process is no longer running."
+          },
+          api: {
+            chromeHostPolicy: {
+              state: "not-probed",
+              url: "http://127.0.0.1:45454/api/chrome-host-policy",
+              reason: "Dashboard descriptor is not reachable."
+            }
+          }
+        }
+      });
+      expect(output.dashboard.pid).toBeUndefined();
+      expect(stderr).toEqual([]);
+    } finally {
+      fetchMock.mockRestore();
+      rmSync(homeDir, { recursive: true, force: true });
     }
   });
 

@@ -96,7 +96,7 @@ describe("selectCommandRoute", () => {
     ]) {
       expect(selectCommandRoute(command)).toEqual({
         kind: "needs_clarification",
-        reason: "Generic visible-app control is not a supported product route yet. Name Ghostty, Chrome/Chromium, Finder, or money-run supervision."
+        reason: "Generic visible-app control is a staged Computer Use readiness gap. Name a verified route (Ghostty, Chrome/Chromium, Finder, or money-run supervision) or wait for an adapter contract and smoke evidence."
       });
     }
   });
@@ -115,7 +115,7 @@ describe("selectCommandRoute", () => {
   it("keeps unsupported confirmation-gated visible-app requests as clarification", () => {
     expect(selectCommandRoute("在 Safari 点击登录按钮，先等我确认")).toEqual({
       kind: "needs_clarification",
-      reason: "Generic visible-app control is not a supported product route yet. Name Ghostty, Chrome/Chromium, Finder, or money-run supervision."
+      reason: "Generic visible-app control is a staged Computer Use readiness gap. Name a verified route (Ghostty, Chrome/Chromium, Finder, or money-run supervision) or wait for an adapter contract and smoke evidence."
     });
   });
 

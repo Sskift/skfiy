@@ -74,47 +74,30 @@ import {
   createDashboardBuildIdentity,
   normalizeDashboardBuildIdentity
 } from "./dashboard-runtime-identity.js";
-
-const STALE_SMOKE_EVIDENCE_SECONDS = 86_400;
-const RECENT_RUNTIME_TURN_MARKER_SECONDS = 300;
-const REQUIRED_DOGFOOD_WORKFLOWS = [
-  "coding-terminal",
-  "screenshot-inspection",
-  "finder-file",
-  "browser-fallback"
-] as const;
-const SUPPORTED_SMOKE_TARGETS = new Set([
-  "automation-monitor",
-  "chrome",
-  "cli",
-  "codex-plugin",
-  "dashboard",
-  "desktop-session",
-  "finder",
-  "ghostty",
-  "money-run",
-  "ui"
-]);
-const ACCEPTED_DOGFOOD_LABEL = "dogfood:accepted";
-const DOGFOOD_WORKFLOW_LABEL_PREFIX = "workflow:";
-const MONEY_RUN_SESSION_NAME = "money-run";
-const TMUX_TAIL_LINES = 120;
-const TMUX_WINDOW_FORMAT = "#{window_id}\t#{window_index}\t#{window_name}\t#{window_active}\t#{window_panes}";
-const TMUX_PANE_FORMAT = "#{session_name}\t#{window_id}\t#{window_index}\t#{window_name}\t#{pane_id}\t#{pane_index}\t#{pane_active}\t#{pane_dead}\t#{pane_current_command}\t#{pane_title}";
-const SYNTHETIC_TESTER_ID_PREFIXES = [
-  "local-",
-  "prepare-",
-  "preflight-",
-  "synthetic-"
-];
-const RUNTIME_SNAPSHOT_MISSING_REASON = "Runtime snapshot has not been recorded yet.";
-const RUNTIME_SNAPSHOT_MISSING_EMPTY_REASON_CODE = "runtime-snapshot-missing";
-const RUNTIME_SNAPSHOT_MISSING_AFTER_TURN_REASON =
-  "Runtime snapshot is missing after a recent app turn was observed.";
-const RUNTIME_SNAPSHOT_MISSING_AFTER_STALE_TURN_REASON =
-  "Runtime snapshot is missing after an older app turn marker was observed.";
-const RUNTIME_SNAPSHOT_STALE_AFTER_TURN_REASON =
-  "Runtime snapshot is older than a recent app turn marker.";
+import {
+  cloneRecord,
+  readRecord
+} from "./dashboard-record-utils.js";
+import {
+  ACCEPTED_DOGFOOD_LABEL,
+  DOGFOOD_WORKFLOW_LABEL_PREFIX,
+  MONEY_RUN_SESSION_NAME,
+  RECENT_RUNTIME_TURN_MARKER_SECONDS,
+  REQUIRED_DOGFOOD_WORKFLOWS,
+  RUNTIME_SNAPSHOT_MISSING_AFTER_STALE_TURN_REASON,
+  RUNTIME_SNAPSHOT_MISSING_AFTER_TURN_REASON,
+  RUNTIME_SNAPSHOT_MISSING_EMPTY_REASON_CODE,
+  RUNTIME_SNAPSHOT_MISSING_REASON,
+  RUNTIME_SNAPSHOT_STALE_AFTER_TURN_REASON,
+  RUNTIME_SNAPSHOT_STALE_BY_AGE_REASON,
+  RUNTIME_SNAPSHOT_STALE_EMPTY_REASON_CODE,
+  STALE_SMOKE_EVIDENCE_SECONDS,
+  SUPPORTED_SMOKE_TARGETS,
+  SYNTHETIC_TESTER_ID_PREFIXES,
+  TMUX_PANE_FORMAT,
+  TMUX_TAIL_LINES,
+  TMUX_WINDOW_FORMAT
+} from "./dashboard-data-constants.js";
 
 type DashboardChromeHostPolicySource =
   | "default-policy"
@@ -1683,13 +1666,24 @@ function readWorkspaceRuntimeSnapshot(
       };
 
       return {
-        currentTurn: {
-          state: typeof marker.currentTurn.state === "string" ? marker.currentTurn.state : "idle",
-          ...marker.currentTurn,
-          reason,
-          ...markerMetadata,
-          path: snapshotPath
-        },
+        currentTurn: marker.state === "stale"
+          ? {
+              state: "unknown",
+              source: "runtime-turn-marker",
+              reason,
+              ...markerMetadata,
+              path: snapshotPath,
+              staleEvidence: {
+                currentTurn: marker.currentTurn
+              }
+            }
+          : {
+              state: typeof marker.currentTurn.state === "string" ? marker.currentTurn.state : "idle",
+              ...marker.currentTurn,
+              reason,
+              ...markerMetadata,
+              path: snapshotPath
+            },
         replay: {
           state: "empty",
           source: "runtime-snapshot",
@@ -1701,7 +1695,20 @@ function readWorkspaceRuntimeSnapshot(
           state: markerState,
           path: snapshotPath,
           reason,
-          ...markerMetadata
+          ...markerMetadata,
+          ...(marker.state === "stale"
+            ? {
+                currentTurn: {
+                  state: "unknown",
+                  source: "runtime-turn-marker",
+                  reason,
+                  ...markerMetadata
+                },
+                staleEvidence: {
+                  currentTurn: marker.currentTurn
+                }
+              }
+            : {})
         }
       };
     }
@@ -1762,39 +1769,72 @@ function readWorkspaceRuntimeSnapshot(
       });
     }
 
-    if (marker?.state === "recent" && isRuntimeSnapshotOlderThanMarker(snapshotObservedAt, marker.observedAt)) {
-      const snapshotAgeSeconds = readObservedAgeSeconds(snapshotObservedAt, observedAt);
+    const snapshotAgeSeconds = readObservedAgeSeconds(snapshotObservedAt, observedAt);
+    const staleByMarker =
+      marker?.state === "recent" && isRuntimeSnapshotOlderThanMarker(snapshotObservedAt, marker.observedAt);
+    const staleByAge =
+      snapshotAgeSeconds !== undefined && snapshotAgeSeconds > RECENT_RUNTIME_TURN_MARKER_SECONDS;
+
+    if (staleByMarker || staleByAge) {
       const markerMetadata = {
         freshInstall: false,
         stale: true,
-        markerPath,
-        markerObservedAt: marker.observedAt,
-        markerState: marker.state,
-        ...(typeof marker.ageSeconds === "number" ? { markerAgeSeconds: marker.ageSeconds } : {}),
+        emptyReasonCode: RUNTIME_SNAPSHOT_STALE_EMPTY_REASON_CODE,
+        ...(marker ? {
+          markerPath,
+          markerObservedAt: marker.observedAt,
+          markerState: marker.state
+        } : {}),
+        ...(typeof marker?.ageSeconds === "number" ? { markerAgeSeconds: marker.ageSeconds } : {}),
         ...(typeof snapshotAgeSeconds === "number" ? { snapshotAgeSeconds } : {})
       };
+      const reason = staleByMarker
+        ? RUNTIME_SNAPSHOT_STALE_AFTER_TURN_REASON
+        : RUNTIME_SNAPSHOT_STALE_BY_AGE_REASON;
 
       return {
         currentTurn: {
-          ...currentTurn,
-          reason: typeof currentTurn.reason === "string"
-            ? currentTurn.reason
-            : RUNTIME_SNAPSHOT_STALE_AFTER_TURN_REASON,
+          ...(staleByMarker && marker
+            ? marker.currentTurn
+            : {
+                state: "unknown",
+                source: "runtime-snapshot"
+              }),
+          reason,
           ...markerMetadata
         },
         replay: {
-          ...replay,
-          reason: typeof replay.reason === "string"
-            ? replay.reason
-            : RUNTIME_SNAPSHOT_STALE_AFTER_TURN_REASON,
+          state: "empty",
+          source: "runtime-snapshot",
+          reason,
           ...markerMetadata
         },
         status: {
           state: "stale-after-turn",
           path: snapshotPath,
           observedAt: snapshotObservedAt,
-          reason: RUNTIME_SNAPSHOT_STALE_AFTER_TURN_REASON,
-          ...markerMetadata
+          reason,
+          ...markerMetadata,
+          currentTurn: {
+            ...(staleByMarker && marker
+              ? marker.currentTurn
+              : {
+                  state: "unknown",
+                  source: "runtime-snapshot"
+                }),
+            reason,
+            ...markerMetadata
+          },
+          replay: {
+            state: "empty",
+            source: "runtime-snapshot",
+            reason,
+            ...markerMetadata
+          },
+          staleEvidence: {
+            currentTurn: { ...currentTurn },
+            replay: { ...replay }
+          }
         }
       };
     }
@@ -4385,14 +4425,4 @@ function sanitizeDashboardChromeExtensionConnection(
   } = connection;
 
   return safeConnection;
-}
-
-function readRecord(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : undefined;
-}
-
-function cloneRecord(record: Record<string, unknown>): Record<string, unknown> {
-  return { ...record };
 }

@@ -21,15 +21,24 @@ describe("smoke v2 runner", () => {
 
     const {
       createDefaultSmokeV2Options,
+      parseSmokeV2Args,
       createSmokeV2Plan
     } = await import(pathToFileURL(modulePath).href) as {
       createDefaultSmokeV2Options: (rootDir?: string) => Record<string, unknown>;
+      parseSmokeV2Args: (
+        argv: string[],
+        defaults: Record<string, unknown>
+      ) => Record<string, unknown>;
       createSmokeV2Plan: (options: Record<string, unknown>) => Array<Record<string, unknown>>;
     };
 
     const defaults = createDefaultSmokeV2Options("/repo");
     expect(defaults.profile).toBe("silent");
+    expect(defaults.allowFocusSteal).toBe(false);
     expect(defaults.artifactsDir).toBe(path.join("/repo", ".skfiy-smoke", "v2"));
+    expect(parseSmokeV2Args(["--allow-focus-steal"], defaults)).toMatchObject({
+      allowFocusSteal: true
+    });
     expect(createSmokeV2Plan({
       profile: "silent",
       artifactsDir: defaults.artifactsDir,
@@ -95,14 +104,65 @@ describe("smoke v2 runner", () => {
       appPath: "dist/skfiy.app",
       extensionId: "plcpkkhlcacihjfohlojdknnkademlno",
       extensionChromeApp: "Chromium"
-    }).map((scenario) => scenario.layer)).toEqual([
-      "field",
-      "field",
-      "field",
-      "field",
-      "field",
-      "field"
+    }).map((scenario) => ({
+      id: scenario.id,
+      layer: scenario.layer,
+      requiresFocusSteal: scenario.requiresFocusSteal,
+      stealsFocus: scenario.stealsFocus,
+      commandOptedIn: (scenario.command as string[]).includes("--allow-focus-steal")
+    }))).toEqual([
+      {
+        id: "desktop-session",
+        layer: "field",
+        requiresFocusSteal: false,
+        stealsFocus: false,
+        commandOptedIn: false
+      },
+      {
+        id: "ghostty-matrix",
+        layer: "field",
+        requiresFocusSteal: true,
+        stealsFocus: false,
+        commandOptedIn: false
+      },
+      {
+        id: "finder-selected-folder",
+        layer: "field",
+        requiresFocusSteal: true,
+        stealsFocus: false,
+        commandOptedIn: false
+      },
+      {
+        id: "finder-current-folder",
+        layer: "field",
+        requiresFocusSteal: true,
+        stealsFocus: false,
+        commandOptedIn: false
+      },
+      {
+        id: "chrome-browser-context",
+        layer: "field",
+        requiresFocusSteal: true,
+        stealsFocus: false,
+        commandOptedIn: false
+      },
+      {
+        id: "money-run",
+        layer: "field",
+        requiresFocusSteal: true,
+        stealsFocus: false,
+        commandOptedIn: false
+      }
     ]);
+    expect(createSmokeV2Plan({
+      profile: "field",
+      artifactsDir: ".skfiy-smoke",
+      appPath: "dist/skfiy.app",
+      allowFocusSteal: true
+    }).filter((scenario) => scenario.requiresFocusSteal).every((scenario) => (
+      scenario.stealsFocus === true
+      && (scenario.command as string[]).includes("--allow-focus-steal")
+    ))).toBe(true);
   });
 
   it("normalizes scenario artifacts into typed blockers", async () => {
@@ -117,6 +177,7 @@ describe("smoke v2 runner", () => {
       id: "ghostty-matrix",
       layer: "field",
       focusMode: "frontmost-app",
+      requiresFocusSteal: true,
       stealsFocus: true,
       acceptedResults: ["passed", "blocked"],
       rawArtifact: {
@@ -132,6 +193,7 @@ describe("smoke v2 runner", () => {
       layer: "field",
       result: "blocked",
       focusMode: "frontmost-app",
+      requiresFocusSteal: true,
       stealsFocus: true,
       blockerCode: "desktop-session-blocked"
     });

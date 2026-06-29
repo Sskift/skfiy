@@ -54,6 +54,7 @@ import {
   readAssistantAgentProviderStates,
   type AssistantAgentExecutableResolver,
   type AssistantAgentProviderState,
+  type AssistantAgentReadinessProbeRunner,
   type AssistantAgentSettings
 } from "./assistant-agent.js";
 import {
@@ -88,6 +89,14 @@ import {
   createTmuxSupervisionClient,
   type TmuxSupervisionClient
 } from "./tmux-supervision-client.js";
+import {
+  readRecord
+} from "./dashboard-record-utils.js";
+import {
+  formatDashboardChromeControlCommand,
+  parseJsonObject,
+  readRequestBody
+} from "./dashboard-server-utils.js";
 
 export interface DashboardHttpRequest {
   method?: string;
@@ -111,6 +120,7 @@ export interface DashboardHttpResponseOptions extends DashboardDescriptorInput {
   chromeControlActivityIo?: DashboardChromeControlActivityIo;
   assistantAgentSettings?: AssistantAgentSettings;
   assistantExecutableResolver?: AssistantAgentExecutableResolver;
+  assistantReadinessProbeRunner?: AssistantAgentReadinessProbeRunner;
   plannerProviderSettingsStore?: DashboardPlannerProviderSettingsStore;
   automationMonitorIo?: AutomationMonitorStoreIo;
   automationTmuxClient?: TmuxSupervisionClient;
@@ -588,6 +598,7 @@ function createDescriptorFromOptions(
     chromeControlActivityIo: _chromeControlActivityIo,
     assistantAgentSettings: _assistantAgentSettings,
     assistantExecutableResolver: _assistantExecutableResolver,
+    assistantReadinessProbeRunner: _assistantReadinessProbeRunner,
     plannerProviderSettingsStore: _plannerProviderSettingsStore,
     automationMonitorIo: _automationMonitorIo,
     automationTmuxClient: _automationTmuxClient,
@@ -617,7 +628,9 @@ export async function createDashboardProviderSettingsResponse(
   const assistantSettings = options.assistantAgentSettings
     ?? readInitialAssistantAgentSettings(process.env, { cwd: options.rootDir });
   const assistantProviderStates = await readAssistantAgentProviderStates(assistantSettings, {
-    resolveExecutable: options.assistantExecutableResolver
+    resolveExecutable: options.assistantExecutableResolver,
+    runReadinessProbe: options.assistantReadinessProbeRunner,
+    proveChatReadiness: true
   });
   const plannerStore = options.plannerProviderSettingsStore
     ?? createPlannerProviderSettingsStore(readInitialPlannerProviderSettings(process.env));
@@ -721,6 +734,7 @@ function summarizeAssistantProviderState(
       ? { binaryPath: summarizeAssistantExecutablePath(state.executablePath, state.executableSource, state.id) }
       : {}),
     ...(state.resolvedExecutablePath ? { resolvedBinaryPath: state.resolvedExecutablePath } : {}),
+    ...(state.version ? { version: state.version } : {}),
     ...(state.readinessDetail ? { readinessDetail: state.readinessDetail } : {}),
     ...(state.lastError ? { lastError: state.lastError } : {})
   };
@@ -3423,12 +3437,6 @@ function escapeHtml(value: string): string {
   });
 }
 
-function readRecord(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : undefined;
-}
-
 type DashboardChromeControlAction =
   | "open-popup"
   | "observe"
@@ -3970,60 +3978,6 @@ function attachDashboardChromeControlActivity(
     currentTurn,
     replay
   };
-}
-
-function formatDashboardChromeControlCommand(binaryPath: string, args: string[]): string {
-  return [binaryPath, ...args].map((part, index) => {
-    if (index > 0 && args[index - 1] === "--text") {
-      return "<redacted>";
-    }
-    return /^[A-Za-z0-9_./:=@%+-]+$/.test(part) ? part : JSON.stringify(part);
-  }).join(" ");
-}
-
-function readRequestBody(request: http.IncomingMessage, maxBytes = 32_768): Promise<string> {
-  return new Promise((resolve, reject) => {
-    let body = "";
-
-    request.setEncoding("utf8");
-    request.on("data", (chunk) => {
-      body += chunk;
-      if (Buffer.byteLength(body, "utf8") > maxBytes) {
-        request.destroy();
-        reject(new Error("Dashboard request body exceeded 32768 bytes."));
-      }
-    });
-    request.on("end", () => resolve(body));
-    request.on("error", reject);
-  });
-}
-
-function parseJsonObject(text: string): {
-  ok: true;
-  value: Record<string, unknown>;
-} | {
-  ok: false;
-  error: string;
-} {
-  try {
-    const parsed = JSON.parse(text) as unknown;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return {
-        ok: false,
-        error: "Request body must be a JSON object."
-      };
-    }
-
-    return {
-      ok: true,
-      value: parsed as Record<string, unknown>
-    };
-  } catch (error) {
-    return {
-      ok: false,
-      error: error instanceof Error ? error.message : String(error)
-    };
-  }
 }
 
 function createDashboardChromePolicyErrorResponse({

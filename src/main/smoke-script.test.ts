@@ -1,7 +1,30 @@
+import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
+
+const execFileAsync = promisify(execFile);
+
+async function runGhosttySmokeScript(args: string[] = []): Promise<{ stdout: string; stderr: string }> {
+  try {
+    return await execFileAsync(
+      process.execPath,
+      [path.join(process.cwd(), "scripts/smoke-ghostty-product.mjs"), ...args],
+      {
+        cwd: process.cwd(),
+        maxBuffer: 1024 * 1024
+      }
+    );
+  } catch (error) {
+    const processError = error as { stdout?: unknown; stderr?: unknown };
+    return {
+      stdout: typeof processError.stdout === "string" ? processError.stdout : "",
+      stderr: typeof processError.stderr === "string" ? processError.stderr : ""
+    };
+  }
+}
 
 describe("Ghostty product smoke script", () => {
   it("can set planner provider mode through the product preload API", async () => {
@@ -144,6 +167,24 @@ describe("Ghostty product smoke script", () => {
       ...defaults,
       allowFocusSteal: true
     })).not.toThrow();
+  });
+
+  it("writes a no-focus blocker artifact by default", async () => {
+    const { stdout, stderr } = await runGhosttySmokeScript();
+    const evidence = JSON.parse(stdout) as Record<string, unknown>;
+
+    expect(evidence).toMatchObject({
+      result: "blocked",
+      appLaunchViaOpen: false,
+      launchSkipped: true,
+      requiresFocusSteal: true,
+      stealsFocus: false,
+      cleanup: {
+        attempted: false,
+        result: "not-needed"
+      }
+    });
+    expect(stderr).toBe("");
   });
 
   it("writes persistent smoke evidence as formatted JSON and prepares its directory", async () => {

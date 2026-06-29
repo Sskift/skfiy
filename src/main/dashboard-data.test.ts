@@ -2588,14 +2588,28 @@ describe("dashboard snapshot data", () => {
       snapshotAgeSeconds: 300
     });
     expect(snapshot.currentTurn).toMatchObject({
-      state: "executing",
-      command: "stale snapshot command",
-      source: "runtime-snapshot",
+      state: "approval_required",
+      source: "runtime-turn-marker",
       freshInstall: false,
       stale: true,
+      emptyReasonCode: "runtime-snapshot-stale-after-turn",
       markerPath,
       markerAgeSeconds: 30,
       snapshotAgeSeconds: 300
+    });
+    expect(snapshot.runtimeHealth.runtimeSnapshot).toMatchObject({
+      staleEvidence: {
+        currentTurn: {
+          state: "executing",
+          command: "stale snapshot command",
+          source: "runtime-snapshot"
+        },
+        replay: {
+          state: "available",
+          outcome: "running",
+          source: "runtime-snapshot"
+        }
+      }
     });
     expect(snapshot.alerts).toContainEqual(expect.objectContaining({
       code: "runtime-snapshot-stale-after-turn",
@@ -2605,6 +2619,80 @@ describe("dashboard snapshot data", () => {
       markerAgeSeconds: 30,
       snapshotAgeSeconds: 300
     }));
+  });
+
+  it("keeps stale failed runtime snapshot turns as stale evidence instead of current live state", () => {
+    const descriptor = createDashboardDescriptor({ port: 8787 });
+    const runtimePath = createRuntimeSnapshotStatePath("/Users/tester");
+    const files: Record<string, string> = {
+      "/repo/package.json": JSON.stringify({
+        name: "skfiy",
+        version: "0.1.0",
+        description: "Desktop Computer Use prototype"
+      }),
+      [runtimePath]: JSON.stringify({
+        schemaVersion: RUNTIME_SNAPSHOT_SCHEMA_VERSION,
+        observedAt: "2026-06-20T00:00:00.000Z",
+        currentTurn: {
+          state: "failed",
+          command: "old dashboard smoke turn",
+          latestMessage: "Previous smoke failed.",
+          source: "runtime-snapshot"
+        },
+        replay: {
+          state: "available",
+          outcome: "failed",
+          source: "runtime-snapshot"
+        }
+      })
+    };
+    const directories: Record<string, string[]> = {
+      "/repo/.skfiy-smoke": []
+    };
+
+    const snapshot = createDashboardWorkspaceSnapshot({
+      rootDir: "/repo",
+      descriptor,
+      generatedAt: "2026-06-20T00:10:00.000Z",
+      io: {
+        exists: (targetPath) =>
+          Object.hasOwn(files, targetPath)
+          || Object.hasOwn(directories, targetPath),
+        readFile: (targetPath) => files[targetPath],
+        readdir: (targetPath) => directories[targetPath] ?? [],
+        stat: () => ({ mtimeMs: 0 }),
+        homeDir: () => "/Users/tester"
+      }
+    });
+
+    expect(snapshot.runtimeHealth.runtimeSnapshot).toMatchObject({
+      state: "stale-after-turn",
+      path: runtimePath,
+      observedAt: "2026-06-20T00:00:00.000Z",
+      stale: true,
+      currentTurn: {
+        state: "unknown",
+        source: "runtime-snapshot",
+        emptyReasonCode: "runtime-snapshot-stale-after-turn"
+      },
+      staleEvidence: {
+        currentTurn: {
+          state: "failed",
+          command: "old dashboard smoke turn",
+          latestMessage: "Previous smoke failed."
+        },
+        replay: {
+          state: "available",
+          outcome: "failed"
+        }
+      }
+    });
+    expect(snapshot.currentTurn).toMatchObject({
+      state: "unknown",
+      source: "runtime-snapshot",
+      stale: true,
+      emptyReasonCode: "runtime-snapshot-stale-after-turn"
+    });
   });
 
   it("isolates a damaged runtime snapshot and replaces it with a clean empty snapshot", () => {

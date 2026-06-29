@@ -203,6 +203,8 @@ export interface DashboardChromeControlState {
   reason: string;
   nextAction?: string;
   contentScript?: string;
+  siteAccessLane: string;
+  capturePermissionLane: string;
   screenshotLane: string;
   tabDiscoveryLabel: string;
   tabDiscoveryReason?: string;
@@ -579,6 +581,8 @@ export function readChromeControlState(snapshot: DashboardSnapshot): DashboardCh
   const activeTab = readRecord(pageControl?.activeTab);
   const capabilities = readRecord(pageControl?.capabilities);
   const contentScript = readRecord(pageControl?.contentScript);
+  const chromeHostPermission = readRecord(pageControl?.chromeHostPermission);
+  const chromeCapturePermission = readRecord(pageControl?.chromeCapturePermission);
   const browserContext = readDashboardBrowserContextSummary(readRecord(extension?.browserContext), pageControl);
   const browserContextAccessSteps = readBrowserContextAccessSteps(pageControl);
   const capabilityLabels = Object.entries(capabilities ?? {})
@@ -643,6 +647,8 @@ export function readChromeControlState(snapshot: DashboardSnapshot): DashboardCh
     reason: readString(pageControl?.reason) ?? "Browser control readiness has not reported a reason.",
     nextAction: readString(pageControl?.nextAction),
     contentScript: readString(contentScript?.state),
+    siteAccessLane: readChromePermissionLane(chromeHostPermission, capabilities?.observe),
+    capturePermissionLane: readChromePermissionLane(chromeCapturePermission, capabilities?.screenshot),
     screenshotLane,
     tabDiscoveryLabel: tabDiscovery.label,
     tabDiscoveryReason: tabDiscovery.reason,
@@ -709,7 +715,7 @@ function readBrowserContextAccessSteps(
   if (chromePopupGrantOrigins.length > 0) {
     steps.push({
       id: "open-skfiy-chrome-popup",
-      label: "Open skfiy Chrome popup",
+      label: "Open access page",
       detail: `Click Grant ${chromePopupGrantOrigins.join(" + ")} and observe.`,
       tone: "warning"
     });
@@ -828,6 +834,21 @@ function readChromeScreenshotLane(
   }
 
   return "fallback available";
+}
+
+function readChromePermissionLane(
+  permission: Record<string, unknown> | undefined,
+  capability: unknown
+): string {
+  const state = readString(permission?.state);
+  if (state) {
+    return state;
+  }
+  if (capability === true) {
+    return "granted";
+  }
+
+  return "unknown";
 }
 
 function readChromeTabDiscoverySummary(extension: Record<string, unknown> | undefined): {

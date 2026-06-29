@@ -3,15 +3,20 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
+function readChromeProductSmokeContractSource(): string {
+  return [
+    "scripts/smoke-chrome-product.mjs",
+    "scripts/smoke-chrome-product-constants.mjs"
+  ].map((sourcePath) => readFileSync(path.join(process.cwd(), sourcePath), "utf8"))
+    .join("\n");
+}
+
 describe("Chrome product smoke script", () => {
   it("is exposed as an npm script and uses the product preload API", () => {
     const packageJson = JSON.parse(
       readFileSync(path.join(process.cwd(), "package.json"), "utf8")
     ) as { scripts?: Record<string, string> };
-    const source = readFileSync(
-      path.join(process.cwd(), "scripts/smoke-chrome-product.mjs"),
-      "utf8"
-    );
+    const source = readChromeProductSmokeContractSource();
     const mainSource = readFileSync(
       path.join(process.cwd(), "src/main/main.ts"),
       "utf8"
@@ -323,10 +328,7 @@ describe("Chrome product smoke script", () => {
   });
 
   it("records a configured-CDP failure switch run in the product smoke source", () => {
-    const source = readFileSync(
-      path.join(process.cwd(), "scripts/smoke-chrome-product.mjs"),
-      "utf8"
-    );
+    const source = readChromeProductSmokeContractSource();
 
     expect(source).toContain("fallbackSwitchRun");
     expect(source).toContain("createFocusStealingLaneSkippedRun");
@@ -337,10 +339,7 @@ describe("Chrome product smoke script", () => {
   });
 
   it("records a sensitive Chrome form prefill pause run in the product smoke source", () => {
-    const source = readFileSync(
-      path.join(process.cwd(), "scripts/smoke-chrome-product.mjs"),
-      "utf8"
-    );
+    const source = readChromeProductSmokeContractSource();
 
     expect(source).toContain("sensitiveFormRun");
     expect(source).toContain("sensitiveFormCommand");
@@ -350,10 +349,7 @@ describe("Chrome product smoke script", () => {
   });
 
   it("records a current Chrome page observation run in the product smoke source", () => {
-    const source = readFileSync(
-      path.join(process.cwd(), "scripts/smoke-chrome-product.mjs"),
-      "utf8"
-    );
+    const source = readChromeProductSmokeContractSource();
 
     expect(source).toContain("currentPageRun");
     expect(source).toContain("realCurrentPageRun");
@@ -365,10 +361,7 @@ describe("Chrome product smoke script", () => {
   });
 
   it("records an installed Chrome extension Native Messaging run in the product smoke source", () => {
-    const source = readFileSync(
-      path.join(process.cwd(), "scripts/smoke-chrome-product.mjs"),
-      "utf8"
-    );
+    const source = readChromeProductSmokeContractSource();
 
     expect(source).toContain("installedExtensionRun");
     expect(source).toContain("readinessDiagnostics");
@@ -409,10 +402,7 @@ describe("Chrome product smoke script", () => {
   });
 
   it("records an installed Chrome extension action smoke in the product smoke source", () => {
-    const source = readFileSync(
-      path.join(process.cwd(), "scripts/smoke-chrome-product.mjs"),
-      "utf8"
-    );
+    const source = readChromeProductSmokeContractSource();
 
     expect(source).toContain("installedExtensionActionRun");
     expect(source).toContain("runInstalledChromeExtensionActionSmoke");

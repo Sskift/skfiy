@@ -553,6 +553,81 @@ describe("dashboard loopback HTTP response helper", () => {
     }
   }, 15_000);
 
+  it("proves Background Agent provider readiness with version checks and bounded dry-runs", async () => {
+    const probeCalls: Array<{ command: string; args: string[] }> = [];
+    const server = await startDashboardServer({
+      rootDir: process.cwd(),
+      assistantAgentSettings: {
+        mode: "codex",
+        codexBinary: "codex",
+        codexBinarySource: "default",
+        claudeCodeBinary: "claude",
+        claudeCodeBinarySource: "default",
+        hermesBinary: "hermes",
+        hermesBinarySource: "default",
+        cwd: "/repo",
+        timeoutMs: 12_000
+      },
+      assistantExecutableResolver: async (command) => `/resolved/${command}`,
+      assistantReadinessProbeRunner: async (command, args) => {
+        probeCalls.push({ command, args });
+        if (args.includes("--version")) {
+          return { stdout: `${command} 1.2.3`, stderr: "" };
+        }
+        if (command.includes("claude")) {
+          throw new Error("Not authenticated. Run claude login.");
+        }
+        return { stdout: "skfiy-ready", stderr: "" };
+      }
+    });
+
+    try {
+      const response = await readUrl(`${server.url}api/provider-settings`);
+      const payload = JSON.parse(response.body);
+
+      expect(response.status).toBe(200);
+      expect(payload.providers.assistant.providers).toMatchObject([
+        {
+          id: "codex",
+          readiness: "chat-ready",
+          version: "/resolved/codex 1.2.3"
+        },
+        {
+          id: "claude-code",
+          readiness: "auth-or-permission-blocked",
+          version: "/resolved/claude 1.2.3",
+          lastError: "Not authenticated. Run claude login."
+        },
+        {
+          id: "hermes",
+          readiness: "chat-ready",
+          version: "/resolved/hermes 1.2.3"
+        }
+      ]);
+      expect(probeCalls.filter((call) => call.args.includes("--version"))).toHaveLength(3);
+      expect(probeCalls.some((call) => (
+        call.command === "/resolved/codex"
+        && call.args.includes("--sandbox")
+        && call.args.includes("read-only")
+        && call.args.some((arg) => arg.includes("Reply exactly with skfiy-ready."))
+      ))).toBe(true);
+      expect(probeCalls.some((call) => (
+        call.command === "/resolved/claude"
+        && call.args.includes("--print")
+        && call.args.includes("--permission-mode")
+        && call.args.includes("dontAsk")
+      ))).toBe(true);
+      expect(probeCalls.some((call) => (
+        call.command === "/resolved/hermes"
+        && call.args.includes("chat")
+        && call.args.includes("--toolsets")
+        && call.args.includes("safe")
+      ))).toBe(true);
+    } finally {
+      await server.close();
+    }
+  });
+
   it("labels Hermes as the selected Background Agent provider in dashboard settings", async () => {
     const server = await startDashboardServer({
       port: 0,

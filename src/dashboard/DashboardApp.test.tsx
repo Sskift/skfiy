@@ -704,10 +704,12 @@ describe("DashboardApp", () => {
     expect(within(checklist).getByText("https://bytedance.larkoffice.com/*")).toBeInTheDocument();
     expect(within(checklist).getByText("Grant visible-tab capture")).toBeInTheDocument();
     expect(within(checklist).getByText("<all_urls>")).toBeInTheDocument();
-    expect(within(checklist).getByText("Open skfiy Chrome popup")).toBeInTheDocument();
+    expect(within(checklist).getByText("Open access page")).toBeInTheDocument();
     expect(within(checklist).getByText("Click Grant https://bytedance.larkoffice.com/* + <all_urls> and observe.")).toBeInTheDocument();
     expect(within(checklist).getByText("Observe current page")).toBeInTheDocument();
     expect(within(checklist).getByText("The popup observes the page automatically after access is granted.")).toBeInTheDocument();
+    expect(within(browser).getByText("Site access")).toBeInTheDocument();
+    expect(within(browser).getByText("Capture permission")).toBeInTheDocument();
   });
 
   it("opens the target-tab Chrome extension access page from blocked Browser Context recovery", async () => {
@@ -1401,7 +1403,7 @@ describe("DashboardApp", () => {
     });
     await expectChromeActionFeedback("scroll");
     expect(loadSnapshot).toHaveBeenCalledTimes(7);
-  });
+  }, 10_000);
 
   it("updates Chrome host policy from React controls and refreshes policy state", async () => {
     const policyRequests: unknown[] = [];

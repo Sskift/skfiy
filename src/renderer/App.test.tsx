@@ -254,14 +254,22 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+async function renderAppAndFlushStartup() {
+  const result = render(<App />);
+
+  await act(async () => {});
+
+  return result;
+}
+
 describe("App", () => {
-  it("does not render the obsolete assistant bubble diamond marker", () => {
+  it("does not render the obsolete assistant bubble diamond marker", async () => {
     const css = readFileSync(path.join(process.cwd(), "src", "renderer", "styles.css"), "utf8");
 
     expect(css).not.toContain(".assistant-bubble::after");
   });
 
-  it("does not reposition the pet when panels open", () => {
+  it("does not reposition the pet when panels open", async () => {
     const css = readFileSync(path.join(process.cwd(), "src", "renderer", "styles.css"), "utf8");
 
     expect(css).not.toContain(".pet-stage.panel-open .skfiy-pet");
@@ -269,8 +277,8 @@ describe("App", () => {
     expect(css).toContain("top: calc(var(--pet-hitbox-height");
   });
 
-  it("starts as a Codex-style pet overlay with controls tucked away", () => {
-    render(<App />);
+  it("starts as a Codex-style pet overlay with controls tucked away", async () => {
+    await renderAppAndFlushStartup();
 
     const pet = screen.getByLabelText(/skfiy codex-style pet/i);
     expect(pet).toBeInTheDocument();
@@ -292,7 +300,7 @@ describe("App", () => {
       .fn<DesktopApi["getPetSkin"]>()
       .mockResolvedValue(LOCAL_LUOXIAOHEI_SKIN);
 
-    render(<App />);
+    await renderAppAndFlushStartup();
 
     await waitFor(() => {
       expect(screen.getByLabelText(/skfiy codex-style pet/i)).toHaveAttribute(
@@ -306,7 +314,7 @@ describe("App", () => {
   });
 
   it("opens the agent panel from a plain left click on the pet without obsolete audio controls", async () => {
-    render(<App />);
+    await renderAppAndFlushStartup();
 
     const pet = screen.getByLabelText(/skfiy codex-style pet/i);
     fireEvent.click(pet);
@@ -327,7 +335,7 @@ describe("App", () => {
       accessibility: { state: "not-determined" },
     });
 
-    render(<App />);
+    await renderAppAndFlushStartup();
 
     fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
 
@@ -336,10 +344,12 @@ describe("App", () => {
     expect(api.openPermissionSettings).not.toHaveBeenCalled();
   });
 
-  it("opens settings details from a right click on the pet without starting legacy input capture", () => {
-    render(<App />);
+  it("opens settings details from a right click on the pet without starting legacy input capture", async () => {
+    await renderAppAndFlushStartup();
 
-    fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
+    await act(async () => {
+      fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
+    });
 
     expect(screen.getByLabelText(/skfiy settings/i)).toBeInTheDocument();
     expect(screen.queryByLabelText("语音转写")).not.toBeInTheDocument();
@@ -348,9 +358,11 @@ describe("App", () => {
   });
 
   it("renders right-click settings as clear user sections before advanced diagnostics", async () => {
-    render(<App />);
+    await renderAppAndFlushStartup();
 
-    fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
+    await act(async () => {
+      fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
+    });
 
     const settings = await screen.findByLabelText(/skfiy settings/i);
     expect(within(settings).getByText("日常设置")).toBeInTheDocument();
@@ -361,9 +373,11 @@ describe("App", () => {
   });
 
   it("keeps the daily right-click settings lightweight until advanced is opened", async () => {
-    render(<App />);
+    await renderAppAndFlushStartup();
 
-    fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
+    await act(async () => {
+      fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
+    });
 
     const settings = await screen.findByLabelText(/skfiy settings/i);
     expect(within(settings).getByText("日常设置")).toBeInTheDocument();
@@ -377,7 +391,7 @@ describe("App", () => {
   });
 
   it("shows a user-mode dashboard summary before advanced diagnostics", async () => {
-    render(<App />);
+    await renderAppAndFlushStartup();
 
     fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
 
@@ -400,7 +414,7 @@ describe("App", () => {
       }
     ]);
 
-    render(<App />);
+    await renderAppAndFlushStartup();
 
     await waitFor(() => {
       expect(screen.getByText("tmux 启动会影响权限归属")).toBeInTheDocument();
@@ -427,7 +441,7 @@ describe("App", () => {
     });
     api.openPermissionSettings = vi.fn().mockResolvedValue(undefined);
 
-    render(<App />);
+    await renderAppAndFlushStartup();
 
     fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
 
@@ -438,10 +452,14 @@ describe("App", () => {
     expect(screen.getByText("辅助功能")).toBeInTheDocument();
     expect(screen.queryByText("麦克风")).not.toBeInTheDocument();
     expect(screen.queryByText("语音识别")).not.toBeInTheDocument();
-    expect(screen.getByText("未授权")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText("未授权")).toBeInTheDocument();
+    });
     expect(screen.getByText("已授权")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "打开屏幕录制设置" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "打开屏幕录制设置" }));
+    });
 
     expect(api.openPermissionSettings).toHaveBeenCalledWith("screen-recording");
   });
@@ -465,7 +483,7 @@ describe("App", () => {
         reason: "Desktop session is locked by loginwindow (pid 591). Unlock the Mac and keep the display awake, then retry."
       });
 
-    render(<App />);
+    await renderAppAndFlushStartup();
 
     fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
 
@@ -479,7 +497,7 @@ describe("App", () => {
   });
 
   it("does not load or expose obsolete audio provider settings in the pet settings bubble", async () => {
-    render(<App />);
+    await renderAppAndFlushStartup();
 
     fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
 
@@ -494,7 +512,7 @@ describe("App", () => {
 
   it("shows app policy choices and updates app allowlist decisions from settings", async () => {
     const api = window.skfiy as DesktopApi;
-    render(<App />);
+    await renderAppAndFlushStartup();
 
     fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
 
@@ -526,7 +544,7 @@ describe("App", () => {
 
   it("shows planner provider choices and updates Computer Use planner mode from settings", async () => {
     const api = window.skfiy as DesktopApi;
-    render(<App />);
+    await renderAppAndFlushStartup();
 
     fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
     fireEvent.click(screen.getByText("诊断/高级"));
@@ -558,7 +576,7 @@ describe("App", () => {
       .fn<DesktopApi["getAssistantAgentSettings"]>()
       .mockResolvedValue(createAssistantAgentFixture("codex"));
 
-    render(<App />);
+    await renderAppAndFlushStartup();
 
     fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
 
@@ -573,7 +591,7 @@ describe("App", () => {
 
   it("selects Codex as the background agent provider", async () => {
     const api = window.skfiy as DesktopApi;
-    render(<App />);
+    await renderAppAndFlushStartup();
 
     fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
     fireEvent.click(await screen.findByRole("button", { name: "选择 Codex background agent" }));
@@ -592,7 +610,7 @@ describe("App", () => {
     api.getAssistantAgentSettings = vi
       .fn<DesktopApi["getAssistantAgentSettings"]>()
       .mockResolvedValue(createAssistantAgentFixture("hermes"));
-    render(<App />);
+    await renderAppAndFlushStartup();
 
     fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
     fireEvent.click(await screen.findByRole("button", { name: "选择 Hermes background agent" }));
@@ -615,7 +633,7 @@ describe("App", () => {
         externalEndpoint: "https://cua.example.test/plan",
         externalApiKeyConfigured: true
       });
-    render(<App />);
+    await renderAppAndFlushStartup();
 
     fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
     fireEvent.click(screen.getByText("诊断/高级"));
@@ -637,7 +655,7 @@ describe("App", () => {
         externalEndpoint: "https://cua.example.test/plan",
         externalApiKeyConfigured: true
       });
-    render(<App />);
+    await renderAppAndFlushStartup();
 
     fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
     fireEvent.click(screen.getByText("诊断/高级"));
@@ -747,7 +765,7 @@ describe("App", () => {
       ]
     });
 
-    render(<App />);
+    await renderAppAndFlushStartup();
 
     fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
     fireEvent.click(screen.getByText("诊断/高级"));
@@ -770,20 +788,24 @@ describe("App", () => {
   });
 
   it("switches from the agent panel to settings on right click", async () => {
-    render(<App />);
+    await renderAppAndFlushStartup();
 
     const pet = screen.getByLabelText(/skfiy codex-style pet/i);
-    fireEvent.click(pet);
+    await act(async () => {
+      fireEvent.click(pet);
+    });
     expect(screen.getByLabelText(/skfiy agent status/i)).toBeInTheDocument();
 
-    fireEvent.contextMenu(pet);
+    await act(async () => {
+      fireEvent.contextMenu(pet);
+    });
 
     expect(screen.getByLabelText(/skfiy settings/i)).toBeInTheDocument();
     expect(screen.queryByLabelText("语音转写")).not.toBeInTheDocument();
   });
 
-  it("renders each task status and switches pet animation from task events", () => {
-    render(<App />);
+  it("renders each task status and switches pet animation from task events", async () => {
+    await renderAppAndFlushStartup();
 
     expect(screen.getByRole("status", { name: /task status/i })).toHaveTextContent("Idle");
 
@@ -808,8 +830,8 @@ describe("App", () => {
     }
   });
 
-  it("renders denied as a cancel-safe terminal state without approval controls", () => {
-    render(<App />);
+  it("renders denied as a cancel-safe terminal state without approval controls", async () => {
+    await renderAppAndFlushStartup();
 
     act(() => emitTaskEvent({ status: "denied" }));
 
@@ -819,8 +841,8 @@ describe("App", () => {
     expect(screen.queryByRole("button", { name: "拒绝" })).not.toBeInTheDocument();
   });
 
-  it("renders blocked as an environment blocker instead of a generic failure", () => {
-    render(<App />);
+  it("renders blocked as an environment blocker instead of a generic failure", async () => {
+    await renderAppAndFlushStartup();
 
     act(() => emitTaskEvent({ status: "blocked" }));
 
@@ -828,8 +850,8 @@ describe("App", () => {
     expect(screen.getByText("环境阻塞，无法继续执行.")).toBeInTheDocument();
   });
 
-  it("renders cancelled as a stopped task instead of idle or failed", () => {
-    render(<App />);
+  it("renders cancelled as a stopped task instead of idle or failed", async () => {
+    await renderAppAndFlushStartup();
 
     act(() => emitTaskEvent({ status: "cancelled" }));
 
@@ -837,8 +859,8 @@ describe("App", () => {
     expect(screen.getByText("任务已停止.")).toBeInTheDocument();
   });
 
-  it("opens a fresh assistant input from a terminal task bubble click", () => {
-    render(<App />);
+  it("opens a fresh assistant input from a terminal task bubble click", async () => {
+    await renderAppAndFlushStartup();
 
     act(() => emitTaskEvent({ status: "cancelled", message: "Task stopped." }));
     fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
@@ -848,8 +870,8 @@ describe("App", () => {
     expect(screen.getByLabelText(/skfiy assistant input/i)).toBeInTheDocument();
   });
 
-  it("does not move the pet window from a plain left click", () => {
-    render(<App />);
+  it("does not move the pet window from a plain left click", async () => {
+    await renderAppAndFlushStartup();
 
     fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
 
@@ -857,7 +879,7 @@ describe("App", () => {
   });
 
   it("opens a focused command input from a plain left click without moving the pet by drag", async () => {
-    render(<App />);
+    await renderAppAndFlushStartup();
 
     const api = window.skfiy as DesktopApi;
     const pet = screen.getByLabelText(/skfiy codex-style pet/i);
@@ -871,7 +893,7 @@ describe("App", () => {
   });
 
   it("submits command input through the active pet command path", async () => {
-    render(<App />);
+    await renderAppAndFlushStartup();
 
     const api = window.skfiy as DesktopApi;
     fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
@@ -895,30 +917,40 @@ describe("App", () => {
         resolveRunCommand = resolve;
       })
     );
-    render(<App />);
+    await renderAppAndFlushStartup();
 
-    fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
-    fireEvent.change(screen.getByRole("textbox", { name: /ask skfiy/i }), {
-      target: { value: "你好" }
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
     });
-    fireEvent.click(screen.getByRole("button", { name: "发送给 skfiy" }));
+    await act(async () => {
+      fireEvent.change(screen.getByRole("textbox", { name: /ask skfiy/i }), {
+        target: { value: "你好" }
+      });
+      fireEvent.click(screen.getByRole("button", { name: "发送给 skfiy" }));
+    });
 
     await waitFor(() => expect(api.runCommand).toHaveBeenCalledWith("你好", { mode: "active" }));
     expect(screen.getByLabelText(/skfiy assistant input/i)).toBeInTheDocument();
     expect(screen.getByText("Background Agent 正在回复...")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "发送给 skfiy" })).toBeDisabled();
 
-    act(() => resolveRunCommand?.());
+    await act(async () => {
+      resolveRunCommand?.();
+    });
   });
 
   it("shows the assistant reply in the same panel and keeps input ready for follow-up", async () => {
-    render(<App />);
+    await renderAppAndFlushStartup();
 
-    fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
-    fireEvent.change(screen.getByRole("textbox", { name: /ask skfiy/i }), {
-      target: { value: "你好" }
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
     });
-    fireEvent.click(screen.getByRole("button", { name: "发送给 skfiy" }));
+    await act(async () => {
+      fireEvent.change(screen.getByRole("textbox", { name: /ask skfiy/i }), {
+        target: { value: "你好" }
+      });
+      fireEvent.click(screen.getByRole("button", { name: "发送给 skfiy" }));
+    });
 
     act(() => emitTaskEvent({
       status: "completed",
@@ -930,13 +962,17 @@ describe("App", () => {
   });
 
   it("shows background agent provider failures as an inline conversation error", async () => {
-    render(<App />);
+    await renderAppAndFlushStartup();
 
-    fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
-    fireEvent.change(screen.getByRole("textbox", { name: /ask skfiy/i }), {
-      target: { value: "你好" }
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
     });
-    fireEvent.click(screen.getByRole("button", { name: "发送给 skfiy" }));
+    await act(async () => {
+      fireEvent.change(screen.getByRole("textbox", { name: /ask skfiy/i }), {
+        target: { value: "你好" }
+      });
+      fireEvent.click(screen.getByRole("button", { name: "发送给 skfiy" }));
+    });
 
     act(() => emitTaskEvent({
       status: "failed",
@@ -949,8 +985,8 @@ describe("App", () => {
     expect(screen.getByRole("textbox", { name: /ask skfiy/i })).not.toBeDisabled();
   });
 
-  it("maps planned and running canonical statuses to non-idle pet animation", () => {
-    render(<App />);
+  it("maps planned and running canonical statuses to non-idle pet animation", async () => {
+    await renderAppAndFlushStartup();
 
     const pet = screen.getByLabelText(/skfiy codex-style pet/i);
 
@@ -963,8 +999,8 @@ describe("App", () => {
     expect(pet).not.toHaveAttribute("data-atlas-state", "idle");
   });
 
-  it("does not show a focusable box around the pet", () => {
-    render(<App />);
+  it("does not show a focusable box around the pet", async () => {
+    await renderAppAndFlushStartup();
 
     const pet = screen.getByLabelText(/skfiy codex-style pet/i);
     expect(pet.tagName.toLowerCase()).not.toBe("button");
@@ -972,8 +1008,8 @@ describe("App", () => {
     expect(screen.queryByLabelText(/skfiy command capsule/i)).not.toBeInTheDocument();
   });
 
-  it("moves the window from pet pointer dragging, including upward movement", () => {
-    render(<App />);
+  it("moves the window from pet pointer dragging, including upward movement", async () => {
+    await renderAppAndFlushStartup();
 
     const pet = screen.getByLabelText(/skfiy codex-style pet/i);
     const api = window.skfiy as DesktopApi;
@@ -1012,8 +1048,8 @@ describe("App", () => {
     expect(screen.queryByLabelText(/skfiy command capsule/i)).not.toBeInTheDocument();
   });
 
-  it("sends the visible pet rect when dragging", () => {
-    render(<App />);
+  it("sends the visible pet rect when dragging", async () => {
+    await renderAppAndFlushStartup();
 
     const pet = screen.getByLabelText(/skfiy codex-style pet/i);
     const api = window.skfiy as DesktopApi;
@@ -1042,7 +1078,7 @@ describe("App", () => {
   });
 
   it("collapses transient panels when dragging starts", async () => {
-    render(<App />);
+    await renderAppAndFlushStartup();
 
     const pet = screen.getByLabelText(/skfiy codex-style pet/i);
     const api = window.skfiy as DesktopApi;
@@ -1059,7 +1095,7 @@ describe("App", () => {
   });
 
   it("recaptures the visible pet rect when dragging starts from an open panel", async () => {
-    render(<App />);
+    await renderAppAndFlushStartup();
 
     const pet = screen.getByLabelText(/skfiy codex-style pet/i);
     const api = window.skfiy as DesktopApi;
@@ -1103,7 +1139,7 @@ describe("App", () => {
   });
 
   it("uses a compact transparent window until an input, task, or settings bubble is visible", async () => {
-    render(<App />);
+    await renderAppAndFlushStartup();
 
     const api = window.skfiy as DesktopApi;
     expect(screen.getByLabelText(/skfiy desktop pet/i)).not.toHaveClass("panel-open");
@@ -1130,8 +1166,8 @@ describe("App", () => {
     });
   });
 
-  it("stops an active task with the Escape stop-turn hotkey", () => {
-    render(<App />);
+  it("stops an active task with the Escape stop-turn hotkey", async () => {
+    await renderAppAndFlushStartup();
 
     act(() => emitTaskEvent({ status: "executing", message: "Running" }));
     fireEvent.keyDown(window, { key: "Escape" });
@@ -1141,8 +1177,8 @@ describe("App", () => {
     expect(screen.getByText("任务已停止.")).toBeInTheDocument();
   });
 
-  it("exposes approval controls when a command is waiting for approval", () => {
-    render(<App />);
+  it("exposes approval controls when a command is waiting for approval", async () => {
+    await renderAppAndFlushStartup();
 
     act(() => emitTaskEvent({ status: "approval_required", message: "Needs a human check" }));
     fireEvent.click(screen.getByRole("button", { name: "确认" }));
@@ -1153,8 +1189,8 @@ describe("App", () => {
     expect(api.denyTask).toHaveBeenCalledTimes(1);
   });
 
-  it("shows Finder plan preview details inside the approval panel", () => {
-    render(<App />);
+  it("shows Finder plan preview details inside the approval panel", async () => {
+    await renderAppAndFlushStartup();
 
     act(() => emitTaskEvent({
       status: "approval_required",
@@ -1192,8 +1228,8 @@ describe("App", () => {
     expect(screen.getByText("photo.png -> Images/photo.png")).toBeInTheDocument();
   });
 
-  it("shows verification failure as human confirmation without approval execution controls", () => {
-    render(<App />);
+  it("shows verification failure as human confirmation without approval execution controls", async () => {
+    await renderAppAndFlushStartup();
 
     act(() => emitTaskEvent({
       status: "needs_confirmation",
@@ -1208,8 +1244,8 @@ describe("App", () => {
     expect(screen.queryByRole("button", { name: "拒绝" })).not.toBeInTheDocument();
   });
 
-  it("shows observe_app replay records with screenshot paths and accessibility trust", () => {
-    render(<App />);
+  it("shows observe_app replay records with screenshot paths and accessibility trust", async () => {
+    await renderAppAndFlushStartup();
 
     act(() => emitTaskEvent({
       status: "observing",
@@ -1255,8 +1291,8 @@ describe("App", () => {
     expect(replay).toHaveTextContent("AX denied");
   });
 
-  it("clears old replay records when a new task starts", () => {
-    render(<App />);
+  it("clears old replay records when a new task starts", async () => {
+    await renderAppAndFlushStartup();
 
     act(() => emitTaskEvent({
       status: "observing",
@@ -1282,7 +1318,7 @@ describe("App", () => {
     expect(screen.queryByLabelText("Computer Use replay")).not.toBeInTheDocument();
   });
 
-  it("keeps permission icon buttons visually centered", () => {
+  it("keeps permission icon buttons visually centered", async () => {
     const css = readFileSync(path.join(process.cwd(), "src", "renderer", "styles.css"), "utf8");
 
     expect(css).toContain(".permissions-heading button,\n.permission-row button");

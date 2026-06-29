@@ -186,11 +186,15 @@ export function createMoneyRunProductDryRun(options) {
     artifactPath: options.jsonOutputPath,
     launch: formatLaunchCommand(options),
     appLaunchViaOpen: true,
+    requiresFocusSteal: true,
+    stealsFocus: options.allowFocusSteal === true,
     runnerHasTmux: Boolean(process.env.TMUX),
     productPath: PRODUCT_PATH,
     approvalRequired: true,
     requirePassed: options.requirePassed === true,
     allowFocusSteal: options.allowFocusSteal === true,
+    requiresFocusSteal: true,
+    stealsFocus: options.allowFocusSteal === true,
     mutatesSession: false,
     probePlan: createTmuxProbePlan(options)
   };
@@ -353,8 +357,6 @@ function formatLaunchCommand(options) {
 }
 
 async function runMoneyRunProductSmoke(options) {
-  assertMoneyRunProductSmokeReady(options);
-
   const evidence = {
     timestamp: new Date().toISOString(),
     appPath: options.appPath,
@@ -363,6 +365,8 @@ async function runMoneyRunProductSmoke(options) {
     sessionName: readSessionName(options),
     launch: formatLaunchCommand(options),
     appLaunchViaOpen: true,
+    requiresFocusSteal: true,
+    stealsFocus: options.allowFocusSteal === true,
     runnerHasTmux: Boolean(process.env.TMUX),
     productPath: PRODUCT_PATH,
     approvalRequired: true,
@@ -376,6 +380,7 @@ async function runMoneyRunProductSmoke(options) {
     runtimeStatus: undefined,
     startupWarnings: undefined,
     turnReplay: undefined,
+    cleanup: undefined,
     result: "not-run"
   };
   const focusStealBlocker = readMoneyRunFocusStealBlocker(options);
@@ -384,8 +389,13 @@ async function runMoneyRunProductSmoke(options) {
     evidence.launchSkipped = true;
     evidence.result = "blocked";
     evidence.reason = focusStealBlocker;
+    evidence.cleanup = {
+      attempted: false,
+      result: "not-needed"
+    };
     return evidence;
   }
+  assertMoneyRunProductSmokeReady(options);
   let smokeLock;
   let launchedSkfiy = false;
 
@@ -451,11 +461,17 @@ async function runMoneyRunProductSmoke(options) {
     evidence.result = "error";
     evidence.error = error instanceof Error ? error.message : String(error);
   } finally {
+    let cleanupAttempted = false;
     if (launchedSkfiy) {
+      cleanupAttempted = true;
       await quitSkfiy();
       await sleep(700);
       evidence.processesAfterCleanup = await readSkfiyProcesses();
     }
+    evidence.cleanup = createCleanupEvidence({
+      cleanupAttempted,
+      skfiyProcesses: evidence.processesAfterCleanup
+    });
     await smokeLock?.release();
   }
 
@@ -477,6 +493,23 @@ function assertMoneyRunProductSmokeReady(options) {
   if (typeof WebSocket !== "function") {
     throw new Error("This smoke script requires a Node runtime with global WebSocket support.");
   }
+}
+
+function createCleanupEvidence({ cleanupAttempted, skfiyProcesses }) {
+  if (!cleanupAttempted) {
+    return {
+      attempted: false,
+      result: "not-needed"
+    };
+  }
+
+  const skfiyProcessCount = Array.isArray(skfiyProcesses) ? skfiyProcesses.length : undefined;
+
+  return {
+    attempted: true,
+    result: skfiyProcessCount === undefined || skfiyProcessCount === 0 ? "passed" : "needs-attention",
+    ...(skfiyProcessCount !== undefined ? { skfiyProcessCount } : {})
+  };
 }
 
 async function launchSkfiy(options) {

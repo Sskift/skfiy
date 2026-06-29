@@ -13,7 +13,7 @@ This is a product safety decision, not a claim that the local planner is smarter
 ## Current provider modes
 
 - `local-deterministic`: default. The user's text is treated as the terminal command candidate and still goes through skfiy's local risk, approval, Ghostty ownership, screenshot, and replay path.
-- `external-cua`: evaluation mode. The configured provider receives a Ghostty task request and the `terminal-command capability`; it must return a single-line command and optional rationale. skfiy still owns execution, risk checks, permission checks, screenshots, and replay.
+- `external-cua`: evaluation mode. The current evaluation route targets the terminal adapter first; future provider evaluations may return other bounded route schemas only after skfiy can preserve the same execution, risk, permission, screenshot, and replay guardrails. skfiy still owns execution, risk checks, permission checks, screenshots, and replay.
 - `disabled`: fail closed. No model/provider may plan a Computer Use action.
 
 ## Provider candidates
@@ -47,7 +47,7 @@ Trigger to promote external CUA from evaluation mode to candidate default only w
 ## Consequences
 
 - Do not bind skfiy's default planner to any cloud model or single provider yet.
-- Keep the current `external-cua` API intentionally narrow around the `terminal-command capability` until the packaged product path passes reliably.
+- Keep the `external-cua` API route-scoped and evidence-gated. The terminal adapter is the first evaluation schema, not the permanent Computer Use limit.
 - Keep model/provider settings visible in the right-click settings panel, but treat external CUA as an advanced dogfood setting.
 - Continue designing the local runtime so it can host either OpenAI Computer Use, AIOS Computer Use, or an AIME-owned planner later.
 - Record provider label, command/action, rationale, permission state, and replay artifacts on every external CUA turn.

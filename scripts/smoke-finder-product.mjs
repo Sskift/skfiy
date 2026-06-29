@@ -48,6 +48,8 @@ async function main() {
     appPath: options.appPath,
     launch: formatLaunchCommand(options),
     appLaunchViaOpen: true,
+    requiresFocusSteal: true,
+    stealsFocus: options.allowFocusSteal === true,
     runnerHasTmux: Boolean(process.env.TMUX),
     productPath: readFinderProductPath(options.targetMode),
     artifactPath: options.outputPath,
@@ -71,6 +73,7 @@ async function main() {
     runtimeStatus: undefined,
     startupWarnings: undefined,
     appPolicySettings: undefined,
+    cleanup: undefined,
     result: "not-run"
   };
   let smokeLock;
@@ -244,14 +247,26 @@ async function main() {
     evidence.error = error instanceof Error ? error.message : String(error);
     process.exitCode = 1;
   } finally {
+    let cleanupAttempted = false;
+    let fixtureRemoved = false;
     if (!options.keepOpen && launchedSkfiy) {
+      cleanupAttempted = true;
       await quitSkfiy();
       await sleep(700);
       evidence.processesAfterCleanup = await readSkfiyProcesses();
     }
     if (evidence.fixtureRoot) {
       await rm(evidence.fixtureRoot, { recursive: true, force: true });
+      cleanupAttempted = true;
+      fixtureRemoved = true;
     }
+    evidence.cleanup = createCleanupEvidence({
+      keepOpen: options.keepOpen,
+      cleanupAttempted,
+      launchedSkfiy,
+      fixtureRemoved,
+      skfiyProcesses: evidence.processesAfterCleanup
+    });
     await smokeLock?.release();
 
     if (options.outputPath) {
@@ -349,6 +364,30 @@ async function launchSkfiy(options) {
     "--args",
     `--remote-debugging-port=${options.port}`
   ]);
+}
+
+function createCleanupEvidence({
+  keepOpen,
+  cleanupAttempted,
+  launchedSkfiy,
+  fixtureRemoved,
+  skfiyProcesses
+}) {
+  if (!cleanupAttempted) {
+    return {
+      attempted: false,
+      result: keepOpen && launchedSkfiy ? "kept-open" : "not-needed"
+    };
+  }
+
+  const skfiyProcessCount = Array.isArray(skfiyProcesses) ? skfiyProcesses.length : undefined;
+
+  return {
+    attempted: true,
+    result: skfiyProcessCount === undefined || skfiyProcessCount === 0 ? "passed" : "needs-attention",
+    fixtureRemoved,
+    ...(skfiyProcessCount !== undefined ? { skfiyProcessCount } : {})
+  };
 }
 
 async function openFinderFolder(folderPath) {

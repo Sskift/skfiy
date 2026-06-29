@@ -249,7 +249,7 @@ describe("readChromeControlState", () => {
     expect(chromeControl.browserContextAccessSteps).toEqual(expect.arrayContaining([
       {
         id: "open-skfiy-chrome-popup",
-        label: "Open skfiy Chrome popup",
+        label: "Open access page",
         detail: "Click Grant https://mew.bytedance.net/* + <all_urls> and observe.",
         tone: "warning"
       },
@@ -260,6 +260,12 @@ describe("readChromeControlState", () => {
         tone: "neutral"
       }
     ]));
+    expect(chromeControl).toMatchObject({
+      siteAccessLane: "missing",
+      capturePermissionLane: "missing",
+      contentScript: undefined,
+      screenshotLane: "fallback available"
+    });
   });
 });
 

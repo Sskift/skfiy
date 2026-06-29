@@ -25,6 +25,10 @@ const activePlanPath = path.join(
   "2026-06-23-pet-agent-browser-dashboard.md"
 );
 
+function normalizeMarkdownText(value: string): string {
+  return value.replace(/\s+/g, " ");
+}
+
 function readLatestAlphaEvidence(): LatestAlphaEvidence {
   return JSON.parse(
     readFileSync(
@@ -90,14 +94,25 @@ describe("implementation plan status docs", () => {
     expect(combined).toContain("dist/skfiy");
   });
 
-  it("documents generic visible-app control as an unsupported product route", () => {
+  it("documents generic visible-app control as a staged Computer Use readiness gap", () => {
     const readiness = readFileSync(
       path.join(process.cwd(), "docs", "product-readiness-matrix.md"),
       "utf8"
     );
+    const readme = readFileSync(path.join(process.cwd(), "README.md"), "utf8");
+    const activePlan = readFileSync(activePlanPath, "utf8");
+    const combined = [readiness, readme, activePlan].join("\n");
+    const normalizedCombined = normalizeMarkdownText(combined);
 
-    expect(readiness).toContain("Generic visible-app fallback is not a product route");
-    expect(readiness).toContain("Shared action-runner and app-capabilities are internal building blocks");
+    expect(normalizedCombined).toContain("The final Computer Use goal is broad desktop/app control");
+    expect(normalizedCombined).toContain("Ghostty, Chromium/Chrome, Finder, and tmux are the verified routes in the current Repair Gate");
+    expect(normalizedCombined).toContain("Generic visible-app control remains a staged readiness gap");
+    expect(normalizedCombined).toContain("not a permanent Computer Use boundary");
+    expect(normalizedCombined).toContain("rather than a closed category");
+    expect(normalizeMarkdownText(readiness)).toContain(
+      "Shared action-runner and app-capabilities are internal building blocks until a route has an adapter contract and smoke evidence"
+    );
+    expect(combined).not.toContain("Generic visible-app fallback is not a product route");
     expect(readiness).not.toContain("generic visible apps");
     expect(readiness).not.toContain("Route explicit generic visible-app requests through");
     expect(readiness).not.toContain("app-agnostic observe any visible app");
