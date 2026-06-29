@@ -401,6 +401,55 @@ describe("runtime snapshot", () => {
     });
   });
 
+  it("records smoke runtime evidence source metadata", async () => {
+    const files: Record<string, string> = {};
+
+    await writeRuntimeSnapshot({
+      homeDir: "/Users/tester",
+      replay: createReplay(),
+      observedAt: "2026-06-20T10:00:00.000Z",
+      sourceKind: "smoke",
+      io: {
+        mkdir: async () => {},
+        writeFile: async (targetPath, content) => {
+          files[targetPath] = content;
+        }
+      }
+    });
+
+    await writeRuntimeTurnMarker({
+      homeDir: "/Users/tester",
+      currentTurn: {
+        state: "approval_required",
+        command: "smoke command"
+      },
+      observedAt: "2026-06-20T10:00:01.000Z",
+      sourceKind: "smoke",
+      io: {
+        mkdir: async () => {},
+        writeFile: async (targetPath, content) => {
+          files[targetPath] = content;
+        }
+      }
+    });
+
+    expect(JSON.parse(files[createRuntimeSnapshotStatePath("/Users/tester")])).toMatchObject({
+      sourceKind: "smoke",
+      currentTurn: {
+        sourceKind: "smoke"
+      },
+      replay: {
+        sourceKind: "smoke"
+      }
+    });
+    expect(JSON.parse(files[createRuntimeTurnMarkerStatePath("/Users/tester")])).toMatchObject({
+      sourceKind: "smoke",
+      currentTurn: {
+        sourceKind: "smoke"
+      }
+    });
+  });
+
   it("uses an atomic temp-file rename when the runtime IO supports it", async () => {
     const files: Record<string, string> = {};
     const writes: string[] = [];

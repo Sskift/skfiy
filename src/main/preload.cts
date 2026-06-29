@@ -27,6 +27,7 @@ type AssistantAgentProviderId = AssistantAgentMode;
 type AssistantAgentProviderReadiness =
   | "chat-ready"
   | "version-ok"
+  | "version-check-failed"
   | "binary-found"
   | "binary-configured"
   | "auth-or-permission-blocked"
@@ -750,9 +751,12 @@ function isAssistantAgentExecutableSource(value: unknown): value is AssistantAge
 }
 
 function isAssistantAgentProviderReadiness(value: unknown): value is AssistantAgentProviderReadiness {
-  return value === "ready"
-    || value === "chat-ready"
+  return value === "chat-ready"
+    || value === "version-ok"
+    || value === "version-check-failed"
     || value === "binary-found"
+    || value === "binary-configured"
+    || value === "auth-or-permission-blocked"
     || value === "unconfigured"
     || value === "unavailable";
 }

@@ -41,6 +41,9 @@ Finder failure as an Automation grant problem.
   `.skfiy-smoke/cli-<commit>.json`.
 - Dashboard CLI smoke: repeatable product gate,
   `.skfiy-smoke/dashboard-<commit>.json`.
+- Background Agent provider readiness smoke: real binary/version/dry-run probe
+  or typed blocker per Codex, Claude Code, and Hermes,
+  `.skfiy-smoke/provider-readiness-<commit>.json`.
 - Codex plugin MCP smoke: packaged CLI product gate,
   `.skfiy-smoke/codex-plugin-<commit>.json`.
 - Long-horizon `money-run` tmux supervision smoke: passed,

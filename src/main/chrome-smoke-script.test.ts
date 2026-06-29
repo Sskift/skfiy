@@ -12,6 +12,34 @@ function readChromeProductSmokeContractSource(): string {
 }
 
 describe("Chrome product smoke script", () => {
+  it("builds Chrome Native Messaging manifest paths outside the product smoke runner", async () => {
+    const modulePath = path.join(process.cwd(), "scripts/smoke-chrome-native-host.mjs");
+    const {
+      createNativeMessagingHostManifest,
+      createNativeMessagingHostManifestPath,
+      createNativeMessagingHostProfileManifestPath
+    } = await import(pathToFileURL(modulePath).href) as {
+      createNativeMessagingHostManifest: (input: { cliPath: string; extensionId: string }) => Record<string, unknown>;
+      createNativeMessagingHostManifestPath: (homeDir: string, chromeAppName?: string) => string;
+      createNativeMessagingHostProfileManifestPath: (chromeUserDataDir: string) => string;
+    };
+
+    expect(createNativeMessagingHostManifest({
+      cliPath: "/repo/dist/skfiy",
+      extensionId: "abc123"
+    })).toMatchObject({
+      name: "com.sskift.skfiy",
+      path: "/repo/dist/skfiy",
+      allowed_origins: ["chrome-extension://abc123/"]
+    });
+    expect(createNativeMessagingHostManifestPath("/Users/tester", "Chromium")).toBe(
+      "/Users/tester/Library/Application Support/Chromium/NativeMessagingHosts/com.sskift.skfiy.json"
+    );
+    expect(createNativeMessagingHostProfileManifestPath("/tmp/chrome-profile")).toBe(
+      "/tmp/chrome-profile/NativeMessagingHosts/com.sskift.skfiy.json"
+    );
+  });
+
   it("is exposed as an npm script and uses the product preload API", () => {
     const packageJson = JSON.parse(
       readFileSync(path.join(process.cwd(), "package.json"), "utf8")
@@ -31,7 +59,9 @@ describe("Chrome product smoke script", () => {
     expect(source).toContain("--env");
     expect(source).toContain("SKFIY_BYPASS_APPROVAL=strict");
     expect(source).toContain("SKFIY_SMOKE_ASSISTANT_COMPUTER_USE=1");
+    expect(source).toContain("SKFIY_SMOKE_RUNTIME=1");
     expect(mainSource).toContain("process.env.SKFIY_SMOKE_ASSISTANT_COMPUTER_USE");
+    expect(mainSource).toContain("process.env.SKFIY_SMOKE_RUNTIME");
     expect(source).toContain("readInstalledExtensionHeartbeatForRequest");
     expect(source).toContain("heartbeat?.latestCommand?.requestId === requestId");
   });

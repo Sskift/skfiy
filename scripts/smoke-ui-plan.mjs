@@ -1,11 +1,14 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { createSmokeArtifactEvidence } from "./smoke-artifact-metadata.mjs";
 
 export const UI_PRODUCT_PATH = "LaunchServices -> renderer DOM -> React permission onboarding";
 export const STRICT_APPROVAL_ENV = "SKFIY_BYPASS_APPROVAL=strict";
 export const HIDDEN_WINDOW_ENV = "SKFIY_SMOKE_WINDOW_MODE=hidden";
 export const SMOKE_ASSISTANT_PROMPT_ENV = "SKFIY_SMOKE_ASSISTANT_PROMPT";
 export const SMOKE_ASSISTANT_REPLY_ENV = "SKFIY_SMOKE_ASSISTANT_REPLY";
+export const SMOKE_ASSISTANT_COMPUTER_USE_ENV = "SKFIY_SMOKE_ASSISTANT_COMPUTER_USE=1";
+export const SMOKE_RUNTIME_ENV = "SKFIY_SMOKE_RUNTIME=1";
 export const DEFAULT_SMOKE_ASSISTANT_PROMPT = "你好 skfiy，请用一句话回复。";
 export const DEFAULT_SMOKE_ASSISTANT_REPLY = "你好，我是 skfiy。";
 export const REQUIRED_COMPUTER_USE_PERMISSION_KEYS = ["screenRecording", "accessibility"];
@@ -144,8 +147,9 @@ export function classifyUiSmokeEvidence(evidence) {
 }
 
 export async function writeUiSmokeEvidence(outputPath, evidence, io = fs) {
+  const artifact = await createSmokeArtifactEvidence(evidence, { target: "ui" });
   await io.mkdir(path.dirname(outputPath), { recursive: true });
-  await io.writeFile(outputPath, `${JSON.stringify(evidence, null, 2)}\n`);
+  await io.writeFile(outputPath, `${JSON.stringify(artifact, null, 2)}\n`);
 }
 
 export function formatUiLaunchCommand(options) {
@@ -157,7 +161,7 @@ export function formatUiLaunchCommand(options) {
   const smokeAssistantEnv = options.smokeAssistantReply
     ? ` --env ${SMOKE_ASSISTANT_REPLY_ENV}=${shellEscapeEnvValue(options.smokeAssistantReply)}`
     : "";
-  return `open -n${noFocusFlag} -a ${options.appPath} --env ${STRICT_APPROVAL_ENV}${hiddenEnv}${smokeAssistantPromptEnv}${smokeAssistantEnv} --args --remote-debugging-port=${options.port}`;
+  return `open -n${noFocusFlag} -a ${options.appPath} --env ${STRICT_APPROVAL_ENV} --env ${SMOKE_ASSISTANT_COMPUTER_USE_ENV} --env ${SMOKE_RUNTIME_ENV}${hiddenEnv}${smokeAssistantPromptEnv}${smokeAssistantEnv} --args --remote-debugging-port=${options.port}`;
 }
 
 export function createUiHelpText(defaults) {

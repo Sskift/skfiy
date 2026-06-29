@@ -1838,6 +1838,115 @@ describe("CLI command surface", () => {
     }
   });
 
+  it("keeps recent smoke runtime failures as stale evidence instead of current live state", async () => {
+    const homeDir = createTempRoot();
+    const snapshotPath = createRuntimeSnapshotStatePath(homeDir);
+    const markerPath = createRuntimeTurnMarkerStatePath(homeDir);
+    const statusReader = createInstalledStatusReader();
+
+    try {
+      mkdirSync(path.dirname(snapshotPath), { recursive: true });
+      writeFileSync(snapshotPath, `${JSON.stringify({
+        schemaVersion: 1,
+        observedAt: "2026-06-20T00:09:40.000Z",
+        sourceKind: "smoke",
+        currentTurn: {
+          state: "needs_confirmation",
+          source: "runtime-snapshot",
+          sourceKind: "smoke",
+          command: "smoke command token=secret",
+          latestMessage: "Previous smoke failed."
+        },
+        replay: {
+          state: "available",
+          source: "runtime-snapshot",
+          sourceKind: "smoke",
+          outcome: "failed",
+          latestToolCall: {
+            turnId: "assistant-smoke-turn-abc",
+            status: "failed"
+          }
+        }
+      }, null, 2)}\ntrailing stale write residue\n`);
+      writeFileSync(markerPath, `${JSON.stringify({
+        schemaVersion: 1,
+        observedAt: "2026-06-20T00:09:45.000Z",
+        sourceKind: "smoke",
+        currentTurn: {
+          state: "needs_confirmation",
+          source: "runtime-turn-marker",
+          sourceKind: "smoke",
+          latestMessage: "Previous smoke failed."
+        }
+      }, null, 2)}\n`);
+
+      const jsonStdout: string[] = [];
+      const textStdout: string[] = [];
+      const stderr: string[] = [];
+
+      await expect(runSkfiyCli({
+        argv: ["status", "--json"],
+        rootDir: "/repo",
+        homeDir,
+        generatedAt: "2026-06-20T00:10:00.000Z",
+        statusReader,
+        stdout: { write: (chunk: string) => jsonStdout.push(chunk) },
+        stderr: { write: (chunk: string) => stderr.push(chunk) }
+      })).resolves.toBe(0);
+      await expect(runSkfiyCli({
+        argv: ["status"],
+        rootDir: "/repo",
+        homeDir,
+        generatedAt: "2026-06-20T00:10:00.000Z",
+        statusReader,
+        stdout: { write: (chunk: string) => textStdout.push(chunk) },
+        stderr: { write: (chunk: string) => stderr.push(chunk) }
+      })).resolves.toBe(0);
+
+      const output = JSON.parse(jsonStdout.join(""));
+
+      expect(output.runtimeSnapshot).toMatchObject({
+        state: "stale-after-turn",
+        path: snapshotPath,
+        sourceKind: "smoke",
+        emptyReasonCode: "runtime-snapshot-smoke-evidence",
+        parseRecovery: "trailing-data-ignored",
+        currentTurn: {
+          state: "unknown",
+          source: "runtime-snapshot",
+          sourceKind: "smoke",
+          emptyReasonCode: "runtime-snapshot-smoke-evidence",
+          parseRecovery: "trailing-data-ignored"
+        },
+        staleEvidence: {
+          currentTurn: {
+            state: "needs_confirmation",
+            sourceKind: "smoke",
+            command: "smoke command redacted=[redacted]",
+            latestMessage: "Previous smoke failed."
+          },
+          replay: {
+            state: "available",
+            sourceKind: "smoke",
+            outcome: "failed"
+          }
+        }
+      });
+      expect(output.evidence.currentTurn).toMatchObject({
+        state: "unknown",
+        source: "runtime-snapshot",
+        sourceKind: "smoke",
+        emptyReasonCode: "runtime-snapshot-smoke-evidence"
+      });
+      expect(textStdout.join("")).toContain("current-turn: unknown source=runtime-snapshot");
+      expect(textStdout.join("")).not.toContain("needs_confirmation");
+      expect(`${jsonStdout.join("")}\n${textStdout.join("")}`).not.toContain("secret");
+      expect(stderr).toEqual([]);
+    } finally {
+      rmSync(homeDir, { recursive: true, force: true });
+    }
+  });
+
   it("does not treat a stale failed runtime snapshot as the current live turn", async () => {
     const homeDir = createTempRoot();
     const snapshotPath = createRuntimeSnapshotStatePath(homeDir);

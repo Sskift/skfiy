@@ -72,6 +72,7 @@ describe("Finder product smoke script", () => {
     expect(source).toContain("awaitPromise: false");
     expect(source).toContain("approvePendingFinderTasks");
     expect(source).toContain("window.skfiy.getAppPolicySettings()");
+    expect(source).toContain("SKFIY_SMOKE_RUNTIME=1");
     expect(source).toContain("整理 Finder 当前文件夹");
     expect(source).toContain("整理 Finder 选中文件夹");
     expect(source).toContain("探测 Finder 拖拽测试文件夹");

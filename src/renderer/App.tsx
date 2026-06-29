@@ -61,6 +61,7 @@ export type AssistantAgentMode = "codex" | "claude-code" | "hermes";
 export type AssistantAgentProviderReadiness =
   | "chat-ready"
   | "version-ok"
+  | "version-check-failed"
   | "binary-found"
   | "binary-configured"
   | "auth-or-permission-blocked"
@@ -727,6 +728,9 @@ function readAssistantAgentReadinessLabel(readiness: AssistantAgentProviderReadi
   }
   if (readiness === "version-ok") {
     return "version ok";
+  }
+  if (readiness === "version-check-failed") {
+    return "version check failed";
   }
   if (readiness === "binary-found") {
     return "binary found";

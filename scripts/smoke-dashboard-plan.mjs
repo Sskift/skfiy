@@ -1,5 +1,7 @@
 import path from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
+import { createSmokeArtifactEvidence } from "./smoke-artifact-metadata.mjs";
 
 export const PRODUCT_PATH = "dist/skfiy -> skfiy dashboard -> loopback dashboard server";
 export const DEFAULT_TIMEOUT_MS = 8_000;
@@ -581,9 +583,10 @@ export async function writeDashboardSmokeEvidence(
   io = { mkdir, writeFile }
 ) {
   const artifactPath = path.resolve(outputPath);
+  const artifact = await createSmokeArtifactEvidence(evidence, { target: "dashboard" });
 
   await io.mkdir(path.dirname(artifactPath), { recursive: true });
-  await io.writeFile(artifactPath, `${JSON.stringify(evidence, null, 2)}\n`);
+  await io.writeFile(artifactPath, `${JSON.stringify(artifact, null, 2)}\n`);
 }
 
 function readRequiredValue(argv, index, name) {
@@ -1252,7 +1255,7 @@ function collectRuntimePanelMismatches(failures, panelName, actual, expected) {
   }
 
   for (const [key, expectedValue] of Object.entries(expected)) {
-    if (JSON.stringify(actual[key]) !== JSON.stringify(expectedValue)) {
+    if (!isDeepStrictEqual(actual[key], expectedValue)) {
       failures.push(`${panelName}.${key} does not match the seeded fixture`);
     }
   }

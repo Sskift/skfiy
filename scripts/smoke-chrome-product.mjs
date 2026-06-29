@@ -49,6 +49,11 @@ import {
   SMOKE_ASSISTANT_ENV,
   STRICT_APPROVAL_ENV
 } from "./smoke-chrome-product-constants.mjs";
+import {
+  createNativeMessagingHostManifestPath,
+  writeNativeMessagingHostManifest,
+  writeNativeMessagingHostProfileManifest
+} from "./smoke-chrome-native-host.mjs";
 
 const execFileAsync = promisify(execFile);
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -444,7 +449,10 @@ async function main() {
 
     if (options.outputPath) {
       try {
-        await writeSmokeEvidence(options.outputPath, evidence);
+        await writeSmokeEvidence(options.outputPath, evidence, undefined, {
+          target: "chrome",
+          rootDir: ROOT_DIR
+        });
       } catch (error) {
         evidence.artifactError = error instanceof Error ? error.message : String(error);
         process.exitCode = process.exitCode ?? 1;
@@ -1684,86 +1692,6 @@ async function launchChromeWithExtensionAndFindWorker({
     ...diagnostic,
     launchAttempts: 2
   };
-}
-
-async function writeNativeMessagingHostManifest({
-  homeDir,
-  cliPath,
-  extensionId,
-  chromeAppName
-}) {
-  const manifestPath = createNativeMessagingHostManifestPath(homeDir, chromeAppName);
-  const manifest = createNativeMessagingHostManifest({
-    cliPath,
-    extensionId
-  });
-
-  await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-
-  return manifestPath;
-}
-
-async function writeNativeMessagingHostProfileManifest({
-  chromeUserDataDir,
-  cliPath,
-  extensionId
-}) {
-  const manifestPath = createNativeMessagingHostProfileManifestPath(chromeUserDataDir);
-  const manifest = createNativeMessagingHostManifest({
-    cliPath,
-    extensionId
-  });
-
-  await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-
-  return manifestPath;
-}
-
-function createNativeMessagingHostManifest({
-  cliPath,
-  extensionId
-}) {
-  return {
-    name: "com.sskift.skfiy",
-    description: "skfiy desktop Computer Use bridge",
-    path: cliPath,
-    type: "stdio",
-    allowed_origins: [`chrome-extension://${extensionId}/`]
-  };
-}
-
-function createNativeMessagingHostManifestPath(homeDir, chromeAppName = "") {
-  const supportRoot = readChromeNativeMessagingSupportRoot(chromeAppName);
-  return path.join(
-    homeDir,
-    "Library",
-    "Application Support",
-    ...supportRoot,
-    "NativeMessagingHosts",
-    "com.sskift.skfiy.json"
-  );
-}
-
-function createNativeMessagingHostProfileManifestPath(chromeUserDataDir) {
-  return path.join(
-    chromeUserDataDir,
-    "NativeMessagingHosts",
-    "com.sskift.skfiy.json"
-  );
-}
-
-function readChromeNativeMessagingSupportRoot(chromeAppName) {
-  if (/Chrome for Testing/i.test(chromeAppName)) {
-    return ["Google", "ChromeForTesting"];
-  }
-
-  if (/Chromium/i.test(chromeAppName)) {
-    return ["Chromium"];
-  }
-
-  return ["Google", "Chrome"];
 }
 
 function discoverInstalledExtensionChromeAppNames() {

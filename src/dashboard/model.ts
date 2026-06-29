@@ -1427,7 +1427,7 @@ function readAssistantReadinessTone(readiness: string, health: string | undefine
   if (readiness === "chat-ready") {
     return "success";
   }
-  if (readiness === "auth-or-permission-blocked" || readiness === "unavailable") {
+  if (readiness === "auth-or-permission-blocked" || readiness === "version-check-failed" || readiness === "unavailable") {
     return "danger";
   }
   if (["version-ok", "binary-found", "binary-configured", "unconfigured", "unknown"].includes(readiness)) {

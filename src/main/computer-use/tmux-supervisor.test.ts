@@ -405,6 +405,16 @@ describe("money-run supervision smoke script", () => {
     });
   });
 
+  it("marks the packaged app money-run smoke as smoke runtime evidence", () => {
+    const scriptSource = readFileSync(
+      path.join(process.cwd(), "scripts/smoke-money-run-supervision.mjs"),
+      "utf8"
+    );
+
+    expect(scriptSource).toContain("SKFIY_SMOKE_RUNTIME=1");
+    expect(scriptSource).toContain("--env");
+  });
+
   it("writes a no-focus blocker artifact by default", async () => {
     const { stdout, stderr } = await runMoneyRunScriptAllowFailure([]);
     const evidence = JSON.parse(stdout) as Record<string, unknown>;

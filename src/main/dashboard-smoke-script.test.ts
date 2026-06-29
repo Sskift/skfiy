@@ -105,6 +105,39 @@ describe("dashboard product smoke script", () => {
     expect(source).toContain("page-control-observe-not-verified");
   });
 
+  it("writes dashboard smoke artifacts with target and commit metadata", async () => {
+    const modulePath = path.join(process.cwd(), "scripts/smoke-dashboard-plan.mjs");
+    const { writeDashboardSmokeEvidence } = await import(pathToFileURL(modulePath).href) as {
+      writeDashboardSmokeEvidence: (
+        outputPath: string,
+        evidence: Record<string, unknown>,
+        io: {
+          mkdir: (target: string, options: { recursive: boolean }) => Promise<void>;
+          writeFile: (target: string, content: string) => Promise<void>;
+        }
+      ) => Promise<void>;
+    };
+    const commitSha = "fedcba9876543210fedcba9876543210fedcba98";
+    const writes: string[] = [];
+
+    await writeDashboardSmokeEvidence("/tmp/skfiy/dashboard.json", {
+      result: "passed",
+      gitCommit: commitSha
+    }, {
+      async mkdir() {},
+      async writeFile(_target, content) {
+        writes.push(content);
+      }
+    });
+
+    expect(JSON.parse(writes[0] ?? "{}")).toMatchObject({
+      target: "dashboard",
+      result: "passed",
+      gitCommit: commitSha,
+      commitSha
+    });
+  });
+
   it("parses dashboard smoke options for a repeatable loopback product run", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-dashboard-plan.mjs");
 
@@ -2066,6 +2099,32 @@ describe("dashboard product smoke script", () => {
     })).toMatchObject({
       result: "skipped",
       reason: "Runtime snapshot fixture was not seeded in the isolated HOME."
+    });
+    expect(createRuntimeSnapshotCoverage({
+      ...passedEvidence,
+      snapshotResponse: {
+        ...passedEvidence.snapshotResponse,
+        body: {
+          ...passedEvidence.snapshotResponse.body,
+          replay: {
+            ...passedEvidence.snapshotResponse.body.replay,
+            timelineTail: [
+              {
+                status: "executing",
+                message: "Dashboard smoke runtime snapshot fixture started."
+              },
+              {
+                status: "approval_required",
+                message: "Dashboard smoke runtime snapshot fixture is visible.",
+                command: "dashboard smoke runtime snapshot fixture"
+              }
+            ]
+          }
+        }
+      }
+    })).toMatchObject({
+      result: "passed",
+      reason: "Seeded runtime snapshot currentTurn and replay are visible at /snapshot.json."
     });
     expect(createRuntimeSnapshotCoverage({
       ...passedEvidence,

@@ -1,11 +1,16 @@
 import path from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
+import {
+  createSmokeArtifactEvidence,
+  inferSmokeTargetFromOutputPath
+} from "./smoke-artifact-metadata.mjs";
 
 export const DEFAULT_COMMAND = "打开 Ghostty 执行 pwd 并截图";
 export const DEFAULT_PORT = 9233;
 export const DEFAULT_TIMEOUT_MS = 8_000;
 export const DEFAULT_SETTLE_MS = 500;
 export const STRICT_APPROVAL_ENV = "SKFIY_BYPASS_APPROVAL=strict";
+export const SMOKE_RUNTIME_ENV = "SKFIY_SMOKE_RUNTIME=1";
 export const PRODUCT_PATH = "renderer -> preload -> main -> helper -> Ghostty";
 export const PLANNER_MODES = new Set(["local-deterministic", "external-cua", "disabled"]);
 export const GHOSTTY_FOCUS_STEAL_MESSAGE =
@@ -308,7 +313,7 @@ export function classifyMatrixResult(runs) {
 }
 
 export function formatLaunchCommand(options) {
-  return `open -na ${options.appPath} --env ${STRICT_APPROVAL_ENV} --args --remote-debugging-port=${options.port}`;
+  return `open -na ${options.appPath} --env ${STRICT_APPROVAL_ENV} --env ${SMOKE_RUNTIME_ENV} --args --remote-debugging-port=${options.port}`;
 }
 
 export function createHelpText(defaults) {
@@ -337,11 +342,18 @@ Options:
 export async function writeSmokeEvidence(
   outputPath,
   evidence,
-  io = { mkdir, writeFile }
+  io = { mkdir, writeFile },
+  metadata = {}
 ) {
   const artifactPath = path.resolve(outputPath);
+  const target = metadata.target ?? inferSmokeTargetFromOutputPath(outputPath);
+  const artifact = await createSmokeArtifactEvidence(evidence, {
+    target,
+    rootDir: metadata.rootDir
+  });
+
   await io.mkdir(path.dirname(artifactPath), { recursive: true });
-  await io.writeFile(artifactPath, `${JSON.stringify(evidence, null, 2)}\n`);
+  await io.writeFile(artifactPath, `${JSON.stringify(artifact, null, 2)}\n`);
 }
 
 function readPlannerMode(value, name) {

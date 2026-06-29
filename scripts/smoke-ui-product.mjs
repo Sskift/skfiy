@@ -12,8 +12,10 @@ import {
   formatUiLaunchCommand,
   parseUiSmokeArgs,
   HIDDEN_WINDOW_ENV,
+  SMOKE_ASSISTANT_COMPUTER_USE_ENV,
   SMOKE_ASSISTANT_PROMPT_ENV,
   SMOKE_ASSISTANT_REPLY_ENV,
+  SMOKE_RUNTIME_ENV,
   STRICT_APPROVAL_ENV,
   writeUiSmokeEvidence
 } from "./smoke-ui-plan.mjs";
@@ -160,6 +162,10 @@ async function launchSkfiy(options) {
     options.appPath,
     "--env",
     STRICT_APPROVAL_ENV,
+    "--env",
+    SMOKE_ASSISTANT_COMPUTER_USE_ENV,
+    "--env",
+    SMOKE_RUNTIME_ENV,
     ...(options.launchMode === "hidden" ? ["--env", HIDDEN_WINDOW_ENV] : []),
     ...(options.smokeAssistantPrompt
       ? ["--env", `${SMOKE_ASSISTANT_PROMPT_ENV}=${options.smokeAssistantPrompt}`]

@@ -258,23 +258,33 @@ function persistRuntimeSnapshot(
   currentTurn?: RuntimeSnapshotCurrentTurnInput
 ): void {
   const homeDir = os.homedir();
+  const sourceKind = isSmokeRuntimeEvidenceProcess() ? "smoke" : "live";
 
   void (async () => {
     await writeRuntimeSnapshot({
       homeDir,
       replay,
-      currentTurn
+      currentTurn,
+      sourceKind
     });
 
     if (currentTurn) {
       await writeRuntimeTurnMarker({
         homeDir,
-        currentTurn
+        currentTurn,
+        sourceKind
       });
     }
   })().catch(() => {
     // Dashboard runtime evidence is best-effort and must not block Computer Use turns.
   });
+}
+
+function isSmokeRuntimeEvidenceProcess(): boolean {
+  return process.env.SKFIY_SMOKE_RUNTIME === "1"
+    || process.env.SKFIY_SMOKE_ASSISTANT_COMPUTER_USE === "1"
+    || Boolean(process.env.SKFIY_SMOKE_ASSISTANT_PROMPT)
+    || process.env.SKFIY_SMOKE_WINDOW_MODE === "hidden";
 }
 
 function emitTaskEvent(window: BrowserWindow | null, event: TaskEvent) {
@@ -665,33 +675,33 @@ function createSmokeAssistantAgentTaskTurn(input: string): AssistantAgentTurnRes
       && route.kind !== "ghostty"
       && route.kind !== "tmux_supervision"
     ) {
-      return undefined;
-    }
-
-    const createdAt = new Date().toISOString();
-    const id = `assistant-smoke-turn-${randomUUID()}`;
-    return {
-      id,
-      createdAt,
-      status: "completed",
-      providerLabel: "Codex",
-      message: "我会通过 skfiy 的 smoke Background Agent fixture 请求受控的 Computer Use。",
-      route,
-      toolCalls: [
-        {
-          id: `${id}-tool-1`,
-          type: "computer-use",
-          name: "desktop-control",
-          status: "planned",
-          createdAt,
-          input: {
-            command: input.trim(),
-            route
+      // Let the deterministic chat fixture handle ordinary smoke prompts.
+    } else {
+      const createdAt = new Date().toISOString();
+      const id = `assistant-smoke-turn-${randomUUID()}`;
+      return {
+        id,
+        createdAt,
+        status: "completed",
+        providerLabel: "Codex",
+        message: "我会通过 skfiy 的 smoke Background Agent fixture 请求受控的 Computer Use。",
+        route,
+        toolCalls: [
+          {
+            id: `${id}-tool-1`,
+            type: "computer-use",
+            name: "desktop-control",
+            status: "planned",
+            createdAt,
+            input: {
+              command: input.trim(),
+              route
+            }
           }
-        }
-      ],
-      cancellation: { requested: false }
-    };
+        ],
+        cancellation: { requested: false }
+      };
+    }
   }
 
   const smokePrompt = process.env.SKFIY_SMOKE_ASSISTANT_PROMPT?.trim();

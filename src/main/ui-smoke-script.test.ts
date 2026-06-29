@@ -85,15 +85,54 @@ describe("packaged UI product smoke script", () => {
     expect(smokeSource).toContain("HIDDEN_WINDOW_ENV");
   });
 
+  it("writes UI smoke artifacts with target and commit metadata", async () => {
+    const modulePath = path.join(process.cwd(), "scripts/smoke-ui-plan.mjs");
+    const { writeUiSmokeEvidence } = await import(pathToFileURL(modulePath).href) as {
+      writeUiSmokeEvidence: (
+        outputPath: string,
+        evidence: Record<string, unknown>,
+        io: {
+          mkdir: (target: string, options: { recursive: boolean }) => Promise<void>;
+          writeFile: (target: string, content: string) => Promise<void>;
+        }
+      ) => Promise<void>;
+    };
+    const commitSha = "fedcba9876543210fedcba9876543210fedcba98";
+    const writes: string[] = [];
+
+    await writeUiSmokeEvidence("/tmp/skfiy/ui.json", {
+      result: "desktop-session-blocked",
+      gitCommit: commitSha
+    }, {
+      async mkdir() {},
+      async writeFile(_target, content) {
+        writes.push(content);
+      }
+    });
+
+    expect(JSON.parse(writes[0] ?? "{}")).toMatchObject({
+      target: "ui",
+      result: "desktop-session-blocked",
+      gitCommit: commitSha,
+      commitSha
+    });
+  });
+
   it("keeps hidden UI smoke independent from live Background Agent quota", () => {
     const mainSource = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
     const smokeSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-product.mjs"), "utf8");
     const planSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-plan.mjs"), "utf8");
 
     expect(planSource).toContain("SKFIY_SMOKE_ASSISTANT_REPLY");
+    expect(planSource).toContain("SKFIY_SMOKE_ASSISTANT_COMPUTER_USE=1");
+    expect(planSource).toContain("SKFIY_SMOKE_RUNTIME=1");
     expect(smokeSource).toContain("SMOKE_ASSISTANT_REPLY_ENV");
+    expect(smokeSource).toContain("SMOKE_ASSISTANT_COMPUTER_USE_ENV");
+    expect(smokeSource).toContain("SMOKE_RUNTIME_ENV");
     expect(smokeSource).toContain("options.smokeAssistantReply");
     expect(mainSource).toContain("process.env.SKFIY_SMOKE_ASSISTANT_REPLY");
+    expect(mainSource).toContain("process.env.SKFIY_SMOKE_ASSISTANT_COMPUTER_USE");
+    expect(mainSource).toContain("process.env.SKFIY_SMOKE_RUNTIME");
     expect(mainSource).toContain("createSmokeAssistantAgentTaskTurn");
   });
 

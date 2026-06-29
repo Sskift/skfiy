@@ -1683,6 +1683,47 @@ describe("dashboard snapshot data", () => {
           verificationCount: 1,
           timelineCount: 1,
           latestMessage: "Approval required (low): Read-only terminal command.",
+          screenshots: [
+            {
+              stage: "before",
+              path: "/tmp/skfiy-runtime-before-token=runtime-secret.png",
+              bundleId: "com.mitchellh.ghostty",
+              recommendation: "structured_first",
+              sourceCount: 2
+            }
+          ],
+          actions: [
+            {
+              type: "plan",
+              providerLabel: "External CUA",
+              command: "pwd token=runtime-secret"
+            },
+            {
+              type: "type_text",
+              textLength: 3
+            },
+            {
+              type: "verify",
+              actionType: "type_text",
+              status: "passed",
+              message: "Verified token=runtime-secret"
+            }
+          ],
+          verifications: [
+            {
+              type: "verify",
+              actionType: "type_text",
+              status: "passed",
+              message: "Verified token=runtime-secret"
+            }
+          ],
+          timelineTail: [
+            {
+              status: "approval_required",
+              command: "pwd token=runtime-secret",
+              message: "Approval required (low): Read-only terminal command."
+            }
+          ],
           source: "runtime-snapshot"
         }
       })
@@ -2012,6 +2053,47 @@ describe("dashboard snapshot data", () => {
       verificationCount: 1,
       timelineCount: 1,
       latestMessage: "Approval required (low): Read-only terminal command.",
+      screenshots: [
+        expect.objectContaining({
+          stage: "before",
+          path: "/tmp/skfiy-runtime-before-redacted=[redacted]",
+          bundleId: "com.mitchellh.ghostty",
+          recommendation: "structured_first",
+          sourceCount: 2
+        })
+      ],
+      actions: [
+        expect.objectContaining({
+          type: "plan",
+          providerLabel: "External CUA",
+          command: "pwd redacted=[redacted]"
+        }),
+        expect.objectContaining({
+          type: "type_text",
+          textLength: 3
+        }),
+        expect.objectContaining({
+          type: "verify",
+          actionType: "type_text",
+          status: "passed",
+          message: "Verified redacted=[redacted]"
+        })
+      ],
+      verifications: [
+        expect.objectContaining({
+          type: "verify",
+          actionType: "type_text",
+          status: "passed",
+          message: "Verified redacted=[redacted]"
+        })
+      ],
+      timelineTail: [
+        expect.objectContaining({
+          status: "approval_required",
+          command: "pwd redacted=[redacted]",
+          message: "Approval required (low): Read-only terminal command."
+        })
+      ],
       source: "runtime-snapshot"
     });
     expect(snapshot.longHorizon).toMatchObject({
@@ -2719,6 +2801,93 @@ describe("dashboard snapshot data", () => {
       source: "runtime-snapshot",
       stale: true,
       emptyReasonCode: "runtime-snapshot-stale-after-turn"
+    });
+  });
+
+  it("keeps recent smoke runtime snapshot turns as stale evidence instead of current live state", () => {
+    const descriptor = createDashboardDescriptor({ port: 8787 });
+    const runtimePath = createRuntimeSnapshotStatePath("/Users/tester");
+    const files: Record<string, string> = {
+      "/repo/package.json": JSON.stringify({
+        name: "skfiy",
+        version: "0.1.0",
+        description: "Desktop Computer Use prototype"
+      }),
+      [runtimePath]: `${JSON.stringify({
+        schemaVersion: RUNTIME_SNAPSHOT_SCHEMA_VERSION,
+        observedAt: "2026-06-20T00:09:40.000Z",
+        sourceKind: "smoke",
+        currentTurn: {
+          state: "needs_confirmation",
+          command: "recent smoke turn",
+          latestMessage: "Previous smoke failed.",
+          source: "runtime-snapshot",
+          sourceKind: "smoke"
+        },
+        replay: {
+          state: "available",
+          outcome: "failed",
+          source: "runtime-snapshot",
+          sourceKind: "smoke",
+          latestToolCall: {
+            turnId: "assistant-smoke-turn-abc",
+            status: "failed"
+          }
+        }
+      })}\ntrailing stale write residue\n`
+    };
+    const directories: Record<string, string[]> = {
+      "/repo/.skfiy-smoke": []
+    };
+
+    const snapshot = createDashboardWorkspaceSnapshot({
+      rootDir: "/repo",
+      descriptor,
+      generatedAt: "2026-06-20T00:10:00.000Z",
+      io: {
+        exists: (targetPath) =>
+          Object.hasOwn(files, targetPath)
+          || Object.hasOwn(directories, targetPath),
+        readFile: (targetPath) => files[targetPath],
+        readdir: (targetPath) => directories[targetPath] ?? [],
+        stat: () => ({ mtimeMs: 0 }),
+        homeDir: () => "/Users/tester"
+      }
+    });
+
+    expect(snapshot.runtimeHealth.runtimeSnapshot).toMatchObject({
+      state: "stale-after-turn",
+      path: runtimePath,
+      sourceKind: "smoke",
+      stale: true,
+      emptyReasonCode: "runtime-snapshot-smoke-evidence",
+      parseRecovery: "trailing-data-ignored",
+      currentTurn: {
+        state: "unknown",
+        source: "runtime-snapshot",
+        sourceKind: "smoke",
+        emptyReasonCode: "runtime-snapshot-smoke-evidence",
+        parseRecovery: "trailing-data-ignored"
+      },
+      staleEvidence: {
+        currentTurn: {
+          state: "needs_confirmation",
+          command: "recent smoke turn",
+          sourceKind: "smoke"
+        },
+        replay: {
+          state: "available",
+          outcome: "failed",
+          sourceKind: "smoke"
+        }
+      }
+    });
+    expect(snapshot.currentTurn).toMatchObject({
+      state: "unknown",
+      source: "runtime-snapshot",
+      sourceKind: "smoke",
+      stale: true,
+      emptyReasonCode: "runtime-snapshot-smoke-evidence"
     });
   });
 

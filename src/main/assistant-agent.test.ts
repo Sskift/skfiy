@@ -160,6 +160,25 @@ describe("assistant agent provider", () => {
     });
   });
 
+  it("does not treat failed version checks as proven binary readiness", async () => {
+    const states = await readAssistantAgentProviderStates(baseSettings, {
+      proveChatReadiness: true,
+      resolveExecutable: async (command) => `/resolved/${command}`,
+      runReadinessProbe: async (_command, args) => {
+        if (args.includes("--version")) {
+          throw new Error("Command timed out after 5000ms: /resolved/hermes --version");
+        }
+        return { stdout: "skfiy-ready", stderr: "" };
+      }
+    });
+
+    expect(states.find((state) => state.id === "hermes")).toMatchObject({
+      readiness: "version-check-failed",
+      readinessDetail: "Hermes version check failed; chat readiness has not been proven by a dry-run.",
+      lastError: "Command timed out after 5000ms: /resolved/hermes --version"
+    });
+  });
+
   it("lists Hermes as a Background Agent provider with readiness", async () => {
     const settings = readInitialAssistantAgentSettings({
       SKFIY_ASSISTANT_AGENT: "hermes",

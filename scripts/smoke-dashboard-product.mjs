@@ -193,10 +193,11 @@ async function main() {
       evidence.cleanup = await terminateDashboardProcess(dashboardProcess);
     }
     if (isolatedHomeDir) {
-      await rm(isolatedHomeDir, { recursive: true, force: true }).catch((error) => {
-        evidence.isolatedHomeCleanupError = error instanceof Error ? error.message : String(error);
+      evidence.isolatedHomeCleanup = await removeIsolatedHomeWithRetry(isolatedHomeDir);
+      if (evidence.isolatedHomeCleanup.result !== "passed") {
+        evidence.isolatedHomeCleanupError = evidence.isolatedHomeCleanup.error;
         process.exitCode = process.exitCode ?? 1;
-      });
+      }
     }
     await smokeLock?.release();
 
@@ -1294,9 +1295,10 @@ async function collectFreshInstallRuntimeSnapshotEvidence(options) {
     if (dashboardProcess) {
       evidence.cleanup = await terminateDashboardProcess(dashboardProcess);
     }
-    await rm(isolatedHomeDir, { recursive: true, force: true }).catch((error) => {
-      evidence.isolatedHomeCleanupError = error instanceof Error ? error.message : String(error);
-    });
+    evidence.isolatedHomeCleanup = await removeIsolatedHomeWithRetry(isolatedHomeDir);
+    if (evidence.isolatedHomeCleanup.result !== "passed") {
+      evidence.isolatedHomeCleanupError = evidence.isolatedHomeCleanup.error;
+    }
   }
 
   return evidence;
@@ -1356,9 +1358,10 @@ async function collectMissingAfterTurnRuntimeSnapshotEvidence(options) {
     if (dashboardProcess) {
       evidence.cleanup = await terminateDashboardProcess(dashboardProcess);
     }
-    await rm(isolatedHomeDir, { recursive: true, force: true }).catch((error) => {
-      evidence.isolatedHomeCleanupError = error instanceof Error ? error.message : String(error);
-    });
+    evidence.isolatedHomeCleanup = await removeIsolatedHomeWithRetry(isolatedHomeDir);
+    if (evidence.isolatedHomeCleanup.result !== "passed") {
+      evidence.isolatedHomeCleanupError = evidence.isolatedHomeCleanup.error;
+    }
   }
 
   return evidence;
@@ -2143,6 +2146,34 @@ function waitForExit(child) {
 
     child.once("exit", (code, signal) => resolve({ code, signal }));
   });
+}
+
+async function removeIsolatedHomeWithRetry(targetPath) {
+  const attempts = 5;
+  let lastError;
+
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      await rm(targetPath, { recursive: true, force: true });
+      return {
+        result: "passed",
+        path: targetPath,
+        attempts: attempt
+      };
+    } catch (error) {
+      lastError = error;
+      if (attempt < attempts) {
+        await sleep(100 * attempt);
+      }
+    }
+  }
+
+  return {
+    result: "failed",
+    path: targetPath,
+    attempts,
+    error: lastError instanceof Error ? lastError.message : String(lastError)
+  };
 }
 
 function sleep(ms) {

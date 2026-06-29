@@ -26,6 +26,7 @@ export interface RuntimeSnapshotInput {
   replay: TurnReplay | null;
   currentTurn?: RuntimeSnapshotCurrentTurnInput;
   observedAt?: string;
+  sourceKind?: RuntimeSnapshotSourceKind;
 }
 
 export interface RuntimeSnapshotWriteInput extends RuntimeSnapshotInput {
@@ -36,6 +37,7 @@ export interface RuntimeSnapshotWriteInput extends RuntimeSnapshotInput {
 export interface RuntimeTurnMarkerInput {
   currentTurn: RuntimeSnapshotCurrentTurnInput;
   observedAt?: string;
+  sourceKind?: RuntimeSnapshotSourceKind;
 }
 
 export interface RuntimeTurnMarkerWriteInput extends RuntimeTurnMarkerInput {
@@ -51,6 +53,7 @@ export interface RuntimeSnapshotReadInput {
 export interface RuntimeSnapshot {
   schemaVersion: typeof RUNTIME_SNAPSHOT_SCHEMA_VERSION;
   observedAt: string;
+  sourceKind: RuntimeSnapshotSourceKind;
   currentTurn: Record<string, unknown>;
   replay: Record<string, unknown>;
 }
@@ -58,6 +61,7 @@ export interface RuntimeSnapshot {
 export interface RuntimeTurnMarker {
   schemaVersion: typeof RUNTIME_TURN_MARKER_SCHEMA_VERSION;
   observedAt: string;
+  sourceKind: RuntimeSnapshotSourceKind;
   currentTurn: Record<string, unknown>;
 }
 
@@ -67,6 +71,8 @@ export interface RuntimeSnapshotCurrentTurnInput {
   message?: string;
   command?: string;
 }
+
+export type RuntimeSnapshotSourceKind = "live" | "smoke";
 
 export function createRuntimeSnapshotStatePath(homeDir: string): string {
   return path.join(
@@ -91,16 +97,19 @@ export function createRuntimeTurnMarkerStatePath(homeDir: string): string {
 export function createRuntimeSnapshotFromReplay({
   replay,
   currentTurn,
-  observedAt = new Date().toISOString()
+  observedAt = new Date().toISOString(),
+  sourceKind = "live"
 }: RuntimeSnapshotInput): RuntimeSnapshot {
   if (!replay) {
     return {
       schemaVersion: RUNTIME_SNAPSHOT_SCHEMA_VERSION,
       observedAt,
-      currentTurn: createRuntimeCurrentTurnPanel(currentTurn),
+      sourceKind,
+      currentTurn: createRuntimeCurrentTurnPanel(currentTurn, sourceKind),
       replay: {
         state: "empty",
-        source: "runtime-snapshot"
+        source: "runtime-snapshot",
+        sourceKind
       }
     };
   }
@@ -162,7 +171,8 @@ export function createRuntimeSnapshotFromReplay({
       ...(latestVerification ? { latestVerification } : {}),
       ...(latestScreenshot ? { latestScreenshot } : {}),
       ...(latestToolCall ? createLatestToolCurrentTurnFields(latestToolCall) : {}),
-      source: "runtime-snapshot"
+      source: "runtime-snapshot",
+      sourceKind
     },
     currentTurn
   );
@@ -170,6 +180,7 @@ export function createRuntimeSnapshotFromReplay({
   return {
     schemaVersion: RUNTIME_SNAPSHOT_SCHEMA_VERSION,
     observedAt,
+    sourceKind,
     currentTurn: snapshotCurrentTurn,
     replay: {
       state: "available",
@@ -184,21 +195,25 @@ export function createRuntimeSnapshotFromReplay({
       actions: actionSummaries,
       verifications: verificationSummaries,
       timelineTail,
-      source: "runtime-snapshot"
+      source: "runtime-snapshot",
+      sourceKind
     }
   };
 }
 
 export function createRuntimeTurnMarker({
   currentTurn,
-  observedAt = new Date().toISOString()
+  observedAt = new Date().toISOString(),
+  sourceKind = "live"
 }: RuntimeTurnMarkerInput): RuntimeTurnMarker {
   return {
     schemaVersion: RUNTIME_TURN_MARKER_SCHEMA_VERSION,
     observedAt,
+    sourceKind,
     currentTurn: {
       ...createRuntimeCurrentTurnPanel(currentTurn),
-      source: "runtime-turn-marker"
+      source: "runtime-turn-marker",
+      sourceKind
     }
   };
 }
@@ -208,9 +223,15 @@ export async function writeRuntimeSnapshot({
   replay,
   currentTurn,
   observedAt,
+  sourceKind,
   io = createDefaultRuntimeSnapshotIo()
 }: RuntimeSnapshotWriteInput): Promise<RuntimeSnapshot> {
-  const snapshot = createRuntimeSnapshotFromReplay({ replay, currentTurn, observedAt });
+  const snapshot = createRuntimeSnapshotFromReplay({
+    replay,
+    currentTurn,
+    observedAt,
+    sourceKind
+  });
   const snapshotPath = createRuntimeSnapshotStatePath(homeDir);
   const snapshotText = `${JSON.stringify(snapshot, null, 2)}\n`;
 
@@ -230,9 +251,14 @@ export async function writeRuntimeTurnMarker({
   homeDir,
   currentTurn,
   observedAt,
+  sourceKind,
   io = createDefaultRuntimeSnapshotIo()
 }: RuntimeTurnMarkerWriteInput): Promise<RuntimeTurnMarker> {
-  const marker = createRuntimeTurnMarker({ currentTurn, observedAt });
+  const marker = createRuntimeTurnMarker({
+    currentTurn,
+    observedAt,
+    sourceKind
+  });
   const markerPath = createRuntimeTurnMarkerStatePath(homeDir);
   const markerText = `${JSON.stringify(marker, null, 2)}\n`;
 
@@ -339,7 +365,8 @@ function isActiveTurnState(state: string): boolean {
 }
 
 function createRuntimeCurrentTurnPanel(
-  currentTurn?: RuntimeSnapshotCurrentTurnInput
+  currentTurn?: RuntimeSnapshotCurrentTurnInput,
+  sourceKind: RuntimeSnapshotSourceKind = "live"
 ): Record<string, unknown> {
   const state = readRuntimeCurrentTurnState(currentTurn) ?? "idle";
   const message = readRuntimeCurrentTurnMessage(currentTurn);
@@ -353,6 +380,7 @@ function createRuntimeCurrentTurnPanel(
     stopState: isActiveTurnState(state) ? "available" : "inactive",
     ...(message ? { latestMessage: message } : {}),
     source: "runtime-snapshot",
+    sourceKind,
     ...(currentTurn ? { updateSource: "live-task-event" } : {})
   };
 }

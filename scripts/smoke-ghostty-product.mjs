@@ -15,6 +15,7 @@ import {
   parseSmokeArgs,
   PRODUCT_PATH,
   readGhosttyFocusStealBlocker,
+  SMOKE_RUNTIME_ENV,
   STRICT_APPROVAL_ENV,
   writeSmokeEvidence
 } from "./smoke-ghostty-plan.mjs";
@@ -219,7 +220,10 @@ async function main() {
 
     if (options.outputPath) {
       try {
-        await writeSmokeEvidence(options.outputPath, evidence);
+        await writeSmokeEvidence(options.outputPath, evidence, undefined, {
+          target: "ghostty",
+          rootDir: ROOT_DIR
+        });
       } catch (error) {
         evidence.artifactError = error instanceof Error ? error.message : String(error);
         process.exitCode = process.exitCode ?? 1;
@@ -247,6 +251,8 @@ async function launchSkfiy(options) {
     options.appPath,
     "--env",
     STRICT_APPROVAL_ENV,
+    "--env",
+    SMOKE_RUNTIME_ENV,
     "--args",
     `--remote-debugging-port=${options.port}`
   ]);

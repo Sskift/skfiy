@@ -34,6 +34,7 @@ export type AssistantAgentExecutableSource = AssistantAgentCliBinarySource;
 export type AssistantAgentProviderReadiness =
   | "chat-ready"
   | "version-ok"
+  | "version-check-failed"
   | "binary-found"
   | "binary-configured"
   | "auth-or-permission-blocked"
@@ -808,6 +809,8 @@ async function readAssistantAgentVersionState({
 
     return {
       ...baseState,
+      readiness: "version-check-failed",
+      readinessDetail: `${baseState.label} version check failed; chat readiness has not been proven by a dry-run.`,
       lastError: message
     };
   }

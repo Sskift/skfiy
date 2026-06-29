@@ -13,6 +13,7 @@ const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT_DIR = path.resolve(SCRIPT_DIR, "..");
 const BUNDLE_IDENTIFIER = "com.sskift.skfiy";
 const PRODUCT_PATH = "LaunchServices -> renderer -> preload -> main -> tmux supervision -> tmux read-only probes";
+const SMOKE_RUNTIME_ENV = "SKFIY_SMOKE_RUNTIME=1";
 const DEFAULT_CDP_PORT = 9250;
 const WINDOW_FORMAT = "#{window_id}\t#{window_index}\t#{window_name}\t#{window_active}\t#{window_panes}";
 const PANE_FORMAT = "#{session_name}\t#{window_id}\t#{window_index}\t#{window_name}\t#{pane_id}\t#{pane_index}\t#{pane_active}\t#{pane_dead}\t#{pane_current_command}\t#{pane_title}";
@@ -353,7 +354,7 @@ async function writeJsonOutput(outputPath, report) {
 }
 
 function formatLaunchCommand(options) {
-  return `open -na ${options.appPath} --args --remote-debugging-port=${options.port}`;
+  return `open -na ${options.appPath} --env ${SMOKE_RUNTIME_ENV} --args --remote-debugging-port=${options.port}`;
 }
 
 async function runMoneyRunProductSmoke(options) {
@@ -517,6 +518,8 @@ async function launchSkfiy(options) {
     "-n",
     "-a",
     options.appPath,
+    "--env",
+    SMOKE_RUNTIME_ENV,
     "--args",
     `--remote-debugging-port=${options.port}`
   ]);

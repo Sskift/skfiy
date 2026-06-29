@@ -45,6 +45,7 @@
     "smoke:cli": "node scripts/smoke-cli-product.mjs",
     "smoke:cli:basic": "node scripts/smoke-cli-product.mjs --profile basic",
     "smoke:dashboard": "node scripts/smoke-dashboard-product.mjs",
+    "smoke:provider-readiness": "node scripts/smoke-provider-readiness-product.mjs",
     "smoke:codex-plugin": "node scripts/smoke-codex-plugin-product.mjs",
     "smoke:finder": "node scripts/smoke-finder-product.mjs",
     "smoke:ui": "node scripts/smoke-ui-product.mjs",

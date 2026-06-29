@@ -19,7 +19,10 @@ export const RUNTIME_SNAPSHOT_STALE_AFTER_TURN_REASON =
   "Runtime snapshot is older than a recent app turn marker.";
 export const RUNTIME_SNAPSHOT_STALE_BY_AGE_REASON =
   "Runtime snapshot is older than the live evidence freshness window.";
+export const RUNTIME_SNAPSHOT_SMOKE_EVIDENCE_REASON =
+  "Runtime snapshot came from smoke automation and is not current live state.";
 export const RUNTIME_SNAPSHOT_STALE_EMPTY_REASON_CODE = "runtime-snapshot-stale-after-turn";
+export const RUNTIME_SNAPSHOT_SMOKE_EMPTY_REASON_CODE = "runtime-snapshot-smoke-evidence";
 
 export interface RuntimeEvidenceIo {
   exists: (targetPath: string) => boolean;
@@ -43,10 +46,16 @@ interface RuntimeTurnMarkerEvidence {
   state: "recent" | "stale";
   path: string;
   observedAt: string;
+  sourceKind?: "live" | "smoke";
   mtimeMs?: number;
   ageSeconds?: number;
   recent: boolean;
   currentTurn: Record<string, unknown>;
+}
+
+interface RuntimeSnapshotParseResult {
+  parsed: unknown;
+  recoveredTrailingData: boolean;
 }
 
 export function createRuntimeEvidence({
@@ -106,11 +115,13 @@ export function createRuntimeEvidence({
   }
 
   try {
-    const parsed = JSON.parse(snapshotText) as unknown;
+    const parseResult = parseRuntimeSnapshotText(snapshotText);
+    const parsed = parseResult.parsed;
     const snapshot = readRecord(parsed);
     const currentTurn = readRecord(snapshot?.currentTurn);
     const replay = readRecord(snapshot?.replay);
     const observedAt = readString(snapshot?.observedAt);
+    const snapshotSourceKind = readRuntimeEvidenceSourceKind(snapshot);
 
     if (
       snapshot?.schemaVersion !== RUNTIME_SNAPSHOT_SCHEMA_VERSION
@@ -130,6 +141,28 @@ export function createRuntimeEvidence({
       marker?.state === "recent" && isRuntimeSnapshotOlderThanMarker(observedAt, marker.observedAt);
     const staleByAge =
       snapshotAgeSeconds !== undefined && snapshotAgeSeconds > RUNTIME_EVIDENCE_RECENT_SECONDS;
+    const smokeEvidence = isSmokeRuntimeEvidence(snapshot, currentTurn, replay);
+
+    if (parseResult.recoveredTrailingData && !smokeEvidence) {
+      return createInvalidSnapshotEvidence({
+        snapshotPath,
+        snapshotText,
+        reason: "Runtime snapshot has trailing data after the first JSON object."
+      });
+    }
+
+    if (smokeEvidence && !(staleByMarker && marker?.sourceKind !== "smoke")) {
+      return createSmokeSnapshotEvidence({
+        snapshotPath,
+        observedAt,
+        snapshotAgeSeconds,
+        markerPath,
+        marker,
+        currentTurn,
+        replay,
+        recoveredTrailingData: parseResult.recoveredTrailingData
+      });
+    }
 
     if (staleByMarker || staleByAge) {
       return createStaleSnapshotEvidence({
@@ -152,6 +185,7 @@ export function createRuntimeEvidence({
         state: "available",
         path: snapshotPath,
         observedAt,
+        sourceKind: snapshotSourceKind,
         ageSeconds: snapshotAgeSeconds,
         marker,
         ...markerMetadata,
@@ -178,11 +212,16 @@ function createMissingSnapshotEvidence({
   marker: RuntimeTurnMarkerEvidence | undefined;
 }): RuntimeEvidence {
   if (marker) {
-    const state = marker.state === "recent" ? "missing-after-turn" : "stale-after-turn";
+    const smokeMarker = marker.sourceKind === "smoke";
+    const state = marker.state === "recent" && !smokeMarker ? "missing-after-turn" : "stale-after-turn";
     const emptyReasonCode = state === "missing-after-turn"
       ? "runtime-snapshot-missing-after-turn"
-      : "runtime-snapshot-stale-after-turn";
-    const reason = marker.state === "recent"
+      : smokeMarker
+        ? RUNTIME_SNAPSHOT_SMOKE_EMPTY_REASON_CODE
+        : "runtime-snapshot-stale-after-turn";
+    const reason = smokeMarker
+      ? RUNTIME_SNAPSHOT_SMOKE_EVIDENCE_REASON
+      : marker.state === "recent"
       ? RUNTIME_SNAPSHOT_MISSING_AFTER_TURN_REASON
       : RUNTIME_SNAPSHOT_MISSING_AFTER_STALE_TURN_REASON;
     const markerMetadata = {
@@ -193,7 +232,7 @@ function createMissingSnapshotEvidence({
       markerState: marker.state,
       ...(typeof marker.ageSeconds === "number" ? { markerAgeSeconds: marker.ageSeconds } : {})
     };
-    const currentTurn = marker.state === "stale"
+    const currentTurn = state === "stale-after-turn"
       ? {
           state: "unknown",
           source: "runtime-turn-marker",
@@ -227,7 +266,7 @@ function createMissingSnapshotEvidence({
         reason,
         marker,
         ...markerMetadata,
-        currentTurn: marker.state === "stale"
+        currentTurn: state === "stale-after-turn"
           ? {
               state: "unknown",
               source: "runtime-turn-marker",
@@ -245,7 +284,7 @@ function createMissingSnapshotEvidence({
           reason,
           ...markerMetadata
         },
-        ...(marker.state === "stale"
+        ...(state === "stale-after-turn"
           ? {
               staleEvidence: {
                 currentTurn: marker.currentTurn
@@ -270,6 +309,69 @@ function createMissingSnapshotEvidence({
       reason,
       ...missingMetadata
     }
+  };
+}
+
+function createSmokeSnapshotEvidence({
+  snapshotPath,
+  observedAt,
+  snapshotAgeSeconds,
+  markerPath,
+  marker,
+  currentTurn,
+  replay,
+  recoveredTrailingData
+}: {
+  snapshotPath: string;
+  observedAt: string;
+  snapshotAgeSeconds: number | undefined;
+  markerPath: string;
+  marker: RuntimeTurnMarkerEvidence | undefined;
+  currentTurn: Record<string, unknown>;
+  replay: Record<string, unknown>;
+  recoveredTrailingData?: boolean;
+}): RuntimeEvidence {
+  const markerMetadata = createMarkerStatusMetadata(markerPath, marker);
+  const metadata = {
+    freshInstall: false,
+    stale: true,
+    sourceKind: "smoke",
+    emptyReasonCode: RUNTIME_SNAPSHOT_SMOKE_EMPTY_REASON_CODE,
+    ...(recoveredTrailingData ? { parseRecovery: "trailing-data-ignored" } : {}),
+    ...(typeof snapshotAgeSeconds === "number" ? { snapshotAgeSeconds } : {}),
+    ...markerMetadata
+  };
+  const currentLiveTurn = {
+    state: "unknown",
+    source: "runtime-snapshot",
+    reason: RUNTIME_SNAPSHOT_SMOKE_EVIDENCE_REASON,
+    ...metadata
+  };
+  const replayPanel = {
+    state: "empty",
+    source: "runtime-snapshot",
+    reason: RUNTIME_SNAPSHOT_SMOKE_EVIDENCE_REASON,
+    ...metadata
+  };
+
+  return {
+    currentTurn: currentLiveTurn,
+    replay: replayPanel,
+    status: compactRecord({
+      state: "stale-after-turn",
+      path: snapshotPath,
+      observedAt,
+      ageSeconds: snapshotAgeSeconds,
+      reason: RUNTIME_SNAPSHOT_SMOKE_EVIDENCE_REASON,
+      marker,
+      ...metadata,
+      currentTurn: currentLiveTurn,
+      replay: replayPanel,
+      staleEvidence: {
+        currentTurn: summarizeRuntimeCurrentTurn(currentTurn),
+        replay: summarizeRuntimeReplay(replay)
+      }
+    })
   };
 }
 
@@ -417,6 +519,9 @@ function readRuntimeTurnMarkerEvidence(
       path: markerPath,
       observedAt,
       recent,
+      ...(readRuntimeEvidenceSourceKind(parsed, nestedTurn) ? {
+        sourceKind: readRuntimeEvidenceSourceKind(parsed, nestedTurn)
+      } : {}),
       ...(mtimeMs !== undefined ? { mtimeMs } : {}),
       ...(ageSeconds !== undefined ? { ageSeconds } : {}),
       currentTurn: summarizeRuntimeTurnMarkerCurrentTurn(nestedTurn)
@@ -441,6 +546,7 @@ function summarizeRuntimeTurnMarkerCurrentTurn(
     ...currentTurn,
     state,
     source: "runtime-turn-marker",
+    sourceKind: readRuntimeEvidenceSourceKind(currentTurn),
     ...(latestMessage ? { latestMessage } : {})
   });
 }
@@ -449,6 +555,7 @@ function summarizeRuntimeCurrentTurn(currentTurn: Record<string, unknown>): Reco
   return compactRecord({
     state: readSanitizedString(currentTurn.state) ?? "unknown",
     source: readSanitizedString(currentTurn.source) ?? "runtime-snapshot",
+    sourceKind: readRuntimeEvidenceSourceKind(currentTurn),
     command: readSanitizedString(currentTurn.command),
     targetApp: readSanitizedString(currentTurn.targetApp),
     targetBundleId: readString(currentTurn.targetBundleId),
@@ -488,13 +595,94 @@ function summarizeRuntimeReplay(replay: Record<string, unknown>): Record<string,
   return compactRecord({
     state: readString(replay.state) ?? "unknown",
     source: readString(replay.source) ?? "runtime-snapshot",
+    sourceKind: readRuntimeEvidenceSourceKind(replay),
     outcome: readString(replay.outcome),
     screenshotCount: readNumber(replay.screenshotCount),
     actionCount: readNumber(replay.actionCount),
     verificationCount: readNumber(replay.verificationCount),
     timelineCount: readNumber(replay.timelineCount),
-    latestMessage: readSanitizedString(replay.latestMessage)
+    latestMessage: readSanitizedString(replay.latestMessage),
+    latestToolCall: summarizeNamedRuntimeRecord(readRecord(replay.latestToolCall), [
+      "type",
+      "turnId",
+      "toolCallId",
+      "route",
+      "status",
+      "evidenceSummary",
+      "artifactCount"
+    ]),
+    screenshots: summarizeRuntimeRecordArray(replay.screenshots, [
+      "stage",
+      "path",
+      "bundleId",
+      "pid",
+      "accessibilityTrusted",
+      "recommendation",
+      "sourceCount"
+    ]),
+    actions: summarizeRuntimeRecordArray(replay.actions, [
+      "type",
+      "providerLabel",
+      "command",
+      "rationale",
+      "textLength",
+      "action",
+      "actionType",
+      "status",
+      "message",
+      "reason",
+      "stage",
+      "turnId",
+      "toolCallId",
+      "route",
+      "decision",
+      "summary",
+      "evidenceSummary",
+      "artifactCount",
+      "appName",
+      "pid",
+      "bundleId",
+      "key",
+      "source",
+      "frontmostBundleId",
+      "targetPath",
+      "selectedCount",
+      "rootPath",
+      "operationCount",
+      "destructiveOperationCount",
+      "createFolderCount",
+      "moveFileCount",
+      "from",
+      "to"
+    ]),
+    verifications: summarizeRuntimeRecordArray(replay.verifications, [
+      "type",
+      "actionType",
+      "status",
+      "message",
+      "reason"
+    ]),
+    timelineTail: summarizeRuntimeRecordArray(replay.timelineTail, [
+      "status",
+      "message",
+      "command",
+      "turnId",
+      "toolCallId",
+      "route"
+    ])
   });
+}
+
+function summarizeRuntimeRecordArray(value: unknown, keys: string[]): Record<string, unknown>[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+
+  const records = value
+    .map((item) => summarizeNamedRuntimeRecord(readRecord(item), keys))
+    .filter((item): item is Record<string, unknown> => Boolean(item));
+
+  return records.length > 0 ? records : undefined;
 }
 
 function summarizeNamedRuntimeRecord(
@@ -607,6 +795,122 @@ function sanitizeRuntimeEvidenceString(value: string): string {
 
 function readString(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
+}
+
+function parseRuntimeSnapshotText(snapshotText: string): RuntimeSnapshotParseResult {
+  try {
+    return {
+      parsed: JSON.parse(snapshotText) as unknown,
+      recoveredTrailingData: false
+    };
+  } catch (error) {
+    const prefix = readFirstJsonObjectPrefix(snapshotText);
+    if (!prefix) {
+      throw error;
+    }
+
+    return {
+      parsed: JSON.parse(prefix) as unknown,
+      recoveredTrailingData: true
+    };
+  }
+}
+
+function readFirstJsonObjectPrefix(value: string): string | undefined {
+  let start = 0;
+  while (start < value.length && /\s/.test(value[start] ?? "")) {
+    start += 1;
+  }
+
+  if (value[start] !== "{") {
+    return undefined;
+  }
+
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let index = start; index < value.length; index += 1) {
+    const char = value[index];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+
+    if (char === "\\") {
+      escaped = inString;
+      continue;
+    }
+
+    if (char === "\"") {
+      inString = !inString;
+      continue;
+    }
+
+    if (inString) {
+      continue;
+    }
+
+    if (char === "{") {
+      depth += 1;
+    } else if (char === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        const end = index + 1;
+        return value.slice(start, end).trim();
+      }
+    }
+  }
+
+  return undefined;
+}
+
+function readRuntimeEvidenceSourceKind(
+  ...records: Array<Record<string, unknown> | undefined>
+): "live" | "smoke" | undefined {
+  for (const record of records) {
+    const sourceKind = readString(record?.sourceKind);
+    if (sourceKind === "live" || sourceKind === "smoke") {
+      return sourceKind;
+    }
+  }
+
+  return undefined;
+}
+
+function isSmokeRuntimeEvidence(
+  snapshot: Record<string, unknown>,
+  currentTurn: Record<string, unknown>,
+  replay: Record<string, unknown>
+): boolean {
+  return readRuntimeEvidenceSourceKind(snapshot, currentTurn, replay) === "smoke"
+    || hasSmokeTurnId(currentTurn)
+    || hasSmokeTurnId(replay);
+}
+
+function hasSmokeTurnId(value: unknown, depth = 0): boolean {
+  if (depth > 4 || value === null || value === undefined) {
+    return false;
+  }
+
+  if (typeof value === "string") {
+    return value.startsWith("assistant-smoke-turn-");
+  }
+
+  if (Array.isArray(value)) {
+    return value.some((item) => hasSmokeTurnId(item, depth + 1));
+  }
+
+  const record = readRecord(value);
+  if (!record) {
+    return false;
+  }
+
+  const turnId = readString(record.turnId);
+  if (turnId?.startsWith("assistant-smoke-turn-")) {
+    return true;
+  }
+
+  return Object.values(record).some((item) => hasSmokeTurnId(item, depth + 1));
 }
 
 function readNumber(value: unknown): number | undefined {

@@ -16,6 +16,7 @@ export const SUPPORTED_SMOKE_TARGET_ORDER = [
   "finder",
   "ghostty",
   "money-run",
+  "provider-readiness",
   "ui"
 ] as const;
 export const SUPPORTED_SMOKE_TARGETS = new Set<string>(SUPPORTED_SMOKE_TARGET_ORDER);

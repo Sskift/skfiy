@@ -51,6 +51,7 @@ describe("Ghostty product smoke script", () => {
       plannerMode: "disabled"
     });
     expect(formatLaunchCommand(defaults)).toContain("--env SKFIY_BYPASS_APPROVAL=strict");
+    expect(formatLaunchCommand(defaults)).toContain("--env SKFIY_SMOKE_RUNTIME=1");
     expect(source).toContain("window.skfiy.setPlannerProviderSettings");
     expect(source).toContain("window.skfiy.getAppPolicySettings()");
     expect(source).toContain("acquireSmokeLock");
@@ -198,18 +199,25 @@ describe("Ghostty product smoke script", () => {
         io: {
           mkdir: (target: string, options: { recursive: boolean }) => Promise<void>;
           writeFile: (target: string, content: string) => Promise<void>;
-        }
+        },
+        metadata?: Record<string, unknown>
       ) => Promise<void>;
     };
     const calls: Array<{ name: string; target: string; content?: string }> = [];
+    const commitSha = "fedcba9876543210fedcba9876543210fedcba98";
 
-    await writeSmokeEvidence("/tmp/skfiy/smoke/evidence.json", { result: "blocked" }, {
+    await writeSmokeEvidence("/tmp/skfiy/smoke/evidence.json", {
+      result: "blocked",
+      gitCommit: commitSha
+    }, {
       async mkdir(target) {
         calls.push({ name: "mkdir", target });
       },
       async writeFile(target, content) {
         calls.push({ name: "writeFile", target, content });
       }
+    }, {
+      target: "ghostty"
     });
 
     expect(calls).toEqual([
@@ -217,7 +225,12 @@ describe("Ghostty product smoke script", () => {
       {
         name: "writeFile",
         target: "/tmp/skfiy/smoke/evidence.json",
-        content: `${JSON.stringify({ result: "blocked" }, null, 2)}\n`
+        content: `${JSON.stringify({
+          result: "blocked",
+          gitCommit: commitSha,
+          target: "ghostty",
+          commitSha
+        }, null, 2)}\n`
       }
     ]);
   });

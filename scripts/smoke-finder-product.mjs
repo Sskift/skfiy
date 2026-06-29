@@ -33,6 +33,7 @@ const execFileAsync = promisify(execFile);
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(SCRIPT_DIR, "..");
 const BUNDLE_IDENTIFIER = "com.sskift.skfiy";
+const SMOKE_RUNTIME_ENV = "SKFIY_SMOKE_RUNTIME=1";
 
 async function main() {
   const defaults = createDefaultFinderSmokeOptions(ROOT_DIR);
@@ -271,7 +272,10 @@ async function main() {
 
     if (options.outputPath) {
       try {
-        await writeSmokeEvidence(options.outputPath, evidence);
+        await writeSmokeEvidence(options.outputPath, evidence, undefined, {
+          target: "finder",
+          rootDir: ROOT_DIR
+        });
       } catch (error) {
         evidence.artifactError = error instanceof Error ? error.message : String(error);
         process.exitCode = process.exitCode ?? 1;
@@ -297,7 +301,7 @@ function assertSmokeReady(options) {
 }
 
 function formatLaunchCommand(options) {
-  return `open -na ${options.appPath} --args --remote-debugging-port=${options.port}`;
+  return `open -na ${options.appPath} --env ${SMOKE_RUNTIME_ENV} --args --remote-debugging-port=${options.port}`;
 }
 
 function readFinderTargetDirectory(targetDir) {
@@ -361,6 +365,8 @@ async function launchSkfiy(options) {
     "-n",
     "-a",
     options.appPath,
+    "--env",
+    SMOKE_RUNTIME_ENV,
     "--args",
     `--remote-debugging-port=${options.port}`
   ]);
