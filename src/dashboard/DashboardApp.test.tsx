@@ -111,12 +111,6 @@ const snapshot: DashboardSnapshot = {
     state: "empty",
     actionCount: 0
   },
-  smokeEvidence: {
-    artifacts: [
-      { target: "chrome", result: "passed" },
-      { target: "dashboard", result: "passed" }
-    ]
-  },
   longHorizon: {
     state: "observing",
     session: "money-run"
@@ -796,25 +790,12 @@ describe("DashboardApp", () => {
     expect(within(browser).getByText("Chrome open-popup: verified")).toBeInTheDocument();
   });
 
-  it("shows a Finder Automation access checklist when Finder smoke exposes the macOS permission blocker", async () => {
+  it("shows a Finder Automation access checklist from live permission blockers", async () => {
     const blockedSnapshot: DashboardSnapshot = {
       ...snapshot,
       permissions: {
         ...snapshot.permissions,
         finderAutomation: "unknown"
-      },
-      smokeEvidence: {
-        artifacts: [
-          ...snapshot.smokeEvidence.artifacts,
-          {
-            target: "finder",
-            result: "blocked",
-            finderSemanticObservation: {
-              result: "blocked",
-              reason: "Verification failed (selection): Automation permission is required to read Finder selection. Grant skfiy permission to control Finder, then try again."
-            }
-          }
-        ]
       },
       alerts: [
         ...snapshot.alerts,

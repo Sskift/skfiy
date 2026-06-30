@@ -1459,7 +1459,6 @@ function createDashboardStatusSnapshotSummary(
       nativeHost: readRecord(runtimeHealth?.nativeHost) ?? { state: "unknown" }
     },
     operatorReadiness: readRecord(snapshot.operatorReadiness) ?? { state: "unknown" },
-    smokeEvidence: readRecord(snapshot.smokeEvidence) ?? { artifacts: [] },
     alerts: Array.isArray(snapshot.alerts) ? snapshot.alerts : []
   };
 

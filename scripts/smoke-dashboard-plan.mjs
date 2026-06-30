@@ -188,14 +188,13 @@ export function classifyDashboardSmokeEvidence(evidence) {
     || !hasDesktopSessionEvidence(snapshot?.runtimeHealth?.desktopSession)
     || !snapshot?.currentTurn
     || !snapshot?.replay
-    || !Array.isArray(snapshot?.smokeEvidence?.artifacts)
     || !hasLongHorizonEvidence(snapshot?.longHorizon)
     || !Array.isArray(snapshot?.alerts)
   ) {
     return "failed";
   }
 
-  const chromeBlocked = hasChromeBlockedSmokeEvidence(snapshot.smokeEvidence.artifacts, snapshot);
+  const chromeBlocked = hasChromeBlockedSnapshotEvidence(snapshot);
 
   if (!hasOperatorReadinessEvidence(snapshot.operatorReadiness)) {
     if (!hasOperatorReadinessBlockedByChromeEvidence(snapshot.operatorReadiness)) {
@@ -203,15 +202,6 @@ export function classifyDashboardSmokeEvidence(evidence) {
     }
 
     return chromeBlocked ? "blocked" : "passed";
-  }
-
-  if (
-    !hasChromeNativeHostBridgeSmokeEvidence(snapshot.smokeEvidence.artifacts)
-    || !hasChromeInstalledExtensionSmokeEvidence(snapshot.smokeEvidence.artifacts)
-  ) {
-    return chromeBlocked
-      ? "blocked"
-      : "failed";
   }
 
   if (!hasDashboardEventsEvidence(evidence.eventsResponse)) {
@@ -1289,105 +1279,34 @@ function isRuntimeSnapshotIsolationPath(value) {
     && /\.corrupt-[0-9A-Za-z]+-[a-f0-9]{12}\.json$/.test(value);
 }
 
-function hasChromeNativeHostBridgeSmokeEvidence(artifacts) {
-  if (!Array.isArray(artifacts)) {
-    return false;
-  }
-
-  return artifacts.some((artifact) => {
-    const nativeHostBridge = artifact?.nativeHostBridge;
-
-    return artifact?.target === "chrome"
-      && nativeHostBridge?.result === "passed"
-      && nativeHostBridge?.productPath === "dist/skfiy -> Chrome Native Messaging heartbeat"
-      && nativeHostBridge?.responseResult === "accepted"
-      && typeof nativeHostBridge?.heartbeatPath === "string"
-      && nativeHostBridge.heartbeatPath.includes("Application Support/skfiy/chrome-extension-connection.json")
-      && nativeHostBridge?.heartbeatHostName === "com.sskift.skfiy"
-      && typeof nativeHostBridge?.heartbeatLaunchOrigin === "string"
-      && nativeHostBridge.heartbeatLaunchOrigin.startsWith("chrome-extension://")
-      && nativeHostBridge?.heartbeatMessageType === "skfiy.page.observe"
-      && nativeHostBridge?.heartbeatRequestId === "chrome-smoke-native-host";
-  });
-}
-
-function hasChromeInstalledExtensionSmokeEvidence(artifacts) {
-  if (!Array.isArray(artifacts)) {
-    return false;
-  }
-
-  return artifacts.some((artifact) => {
-    const installedExtension = artifact?.installedExtension;
-    const browserSelection = installedExtension?.browserSelection;
-    const hasBrowserSelection = typeof browserSelection?.chromeAppName === "string"
-      && typeof browserSelection?.source === "string"
-      && typeof browserSelection?.loadExtensionFriendly === "boolean"
-      && Array.isArray(browserSelection?.candidateAppNames);
-
-    if (
-      artifact?.target !== "chrome"
-      || installedExtension?.productPath !== "Chrome MV3 extension -> Native Messaging -> dist/skfiy heartbeat"
-      || !hasBrowserSelection
-    ) {
-      return false;
-    }
-
-    if (installedExtension?.result === "passed") {
-      return true;
-    }
-
-    return installedExtension?.result === "blocked"
-      && installedExtension?.blockedReason === "branded_chrome_load_extension_removed"
-      && typeof installedExtension?.chromeVersion === "string"
-      && installedExtension?.recommendedBrowser === "Chrome for Testing or Chromium"
-      && Array.isArray(installedExtension?.diagnosticExtensionNames)
-      && installedExtension.diagnosticExtensionNames.includes("Google Network Speech");
-  });
-}
-
-function hasChromeBlockedSmokeEvidence(artifacts, snapshot) {
-  if (!Array.isArray(artifacts)) {
-    return false;
-  }
-
-  const knownBlockerPattern = /desktop-session-locked|extension-card-reload-required|chrome-capture-permission-missing|screen recording|accessibility|locked|loginwindow|display asleep/i;
+function hasChromeBlockedSnapshotEvidence(snapshot) {
   const desktopSession = snapshot?.runtimeHealth?.desktopSession;
+  const extension = snapshot?.runtimeHealth?.extension;
+  const nativeHost = snapshot?.runtimeHealth?.nativeHost;
+  const operatorReadiness = snapshot?.operatorReadiness;
   const alerts = Array.isArray(snapshot?.alerts) ? snapshot.alerts : [];
-  const desktopBlockedBySnapshot = desktopSession?.state === "blocked"
+
+  return desktopSession?.state === "blocked"
     || desktopSession?.mainDisplayAsleep === true
     || desktopSession?.cgSessionScreenIsLocked === true
     || desktopSession?.ioConsoleLocked === true
     || desktopSession?.frontmostBundleId === "com.apple.loginwindow"
+    || nativeHost?.state === "missing"
+    || nativeHost?.state === "mismatched"
+    || nativeHost?.state === "invalid"
+    || extension?.state === "native-host-missing"
+    || extension?.state === "native-host-mismatched"
+    || extension?.state === "native-host-invalid"
+    || operatorReadiness?.extensionReadiness?.state === "blocked"
     || alerts.some((alert) =>
       alert?.code === "desktop-session-blocked"
       || alert?.code === "desktop-session-loginwindow"
       || alert?.code === "desktop-display-asleep"
+      || alert?.code === "chrome-native-host-missing"
+      || alert?.code === "chrome-extension-heartbeat-missing"
+      || alert?.code === "chrome-extension-not-connected"
+      || String(alert?.code ?? "").startsWith("page-control-")
     );
-
-  return artifacts.some((artifact) => {
-    if (artifact?.target !== "chrome" || artifact?.result !== "blocked") {
-      return false;
-    }
-
-    const installedExtensionActionRun = artifact?.installedExtensionActionRun;
-    const blockerText = [
-      artifact.reason,
-      artifact.blockedReason,
-      artifact.nextAction,
-      installedExtensionActionRun?.classification,
-      installedExtensionActionRun?.blockedReason,
-      installedExtensionActionRun?.reason
-    ]
-      .filter((value) => typeof value === "string")
-      .join(" ");
-
-    return knownBlockerPattern.test(blockerText)
-      || (desktopBlockedBySnapshot && /chrome|extension|helper activate_app|reload-extension/i.test([
-        artifact.productPath,
-        artifact.command,
-        artifact.path
-      ].filter((value) => typeof value === "string").join(" ")));
-  });
 }
 
 function hasLongHorizonEvidence(longHorizon) {

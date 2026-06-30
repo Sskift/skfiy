@@ -631,41 +631,6 @@ describe("dashboard product smoke script", () => {
           },
           currentTurn: runtimeSnapshotFixture.snapshot.currentTurn,
           replay: runtimeSnapshotFixture.snapshot.replay,
-          smokeEvidence: {
-            artifacts: [
-              {
-                target: "chrome",
-                result: "passed",
-                path: "/repo/.skfiy-smoke/chrome-current.json",
-                productPath: "renderer -> preload -> main -> CDP -> Chrome",
-                nativeHostBridge: {
-                  result: "passed",
-                  productPath: "dist/skfiy -> Chrome Native Messaging heartbeat",
-                  responseResult: "accepted",
-                  heartbeatPath: "/repo/.skfiy-smoke/chrome-native-home/Library/Application Support/skfiy/chrome-extension-connection.json",
-                  heartbeatHostName: "com.sskift.skfiy",
-                  heartbeatLaunchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-                  heartbeatMessageType: "skfiy.page.observe",
-                  heartbeatRequestId: "chrome-smoke-native-host"
-                },
-                installedExtension: {
-                  result: "blocked",
-                  productPath: "Chrome MV3 extension -> Native Messaging -> dist/skfiy heartbeat",
-                  browserSelection: {
-                    chromeAppName: "Google Chrome",
-                    source: "fallback-primary-browser",
-                    loadExtensionFriendly: false,
-                    candidateAppNames: ["Google Chrome for Testing", "Chromium"],
-                    availableAppNames: ["Google Chrome"]
-                  },
-                  chromeVersion: "Chrome/146.0.7680.80",
-                  blockedReason: "branded_chrome_load_extension_removed",
-                  recommendedBrowser: "Chrome for Testing or Chromium",
-                  diagnosticExtensionNames: ["Google Network Speech"]
-                }
-              }
-            ]
-          },
           longHorizon: {
             state: "observing",
             session: "money-run",
@@ -1925,53 +1890,6 @@ describe("dashboard product smoke script", () => {
               nativeHostState: "missing",
               reason: "Chrome extension native messaging path is not ready."
             }
-          },
-          smokeEvidence: {
-            artifacts: [
-              {
-                target: "cli",
-                result: "passed",
-                path: "/repo/.skfiy-smoke/cli-basic.json",
-                productPath: "dist/skfiy -> skfiy CLI command matrix"
-              }
-            ]
-          }
-        }
-      }
-    })).toBe("passed");
-    expect(classifyDashboardSmokeEvidence({
-      ...passedEvidence,
-      snapshotResponse: {
-        ...passedEvidence.snapshotResponse,
-        body: {
-          ...passedEvidence.snapshotResponse.body,
-          operatorReadiness: {
-            ...passedEvidence.snapshotResponse.body.operatorReadiness,
-            state: "blocked",
-            extensionReadiness: {
-              state: "blocked",
-              bridge: "native-messaging",
-              liveConnection: "unknown",
-              nativeHostState: "missing",
-              reason: "Chrome extension native messaging path is not ready."
-            }
-          },
-          smokeEvidence: {
-            artifacts: [
-              {
-                target: "chrome",
-                result: "blocked",
-                path: "/repo/.skfiy-smoke/chrome-reload.json",
-                productPath: "cli -> helper activate_app -> helper observe_app -> helper ocr_image -> helper click -> extension wake page -> native-host heartbeat",
-                command: "chrome reload-extension"
-              },
-              {
-                target: "cli",
-                result: "passed",
-                path: "/repo/.skfiy-smoke/cli-basic.json",
-                productPath: "dist/skfiy -> skfiy CLI command matrix"
-              }
-            ]
           }
         }
       }
@@ -2179,54 +2097,6 @@ describe("dashboard product smoke script", () => {
         }
       }
     })).toBe("passed");
-    expect(classifyDashboardSmokeEvidence({
-      ...passedEvidence,
-      snapshotResponse: {
-        ...passedEvidence.snapshotResponse,
-        body: {
-          ...passedEvidence.snapshotResponse.body,
-          smokeEvidence: {
-            artifacts: [
-              {
-                target: "chrome",
-                result: "passed",
-                path: "/repo/.skfiy-smoke/chrome-current.json",
-                productPath: "renderer -> preload -> main -> CDP -> Chrome",
-                nativeHostBridge: {
-                  result: "passed",
-                  productPath: "dist/skfiy -> Chrome Native Messaging heartbeat",
-                  responseResult: "accepted",
-                  heartbeatPath: "/repo/.skfiy-smoke/chrome-native-home/Library/Application Support/skfiy/chrome-extension-connection.json",
-                  heartbeatHostName: "com.sskift.skfiy",
-                  heartbeatLaunchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-                  heartbeatMessageType: "skfiy.page.observe",
-                  heartbeatRequestId: "chrome-smoke-native-host"
-                }
-              }
-            ]
-          }
-        }
-      }
-    })).toBe("failed");
-    expect(classifyDashboardSmokeEvidence({
-      ...passedEvidence,
-      snapshotResponse: {
-        ...passedEvidence.snapshotResponse,
-        body: {
-          ...passedEvidence.snapshotResponse.body,
-          smokeEvidence: {
-            artifacts: [
-              {
-                target: "chrome",
-                result: "passed",
-                path: "/repo/.skfiy-smoke/chrome-current.json",
-                productPath: "renderer -> preload -> main -> CDP -> Chrome"
-              }
-            ]
-          }
-        }
-      }
-    })).toBe("failed");
     expect(classifyDashboardSmokeEvidence({
       ...passedEvidence,
       snapshotResponse: {

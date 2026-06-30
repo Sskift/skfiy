@@ -137,14 +137,12 @@ function createChromeControlDashboardSnapshot({
   extension = {},
   nativeHost = { state: "installed" },
   desktopSession = { state: "controllable" },
-  pageControl,
-  chromeArtifact
+  pageControl
 }: {
   extension?: Record<string, unknown>;
   nativeHost?: Record<string, unknown>;
   desktopSession?: Record<string, unknown>;
   pageControl?: Record<string, unknown>;
-  chromeArtifact?: Record<string, unknown>;
 }): DashboardSnapshot {
   const descriptor = createDashboardDescriptor({ port: 8787 });
   return {
@@ -167,9 +165,6 @@ function createChromeControlDashboardSnapshot({
     permissions: {},
     currentTurn: { state: "idle" },
     replay: { state: "empty" },
-    smokeEvidence: {
-      artifacts: chromeArtifact ? [{ target: "chrome", result: "passed", ...chromeArtifact }] : []
-    },
     longHorizon: { state: "unknown" },
     alerts: []
   };
@@ -663,7 +658,6 @@ describe("dashboard loopback HTTP response helper", () => {
           permissions: {},
           currentTurn: { state: "idle" },
           replay: { state: "empty" },
-          smokeEvidence: { artifacts: [] },
           longHorizon: { state: "unknown" },
           alerts: []
         })
@@ -705,7 +699,6 @@ describe("dashboard loopback HTTP response helper", () => {
           },
           currentTurn: { state: "idle" },
           replay: { state: "empty" },
-          smokeEvidence: { artifacts: [] },
           longHorizon: { state: "unknown", session: "money-run" },
           alerts: []
         })
@@ -731,7 +724,6 @@ describe("dashboard loopback HTTP response helper", () => {
       },
       currentTurn: { state: "idle" },
       replay: { state: "empty" },
-      smokeEvidence: { artifacts: [] },
       longHorizon: { session: "money-run" }
     });
     expect(response.body).not.toContain("token=");
@@ -742,10 +734,6 @@ describe("dashboard loopback HTTP response helper", () => {
       "/repo/package.json": JSON.stringify({
         name: "skfiy",
         version: "0.1.0"
-      }),
-      "/repo/.skfiy-smoke/ui-current.json": JSON.stringify({
-        result: "passed",
-        productPath: "dist/skfiy.app"
       })
     };
 
@@ -760,11 +748,9 @@ describe("dashboard loopback HTTP response helper", () => {
         workspaceIo: {
           exists: (targetPath) =>
             Object.hasOwn(files, targetPath)
-            || targetPath === "/repo/.skfiy-smoke"
             || targetPath === "/repo/dist/skfiy",
           readFile: (targetPath) => files[targetPath],
-          readdir: (targetPath) =>
-            targetPath === "/repo/.skfiy-smoke" ? ["ui-current.json"] : [],
+          readdir: () => [],
           stat: () => ({ mtimeMs: 42 })
         }
       }
@@ -800,18 +786,7 @@ describe("dashboard loopback HTTP response helper", () => {
         }
       }
     });
-    expect(snapshot.smokeEvidence.artifacts).toEqual([
-      {
-        target: "ui",
-        result: "passed",
-        path: "/repo/.skfiy-smoke/ui-current.json",
-        productPath: "dist/skfiy.app",
-        mtimeMs: 42,
-        ageSeconds: expect.any(Number),
-        stale: true
-      }
-    ]);
-    expect(snapshot.smokeEvidence.artifacts[0].ageSeconds).toBeGreaterThan(86_400);
+    expect(snapshot).not.toHaveProperty("smoke" + "Evidence");
   });
 
   it("keeps the response helper read-only and minimal for unsupported routes", () => {
@@ -865,7 +840,6 @@ describe("dashboard loopback HTTP response helper", () => {
         permissions: {},
         currentTurn: { state: "idle" },
         replay: { state: "empty" },
-        smokeEvidence: { artifacts: [] },
         longHorizon: { state: "unknown" },
         alerts: []
       })

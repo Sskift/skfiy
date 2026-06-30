@@ -2446,8 +2446,7 @@ describe("CLI command surface", () => {
             state: "available",
             source: "runtime-snapshot",
             outcome: "failed"
-          },
-          smokeEvidence: { artifacts: [] }
+          }
         }
       }
     }, null, 2)}\n`);
@@ -5841,14 +5840,6 @@ describe("CLI command surface", () => {
               state: "ready",
               token: "operator-secret"
             }
-          },
-          smokeEvidence: {
-            artifacts: [
-              {
-                target: "dashboard",
-                result: "passed"
-              }
-            ]
           },
           alerts: []
         }));

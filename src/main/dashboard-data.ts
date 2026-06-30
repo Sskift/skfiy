@@ -50,7 +50,6 @@ import {
   readNonEmptyStringValue,
   readRecord
 } from "./dashboard-record-utils.js";
-import { readLatestSmokeArtifacts } from "./dashboard-smoke-evidence.js";
 import {
   isDashboardPageControlPolicyBlocked,
   isDashboardPageControlUncontrollable,
@@ -74,9 +73,6 @@ export interface DashboardSnapshotInput {
   status?: Record<string, unknown>;
   currentTurn?: Record<string, unknown>;
   replay?: Record<string, unknown>;
-  smokeEvidence?: {
-    artifacts: Array<Record<string, unknown>>;
-  };
   longHorizon?: Record<string, unknown>;
   automation?: Record<string, unknown>;
   providerSettings?: DashboardProviderSettingsInput;
@@ -143,9 +139,6 @@ export interface DashboardSnapshot {
   permissions: Record<string, unknown>;
   currentTurn: Record<string, unknown>;
   replay: Record<string, unknown>;
-  smokeEvidence: {
-    artifacts: Array<Record<string, unknown>>;
-  };
   longHorizon: Record<string, unknown>;
   automation?: Record<string, unknown>;
   personalMemory?: Record<string, unknown>;
@@ -162,7 +155,6 @@ export function createDashboardSnapshot({
   status = {},
   currentTurn = { state: "idle" },
   replay = { state: "empty" },
-  smokeEvidence = { artifacts: [] },
   longHorizon = { state: "unknown", session: "money-run" },
   automation,
   providerSettings,
@@ -214,9 +206,6 @@ export function createDashboardSnapshot({
     permissions,
     currentTurn: cloneRecord(currentTurn),
     replay: cloneRecord(replay),
-    smokeEvidence: {
-      artifacts: smokeEvidence.artifacts.map((artifact) => cloneRecord(artifact))
-    },
     longHorizon: cloneRecord(longHorizon),
     ...(automation ? { automation: cloneRecord(automation) } : {}),
     ...(personalMemory ? { personalMemory: cloneRecord(personalMemory) } : {}),
@@ -304,9 +293,6 @@ export function createDashboardWorkspaceSnapshot({
     },
     currentTurn: runtimeSnapshot.currentTurn,
     replay: runtimeSnapshot.replay,
-    smokeEvidence: {
-      artifacts: readLatestSmokeArtifacts(rootDir, snapshotGeneratedAt, io)
-    },
     longHorizon: readWorkspaceLongHorizon(io),
     automation: readWorkspaceAutomationMonitors(io, snapshotGeneratedAt),
     personalMemory: readWorkspacePersonalMemory(io),

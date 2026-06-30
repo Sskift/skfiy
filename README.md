@@ -386,10 +386,12 @@ needed for Chrome page-safety. They now also expose structured
 whether page control is ready, policy/permission blocked, or not yet probed.
 `skfiy status --json` also includes a status block for CLI-only operator
 checks: packaged app/CLI/helper readiness, `extension.pageControl`, the current
-runtime snapshot turn summary from `runtime-snapshot.json`, and the newest
-dashboard smoke artifact summary from `.skfiy-smoke/dashboard*.json`. If the app
-has written `runtime-turn-marker.json` but `runtime-snapshot.json` is missing or
-older than the turn marker, the CLI reports `missing-after-turn` or
+runtime snapshot turn summary from `runtime-snapshot.json`, and dashboard server
+identity when a live loopback Dashboard is reachable. Historical smoke JSON
+files under `.skfiy-smoke` are not loaded into status or Dashboard current
+state. If the app has written `runtime-turn-marker.json` but
+`runtime-snapshot.json` is missing or older than the turn marker, the CLI reports
+`missing-after-turn` or
 `stale-after-turn` with marker age/path status instead of calling the machine a
 clean `freshInstall`. Running `skfiy status` without `--json` prints the same
 high-signal readiness fields as a stable short text summary.

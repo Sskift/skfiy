@@ -1,19 +1,4 @@
-export const STALE_SMOKE_EVIDENCE_SECONDS = 86_400;
 export const RECENT_RUNTIME_TURN_MARKER_SECONDS = 300;
-export const SUPPORTED_SMOKE_TARGET_ORDER = [
-  "automation-monitor",
-  "chrome",
-  "cli",
-  "codex-plugin",
-  "dashboard",
-  "desktop-session",
-  "finder",
-  "ghostty",
-  "money-run",
-  "provider-readiness",
-  "ui"
-] as const;
-export const SUPPORTED_SMOKE_TARGETS = new Set<string>(SUPPORTED_SMOKE_TARGET_ORDER);
 export const MONEY_RUN_SESSION_NAME = "money-run";
 export const TMUX_TAIL_LINES = 120;
 export const TMUX_WINDOW_FORMAT = "#{window_id}\t#{window_index}\t#{window_name}\t#{window_active}\t#{window_panes}";

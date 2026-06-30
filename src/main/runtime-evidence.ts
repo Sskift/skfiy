@@ -141,9 +141,9 @@ export function createRuntimeEvidence({
       marker?.state === "recent" && isRuntimeSnapshotOlderThanMarker(observedAt, marker.observedAt);
     const staleByAge =
       snapshotAgeSeconds !== undefined && snapshotAgeSeconds > RUNTIME_EVIDENCE_RECENT_SECONDS;
-    const smokeEvidence = isSmokeRuntimeEvidence(snapshot, currentTurn, replay);
+    const smokeRuntimeSource = isSmokeRuntimeEvidence(snapshot, currentTurn, replay);
 
-    if (parseResult.recoveredTrailingData && !smokeEvidence) {
+    if (parseResult.recoveredTrailingData && !smokeRuntimeSource) {
       return createInvalidSnapshotEvidence({
         snapshotPath,
         snapshotText,
@@ -151,7 +151,7 @@ export function createRuntimeEvidence({
       });
     }
 
-    if (smokeEvidence && !(staleByMarker && marker?.sourceKind !== "smoke")) {
+    if (smokeRuntimeSource && !(staleByMarker && marker?.sourceKind !== "smoke")) {
       return createSmokeSnapshotEvidence({
         snapshotPath,
         observedAt,

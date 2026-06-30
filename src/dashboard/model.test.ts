@@ -390,7 +390,6 @@ function createSnapshot(): DashboardSnapshot {
       state: "available",
       actionCount: 1
     },
-    smokeEvidence: { artifacts: [] },
     longHorizon: {},
     personalMemory: {
       userEntryCount: 1,
