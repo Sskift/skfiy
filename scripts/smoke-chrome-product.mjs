@@ -909,6 +909,18 @@ async function runInstalledChromeExtensionActionSmoke(options) {
       reason: "request-id-isolation-during-run"
     });
   };
+  const createActionRun = (overrides) => ({
+    runnerHasTmux: Boolean(process.env.TMUX),
+    extensionId,
+    browserSelection,
+    fixtureUrl: fixture.url,
+    policyRun,
+    openRun,
+    tabsRun,
+    selectedTargetTab,
+    screenshotBlockers: INSTALLED_EXTENSION_ACTION_SCREENSHOT_BLOCKERS,
+    ...overrides
+  });
 
   const runChromeCliJsonWithWakeIsolation = async (commandName, args) => {
     recordRequestIdIsolation(commandName);
@@ -943,20 +955,11 @@ async function runInstalledChromeExtensionActionSmoke(options) {
     ) ?? readInstalledExtensionActionOpenedTab(openRun, fixture.url);
 
     if (!selectedTargetTab?.id) {
-      actionRun = {
+      actionRun = createActionRun({
         result: "blocked",
-        runnerHasTmux: Boolean(process.env.TMUX),
-        extensionId,
-        browserSelection,
-        fixtureUrl: fixture.url,
-        policyRun,
-        openRun,
-        tabsRun,
-        selectedTargetTab,
-        screenshotBlockers: INSTALLED_EXTENSION_ACTION_SCREENSHOT_BLOCKERS,
         reason: "no-eligible-target-tab",
         nextAction: "Open the local HTTP fixture in a normal Chrome tab, grant skfiy host policy and Chrome site access, then rerun smoke:chrome."
-      };
+      });
     } else {
       const initialTargetTabId = String(selectedTargetTab.id);
       reloadRun = await runChromeCliJsonWithWakeIsolation("chrome reload-extension", [
@@ -980,26 +983,29 @@ async function runInstalledChromeExtensionActionSmoke(options) {
         settleMs: options.settleMs
       }));
       if (!refreshedTargetTab?.id) {
-        actionRun = {
+        actionRun = createActionRun({
           result: "blocked",
-          runnerHasTmux: Boolean(process.env.TMUX),
-          extensionId,
-          browserSelection,
-          fixtureUrl: fixture.url,
-          policyRun,
-          openRun,
-          tabsRun,
-          selectedTargetTab,
-          screenshotBlockers: INSTALLED_EXTENSION_ACTION_SCREENSHOT_BLOCKERS,
           reloadRun,
           postReloadOpenRun,
           postReloadTabsRun,
           refreshedTargetTab,
           reason: "target-tab-unavailable-after-reload",
           nextAction: "Reload or reopen the local HTTP fixture in Chrome, rerun `skfiy chrome tabs`, then retry the installed-extension action smoke."
-        };
+        });
       } else {
         const liveTargetTabId = String(refreshedTargetTab.id);
+        const runChromeTabCommand = (commandName, subcommand, args = []) =>
+          runChromeCliJsonWithWakeIsolation(commandName, [
+            "chrome",
+            subcommand,
+            "--extension-id",
+            extensionId,
+            "--target-tab-id",
+            liveTargetTabId,
+            ...args,
+            "--json"
+          ]);
+
         ({
           initialObserveRun,
           observeRetryRun,
@@ -1010,82 +1016,29 @@ async function runInstalledChromeExtensionActionSmoke(options) {
           runChromeCliJsonWithWakeIsolation,
           settleMs: options.settleMs
         }));
-        screenshotRun = await runChromeCliJsonWithWakeIsolation("chrome screenshot", [
-          "chrome",
-          "screenshot",
-          "--extension-id",
-          extensionId,
-          "--target-tab-id",
-          liveTargetTabId,
-          "--json"
-        ]);
-        fillRun = await runChromeCliJsonWithWakeIsolation("chrome fill", [
-          "chrome",
-          "fill",
-          "--extension-id",
-          extensionId,
-          "--target-tab-id",
-          liveTargetTabId,
+        screenshotRun = await runChromeTabCommand("chrome screenshot", "screenshot");
+        fillRun = await runChromeTabCommand("chrome fill", "fill", [
           "--selector",
           "#name",
           "--text",
-          "skfiy",
-          "--json"
+          "skfiy"
         ]);
-        clickRun = await runChromeCliJsonWithWakeIsolation("chrome click", [
-          "chrome",
-          "click",
-          "--extension-id",
-          extensionId,
-          "--target-tab-id",
-          liveTargetTabId,
+        clickRun = await runChromeTabCommand("chrome click", "click", [
           "--selector",
-          "#click-only",
-          "--json"
+          "#click-only"
         ]);
-        submitRun = await runChromeCliJsonWithWakeIsolation("chrome submit", [
-          "chrome",
-          "submit",
-          "--extension-id",
-          extensionId,
-          "--target-tab-id",
-          liveTargetTabId,
+        submitRun = await runChromeTabCommand("chrome submit", "submit", [
           "--selector",
-          "form",
-          "--json"
+          "form"
         ]);
-        scrollRun = await runChromeCliJsonWithWakeIsolation("chrome scroll", [
-          "chrome",
-          "scroll",
-          "--extension-id",
-          extensionId,
-          "--target-tab-id",
-          liveTargetTabId,
+        scrollRun = await runChromeTabCommand("chrome scroll", "scroll", [
           "--dy",
-          "600",
-          "--json"
+          "600"
         ]);
-        finalObserveRun = await runChromeCliJsonWithWakeIsolation("chrome observe", [
-          "chrome",
-          "observe",
-          "--extension-id",
-          extensionId,
-          "--target-tab-id",
-          liveTargetTabId,
-          "--json"
-        ]);
+        finalObserveRun = await runChromeTabCommand("chrome observe", "observe");
         const finalVisibleText = readVisibleTextFromChromeCliRun(finalObserveRun);
-        actionRun = {
+        actionRun = createActionRun({
           result: "not-classified",
-          runnerHasTmux: Boolean(process.env.TMUX),
-          extensionId,
-          browserSelection,
-          fixtureUrl: fixture.url,
-          policyRun,
-          openRun,
-          tabsRun,
-          selectedTargetTab,
-          screenshotBlockers: INSTALLED_EXTENSION_ACTION_SCREENSHOT_BLOCKERS,
           reloadRun,
           postReloadOpenRun,
           postReloadTabsRun,
@@ -1100,21 +1053,12 @@ async function runInstalledChromeExtensionActionSmoke(options) {
           scrollRun,
           finalObserveRun,
           finalVisibleText
-        };
+        });
       }
     }
   } catch (error) {
-    actionRun = {
+    actionRun = createActionRun({
       result: "error",
-      runnerHasTmux: Boolean(process.env.TMUX),
-      extensionId,
-      browserSelection,
-      fixtureUrl: fixture.url,
-      policyRun,
-      openRun,
-      tabsRun,
-      selectedTargetTab,
-      screenshotBlockers: INSTALLED_EXTENSION_ACTION_SCREENSHOT_BLOCKERS,
       reloadRun,
       postReloadOpenRun,
       postReloadTabsRun,
@@ -1129,7 +1073,7 @@ async function runInstalledChromeExtensionActionSmoke(options) {
       scrollRun,
       finalObserveRun,
       error: error instanceof Error ? error.message : String(error)
-    };
+    });
   } finally {
     cleanupAfterRun = await closeInstalledExtensionWakeTabs(actionOptions, extensionId);
     const fixtureTabCleanup = await closeInstalledExtensionActionFixtureTabs(
@@ -2323,41 +2267,29 @@ async function launchSkfiyWithoutChromeEndpoint(options) {
 }
 
 async function runChromeFallbackProductCommand(options, command) {
-  await quitSkfiy();
-  await sleep(500);
-  await launchSkfiyWithoutChromeEndpoint(options);
-  const processesAfterLaunch = await readSkfiyProcesses();
-  const page = await waitForRendererPage(options.port, options.timeoutMs);
-  const cdp = await createCdpClient(page.webSocketDebuggerUrl);
-  let events = [];
-
-  try {
-    await cdp.send("Runtime.enable");
-    await cdp.send("Runtime.addBinding", { name: "skfiyChromeSmokeEvent" });
-    await cdp.send("Runtime.evaluate", {
-      expression: installEventSinkExpression(),
-      awaitPromise: true,
-      returnByValue: true
-    });
-
-    events = await runChromeProductCommand(cdp, command, options);
-  } finally {
-    cdp.close();
-  }
-
-  return {
-    events,
-    processesAfterLaunch,
-    ...await cleanupSkfiyFocusLane()
-  };
+  return runChromeFocusLaneCommand(options, command, async () => {
+    await launchSkfiyWithoutChromeEndpoint(options);
+    return {};
+  });
 }
 
 async function runChromeFallbackSwitchProductCommand(options, command) {
-  await quitSkfiy();
-  await sleep(500);
   const configuredEndpoint = readBrokenChromeEndpoint(options);
   const launch = formatFallbackSwitchLaunchCommand(options, configuredEndpoint);
-  await launchSkfiy(options, configuredEndpoint);
+
+  return runChromeFocusLaneCommand(options, command, async () => {
+    await launchSkfiy(options, configuredEndpoint);
+    return {
+      configuredEndpoint,
+      launch
+    };
+  });
+}
+
+async function runChromeFocusLaneCommand(options, command, launch) {
+  await quitSkfiy();
+  await sleep(500);
+  const metadata = await launch();
   const processesAfterLaunch = await readSkfiyProcesses();
   const page = await waitForRendererPage(options.port, options.timeoutMs);
   const cdp = await createCdpClient(page.webSocketDebuggerUrl);
@@ -2378,8 +2310,7 @@ async function runChromeFallbackSwitchProductCommand(options, command) {
   }
 
   return {
-    configuredEndpoint,
-    launch,
+    ...metadata,
     events,
     processesAfterLaunch,
     ...await cleanupSkfiyFocusLane()
