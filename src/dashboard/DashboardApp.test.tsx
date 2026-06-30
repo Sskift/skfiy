@@ -14,8 +14,7 @@ const snapshot: DashboardSnapshot = {
     bind: { host: "127.0.0.1", port: 52363 },
     url: "http://127.0.0.1:52363/",
     auth: { mode: "optional-token", tokenPrinted: false },
-    updates: { transport: "sse", scope: "local-http" },
-    eventStore: { mode: "append-only", requiredForExecution: false }
+    updates: { transport: "sse", scope: "local-http" }
   },
   runtimeHealth: {
     app: { state: "installed" },

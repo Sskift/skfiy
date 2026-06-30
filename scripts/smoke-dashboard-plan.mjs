@@ -142,14 +142,10 @@ function hasDashboardLauncherContract(cliOutput) {
     && cliOutput.auth.tokenPrinted === false
     && cliOutput?.updates?.transport === "sse"
     && cliOutput.updates.scope === "local-http"
-    && cliOutput?.eventStore?.mode === "append-only"
-    && cliOutput.eventStore.requiredForExecution === false
     && descriptor?.auth?.mode === "optional-token"
     && descriptor.auth.tokenPrinted === false
     && descriptor?.updates?.transport === "sse"
     && descriptor.updates.scope === "local-http"
-    && descriptor?.eventStore?.mode === "append-only"
-    && descriptor.eventStore.requiredForExecution === false
     && isLoopbackBind(descriptor?.bind)
     && sameBind(cliOutput.bind, descriptor.bind)
     && descriptor.url === cliOutput.url

@@ -72,7 +72,6 @@ function createPassedEvidence(requiredMarkers: string[]): MutableRecord {
     url,
     auth: { mode: "optional-token", tokenPrinted: false },
     updates: { transport: "sse", scope: "local-http" },
-    eventStore: { mode: "append-only", requiredForExecution: false },
     runtime: { buildIdentity }
   };
 

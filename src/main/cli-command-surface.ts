@@ -1017,7 +1017,6 @@ export async function runSkfiyCli({
       tokenPrinted: false,
       auth: descriptor.auth,
       updates: descriptor.updates,
-      eventStore: descriptor.eventStore,
       descriptor,
       result: "running"
     }, null, 2)}\n`);

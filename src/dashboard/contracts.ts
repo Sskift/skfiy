@@ -7,7 +7,6 @@ export interface DashboardDescriptor {
   url: string;
   auth: Record<string, unknown>;
   updates: Record<string, unknown>;
-  eventStore?: Record<string, unknown>;
   runtime?: {
     buildIdentity?: Record<string, unknown>;
   };

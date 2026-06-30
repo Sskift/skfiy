@@ -22,10 +22,6 @@ describe("dashboard status descriptor", () => {
       updates: {
         transport: "sse",
         scope: "local-http"
-      },
-      eventStore: {
-        mode: "append-only",
-        requiredForExecution: false
       }
     });
     expect(JSON.stringify(descriptor)).not.toContain("0.0.0.0");
