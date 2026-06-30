@@ -475,7 +475,6 @@ function DashboardContent({
                   <h4>Finder Automation access checklist</h4>
                   <ul
                     aria-label="Finder Automation access checklist"
-                    className="skfiy-dashboard-evidence-list"
                   >
                     {computerUse.accessSteps.map((step) => (
                       <li key={step.id}>
@@ -566,7 +565,6 @@ function DashboardContent({
                   <h4>Browser Context access checklist</h4>
                   <ul
                     aria-label="Browser Context access checklist"
-                    className="skfiy-dashboard-evidence-list"
                   >
                     {chromeControl.browserContextAccessSteps.map((step) => (
                       <li key={step.id}>

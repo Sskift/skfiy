@@ -606,9 +606,9 @@ export function readReadinessSummary(snapshot: DashboardSnapshot): DashboardRead
   }
 
   return {
-    title: "Needs fresh readiness signal",
+    title: "Needs readiness action",
     label: state,
-    detail: "The runtime is present, but skfiy needs a newer smoke signal before it can be treated as ready.",
+    detail: "Review current readiness checks before treating skfiy as ready.",
     tone: "warning"
   };
 }
@@ -890,7 +890,7 @@ export function readNextAction(snapshot: DashboardSnapshot): DashboardNextAction
   }
 
   return {
-    title: readinessState === "blocked" ? "Resolve readiness blockers" : "Collect readiness signals",
+    title: readinessState === "blocked" ? "Resolve readiness blockers" : "Review readiness actions",
     detail: "Review readiness checks before starting the next turn.",
     tone: readinessState === "blocked" ? "danger" : "warning",
     source: "Readiness"

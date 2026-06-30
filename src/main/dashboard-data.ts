@@ -723,7 +723,7 @@ function createOperatorReadiness({
     ? "ready"
     : checks.some((check) => check.state === "blocked")
       ? "blocked"
-      : "needs-evidence";
+      : "needs-action";
 
   return {
     state,
@@ -764,7 +764,7 @@ function readChromeRuntimeReadinessState({
   extension: Record<string, unknown> | undefined;
   nativeHost: Record<string, unknown> | undefined;
   pageControl: Record<string, unknown> | undefined;
-}): "ready" | "blocked" | "needs-evidence" {
+}): "ready" | "blocked" | "needs-action" {
   if (pageControl?.state === "ready") {
     return "ready";
   }
@@ -777,7 +777,7 @@ function readChromeRuntimeReadinessState({
     return "blocked";
   }
 
-  return "needs-evidence";
+  return "needs-action";
 }
 
 function createDashboardAlerts({

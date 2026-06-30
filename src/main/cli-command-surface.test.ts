@@ -2095,72 +2095,8 @@ describe("CLI command surface", () => {
       expect(input).toMatchObject({
         extensionId: "abcdefghijklmnopabcdefghijklmnop",
         homeDir: "/Users/tester",
+        targetTabId: 42,
         generatedAt: "2026-06-20T00:00:00.000Z"
-      });
-
-      return {
-        schemaVersion: 1 as const,
-        result: "verified" as const,
-        extensionId: "abcdefghijklmnopabcdefghijklmnop",
-        managerUrl: "chrome://extensions/",
-        wakeUrl: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1",
-        screenshotPath: "/tmp/skfiy-chrome-extension-reload.png",
-        ocrLabelCount: 8,
-        observedWindowTitle: "扩展程序",
-        target: {
-          strategy: "extension-card-layout" as const,
-          label: "skfiy Chrome Adapter",
-          x: 1012,
-          y: 794,
-          confidence: 0.82
-        },
-        click: { ok: true },
-        extensionConnection: {
-          state: "connected" as const,
-          liveConnection: "connected" as const,
-          path: "/Users/tester/Library/Application Support/skfiy/chrome-extension-connection.json",
-          ageSeconds: 0,
-          observedAt: "2026-06-20T00:00:00.000Z",
-          messageType: "skfiy.host_policy.request",
-          requestId: "host-policy-sync-service_worker_loaded-1"
-        },
-        candidates: []
-      };
-    });
-
-    const { output, stderr } = await runCliJson({
-      argv: ["chrome", "reload-extension", "--extension-id", "abcdefghijklmnopabcdefghijklmnop"],
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:00:00.000Z",
-      chromeExtensionReloader
-    });
-
-    expect(output).toMatchObject({
-      schemaVersion: 1,
-      command: "chrome reload-extension",
-      result: "verified",
-      executesSystemMutation: true,
-      target: {
-        strategy: "extension-card-layout",
-        x: 1012,
-        y: 794
-      },
-      extensionConnection: {
-        state: "connected",
-        liveConnection: "connected"
-      }
-    });
-    expect(chromeExtensionReloader).toHaveBeenCalledTimes(1);
-    expect(stderr).toEqual([]);
-  });
-
-  it("passes a target Chrome tab id into the extension reload wake URL", async () => {
-    const chromeExtensionReloader = vi.fn(async (input: ChromeExtensionReloadInput) => {
-      expect(input).toMatchObject({
-        extensionId: "abcdefghijklmnopabcdefghijklmnop",
-        homeDir: "/Users/tester",
-        targetTabId: 42
       });
 
       return {
@@ -2186,8 +2122,8 @@ describe("CLI command surface", () => {
           path: "/Users/tester/Library/Application Support/skfiy/chrome-extension-connection.json",
           ageSeconds: 0,
           observedAt: "2026-06-20T00:00:00.000Z",
-          messageType: "skfiy.page.observe",
-          requestId: "page-control-health-popup_heartbeat-1"
+          messageType: "skfiy.host_policy.request",
+          requestId: "host-policy-sync-service_worker_loaded-1"
         },
         candidates: []
       };
@@ -2210,6 +2146,17 @@ describe("CLI command surface", () => {
 
     expect(output).toMatchObject({
       command: "chrome reload-extension",
+      result: "verified",
+      executesSystemMutation: true,
+      target: {
+        strategy: "extension-card-layout",
+        x: 1012,
+        y: 794
+      },
+      extensionConnection: {
+        state: "connected",
+        liveConnection: "connected"
+      },
       wakeUrl: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyTargetTabId=42"
     });
     expect(chromeExtensionReloader).toHaveBeenCalledTimes(1);
