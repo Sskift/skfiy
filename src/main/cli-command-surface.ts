@@ -77,48 +77,30 @@ import {
   createUnknownMoneyRunStatus,
   readMoneyRunStatusForStatus
 } from "./cli-money-run-status.js";
+import {
+  CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY,
+  CHROME_EXTENSION_PAGE_SAFETY_CAPABILITY,
+  CHROME_PAGE_OBSERVE_MESSAGE_TYPE,
+  PERMISSION_SETTINGS_TARGETS,
+  PERMISSION_SETTINGS_TARGET_DETAILS,
+  SMOKE_SCRIPT_FILES,
+  SMOKE_TARGETS,
+  createCliCommandSurface,
+  type ChromePolicySubcommand,
+  type ChromeSubcommand,
+  type CliCommandSurface,
+  type McpTransport,
+  type PermissionSettingsTarget,
+  type SkinSubcommand,
+  type SmokeTarget
+} from "./cli-command-definitions.js";
 import { formatCommandArg, readErrorMessage, runCommand } from "./cli-process.js";
 import { DesktopHelperClient } from "./computer-use/desktop-helper.js";
 import type {
   PermissionSummary
 } from "./computer-use/types.js";
 
-export const SMOKE_TARGETS = [
-  "ui",
-  "desktop-session",
-  "ghostty",
-  "chrome",
-  "dashboard",
-  "codex-plugin",
-  "finder",
-  "money-run"
-] as const;
-
-export const PERMISSION_SETTINGS_TARGETS = [
-  "screen-recording",
-  "accessibility",
-  "automation-finder"
-] as const;
-
-export type SmokeTarget = typeof SMOKE_TARGETS[number];
-export type PermissionSettingsTarget = typeof PERMISSION_SETTINGS_TARGETS[number];
-export type ChromeSubcommand =
-  | "status"
-  | "extension-info"
-  | "tabs"
-  | "observe"
-  | "screenshot"
-  | "click"
-  | "fill"
-  | "submit"
-  | "scroll"
-  | "reload-extension"
-  | "install-host"
-  | "uninstall-host";
 type ChromePageControlSubcommand = ChromeExtensionPageControlInput["action"];
-export type ChromePolicySubcommand = "show" | "set" | "reset";
-export type SkinSubcommand = "import";
-export type McpTransport = "stdio";
 export type ChromeExtensionReloader = (
   input: ChromeExtensionReloadInput
 ) => Promise<ChromeExtensionReloadResult>;
@@ -130,24 +112,25 @@ export type {
   ChromeExtensionTabDiscoveryInvoker,
   ChromeExtensionTabDiscoveryResult
 };
+export {
+  PERMISSION_SETTINGS_TARGETS,
+  SMOKE_TARGETS,
+  createCliCommandSurface
+} from "./cli-command-definitions.js";
+export type {
+  ChromePolicySubcommand,
+  ChromeSubcommand,
+  CliCommandSurface,
+  McpTransport,
+  PermissionSettingsTarget,
+  SkinSubcommand,
+  SmokeTarget
+} from "./cli-command-definitions.js";
 
-const SMOKE_SCRIPT_FILES: Record<SmokeTarget, string> = {
-  ui: "scripts/smoke-ui-product.mjs",
-  "desktop-session": "scripts/smoke-desktop-session.mjs",
-  ghostty: "scripts/smoke-ghostty-product.mjs",
-  chrome: "scripts/smoke-chrome-product.mjs",
-  dashboard: "scripts/smoke-dashboard-product.mjs",
-  "codex-plugin": "scripts/smoke-codex-plugin-product.mjs",
-  finder: "scripts/smoke-finder-product.mjs",
-  "money-run": "scripts/smoke-money-run-supervision.mjs"
-};
 const DEFAULT_DASHBOARD_URL = "http://127.0.0.1:8787/";
 
 const SYSTEM_SETTINGS_PRIVACY_PANE_URL_PREFIX =
   "x-apple.systempreferences:com.apple.preference.security?";
-const CHROME_EXTENSION_PAGE_SAFETY_CAPABILITY = "chrome-extension-page-safety";
-const CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY = "chrome-extension-page-control";
-const CHROME_PAGE_OBSERVE_MESSAGE_TYPE = "skfiy.page.observe";
 const CHROME_EXTENSION_REGISTRATION_STALE_NEXT_ACTION =
   "Reload the skfiy extension card in Chrome Extension Manager so Chrome re-registers the MV3 service worker, then retry `skfiy chrome tabs`.";
 const CHROME_EXTENSION_CARD_RELOAD_REQUIRED_NEXT_ACTION =
@@ -162,43 +145,6 @@ type ChromeExtensionRegistrationStatus = {
   preferencesPath?: string;
   reason?: string;
 };
-
-const PERMISSION_SETTINGS_TARGET_DETAILS: Record<PermissionSettingsTarget, {
-  label: string;
-  anchor: string;
-  guidance: string;
-}> = {
-  "screen-recording": {
-    label: "Screen Recording",
-    anchor: "Privacy_ScreenCapture",
-    guidance: "Grant skfiy Screen Recording access."
-  },
-  accessibility: {
-    label: "Accessibility",
-    anchor: "Privacy_Accessibility",
-    guidance: "Grant skfiy Accessibility access."
-  },
-  "automation-finder": {
-    label: "Automation",
-    anchor: "Privacy_Automation",
-    guidance: "Grant skfiy permission to control Finder in Automation."
-  }
-};
-
-export interface CliCommandDefinition {
-  path: string;
-  summary: string;
-  jsonOutput: boolean;
-  plannedMutation: boolean;
-  executesSystemMutation: boolean;
-  outputShape: string;
-  capabilities?: string[];
-}
-
-export interface CliCommandSurface {
-  schemaVersion: 1;
-  commands: CliCommandDefinition[];
-}
 
 export interface NormalizeCliCommandOptions {
   rootDir?: string;
@@ -397,222 +343,6 @@ export interface RunSkfiyCliInput {
   keepMcpServerAlive?: boolean;
   stdout: SkfiyCliIo;
   stderr: SkfiyCliIo;
-}
-
-const SMOKE_COMMANDS: CliCommandDefinition[] = SMOKE_TARGETS.map((target) => ({
-  path: `smoke ${target}`,
-  summary: `Run the ${target} smoke target and output artifact.`,
-  jsonOutput: true,
-  plannedMutation: true,
-  executesSystemMutation: true,
-  outputShape: "smoke"
-}));
-
-const COMMANDS: CliCommandDefinition[] = [
-  {
-    path: "commands",
-    summary: "List the packaged skfiy CLI command surface.",
-    jsonOutput: true,
-    plannedMutation: false,
-    executesSystemMutation: false,
-    outputShape: "command-surface"
-  },
-  {
-    path: "help",
-    summary: "Alias for commands; prints the CLI command surface.",
-    jsonOutput: true,
-    plannedMutation: false,
-    executesSystemMutation: false,
-    outputShape: "command-surface"
-  },
-  {
-    path: "status",
-    summary: "Report app, helper, permissions, desktop-session, extension, and dashboard state.",
-    jsonOutput: true,
-    plannedMutation: false,
-    executesSystemMutation: false,
-    outputShape: "status",
-    capabilities: [CHROME_EXTENSION_PAGE_SAFETY_CAPABILITY, CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY]
-  },
-  {
-    path: "doctor",
-    summary: "Return actionable permission and packaging diagnostics.",
-    jsonOutput: true,
-    plannedMutation: false,
-    executesSystemMutation: false,
-    outputShape: "doctor",
-    capabilities: [CHROME_EXTENSION_PAGE_SAFETY_CAPABILITY, CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY]
-  },
-  {
-    path: "dashboard",
-    summary: "Describe the local loopback dashboard command surface.",
-    jsonOutput: true,
-    plannedMutation: false,
-    executesSystemMutation: false,
-    outputShape: "dashboard"
-  },
-  {
-    path: "permissions open <screen-recording|accessibility|automation-finder>",
-    summary: "Open the matching macOS Privacy & Security permission settings panel.",
-    jsonOutput: true,
-    plannedMutation: true,
-    executesSystemMutation: true,
-    outputShape: "permission-settings-open"
-  },
-  {
-    path: "chrome status",
-    summary: "Report Chrome extension and native host status.",
-    jsonOutput: true,
-    plannedMutation: false,
-    executesSystemMutation: false,
-    outputShape: "chrome-status",
-    capabilities: [CHROME_EXTENSION_PAGE_SAFETY_CAPABILITY, CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY]
-  },
-  {
-    path: "chrome extension-info",
-    summary: "Print local unpacked Chrome extension setup info and follow-up commands.",
-    jsonOutput: true,
-    plannedMutation: false,
-    executesSystemMutation: false,
-    outputShape: "chrome-extension-info",
-    capabilities: [CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY]
-  },
-  {
-    path: "chrome tabs",
-    summary: "List Chrome tabs visible to the skfiy extension with page-control eligibility blockers.",
-    jsonOutput: true,
-    plannedMutation: true,
-    executesSystemMutation: true,
-    outputShape: "chrome-tabs",
-    capabilities: [CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY]
-  },
-  {
-    path: "chrome observe",
-    summary: "Observe the requested Chrome tab through the installed skfiy extension page-control bridge.",
-    jsonOutput: true,
-    plannedMutation: true,
-    executesSystemMutation: true,
-    outputShape: "chrome-page-observe",
-    capabilities: [CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY]
-  },
-  {
-    path: "chrome screenshot",
-    summary: "Capture the requested Chrome tab through the installed skfiy extension page-control bridge.",
-    jsonOutput: true,
-    plannedMutation: true,
-    executesSystemMutation: true,
-    outputShape: "chrome-page-screenshot",
-    capabilities: [CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY]
-  },
-  {
-    path: "chrome click",
-    summary: "Click a CSS selector in the requested Chrome tab through the installed skfiy extension page-control bridge.",
-    jsonOutput: true,
-    plannedMutation: true,
-    executesSystemMutation: true,
-    outputShape: "chrome-page-action",
-    capabilities: [CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY]
-  },
-  {
-    path: "chrome fill",
-    summary: "Fill a CSS selector in the requested Chrome tab through the installed skfiy extension page-control bridge.",
-    jsonOutput: true,
-    plannedMutation: true,
-    executesSystemMutation: true,
-    outputShape: "chrome-page-action",
-    capabilities: [CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY]
-  },
-  {
-    path: "chrome submit",
-    summary: "Submit a CSS selector in the requested Chrome tab through the installed skfiy extension page-control bridge.",
-    jsonOutput: true,
-    plannedMutation: true,
-    executesSystemMutation: true,
-    outputShape: "chrome-page-action",
-    capabilities: [CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY]
-  },
-  {
-    path: "chrome scroll",
-    summary: "Scroll the requested Chrome tab through the installed skfiy extension page-control bridge.",
-    jsonOutput: true,
-    plannedMutation: true,
-    executesSystemMutation: true,
-    outputShape: "chrome-page-action",
-    capabilities: [CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY]
-  },
-  {
-    path: "chrome reload-extension",
-    summary: "Open chrome://extensions and click the unpacked extension reload control through desktop Computer Use.",
-    jsonOutput: true,
-    plannedMutation: true,
-    executesSystemMutation: true,
-    outputShape: "chrome-extension-reload",
-    capabilities: [CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY]
-  },
-  {
-    path: "chrome policy show",
-    summary: "Show the user-level Chrome host policy state.",
-    jsonOutput: true,
-    plannedMutation: false,
-    executesSystemMutation: false,
-    outputShape: "chrome-host-policy"
-  },
-  {
-    path: "chrome policy set",
-    summary: "Set a Chrome host policy entry for one host.",
-    jsonOutput: true,
-    plannedMutation: true,
-    executesSystemMutation: true,
-    outputShape: "chrome-host-policy"
-  },
-  {
-    path: "chrome policy reset",
-    summary: "Reset the user-level Chrome host policy state to ask by default.",
-    jsonOutput: true,
-    plannedMutation: true,
-    executesSystemMutation: true,
-    outputShape: "chrome-host-policy"
-  },
-  {
-    path: "chrome install-host",
-    summary: "Install the Chrome Native Messaging host for the current skfiy CLI.",
-    jsonOutput: true,
-    plannedMutation: true,
-    executesSystemMutation: true,
-    outputShape: "chrome-host-plan"
-  },
-  {
-    path: "chrome uninstall-host",
-    summary: "Uninstall the Chrome Native Messaging host manifest.",
-    jsonOutput: true,
-    plannedMutation: true,
-    executesSystemMutation: true,
-    outputShape: "chrome-host-plan"
-  },
-  {
-    path: "skin import",
-    summary: "Import local licensed pet art into the user skin directory.",
-    jsonOutput: true,
-    plannedMutation: true,
-    executesSystemMutation: true,
-    outputShape: "pet-skin-import"
-  },
-  {
-    path: "mcp serve",
-    summary: "Serve skfiy status and Computer Use tools over MCP stdio for Codex plugins.",
-    jsonOutput: true,
-    plannedMutation: false,
-    executesSystemMutation: false,
-    outputShape: "mcp-server"
-  },
-  ...SMOKE_COMMANDS
-];
-
-export function createCliCommandSurface(): CliCommandSurface {
-  return {
-    schemaVersion: 1,
-    commands: COMMANDS.map((command) => ({ ...command }))
-  };
 }
 
 export function normalizeCliCommand(
