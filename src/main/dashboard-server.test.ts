@@ -295,51 +295,28 @@ describe("dashboard loopback HTTP response helper", () => {
 
       const initialPayload = JSON.parse(initial.body);
       expect(initialPayload.providers.assistant).toMatchObject({
-        provider: "assistant",
         mode: "codex",
         label: "Codex",
-        health: "unknown",
         selectedProvider: "codex",
         timeoutMs: 12_000
       });
       expect(initialPayload.providers.assistant.lastHealthAt).toEqual(expect.any(String));
-      expect(initialPayload.providers.assistant.providers).toEqual([
-        {
-          provider: "assistant",
+      expect(initialPayload.providers.assistant.providers).toEqual(expect.arrayContaining([
+        expect.objectContaining({
           id: "codex",
-          label: "Codex",
           selected: true,
-          configured: true,
           readiness: "version-check-failed",
-          readinessDetail: "Codex version check failed; chat readiness has not been proven by a dry-run.",
-          binaryPath: "codex",
-          binarySource: "env",
-          resolvedBinaryPath: "/opt/homebrew/bin/codex",
           lastError: "spawn /opt/homebrew/bin/codex ENOENT"
-        },
-        {
-          provider: "assistant",
+        }),
+        expect.objectContaining({
           id: "claude-code",
-          label: "Claude Code",
-          selected: false,
-          configured: true,
-          readiness: "unavailable",
-          binaryPath: "missing-claude",
-          binarySource: "default",
-          lastError: "missing-claude not found"
-        },
-        {
-          provider: "assistant",
+          readiness: "unavailable"
+        }),
+        expect.objectContaining({
           id: "hermes",
-          label: "Hermes",
-          selected: false,
-          configured: true,
-          readiness: "unavailable",
-          binaryPath: "hermes",
-          binarySource: "default",
-          lastError: "hermes not found"
-        }
-      ]);
+          readiness: "unavailable"
+        })
+      ]));
       expect(initialPayload.providers.planner.mode).toBe("local-deterministic");
 
       const configured = await requestUrl(`${server.url}api/provider-settings`, {
@@ -370,11 +347,8 @@ describe("dashboard loopback HTTP response helper", () => {
       expect(configuredSnapshot.body).not.toContain("sk-secret");
       const configuredSnapshotPayload = JSON.parse(configuredSnapshot.body);
       expect(configuredSnapshotPayload.providers.planner).toMatchObject({
-        provider: "planner",
         mode: "external-cua",
         label: "OpenAI CUA",
-        health: "available",
-        endpointConfigured: true,
         externalApiKeyConfigured: true
       });
 

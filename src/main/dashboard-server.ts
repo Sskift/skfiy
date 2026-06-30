@@ -153,9 +153,7 @@ export function createDashboardHttpResponse(
   }
 
   if (url.pathname === "/" || url.pathname === "/index.html") {
-    const descriptor = createDescriptorFromOptions(options);
-
-    return htmlResponse(renderDashboardHtml(descriptor), body);
+    return htmlResponse(renderDashboardHtml(), body);
   }
 
   return textResponse(404, "Not Found\n", {}, body);
@@ -1038,9 +1036,7 @@ function formatServerSentEvent(eventName: string, value: unknown): string {
   return `event: ${eventName}\ndata: ${JSON.stringify(value)}\n\n`;
 }
 
-function renderDashboardHtml(descriptor: DashboardDescriptor): string {
-  const dashboardUrl = escapeHtml(descriptor.url);
-
+function renderDashboardHtml(): string {
   return [
     "<!doctype html>",
     "<html lang=\"en\">",
@@ -1059,28 +1055,10 @@ function renderDashboardHtml(descriptor: DashboardDescriptor): string {
     "<main data-dashboard-root>",
     "<h1>skfiy Dashboard</h1>",
     "<p>The built React dashboard was not found. Run <code>npm run build</code> and reopen the dashboard.</p>",
-    `<p>Descriptor: <code>${dashboardUrl}</code></p>`,
     "</main>",
     "</body>",
     "</html>"
   ].join("\n");
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (character) => {
-    switch (character) {
-      case "&":
-        return "&amp;";
-      case "<":
-        return "&lt;";
-      case ">":
-        return "&gt;";
-      case '"':
-        return "&quot;";
-      default:
-        return "&#39;";
-    }
-  });
 }
 
 function normalizeDashboardChromeAccessRecoveryAction(value: unknown): "open-popup" | undefined {
