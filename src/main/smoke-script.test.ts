@@ -192,16 +192,13 @@ describe("Ghostty product smoke script", () => {
         io: {
           mkdir: (target: string, options: { recursive: boolean }) => Promise<void>;
           writeFile: (target: string, content: string) => Promise<void>;
-        },
-        metadata?: Record<string, unknown>
+        }
       ) => Promise<void>;
     };
     const calls: Array<{ name: string; target: string; content?: string }> = [];
-    const commitSha = "fedcba9876543210fedcba9876543210fedcba98";
 
     await writeSmokeEvidence("/tmp/skfiy/smoke/evidence.json", {
-      result: "blocked",
-      gitCommit: commitSha
+      result: "blocked"
     }, {
       async mkdir(target) {
         calls.push({ name: "mkdir", target });
@@ -209,8 +206,6 @@ describe("Ghostty product smoke script", () => {
       async writeFile(target, content) {
         calls.push({ name: "writeFile", target, content });
       }
-    }, {
-      target: "ghostty"
     });
 
     expect(calls).toEqual([
@@ -219,10 +214,7 @@ describe("Ghostty product smoke script", () => {
         name: "writeFile",
         target: "/tmp/skfiy/smoke/evidence.json",
         content: `${JSON.stringify({
-          result: "blocked",
-          gitCommit: commitSha,
-          target: "ghostty",
-          commitSha
+          result: "blocked"
         }, null, 2)}\n`
       }
     ]);

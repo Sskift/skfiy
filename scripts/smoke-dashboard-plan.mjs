@@ -1,6 +1,5 @@
 import path from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
-import { createSmokeArtifactEvidence } from "./smoke-artifact-metadata.mjs";
 
 export const DEFAULT_TIMEOUT_MS = 8_000;
 const REQUIRED_DASHBOARD_CHROME_CONTROL_ACTIONS = ["observe", "fill", "click", "submit", "scroll"];
@@ -496,10 +495,9 @@ export async function writeDashboardSmokeEvidence(
   io = { mkdir, writeFile }
 ) {
   const artifactPath = path.resolve(outputPath);
-  const artifact = await createSmokeArtifactEvidence(evidence, { target: "dashboard" });
 
   await io.mkdir(path.dirname(artifactPath), { recursive: true });
-  await io.writeFile(artifactPath, `${JSON.stringify(artifact, null, 2)}\n`);
+  await io.writeFile(artifactPath, `${JSON.stringify(evidence, null, 2)}\n`);
 }
 
 function readRequiredValue(argv, index, name) {

@@ -1,6 +1,5 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { createSmokeArtifactEvidence } from "./smoke-artifact-metadata.mjs";
 
 export const STRICT_APPROVAL_ENV = "SKFIY_BYPASS_APPROVAL=strict";
 export const HIDDEN_WINDOW_ENV = "SKFIY_SMOKE_WINDOW_MODE=hidden";
@@ -141,9 +140,8 @@ export function classifyUiSmokeEvidence(evidence) {
 }
 
 export async function writeUiSmokeEvidence(outputPath, evidence, io = fs) {
-  const artifact = await createSmokeArtifactEvidence(evidence, { target: "ui" });
   await io.mkdir(path.dirname(outputPath), { recursive: true });
-  await io.writeFile(outputPath, `${JSON.stringify(artifact, null, 2)}\n`);
+  await io.writeFile(outputPath, `${JSON.stringify(evidence, null, 2)}\n`);
 }
 
 export function formatUiLaunchCommand(options) {

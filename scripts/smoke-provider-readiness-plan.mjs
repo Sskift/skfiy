@@ -1,6 +1,5 @@
 import path from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
-import { createSmokeArtifactEvidence } from "./smoke-artifact-metadata.mjs";
 
 export const DEFAULT_TIMEOUT_MS = 20_000;
 export const REQUIRED_PROVIDER_IDS = ["codex", "claude-code", "hermes"];
@@ -138,11 +137,8 @@ export async function writeProviderReadinessSmokeEvidence(
   evidence,
   io = { mkdir, writeFile }
 ) {
-  const artifact = await createSmokeArtifactEvidence(evidence, {
-    target: "provider-readiness"
-  });
   await io.mkdir(path.dirname(outputPath), { recursive: true });
-  await io.writeFile(outputPath, `${JSON.stringify(artifact, null, 2)}\n`);
+  await io.writeFile(outputPath, `${JSON.stringify(evidence, null, 2)}\n`);
 }
 
 function normalizeProviderReadiness(provider) {

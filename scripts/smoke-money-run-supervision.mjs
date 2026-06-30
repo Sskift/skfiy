@@ -5,7 +5,6 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { createSmokeArtifactEvidence } from "./smoke-artifact-metadata.mjs";
 import { acquireSmokeLock } from "./smoke-lock.mjs";
 import { SKFIY_APP_PROCESS_PATTERN } from "./skfiy-process-matching.mjs";
 
@@ -347,14 +346,9 @@ function readExitCode(error) {
   return 1;
 }
 
-async function writeJsonOutput(outputPath, report, options = {}) {
-  const artifact = await createSmokeArtifactEvidence(report, {
-    target: "money-run",
-    rootDir: options.rootDir ?? DEFAULT_ROOT_DIR
-  });
-
+async function writeJsonOutput(outputPath, report) {
   await mkdir(path.dirname(outputPath), { recursive: true });
-  await writeFile(outputPath, `${JSON.stringify(artifact, null, 2)}\n`);
+  await writeFile(outputPath, `${JSON.stringify(report, null, 2)}\n`);
 }
 
 function formatLaunchCommand(options) {
@@ -786,7 +780,7 @@ async function main() {
   console.log(JSON.stringify(report, null, 2));
 
   if (typeof options.jsonOutputPath === "string") {
-    await writeJsonOutput(options.jsonOutputPath, report, options);
+    await writeJsonOutput(options.jsonOutputPath, report);
   }
 
   process.exitCode = readMoneyRunProcessExitCode(report, options);

@@ -447,10 +447,7 @@ async function main() {
 
     if (options.outputPath) {
       try {
-        await writeSmokeEvidence(options.outputPath, evidence, undefined, {
-          target: "chrome",
-          rootDir: ROOT_DIR
-        });
+        await writeSmokeEvidence(options.outputPath, evidence);
       } catch (error) {
         evidence.artifactError = error instanceof Error ? error.message : String(error);
         process.exitCode = process.exitCode ?? 1;

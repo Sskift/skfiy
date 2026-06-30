@@ -1,9 +1,5 @@
 import path from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
-import {
-  createSmokeArtifactEvidence,
-  inferSmokeTargetFromOutputPath
-} from "./smoke-artifact-metadata.mjs";
 
 export const DEFAULT_COMMAND = "打开 Ghostty 执行 pwd 并截图";
 export const DEFAULT_PORT = 9233;
@@ -338,18 +334,12 @@ Options:
 export async function writeSmokeEvidence(
   outputPath,
   evidence,
-  io = { mkdir, writeFile },
-  metadata = {}
+  io = { mkdir, writeFile }
 ) {
   const artifactPath = path.resolve(outputPath);
-  const target = metadata.target ?? inferSmokeTargetFromOutputPath(outputPath);
-  const artifact = await createSmokeArtifactEvidence(evidence, {
-    target,
-    rootDir: metadata.rootDir
-  });
 
   await io.mkdir(path.dirname(artifactPath), { recursive: true });
-  await io.writeFile(artifactPath, `${JSON.stringify(artifact, null, 2)}\n`);
+  await io.writeFile(artifactPath, `${JSON.stringify(evidence, null, 2)}\n`);
 }
 
 function readPlannerMode(value, name) {
