@@ -324,11 +324,7 @@ function runCodexCliCommand({
 
 function summarizeCodexPluginListCommand(commandEvidence) {
   const summary = {
-    ...commandEvidence,
-    parsed: undefined,
-    availableSkfiyPluginId: undefined,
-    installedSkfiyPluginId: undefined,
-    jsonParseError: undefined
+    ...commandEvidence
   };
 
   try {
