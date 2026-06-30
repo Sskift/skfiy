@@ -98,14 +98,6 @@ export interface DashboardRecentActivity {
   verificationCount?: number;
 }
 
-export interface DashboardLatestTaskSignal {
-  title: string;
-  value: string;
-  detail: string;
-  tone: Tone;
-  source: string;
-}
-
 export interface DashboardNextAction {
   title: string;
   detail: string;
@@ -1056,83 +1048,6 @@ export function readRecentActivity(snapshot: DashboardSnapshot): DashboardRecent
     screenshotCount: readNumber(snapshot.replay.screenshotCount),
     verificationCount: readNumber(snapshot.replay.verificationCount)
   };
-}
-
-export function readLatestTaskSignal(snapshot: DashboardSnapshot): DashboardLatestTaskSignal {
-  const currentTurnState = readString(snapshot.currentTurn.state) ?? "idle";
-  const currentTurnDetail = readCurrentTurnDetail(snapshot);
-
-  if (["failed", "blocked", "denied"].includes(currentTurnState)) {
-    return {
-      title: "Latest blocker",
-      value: currentTurnState,
-      detail: currentTurnDetail,
-      tone: "danger",
-      source: "Current turn"
-    };
-  }
-
-  if (["approval_required", "needs_confirmation"].includes(currentTurnState)) {
-    return {
-      title: "Latest blocker",
-      value: currentTurnState,
-      detail: currentTurnDetail,
-      tone: "warning",
-      source: "Current turn"
-    };
-  }
-
-  const browserContext = readBrowserContextSummary(snapshot);
-  if (browserContext.tone === "danger" || browserContext.tone === "warning") {
-    return {
-      title: "Latest blocker",
-      value: browserContext.state,
-      detail: browserContext.nextAction ?? browserContext.reason,
-      tone: browserContext.tone,
-      source: "Browser Context"
-    };
-  }
-
-  const visibleAlert = snapshot.alerts.find((alert) => readString(alert.severity) === "error")
-    ?? snapshot.alerts.find((alert) => readString(alert.severity) === "warning");
-  if (visibleAlert) {
-    return {
-      title: "Latest blocker",
-      value: readString(visibleAlert.code) ?? readString(visibleAlert.severity) ?? "alert",
-      detail: readString(visibleAlert.message) ?? "Review dashboard alert.",
-      tone: readAlertTone(visibleAlert),
-      source: "Dashboard alert"
-    };
-  }
-
-  const readiness = readReadinessSummary(snapshot);
-  if (readiness.tone !== "success") {
-    return {
-      title: "Latest blocker",
-      value: readiness.label,
-      detail: readiness.detail,
-      tone: readiness.tone,
-      source: "Readiness"
-    };
-  }
-
-  return {
-    title: "Latest signal",
-    value: currentTurnState,
-    detail: readLatestMessage(snapshot),
-    tone: "success",
-    source: "Current turn"
-  };
-}
-
-function readCurrentTurnDetail(snapshot: DashboardSnapshot): string {
-  const error = readRecord(snapshot.currentTurn.error);
-  return readString(error?.message)
-    ?? readString(snapshot.currentTurn.error)
-    ?? readString(snapshot.currentTurn.latestMessage)
-    ?? readString(snapshot.currentTurn.message)
-    ?? readString(snapshot.currentTurn.command)
-    ?? readLatestMessage(snapshot);
 }
 
 export function readNextAction(snapshot: DashboardSnapshot): DashboardNextAction {

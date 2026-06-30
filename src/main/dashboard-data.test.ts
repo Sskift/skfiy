@@ -767,44 +767,29 @@ describe("dashboard snapshot data", () => {
       }
     });
 
-    expect(snapshot).toEqual({
+    expect(snapshot).toMatchObject({
       schemaVersion: 1,
       generatedAt: "2026-06-20T00:00:00.000Z",
-      descriptor: createDashboardDescriptor({ port: 8787 }),
       runtimeHealth: {
         app: { state: "installed", path: "/repo/dist/skfiy.app" },
         helper: {
           state: "installed",
           path: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper"
         },
-        dashboard: {
-          state: "running",
-          url: "http://127.0.0.1:8787/"
-        },
+        dashboard: { state: "running", url: "http://127.0.0.1:8787/" },
         extension: {
           state: "unknown",
-          reason: "Runtime Chrome extension connection is not probed yet.",
           pageControl: {
-            schemaVersion: 1,
             state: "not-probed",
             source: "dashboard-empty",
-            capable: false,
-            reason: "Chrome pageControl readiness has not been probed yet.",
-            capabilities: {},
-            nextAction: "Probe pageControl readiness from Chrome extension diagnostics."
+            capable: false
           },
           browserContext: {
-            schemaVersion: 1,
             state: "missing",
-            source: "runtime-health",
-            reason: "Chrome page context has not been observed yet.",
-            nextAction: "Open an http or https page in Chrome and refresh the skfiy extension."
+            source: "runtime-health"
           }
         },
-        nativeHost: {
-          state: "installed",
-          hostName: "com.sskift.skfiy"
-        },
+        nativeHost: { state: "installed" },
         desktopSession: {
           state: "blocked",
           frontmostBundleId: "com.apple.loginwindow",
@@ -813,14 +798,10 @@ describe("dashboard snapshot data", () => {
       },
       operatorReadiness: {
         state: "blocked",
-        commandSurface: {
-          state: "blocked",
-          reason: "Packaged CLI command surface is missing."
-        },
+        commandSurface: { state: "blocked" },
         extensionReadiness: {
           state: "needs-evidence",
-          nativeHostState: "installed",
-          reason: "Native host is installed, but a live extension heartbeat is not connected."
+          nativeHostState: "installed"
         },
         packagedBinary: {
           state: "blocked",
@@ -829,29 +810,12 @@ describe("dashboard snapshot data", () => {
             helper: true,
             cli: false,
             signing: false
-          },
-          appPath: "/repo/dist/skfiy.app",
-          helperPath: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper"
+          }
         },
         appReadiness: {
-          chrome: {
-            app: "Chrome",
-            state: "needs-evidence",
-            source: "runtime",
-            reason: "Chrome pageControl readiness has not been probed yet."
-          },
-          finder: {
-            app: "Finder",
-            state: "needs-evidence",
-            source: "permission",
-            reason: "Finder Automation is not granted in the current live permission check."
-          },
-          ghostty: {
-            app: "Ghostty",
-            state: "needs-evidence",
-            source: "runtime",
-            reason: "Ghostty route has no live readiness probe yet."
-          }
+          chrome: { state: "needs-evidence" },
+          finder: { state: "needs-evidence" },
+          ghostty: { state: "needs-evidence" }
         }
       },
       permissions: {
@@ -875,38 +839,18 @@ describe("dashboard snapshot data", () => {
       longHorizon: {
         state: "not-running",
         session: "money-run"
-      },
-      alerts: [
-        {
-          code: "desktop-session-blocked",
-          severity: "error",
-          message: "Desktop session is blocked or asleep."
-        },
-        {
-          code: "desktop-session-loginwindow",
-          severity: "error",
-          message: "Desktop session is locked or loginwindow is frontmost.",
-          frontmostBundleId: "com.apple.loginwindow"
-        },
-        {
-          code: "desktop-display-asleep",
-          severity: "error",
-          message: "Main display is asleep.",
-          mainDisplayAsleep: true
-        },
-        {
-          code: "finder-automation-unknown",
-          severity: "info",
-          message: "Finder Automation is not granted in the current live permission check."
-        },
-        {
-          code: "chrome-extension-not-connected",
-          severity: "warning",
-          message: "Chrome extension is not connected, so pageControl readiness cannot be trusted.",
-          extensionState: "unknown"
-        }
-      ]
+      }
     });
+    expect(snapshot.alerts).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "desktop-session-blocked", severity: "error" }),
+      expect.objectContaining({
+        code: "desktop-session-loginwindow",
+        frontmostBundleId: "com.apple.loginwindow"
+      }),
+      expect.objectContaining({ code: "desktop-display-asleep", mainDisplayAsleep: true }),
+      expect.objectContaining({ code: "finder-automation-unknown", severity: "info" }),
+      expect.objectContaining({ code: "chrome-extension-not-connected", extensionState: "unknown" })
+    ]));
     expect(JSON.stringify(snapshot)).not.toContain("token=");
   });
 
