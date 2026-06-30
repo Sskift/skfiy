@@ -34,17 +34,8 @@ async function main() {
     command: [options.cliPath, ...DASHBOARD_ARGS],
     runnerHasTmux: Boolean(process.env.TMUX),
     artifactPath: options.outputPath,
-    cliOutput: undefined,
     cliStdout: "",
     cliStderr: "",
-    isolatedHomeDir: undefined,
-    descriptorResponse: undefined,
-    snapshotResponse: undefined,
-    operatorReadiness: undefined,
-    eventsResponse: undefined,
-    shellResponse: undefined,
-    reactContentEvidence: undefined,
-    runtimeSnapshotFixture: undefined,
     tokenLeakDetected: false,
     result: "not-run"
   };
@@ -59,8 +50,7 @@ async function main() {
       scriptName: "smoke:dashboard"
     });
     isolatedHomeDir = await mkdtemp(path.join(tmpdir(), "skfiy-dashboard-smoke-home-"));
-    evidence.isolatedHomeDir = isolatedHomeDir;
-    evidence.runtimeSnapshotFixture = await seedRuntimeSnapshotFixture(isolatedHomeDir);
+    await seedRuntimeSnapshotFixture(isolatedHomeDir);
 
     const launched = await launchDashboardCli(options, {
       homeDir: isolatedHomeDir
@@ -78,7 +68,6 @@ async function main() {
       new URL("/snapshot.json", launched.cliOutput.url).toString(),
       options.timeoutMs
     );
-    evidence.operatorReadiness = evidence.snapshotResponse?.body?.operatorReadiness;
     evidence.eventsResponse = await readEventStreamResponse(
       new URL("/events", launched.cliOutput.url).toString(),
       options.timeoutMs
