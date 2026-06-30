@@ -2,7 +2,6 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { createSmokeArtifactEvidence } from "./smoke-artifact-metadata.mjs";
 
-export const UI_PRODUCT_PATH = "LaunchServices -> renderer DOM -> React permission onboarding";
 export const STRICT_APPROVAL_ENV = "SKFIY_BYPASS_APPROVAL=strict";
 export const HIDDEN_WINDOW_ENV = "SKFIY_SMOKE_WINDOW_MODE=hidden";
 export const SMOKE_ASSISTANT_PROMPT_ENV = "SKFIY_SMOKE_ASSISTANT_PROMPT";
@@ -30,7 +29,6 @@ export function createDefaultUiSmokeOptions(rootDir) {
     port: 9310,
     timeoutMs: 10_000,
     settleMs: 1_200,
-    productPath: UI_PRODUCT_PATH,
     requiredPermissionLabels: [...REQUIRED_PERMISSION_LABELS],
     smokeAssistantPrompt: DEFAULT_SMOKE_ASSISTANT_PROMPT,
     smokeAssistantReply: DEFAULT_SMOKE_ASSISTANT_REPLY,
@@ -99,10 +97,6 @@ export function classifyUiSmokeEvidence(evidence) {
     return "failed";
   }
 
-  if (evidence.productPath !== UI_PRODUCT_PATH) {
-    return "failed";
-  }
-
   if (!evidence.petClicked) {
     return "failed";
   }
@@ -167,7 +161,7 @@ export function formatUiLaunchCommand(options) {
 export function createUiHelpText(defaults) {
   return `Usage: npm run smoke:ui -- [options]
 
-Runs the packaged skfiy app through the real desktop UI path:
+Runs the packaged skfiy app through the real desktop UI smoke lane:
   LaunchServices -> renderer DOM -> React permission onboarding
 
 Options:

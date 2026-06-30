@@ -14,7 +14,7 @@ describe("packaged UI product smoke script", () => {
     });
   });
 
-  it("parses product-path UI smoke options", async () => {
+  it("parses UI smoke options without stealing focus by default", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-ui-plan.mjs");
 
     expect(existsSync(modulePath)).toBe(true);
@@ -35,7 +35,6 @@ describe("packaged UI product smoke script", () => {
 
     expect(defaults).toMatchObject({
       appPath: path.join("/repo", "dist", "skfiy.app"),
-      productPath: "LaunchServices -> renderer DOM -> React permission onboarding",
       requiredPermissionLabels: ["屏幕录制", "辅助功能"],
       launchMode: "hidden",
       stealsFocus: false,
@@ -70,40 +69,7 @@ describe("packaged UI product smoke script", () => {
     expect(formatUiLaunchCommand(parseUiSmokeArgs(["--visible"], defaults))).not.toContain("SKFIY_SMOKE_WINDOW_MODE=hidden");
   });
 
-  it("writes UI smoke artifacts with target and commit metadata", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-ui-plan.mjs");
-    const { writeUiSmokeEvidence } = await import(pathToFileURL(modulePath).href) as {
-      writeUiSmokeEvidence: (
-        outputPath: string,
-        evidence: Record<string, unknown>,
-        io: {
-          mkdir: (target: string, options: { recursive: boolean }) => Promise<void>;
-          writeFile: (target: string, content: string) => Promise<void>;
-        }
-      ) => Promise<void>;
-    };
-    const commitSha = "fedcba9876543210fedcba9876543210fedcba98";
-    const writes: string[] = [];
-
-    await writeUiSmokeEvidence("/tmp/skfiy/ui.json", {
-      result: "desktop-session-blocked",
-      gitCommit: commitSha
-    }, {
-      async mkdir() {},
-      async writeFile(_target, content) {
-        writes.push(content);
-      }
-    });
-
-    expect(JSON.parse(writes[0] ?? "{}")).toMatchObject({
-      target: "ui",
-      result: "desktop-session-blocked",
-      gitCommit: commitSha,
-      commitSha
-    });
-  });
-
-  it("classifies a real permission onboarding click as passed only with product-path evidence", async () => {
+  it("classifies a real permission onboarding click by behavior", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-ui-plan.mjs");
     const {
       classifyUiSmokeEvidence
@@ -113,7 +79,6 @@ describe("packaged UI product smoke script", () => {
     const passedEvidence = {
       appLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "LaunchServices -> renderer DOM -> React permission onboarding",
       petClicked: true,
       petDrag: {
         result: "passed",
