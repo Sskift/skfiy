@@ -954,8 +954,6 @@ describe("CLI command surface", () => {
       "skfiy",
       "chrome-extension-connection.json"
     );
-    const stdout: string[] = [];
-    const stderr: string[] = [];
 
     try {
       mkdirSync(path.dirname(cliShimPath), { recursive: true });
@@ -978,16 +976,12 @@ describe("CLI command surface", () => {
         requestId: "page-control-health-tab_updated-1"
       }, null, 2)}\n`);
 
-      await expect(runSkfiyCli({
+      const { output, stderr } = await runCliJson({
         argv: ["status", "--json"],
         rootDir,
         homeDir,
-        generatedAt: "2026-06-20T00:00:10.000Z",
-        stdout: { write: (chunk: string) => stdout.push(chunk) },
-        stderr: { write: (chunk: string) => stderr.push(chunk) }
-      })).resolves.toBe(0);
-
-      const output = JSON.parse(stdout.join(""));
+        generatedAt: "2026-06-20T00:00:10.000Z"
+      });
 
       expect(output.nativeHost).toMatchObject({
         state: "installed",
@@ -1005,7 +999,7 @@ describe("CLI command surface", () => {
           nextAction: expect.stringContaining(`--extension-id ${extensionId}`)
         }
       });
-      expect(output.readiness.checks.extension).toMatchObject({
+      expect(readCliReadinessCheck(output, "extension")).toMatchObject({
         nativeHostState: "installed",
         extensionIds: [extensionId]
       });
@@ -2639,8 +2633,6 @@ describe("CLI command surface", () => {
       const dashboardUrl = `http://127.0.0.1:${address.port}/`;
       const statePath = createDashboardServerStatePath(homeDir);
       const startedAt = "2026-06-20T00:00:00.000Z";
-      const stdout: string[] = [];
-      const stderr: string[] = [];
 
       mkdirSync(path.dirname(statePath), { recursive: true });
       writeFileSync(statePath, `${JSON.stringify(createDashboardServerState({
@@ -2654,16 +2646,13 @@ describe("CLI command surface", () => {
         rootDir: "/repo"
       }), null, 2)}\n`);
 
-      await expect(runSkfiyCli({
+      const { output, stderr } = await runCliJson({
         argv: ["status", "--json"],
         rootDir: "/repo",
         homeDir,
-        generatedAt: startedAt,
-        stdout: { write: (chunk: string) => stdout.push(chunk) },
-        stderr: { write: (chunk: string) => stderr.push(chunk) }
-      })).resolves.toBe(0);
+        generatedAt: startedAt
+      });
 
-      const output = JSON.parse(stdout.join(""));
       expect(output).toMatchObject({
         schemaVersion: 1,
         command: "status",
@@ -2686,7 +2675,7 @@ describe("CLI command surface", () => {
           }
         }
       });
-      expect(output.dashboard.pid).toBeUndefined();
+      expect((output.dashboard as Record<string, unknown>).pid).toBeUndefined();
       expect(stderr).toEqual([]);
     } finally {
       rmSync(homeDir, { recursive: true, force: true });
@@ -2707,8 +2696,6 @@ describe("CLI command surface", () => {
     const statePath = createDashboardServerStatePath(homeDir);
     const dashboardUrl = "http://127.0.0.1:45454/";
     const startedAt = "2026-06-20T00:00:00.000Z";
-    const stdout: string[] = [];
-    const stderr: string[] = [];
     const fetchMock = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("connection refused"));
 
     mkdirSync(path.dirname(statePath), { recursive: true });
@@ -2724,16 +2711,13 @@ describe("CLI command surface", () => {
     }), null, 2)}\n`);
 
     try {
-      await expect(runSkfiyCli({
+      const { output, stderr } = await runCliJson({
         argv: ["status", "--json"],
         rootDir: "/repo",
         homeDir,
-        generatedAt: startedAt,
-        stdout: { write: (chunk: string) => stdout.push(chunk) },
-        stderr: { write: (chunk: string) => stderr.push(chunk) }
-      })).resolves.toBe(0);
+        generatedAt: startedAt
+      });
 
-      const output = JSON.parse(stdout.join(""));
       expect(output).toMatchObject({
         schemaVersion: 1,
         command: "status",
@@ -2759,7 +2743,7 @@ describe("CLI command surface", () => {
           }
         }
       });
-      expect(output.dashboard.pid).toBeUndefined();
+      expect((output.dashboard as Record<string, unknown>).pid).toBeUndefined();
       expect(stderr).toEqual([]);
     } finally {
       fetchMock.mockRestore();
@@ -2888,19 +2872,14 @@ describe("CLI command surface", () => {
   });
 
   it("keeps invalid dashboard URLs as status data instead of CLI failures", async () => {
-    const stdout: string[] = [];
-    const stderr: string[] = [];
-
-    await expect(runSkfiyCli({
+    const { output, stderr } = await runCliJson({
       argv: ["status", "--json", "--dashboard-url", "not a url"],
       rootDir: "/repo",
       homeDir: "",
-      generatedAt: "2026-06-20T00:00:00.000Z",
-      stdout: { write: (chunk: string) => stdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(0);
+      generatedAt: "2026-06-20T00:00:00.000Z"
+    });
 
-    expect(JSON.parse(stdout.join(""))).toMatchObject({
+    expect(output).toMatchObject({
       schemaVersion: 1,
       command: "status",
       dashboard: {
@@ -2921,8 +2900,6 @@ describe("CLI command surface", () => {
   it("prints Chrome unpacked extension setup info without requiring an extension id", async () => {
     const rootDir = createTempRoot();
     const extensionDir = path.join(rootDir, "chrome-extension");
-    const stdout: string[] = [];
-    const stderr: string[] = [];
 
     try {
       mkdirSync(extensionDir, { recursive: true });
@@ -2944,16 +2921,13 @@ describe("CLI command surface", () => {
         optional_host_permissions: ["http://*/*", "https://*/*"]
       })}\n`);
 
-      await expect(runSkfiyCli({
+      const { output, stderr } = await runCliJson({
         argv: ["chrome", "extension-info", "--json"],
         rootDir,
         homeDir: "/Users/tester",
-        generatedAt: "2026-06-20T00:00:00.000Z",
-        stdout: { write: (chunk: string) => stdout.push(chunk) },
-        stderr: { write: (chunk: string) => stderr.push(chunk) }
-      })).resolves.toBe(0);
+        generatedAt: "2026-06-20T00:00:00.000Z"
+      });
 
-      const output = JSON.parse(stdout.join(""));
       expect(output).toMatchObject({
         schemaVersion: 1,
         command: "chrome extension-info",
@@ -3130,8 +3104,6 @@ describe("CLI command surface", () => {
   });
 
   it("runs chrome extension reload through the injected desktop reloader", async () => {
-    const stdout: string[] = [];
-    const stderr: string[] = [];
     const chromeExtensionReloader = vi.fn(async (input: ChromeExtensionReloadInput) => {
       expect(input).toMatchObject({
         extensionId: "abcdefghijklmnopabcdefghijklmnop",
@@ -3169,17 +3141,15 @@ describe("CLI command surface", () => {
       };
     });
 
-    await expect(runSkfiyCli({
+    const { output, stderr } = await runCliJson({
       argv: ["chrome", "reload-extension", "--extension-id", "abcdefghijklmnopabcdefghijklmnop"],
       rootDir: "/repo",
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:00:00.000Z",
-      chromeExtensionReloader,
-      stdout: { write: (chunk: string) => stdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(0);
+      chromeExtensionReloader
+    });
 
-    expect(JSON.parse(stdout.join(""))).toMatchObject({
+    expect(output).toMatchObject({
       schemaVersion: 1,
       command: "chrome reload-extension",
       result: "verified",
@@ -3199,8 +3169,6 @@ describe("CLI command surface", () => {
   });
 
   it("passes a target Chrome tab id into the extension reload wake URL", async () => {
-    const stdout: string[] = [];
-    const stderr: string[] = [];
     const chromeExtensionReloader = vi.fn(async (input: ChromeExtensionReloadInput) => {
       expect(input).toMatchObject({
         extensionId: "abcdefghijklmnopabcdefghijklmnop",
@@ -3238,7 +3206,7 @@ describe("CLI command surface", () => {
       };
     });
 
-    await expect(runSkfiyCli({
+    const { output, stderr } = await runCliJson({
       argv: [
         "chrome",
         "reload-extension",
@@ -3250,12 +3218,10 @@ describe("CLI command surface", () => {
       rootDir: "/repo",
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:00:00.000Z",
-      chromeExtensionReloader,
-      stdout: { write: (chunk: string) => stdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(0);
+      chromeExtensionReloader
+    });
 
-    expect(JSON.parse(stdout.join(""))).toMatchObject({
+    expect(output).toMatchObject({
       command: "chrome reload-extension",
       wakeUrl: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyTargetTabId=42"
     });
@@ -3264,8 +3230,6 @@ describe("CLI command surface", () => {
   });
 
   it("reports an extension card reload requirement when reload is blocked by stale service worker registration", async () => {
-    const stdout: string[] = [];
-    const stderr: string[] = [];
     const files: Record<string, string> = {
       "/repo/chrome-extension/manifest.json": JSON.stringify({
         manifest_version: 3,
@@ -3315,7 +3279,7 @@ describe("CLI command surface", () => {
       nextAction: "Unlock the desktop, keep the display awake, then retry `skfiy chrome reload-extension`."
     }));
 
-    await expect(runSkfiyCli({
+    const { output, stderr } = await runCliJson({
       argv: [
         "chrome",
         "reload-extension",
@@ -3328,12 +3292,10 @@ describe("CLI command surface", () => {
       homeDir: "/Users/tester",
       generatedAt: "2026-06-21T12:00:00.000Z",
       chromeNativeHostIo: createMemoryChromeIo(files),
-      chromeExtensionReloader,
-      stdout: { write: (chunk: string) => stdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(1);
+      chromeExtensionReloader
+    }, 1);
 
-    expect(JSON.parse(stdout.join(""))).toMatchObject({
+    expect(output).toMatchObject({
       schemaVersion: 1,
       command: "chrome reload-extension",
       result: "blocked",
@@ -3354,8 +3316,6 @@ describe("CLI command surface", () => {
   });
 
   it("runs chrome observe through the extension page-control invoker", async () => {
-    const stdout: string[] = [];
-    const stderr: string[] = [];
     const chromeExtensionPageControlInvoker = vi.fn(async (input) => {
       expect(input).toMatchObject({
         action: "observe",
@@ -3387,7 +3347,7 @@ describe("CLI command surface", () => {
       };
     });
 
-    await expect(runSkfiyCli({
+    const { output, stderr } = await runCliJson({
       argv: [
         "chrome",
         "observe",
@@ -3399,12 +3359,10 @@ describe("CLI command surface", () => {
       rootDir: "/repo",
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:00:00.000Z",
-      chromeExtensionPageControlInvoker,
-      stdout: { write: (chunk: string) => stdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(0);
+      chromeExtensionPageControlInvoker
+    });
 
-    expect(JSON.parse(stdout.join(""))).toMatchObject({
+    expect(output).toMatchObject({
       command: "chrome observe",
       result: "verified",
       executesSystemMutation: true,
@@ -3422,8 +3380,6 @@ describe("CLI command surface", () => {
   });
 
   it("runs chrome tabs through the extension tab-discovery invoker", async () => {
-    const stdout: string[] = [];
-    const stderr: string[] = [];
     const chromeExtensionTabDiscoveryInvoker = vi.fn(async (input: ChromeExtensionTabDiscoveryInput) => {
       expect(input).toMatchObject({
         extensionId: "abcdefghijklmnopabcdefghijklmnop",
@@ -3475,7 +3431,7 @@ describe("CLI command surface", () => {
       };
     });
 
-    await expect(runSkfiyCli({
+    const { output, stdout, stderr } = await runCliJson({
       argv: [
         "chrome",
         "tabs",
@@ -3485,12 +3441,10 @@ describe("CLI command surface", () => {
       rootDir: "/repo",
       homeDir: "/Users/tester",
       generatedAt: "2026-06-21T12:00:00.000Z",
-      chromeExtensionTabDiscoveryInvoker,
-      stdout: { write: (chunk: string) => stdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(0);
+      chromeExtensionTabDiscoveryInvoker
+    });
 
-    expect(JSON.parse(stdout.join(""))).toMatchObject({
+    expect(output).toMatchObject({
       command: "chrome tabs",
       result: "verified",
       executesSystemMutation: true,
@@ -3515,15 +3469,13 @@ describe("CLI command surface", () => {
         messageType: "skfiy.tabs.discover"
       }
     });
-    expect(JSON.parse(stdout.join(""))).not.toHaveProperty("cookies");
-    expect(JSON.stringify(JSON.parse(stdout.join("")))).not.toContain("visibleText");
+    expect(output).not.toHaveProperty("cookies");
+    expect(stdout).not.toContain("visibleText");
     expect(chromeExtensionTabDiscoveryInvoker).toHaveBeenCalledTimes(1);
     expect(stderr).toEqual([]);
   });
 
   it("reports stale Chrome extension registration when chrome tabs cannot verify fresh discovery", async () => {
-    const stdout: string[] = [];
-    const stderr: string[] = [];
     const files: Record<string, string> = {
       "/repo/chrome-extension/manifest.json": JSON.stringify({
         manifest_version: 3,
@@ -3562,7 +3514,7 @@ describe("CLI command surface", () => {
       nextAction: "Reload the skfiy Chrome extension, ensure Native Messaging is connected, then retry `skfiy chrome tabs`."
     }));
 
-    await expect(runSkfiyCli({
+    const { output, stderr } = await runCliJson({
       argv: [
         "chrome",
         "tabs",
@@ -3573,12 +3525,10 @@ describe("CLI command surface", () => {
       homeDir: "/Users/tester",
       generatedAt: "2026-06-21T12:00:00.000Z",
       chromeNativeHostIo: createMemoryChromeIo(files),
-      chromeExtensionTabDiscoveryInvoker,
-      stdout: { write: (chunk: string) => stdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(1);
+      chromeExtensionTabDiscoveryInvoker
+    }, 1);
 
-    expect(JSON.parse(stdout.join(""))).toMatchObject({
+    expect(output).toMatchObject({
       command: "chrome tabs",
       result: "blocked",
       reason: "extension-registration-stale",
@@ -3635,8 +3585,6 @@ describe("CLI command surface", () => {
     expectedInput,
     expectedOutputShape
   }) => {
-    const stdout: string[] = [];
-    const stderr: string[] = [];
     const chromeExtensionPageControlInvoker = vi.fn(async (input) => {
       expect(input).toMatchObject({
         extensionId: "abcdefghijklmnopabcdefghijklmnop",
@@ -3662,17 +3610,15 @@ describe("CLI command surface", () => {
       };
     });
 
-    await expect(runSkfiyCli({
+    const { output, stderr } = await runCliJson({
       argv,
       rootDir: "/repo",
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:00:00.000Z",
-      chromeExtensionPageControlInvoker,
-      stdout: { write: (chunk: string) => stdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(0);
+      chromeExtensionPageControlInvoker
+    });
 
-    expect(JSON.parse(stdout.join(""))).toMatchObject({
+    expect(output).toMatchObject({
       command: `chrome ${expectedInput.action}`,
       result: "verified",
       executesSystemMutation: true,
