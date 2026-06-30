@@ -52,14 +52,6 @@ export interface DashboardAppReadinessLane {
   tone: Tone;
 }
 
-export interface DashboardCapabilitySummary {
-  id: "assistant-provider" | "computer-use" | "browser-context" | "current-turn";
-  title: string;
-  value: string;
-  detail: string;
-  tone: Tone;
-}
-
 export interface DashboardAutomationMonitorView {
   id: string;
   label: string;
@@ -104,13 +96,6 @@ export interface DashboardRecentActivity {
   actionCount?: number;
   screenshotCount?: number;
   verificationCount?: number;
-}
-
-export interface DashboardAssistantProviderView {
-  label: string;
-  value: string;
-  detail: string;
-  tone: Tone;
 }
 
 export interface DashboardLatestTaskSignal {
@@ -217,32 +202,6 @@ function createSessionNodeDetail(
   return session.recallBasis
     ? `${base} · Recall basis: ${session.recallBasis}`
     : base;
-}
-
-export function readSnapshotState(snapshot: DashboardSnapshot): DashboardStatusItem[] {
-  return [
-    {
-      label: "Desktop",
-      value: readNestedString(snapshot.runtimeHealth, ["desktopSession", "state"]) ?? "unknown",
-      tone: readNestedString(snapshot.runtimeHealth, ["desktopSession", "state"]) === "controllable"
-        ? "success"
-        : "warning"
-    },
-    {
-      label: "Extension",
-      value: readNestedString(snapshot.runtimeHealth, ["extension", "liveConnection"])
-        ?? readNestedString(snapshot.runtimeHealth, ["extension", "state"])
-        ?? "unknown",
-      tone: readNestedString(snapshot.runtimeHealth, ["extension", "liveConnection"]) === "connected"
-        ? "success"
-        : "warning"
-    },
-    {
-      label: "Turn",
-      value: readString(snapshot.currentTurn.state) ?? "idle",
-      tone: snapshot.currentTurn.state === "failed" ? "danger" : "neutral"
-    }
-  ];
 }
 
 export function readAutomationSummary(snapshot: DashboardSnapshot): DashboardAutomationSummary {
@@ -882,59 +841,6 @@ export function readProviderSummaries(snapshot: DashboardSnapshot): DashboardPro
   ];
 }
 
-export function readCapabilitySummaries(snapshot: DashboardSnapshot): DashboardCapabilitySummary[] {
-  const assistant = readAssistantProviderView(snapshot);
-  const computerUse = readComputerUseReadiness(snapshot);
-  const browserContext = readBrowserContextSummary(snapshot);
-  const latestSignal = readLatestTaskSignal(snapshot);
-
-  return [
-    {
-      id: "assistant-provider",
-      title: "Assistant Provider",
-      value: assistant.value,
-      detail: assistant.detail,
-      tone: assistant.tone
-    },
-    {
-      id: "computer-use",
-      title: "Computer Use",
-      value: computerUse.desktop.value,
-      detail: computerUse.desktop.detail,
-      tone: computerUse.desktop.tone
-    },
-    {
-      id: "browser-context",
-      title: "Chrome Browser Context",
-      value: browserContext.state,
-      detail: readBrowserContextDetail(browserContext),
-      tone: browserContext.tone
-    },
-    {
-      id: "current-turn",
-      title: "Current Turn",
-      value: latestSignal.value,
-      detail: latestSignal.detail,
-      tone: latestSignal.tone
-    }
-  ];
-}
-
-export function readAssistantProviderView(snapshot: DashboardSnapshot): DashboardAssistantProviderView {
-  const providers = readProviderSummaries(snapshot);
-  const assistant = providers.find((provider) => provider.provider === "assistant") ?? providers[0];
-  const health = assistant?.health ?? "unknown";
-
-  return {
-    label: "Assistant Provider",
-    value: assistant?.label ?? "unknown",
-    detail: assistant?.detail ?? (health === "unknown"
-      ? "Assistant provider health has not been reported."
-      : `assistant ${health}`),
-    tone: readHealthTone(health)
-  };
-}
-
 export function readChatReadinessSummary(snapshot: DashboardSnapshot): DashboardChatReadinessSummary {
   const providers = readProviderSummaries(snapshot);
   const assistant = providers.find((provider) => provider.provider === "assistant") ?? providers[0];
@@ -1062,13 +968,6 @@ export function readUserAttentionSummary(snapshot: DashboardSnapshot): Dashboard
       }
     ]
   };
-}
-
-function readBrowserContextDetail(browserContext: DashboardBrowserContextSummary): string {
-  return browserContext.title
-    ?? browserContext.url
-    ?? browserContext.nextAction
-    ?? browserContext.reason;
 }
 
 function readAssistantReadinessState(

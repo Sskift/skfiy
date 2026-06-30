@@ -355,29 +355,27 @@ describe("DashboardApp", () => {
       "Memory",
       "Tools",
       "Browser Context",
-      "Activity",
-      "Next action"
+      "Activity"
     ]) {
       expect(within(navigation).getByRole("link", { name: linkName })).toBeInTheDocument();
     }
+    expect(within(navigation).queryByRole("link", { name: "Next action" })).not.toBeInTheDocument();
     expect(within(navigation).queryByRole("link", { name: "Graph" })).not.toBeInTheDocument();
 
     expect(screen.getByRole("heading", { name: "skfiy agent workspace" })).toBeInTheDocument();
     const overview = screen.getByRole("region", { name: "Operator workspace" });
-    const commandCenter = screen.getByRole("region", { name: "Agent workspace" });
     for (const regionName of [
       "Background Agent",
       "Memory",
       "Agent tools",
       "Browser",
-      "Activity",
-      "Next action"
+      "Activity"
     ]) {
       expect(screen.getByRole("region", { name: regionName })).toBeInTheDocument();
     }
 
-    expect(within(commandCenter).getByText("Background Agent workspace")).toBeInTheDocument();
-    expect(overview.compareDocumentPosition(commandCenter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Agent workspace" })).not.toBeInTheDocument();
+    expect(overview.compareDocumentPosition(screen.getByRole("region", { name: "Background Agent" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     expect(screen.getByLabelText("Dashboard connection: connected")).toBeInTheDocument();
   }, 20_000);
@@ -416,7 +414,6 @@ describe("DashboardApp", () => {
 
     await screen.findByRole("heading", { level: 1, name: "skfiy" });
 
-    expect(screen.getAllByText("Background Agent workspace").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByRole("heading", { name: "skfiy agent workspace" })).toBeInTheDocument();
 
     const navigation = screen.getByRole("navigation", { name: "skfiy dashboard navigation" });
@@ -424,9 +421,7 @@ describe("DashboardApp", () => {
     expect(within(navigation).getByRole("link", { name: "Tools" })).toBeInTheDocument();
     expect(within(navigation).queryByRole("link", { name: "Computer Use" })).not.toBeInTheDocument();
 
-    const commandCenter = screen.getByRole("region", { name: "Agent workspace" });
-    expect(within(commandCenter).getByText("Background Agent workspace")).toBeInTheDocument();
-    expect(within(commandCenter).queryByText("Computer Use")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Agent workspace" })).not.toBeInTheDocument();
 
     const tools = screen.getByRole("region", { name: "Agent tools" });
     expect(within(tools).getByRole("heading", { name: "Agent tools" })).toBeInTheDocument();
@@ -482,9 +477,10 @@ describe("DashboardApp", () => {
     expect(within(overview).getAllByText("blocked_by_chrome_host_permission").length).toBeGreaterThan(0);
     expect(within(overview).getByRole("heading", { name: "Waiting on you" })).toBeInTheDocument();
 
+    expect(within(overview).getAllByText("Grant site access").length).toBeGreaterThan(0);
     const activity = screen.getByRole("region", { name: "Activity" });
-    expect(within(activity).getByRole("heading", { name: "Latest blocker" })).toBeInTheDocument();
-    expect(within(activity).getAllByText("Chrome host permission missing").length).toBeGreaterThan(0);
+    expect(within(activity).getByRole("heading", { name: "Current turn" })).toBeInTheDocument();
+    expect(within(activity).getByText("turn failed")).toBeInTheDocument();
   });
 
   it("shows a browser context access checklist for the current tab permission chain", async () => {

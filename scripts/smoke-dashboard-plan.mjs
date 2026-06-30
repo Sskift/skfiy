@@ -3,7 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 
 export const DEFAULT_TIMEOUT_MS = 8_000;
 export const REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS = [
-  "Assistant Provider",
+  "Chat readiness",
   "Browser Context",
   "Waiting on you",
   "Open access page",

@@ -88,7 +88,7 @@ describe("dashboard product smoke script", () => {
         };
       })],
       ["missing react content marker", mutate(passedEvidence, (copy) => {
-        copy.reactContentEvidence.foundMarkers = ["Assistant Provider"];
+        copy.reactContentEvidence.foundMarkers = ["Chat readiness"];
         copy.reactContentEvidence.missingMarkers = ["Browser Context"];
       })],
       ["token leak", mutate(passedEvidence, (copy) => {

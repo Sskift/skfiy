@@ -1,6 +1,5 @@
 import {
   Activity,
-  ArrowRight,
   Bot,
   CheckCircle2,
   Chrome,
@@ -50,27 +49,19 @@ import {
   readAppReadinessLanes,
   readAutomationSummary,
   readBrowserContextSummary,
-  readCapabilitySummaries,
   readChatReadinessSummary,
   readChromeControlState,
   readComputerUseReadiness,
-  readLatestTaskSignal,
-  readNextAction,
   readProviderSummaries,
   readReadinessSummary,
   readRecentActivity,
-  readSnapshotState,
   readUserAttentionSummary,
   type DashboardAppReadinessLane,
   type DashboardAutomationSummary,
   type DashboardBrowserContextSummary,
-  type DashboardCapabilitySummary,
   type DashboardChatReadinessSummary,
   type DashboardChromeControlState,
   type DashboardComputerUseReadiness,
-  type DashboardLatestTaskSignal,
-  type DashboardNextAction,
-  type DashboardReadinessSummary,
   type DashboardRecentActivity,
   type DashboardStatusItem,
   type DashboardUserAttentionSummary,
@@ -114,7 +105,6 @@ const NAV_ITEMS = [
   { id: "agent-tools", label: "Tools", icon: MonitorCog },
   { id: "browser", label: "Browser Context", icon: Chrome },
   { id: "activity", label: "Activity", icon: Activity },
-  { id: "next-action", label: "Next action", icon: ArrowRight },
   { id: "memory", label: "Memory", icon: History }
 ] as const;
 
@@ -424,9 +414,7 @@ function DashboardContent({
     update: DashboardPlannerProviderSettingsUpdate
   ) => Promise<void>;
 }) {
-  const stateItems = useMemo(() => readSnapshotState(snapshot), [snapshot]);
   const readiness = useMemo(() => readReadinessSummary(snapshot), [snapshot]);
-  const capabilities = useMemo(() => readCapabilitySummaries(snapshot), [snapshot]);
   const chromeControl = useMemo(() => readChromeControlState(snapshot), [snapshot]);
   const browserContext = useMemo(() => readBrowserContextSummary(snapshot), [snapshot]);
   const chatReadiness = useMemo(() => readChatReadinessSummary(snapshot), [snapshot]);
@@ -435,8 +423,6 @@ function DashboardContent({
   const automation = useMemo(() => readAutomationSummary(snapshot), [snapshot]);
   const providers = useMemo(() => readProviderSummaries(snapshot), [snapshot]);
   const activity = useMemo(() => readRecentActivity(snapshot), [snapshot]);
-  const latestSignal = useMemo(() => readLatestTaskSignal(snapshot), [snapshot]);
-  const nextAction = useMemo(() => readNextAction(snapshot), [snapshot]);
   const userAttention = useMemo(() => readUserAttentionSummary(snapshot), [snapshot]);
   const alerts = useMemo(() => readAlertMessages(snapshot), [snapshot]);
 
@@ -721,68 +707,30 @@ function DashboardContent({
             <h2>Activity</h2>
           </div>
         </div>
-        <DashboardCommandCenter
-          nextAction={nextAction}
-          readiness={readiness}
-        />
-        <div className="skfiy-dashboard-grid skfiy-dashboard-grid--two">
-          <Card.Root className="skfiy-dashboard-card skfiy-dashboard-card--wide" variant="secondary">
-            <Card.Header className="skfiy-dashboard-card-header">
-              <div>
-                <Card.Title>Current turn</Card.Title>
-                <Card.Description>Latest user-facing runtime state</Card.Description>
-              </div>
-              <History size={18} aria-hidden="true" />
-            </Card.Header>
-            <Card.Content className="skfiy-dashboard-card-content">
-              <p className="skfiy-dashboard-message">{activity.latestMessage}</p>
-              <div className="skfiy-dashboard-inline-list">
-                <StatusChip tone={activity.turnState === "failed" ? "danger" : "neutral"}>
-                  turn {activity.turnState}
-                </StatusChip>
-                <StatusChip tone="neutral">
-                  replay {activity.replayState}
-                </StatusChip>
-                {activity.command ? <StatusChip tone="neutral">{activity.command}</StatusChip> : null}
-                {activity.targetApp ? <StatusChip tone="neutral">{activity.targetApp}</StatusChip> : null}
-              </div>
-              <div className="skfiy-dashboard-activity-counts">
-                <ActivityCount label="Actions" value={activity.actionCount} />
-                <ActivityCount label="Screenshots" value={activity.screenshotCount} />
-                <ActivityCount label="Checks" value={activity.verificationCount} />
-              </div>
-            </Card.Content>
-          </Card.Root>
-          <LatestSignalCard signal={latestSignal} />
-        </div>
-      </section>
-
-      <section
-        id="next-action"
-        className="skfiy-dashboard-section skfiy-dashboard-grid skfiy-dashboard-grid--main"
-        aria-labelledby="next-action-title"
-      >
-        <div className="skfiy-dashboard-section-heading">
-          <div>
-            <span>Action</span>
-            <h2 id="next-action-title">Next action</h2>
-          </div>
-        </div>
-        <Card.Root className="skfiy-dashboard-card skfiy-dashboard-next-action" variant="secondary">
+        <Card.Root className="skfiy-dashboard-card skfiy-dashboard-card--wide" variant="secondary">
           <Card.Header className="skfiy-dashboard-card-header">
             <div>
-              <Card.Description>{nextAction.source}</Card.Description>
-              <Card.Title>{nextAction.title}</Card.Title>
+              <Card.Title>Current turn</Card.Title>
+              <Card.Description>Latest user-facing runtime state</Card.Description>
             </div>
-            <ArrowRight size={18} aria-hidden="true" />
+            <History size={18} aria-hidden="true" />
           </Card.Header>
           <Card.Content className="skfiy-dashboard-card-content">
-            <p className="skfiy-dashboard-next-action-copy">{nextAction.detail}</p>
+            <p className="skfiy-dashboard-message">{activity.latestMessage}</p>
             <div className="skfiy-dashboard-inline-list">
-              <StatusChip tone={nextAction.tone}>{nextAction.tone}</StatusChip>
-              <StatusChip tone={alerts.length > 0 ? "warning" : "success"}>
-                {alerts.length === 0 ? "no alerts" : `${alerts.length} alert${alerts.length === 1 ? "" : "s"}`}
+              <StatusChip tone={activity.turnState === "failed" ? "danger" : "neutral"}>
+                turn {activity.turnState}
               </StatusChip>
+              <StatusChip tone="neutral">
+                replay {activity.replayState}
+              </StatusChip>
+              {activity.command ? <StatusChip tone="neutral">{activity.command}</StatusChip> : null}
+              {activity.targetApp ? <StatusChip tone="neutral">{activity.targetApp}</StatusChip> : null}
+            </div>
+            <div className="skfiy-dashboard-activity-counts">
+              <ActivityCount label="Actions" value={activity.actionCount} />
+              <ActivityCount label="Screenshots" value={activity.screenshotCount} />
+              <ActivityCount label="Checks" value={activity.verificationCount} />
             </div>
           </Card.Content>
         </Card.Root>
@@ -917,36 +865,6 @@ function FirstScanCard({
             </div>
           ))}
         </div>
-      </Card.Content>
-    </Card.Root>
-  );
-}
-
-function DashboardCommandCenter({
-  nextAction,
-  readiness
-}: {
-  nextAction: DashboardNextAction;
-  readiness: DashboardReadinessSummary;
-}) {
-  return (
-    <Card.Root
-      aria-label="Agent workspace"
-      className="skfiy-dashboard-card skfiy-dashboard-command-center"
-      role="region"
-      variant="secondary"
-    >
-      <Card.Content className="skfiy-dashboard-command-grid">
-        <section className="skfiy-dashboard-command-brief" aria-label="Live command brief">
-          <span className="skfiy-dashboard-kicker">Background Agent workspace</span>
-          <h3>{readiness.title}</h3>
-          <p>{readiness.detail}</p>
-          <div className="skfiy-dashboard-command-next">
-            <span>Next</span>
-            <strong>{nextAction.title}</strong>
-            <p>{nextAction.detail}</p>
-          </div>
-        </section>
       </Card.Content>
     </Card.Root>
   );
@@ -1391,62 +1309,6 @@ function ActivityCount({ label, value }: { label: string; value?: number }) {
       <span>{label}</span>
       <strong>{value ?? 0}</strong>
     </div>
-  );
-}
-
-function LatestSignalCard({ signal }: { signal: DashboardLatestTaskSignal }) {
-  return (
-    <Card.Root className="skfiy-dashboard-card skfiy-dashboard-card--wide" variant="secondary">
-      <Card.Header className="skfiy-dashboard-card-header">
-        <div>
-          <Card.Title>{signal.title}</Card.Title>
-          <Card.Description>{signal.source}</Card.Description>
-        </div>
-        <TriangleAlert size={18} aria-hidden="true" />
-      </Card.Header>
-      <Card.Content className="skfiy-dashboard-card-content">
-        <p className="skfiy-dashboard-message">{signal.detail}</p>
-        <div className="skfiy-dashboard-inline-list">
-          <StatusChip tone={signal.tone}>{signal.value}</StatusChip>
-        </div>
-      </Card.Content>
-    </Card.Root>
-  );
-}
-
-function CapabilityCard({ capability }: { capability: DashboardCapabilitySummary }) {
-  return (
-    <Card.Root className="skfiy-dashboard-card skfiy-dashboard-capability-card" variant="tertiary">
-      <Card.Content className="skfiy-dashboard-card-content">
-        <div className="skfiy-dashboard-capability-card-heading">
-          <h3>{capability.title}</h3>
-          <StatusChip tone={capability.tone}>{capability.value}</StatusChip>
-        </div>
-        <p>{capability.detail}</p>
-      </Card.Content>
-    </Card.Root>
-  );
-}
-
-function MetricCard({ item }: { item: { label: string; value: string; tone: Tone } }) {
-  return (
-    <Card.Root className="skfiy-dashboard-card skfiy-dashboard-metric" variant="tertiary">
-      <Card.Content className="skfiy-dashboard-card-content">
-        <div className="skfiy-dashboard-metric-icon" data-tone={item.tone}>
-          {item.tone === "success" ? (
-            <ShieldCheck size={17} aria-hidden="true" />
-          ) : item.tone === "warning" ? (
-            <TriangleAlert size={17} aria-hidden="true" />
-          ) : (
-            <Gauge size={17} aria-hidden="true" />
-          )}
-        </div>
-        <div>
-          <span>{item.label}</span>
-          <strong>{item.value}</strong>
-        </div>
-      </Card.Content>
-    </Card.Root>
   );
 }
 
