@@ -1,9 +1,7 @@
 import path from "node:path";
 import {
   existsSync,
-  readdirSync,
-  readFileSync,
-  statSync
+  readFileSync
 } from "node:fs";
 import { spawn } from "node:child_process";
 import { createDashboardDescriptor } from "./dashboard-status.js";
@@ -329,13 +327,6 @@ export type CliCommandInvocation =
         scriptPath: string;
         scriptArgs: string[];
       };
-    }
-  | {
-      kind: "release-check";
-      path: "release check";
-      json: boolean;
-      jsonOutputPath: string;
-      options: Record<string, never>;
     };
 
 export type NormalizeCliCommandResult =
@@ -665,15 +656,7 @@ const COMMANDS: CliCommandDefinition[] = [
     executesSystemMutation: false,
     outputShape: "mcp-server"
   },
-  ...SMOKE_COMMANDS,
-  {
-    path: "release check",
-    summary: "Plan release gate checks and a JSON output artifact.",
-    jsonOutput: true,
-    plannedMutation: false,
-    executesSystemMutation: false,
-    outputShape: "release-check"
-  }
+  ...SMOKE_COMMANDS
 ];
 
 export function createCliCommandSurface(): CliCommandSurface {
@@ -991,16 +974,6 @@ export function normalizeCliCommand(
         scriptPath: createSmokeScriptPath(target, rootDir),
         scriptArgs: createSmokeScriptArgs(target, smokeArgv, rootDir)
       }
-    });
-  }
-
-  if (command === "release" && argv[1] === "check") {
-    return ok({
-      kind: "release-check",
-      path: "release check",
-      json: argv.includes("--json"),
-      jsonOutputPath: resolveOptionPath(argv, "--json-output", rootDir, ""),
-      options: {}
     });
   }
 
@@ -1341,17 +1314,6 @@ export function createCliOutput(
       scriptArgs: invocation.options.scriptArgs,
       result: "not-run",
       executesSystemMutation: true
-    };
-  }
-
-  if (invocation.kind === "release-check") {
-    return {
-      schemaVersion: 1,
-      command: "release check",
-      generatedAt,
-      jsonOutputPath: invocation.jsonOutputPath,
-      result: "not-run",
-      executesSystemMutation: false
     };
   }
 
@@ -2137,10 +2099,7 @@ function createDoctorOutput({
   signature: SignatureStatus;
   statusInput: StatusReaderInput;
 }): Record<string, unknown> {
-  const statusWithCapabilities = withFinderSmokeStatus(
-    withChromePageCapabilityStatus(status, statusInput),
-    statusInput
-  );
+  const statusWithCapabilities = withChromePageCapabilityStatus(status, statusInput);
   const diagnostics: Array<Record<string, unknown>> = [];
   const nextActions: string[] = [];
   const addDiagnostic = ({
@@ -2177,11 +2136,10 @@ function createDoctorOutput({
   const nativeHost = readRecord(statusWithCapabilities.nativeHost);
   const dashboard = readRecord(statusWithCapabilities.dashboard);
   const finder = readRecord(statusWithCapabilities.finder);
-  const latestFinderSmoke = readRecord(finder?.latestSmoke) ?? readLatestFinderSmokeEvidence(statusInput.rootDir);
   const finderAutomation = readRecord(finder?.automation);
   const finderAutomationState =
     readString(finderAutomation?.state)
-    ?? createFinderAutomationState(readString(permissions?.finderAutomation), latestFinderSmoke);
+    ?? createFinderAutomationState(readString(permissions?.finderAutomation));
   const pageSafety = readRecord(extension?.pageSafety);
   const pageControl = readRecord(extension?.pageControl);
   const hostPolicy = readRecord(extension?.hostPolicy) ?? {
@@ -2257,35 +2215,13 @@ function createDoctorOutput({
     });
   }
 
-  if (permissions?.finderAutomation !== "granted" && finderAutomationState !== "proven-by-smoke") {
-    if (isFinderSmokeDesktopPreflightBlocked(latestFinderSmoke)) {
-      addDiagnostic({
-        code: "finder-automation-unproven",
-        severity: "info",
-        message: createFinderDesktopPreflightDiagnosticMessage(latestFinderSmoke),
-        nextAction: readString(latestFinderSmoke.nextAction) ?? createFinderSmokeRerunAction(),
-        details: {
-          latestFinderSmoke
-        }
-      });
-    } else if (readString(latestFinderSmoke.automationEvidence) === "blocked") {
-      addDiagnostic({
-        code: "finder-automation-permission",
-        severity: "warning",
-        message: createFinderAutomationPermissionDiagnosticMessage(latestFinderSmoke),
-        nextAction: "Open System Settings > Privacy & Security > Automation and grant skfiy permission to control Finder, then rerun the Finder smoke.",
-        details: {
-          latestFinderSmoke
-        }
-      });
-    } else {
-      addDiagnostic({
-        code: "finder-automation-unknown",
-        severity: "info",
-        message: "Finder Automation has not been proven from CLI status yet.",
-        nextAction: "Run a Finder smoke once and grant Finder Automation when macOS prompts."
-      });
-    }
+  if (permissions?.finderAutomation !== "granted") {
+    addDiagnostic({
+      code: "finder-automation-unknown",
+      severity: "info",
+      message: "Finder Automation is not granted in the current live permission check.",
+      nextAction: "Open System Settings > Privacy & Security > Automation and grant skfiy permission to control Finder when macOS prompts."
+    });
   }
 
   if (desktopSession?.state === "blocked" || desktopSession?.controllable === false) {
@@ -2423,9 +2359,8 @@ function createDoctorOutput({
         automation: finderAutomation ?? {
           state: finderAutomationState,
           permissionState: readString(permissions?.finderAutomation) ?? "unknown",
-          evidence: readString(latestFinderSmoke.automationEvidence) ?? "unknown"
-        },
-        latestSmoke: latestFinderSmoke
+          source: "live-permission-check"
+        }
       }
     },
     diagnostics,
@@ -2595,20 +2530,16 @@ function createStatusLikeArgs(
 function withStatusReadiness<TStatus extends Record<string, unknown>>(
   status: TStatus,
   context: {
-    rootDir?: string;
     extensionIds: string[];
     dashboardUrl?: string;
     cliShimPath?: string;
   }
 ): TStatus & { readiness: Record<string, unknown> } {
   const statusWithCapabilities = withChromePageCapabilityStatus(status, context);
-  const statusWithEvidence = context.rootDir
-    ? withFinderSmokeStatus(statusWithCapabilities, { rootDir: context.rootDir })
-    : statusWithCapabilities;
 
   return {
-    ...statusWithEvidence,
-    readiness: createStatusReadinessSummary(statusWithEvidence, context)
+    ...statusWithCapabilities,
+    readiness: createStatusReadinessSummary(statusWithCapabilities, context)
   };
 }
 
@@ -2651,7 +2582,6 @@ function createCliStatusEvidence(
 ): Record<string, unknown> {
   const extension = readRecord(status.extension);
   const runtimeSnapshot = readRuntimeSnapshotEvidence(context.homeDir, context.generatedAt);
-  const dashboardSmoke = readLatestDashboardSmokeEvidence(context.rootDir, context.generatedAt);
 
   return {
     schemaVersion: 1,
@@ -2665,8 +2595,7 @@ function createCliStatusEvidence(
         extensionIds: context.extensionIds
       }),
     runtimeSnapshot,
-    currentTurn: runtimeSnapshot.currentTurn,
-    dashboardSmoke
+    currentTurn: runtimeSnapshot.currentTurn
   };
 }
 
@@ -2748,151 +2677,6 @@ function stripFalseFreshInstall(status: Record<string, unknown>): Record<string,
   return next;
 }
 
-function summarizeNamedStatusRecord(
-  record: Record<string, unknown> | undefined,
-  keys: string[]
-): Record<string, unknown> | undefined {
-  if (!record) {
-    return undefined;
-  }
-
-  const summary: Record<string, unknown> = {};
-  for (const key of keys) {
-    const value = record[key];
-
-    if (typeof value === "string") {
-      summary[key] = sanitizeStatusEvidenceString(value);
-    } else if (typeof value === "number" || typeof value === "boolean") {
-      summary[key] = value;
-    }
-  }
-
-  return Object.keys(summary).length > 0 ? summary : undefined;
-}
-
-function readLatestDashboardSmokeEvidence(rootDir: string, generatedAt: string): Record<string, unknown> {
-  const result = readSmokeArtifactCandidates(rootDir, isDashboardSmokeArtifact);
-  if (!result.ok) {
-    return {
-      state: result.state,
-      directory: result.directory,
-      reason: result.reason
-    };
-  }
-
-  const latest = result.candidates[0];
-
-  if (!latest) {
-    return {
-      state: "missing",
-      directory: result.directory,
-      reason: "No dashboard smoke artifact has been collected yet."
-    };
-  }
-
-  return createDashboardSmokeEvidenceSummary({
-    latest,
-    lastPassing: result.candidates.find(({ artifact }) => readString(artifact.result) === "passed"),
-    generatedAt
-  });
-}
-
-function isDashboardSmokeArtifact(fileName: string, artifact: Record<string, unknown>): boolean {
-  return fileName.startsWith("dashboard") || readString(artifact.target) === "dashboard";
-}
-
-interface SmokeArtifactCandidate {
-  artifact: Record<string, unknown>;
-  filePath: string;
-  mtimeMs: number;
-}
-
-function createDashboardSmokeEvidenceSummary({
-  latest,
-  lastPassing,
-  generatedAt
-}: {
-  latest: SmokeArtifactCandidate;
-  lastPassing: SmokeArtifactCandidate | undefined;
-  generatedAt: string;
-}): Record<string, unknown> {
-  const latestAttempt = createDashboardSmokeAttemptSummary(latest, generatedAt);
-  const lastPassingEvidence = lastPassing
-    ? createDashboardSmokeAttemptSummary(lastPassing, generatedAt)
-    : undefined;
-  const result = readString(latest.artifact.result) ?? "unknown";
-
-  return compactRecord({
-    state: result,
-    result,
-    path: latest.filePath,
-    timestamp: readString(latest.artifact.timestamp),
-    productPath: readString(latest.artifact.productPath),
-    mtimeMs: latest.mtimeMs,
-    ageSeconds: readArtifactAgeSeconds(latest.mtimeMs, generatedAt),
-    runtimeSnapshotCoverage: summarizeNamedStatusRecord(
-      readRecord(latest.artifact.runtimeSnapshotCoverage),
-      ["result", "reason"]
-    ),
-    lastAttempt: latestAttempt,
-    lastPassingEvidence
-  });
-}
-
-function createDashboardSmokeAttemptSummary(
-  candidate: {
-    artifact: Record<string, unknown>;
-    filePath: string;
-    mtimeMs: number;
-  },
-  generatedAt: string
-): Record<string, unknown> {
-  const snapshot = readRecord(readRecord(candidate.artifact.snapshotResponse)?.body);
-  const runtimeSnapshot = readRecord(readRecord(snapshot?.runtimeHealth)?.runtimeSnapshot);
-  const smokeEvidence = readRecord(snapshot?.smokeEvidence);
-  const artifacts = Array.isArray(smokeEvidence?.artifacts)
-    ? smokeEvidence.artifacts.filter((item): item is Record<string, unknown> => Boolean(readRecord(item)))
-    : [];
-  const ageSeconds = readArtifactAgeSeconds(candidate.mtimeMs, generatedAt);
-  const result = readString(candidate.artifact.result) ?? "unknown";
-
-  return compactRecord({
-    state: result,
-    result,
-    path: candidate.filePath,
-    timestamp: readString(candidate.artifact.timestamp),
-    productPath: readString(candidate.artifact.productPath),
-    mtimeMs: candidate.mtimeMs,
-    ageSeconds,
-    runtimeSnapshotCoverage: summarizeNamedStatusRecord(
-      readRecord(candidate.artifact.runtimeSnapshotCoverage),
-      ["result", "reason"]
-    ),
-    dashboardSnapshot: compactRecord({
-      state: readString(readRecord(snapshot?.runtimeHealth)?.dashboard ? "available" : undefined),
-      runtimeSnapshotState: readString(runtimeSnapshot?.state),
-      currentTurn: summarizeNamedStatusRecord(
-        readRecord(snapshot?.currentTurn),
-        ["state", "source", "command", "targetApp", "latestMessage", "updateSource"]
-      ),
-      replay: summarizeNamedStatusRecord(
-        readRecord(snapshot?.replay),
-        ["state", "source", "outcome", "screenshotCount", "actionCount", "verificationCount", "timelineCount", "latestMessage"]
-      ),
-      smokeTargets: artifacts.map((artifact) => readString(artifact.target)).filter(Boolean),
-      alertCount: Array.isArray(snapshot?.alerts) ? snapshot.alerts.length : undefined
-    })
-  });
-}
-
-function readArtifactAgeSeconds(mtimeMs: number, generatedAt: string): number | undefined {
-  const generatedAtMs = Date.parse(generatedAt);
-
-  return Number.isFinite(generatedAtMs)
-    ? Math.max(0, Math.floor((generatedAtMs - mtimeMs) / 1000))
-    : undefined;
-}
-
 function readObservedAgeSeconds(observedAt: string | undefined, generatedAt: string): number | undefined {
   if (!observedAt) {
     return undefined;
@@ -2906,10 +2690,6 @@ function readObservedAgeSeconds(observedAt: string | undefined, generatedAt: str
     : undefined;
 }
 
-function sanitizeStatusEvidenceString(value: string | undefined): string | undefined {
-  return value ? sanitizeSensitiveString(value) : undefined;
-}
-
 function formatStatusTextOutput(output: Record<string, unknown>): string {
   const evidence = readRecord(output.evidence);
   const readiness = readRecord(output.readiness);
@@ -2917,15 +2697,13 @@ function formatStatusTextOutput(output: Record<string, unknown>): string {
   const pageControl = readRecord(evidence?.extensionPageControl);
   const runtimeSnapshot = readRecord(evidence?.runtimeSnapshot);
   const currentTurn = readRecord(evidence?.currentTurn);
-  const dashboardSmoke = readRecord(evidence?.dashboardSmoke);
   const lines = [
     "skfiy status",
     `readiness: ${readString(readiness?.state) ?? "unknown"}`,
     `binary: ${formatBinaryReadinessText(binary)}`,
     `extension page control: ${formatPageControlText(pageControl)}`,
     `runtime-snapshot: ${formatRuntimeSnapshotText(runtimeSnapshot)}`,
-    `current-turn: ${formatCurrentTurnText(currentTurn)}`,
-    `dashboard smoke: ${formatDashboardSmokeText(dashboardSmoke)}`
+    `current-turn: ${formatCurrentTurnText(currentTurn)}`
   ];
 
   return `${lines.join("\n")}\n`;
@@ -2977,46 +2755,6 @@ function formatCurrentTurnText(currentTurn: Record<string, unknown> | undefined)
   return parts.join(" ");
 }
 
-function formatDashboardSmokeText(dashboardSmoke: Record<string, unknown> | undefined): string {
-  const parts = [
-    `state=${readString(dashboardSmoke?.state) ?? "missing"}`,
-    readString(dashboardSmoke?.path) ? `path=${readString(dashboardSmoke?.path)}` : undefined
-  ].filter(Boolean);
-
-  return parts.join(" ");
-}
-
-function withFinderSmokeStatus<TStatus extends Record<string, unknown>>(
-  status: TStatus,
-  context: { rootDir: string }
-): TStatus & { finder: Record<string, unknown> } {
-  const permissions = readRecord(status.permissions);
-  const finder = readRecord(status.finder);
-  const existingLatestSmoke = readRecord(finder?.latestSmoke);
-  const latestSmoke = existingLatestSmoke ?? readLatestFinderSmokeEvidence(context.rootDir);
-  const existingAutomation = readRecord(finder?.automation);
-  const permissionState =
-    readString(existingAutomation?.permissionState)
-    ?? readString(permissions?.finderAutomation)
-    ?? "unknown";
-  const evidence = readString(latestSmoke.automationEvidence) ?? "unknown";
-
-  return {
-    ...status,
-    finder: {
-      ...finder,
-      automation: {
-        ...existingAutomation,
-        state: readString(existingAutomation?.state)
-          ?? createFinderAutomationState(permissionState, latestSmoke),
-        permissionState,
-        evidence
-      },
-      latestSmoke
-    }
-  };
-}
-
 function withChromePageCapabilityStatus<TStatus extends Record<string, unknown>>(
   status: TStatus,
   context: {
@@ -3039,314 +2777,12 @@ function withChromePageCapabilityStatus<TStatus extends Record<string, unknown>>
   };
 }
 
-function readLatestFinderSmokeEvidence(rootDir: string): Record<string, unknown> {
-  const result = readSmokeArtifactCandidates(rootDir, isFinderSmokeArtifact);
-  if (!result.ok) {
-    return {
-      state: result.state,
-      automationEvidence: "unknown",
-      directory: result.directory,
-      reason: result.reason
-    };
-  }
-
-  const latest = result.candidates[0];
-
-  if (!latest) {
-    return {
-      state: "missing",
-      automationEvidence: "unknown",
-      directory: result.directory,
-      reason: "No Finder smoke artifact has been collected yet."
-    };
-  }
-
-  return createFinderSmokeEvidenceSummary(latest);
-}
-
-type SmokeArtifactScanResult =
-  | { ok: true; directory: string; candidates: SmokeArtifactCandidate[] }
-  | { ok: false; state: "missing" | "unavailable"; directory: string; reason: string };
-
-function readSmokeArtifactCandidates(
-  rootDir: string,
-  matches: (fileName: string, artifact: Record<string, unknown>) => boolean
-): SmokeArtifactScanResult {
-  const smokeDir = path.join(rootDir, ".skfiy-smoke");
-
-  if (!existsSync(smokeDir)) {
-    return {
-      ok: false,
-      state: "missing",
-      directory: smokeDir,
-      reason: "No smoke artifact directory has been collected yet."
-    };
-  }
-
-  const candidates: SmokeArtifactCandidate[] = [];
-
-  try {
-    for (const entry of readdirSync(smokeDir, { withFileTypes: true })) {
-      if (!entry.isFile() || !entry.name.endsWith(".json")) {
-        continue;
-      }
-
-      const filePath = path.join(smokeDir, entry.name);
-      const artifact = readSmokeArtifactFile(filePath);
-
-      if (!artifact || !matches(entry.name, artifact)) {
-        continue;
-      }
-
-      candidates.push({
-        artifact,
-        filePath,
-        mtimeMs: statSync(filePath).mtimeMs
-      });
-    }
-  } catch (error) {
-    return {
-      ok: false,
-      state: "unavailable",
-      directory: smokeDir,
-      reason: readErrorMessage(error)
-    };
-  }
-
-  return {
-    ok: true,
-    directory: smokeDir,
-    candidates: candidates.sort((left, right) => right.mtimeMs - left.mtimeMs)
-  };
-}
-
-function readSmokeArtifactFile(filePath: string): Record<string, unknown> | undefined {
-  try {
-    return readRecord(JSON.parse(readFileSync(filePath, "utf8")));
-  } catch {
-    return undefined;
-  }
-}
-
-function isFinderSmokeArtifact(fileName: string, artifact: Record<string, unknown>): boolean {
-  return fileName.startsWith("finder") || readString(artifact.target) === "finder";
-}
-
-function createFinderSmokeEvidenceSummary({
-  artifact,
-  filePath,
-  mtimeMs
-}: {
-  artifact: Record<string, unknown>;
-  filePath: string;
-  mtimeMs: number;
-}): Record<string, unknown> {
-  const desktopPreflight = readFinderDesktopPreflightSummary(readRecord(artifact.desktopPreflight));
-  const finderObservation = readFinderStepSummary(readRecord(artifact.finderObservation));
-  const finderSemanticObservation = readFinderStepSummary(readRecord(artifact.finderSemanticObservation));
-  const finderItemDragDrop = readFinderStepSummary(readRecord(artifact.finderItemDragDrop));
-  const result = readString(artifact.result) ?? "unknown";
-  const automationEvidence = readFinderAutomationEvidence({
-    result,
-    desktopPreflight,
-    finderObservation,
-    finderSemanticObservation,
-    finderItemDragDrop
-  });
-  const state = createFinderSmokeState({ result, automationEvidence, desktopPreflight });
-
-  return compactRecord({
-    state,
-    result,
-    automationEvidence,
-    path: filePath,
-    mtimeMs,
-    timestamp: readString(artifact.timestamp),
-    productPath: readString(artifact.productPath),
-    desktopPreflight,
-    finderObservation,
-    finderSemanticObservation,
-    finderItemDragDrop,
-    nextAction: createFinderSmokeNextAction(state, automationEvidence)
-  });
-}
-
-function readFinderDesktopPreflightSummary(
-  desktopPreflight: Record<string, unknown> | undefined
-): Record<string, unknown> | undefined {
-  if (!desktopPreflight) {
-    return undefined;
-  }
-
-  const frontmost = readRecord(desktopPreflight.frontmost);
-  const display = readRecord(desktopPreflight.display);
-
-  return compactRecord({
-    result: readString(desktopPreflight.result),
-    reason: readString(desktopPreflight.reason),
-    controllable: readBoolean(desktopPreflight.controllable),
-    frontmostBundleId: readString(frontmost?.bundleId),
-    frontmostLocalizedName: readString(frontmost?.localizedName),
-    frontmostProcessIdentifier: readNumber(frontmost?.processIdentifier),
-    mainDisplayAsleep: readBoolean(display?.mainDisplayAsleep)
-  });
-}
-
-function readFinderStepSummary(step: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
-  if (!step) {
-    return undefined;
-  }
-
-  return compactRecord({
-    result: readString(step.result),
-    reason: readString(step.reason),
-    accessibilityTrusted: readBoolean(step.accessibilityTrusted)
-  });
-}
-
-function readFinderAutomationEvidence({
-  result,
-  desktopPreflight,
-  finderObservation,
-  finderSemanticObservation,
-  finderItemDragDrop
-}: {
-  result: string;
-  desktopPreflight?: Record<string, unknown>;
-  finderObservation?: Record<string, unknown>;
-  finderSemanticObservation?: Record<string, unknown>;
-  finderItemDragDrop?: Record<string, unknown>;
-}): "proven" | "blocked" | "unproven" | "unknown" {
-  if (
-    result === "passed"
-    || readString(finderObservation?.result) === "passed"
-    || readString(finderSemanticObservation?.result) === "passed"
-    || readString(finderItemDragDrop?.result) === "passed"
-  ) {
-    return "proven";
-  }
-
-  if (hasFinderAutomationPermissionReason([
-    readString(finderObservation?.reason),
-    readString(finderSemanticObservation?.reason),
-    readString(finderItemDragDrop?.reason)
-  ])) {
-    return "blocked";
-  }
-
-  if (isFinderSmokeDesktopPreflightBlocked({ desktopPreflight })) {
-    return "unproven";
-  }
-
-  return result === "unknown" ? "unknown" : "unproven";
-}
-
-function createFinderSmokeState({
-  result,
-  automationEvidence,
-  desktopPreflight
-}: {
-  result: string;
-  automationEvidence: string;
-  desktopPreflight?: Record<string, unknown>;
-}): string {
-  if (automationEvidence === "proven") {
-    return "proven";
-  }
-
-  if (automationEvidence === "blocked") {
-    return "blocked-by-permission";
-  }
-
-  if (isFinderSmokeDesktopPreflightBlocked({ desktopPreflight })) {
-    return "blocked-by-desktop-preflight";
-  }
-
-  return result;
-}
-
-function createFinderAutomationState(
-  permissionState: string | undefined,
-  latestSmoke: Record<string, unknown> | undefined
-): string {
+function createFinderAutomationState(permissionState: string | undefined): string {
   if (permissionState === "granted") {
     return "granted";
   }
 
-  if (readString(latestSmoke?.automationEvidence) === "proven") {
-    return "proven-by-smoke";
-  }
-
-  if (readString(latestSmoke?.automationEvidence) === "blocked") {
-    return "blocked-by-permission";
-  }
-
   return "unknown";
-}
-
-function isFinderSmokeDesktopPreflightBlocked(latestSmoke: Record<string, unknown> | undefined): boolean {
-  const desktopPreflight = readRecord(latestSmoke?.desktopPreflight);
-
-  return readString(desktopPreflight?.result) === "blocked"
-    && (
-      readBoolean(desktopPreflight?.controllable) === false
-      || readString(desktopPreflight?.frontmostBundleId) === "com.apple.loginwindow"
-      || readBoolean(desktopPreflight?.mainDisplayAsleep) === true
-      || /desktop session|loginwindow|display.*asleep|unlock/i.test(readString(desktopPreflight?.reason) ?? "")
-    );
-}
-
-function hasFinderAutomationPermissionReason(reasons: Array<string | undefined>): boolean {
-  return reasons.some((reason) => Boolean(
-    reason
-    && /(finder automation|automation permission|apple events?|not authorized to send apple events|not permitted to control finder|tcc)/i.test(reason)
-  ));
-}
-
-function createFinderDesktopPreflightDiagnosticMessage(latestSmoke: Record<string, unknown>): string {
-  const desktopPreflight = readRecord(latestSmoke.desktopPreflight);
-  const details = [
-    readString(desktopPreflight?.frontmostBundleId)
-      ? `frontmostBundleId=${readString(desktopPreflight?.frontmostBundleId)}`
-      : undefined,
-    readBoolean(desktopPreflight?.mainDisplayAsleep) === true
-      ? "mainDisplayAsleep=true"
-      : undefined,
-    readBoolean(desktopPreflight?.controllable) === false
-      ? "controllable=false"
-      : undefined
-  ].filter(Boolean).join(", ");
-  const suffix = details ? ` (${details})` : "";
-
-  return `Finder Automation has not been proven because the latest Finder smoke was blocked by desktop preflight${suffix}.`;
-}
-
-function createFinderAutomationPermissionDiagnosticMessage(latestSmoke: Record<string, unknown>): string {
-  const reason = [
-    readString(readRecord(latestSmoke.finderObservation)?.reason),
-    readString(readRecord(latestSmoke.finderSemanticObservation)?.reason),
-    readString(readRecord(latestSmoke.finderItemDragDrop)?.reason)
-  ].find(Boolean);
-
-  return reason
-    ? `Finder Automation appears blocked by macOS Automation permission: ${reason}`
-    : "Finder Automation appears blocked by macOS Automation permission.";
-}
-
-function createFinderSmokeNextAction(state: string, automationEvidence: string): string {
-  if (automationEvidence === "blocked") {
-    return "Open System Settings > Privacy & Security > Automation and grant skfiy permission to control Finder, then rerun the Finder smoke.";
-  }
-
-  if (state === "blocked-by-desktop-preflight") {
-    return createFinderSmokeRerunAction();
-  }
-
-  return "Run a Finder smoke once and grant Finder Automation when macOS prompts.";
-}
-
-function createFinderSmokeRerunAction(): string {
-  return "Wake and unlock the Mac, keep the display awake, then rerun `npm run smoke:finder -- --output .skfiy-smoke/finder-current.json --require-passed`.";
 }
 
 function compactRecord(record: Record<string, unknown>): Record<string, unknown> {

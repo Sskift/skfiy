@@ -288,17 +288,12 @@ dashboard, verify the recorded PID, and probe the descriptor plus
 also records a build identity. A reachable loopback dashboard with a mismatched
 build identity is `stale-dashboard-build-mismatch`, not ready.
 
-Dashboard alerts now use stable blocker codes for locked `loginwindow` sessions,
-display sleep, missing TCC grants, stale Chrome extension heartbeats, stale smoke
-output, stale dashboard builds, release drift, Browser Context host-policy or
-Chrome optional-permission blockers, Background Agent auth blockers, and
-money-run panes that need operator attention. The dashboard also reads the
-latest Finder smoke artifact so a desktop-preflight blocker such as
-`com.apple.loginwindow` is shown as `finder-automation-unproven` instead of
-being misread as a Finder Automation grant failure. The dashboard shell groups
-those alerts into Desktop session, Permissions, Chrome bridge, Smoke status,
-Release drift, and Runtime snapshot bands so operators see the failing domain
-before opening raw JSON.
+Dashboard alerts use stable blocker codes for locked `loginwindow` sessions,
+display sleep, missing TCC grants, stale Chrome extension heartbeats, stale
+dashboard builds, Browser Context host-policy or Chrome optional-permission
+blockers, Background Agent auth blockers, and money-run panes that need operator
+attention. Dashboard current status comes from live runtime, permission, and
+extension state; old smoke artifacts are retained only as historical output.
 
 Automation monitors are skfiy-owned app-process schedulers. Dashboard
 `run-now` calls are bounded, read-only one-shots and report
@@ -379,10 +374,9 @@ add `--dashboard-url <url>` only when you want to override the auto-discovered
 local dashboard. The doctor output includes a `preflight` block with
 the packaged app/helper/CLI paths, code-signature state, dashboard descriptor
 and Chrome host-policy API reachability, Chrome extension/native-host state, and
-the user-level Chrome host policy file path. It also includes
-`preflight.finder.latestSmoke` and `preflight.finder.automation`, derived from
-the newest `.skfiy-smoke/finder*.json` artifact, so locked/asleep desktop
-preflight blockers are separated from real Automation permission blockers.
+the user-level Chrome host policy file path. Finder readiness comes from the
+current macOS permission check rather than the newest `.skfiy-smoke/finder*.json`
+artifact.
 `status`, `doctor`, and `chrome status` also expose
 `extension.capabilities.pageSafety` plus `extension.pageSafety` /
 `preflight.chrome.pageSafety` status so automation can verify the Native

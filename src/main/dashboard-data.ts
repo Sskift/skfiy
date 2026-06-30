@@ -63,7 +63,6 @@ import {
   readWorkspaceChromeHostPolicy,
   readWorkspaceChromeNativeHost
 } from "./dashboard-browser-runtime.js";
-import { SUPPORTED_SMOKE_TARGETS } from "./dashboard-data-constants.js";
 import {
   readTmuxSync,
   readWorkspaceLongHorizon
@@ -199,8 +198,8 @@ export function createDashboardSnapshot({
   const extensionEvidence = readRecord(runtimeHealth.extension) ?? {};
   runtimeHealth.extension = {
     ...sanitizeDashboardChromeExtensionStatus(extensionEvidence),
-    pageControl: readDashboardPageControlEvidence(runtimeHealth, smokeEvidence.artifacts),
-    browserContext: readDashboardBrowserContextEvidence(runtimeHealth, smokeEvidence.artifacts)
+    pageControl: readDashboardPageControlEvidence(runtimeHealth),
+    browserContext: readDashboardBrowserContextEvidence(runtimeHealth)
   };
 
   return {
@@ -210,8 +209,7 @@ export function createDashboardSnapshot({
     runtimeHealth,
     operatorReadiness: createOperatorReadiness({
       runtimeHealth,
-      permissions,
-      smokeEvidence
+      permissions
     }),
     permissions,
     currentTurn: cloneRecord(currentTurn),
@@ -225,8 +223,7 @@ export function createDashboardSnapshot({
     ...(providerSettings ? { providers: createDashboardProviderSummaries(providerSettings, generatedAt) } : {}),
     alerts: createDashboardAlerts({
       permissions,
-      runtimeHealth,
-      smokeEvidence
+      runtimeHealth
     })
   };
 }
@@ -779,14 +776,10 @@ function readPlannerProviderDetail(
 
 function createOperatorReadiness({
   runtimeHealth,
-  permissions,
-  smokeEvidence
+  permissions
 }: {
   runtimeHealth: Record<string, unknown>;
   permissions: Record<string, unknown>;
-  smokeEvidence: {
-    artifacts: Array<Record<string, unknown>>;
-  };
 }): Record<string, unknown> {
   const commandSurface = createCommandSurfaceReadiness(readRecord(runtimeHealth.cli));
   const extensionReadiness = createExtensionReadiness(
@@ -794,17 +787,14 @@ function createOperatorReadiness({
     readRecord(runtimeHealth.nativeHost)
   );
   const packagedBinary = createPackagedBinaryReadiness(runtimeHealth);
-  const recentSmokeEvidence = createRecentSmokeEvidenceReadiness(smokeEvidence.artifacts);
   const appReadiness = createAppReadiness({
     runtimeHealth,
-    permissions,
-    artifacts: smokeEvidence.artifacts
+    permissions
   });
   const checks = [
     commandSurface,
     extensionReadiness,
-    packagedBinary,
-    recentSmokeEvidence
+    packagedBinary
   ];
   const state = checks.every((check) => check.state === "ready")
     ? "ready"
@@ -817,7 +807,6 @@ function createOperatorReadiness({
     commandSurface,
     extensionReadiness,
     packagedBinary,
-    recentSmokeEvidence,
     appReadiness
   };
 }
@@ -905,70 +894,31 @@ function createPackagedBinaryReadiness(
   };
 }
 
-function createRecentSmokeEvidenceReadiness(
-  artifacts: Array<Record<string, unknown>>
-): Record<string, unknown> {
-  const requiredTargets = ["chrome", "cli"];
-  const unsupportedTargets = collectUnsupportedSmokeTargets(artifacts);
-  const unsupportedPassedTargets = collectUnsupportedSmokeTargets(
-    artifacts.filter((artifact) => artifact.result === "passed")
-  );
-  const recentPassedTargets = artifacts
-    .filter((artifact) =>
-      artifact.result === "passed"
-      && artifact.stale !== true
-      && isSupportedSmokeTarget(artifact.target)
-    )
-    .map((artifact) => String(artifact.target));
-  const missingTargets = requiredTargets.filter((target) => !recentPassedTargets.includes(target));
-
-  return {
-    state: missingTargets.length === 0 ? "ready" : "needs-evidence",
-    requiredTargets,
-    recentPassedTargets: [...new Set(recentPassedTargets)].sort(),
-    missingTargets,
-    ...(unsupportedTargets.length > 0 ? { unsupportedTargets } : {}),
-    ...(unsupportedPassedTargets.length > 0 ? { unsupportedPassedTargets } : {})
-  };
-}
-
 function createAppReadiness({
-  artifacts,
   permissions,
   runtimeHealth
 }: {
-  artifacts: Array<Record<string, unknown>>;
   permissions: Record<string, unknown>;
   runtimeHealth: Record<string, unknown>;
 }): Record<string, Record<string, unknown>> {
   return {
-    chrome: createChromeAppReadiness(runtimeHealth, artifacts),
-    finder: createFinderAppReadiness(permissions, artifacts),
-    ghostty: createGhosttyAppReadiness(artifacts)
+    chrome: createChromeAppReadiness(runtimeHealth),
+    finder: createFinderAppReadiness(permissions),
+    ghostty: createGhosttyAppReadiness()
   };
 }
 
-function createChromeAppReadiness(
-  runtimeHealth: Record<string, unknown>,
-  artifacts: Array<Record<string, unknown>>
-): Record<string, unknown> {
-  const artifact = readLatestTargetArtifact(artifacts, "chrome");
+function createChromeAppReadiness(runtimeHealth: Record<string, unknown>): Record<string, unknown> {
   const extension = readRecord(runtimeHealth.extension);
   const nativeHost = readRecord(runtimeHealth.nativeHost);
   const pageControl = readRecord(extension?.pageControl);
-  const state = readAppReadinessState({
-    artifact,
-    runtimeBlocked: nativeHost?.state === "missing"
-      || extension?.state === "native-host-missing"
-      || extension?.state === "unknown"
-  });
+  const state = readChromeRuntimeReadinessState({ extension, nativeHost, pageControl });
 
   return {
     app: "Chrome",
     state,
-    source: artifact ? "chrome-smoke" : "runtime",
+    source: "runtime",
     reason: readChromeAppReadinessReason({
-      artifact,
       extension,
       nativeHost,
       pageControl,
@@ -977,187 +927,88 @@ function createChromeAppReadiness(
   };
 }
 
-function createFinderAppReadiness(
-  permissions: Record<string, unknown>,
-  artifacts: Array<Record<string, unknown>>
-): Record<string, unknown> {
-  const artifact = readLatestTargetArtifact(artifacts, "finder");
-  const finder = readRecord(artifact?.finder);
-  const state = readAppReadinessState({
-    artifact,
-    runtimeBlocked: permissions.finderAutomation !== "granted"
-  });
+function createFinderAppReadiness(permissions: Record<string, unknown>): Record<string, unknown> {
+  const state = permissions.finderAutomation === "granted"
+    ? "ready"
+    : "needs-evidence";
 
   return {
     app: "Finder",
     state,
-    source: artifact ? "finder-smoke" : "permission",
-    reason: readFinderAppReadinessReason(finder)
-      ?? readSmokeArtifactReason(artifact)
-      ?? (state === "ready"
-        ? "Fresh Finder smoke evidence is available."
-        : "Finder Automation has not been proven yet.")
+    source: "permission",
+    reason: state === "ready"
+      ? "Finder Automation permission is granted."
+      : "Finder Automation is not granted in the current live permission check."
   };
 }
 
-function createGhosttyAppReadiness(
-  artifacts: Array<Record<string, unknown>>
-): Record<string, unknown> {
-  const artifact = readLatestTargetArtifact(artifacts, "ghostty");
-  const state = readAppReadinessState({ artifact });
-
+function createGhosttyAppReadiness(): Record<string, unknown> {
   return {
     app: "Ghostty",
-    state,
-    source: artifact ? "ghostty-smoke" : "smoke-missing",
-    reason: readSmokeArtifactReason(artifact)
-      ?? (state === "ready"
-        ? "Fresh Ghostty smoke evidence is available."
-        : "No fresh Ghostty smoke artifact has been recorded.")
+    state: "needs-evidence",
+    source: "runtime",
+    reason: "Ghostty route has no live readiness probe yet."
   };
 }
 
-function readAppReadinessState({
-  artifact,
-  runtimeBlocked = false
+function readChromeRuntimeReadinessState({
+  extension,
+  nativeHost,
+  pageControl
 }: {
-  artifact?: Record<string, unknown>;
-  runtimeBlocked?: boolean;
+  extension: Record<string, unknown> | undefined;
+  nativeHost: Record<string, unknown> | undefined;
+  pageControl: Record<string, unknown> | undefined;
 }): "ready" | "blocked" | "needs-evidence" {
-  if (artifact?.result === "passed" && artifact.stale !== true) {
+  if (pageControl?.state === "ready") {
     return "ready";
   }
-  if (artifact?.result === "blocked" || runtimeBlocked) {
+
+  if (
+    nativeHost?.state === "missing"
+    || extension?.state === "native-host-missing"
+    || isDashboardPageControlPolicyBlocked(pageControl ?? {})
+  ) {
     return "blocked";
   }
 
   return "needs-evidence";
 }
 
-function readLatestTargetArtifact(
-  artifacts: Array<Record<string, unknown>>,
-  target: string
-): Record<string, unknown> | undefined {
-  return artifacts.find((artifact) => artifact.target === target);
-}
-
-function readSmokeArtifactReason(
-  artifact: Record<string, unknown> | undefined
-): string | undefined {
-  return readNonEmptyStringValue(artifact?.blocker)
-    ?? readNonEmptyStringValue(artifact?.reason)
-    ?? readNonEmptyStringValue(readRecord(artifact?.desktopPreflight)?.reason)
-    ?? readNonEmptyStringValue(readRecord(artifact?.blocked)?.reason);
-}
-
 function readChromeAppReadinessReason({
-  artifact,
   extension,
   nativeHost,
   pageControl,
   state
 }: {
-  artifact: Record<string, unknown> | undefined;
   extension: Record<string, unknown> | undefined;
   nativeHost: Record<string, unknown> | undefined;
   pageControl: Record<string, unknown> | undefined;
   state: "ready" | "blocked" | "needs-evidence";
 }): string {
   if (state === "ready") {
-    return "Fresh Chrome smoke evidence is available.";
+    return "Chrome pageControl is ready from the live extension runtime.";
   }
 
-  return readSmokeArtifactReason(artifact)
-    ?? readNonEmptyStringValue(pageControl?.reason)
+  return readNonEmptyStringValue(pageControl?.reason)
     ?? readNonEmptyStringValue(extension?.reason)
     ?? readNonEmptyStringValue(nativeHost?.reason)
     ?? "Chrome Native Messaging and pageControl evidence is not ready.";
 }
 
-function readFinderAppReadinessReason(
-  finder: Record<string, unknown> | undefined
-): string | undefined {
-  return readNonEmptyStringValue(readRecord(finder?.desktopPreflight)?.reason)
-    ?? readNonEmptyStringValue(finder?.reason)
-    ?? readNonEmptyStringValue(readRecord(finder?.finderObservation)?.reason)
-    ?? readNonEmptyStringValue(readRecord(finder?.finderSemanticObservation)?.reason)
-    ?? readNonEmptyStringValue(readRecord(finder?.finderItemDragDrop)?.reason);
-}
-
-function isSupportedSmokeTarget(target: unknown): boolean {
-  return typeof target === "string" && SUPPORTED_SMOKE_TARGETS.has(target);
-}
-
-function collectUnsupportedSmokeTargets(
-  artifacts: Array<Record<string, unknown>>
-): string[] {
-  return [...new Set(artifacts
-    .map((artifact) => typeof artifact.target === "string" ? artifact.target : "unknown")
-    .filter((target) => !SUPPORTED_SMOKE_TARGETS.has(target)))]
-    .sort();
-}
-
-function readDashboardFinderSmokeSummary(
-  artifacts: Array<Record<string, unknown>>
-): Record<string, unknown> | undefined {
-  const finderArtifact = artifacts.find((artifact) => artifact.target === "finder");
-
-  return readRecord(finderArtifact?.finder);
-}
-
-function isDashboardFinderDesktopPreflightBlocked(
-  finderSmoke: Record<string, unknown> | undefined
-): boolean {
-  const desktopPreflight = readRecord(finderSmoke?.desktopPreflight);
-  const reason = typeof desktopPreflight?.reason === "string" ? desktopPreflight.reason : "";
-
-  return desktopPreflight?.result === "blocked"
-    && (
-      desktopPreflight.controllable === false
-      || desktopPreflight.frontmostBundleId === "com.apple.loginwindow"
-      || desktopPreflight.mainDisplayAsleep === true
-      || /desktop session|loginwindow|display.*asleep|unlock/i.test(reason)
-    );
-}
-
-function hasDashboardFinderAutomationPermissionReason(
-  finderSmoke: Record<string, unknown> | undefined
-): boolean {
-  return Boolean(readDashboardFinderAutomationReason(finderSmoke));
-}
-
-function readDashboardFinderAutomationReason(
-  finderSmoke: Record<string, unknown> | undefined
-): string | undefined {
-  return [
-    readRecord(finderSmoke?.finderObservation)?.reason,
-    readRecord(finderSmoke?.finderSemanticObservation)?.reason,
-    readRecord(finderSmoke?.finderItemDragDrop)?.reason,
-    finderSmoke?.reason
-  ].find((reason): reason is string =>
-    typeof reason === "string"
-    && /(finder automation|automation permission|apple events?|not authorized to send apple events|not permitted to control finder|tcc)/i.test(reason)
-  );
-}
-
 function createDashboardAlerts({
   permissions,
-  runtimeHealth,
-  smokeEvidence
+  runtimeHealth
 }: {
   permissions: Record<string, unknown>;
   runtimeHealth: Record<string, unknown>;
-  smokeEvidence: {
-    artifacts: Array<Record<string, unknown>>;
-  };
 }): Array<Record<string, unknown>> {
   const alerts: Array<Record<string, unknown>> = [];
   const desktopSession = readRecord(runtimeHealth.desktopSession);
   const extension = readRecord(runtimeHealth.extension);
   const nativeHost = readRecord(runtimeHealth.nativeHost);
   const runtimeSnapshot = readRecord(runtimeHealth.runtimeSnapshot);
-  const finderSmoke = readDashboardFinderSmokeSummary(smokeEvidence.artifacts);
-  const pageControl = readDashboardPageControlEvidence(runtimeHealth, smokeEvidence.artifacts);
+  const pageControl = readDashboardPageControlEvidence(runtimeHealth);
 
   if (permissions.screenRecording !== "granted") {
     alerts.push({
@@ -1211,39 +1062,11 @@ function createDashboardAlerts({
   }
 
   if (permissions.finderAutomation !== "granted") {
-    if (isDashboardFinderDesktopPreflightBlocked(finderSmoke)) {
-      const desktopPreflight = readRecord(finderSmoke?.desktopPreflight);
-      alerts.push({
-        code: "finder-automation-unproven",
-        severity: "info",
-        message: "Finder Automation has not been proven because the latest Finder smoke was blocked by desktop preflight.",
-        ...(typeof desktopPreflight?.reason === "string" ? { reason: desktopPreflight.reason } : {}),
-        ...(typeof desktopPreflight?.frontmostBundleId === "string"
-          ? { frontmostBundleId: desktopPreflight.frontmostBundleId }
-          : {}),
-        ...(typeof desktopPreflight?.mainDisplayAsleep === "boolean"
-          ? { mainDisplayAsleep: desktopPreflight.mainDisplayAsleep }
-          : {}),
-        ...(typeof desktopPreflight?.controllable === "boolean"
-          ? { controllable: desktopPreflight.controllable }
-          : {})
-      });
-    } else if (hasDashboardFinderAutomationPermissionReason(finderSmoke)) {
-      alerts.push({
-        code: "finder-automation-permission",
-        severity: "warning",
-        message: "Finder Automation appears blocked by macOS Automation permission.",
-        ...(readDashboardFinderAutomationReason(finderSmoke)
-          ? { reason: readDashboardFinderAutomationReason(finderSmoke) }
-          : {})
-      });
-    } else {
-      alerts.push({
-        code: "finder-automation-unknown",
-        severity: "info",
-        message: "Finder Automation has not been proven yet."
-      });
-    }
+    alerts.push({
+      code: "finder-automation-unknown",
+      severity: "info",
+      message: "Finder Automation is not granted in the current live permission check."
+    });
   }
 
   if (extension?.liveConnection === "stale" || readRecord(extension?.connection)?.state === "stale") {
@@ -1357,33 +1180,6 @@ function createDashboardAlerts({
       ...(Number.isFinite(runtimeSnapshot.snapshotAgeSeconds)
         ? { snapshotAgeSeconds: runtimeSnapshot.snapshotAgeSeconds }
         : {})
-    });
-  }
-
-  const staleTargets = smokeEvidence.artifacts
-    .filter((artifact) => artifact.stale === true && isSupportedSmokeTarget(artifact.target))
-    .map((artifact) => String(artifact.target))
-    .sort();
-  const unsupportedTargets = collectUnsupportedSmokeTargets(smokeEvidence.artifacts);
-  const unsupportedPassedTargets = collectUnsupportedSmokeTargets(
-    smokeEvidence.artifacts.filter((artifact) => artifact.result === "passed")
-  );
-
-  if (staleTargets.length > 0) {
-    alerts.push({
-      code: "smoke-evidence-stale",
-      severity: "warning",
-      message: `Smoke output is stale for: ${staleTargets.join(", ")}.`
-    });
-  }
-
-  if (unsupportedTargets.length > 0) {
-    alerts.push({
-      code: "smoke-evidence-unsupported",
-      severity: "warning",
-      message: `Unsupported smoke output is ignored for product readiness: ${unsupportedTargets.join(", ")}.`,
-      unsupportedTargets,
-      ...(unsupportedPassedTargets.length > 0 ? { unsupportedPassedTargets } : {})
     });
   }
 

@@ -86,24 +86,16 @@ const snapshot: DashboardSnapshot = {
       },
       finder: {
         app: "Finder",
-        state: "blocked",
-        source: "finder-smoke",
-        reason: "Finder Automation has not been proven because desktop preflight is blocked."
+        state: "ready",
+        source: "permission",
+        reason: "Finder Automation permission is granted."
       },
       ghostty: {
         app: "Ghostty",
         state: "needs-evidence",
-        source: "smoke-missing",
-        reason: "No fresh Ghostty smoke artifact has been recorded."
+        source: "runtime",
+        reason: "Ghostty route has no live readiness probe yet."
       }
-    },
-    recentSmokeEvidence: {
-      state: "needs-evidence",
-      requiredTargets: ["chrome", "cli"],
-      recentPassedTargets: ["dashboard"],
-      missingTargets: ["chrome", "cli"],
-      unsupportedTargets: ["voice"],
-      unsupportedPassedTargets: ["voice"]
     }
   },
   permissions: {
@@ -519,9 +511,8 @@ describe("DashboardApp", () => {
     expect(within(computerUse).getByRole("heading", { name: "Finder readiness" })).toBeInTheDocument();
     expect(within(computerUse).getByRole("heading", { name: "Ghostty readiness" })).toBeInTheDocument();
     expect(within(computerUse).getByText("Chrome Native Messaging host manifest is not installed.")).toBeInTheDocument();
-    expect(within(computerUse).getByText("Finder Automation has not been proven because desktop preflight is blocked.")).toBeInTheDocument();
-    expect(within(computerUse).getByText("No fresh Ghostty smoke artifact has been recorded.")).toBeInTheDocument();
-    expect(within(computerUse).getByText("ignored unsupported smoke: voice")).toBeInTheDocument();
+    expect(within(computerUse).getByText("Finder Automation permission is granted.")).toBeInTheDocument();
+    expect(within(computerUse).getByText("Ghostty route has no live readiness probe yet.")).toBeInTheDocument();
     expect(within(computerUse).getByText("Screen Recording")).toBeInTheDocument();
     expect(provider.compareDocumentPosition(computerUse) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(computerUse.compareDocumentPosition(graph) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -541,7 +532,7 @@ describe("DashboardApp", () => {
     const activity = screen.getByRole("region", { name: "Activity" });
     expect(within(activity).getByRole("heading", { name: "Activity" })).toBeInTheDocument();
     expect(within(activity).getByRole("heading", { name: "Latest blocker" })).toBeInTheDocument();
-    expect(within(activity).getByRole("heading", { name: "Runtime status" })).toBeInTheDocument();
+    expect(within(activity).queryByRole("heading", { name: "Runtime status" })).not.toBeInTheDocument();
     expect(within(activity).getByText("turn idle")).toBeInTheDocument();
     expect(within(activity).getAllByText("Actions").length).toBeGreaterThan(0);
 
@@ -573,7 +564,7 @@ describe("DashboardApp", () => {
 
     expect(screen.getByRole("region", { name: "Activity" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Knowledge graph" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Runtime status" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Runtime status" })).not.toBeInTheDocument();
   });
 
   it("frames Computer Use as an agent tool layer instead of a primary chat surface", async () => {
@@ -852,7 +843,6 @@ describe("DashboardApp", () => {
     expect(within(checklist).getByText("System Settings > Privacy & Security > Automation")).toBeInTheDocument();
     expect(within(checklist).getByText("Allow skfiy to control Finder")).toBeInTheDocument();
     expect(within(checklist).getByText("Enable Finder under skfiy, then keep Finder available.")).toBeInTheDocument();
-    expect(within(checklist).getByText("Rerun Finder smoke")).toBeInTheDocument();
   });
 
   it("runs an existing skfiy automation monitor from the dashboard", async () => {

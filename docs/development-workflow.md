@@ -22,18 +22,9 @@ skfiy only handles agent requests and authorized desktop actions. OS-level input
 
 ## Smoke Tests
 
-Use `smoke:v2` when you need a layered gate that is quiet by default:
-
-- `npm run smoke:v2 -- --output .skfiy-smoke/v2/silent.json --require-passed`
-- `npm run smoke:v2 -- --profile release --output .skfiy-smoke/v2/release.json --require-passed`
-- `npm run smoke:v2 -- --profile field --output .skfiy-smoke/v2/field.json`
-
-`smoke:v2` without a profile uses `silent`; it must not steal mouse or keyboard
-focus. The `release` profile combines contract and packaged no-focus checks.
-The `field` profile is opt-in only because it can activate skfiy, Ghostty,
-Finder, Chromium/Chrome, or other target apps.
-
-Use these individual smoke targets when a touched surface needs direct verification:
+Use the individual smoke target for the touched surface. Default smoke lanes
+must be quiet: they should not steal mouse or keyboard focus unless the command
+has an explicit focus opt-in such as `--allow-focus-steal`.
 
 - `npm run smoke:ui -- --output .skfiy-smoke/ui-current.json`
 - `npm run smoke:dashboard -- --output .skfiy-smoke/dashboard-current.json`
@@ -48,8 +39,8 @@ Use these individual smoke targets when a touched surface needs direct verificat
 ## Local Verification Flow
 
 1. Build and package `dist/skfiy.app` plus `dist/skfiy`.
-2. Run `smoke:v2 --profile release`, then UI, Dashboard, Ghostty, Chrome,
-   Finder, and optional money-run smokes when those surfaces changed.
+2. Run UI, Dashboard, Ghostty, Chrome, Finder, and optional money-run smokes
+   when those surfaces changed.
 3. Keep smoke JSON only while it is useful for debugging the current change.
 4. Do not create release, cohort, or tester-proof artifacts from local smoke output.
 
@@ -69,7 +60,6 @@ The dashboard is user-facing, not developer-only. It should show:
 - Agent provider connection and configuration state.
 - Computer Use readiness: desktop session, Screen Recording, Accessibility, Finder, Chrome bridge.
 - Current turn and replay timeline.
-- Recent smoke results.
 - Long-horizon money-run supervision status.
 
 Default Dashboard UX should lead with chat readiness, Browser Context, and

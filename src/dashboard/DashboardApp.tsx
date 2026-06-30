@@ -74,9 +74,7 @@ import {
   readProviderSummaries,
   readReadinessSummary,
   readRecentActivity,
-  readRuntimeEvidenceSummary,
   readSnapshotState,
-  readUnsupportedSmokeEvidence,
   readUserAttentionSummary,
   type DashboardAppReadinessLane,
   type DashboardAutomationSummary,
@@ -89,7 +87,6 @@ import {
   type DashboardNextAction,
   type DashboardReadinessSummary,
   type DashboardRecentActivity,
-  type DashboardRuntimeEvidenceSummary,
   type DashboardStatusItem,
   type DashboardUserAttentionSummary,
   type Tone
@@ -466,11 +463,9 @@ function DashboardContent({
   const computerUse = useMemo(() => readComputerUseReadiness(snapshot), [snapshot]);
   const appReadiness = useMemo(() => readAppReadinessLanes(snapshot), [snapshot]);
   const automation = useMemo(() => readAutomationSummary(snapshot), [snapshot]);
-  const unsupportedSmoke = useMemo(() => readUnsupportedSmokeEvidence(snapshot), [snapshot]);
   const providers = useMemo(() => readProviderSummaries(snapshot), [snapshot]);
   const activity = useMemo(() => readRecentActivity(snapshot), [snapshot]);
   const latestSignal = useMemo(() => readLatestTaskSignal(snapshot), [snapshot]);
-  const runtimeEvidence = useMemo(() => readRuntimeEvidenceSummary(snapshot), [snapshot]);
   const nextAction = useMemo(() => readNextAction(snapshot), [snapshot]);
   const userAttention = useMemo(() => readUserAttentionSummary(snapshot), [snapshot]);
   const alerts = useMemo(() => readAlertMessages(snapshot), [snapshot]);
@@ -623,11 +618,6 @@ function DashboardContent({
           {appReadiness.map((lane) => (
             <AppReadinessCard key={lane.id} lane={lane} />
           ))}
-          {unsupportedSmoke ? (
-            <div className="skfiy-dashboard-inline-list skfiy-dashboard-grid-note">
-              <StatusChip tone="warning">{unsupportedSmoke}</StatusChip>
-            </div>
-          ) : null}
         </div>
       </section>
 
@@ -771,7 +761,6 @@ function DashboardContent({
           knowledgeGraph={knowledgeGraph}
           nextAction={nextAction}
           readiness={readiness}
-          runtimeEvidence={runtimeEvidence}
           stateItems={stateItems}
         />
         <div className="skfiy-dashboard-grid skfiy-dashboard-grid--two">
@@ -803,7 +792,6 @@ function DashboardContent({
             </Card.Content>
           </Card.Root>
           <LatestSignalCard signal={latestSignal} />
-          <RuntimeEvidenceCard evidence={runtimeEvidence} />
         </div>
       </section>
 
@@ -994,7 +982,6 @@ function DashboardCommandCenter({
   knowledgeGraph,
   nextAction,
   readiness,
-  runtimeEvidence,
   stateItems
 }: {
   activity: DashboardRecentActivity;
@@ -1005,14 +992,12 @@ function DashboardCommandCenter({
   knowledgeGraph: ReturnType<typeof readKnowledgeGraph>;
   nextAction: DashboardNextAction;
   readiness: DashboardReadinessSummary;
-  runtimeEvidence: DashboardRuntimeEvidenceSummary;
   stateItems: DashboardStatusItem[];
 }) {
   const radarMetrics = [
     { label: "Readiness", score: readToneScore(readiness.tone), tone: readiness.tone },
     { label: "Desktop", score: readToneScore(computerUse.desktop.tone), tone: computerUse.desktop.tone },
     { label: "Browser", score: readToneScore(chromeControl.tone), tone: chromeControl.tone },
-    { label: "Runtime", score: readToneScore(runtimeEvidence.tone), tone: runtimeEvidence.tone },
     { label: "Alerts", score: alerts.length === 0 ? 100 : Math.max(10, 80 - alerts.length * 18), tone: alerts.length === 0 ? "success" as const : "warning" as const }
   ];
   const operationalScore = Math.round(
@@ -1022,8 +1007,7 @@ function DashboardCommandCenter({
     { label: "Agent", detail: capabilities[0]?.value ?? "provider", tone: capabilities[0]?.tone ?? "neutral" },
     { label: "Memory", detail: `${knowledgeGraph.nodes.filter((node) => node.kind === "memory").length} nodes`, tone: readGraphTone(knowledgeGraph, "memory") },
     { label: "Browser", detail: chromeControl.label, tone: chromeControl.tone },
-    { label: "Tool layer", detail: computerUse.desktop.value, tone: computerUse.desktop.tone },
-    { label: "Runtime", detail: runtimeEvidence.value, tone: runtimeEvidence.tone }
+    { label: "Tool layer", detail: computerUse.desktop.value, tone: computerUse.desktop.tone }
   ];
   const activityBars = [
     { label: "Actions", value: activity.actionCount ?? 0, tone: "success" as const },
@@ -1670,26 +1654,6 @@ function LatestSignalCard({ signal }: { signal: DashboardLatestTaskSignal }) {
         <p className="skfiy-dashboard-message">{signal.detail}</p>
         <div className="skfiy-dashboard-inline-list">
           <StatusChip tone={signal.tone}>{signal.value}</StatusChip>
-        </div>
-      </Card.Content>
-    </Card.Root>
-  );
-}
-
-function RuntimeEvidenceCard({ evidence }: { evidence: DashboardRuntimeEvidenceSummary }) {
-  return (
-    <Card.Root className="skfiy-dashboard-card skfiy-dashboard-card--wide" variant="secondary">
-      <Card.Header className="skfiy-dashboard-card-header">
-        <div>
-          <Card.Title>{evidence.title}</Card.Title>
-          <Card.Description>Recent smoke output</Card.Description>
-        </div>
-        <Activity size={18} aria-hidden="true" />
-      </Card.Header>
-      <Card.Content className="skfiy-dashboard-card-content">
-        <p className="skfiy-dashboard-message">{evidence.detail}</p>
-        <div className="skfiy-dashboard-inline-list">
-          <StatusChip tone={evidence.tone}>{evidence.value}</StatusChip>
         </div>
       </Card.Content>
     </Card.Root>

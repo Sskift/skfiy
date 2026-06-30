@@ -97,7 +97,6 @@ describe("CLI product smoke script", () => {
       "chrome-status",
       "mcp-serve-json",
       "dashboard-json",
-      "release-check-json",
       "smoke-dashboard-json"
     ]);
     expect(CLI_BASIC_COMMAND_IDS).toEqual([

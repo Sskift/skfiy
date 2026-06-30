@@ -7,7 +7,6 @@ export const DASHBOARD_PANEL_IDS = [
   "current-turn",
   "replay",
   "app-policy",
-  "smoke-evidence",
   "long-horizon-supervision",
   "alerts"
 ] as const;
@@ -76,7 +75,7 @@ const DASHBOARD_PANELS: DashboardPanel[] = [
       "command-surface",
       "extension-readiness",
       "packaged-binary",
-      "recent-smoke-evidence"
+      "app-readiness"
     ],
     actions: []
   },
@@ -131,19 +130,6 @@ const DASHBOARD_PANELS: DashboardPanel[] = [
     ]
   },
   {
-    id: "smoke-evidence",
-    title: "Smoke status",
-    signals: [
-      "ui",
-      "ghostty",
-      "chrome",
-      "finder",
-      "money-run",
-      "pass-or-block-reasons"
-    ],
-    actions: []
-  },
-  {
     id: "long-horizon-supervision",
     title: "Long-horizon supervision",
     signals: [
@@ -162,7 +148,7 @@ const DASHBOARD_PANELS: DashboardPanel[] = [
       "desktop-locked-or-asleep",
       "helper-not-signed",
       "extension-disconnected",
-      "smoke-evidence-stale"
+      "runtime-snapshot-stale"
     ],
     actions: []
   }

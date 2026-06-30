@@ -8,7 +8,6 @@ import {
   rm,
   writeFile
 } from "node:fs/promises";
-import { waitFor } from "@testing-library/react";
 import { createDashboardDescriptor } from "./dashboard-status";
 import {
   createDashboardHttpResponse,
@@ -132,47 +131,7 @@ function readFirstSseEvent(url: string): Promise<{
   });
 }
 
-async function renderDashboardHtmlWithSnapshot(
-  snapshot: unknown
-): Promise<() => void> {
-  const response = createDashboardHttpResponse({
-    method: "GET",
-    url: "http://127.0.0.1:8787/"
-  });
-  const scriptMatch = response.body.match(/<script>([\s\S]*)<\/script>/);
-  const previousFetch = window.fetch;
-  const previousEventSource = window.EventSource;
 
-  Object.defineProperty(window, "EventSource", {
-    configurable: true,
-    writable: true,
-    value: undefined
-  });
-  window.fetch = async () => ({
-    ok: true,
-    json: async () => snapshot
-  } as Response);
-
-  document.open();
-  document.write(response.body.replace(/<script>[\s\S]*<\/script>/, ""));
-  document.close();
-  window.eval(scriptMatch?.[1] ?? "");
-
-  await waitFor(() => {
-    expect(document.querySelector("[data-snapshot-state]")?.textContent)
-      .toContain("Snapshot");
-  });
-
-  return () => {
-    window.fetch = previousFetch;
-    Object.defineProperty(window, "EventSource", {
-      configurable: true,
-      writable: true,
-      value: previousEventSource
-    });
-    document.body.innerHTML = "";
-  };
-}
 
 function createChromeControlDashboardSnapshot({
   extension = {},
@@ -246,14 +205,7 @@ function createInMemoryAutomationMonitorIo() {
   };
 }
 
-async function readAppsSitesPanelText(snapshot: unknown): Promise<string> {
-  const cleanup = await renderDashboardHtmlWithSnapshot(snapshot);
-  try {
-    return document.querySelector('[data-user-panel="apps-sites"]')?.textContent ?? "";
-  } finally {
-    cleanup();
-  }
-}
+
 
 describe("dashboard loopback HTTP response helper", () => {
   it("serves the descriptor JSON without echoing requested host or tokens", () => {
@@ -281,7 +233,7 @@ describe("dashboard loopback HTTP response helper", () => {
     expect(response.body).not.toContain("token=");
   });
 
-  it("serves a dashboard HTML shell that renders snapshot-backed operator panels", () => {
+  it("serves a minimal fallback shell when built dashboard assets are missing", () => {
     const response = createDashboardHttpResponse({
       method: "GET",
       url: "http://127.0.0.1:8787/"
@@ -291,93 +243,11 @@ describe("dashboard loopback HTTP response helper", () => {
     expect(response.headers["content-type"]).toBe("text/html; charset=utf-8");
     expect(response.body).toContain("<!doctype html>");
     expect(response.body).toContain("skfiy Dashboard");
-    expect(response.body).toContain("/descriptor.json");
-    expect(response.body).toContain("/snapshot.json");
-    expect(response.body).not.toContain("/api/evidence-summary");
-    expect(response.body).toContain('aria-label="skfiy user dashboard"');
-    expect(response.body).toContain('data-user-panel="home"');
-    expect(response.body).toContain('data-user-panel="approvals"');
-    expect(response.body).toContain('data-user-panel="activity"');
-    expect(response.body).toContain('data-user-panel="apps-sites"');
-    expect(response.body).toContain('data-user-panel="permissions"');
-    expect(response.body).toContain('data-user-panel="agents"');
-    expect(response.body).toContain("renderUserDashboard(snapshot)");
-    expect(response.body).toContain("readUserNextAction(snapshot)");
-    expect(response.body).toContain("Advanced Diagnostics");
-    expect(response.body).toContain("runtime-health");
-    expect(response.body).toContain("operator-readiness");
-    expect(response.body).not.toContain("/api/operator-evidence");
-    expect(response.body).not.toContain("data-evidence-summary-panel");
-    expect(response.body).not.toContain("data-evidence-summary-status");
-    expect(response.body).not.toContain("data-evidence-summary-body");
-    expect(response.body).not.toContain("data-operator-evidence-panel");
-    expect(response.body).not.toContain("data-operator-evidence-status");
-    expect(response.body).not.toContain("data-operator-evidence-body");
+    expect(response.body).toContain("Run <code>npm run build</code>");
     expect(response.body).toContain("data-dashboard-root");
-    expect(response.body).toContain("data-snapshot-state");
-    expect(response.body).toContain("Loading snapshot");
-    expect(response.body).toContain('data-panel-body="runtime-health"');
-    expect(response.body).toContain('data-panel-body="operator-readiness"');
-    expect(response.body).toContain('data-panel-body="long-horizon-supervision"');
-    expect(response.body).not.toContain('data-panel-body="dogfood-release"');
-    expect(response.body).toContain('new EventSource("/events")');
-    expect(response.body).toContain('fetch("/snapshot.json", { cache: "no-store" })');
-    expect(response.body).toContain("/api/chrome-host-policy");
-    expect(response.body).toContain("/api/chrome-control-action");
-    expect(response.body).toContain("data-chrome-control-launcher");
-    expect(response.body).toContain("launchChromeControlAction(");
-    expect(response.body).not.toContain("renderEvidenceSummaryPanel(snapshot)");
-    expect(response.body).not.toContain("createEvidenceSummaryLanes(snapshot)");
-    expect(response.body).toContain("renderSmokeEvidencePanel(snapshot)");
-    expect(response.body).toContain("createFinderSmokeRows(finderArtifact)");
-    expect(response.body).toContain("renderAppPolicyPanel(snapshot)");
-    expect(response.body).toContain("createChromePageSafetyRows(chromeArtifact)");
-    expect(response.body).toContain("createChromePageControlRows(snapshot, chromeArtifact)");
-    expect(response.body).toContain("chrome page safety");
-    expect(response.body).toContain("chrome pageControl");
-    expect(response.body).toContain("pageControl capable");
-    expect(response.body).toContain("active tab");
-    expect(response.body).toContain("content script");
-    expect(response.body).toContain("DOM actions");
-    expect(response.body).toContain("click/fill/submit/scroll");
-    expect(response.body).toContain("pageControl reason");
-    expect(response.body).toContain("pageControl next");
-    expect(response.body).toContain("formatChromePageControlCapability(capabilities.domActions)");
-    expect(response.body).toContain("formatChromePageControlActions(capabilities)");
-    expect(response.body).toContain("sensitive-form-prefill");
-    expect(response.body).toContain("createFinderSmokeRows(finderArtifact)");
-    expect(response.body).toContain("desktop preflight");
-    expect(response.body).toContain("frontmost bundle");
-    expect(response.body).toContain("finder observation");
-    expect(response.body).toContain("data-chrome-policy-host-input");
-    expect(response.body).toContain("data-chrome-policy-feedback");
-    expect(response.body).toContain('createChromePolicyButton("refresh", "Refresh")');
-    expect(response.body).toContain('createChromePolicyButton("always-allow", "Always")');
-    expect(response.body).toContain('createChromePolicyButton("block", "Block")');
-    expect(response.body).toContain('createChromePolicyButton("ask", "Ask")');
-    expect(response.body).toContain('createChromePolicyButton("reset", "Reset")');
-    expect(response.body).toContain("formatChromePolicyEntries(hostPolicy, policy)");
-    expect(response.body).toContain("renderLongHorizonPanel");
-    expect(response.body).not.toContain("renderOperatorEvidencePanel(snapshot)");
-    expect(response.body).toContain("renderOperatorReadinessPanel(snapshot)");
-    expect(response.body).toContain("groupAlerts(alerts)");
-    expect(response.body).toContain("createAlertBand(group)");
-    expect(response.body).toContain("data-alert-groups");
-    expect(response.body).toContain("data-alert-group");
-    expect(response.body).toContain("Desktop session");
-    expect(response.body).toContain("Chrome bridge");
-    expect(response.body).toContain("RUNTIME_SNAPSHOT_STALE_SECONDS");
-    expect(response.body).toContain("readRuntimeSnapshotFreshness(snapshot, turn)");
-    expect(response.body).toContain("formatRuntimeAction(turn.latestAction)");
-    expect(response.body).toContain("formatRuntimeVerification(turn.latestVerification)");
-    expect(response.body).toContain("formatRuntimeScreenshot(turn.latestScreenshot)");
-    expect(response.body).toContain("formatRuntimeTimelineTail(replay.timelineTail)");
-    expect(response.body).toContain("snapshot freshness");
-    expect(response.body).toContain("snapshot age");
-    expect(response.body).toContain('row("approval", turn.approvalState)');
-    expect(response.body).toContain('row("stop", turn.stopState)');
-    expect(response.body).toContain('row("latest verify", formatRuntimeVerification(turn.latestVerification))');
-    expect(response.body).toContain('row("timeline tail", formatRuntimeTimelineTail(replay.timelineTail))');
+    expect(response.body).not.toContain("renderUserDashboard(snapshot)");
+    expect(response.body).not.toContain("renderSmokeEvidencePanel(snapshot)");
+    expect(response.body).not.toContain("Advanced Diagnostics");
     expect(response.body).not.toContain("token=");
   });
 
@@ -773,350 +643,6 @@ describe("dashboard loopback HTTP response helper", () => {
     }
   });
 
-  it("renders one-click Chrome control launchers for actionable pages", async () => {
-    const cleanup = await renderDashboardHtmlWithSnapshot(createChromeControlDashboardSnapshot({
-      extension: {
-        extensionIds: ["plcpkkhlcacihjfohlojdknnkademlno"]
-      },
-      pageControl: {
-        state: "ready",
-        capable: true,
-        activeTab: {
-          state: "available",
-          tabId: 7,
-          windowId: 1,
-          host: "example.test",
-          scheme: "https"
-        },
-        capabilities: {
-          domActions: true,
-          screenshot: true,
-          click: true,
-          fill: true,
-          submit: true,
-          scroll: true
-        }
-      }
-    }));
-
-    try {
-      const appsSitesPanel = document.querySelector('[data-user-panel="apps-sites"]');
-
-      expect(appsSitesPanel?.querySelector('[data-chrome-control-launcher="observe"]')?.textContent)
-        .toContain("Observe");
-      expect(appsSitesPanel?.querySelector('[data-chrome-control-launcher="screenshot"]')?.textContent)
-        .toContain("Screenshot");
-      expect(appsSitesPanel?.querySelector('[data-chrome-control-launcher="click"]')?.textContent)
-        .toContain("Click");
-      expect(appsSitesPanel?.querySelector('[data-chrome-control-launcher="fill"]')?.textContent)
-        .toContain("Fill");
-      expect(appsSitesPanel?.querySelector('[data-chrome-control-launcher="submit"]')?.textContent)
-        .toContain("Submit");
-      expect(appsSitesPanel?.querySelector('[data-chrome-control-launcher="scroll"]')?.textContent)
-        .toContain("Scroll");
-      expect(appsSitesPanel?.querySelector('[data-chrome-control-selector-input]'))
-        .not.toBeNull();
-      expect(appsSitesPanel?.querySelector('[data-chrome-control-text-input]'))
-        .not.toBeNull();
-    } finally {
-      cleanup();
-    }
-  });
-
-  it("renders user-facing Chrome control states in Apps and Sites", async () => {
-    const readyControl = {
-      state: "ready",
-      capable: true,
-      reason: "Ready for page control.",
-      activeTab: { state: "available", tabId: 7, host: "example.test" },
-      contentScript: { state: "loaded" },
-      capabilities: {
-        domActions: true,
-        screenshot: true,
-        click: true,
-        fill: true,
-        submit: true,
-        scroll: true
-      },
-      nextAction: "Ready for pageControl actions."
-    };
-    const cases = [
-      {
-        label: "ready page",
-        expected: "Ready to control this page",
-        snapshot: createChromeControlDashboardSnapshot({
-          extension: {
-            extensionIds: ["plcpkkhlcacihjfohlojdknnkademlno"]
-          },
-          pageControl: readyControl
-        })
-      },
-      {
-        label: "DOM actions without screenshot permission",
-        expected: "DOM actions ready, screenshot needs permission",
-        snapshot: createChromeControlDashboardSnapshot({
-          pageControl: {
-            ...readyControl,
-            state: "partial",
-            capable: true,
-            capabilities: {
-              ...readyControl.capabilities,
-              screenshot: false
-            },
-            chromeCapturePermission: { state: "missing" },
-            reason: "Chrome capture permission is missing."
-          }
-        })
-      },
-      {
-        label: "skfiy host policy blocked",
-        expected: "Needs skfiy host approval",
-        snapshot: createChromeControlDashboardSnapshot({
-          pageControl: {
-            state: "blocked_by_host_policy",
-            capable: false,
-            activeTab: { state: "available", host: "blocked.test" },
-            capabilities: { domActions: false, screenshot: false },
-            blockers: [{ code: "blocked_by_host_policy" }]
-          }
-        })
-      },
-      {
-        label: "Chrome site access blocked",
-        expected: "Needs Chrome site access",
-        snapshot: createChromeControlDashboardSnapshot({
-          pageControl: {
-            state: "blocked_by_chrome_host_permission",
-            capable: false,
-            activeTab: { state: "available", host: "needs-access.test" },
-            capabilities: { domActions: false, screenshot: false },
-            blockers: [{ code: "blocked_by_chrome_host_permission" }]
-          }
-        })
-      },
-      {
-        label: "extension refresh required",
-        expected: "Extension needs refresh",
-        snapshot: createChromeControlDashboardSnapshot({
-          extension: {
-            state: "stale",
-            connection: { state: "stale" }
-          },
-          pageControl: readyControl
-        })
-      },
-      {
-        label: "desktop locked during extension refresh",
-        expected: "Desktop locked for extension refresh",
-        snapshot: createChromeControlDashboardSnapshot({
-          desktopSession: {
-            state: "blocked",
-            frontmostBundleId: "com.apple.loginwindow",
-            frontmostLocalizedName: "loginwindow",
-            cgSessionScreenIsLocked: true,
-            ioConsoleLocked: true,
-            mainDisplayAsleep: true
-          },
-          extension: {
-            state: "stale",
-            connection: { state: "stale" }
-          },
-          pageControl: readyControl
-        })
-      },
-      {
-        label: "internal Chrome page",
-        expected: "Internal Chrome page cannot be controlled",
-        snapshot: createChromeControlDashboardSnapshot({
-          pageControl: {
-            state: "unavailable",
-            capable: false,
-            activeTab: { state: "blocked", host: "chrome://extensions", scheme: "chrome" },
-            capabilities: { domActions: false, screenshot: false },
-            blockers: [{ code: "internal_chrome_page" }]
-          }
-        })
-      },
-      {
-        label: "tab fallback",
-        expected: "Using Chrome tab fallback",
-        snapshot: createChromeControlDashboardSnapshot({
-          extension: {
-            tabDiscovery: {
-              result: "verified",
-              discoveryMode: "chrome-apple-events",
-              tabs: [{ id: 7, host: "example.test", eligible: true }]
-            }
-          },
-          pageControl: readyControl
-        })
-      },
-      {
-        label: "screenshot fallback",
-        expected: "Falling back to screenshot",
-        snapshot: createChromeControlDashboardSnapshot({
-          pageControl: {
-            state: "content_script_not_loaded",
-            capable: false,
-            activeTab: { state: "available", host: "fallback.test" },
-            contentScript: { state: "not_loaded" },
-            capabilities: { domActions: false, screenshot: false },
-            blockers: [{ code: "content_script_not_loaded" }]
-          }
-        })
-      }
-    ];
-
-    for (const testCase of cases) {
-      const text = await readAppsSitesPanelText(testCase.snapshot);
-      expect(text, testCase.label).toContain(testCase.expected);
-    }
-
-    const readyText = await readAppsSitesPanelText(cases[0].snapshot);
-    expect(readyText).toContain("Observe current page: ./dist/skfiy chrome observe --extension-id plcpkkhlcacihjfohlojdknnkademlno --target-tab-id 7 --json");
-    expect(readyText).toContain("Screenshot current page: ./dist/skfiy chrome screenshot --extension-id plcpkkhlcacihjfohlojdknnkademlno --target-tab-id 7 --json");
-  });
-
-  it("renders live runtime snapshot freshness and latest turn summaries in the dashboard shell", async () => {
-    const descriptor = createDashboardDescriptor({ port: 8787 });
-    const cleanup = await renderDashboardHtmlWithSnapshot({
-      schemaVersion: 1,
-      generatedAt: "2026-06-20T00:01:00.000Z",
-      descriptor,
-      runtimeHealth: {
-        dashboard: { state: "running", url: descriptor.url },
-        runtimeSnapshot: {
-          state: "available",
-          observedAt: "2026-06-20T00:00:20.000Z"
-        }
-      },
-      operatorReadiness: { state: "ready" },
-      permissions: {},
-      currentTurn: {
-        state: "executing",
-        source: "runtime-snapshot",
-        command: "pwd",
-        targetApp: "Ghostty",
-        latestAction: {
-          type: "type_text",
-          textLength: 3
-        },
-        latestVerification: {
-          type: "verify",
-          actionType: "press_key",
-          status: "passed",
-          message: "enter accepted"
-        },
-        latestScreenshot: {
-          stage: "after",
-          path: "/tmp/after.png",
-          recommendation: "structured_first",
-          sourceCount: 2
-        }
-      },
-      replay: {
-        state: "available",
-        source: "runtime-snapshot",
-        screenshotCount: 2,
-        actionCount: 3,
-        verificationCount: 1,
-        screenshots: [
-          { stage: "before", path: "/tmp/before.png" },
-          {
-            stage: "after",
-            path: "/tmp/after.png",
-            recommendation: "structured_first",
-            sourceCount: 2
-          }
-        ],
-        actions: [
-          { type: "plan", providerLabel: "External CUA", command: "pwd" },
-          { type: "type_text", textLength: 3 }
-        ],
-        verifications: [
-          {
-            type: "verify",
-            actionType: "press_key",
-            status: "passed",
-            message: "enter accepted"
-          }
-        ],
-        timelineTail: [
-          { status: "executing", message: "Typing command." },
-          { status: "completed", command: "pwd" }
-        ]
-      },
-      smokeEvidence: { artifacts: [] },
-      longHorizon: { state: "unknown" },
-      alerts: []
-    });
-
-    const currentTurnPanel = document.querySelector('[data-panel-id="current-turn"]');
-    const replayPanel = document.querySelector('[data-panel-id="replay"]');
-
-    expect(currentTurnPanel?.textContent).toContain("Stale");
-    expect(currentTurnPanel?.textContent).toContain("snapshot freshness");
-    expect(currentTurnPanel?.textContent).toContain("stale");
-    expect(currentTurnPanel?.textContent).toContain("40s old (2026-06-20T00:00:20.000Z)");
-    expect(currentTurnPanel?.textContent).toContain("runtime-snapshot");
-    expect(currentTurnPanel?.textContent).toContain("type_text: 3 chars");
-    expect(currentTurnPanel?.textContent).toContain("press_key: passed - enter accepted");
-    expect(currentTurnPanel?.textContent).toContain("after: /tmp/after.png (structured_first 2 sources)");
-    expect(replayPanel?.textContent).toContain("Stale");
-    expect(replayPanel?.textContent).toContain("type_text: 3 chars");
-    expect(replayPanel?.textContent).toContain("completed: pwd");
-
-    cleanup();
-  });
-
-  it("renders runtime snapshot empty state without treating fresh installs as stale", async () => {
-    const descriptor = createDashboardDescriptor({ port: 8787 });
-    const cleanup = await renderDashboardHtmlWithSnapshot({
-      schemaVersion: 1,
-      generatedAt: "2026-06-20T00:01:00.000Z",
-      descriptor,
-      runtimeHealth: {
-        dashboard: { state: "running", url: descriptor.url },
-        runtimeSnapshot: {
-          state: "missing",
-          reason: "Runtime snapshot has not been recorded yet.",
-          emptyReasonCode: "runtime-snapshot-missing",
-          freshInstall: true
-        }
-      },
-      operatorReadiness: { state: "needs-evidence" },
-      permissions: {},
-      currentTurn: {
-        state: "idle",
-        source: "runtime-snapshot",
-        reason: "Runtime snapshot has not been recorded yet.",
-        emptyReasonCode: "runtime-snapshot-missing",
-        freshInstall: true
-      },
-      replay: {
-        state: "empty",
-        source: "runtime-snapshot",
-        reason: "Runtime snapshot has not been recorded yet.",
-        emptyReasonCode: "runtime-snapshot-missing",
-        freshInstall: true
-      },
-      smokeEvidence: { artifacts: [] },
-      longHorizon: { state: "unknown" },
-      alerts: []
-    });
-
-    const currentTurnPanel = document.querySelector('[data-panel-id="current-turn"]');
-    const replayPanel = document.querySelector('[data-panel-id="replay"]');
-
-    expect(currentTurnPanel?.textContent).toContain("Empty");
-    expect(currentTurnPanel?.textContent).toContain("snapshot freshnessempty");
-    expect(currentTurnPanel?.textContent).toContain("snapshot reasonRuntime snapshot has not been recorded yet.");
-    expect(replayPanel?.textContent).toContain("Empty");
-    expect(replayPanel?.textContent).toContain("snapshot freshnessempty");
-    expect(replayPanel?.textContent).toContain("snapshot reasonRuntime snapshot has not been recorded yet.");
-
-    cleanup();
-  });
 
   it("serves a token-free initial snapshot event for local live refresh", () => {
     const response = createDashboardHttpResponse(
@@ -1262,10 +788,16 @@ describe("dashboard loopback HTTP response helper", () => {
         state: "ready",
         path: "/repo/dist/skfiy"
       },
-      recentSmokeEvidence: {
-        requiredTargets: ["chrome", "cli"],
-        recentPassedTargets: [],
-        missingTargets: ["chrome", "cli"]
+      appReadiness: {
+        chrome: {
+          source: "runtime"
+        },
+        finder: {
+          source: "permission"
+        },
+        ghostty: {
+          source: "runtime"
+        }
       }
     });
     expect(snapshot.smokeEvidence.artifacts).toEqual([
@@ -2316,65 +1848,5 @@ describe("dashboard loopback HTTP response helper", () => {
     }
   });
 
-  it("renders Chrome control launcher results in user Activity", async () => {
-    const descriptor = createDashboardDescriptor({ port: 8787 });
-    const cleanup = await renderDashboardHtmlWithSnapshot({
-      schemaVersion: 1,
-      generatedAt: "2026-06-22T00:00:00.000Z",
-      descriptor,
-      runtimeHealth: {
-        dashboard: { state: "running", url: descriptor.url },
-        nativeHost: { state: "installed" },
-        desktopSession: { state: "controllable" },
-        extension: { state: "connected", connection: { state: "connected" } }
-      },
-      operatorReadiness: { state: "ready" },
-      permissions: {},
-      currentTurn: {
-        state: "idle",
-        chromeControlActivity: {
-          kind: "chrome-control-action",
-          title: "Chrome observe",
-          result: "verified",
-          target: {
-            app: "Google Chrome",
-            host: "127.0.0.1:59369",
-            tabId: 1782096947
-          }
-        }
-      },
-      replay: {
-        state: "available",
-        chromeControlActions: [
-          {
-            kind: "chrome-control-action",
-            title: "Chrome screenshot",
-            result: "blocked",
-            blockerReason: "Screenshot permission needed",
-            target: {
-              app: "Google Chrome",
-              host: "127.0.0.1:59369",
-              tabId: 1782096947
-            }
-          }
-        ]
-      },
-      smokeEvidence: { artifacts: [] },
-      longHorizon: { state: "unknown" },
-      alerts: []
-    });
 
-    try {
-      const activityPanel = document.querySelector('[data-user-panel="activity"]');
-
-      expect(activityPanel?.textContent).toContain("Chrome observe");
-      expect(activityPanel?.textContent).toContain("127.0.0.1:59369");
-      expect(activityPanel?.textContent).toContain("Verified");
-      expect(activityPanel?.textContent).toContain("tab 1782096947");
-      expect(activityPanel?.textContent).toContain("Chrome screenshot");
-      expect(activityPanel?.textContent).toContain("Screenshot permission needed");
-    } finally {
-      cleanup();
-    }
-  });
 });

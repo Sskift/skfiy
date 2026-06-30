@@ -843,30 +843,24 @@ describe("dashboard snapshot data", () => {
           appPath: "/repo/dist/skfiy.app",
           helperPath: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper"
         },
-        recentSmokeEvidence: {
-          state: "needs-evidence",
-          requiredTargets: ["chrome", "cli"],
-          recentPassedTargets: ["ui"],
-          missingTargets: ["chrome", "cli"]
-        },
         appReadiness: {
           chrome: {
             app: "Chrome",
-            state: "blocked",
+            state: "needs-evidence",
             source: "runtime",
             reason: "Chrome pageControl readiness has not been probed yet."
           },
           finder: {
             app: "Finder",
-            state: "blocked",
+            state: "needs-evidence",
             source: "permission",
-            reason: "Finder Automation has not been proven yet."
+            reason: "Finder Automation is not granted in the current live permission check."
           },
           ghostty: {
             app: "Ghostty",
             state: "needs-evidence",
-            source: "smoke-missing",
-            reason: "No fresh Ghostty smoke artifact has been recorded."
+            source: "runtime",
+            reason: "Ghostty route has no live readiness probe yet."
           }
         }
       },
@@ -923,7 +917,7 @@ describe("dashboard snapshot data", () => {
         {
           code: "finder-automation-unknown",
           severity: "info",
-          message: "Finder Automation has not been proven yet."
+          message: "Finder Automation is not granted in the current live permission check."
         },
         {
           code: "chrome-extension-not-connected",
@@ -991,7 +985,7 @@ describe("dashboard snapshot data", () => {
     });
   });
 
-  it("creates app-specific readiness lanes and marks unsupported smoke targets as ignored evidence", () => {
+  it("keeps app readiness and alerts driven by live state instead of smoke artifacts", () => {
     const snapshot = createDashboardSnapshot({
       generatedAt: "2026-06-22T09:00:00.000Z",
       descriptor: createDashboardDescriptor({ port: 8787 }),
@@ -1080,38 +1074,27 @@ describe("dashboard snapshot data", () => {
         chrome: {
           app: "Chrome",
           state: "blocked",
-          source: "chrome-smoke",
-          reason: "Chrome Native Messaging host manifest is not installed."
+          source: "runtime",
+          reason: "Chrome pageControl readiness has not been probed yet."
         },
         finder: {
           app: "Finder",
-          state: "blocked",
-          source: "finder-smoke",
-          reason: "Desktop session is locked or loginwindow is frontmost."
+          state: "needs-evidence",
+          source: "permission",
+          reason: "Finder Automation is not granted in the current live permission check."
         },
         ghostty: {
           app: "Ghostty",
-          state: "blocked",
-          source: "ghostty-smoke",
-          reason: "Desktop session is locked or loginwindow is frontmost."
+          state: "needs-evidence",
+          source: "runtime",
+          reason: "Ghostty route has no live readiness probe yet."
         }
-      },
-      recentSmokeEvidence: {
-        unsupportedTargets: ["voice"],
-        unsupportedPassedTargets: ["voice"],
-        recentPassedTargets: ["automation-monitor"]
       }
     });
-    expect(snapshot.alerts).toContainEqual({
-      code: "smoke-evidence-unsupported",
-      severity: "warning",
-      message: "Unsupported smoke output is ignored for product readiness: voice.",
-      unsupportedTargets: ["voice"],
-      unsupportedPassedTargets: ["voice"]
-    });
+    expect(snapshot.operatorReadiness).not.toHaveProperty("recent" + "SmokeEvidence");
   });
 
-  it("keeps passed Chrome app readiness from inheriting pageControl blocker text", () => {
+  it("uses live Chrome pageControl blockers instead of passed smoke artifacts", () => {
     const snapshot = createDashboardSnapshot({
       generatedAt: "2026-06-22T09:00:00.000Z",
       descriptor: createDashboardDescriptor({ port: 8787 }),
@@ -1144,9 +1127,9 @@ describe("dashboard snapshot data", () => {
       appReadiness: {
         chrome: {
           app: "Chrome",
-          state: "ready",
-          source: "chrome-smoke",
-          reason: "Fresh Chrome smoke evidence is available."
+          state: "blocked",
+          source: "runtime",
+          reason: "Host policy has not allowed this page."
         }
       }
     });
@@ -1868,12 +1851,6 @@ describe("dashboard snapshot data", () => {
           signing: true
         },
         signingState: "valid"
-      },
-      recentSmokeEvidence: {
-        state: "ready",
-        requiredTargets: ["chrome", "cli"],
-        recentPassedTargets: ["chrome", "cli", "codex-plugin", "dashboard"],
-        missingTargets: []
       }
     });
     expect(snapshot.permissions).toEqual({
@@ -2164,17 +2141,10 @@ describe("dashboard snapshot data", () => {
         stale: false
       }
     ]);
-    expect(snapshot.alerts).not.toContainEqual(expect.objectContaining({
-      code: "smoke-evidence-stale"
-    }));
     expect(snapshot.alerts).toContainEqual(expect.objectContaining({
-      code: "finder-automation-unproven",
+      code: "finder-automation-unknown",
       severity: "info",
-      frontmostBundleId: "com.apple.loginwindow",
-      controllable: false
-    }));
-    expect(snapshot.alerts).not.toContainEqual(expect.objectContaining({
-      code: "finder-automation-unknown"
+      message: "Finder Automation is not granted in the current live permission check."
     }));
     expect(JSON.stringify(snapshot)).not.toContain("token=");
   });
@@ -2224,7 +2194,7 @@ describe("dashboard snapshot data", () => {
     ]);
   });
 
-  it("uses installed-extension action pageControl evidence for dashboard launchers", () => {
+  it("keeps installed-extension action pageControl evidence out of live runtime health", () => {
     const descriptor = createDashboardDescriptor({ port: 8787 });
     const files: Record<string, string> = {
       "/repo/package.json": JSON.stringify({
@@ -2318,12 +2288,10 @@ describe("dashboard snapshot data", () => {
     });
     const extension = snapshot.runtimeHealth.extension as Record<string, unknown>;
     expect(extension.pageControl).toMatchObject({
-      source: "chrome-smoke-action",
-      activeTab: {
-        tabId: 123,
-        host: "127.0.0.1:60329"
-      }
+      source: "dashboard-empty",
+      state: "not-probed"
     });
+    expect(extension.pageControl).not.toHaveProperty("activeTab");
   });
 
   it("marks a missing runtime snapshot as an explicit fresh-install empty state", () => {

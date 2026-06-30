@@ -127,9 +127,9 @@ Acceptance for that package:
 - Malformed runtime snapshot state is surfaced as
   `runtime-snapshot-invalid` in Dashboard while current-turn data falls
   back to `unknown` before UI presents replay/current-turn data as trustworthy.
-- No-focus validation remains the default: `smoke:v2` defaults to `silent`,
-  `smoke:v2 --profile release` must record `stealsFocus: false`, and visible
-  field smoke is opt-in only.
+- No-focus validation remains the default. Individual smoke lanes must stay
+  quiet unless the command explicitly opts into foreground control with
+  `--allow-focus-steal`.
 
 Documentation cleanup rule for this package: delete or fold short research
 notes once their contract is represented by code tests and canonical docs.
@@ -142,11 +142,7 @@ visual evidence has passed. `npm run smoke:desktop-session -- --output
 .skfiy-smoke/desktop-session-current.json` records `result: "passed"` with
 Screen Recording and Accessibility granted, a controllable desktop session,
 `ioConsoleLocked: false`, `mainDisplayAsleep: false`, and a non-black screenshot.
-`npm run build` packages `dist/skfiy.app`. `npm run smoke:v2 -- --profile
-release --output .skfiy-smoke/v2/release.json --require-passed` records
-aggregate `result: "passed"` with accepted `cli-basic`, `ui-product`, and
-`dashboard-product` scenarios, all no-focus where applicable
-(`stealsFocus: false`). The individual UI smoke records the already-authorized
+`npm run build` packages `dist/skfiy.app`. The individual UI smoke records the already-authorized
 `result: "no-onboarding"` state, `launchMode: "hidden"`, pet drag proof,
 assistant conversation proof, stop-turn proof, and cleanup with no remaining
 app processes. The individual Dashboard smoke records `result: "passed"` through
@@ -218,13 +214,12 @@ desktop-session authorization and product design gaps.
   and renderer task status contracts now carry `planned`, `running`, `denied`,
   `blocked`, and `cancelled` without collapsing them into idle or failed UI.
 - Dashboard parity: React now renders app readiness lanes for Chrome, Finder,
-  and Ghostty, provider details, replay state, and
-  ignored unsupported smoke evidence. `smoke:dashboard` now requires React asset
+  and Ghostty, provider details, replay state, and Browser Context recovery.
+  Current readiness comes from runtime, permission, and extension state rather
+  than historical smoke output. `smoke:dashboard` still checks React asset
   content markers for readiness and Chrome operator controls rather than
-  accepting a bare shell, and it treats missing fresh Chrome smoke as typed
-  `needs-evidence` Dashboard evidence instead of failing the Dashboard product
-  path by forcing a focus-stealing Chrome run. Chrome page actions and
-  host-policy controls are now available in the React dashboard.
+  accepting a bare shell. Chrome page actions and host-policy controls are now
+  available in the React dashboard.
   Installed-extension execution with the real Chromium id now has a passed local
   action smoke; dashboard and Chrome smokes should stay aligned so the operator
   surface and CLI status cannot drift apart.
@@ -255,7 +250,8 @@ git diff --check
 npm run typecheck -- --pretty false
 npx vitest run --reporter=dot
 npm run build
-npm run smoke:v2 -- --profile release --output .skfiy-smoke/v2/release.json --require-passed
+npm run smoke:ui -- --output .skfiy-smoke/ui-current.json
+npm run smoke:dashboard -- --output .skfiy-smoke/dashboard-current.json
 ```
 
 Add focused tests for the touched workstream before the full gate. Add packaged

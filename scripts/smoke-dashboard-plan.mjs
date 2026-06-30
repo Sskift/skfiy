@@ -1417,8 +1417,7 @@ function hasOperatorReadinessEvidence(operatorReadiness) {
   const commandSurface = operatorReadiness?.commandSurface;
   const extensionReadiness = operatorReadiness?.extensionReadiness;
   const packagedBinary = operatorReadiness?.packagedBinary;
-  const recentSmokeEvidence = operatorReadiness?.recentSmokeEvidence;
-  const allowedOverallStates = new Set(["ready", "needs-evidence", "blocked"]);
+  const allowedOverallStates = new Set(["ready"]);
   const allowedCheckStates = new Set(["ready", "needs-evidence", "blocked"]);
 
   return allowedOverallStates.has(operatorReadiness?.state)
@@ -1432,25 +1431,13 @@ function hasOperatorReadinessEvidence(operatorReadiness) {
     && packagedBinary?.checks?.helper === true
     && packagedBinary?.checks?.cli === true
     && packagedBinary?.checks?.signing === true
-    && packagedBinary?.signingState === "valid"
-    && recentSmokeEvidence?.state === "ready"
-    && Array.isArray(recentSmokeEvidence?.requiredTargets)
-    && ["chrome", "cli"].every((target) =>
-      recentSmokeEvidence.requiredTargets.includes(target)
-    )
-    && Array.isArray(recentSmokeEvidence?.recentPassedTargets)
-    && ["chrome", "cli"].every((target) =>
-      recentSmokeEvidence.recentPassedTargets.includes(target)
-    )
-    && Array.isArray(recentSmokeEvidence?.missingTargets)
-    && recentSmokeEvidence.missingTargets.length === 0;
+    && packagedBinary?.signingState === "valid";
 }
 
 function hasOperatorReadinessBlockedByChromeEvidence(operatorReadiness) {
   const commandSurface = operatorReadiness?.commandSurface;
   const extensionReadiness = operatorReadiness?.extensionReadiness;
   const packagedBinary = operatorReadiness?.packagedBinary;
-  const recentSmokeEvidence = operatorReadiness?.recentSmokeEvidence;
   const allowedOverallStates = new Set(["needs-evidence", "blocked"]);
   const allowedCheckStates = new Set(["needs-evidence", "blocked"]);
 
@@ -1465,16 +1452,7 @@ function hasOperatorReadinessBlockedByChromeEvidence(operatorReadiness) {
     && packagedBinary?.checks?.helper === true
     && packagedBinary?.checks?.cli === true
     && packagedBinary?.checks?.signing === true
-    && packagedBinary?.signingState === "valid"
-    && recentSmokeEvidence?.state === "needs-evidence"
-    && Array.isArray(recentSmokeEvidence?.requiredTargets)
-    && ["chrome", "cli"].every((target) =>
-      recentSmokeEvidence.requiredTargets.includes(target)
-    )
-    && Array.isArray(recentSmokeEvidence?.recentPassedTargets)
-    && recentSmokeEvidence.recentPassedTargets.includes("cli")
-    && Array.isArray(recentSmokeEvidence?.missingTargets)
-    && recentSmokeEvidence.missingTargets.includes("chrome");
+    && packagedBinary?.signingState === "valid";
 }
 
 function hasDashboardShellEvidence(shellBody, reactContentEvidence) {

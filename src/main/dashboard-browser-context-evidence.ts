@@ -8,30 +8,18 @@ import {
 } from "./dashboard-record-utils.js";
 
 export function readDashboardPageControlEvidence(
-  runtimeHealth: Record<string, unknown>,
-  artifacts: Array<Record<string, unknown>>
+  runtimeHealth: Record<string, unknown>
 ): Record<string, unknown> {
   return readDashboardPageControlFromRuntime(runtimeHealth)
-    ?? createDashboardPageControlSummary(
-      readRecord(artifacts.find((artifact) => artifact.target === "chrome")?.pageControl),
-      "chrome-smoke"
-    )
     ?? createDashboardPageControlNotProbed();
 }
 
 export function readDashboardBrowserContextEvidence(
-  runtimeHealth: Record<string, unknown>,
-  artifacts: Array<Record<string, unknown>>
+  runtimeHealth: Record<string, unknown>
 ): Record<string, unknown> {
   const runtimeContext = readDashboardBrowserContextFromRuntime(runtimeHealth);
   if (runtimeContext) {
     return runtimeContext;
-  }
-
-  const artifact = artifacts.find((candidate) => candidate.target === "chrome");
-  const artifactContext = readDashboardBrowserContextFromChromeArtifact(readRecord(artifact));
-  if (artifactContext) {
-    return artifactContext;
   }
 
   return createDashboardBrowserContextSummary(normalizeBrowserPageContext(undefined), "dashboard-empty")
@@ -65,38 +53,6 @@ function readDashboardBrowserContextFromRuntime(
     pageObservation: readRecord(extension?.pageObservation) ?? readRecord(connection?.pageObservation),
     latestCommand: readRecord(extension?.latestCommand) ?? readRecord(connection?.latestCommand)
   }), "runtime-health");
-}
-
-function readDashboardBrowserContextFromChromeArtifact(
-  artifact: Record<string, unknown> | undefined
-): Record<string, unknown> | undefined {
-  if (!artifact) {
-    return undefined;
-  }
-
-  return [
-    readRecord(artifact.browserContext),
-    readRecord(readRecord(artifact.extension)?.browserContext),
-    readRecord(readRecord(artifact.installedExtensionRun)?.browserContext),
-    readDashboardBrowserContextFromInstalledActionRun(readRecord(artifact.installedExtensionActionRun))
-  ].reduce<Record<string, unknown> | undefined>((summary, candidate) =>
-    summary ?? createDashboardBrowserContextSummary(candidate, "chrome-smoke"),
-  undefined);
-}
-
-function readDashboardBrowserContextFromInstalledActionRun(
-  run: Record<string, unknown> | undefined
-): Record<string, unknown> | undefined {
-  const observeRun = readRecord(run?.finalObserveRun) ?? readRecord(run?.observeRun);
-  const connection = readRecord(observeRun?.extensionConnection);
-  if (!connection) {
-    return undefined;
-  }
-
-  return createDashboardBrowserContextSummary(
-    createBrowserPageContextFromConnection(connection),
-    "chrome-smoke"
-  );
 }
 
 export function createDashboardBrowserContextSummary(

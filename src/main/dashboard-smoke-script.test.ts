@@ -622,12 +622,6 @@ describe("dashboard product smoke script", () => {
               helperPath: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper",
               cliPath: "/repo/dist/skfiy",
               signingState: "valid"
-            },
-            recentSmokeEvidence: {
-              state: "ready",
-              requiredTargets: ["chrome", "cli"],
-              recentPassedTargets: ["chrome", "cli", "dashboard"],
-              missingTargets: []
             }
           },
           permissions: {
@@ -1930,12 +1924,6 @@ describe("dashboard product smoke script", () => {
               liveConnection: "unknown",
               nativeHostState: "missing",
               reason: "Chrome extension native messaging path is not ready."
-            },
-            recentSmokeEvidence: {
-              state: "needs-evidence",
-              requiredTargets: ["chrome", "cli"],
-              recentPassedTargets: ["cli"],
-              missingTargets: ["chrome"]
             }
           },
           smokeEvidence: {
@@ -1966,12 +1954,6 @@ describe("dashboard product smoke script", () => {
               liveConnection: "unknown",
               nativeHostState: "missing",
               reason: "Chrome extension native messaging path is not ready."
-            },
-            recentSmokeEvidence: {
-              state: "needs-evidence",
-              requiredTargets: ["chrome", "cli"],
-              recentPassedTargets: ["cli"],
-              missingTargets: ["chrome"]
             }
           },
           smokeEvidence: {
@@ -2301,24 +2283,6 @@ describe("dashboard product smoke script", () => {
         body: {
           ...passedEvidence.snapshotResponse.body,
           operatorReadiness: undefined
-        }
-      }
-    })).toBe("failed");
-    expect(classifyDashboardSmokeEvidence({
-      ...passedEvidence,
-      snapshotResponse: {
-        ...passedEvidence.snapshotResponse,
-        body: {
-          ...passedEvidence.snapshotResponse.body,
-          operatorReadiness: {
-            ...passedEvidence.snapshotResponse.body.operatorReadiness,
-            recentSmokeEvidence: {
-              state: "needs-evidence",
-              requiredTargets: ["chrome", "cli"],
-              recentPassedTargets: ["chrome", "cli"],
-              missingTargets: []
-            }
-          }
         }
       }
     })).toBe("failed");

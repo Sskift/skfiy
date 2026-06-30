@@ -80,24 +80,22 @@ describe("implementation plan status docs", () => {
     expect(readiness).not.toContain("app-agnostic observe any visible app");
   });
 
-  it("keeps the active plan focused on pet usability, agent providers, browser context, and dashboard", () => {
+  it("keeps the active plan focused on the current Repair Gate", () => {
     const activePlan = readFileSync(activePlanPath, "utf8");
 
-    expect(activePlan).toContain("# Pet Agent Browser Dashboard Implementation Plan");
-    expect(activePlan).toContain("For agentic workers");
-    expect(activePlan).toContain("Pet Visual Cleanup And Stable Click Behavior");
-    expect(activePlan).toContain("Screen-Aligned Pet Drag Bounds");
-    expect(activePlan).toContain("Background Agent Provider Selection In Pet Settings");
-    expect(activePlan).toContain("Chrome Extension Page Context For Background Agent");
-    expect(activePlan).toContain("Dashboard MVP Polish And Useful Runtime Visibility");
-    expect(activePlan).toContain("End-To-End Product Validation");
+    expect(activePlan).toContain("# skfiy Repair Gate Plan");
+    expect(activePlan).toContain("Product Boundary");
+    expect(activePlan).toContain("Current Gate");
+    expect(activePlan).toContain("Status Model");
+    expect(activePlan).toContain("Historical smoke output must not decide current readiness");
     expect(activePlan).toContain("Codex");
     expect(activePlan).toContain("Claude Code");
     expect(activePlan).toContain("Computer Use");
-    expect(activePlan).toContain("Chrome extension");
+    expect(activePlan).toContain("Browser Context");
     expect(activePlan).toContain("Dashboard");
     expect(activePlan).toContain("dist/skfiy.app");
     expect(activePlan).toContain("dist/skfiy");
+    expect(activePlan).not.toContain("smoke" + ":v2");
     expect(activePlan).not.toContain("smoke:voice");
     expect(activePlan).not.toContain("native-macos voice");
   });

@@ -165,7 +165,7 @@ describe("readKnowledgeGraph", () => {
 });
 
 describe("readComputerUseReadiness", () => {
-  it("builds Finder Automation access steps from blocked Finder smoke", () => {
+  it("builds Finder Automation access steps from live permission alerts", () => {
     const readiness = readComputerUseReadiness({
       ...createSnapshot(),
       permissions: {
@@ -173,19 +173,13 @@ describe("readComputerUseReadiness", () => {
         accessibility: "granted",
         finderAutomation: "unknown"
       },
-      smokeEvidence: {
-        artifacts: [
-          {
-            target: "finder",
-            result: "blocked",
-            finderSemanticObservation: {
-              result: "blocked",
-              reason: "Automation permission is required to read Finder selection. Grant skfiy permission to control Finder, then try again."
-            }
-          }
-        ]
-      },
-      alerts: []
+      alerts: [
+        {
+          code: "finder-automation-unknown",
+          severity: "info",
+          message: "Finder Automation is not granted in the current live permission check."
+        }
+      ]
     });
 
     expect(readiness.accessSteps).toEqual([
@@ -200,12 +194,6 @@ describe("readComputerUseReadiness", () => {
         label: "Allow skfiy to control Finder",
         detail: "Enable Finder under skfiy, then keep Finder available.",
         tone: "warning"
-      },
-      {
-        id: "rerun-finder-smoke",
-        label: "Rerun Finder smoke",
-        detail: "npm run smoke:finder -- --output .skfiy-smoke/finder-automation.json",
-        tone: "neutral"
       }
     ]);
   });

@@ -46,7 +46,6 @@ describe("dashboard status descriptor", () => {
       "current-turn",
       "replay",
       "app-policy",
-      "smoke-evidence",
       "long-horizon-supervision",
       "alerts"
     ]);
@@ -58,7 +57,6 @@ describe("dashboard status descriptor", () => {
       "Current turn",
       "Replay timeline",
       "App policy",
-      "Smoke status",
       "Long-horizon supervision",
       "Alerts"
     ]);
@@ -85,7 +83,7 @@ describe("dashboard status descriptor", () => {
         "command-surface",
         "extension-readiness",
         "packaged-binary",
-        "recent-smoke-evidence"
+        "app-readiness"
       ]
     });
     expect(panels.find((panel) => panel.id === "current-turn")).toMatchObject({
@@ -112,7 +110,7 @@ describe("dashboard status descriptor", () => {
         "desktop-locked-or-asleep",
         "helper-not-signed",
         "extension-disconnected",
-        "smoke-evidence-stale"
+        "runtime-snapshot-stale"
       ]
     });
   });

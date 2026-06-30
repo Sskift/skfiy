@@ -417,7 +417,7 @@ describe("mac release signing and notarization scripts", () => {
     });
   });
 
-  it("the default release check plans the full signing and notarization workflow", async () => {
+  it("the default release dry-run plans the full signing and notarization workflow", async () => {
     const { runMacReleaseCli } = await loadCliModule();
     const writes: string[] = [];
 

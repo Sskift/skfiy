@@ -4,7 +4,6 @@ import {
   mkdirSync,
   readFileSync,
   rmSync,
-  utimesSync,
   writeFileSync
 } from "node:fs";
 import http from "node:http";
@@ -142,8 +141,7 @@ describe("CLI command surface", () => {
       "smoke dashboard",
       "smoke codex-plugin",
       "smoke finder",
-      "smoke money-run",
-      "release check"
+      "smoke money-run"
     ]);
     expect(surface.commands).toEqual(expect.arrayContaining([
       expect.objectContaining({
@@ -1099,7 +1097,7 @@ describe("CLI command surface", () => {
     });
   });
 
-  it("normalizes smoke and release paths", () => {
+  it("normalizes smoke paths", () => {
     const smoke = expectInvocation([
       "smoke",
       "dashboard",
@@ -1111,12 +1109,6 @@ describe("CLI command surface", () => {
       "money-run",
       "--output",
       ".skfiy-smoke/money-run.json"
-    ]);
-    const release = expectInvocation([
-      "release",
-      "check",
-      "--json-output",
-      ".skfiy-release/check.json"
     ]);
 
     expect(smoke).toMatchObject({
@@ -1146,11 +1138,6 @@ describe("CLI command surface", () => {
           "/repo/.skfiy-smoke/money-run.json"
         ]
       }
-    });
-    expect(release).toMatchObject({
-      kind: "release-check",
-      path: "release check",
-      jsonOutputPath: "/repo/.skfiy-release/check.json"
     });
     expect(createCliOutput(smoke)).toMatchObject({
       command: "smoke dashboard",
@@ -1196,11 +1183,6 @@ describe("CLI command surface", () => {
           "--require-passed"
         ]
       }
-    });
-    expect(createCliOutput(release)).toMatchObject({
-      command: "release check",
-      jsonOutputPath: "/repo/.skfiy-release/check.json",
-      result: "not-run"
     });
   });
 
@@ -2244,12 +2226,12 @@ describe("CLI command surface", () => {
     }
   });
 
-  it("summarizes runtime snapshot and dashboard smoke evidence in JSON and text status", async () => {
+  it("summarizes runtime snapshot in JSON and text status without smoke artifact state", async () => {
     const rootDir = createTempRoot();
     const homeDir = path.join(rootDir, "home");
     const runtimeSnapshotPath = createRuntimeSnapshotStatePath(homeDir);
     const smokeDir = path.join(rootDir, ".skfiy-smoke");
-    const dashboardSmokePath = path.join(smokeDir, "dashboard-current.json");
+    const dashboardArtifactPath = path.join(smokeDir, "dashboard-current.json");
     const jsonStdout: string[] = [];
     const textStdout: string[] = [];
     const stderr: string[] = [];
@@ -2321,53 +2303,21 @@ describe("CLI command surface", () => {
       }
     }, null, 2)}\n`);
     mkdirSync(smokeDir, { recursive: true });
-    writeFileSync(dashboardSmokePath, `${JSON.stringify({
+    writeFileSync(dashboardArtifactPath, `${JSON.stringify({
       timestamp: "2026-06-20T00:00:01.000Z",
       result: "passed",
       target: "dashboard",
-      productPath: "dist/skfiy -> skfiy dashboard -> loopback dashboard server",
-      runtimeSnapshotCoverage: {
-        result: "passed",
-        reason: "Seeded runtime snapshot currentTurn and replay are visible at /snapshot.json."
-      },
       snapshotResponse: {
         status: 200,
         body: {
-          schemaVersion: 1,
-          runtimeHealth: {
-            dashboard: { state: "running" },
-            runtimeSnapshot: {
-              state: "available",
-              path: runtimeSnapshotPath,
-              observedAt: "2026-06-20T00:00:00.000Z"
-            }
-          },
           currentTurn: {
-            state: "approval_required",
-            source: "runtime-snapshot",
+            state: "failed",
             command: "open https://example.test/?token=smoke-token",
-            targetApp: "Chrome",
-            approvalState: "required",
-            stopState: "available"
-          },
-          replay: {
-            state: "available",
-            source: "runtime-snapshot",
-            screenshotCount: 2,
-            actionCount: 3,
-            verificationCount: 1
-          },
-          smokeEvidence: {
-            artifacts: [
-              { target: "chrome", result: "passed" },
-              { target: "cli", result: "passed" }
-            ]
-          },
-          alerts: []
+            latestMessage: "Previous dashboard smoke failed."
+          }
         }
       }
     }, null, 2)}\n`);
-    utimesSync(dashboardSmokePath, new Date("2026-06-20T00:00:01.000Z"), new Date("2026-06-20T00:00:01.000Z"));
 
     await expect(runSkfiyCli({
       argv: [
@@ -2435,56 +2385,26 @@ describe("CLI command surface", () => {
         state: "approval_required",
         command: "open https://example.test/?redacted=[redacted]",
         targetApp: "Chrome"
-      },
-      dashboardSmoke: {
-        state: "passed",
-        result: "passed",
-        path: dashboardSmokePath,
-        ageSeconds: 9,
-        runtimeSnapshotCoverage: {
-          result: "passed"
-        },
-        lastAttempt: {
-          state: "passed",
-          result: "passed",
-          path: dashboardSmokePath,
-          dashboardSnapshot: {
-            runtimeSnapshotState: "available",
-            currentTurn: {
-              state: "approval_required",
-              command: "open https://example.test/?redacted=[redacted]"
-            },
-            smokeTargets: ["chrome", "cli"],
-            alertCount: 0
-          }
-        },
-        lastPassingEvidence: {
-          state: "passed",
-          result: "passed",
-          path: dashboardSmokePath,
-          dashboardSnapshot: {
-            runtimeSnapshotState: "available"
-          }
-        }
       }
     });
+    expect(output.evidence).not.toHaveProperty("dashboard" + "Smoke");
     expect(textStdout.join("")).toContain("skfiy status\n");
     expect(textStdout.join("")).toContain("binary: state=ready app=installed cli=installed helper=installed");
     expect(textStdout.join("")).toContain("extension page control: state=ready source=extension.pageControl");
     expect(textStdout.join("")).toContain("current-turn: approval_required target=Chrome approval=required stop=available command=\"open https://example.test/?redacted=[redacted]\"");
-    expect(textStdout.join("")).toContain(`dashboard smoke: state=passed path=${dashboardSmokePath}`);
+    expect(textStdout.join("")).not.toContain("dashboard smoke:");
     expect(`${jsonStdout.join("")}\n${textStdout.join("")}`).not.toContain("secret-token");
     expect(`${jsonStdout.join("")}\n${textStdout.join("")}`).not.toContain("smoke-token");
+    expect(`${jsonStdout.join("")}\n${textStdout.join("")}`).not.toContain("Previous dashboard smoke failed.");
     expect(stderr).toEqual([]);
 
     rmSync(rootDir, { recursive: true, force: true });
   });
 
-  it("keeps failed dashboard smoke turns as last-attempt evidence instead of current status", async () => {
+  it("ignores old failed dashboard smoke turns when current runtime snapshot is missing", async () => {
     const rootDir = createTempRoot();
     const homeDir = path.join(rootDir, "home");
     const smokeDir = path.join(rootDir, ".skfiy-smoke");
-    const passedSmokePath = path.join(smokeDir, "dashboard-passed.json");
     const failedSmokePath = path.join(smokeDir, "dashboard-failed.json");
     const jsonStdout: string[] = [];
     const stderr: string[] = [];
@@ -2506,23 +2426,6 @@ describe("CLI command surface", () => {
     });
 
     mkdirSync(smokeDir, { recursive: true });
-    writeFileSync(passedSmokePath, `${JSON.stringify({
-      timestamp: "2026-06-20T00:00:01.000Z",
-      result: "passed",
-      target: "dashboard",
-      snapshotResponse: {
-        status: 200,
-        body: {
-          runtimeHealth: {
-            dashboard: { state: "running" },
-            runtimeSnapshot: { state: "available" }
-          },
-          currentTurn: { state: "completed", source: "runtime-snapshot" },
-          replay: { state: "available", source: "runtime-snapshot" },
-          smokeEvidence: { artifacts: [] }
-        }
-      }
-    }, null, 2)}\n`);
     writeFileSync(failedSmokePath, `${JSON.stringify({
       timestamp: "2026-06-20T00:00:10.000Z",
       result: "failed",
@@ -2548,8 +2451,6 @@ describe("CLI command surface", () => {
         }
       }
     }, null, 2)}\n`);
-    utimesSync(passedSmokePath, new Date("2026-06-20T00:00:01.000Z"), new Date("2026-06-20T00:00:01.000Z"));
-    utimesSync(failedSmokePath, new Date("2026-06-20T00:00:10.000Z"), new Date("2026-06-20T00:00:10.000Z"));
 
     await expect(runSkfiyCli({
       argv: ["status", "--json"],
@@ -2567,33 +2468,8 @@ describe("CLI command surface", () => {
       source: "runtime-snapshot",
       emptyReasonCode: "runtime-snapshot-missing"
     });
-    expect(output.evidence.dashboardSmoke).toMatchObject({
-      state: "failed",
-      result: "failed",
-      path: failedSmokePath,
-      lastAttempt: {
-        state: "failed",
-        result: "failed",
-        path: failedSmokePath,
-        dashboardSnapshot: {
-          currentTurn: {
-            state: "failed",
-            latestMessage: "Previous smoke failed."
-          }
-        }
-      },
-      lastPassingEvidence: {
-        state: "passed",
-        result: "passed",
-        path: passedSmokePath,
-        dashboardSnapshot: {
-          currentTurn: {
-            state: "completed"
-          }
-        }
-      }
-    });
-    expect(output.evidence.dashboardSmoke.dashboardSnapshot).toBeUndefined();
+    expect(output.evidence).not.toHaveProperty("dashboard" + "Smoke");
+    expect(jsonStdout.join("")).not.toContain("Previous smoke failed.");
     expect(stderr).toEqual([]);
 
     rmSync(rootDir, { recursive: true, force: true });
@@ -3935,19 +3811,18 @@ describe("CLI command surface", () => {
       "Run `skfiy chrome install-host --extension-id abcdefghijklmnopabcdefghijklmnop` to install the Chrome Native Messaging host.",
       "Start the dashboard with `skfiy dashboard --no-open --json` or pass the current dashboard URL.",
       "Run `npm run release:mac:check` to inspect signing/notarization readiness.",
-      "Run a Finder smoke once and grant Finder Automation when macOS prompts."
+      "Open System Settings > Privacy & Security > Automation and grant skfiy permission to control Finder when macOS prompts."
     ]));
     expect(JSON.stringify(output)).not.toContain("token=");
     expect(stderr).toEqual([]);
   });
 
-  it("surfaces latest Finder smoke desktop preflight blockers in status and doctor JSON", async () => {
+  it("does not promote old Finder smoke artifacts into live status or doctor output", async () => {
     const rootDir = createTempRoot();
 
     try {
       const smokeDir = path.join(rootDir, ".skfiy-smoke");
-      const oldArtifactPath = path.join(smokeDir, "finder-old.json");
-      const latestArtifactPath = path.join(smokeDir, "finder-current.json");
+      const artifactPath = path.join(smokeDir, "finder-current.json");
       const desktopReason =
         "Desktop session is not controllable before target app launch: frontmostBundleId=com.apple.loginwindow. Unlock the Mac and keep the display awake, then retry.";
       const statusStdout: string[] = [];
@@ -3975,20 +3850,7 @@ describe("CLI command surface", () => {
       });
 
       mkdirSync(smokeDir, { recursive: true });
-      writeFileSync(oldArtifactPath, JSON.stringify({
-        target: "finder",
-        timestamp: "2026-06-19T00:00:00.000Z",
-        productPath: "old finder smoke",
-        result: "passed",
-        desktopPreflight: {
-          result: "passed",
-          controllable: true
-        },
-        finderObservation: {
-          result: "passed"
-        }
-      }), "utf8");
-      writeFileSync(latestArtifactPath, JSON.stringify({
+      writeFileSync(artifactPath, JSON.stringify({
         target: "finder",
         timestamp: "2026-06-20T00:00:00.000Z",
         productPath: "renderer -> preload -> main -> helper observe_app -> fs -> Finder",
@@ -4017,8 +3879,6 @@ describe("CLI command surface", () => {
           result: "not-run"
         }
       }), "utf8");
-      utimesSync(oldArtifactPath, new Date("2026-06-19T00:00:00.000Z"), new Date("2026-06-19T00:00:00.000Z"));
-      utimesSync(latestArtifactPath, new Date("2026-06-20T00:00:00.000Z"), new Date("2026-06-20T00:00:00.000Z"));
 
       await expect(runSkfiyCli({
         argv: ["status", "--json"],
@@ -4044,150 +3904,27 @@ describe("CLI command surface", () => {
       const statusOutput = JSON.parse(statusStdout.join(""));
       const doctorOutput = JSON.parse(doctorStdout.join(""));
 
-      expect(statusOutput.finder).toMatchObject({
+      expect(statusOutput.finder).toBeUndefined();
+      expect(doctorOutput.preflight.finder).toMatchObject({
         automation: {
           state: "unknown",
           permissionState: "unknown",
-          evidence: "unproven"
-        },
-        latestSmoke: {
-          state: "blocked-by-desktop-preflight",
-          result: "blocked",
-          automationEvidence: "unproven",
-          path: latestArtifactPath,
-          desktopPreflight: {
-            result: "blocked",
-            reason: desktopReason,
-            controllable: false,
-            frontmostBundleId: "com.apple.loginwindow",
-            frontmostLocalizedName: "loginwindow",
-            frontmostProcessIdentifier: 591,
-            mainDisplayAsleep: true
-          },
-          finderObservation: {
-            result: "blocked",
-            reason: desktopReason
-          },
-          finderSemanticObservation: {
-            result: "not-run"
-          },
-          finderItemDragDrop: {
-            result: "not-run"
-          }
+          source: "live-permission-check"
         }
       });
-      expect(statusOutput.finder.latestSmoke.path).not.toBe(oldArtifactPath);
-      expect(doctorOutput.preflight.finder).toMatchObject(statusOutput.finder);
+      expect(doctorOutput.preflight.finder).not.toHaveProperty("latest" + "Smoke");
 
       const diagnostics = doctorOutput.diagnostics as Array<Record<string, unknown>>;
-      expect(diagnostics.map((diagnostic) => diagnostic.code)).toContain("finder-automation-unproven");
-      expect(diagnostics.map((diagnostic) => diagnostic.code)).not.toContain("finder-automation-unknown");
       expect(diagnostics).toEqual(expect.arrayContaining([
         expect.objectContaining({
-          code: "finder-automation-unproven",
+          code: "finder-automation-unknown",
           severity: "info",
-          message: expect.stringContaining("frontmostBundleId=com.apple.loginwindow"),
-          nextAction: expect.stringContaining("Wake and unlock the Mac")
-        })
-      ]));
-      expect(stderr).toEqual([]);
-    } finally {
-      rmSync(rootDir, { recursive: true, force: true });
-    }
-  });
-
-  it("warns when latest Finder smoke indicates macOS Automation permission is blocking Finder", async () => {
-    const rootDir = createTempRoot();
-
-    try {
-      const smokeDir = path.join(rootDir, ".skfiy-smoke");
-      const artifactPath = path.join(smokeDir, "finder-permission.json");
-      const stdout: string[] = [];
-      const stderr: string[] = [];
-      const permissionReason = "Not authorized to send Apple events to Finder.";
-
-      mkdirSync(smokeDir, { recursive: true });
-      writeFileSync(artifactPath, JSON.stringify({
-        target: "finder",
-        timestamp: "2026-06-20T00:00:00.000Z",
-        productPath: "renderer -> preload -> main -> helper observe_app -> fs -> Finder",
-        result: "blocked",
-        desktopPreflight: {
-          result: "passed",
-          controllable: true,
-          frontmost: {
-            bundleId: "com.apple.finder",
-            localizedName: "Finder"
-          },
-          display: {
-            mainDisplayAsleep: false
-          }
-        },
-        finderObservation: {
-          result: "blocked",
-          reason: permissionReason
-        }
-      }), "utf8");
-
-      await expect(runSkfiyCli({
-        argv: ["doctor", "--json"],
-        rootDir,
-        homeDir: "/Users/tester",
-        generatedAt: "2026-06-20T00:00:00.000Z",
-        statusReader: async () => ({
-          app: { state: "installed", path: path.join(rootDir, "dist", "skfiy.app") },
-          cli: { state: "installed", path: path.join(rootDir, "dist", "skfiy") },
-          helper: {
-            state: "installed",
-            path: path.join(rootDir, "dist", "skfiy.app", "Contents", "MacOS", "skfiy-helper")
-          },
-          permissions: {
-            screenRecording: "granted",
-            accessibility: "granted",
-            finderAutomation: "unknown"
-          },
-          desktopSession: {
-            state: "controllable",
-            controllable: true
-          },
-          extension: { state: "unknown" },
-          nativeHost: { state: "unknown" },
-          dashboard: { state: "not-running" }
-        }),
-        signatureReader: async () => ({ state: "valid" }),
-        stdout: { write: (chunk: string) => stdout.push(chunk) },
-        stderr: { write: (chunk: string) => stderr.push(chunk) }
-      })).resolves.toBe(0);
-
-      const output = JSON.parse(stdout.join(""));
-      const diagnostics = output.diagnostics as Array<Record<string, unknown>>;
-
-      expect(output.preflight.finder).toMatchObject({
-        automation: {
-          state: "blocked-by-permission",
-          permissionState: "unknown",
-          evidence: "blocked"
-        },
-        latestSmoke: {
-          state: "blocked-by-permission",
-          result: "blocked",
-          automationEvidence: "blocked",
-          path: artifactPath,
-          finderObservation: {
-            result: "blocked",
-            reason: permissionReason
-          }
-        }
-      });
-      expect(diagnostics).toEqual(expect.arrayContaining([
-        expect.objectContaining({
-          code: "finder-automation-permission",
-          severity: "warning",
-          message: expect.stringContaining(permissionReason),
+          message: expect.stringContaining("live permission check"),
           nextAction: expect.stringContaining("Privacy & Security > Automation")
         })
       ]));
-      expect(diagnostics.map((diagnostic) => diagnostic.code)).not.toContain("finder-automation-unproven");
+      expect(JSON.stringify(doctorOutput)).not.toContain(desktopReason);
+      expect(JSON.stringify(doctorOutput)).not.toContain(artifactPath);
       expect(stderr).toEqual([]);
     } finally {
       rmSync(rootDir, { recursive: true, force: true });

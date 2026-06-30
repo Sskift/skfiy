@@ -127,13 +127,6 @@ export interface DashboardLatestTaskSignal {
   source: string;
 }
 
-export interface DashboardRuntimeEvidenceSummary {
-  title: string;
-  value: string;
-  detail: string;
-  tone: Tone;
-}
-
 export interface DashboardNextAction {
   title: string;
   detail: string;
@@ -1101,18 +1094,12 @@ function readComputerUseAccessSteps(snapshot: DashboardSnapshot): DashboardCompu
       detail: "Enable Finder under skfiy, then keep Finder available.",
       tone: "warning"
     },
-    {
-      id: "rerun-finder-smoke",
-      label: "Rerun Finder smoke",
-      detail: "npm run smoke:finder -- --output .skfiy-smoke/finder-automation.json",
-      tone: "neutral"
-    }
   ];
 }
 
 function hasFinderAutomationPermissionBlocker(snapshot: DashboardSnapshot): boolean {
   const finderAlert = snapshot.alerts.some((alert) => (
-    readString(alert.code) === "finder-automation-permission"
+    readString(alert.code)?.startsWith("finder-automation") === true
     || isFinderAutomationPermissionReason(readString(alert.reason))
     || isFinderAutomationPermissionReason(readString(alert.message))
   ));
@@ -1126,21 +1113,7 @@ function hasFinderAutomationPermissionBlocker(snapshot: DashboardSnapshot): bool
     return true;
   }
 
-  return readRecordArray(snapshot.smokeEvidence.artifacts)
-    .filter((artifact) => readString(artifact.target) === "finder")
-    .some((artifact) => {
-      const finderObservation = readRecord(artifact.finderObservation);
-      const finderSemanticObservation = readRecord(artifact.finderSemanticObservation);
-      const desktopPreflight = readRecord(artifact.desktopPreflight);
-
-      return [
-        readString(artifact.reason),
-        readString(artifact.blocker),
-        readString(finderObservation?.reason),
-        readString(finderSemanticObservation?.reason),
-        readString(desktopPreflight?.reason)
-      ].some(isFinderAutomationPermissionReason);
-    });
+  return false;
 }
 
 function isFinderAutomationPermissionReason(reason: string | undefined): boolean {
@@ -1160,13 +1133,6 @@ export function readAppReadinessLanes(snapshot: DashboardSnapshot): DashboardApp
     createAppReadinessLane("finder", "Finder readiness", readRecord(appReadiness?.finder)),
     createAppReadinessLane("ghostty", "Ghostty readiness", readRecord(appReadiness?.ghostty))
   ];
-}
-
-export function readUnsupportedSmokeEvidence(snapshot: DashboardSnapshot): string | undefined {
-  const unsupported = readStringArray(readRecord(snapshot.operatorReadiness.recentSmokeEvidence)?.unsupportedTargets);
-  return unsupported.length > 0
-    ? `ignored unsupported smoke: ${unsupported.join(", ")}`
-    : undefined;
 }
 
 export function readProviderSummaries(snapshot: DashboardSnapshot): DashboardProviderSummary[] {
@@ -1512,14 +1478,14 @@ export function readLatestTaskSignal(snapshot: DashboardSnapshot): DashboardLate
     };
   }
 
-  const evidence = readRuntimeEvidenceSummary(snapshot);
-  if (evidence.tone !== "success") {
+  const readiness = readReadinessSummary(snapshot);
+  if (readiness.tone !== "success") {
     return {
       title: "Latest blocker",
-      value: evidence.value,
-      detail: evidence.detail,
-      tone: evidence.tone,
-      source: "Runtime status"
+      value: readiness.label,
+      detail: readiness.detail,
+      tone: readiness.tone,
+      source: "Readiness"
     };
   }
 
@@ -1529,32 +1495,6 @@ export function readLatestTaskSignal(snapshot: DashboardSnapshot): DashboardLate
     detail: readLatestMessage(snapshot),
     tone: "success",
     source: "Current turn"
-  };
-}
-
-export function readRuntimeEvidenceSummary(snapshot: DashboardSnapshot): DashboardRuntimeEvidenceSummary {
-  const recentSmokeEvidence = readRecord(snapshot.operatorReadiness.recentSmokeEvidence);
-  const recentPassedTargets = readStringArray(recentSmokeEvidence?.recentPassedTargets);
-  const missingTargets = readStringArray(recentSmokeEvidence?.missingTargets);
-  const unsupportedTargets = readStringArray(recentSmokeEvidence?.unsupportedTargets);
-  const state = readString(recentSmokeEvidence?.state) ?? "unknown";
-  const detail = missingTargets.length > 0
-    ? `Missing fresh smoke output: ${missingTargets.join(", ")}.`
-    : recentPassedTargets.length > 0
-      ? `Fresh smoke output: ${recentPassedTargets.join(", ")}.`
-      : "No recent smoke output has been recorded.";
-
-  return {
-    title: "Runtime status",
-    value: state,
-    detail: unsupportedTargets.length > 0
-      ? `${detail} Ignored unsupported smoke: ${unsupportedTargets.join(", ")}.`
-      : detail,
-    tone: state === "ready"
-      ? "success"
-      : missingTargets.length > 0
-        ? "warning"
-        : "neutral"
   };
 }
 
@@ -1636,13 +1576,9 @@ export function readNextAction(snapshot: DashboardSnapshot): DashboardNextAction
     };
   }
 
-  const recentSmokeEvidence = readRecord(snapshot.operatorReadiness.recentSmokeEvidence);
-  const missingTargets = readStringArray(recentSmokeEvidence?.missingTargets);
   return {
     title: readinessState === "blocked" ? "Resolve readiness blockers" : "Collect readiness signals",
-    detail: missingTargets.length > 0
-      ? `Missing fresh smoke output: ${missingTargets.join(", ")}.`
-      : "Review readiness checks before starting the next turn.",
+    detail: "Review readiness checks before starting the next turn.",
     tone: readinessState === "blocked" ? "danger" : "warning",
     source: "Readiness"
   };
@@ -1847,13 +1783,10 @@ function readAlertActionTitle(alert: Record<string, unknown>): string {
     return "Unlock Desktop Session";
   }
   if (code.startsWith("finder")) {
-    return "Prove Finder Automation";
+    return "Grant Finder Automation";
   }
   if (code.startsWith("runtime-snapshot")) {
     return "Repair Runtime State";
-  }
-  if (code.startsWith("smoke")) {
-    return "Refresh Smoke Output";
   }
 
   return "Review Dashboard Alert";

@@ -49,8 +49,7 @@
     "smoke:ui": "node scripts/smoke-ui-product.mjs",
     "smoke:desktop-session": "node scripts/smoke-desktop-session.mjs",
     "smoke:automation-monitor": "node scripts/smoke-automation-monitor-product.mjs",
-    "smoke:money-run": "node scripts/smoke-money-run-supervision.mjs",
-    "smoke:v2": "node scripts/smoke-v2-product.mjs"
+    "smoke:money-run": "node scripts/smoke-money-run-supervision.mjs"
   },
   "dependencies": {
     "@heroui/react": "^3.0.4",
