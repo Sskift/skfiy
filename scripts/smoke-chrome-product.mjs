@@ -9,8 +9,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import {
   CURRENT_PAGE_COMMAND,
-  FALLBACK_PRODUCT_PATH,
-  FALLBACK_SWITCH_PRODUCT_PATH,
   classifyChromeBringYourOwnCurrentPageEvidence,
   classifyChromeCurrentPageSmokeEvidence,
   classifyChromeFallbackSwitchEvidence,
@@ -25,11 +23,7 @@ import {
   EXPECTED_TEXT,
   FORM_EXPECTED_TEXT,
   hasChromePageControlEvidence,
-  INSTALLED_EXTENSION_ACTION_PRODUCT_PATH,
-  INSTALLED_EXTENSION_PRODUCT_PATH,
-  NATIVE_HOST_BRIDGE_PRODUCT_PATH,
   parseChromeSmokeArgs,
-  PRODUCT_PATH,
   readInstalledExtensionActionTargetTabs,
   selectInstalledExtensionActionTargetTab,
   selectInstalledExtensionChromeApp
@@ -88,11 +82,8 @@ async function main() {
     appLaunchViaOpen: true,
     chromeLaunchViaOpen: options.currentPageEndpoint ? false : true,
     runnerHasTmux: Boolean(process.env.TMUX),
-    productPath: PRODUCT_PATH,
     approvalBypassEnv: STRICT_APPROVAL_ENV,
     assistantSmokeEnv: SMOKE_ASSISTANT_ENV,
-    fallbackProductPath: FALLBACK_PRODUCT_PATH,
-    fallbackSwitchProductPath: FALLBACK_SWITCH_PRODUCT_PATH,
     targetMode: options.currentPageEndpoint ? "bring-your-own-current-page" : "fixture-suite",
     artifactPath: options.outputPath,
     fixtureRoot: undefined,
@@ -357,7 +348,6 @@ async function main() {
         );
         evidence.fallbackRun = {
           command: evidence.command,
-          productPath: FALLBACK_PRODUCT_PATH,
           requiresFocusSteal: true,
           stealsFocus: true,
           appLaunchViaOpen: true,
@@ -369,8 +359,7 @@ async function main() {
           result: classifyChromeFallbackSmokeEvidence({
             events: fallback.events,
             appLaunchViaOpen: true,
-            runnerHasTmux: Boolean(process.env.TMUX),
-            productPath: FALLBACK_PRODUCT_PATH
+            runnerHasTmux: Boolean(process.env.TMUX)
           })
         };
 
@@ -387,7 +376,6 @@ async function main() {
         );
         evidence.fallbackSwitchRun = {
           command: evidence.command,
-          productPath: FALLBACK_SWITCH_PRODUCT_PATH,
           configuredEndpoint: fallbackSwitch.configuredEndpoint,
           launch: fallbackSwitch.launch,
           requiresFocusSteal: true,
@@ -402,7 +390,6 @@ async function main() {
             events: fallbackSwitch.events,
             appLaunchViaOpen: true,
             runnerHasTmux: Boolean(process.env.TMUX),
-            productPath: FALLBACK_SWITCH_PRODUCT_PATH,
             configuredEndpoint: fallbackSwitch.configuredEndpoint
           })
         };
@@ -417,12 +404,10 @@ async function main() {
         }
       } else {
         evidence.fallbackRun = createFocusStealingLaneSkippedRun({
-          command: evidence.command,
-          productPath: FALLBACK_PRODUCT_PATH
+          command: evidence.command
         });
         evidence.fallbackSwitchRun = createFocusStealingLaneSkippedRun({
           command: evidence.command,
-          productPath: FALLBACK_SWITCH_PRODUCT_PATH,
           configuredEndpoint: readBrokenChromeEndpoint(options),
           launch: formatFallbackSwitchLaunchCommand(options, readBrokenChromeEndpoint(options))
         });
@@ -495,13 +480,11 @@ function assertChromeSmokeReady(options) {
 
 function createFocusStealingLaneSkippedRun({
   command,
-  productPath,
   configuredEndpoint,
   launch
 }) {
   return {
     command,
-    productPath,
     ...(configuredEndpoint ? { configuredEndpoint } : {}),
     ...(launch ? { launch } : {}),
     result: "skipped",
@@ -580,7 +563,6 @@ async function runChromeNativeHostBridgeSmoke(options) {
 
     return {
       result: passed ? "passed" : "failed",
-      productPath: NATIVE_HOST_BRIDGE_PRODUCT_PATH,
       command,
       exitCode: code,
       signal,
@@ -596,7 +578,6 @@ async function runChromeNativeHostBridgeSmoke(options) {
   } catch (error) {
     return {
       result: "error",
-      productPath: NATIVE_HOST_BRIDGE_PRODUCT_PATH,
       command,
       heartbeatPath,
       error: error instanceof Error ? error.message : String(error)
@@ -784,7 +765,6 @@ async function runInstalledChromeExtensionSmoke(options) {
 
     return {
       result: passed ? "passed" : "failed",
-      productPath: INSTALLED_EXTENSION_PRODUCT_PATH,
       chromeLaunch: formatChromeExtensionLaunchCommand(
         extensionChromeAppName,
         chromePort,
@@ -817,7 +797,6 @@ async function runInstalledChromeExtensionSmoke(options) {
   } catch (error) {
     return {
       result: "error",
-      productPath: INSTALLED_EXTENSION_PRODUCT_PATH,
       extensionPath,
       browserSelection,
       chromePort,
@@ -881,7 +860,6 @@ async function runInstalledChromeExtensionActionSmoke(options) {
   if (!options.extensionId) {
     return {
       result: "skipped",
-      productPath: INSTALLED_EXTENSION_ACTION_PRODUCT_PATH,
       reason: "extension-id-not-supplied",
       screenshotBlockers: INSTALLED_EXTENSION_ACTION_SCREENSHOT_BLOCKERS,
       nextAction: `Pass --extension-id <id> to run the installed-extension action smoke. Default artifact: ${INSTALLED_EXTENSION_ACTION_SMOKE_ARTIFACT}`
@@ -967,7 +945,6 @@ async function runInstalledChromeExtensionActionSmoke(options) {
     if (!selectedTargetTab?.id) {
       actionRun = {
         result: "blocked",
-        productPath: INSTALLED_EXTENSION_ACTION_PRODUCT_PATH,
         runnerHasTmux: Boolean(process.env.TMUX),
         extensionId,
         browserSelection,
@@ -1005,7 +982,6 @@ async function runInstalledChromeExtensionActionSmoke(options) {
       if (!refreshedTargetTab?.id) {
         actionRun = {
           result: "blocked",
-          productPath: INSTALLED_EXTENSION_ACTION_PRODUCT_PATH,
           runnerHasTmux: Boolean(process.env.TMUX),
           extensionId,
           browserSelection,
@@ -1101,7 +1077,6 @@ async function runInstalledChromeExtensionActionSmoke(options) {
         const finalVisibleText = readVisibleTextFromChromeCliRun(finalObserveRun);
         actionRun = {
           result: "not-classified",
-          productPath: INSTALLED_EXTENSION_ACTION_PRODUCT_PATH,
           runnerHasTmux: Boolean(process.env.TMUX),
           extensionId,
           browserSelection,
@@ -1131,7 +1106,6 @@ async function runInstalledChromeExtensionActionSmoke(options) {
   } catch (error) {
     actionRun = {
       result: "error",
-      productPath: INSTALLED_EXTENSION_ACTION_PRODUCT_PATH,
       runnerHasTmux: Boolean(process.env.TMUX),
       extensionId,
       browserSelection,
@@ -1794,7 +1768,6 @@ function createInstalledExtensionLoadBlockedRun({
 
   return {
     result,
-    productPath: INSTALLED_EXTENSION_PRODUCT_PATH,
     chromeLaunch: formatChromeExtensionLaunchCommand(
       chromeAppName,
       chromePort,
@@ -2521,7 +2494,6 @@ async function runChromeBringYourOwnCurrentPageCommand(cdp, options, evidence) {
   return {
     command: CURRENT_PAGE_COMMAND,
     chromeEndpoint: options.currentPageEndpoint,
-    productPath: PRODUCT_PATH,
     appLaunchViaOpen: true,
     chromeLaunchViaOpen: false,
     runnerHasTmux: Boolean(process.env.TMUX),

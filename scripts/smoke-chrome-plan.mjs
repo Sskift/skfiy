@@ -8,13 +8,6 @@ export const EXPECTED_TEXT = "skfiy chrome smoke ready";
 export const FORM_EXPECTED_TEXT = "skfiy agent@skfiy.test operator form submitted";
 export const CURRENT_PAGE_COMMAND = "观察 Chrome 当前页面并提取正文";
 export const SENSITIVE_EXPECTED_RESULT = "sensitive-paused";
-export const PRODUCT_PATH = "renderer -> preload -> main -> CDP -> Chrome";
-export const NATIVE_HOST_BRIDGE_PRODUCT_PATH =
-  "dist/skfiy -> Chrome Native Messaging heartbeat";
-export const INSTALLED_EXTENSION_PRODUCT_PATH =
-  "Chrome MV3 extension -> Native Messaging -> dist/skfiy heartbeat";
-export const INSTALLED_EXTENSION_ACTION_PRODUCT_PATH =
-  "dist/skfiy -> chrome tabs/reload-extension/observe/screenshot/fill/click/submit/scroll -> installed Chrome extension";
 export const CHROME_EXTENSION_SETUP_GUIDE_PATH = "docs/chrome-extension-setup.md";
 export const CHROME_EXTENSION_SETUP_GUIDE_REQUIRED_TERMS = [
   "chrome-extension/manifest.json",
@@ -40,10 +33,6 @@ export const INSTALLED_EXTENSION_CHROME_APP_CANDIDATES = [
   "Chromium",
   "Google Chrome for Testing"
 ];
-export const FALLBACK_PRODUCT_PATH =
-  "renderer -> preload -> main -> helper observe_app -> Chrome screenshot fallback";
-export const FALLBACK_SWITCH_PRODUCT_PATH =
-  "renderer -> preload -> main -> CDP failure -> helper observe_app -> Chrome screenshot fallback";
 export const CHROME_QUIET_LAUNCH_MODE = "quiet-background";
 export const CHROME_FOCUS_STEAL_LAUNCH_MODE = "focus-stealing-field";
 
@@ -161,7 +150,7 @@ export function readChromeFocusStealBlocker(options) {
 export function createHelpText(defaults) {
   return `Usage: npm run smoke:chrome -- [options]
 
-Runs the packaged skfiy app through a Chrome test-page product path.
+Runs the packaged skfiy app through the Chrome smoke lanes.
 Chrome extension setup guide: ${CHROME_EXTENSION_SETUP_GUIDE_PATH}
 Default: quiet background Chromium/skfiy launch without focus or keyboard input.
 
@@ -258,7 +247,6 @@ export function classifyChromeSmokeEvidence({
   runnerHasTmux = false,
   appLaunchViaOpen = false,
   chromeLaunchViaOpen = false,
-  productPath,
   nativeHostBridgeRun,
   installedExtensionRun,
   pageControl,
@@ -290,7 +278,6 @@ export function classifyChromeSmokeEvidence({
     runnerHasTmux
     || appLaunchViaOpen !== true
     || chromeLaunchViaOpen !== true
-    || productPath !== PRODUCT_PATH
     || !hasChromeReadinessDiagnostics(readinessDiagnostics)
     || !hasNativeHostBridgeEvidence(nativeHostBridgeRun)
     || !hasInstalledExtensionSmokeEvidence(installedExtensionRun)
@@ -311,7 +298,6 @@ function hasInstalledExtensionSmokeEvidence(run) {
   return run
     && typeof run === "object"
     && run.result === "passed"
-    && run.productPath === INSTALLED_EXTENSION_PRODUCT_PATH
     && typeof run.extensionId === "string"
     && run.extensionId.length === 32
     && run.launchOrigin === `chrome-extension://${run.extensionId}/`
@@ -336,7 +322,6 @@ function isKnownInstalledExtensionSmokeBlocker(run) {
   return run
     && typeof run === "object"
     && run.result === "blocked"
-    && run.productPath === INSTALLED_EXTENSION_PRODUCT_PATH
     && run.blockedReason === "branded_chrome_load_extension_removed"
     && typeof run.chromeVersion === "string"
     && typeof run.extensionPath === "string"
@@ -455,10 +440,7 @@ export function classifyInstalledExtensionActionSmokeEvidence(run = {}) {
     return "not-run";
   }
 
-  if (
-    record.runnerHasTmux === true
-    || record.productPath !== INSTALLED_EXTENSION_ACTION_PRODUCT_PATH
-  ) {
+  if (record.runnerHasTmux === true) {
     return "failed";
   }
 
@@ -695,7 +677,6 @@ function hasNativeHostBridgeEvidence(run) {
   return run
     && typeof run === "object"
     && run.result === "passed"
-    && run.productPath === NATIVE_HOST_BRIDGE_PRODUCT_PATH
     && Array.isArray(run.command)
     && typeof run.command[0] === "string"
     && path.basename(run.command[0]) === "skfiy"
@@ -913,8 +894,7 @@ function isCommand(command, expectedTail) {
 export function classifyChromeFallbackSmokeEvidence({
   events = [],
   runnerHasTmux = false,
-  appLaunchViaOpen = false,
-  productPath
+  appLaunchViaOpen = false
 }) {
   const last = events.at(-1);
 
@@ -929,7 +909,6 @@ export function classifyChromeFallbackSmokeEvidence({
   if (
     runnerHasTmux
     || appLaunchViaOpen !== true
-    || productPath !== FALLBACK_PRODUCT_PATH
   ) {
     return "failed";
   }
@@ -967,8 +946,7 @@ export function classifyChromeCurrentPageSmokeEvidence({
   expectedText = EXPECTED_TEXT,
   runnerHasTmux = false,
   appLaunchViaOpen = false,
-  chromeLaunchViaOpen = false,
-  productPath
+  chromeLaunchViaOpen = false
 }) {
   const last = events.at(-1);
 
@@ -992,7 +970,6 @@ export function classifyChromeCurrentPageSmokeEvidence({
     runnerHasTmux
     || appLaunchViaOpen !== true
     || chromeLaunchViaOpen !== true
-    || productPath !== PRODUCT_PATH
     || !hasChromeCurrentPageSnapshotEvidence(events, pageSnapshot, expectedText)
     || hasTaskEventMessage(events, "Verified navigate:")
   ) {
@@ -1008,7 +985,6 @@ export function classifyChromeBringYourOwnCurrentPageEvidence({
   runnerHasTmux = false,
   appLaunchViaOpen = false,
   chromeLaunchViaOpen = false,
-  productPath,
   chromeEndpoint
 }) {
   const last = events.at(-1);
@@ -1040,7 +1016,6 @@ export function classifyChromeBringYourOwnCurrentPageEvidence({
     runnerHasTmux
     || appLaunchViaOpen !== true
     || chromeLaunchViaOpen !== false
-    || productPath !== PRODUCT_PATH
     || typeof chromeEndpoint !== "string"
     || chromeEndpoint.length === 0
     || !hasBringYourOwnChromeCurrentPageSnapshotEvidence(events, pageSnapshot)
@@ -1056,7 +1031,6 @@ export function classifyChromeFallbackSwitchEvidence({
   events = [],
   runnerHasTmux = false,
   appLaunchViaOpen = false,
-  productPath,
   configuredEndpoint
 }) {
   const last = events.at(-1);
@@ -1068,7 +1042,6 @@ export function classifyChromeFallbackSwitchEvidence({
   if (
     runnerHasTmux
     || appLaunchViaOpen !== true
-    || productPath !== FALLBACK_SWITCH_PRODUCT_PATH
     || typeof configuredEndpoint !== "string"
     || configuredEndpoint.length === 0
     || !hasChromeFallbackSwitchEvent(events)

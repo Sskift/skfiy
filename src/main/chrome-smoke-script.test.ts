@@ -42,32 +42,26 @@ describe("Chrome product smoke script", () => {
     });
   });
 
-  it("defines a Chrome product path, CDP port, and output option", async () => {
+  it("defines Chrome smoke options", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs");
 
     expect(existsSync(modulePath)).toBe(true);
 
     const {
-      FALLBACK_PRODUCT_PATH,
-      FALLBACK_SWITCH_PRODUCT_PATH,
       classifyChromeBringYourOwnCurrentPageEvidence,
       classifyChromeCurrentPageSmokeEvidence,
       classifyChromeFallbackSmokeEvidence,
       classifyChromeFallbackSwitchEvidence,
-      PRODUCT_PATH,
       createDefaultChromeSmokeOptions,
       createHelpText,
       parseChromeSmokeArgs,
       readChromeFocusStealBlocker,
       selectInstalledExtensionChromeApp
     } = await import(pathToFileURL(modulePath).href) as {
-      FALLBACK_PRODUCT_PATH: string;
-      FALLBACK_SWITCH_PRODUCT_PATH: string;
       classifyChromeBringYourOwnCurrentPageEvidence: (input: Record<string, unknown>) => string;
       classifyChromeCurrentPageSmokeEvidence: (input: Record<string, unknown>) => string;
       classifyChromeFallbackSmokeEvidence: (input: Record<string, unknown>) => string;
       classifyChromeFallbackSwitchEvidence: (input: Record<string, unknown>) => string;
-      PRODUCT_PATH: string;
       createDefaultChromeSmokeOptions: (rootDir: string) => Record<string, unknown>;
       createHelpText: (defaults: Record<string, unknown>) => string;
       parseChromeSmokeArgs: (
@@ -79,13 +73,6 @@ describe("Chrome product smoke script", () => {
     };
     const defaults = createDefaultChromeSmokeOptions("/repo");
 
-    expect(PRODUCT_PATH).toBe("renderer -> preload -> main -> CDP -> Chrome");
-    expect(FALLBACK_PRODUCT_PATH).toBe(
-      "renderer -> preload -> main -> helper observe_app -> Chrome screenshot fallback"
-    );
-    expect(FALLBACK_SWITCH_PRODUCT_PATH).toBe(
-      "renderer -> preload -> main -> CDP failure -> helper observe_app -> Chrome screenshot fallback"
-    );
     expect(parseChromeSmokeArgs(
       ["--output", ".skfiy-smoke/chrome.json", "--chrome-port", "9444"],
       defaults
@@ -177,7 +164,6 @@ describe("Chrome product smoke script", () => {
     expect(classifyChromeFallbackSmokeEvidence({
       appLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: FALLBACK_PRODUCT_PATH,
       events: [
         { status: "executing", message: "Verified app_activated: Activated Chrome." },
         {
@@ -200,7 +186,6 @@ describe("Chrome product smoke script", () => {
     expect(classifyChromeFallbackSmokeEvidence({
       appLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: FALLBACK_PRODUCT_PATH,
       events: [
         {
           status: "needs_confirmation",
@@ -211,7 +196,6 @@ describe("Chrome product smoke script", () => {
     expect(classifyChromeFallbackSwitchEvidence({
       appLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: FALLBACK_SWITCH_PRODUCT_PATH,
       configuredEndpoint: "http://127.0.0.1:65530",
       events: [
         {
@@ -227,7 +211,6 @@ describe("Chrome product smoke script", () => {
     expect(classifyChromeFallbackSwitchEvidence({
       appLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: FALLBACK_SWITCH_PRODUCT_PATH,
       configuredEndpoint: "http://127.0.0.1:65530",
       events: [
         {
@@ -244,7 +227,6 @@ describe("Chrome product smoke script", () => {
       appLaunchViaOpen: true,
       chromeLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: PRODUCT_PATH,
       pageSnapshot: {
         url: "file:///tmp/skfiy-chrome.html",
         title: "skfiy chrome smoke",
@@ -265,7 +247,6 @@ describe("Chrome product smoke script", () => {
       appLaunchViaOpen: true,
       chromeLaunchViaOpen: false,
       runnerHasTmux: false,
-      productPath: PRODUCT_PATH,
       chromeEndpoint: "http://127.0.0.1:9222",
       pageSnapshot: {
         url: "https://example.bytedance.net/workspace",
@@ -287,7 +268,6 @@ describe("Chrome product smoke script", () => {
       appLaunchViaOpen: true,
       chromeLaunchViaOpen: false,
       runnerHasTmux: false,
-      productPath: PRODUCT_PATH,
       chromeEndpoint: "http://127.0.0.1:9222",
       pageSnapshot: {
         url: "https://example.bytedance.net/workspace",
@@ -309,7 +289,6 @@ describe("Chrome product smoke script", () => {
       appLaunchViaOpen: true,
       chromeLaunchViaOpen: false,
       runnerHasTmux: false,
-      productPath: PRODUCT_PATH,
       chromeEndpoint: "http://127.0.0.1:65530",
       events: [
         {
@@ -322,7 +301,6 @@ describe("Chrome product smoke script", () => {
       appLaunchViaOpen: true,
       chromeLaunchViaOpen: false,
       runnerHasTmux: false,
-      productPath: PRODUCT_PATH,
       chromeEndpoint: "http://127.0.0.1:65530",
       events: [
         {
@@ -336,12 +314,10 @@ describe("Chrome product smoke script", () => {
   it("classifies installed Chrome extension action smoke and screenshot blocker lanes", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs");
     const {
-      INSTALLED_EXTENSION_ACTION_PRODUCT_PATH,
       classifyInstalledExtensionActionSmokeEvidence,
       readInstalledExtensionActionTargetTabs,
       selectInstalledExtensionActionTargetTab
     } = await import(pathToFileURL(modulePath).href) as {
-      INSTALLED_EXTENSION_ACTION_PRODUCT_PATH: string;
       classifyInstalledExtensionActionSmokeEvidence: (input: Record<string, unknown>) => string;
       readInstalledExtensionActionTargetTabs: (tabsRun: Record<string, unknown>) => Record<string, unknown>[];
       selectInstalledExtensionActionTargetTab: (tabs: Record<string, unknown>[], fixtureUrl: string) => Record<string, unknown> | undefined;
@@ -349,9 +325,6 @@ describe("Chrome product smoke script", () => {
     const fixtureUrl = "http://127.0.0.1:63852/?skfiy_action_live=20260621";
     const redactedFixtureUrl = "http://127.0.0.1:63852/?skfiy_action_live=<redacted>";
 
-    expect(INSTALLED_EXTENSION_ACTION_PRODUCT_PATH).toBe(
-      "dist/skfiy -> chrome tabs/reload-extension/observe/screenshot/fill/click/submit/scroll -> installed Chrome extension"
-    );
     expect(selectInstalledExtensionActionTargetTab([
       { id: 1, url: "chrome://extensions", eligible: false, blocker: "internal_chrome_page" },
       { id: 2, url: "file:///tmp/form.html", eligible: false, blocker: "unsupported_scheme" },
@@ -385,10 +358,10 @@ describe("Chrome product smoke script", () => {
       { id: 6, url: redactedFixtureUrl, eligible: true, state: "eligible" }
     ]);
     expect(classifyInstalledExtensionActionSmokeEvidence(
-      createPassingInstalledExtensionActionRun(INSTALLED_EXTENSION_ACTION_PRODUCT_PATH, fixtureUrl)
+      createPassingInstalledExtensionActionRun(fixtureUrl)
     )).toBe("passed");
     expect(classifyInstalledExtensionActionSmokeEvidence(
-      createPassingInstalledExtensionActionRun(INSTALLED_EXTENSION_ACTION_PRODUCT_PATH, fixtureUrl, {
+      createPassingInstalledExtensionActionRun(fixtureUrl, {
         selectedTargetTab: undefined,
         tabsRun: {
           result: "verified",
@@ -408,7 +381,7 @@ describe("Chrome product smoke script", () => {
       })
     )).toBe("passed");
     expect(classifyInstalledExtensionActionSmokeEvidence(
-      createPassingInstalledExtensionActionRun(INSTALLED_EXTENSION_ACTION_PRODUCT_PATH, fixtureUrl, {
+      createPassingInstalledExtensionActionRun(fixtureUrl, {
         screenshotRun: {
           result: "blocked",
           reason: "chrome-capture-permission-missing",
@@ -425,7 +398,7 @@ describe("Chrome product smoke script", () => {
       })
     )).toBe("screenshot-blocked");
     expect(classifyInstalledExtensionActionSmokeEvidence(
-      createPassingInstalledExtensionActionRun(INSTALLED_EXTENSION_ACTION_PRODUCT_PATH, fixtureUrl, {
+      createPassingInstalledExtensionActionRun(fixtureUrl, {
         reloadRun: {
           result: "blocked",
           reason: "desktop-session-locked",
@@ -456,7 +429,7 @@ describe("Chrome product smoke script", () => {
       })
     )).toBe("screenshot-blocked");
     expect(classifyInstalledExtensionActionSmokeEvidence(
-      createPassingInstalledExtensionActionRun(INSTALLED_EXTENSION_ACTION_PRODUCT_PATH, fixtureUrl, {
+      createPassingInstalledExtensionActionRun(fixtureUrl, {
         reloadRun: {
           result: "blocked",
           reason: "reload-target-not-found"
@@ -464,7 +437,7 @@ describe("Chrome product smoke script", () => {
       })
     )).toBe("passed");
     expect(classifyInstalledExtensionActionSmokeEvidence(
-      createPassingInstalledExtensionActionRun(INSTALLED_EXTENSION_ACTION_PRODUCT_PATH, fixtureUrl, {
+      createPassingInstalledExtensionActionRun(fixtureUrl, {
         screenshotRun: {
           result: "blocked",
           reason: "page-control-screenshot-not-verified",
@@ -480,7 +453,7 @@ describe("Chrome product smoke script", () => {
       })
     )).toBe("screenshot-blocked");
     expect(classifyInstalledExtensionActionSmokeEvidence(
-      createPassingInstalledExtensionActionRun(INSTALLED_EXTENSION_ACTION_PRODUCT_PATH, fixtureUrl, {
+      createPassingInstalledExtensionActionRun(fixtureUrl, {
         clickRun: {
           result: "blocked",
           reason: "chrome-active-tab-unavailable"
@@ -488,7 +461,7 @@ describe("Chrome product smoke script", () => {
       })
     )).toBe("blocked");
     expect(classifyInstalledExtensionActionSmokeEvidence(
-      createPassingInstalledExtensionActionRun(INSTALLED_EXTENSION_ACTION_PRODUCT_PATH, fixtureUrl, {
+      createPassingInstalledExtensionActionRun(fixtureUrl, {
         result: "blocked",
         reason: "target-tab-unavailable-after-reload",
         postReloadTabsRun: {
@@ -506,7 +479,7 @@ describe("Chrome product smoke script", () => {
       })
     )).toBe("blocked");
     expect(classifyInstalledExtensionActionSmokeEvidence(
-      createPassingInstalledExtensionActionRun(INSTALLED_EXTENSION_ACTION_PRODUCT_PATH, fixtureUrl, {
+      createPassingInstalledExtensionActionRun(fixtureUrl, {
         clickRun: {
           result: "blocked",
           reason: "selector-not-found"
@@ -514,7 +487,7 @@ describe("Chrome product smoke script", () => {
       })
     )).toBe("failed");
     expect(classifyInstalledExtensionActionSmokeEvidence(
-      createPassingInstalledExtensionActionRun(INSTALLED_EXTENSION_ACTION_PRODUCT_PATH, fixtureUrl, {
+      createPassingInstalledExtensionActionRun(fixtureUrl, {
         wakeIsolationStrategy: "request-id-during-run",
         cleanupBetweenCommands: [
           {
@@ -527,7 +500,7 @@ describe("Chrome product smoke script", () => {
       })
     )).toBe("passed");
     expect(classifyInstalledExtensionActionSmokeEvidence(
-      createPassingInstalledExtensionActionRun(INSTALLED_EXTENSION_ACTION_PRODUCT_PATH, fixtureUrl, {
+      createPassingInstalledExtensionActionRun(fixtureUrl, {
         cleanupBeforeRun: {
           result: "blocked",
           reason: "desktop-session-locked"
@@ -539,17 +512,15 @@ describe("Chrome product smoke script", () => {
   it("derives installed-extension readiness snapshots and blocker remediation", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs");
     const {
-      INSTALLED_EXTENSION_PRODUCT_PATH,
       createInstalledExtensionBlockerRemediation,
       createInstalledExtensionBlockers,
       createInstalledExtensionReadinessSnapshot
     } = await import(pathToFileURL(modulePath).href) as {
-      INSTALLED_EXTENSION_PRODUCT_PATH: string;
       createInstalledExtensionBlockerRemediation: (input: Record<string, unknown>) => Record<string, unknown>;
       createInstalledExtensionBlockers: (input: Record<string, unknown>) => Record<string, unknown>[];
       createInstalledExtensionReadinessSnapshot: (input: Record<string, unknown>) => Record<string, unknown>;
     };
-    const passing = createPassingInstalledExtensionRun(INSTALLED_EXTENSION_PRODUCT_PATH);
+    const passing = createPassingInstalledExtensionRun();
 
     expect(createInstalledExtensionReadinessSnapshot({
       result: "passed",
@@ -654,10 +625,8 @@ describe("Chrome product smoke script", () => {
   it("classifies a completed Chrome extraction with expected text as passed", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs");
     const {
-      INSTALLED_EXTENSION_PRODUCT_PATH,
       classifyChromeSmokeEvidence
     } = await import(pathToFileURL(modulePath).href) as {
-      INSTALLED_EXTENSION_PRODUCT_PATH: string;
       classifyChromeSmokeEvidence: (input: Record<string, unknown>) => string;
     };
 
@@ -665,10 +634,9 @@ describe("Chrome product smoke script", () => {
       appLaunchViaOpen: true,
       chromeLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> CDP -> Chrome",
       readinessDiagnostics: createPassingReadinessDiagnostics(),
       nativeHostBridgeRun: createPassingNativeHostBridgeRun(),
-      installedExtensionRun: createPassingInstalledExtensionRun(INSTALLED_EXTENSION_PRODUCT_PATH),
+      installedExtensionRun: createPassingInstalledExtensionRun(),
       pageControl: createPassingPageControlEvidence(),
       extractedText: "skfiy chrome smoke ready",
       events: [{ status: "completed", message: "Chrome test page extracted: skfiy chrome smoke ready" }]
@@ -677,10 +645,9 @@ describe("Chrome product smoke script", () => {
       appLaunchViaOpen: true,
       chromeLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> CDP -> Chrome",
       readinessDiagnostics: createPassingReadinessDiagnostics(),
       nativeHostBridgeRun: createPassingNativeHostBridgeRun(),
-      installedExtensionRun: createBlockedInstalledExtensionRun(INSTALLED_EXTENSION_PRODUCT_PATH),
+      installedExtensionRun: createBlockedInstalledExtensionRun(),
       pageControl: createBlockedPageControlEvidence(),
       extractedText: "skfiy chrome smoke ready",
       events: [{ status: "completed", message: "Chrome test page extracted: skfiy chrome smoke ready" }]
@@ -689,10 +656,9 @@ describe("Chrome product smoke script", () => {
       appLaunchViaOpen: true,
       chromeLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> CDP -> Chrome",
       readinessDiagnostics: createPassingReadinessDiagnostics(),
       nativeHostBridgeRun: createPassingNativeHostBridgeRun(),
-      installedExtensionRun: createPassingInstalledExtensionRun(INSTALLED_EXTENSION_PRODUCT_PATH),
+      installedExtensionRun: createPassingInstalledExtensionRun(),
       extractedText: "skfiy chrome smoke ready",
       events: [{ status: "completed", message: "Chrome test page extracted: skfiy chrome smoke ready" }]
     })).toBe("failed");
@@ -700,7 +666,6 @@ describe("Chrome product smoke script", () => {
       appLaunchViaOpen: true,
       chromeLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> CDP -> Chrome",
       extractedText: "skfiy chrome smoke ready",
       events: [{ status: "completed", message: "Chrome test page extracted: skfiy chrome smoke ready" }]
     })).toBe("failed");
@@ -708,7 +673,6 @@ describe("Chrome product smoke script", () => {
       appLaunchViaOpen: true,
       chromeLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> CDP -> Chrome",
       nativeHostBridgeRun: createPassingNativeHostBridgeRun(),
       extractedText: "skfiy chrome smoke ready",
       events: [{ status: "completed", message: "Chrome test page extracted: skfiy chrome smoke ready" }]
@@ -717,9 +681,8 @@ describe("Chrome product smoke script", () => {
       appLaunchViaOpen: true,
       chromeLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> CDP -> Chrome",
       nativeHostBridgeRun: createPassingNativeHostBridgeRun(),
-      installedExtensionRun: createPassingInstalledExtensionRun(INSTALLED_EXTENSION_PRODUCT_PATH),
+      installedExtensionRun: createPassingInstalledExtensionRun(),
       extractedText: "skfiy chrome smoke ready",
       events: [{ status: "completed", message: "Chrome test page extracted: skfiy chrome smoke ready" }]
     })).toBe("failed");
@@ -729,11 +692,9 @@ describe("Chrome product smoke script", () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs");
     const {
       FORM_EXPECTED_TEXT,
-      INSTALLED_EXTENSION_PRODUCT_PATH,
       classifyChromeSmokeEvidence
     } = await import(pathToFileURL(modulePath).href) as {
       FORM_EXPECTED_TEXT: string;
-      INSTALLED_EXTENSION_PRODUCT_PATH: string;
       classifyChromeSmokeEvidence: (input: Record<string, unknown>) => string;
     };
 
@@ -741,10 +702,9 @@ describe("Chrome product smoke script", () => {
       appLaunchViaOpen: true,
       chromeLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> CDP -> Chrome",
       readinessDiagnostics: createPassingReadinessDiagnostics(),
       nativeHostBridgeRun: createPassingNativeHostBridgeRun(),
-      installedExtensionRun: createPassingInstalledExtensionRun(INSTALLED_EXTENSION_PRODUCT_PATH),
+      installedExtensionRun: createPassingInstalledExtensionRun(),
       pageControl: createPassingPageControlEvidence(),
       expectedText: FORM_EXPECTED_TEXT,
       extractedText: FORM_EXPECTED_TEXT,
@@ -764,16 +724,12 @@ describe("Chrome product smoke script", () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs");
     const {
       FORM_EXPECTED_TEXT,
-      INSTALLED_EXTENSION_PRODUCT_PATH,
       classifyChromeSmokeEvidence
     } = await import(pathToFileURL(modulePath).href) as {
       FORM_EXPECTED_TEXT: string;
-      INSTALLED_EXTENSION_PRODUCT_PATH: string;
       classifyChromeSmokeEvidence: (input: Record<string, unknown>) => string;
     };
-    const installedExtensionRun = createPassingInstalledExtensionRun(
-      INSTALLED_EXTENSION_PRODUCT_PATH
-    ) as Record<string, unknown>;
+    const installedExtensionRun = createPassingInstalledExtensionRun() as Record<string, unknown>;
 
     installedExtensionRun.heartbeat = {
       schemaVersion: 1,
@@ -791,7 +747,6 @@ describe("Chrome product smoke script", () => {
       appLaunchViaOpen: true,
       chromeLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> CDP -> Chrome",
       readinessDiagnostics: createPassingReadinessDiagnostics(),
       nativeHostBridgeRun: createPassingNativeHostBridgeRun(),
       installedExtensionRun,
@@ -816,7 +771,6 @@ describe("Chrome product smoke script", () => {
       appLaunchViaOpen: true,
       chromeLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> CDP -> Chrome",
       nativeHostBridgeRun: createPassingNativeHostBridgeRun(),
       extractedText: "",
       events: [
@@ -844,7 +798,6 @@ describe("Chrome product smoke script", () => {
       appLaunchViaOpen: true,
       chromeLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> CDP -> Chrome",
       nativeHostBridgeRun: createPassingNativeHostBridgeRun(),
       extractedText: "",
       events: [
@@ -888,7 +841,6 @@ describe("Chrome product smoke script", () => {
 function createPassingNativeHostBridgeRun() {
   return {
     result: "passed",
-    productPath: "dist/skfiy -> Chrome Native Messaging heartbeat",
     command: [
       "/repo/dist/skfiy",
       "chrome-extension://abcdefghijklmnopabcdefghijklmnop/"
@@ -1050,10 +1002,9 @@ function createPassingReadinessDiagnostics() {
   };
 }
 
-function createPassingInstalledExtensionRun(productPath: string) {
+function createPassingInstalledExtensionRun() {
   return {
     result: "passed",
-    productPath,
     extensionId: "abcdefghijklmnopabcdefghijklmnop",
     launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
     response: {
@@ -1141,7 +1092,6 @@ function createPassingInstalledExtensionRun(productPath: string) {
 }
 
 function createPassingInstalledExtensionActionRun(
-  productPath: string,
   fixtureUrl: string,
   overrides: Record<string, unknown> = {}
 ) {
@@ -1168,7 +1118,6 @@ function createPassingInstalledExtensionActionRun(
 
   return {
     result: "passed",
-    productPath,
     runnerHasTmux: false,
     extensionId: "plcpkkhlcacihjfohlojdknnkademlno",
     fixtureUrl,
@@ -1326,10 +1275,9 @@ function createBlockedPageControlEvidence() {
   };
 }
 
-function createBlockedInstalledExtensionRun(productPath: string) {
+function createBlockedInstalledExtensionRun() {
   return {
     result: "blocked",
-    productPath,
     blockedReason: "branded_chrome_load_extension_removed",
     chromeVersion: "Chrome/146.0.7680.80",
     extensionPath: "/repo/chrome-extension",
