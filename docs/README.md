@@ -37,9 +37,6 @@ their contracts have been folded into the active plan, canonical docs, or tests.
   folded into canonical docs and tests, then removed. The old Chrome extension
   architecture note has been folded into
   `chrome-extension-setup.md`, Browser Context tests, and the active plan.
-  The old Hermes personalization distillation note has been folded into the
-  active plan, memory/session tests, Working profile docs in code, and the
-  Dashboard memory/operator surfaces.
 
 ## Local Artifact Hygiene
 

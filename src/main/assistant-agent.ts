@@ -8,24 +8,7 @@ import {
   createBrowserPageContextPromptBlock,
   type BrowserPageContext
 } from "./browser-page-context.js";
-import {
-  createPersonalMemoryPromptBlock,
-  type PersonalMemorySnapshot
-} from "./personal-memory.js";
-import {
-  createPersonalSkillCards,
-  createPersonalSkillsPromptBlock,
-  type PersonalSkillSettings
-} from "./personal-skills.js";
-import {
-  createSessionMemoryPromptBlock,
-  type SessionMemoryRecord
-} from "./session-memory.js";
 import { selectCommandRoute, type CommandRoute, type ExecutableCommandRoute } from "./task-routing.js";
-import {
-  createWorkingProfile,
-  createWorkingProfilePromptBlock
-} from "./working-profile.js";
 
 export type AssistantAgentMode = "codex" | "claude-code" | "hermes";
 export type AssistantAgentProviderId = AssistantAgentMode;
@@ -92,9 +75,6 @@ export type AssistantAgentReadinessProbeRunner = AssistantAgentProcessRunner;
 export interface RunAssistantAgentTurnInput {
   settings: AssistantAgentSettings;
   browserPageContext?: BrowserPageContext;
-  personalMemory?: PersonalMemorySnapshot;
-  recalledSessions?: SessionMemoryRecord[];
-  personalSkillSettings?: PersonalSkillSettings;
   runProcess?: AssistantAgentProcessRunner;
   now?: () => Date;
   createTurnId?: () => string;
@@ -268,17 +248,11 @@ export async function readAssistantAgentProviderStates(
 export function buildAssistantAgentInvocation(
   settings: AssistantAgentSettings,
   userInput: string,
-  browserPageContext?: BrowserPageContext,
-  personalMemory?: PersonalMemorySnapshot,
-  recalledSessions?: SessionMemoryRecord[],
-  personalSkillSettings?: PersonalSkillSettings
+  browserPageContext?: BrowserPageContext
 ): AssistantAgentInvocation {
   const prompt = createAssistantAgentPrompt(
     userInput,
     browserPageContext,
-    personalMemory,
-    recalledSessions,
-    personalSkillSettings,
     {
       includeIdentityPrompt: settings.mode !== "claude-code"
     }
@@ -360,10 +334,7 @@ export async function runAssistantAgentTurn(
     now = () => new Date(),
     createTurnId = createAssistantAgentTurnId,
     signal,
-    browserPageContext,
-    personalMemory,
-    recalledSessions,
-    personalSkillSettings
+    browserPageContext
   }: RunAssistantAgentTurnInput
 ): Promise<AssistantAgentTurnResult> {
   const id = createTurnId();
@@ -371,10 +342,7 @@ export async function runAssistantAgentTurn(
   const invocation = buildAssistantAgentInvocation(
     settings,
     userInput,
-    browserPageContext,
-    personalMemory,
-    recalledSessions,
-    personalSkillSettings
+    browserPageContext
   );
   const providerLabel = invocation.label;
 
@@ -948,49 +916,16 @@ function resolveCommonMacCliPath(command: string): string | undefined {
 function createAssistantAgentPrompt(
   userInput: string,
   browserPageContext?: BrowserPageContext,
-  personalMemory?: PersonalMemorySnapshot,
-  recalledSessions?: SessionMemoryRecord[],
-  personalSkillSettings?: PersonalSkillSettings,
   options: {
     includeIdentityPrompt?: boolean;
   } = {}
 ): string {
   const includeIdentityPrompt = options.includeIdentityPrompt ?? true;
-  const personalMemoryBlock = personalMemory
-    ? createPersonalMemoryPromptBlock(personalMemory)
-    : "";
-  const recalledSessionsBlock = recalledSessions
-    ? createSessionMemoryPromptBlock(recalledSessions)
-    : "";
-  const personalSkillCards = personalMemory
-    ? createPersonalSkillCards({
-      memory: personalMemory,
-      sessions: recalledSessions ?? [],
-      settings: personalSkillSettings
-    })
-    : [];
-  const personalSkillsBlock = personalSkillCards.length > 0
-    ? createPersonalSkillsPromptBlock(personalSkillCards)
-    : "";
-  const workingProfile = personalMemory
-    ? createWorkingProfile({
-      memory: personalMemory,
-      sessions: recalledSessions ?? [],
-      personalSkills: personalSkillCards
-    })
-    : undefined;
-  const workingProfileBlock = workingProfile
-    ? createWorkingProfilePromptBlock(workingProfile)
-    : "";
 
   return [
     ...(includeIdentityPrompt ? [ASSISTANT_AGENT_IDENTITY_PROMPT, ""] : []),
     ASSISTANT_AGENT_COMPUTER_USE_INTENT_PROMPT,
     "",
-    ...(personalMemoryBlock ? [personalMemoryBlock, ""] : []),
-    ...(recalledSessionsBlock ? [recalledSessionsBlock, ""] : []),
-    ...(personalSkillsBlock ? [personalSkillsBlock, ""] : []),
-    ...(workingProfileBlock ? [workingProfileBlock, ""] : []),
     ...(browserPageContext ? [createBrowserPageContextPromptBlock(browserPageContext), ""] : []),
     `User: ${userInput.trim()}`
   ].join("\n");

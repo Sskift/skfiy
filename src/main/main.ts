@@ -35,20 +35,6 @@ import {
   createAssistantAgentSettingsStore,
   readInitialAssistantAgentSettingsFromConfig
 } from "./assistant-agent-settings.js";
-import {
-  createPersonalMemoryStore,
-  createSkfiyApplicationSupportPath
-} from "./personal-memory.js";
-import { createPersonalMemoryJournalStore } from "./personal-memory-journal.js";
-import { createPendingPersonalMemoryStore } from "./personal-memory-pending.js";
-import { createPersonalSkillSettingsStore } from "./personal-skills.js";
-import {
-  recordCompletedAssistantTurnForPersonalization
-} from "./personalization-learning-loop.js";
-import {
-  createSessionMemoryStore,
-  searchSessionMemory
-} from "./session-memory.js";
 import { summarizeAssistantToolPlan } from "./assistant-tools.js";
 import {
   createBrowserPageContextFromConnection,
@@ -179,8 +165,6 @@ const smokeWindowHidden = process.env.SKFIY_SMOKE_WINDOW_MODE === "hidden";
 app.setName("skfiy");
 const COMPACT_WINDOW_SIZE: Size = { width: 90, height: 66 };
 const EXPANDED_WINDOW_SIZE: Size = { width: 320, height: 500 };
-const PERSONAL_MEMORY_REVIEW_TIMEOUT_MS = 15_000;
-const skfiyAppSupportDir = createSkfiyApplicationSupportPath(os.homedir());
 const appPolicySettingsStore = createAppPolicySettingsStore(readInitialAppPolicySettings());
 const chromeCdpEndpoint = readChromeCdpEndpoint({
   argv: process.argv,
@@ -192,22 +176,6 @@ const plannerProviderSettingsStore = createPlannerProviderSettingsStore(
 const assistantAgentSettingsStore = createAssistantAgentSettingsStore(
   readInitialAssistantAgentSettingsFromConfig(process.env, { cwd: process.cwd() })
 );
-const personalMemoryStore = createPersonalMemoryStore({
-  baseDir: skfiyAppSupportDir
-});
-const personalMemoryJournalStore = createPersonalMemoryJournalStore({
-  baseDir: skfiyAppSupportDir
-});
-const pendingPersonalMemoryStore = createPendingPersonalMemoryStore({
-  baseDir: skfiyAppSupportDir
-});
-const personalMemoryWriteApprovalEnabled = isEnabledEnvFlag(process.env.SKFIY_PERSONAL_MEMORY_WRITE_APPROVAL);
-const personalSkillSettingsStore = createPersonalSkillSettingsStore({
-  baseDir: skfiyAppSupportDir
-});
-const sessionMemoryStore = createSessionMemoryStore({
-  baseDir: skfiyAppSupportDir
-});
 const turnReplayStore = createTurnReplayStore({
   onReplayChanged: (replay) => {
     persistRuntimeSnapshot(replay);
@@ -590,22 +558,12 @@ async function createAssistantAgentTaskTurn(input: string): Promise<AssistantAge
   }
 
   const browserPageContext = await readLatestBrowserPageContext();
-  const personalMemory = personalMemoryStore.read();
-  const personalSkillSettings = personalSkillSettingsStore.read();
-  const recalledSessions = searchSessionMemory(sessionMemoryStore.readAll(), input, 3);
 
   try {
-    const turn = await runAssistantAgentTurn(input, {
+    return await runAssistantAgentTurn(input, {
       settings: assistantAgentSettingsStore.get(),
-      browserPageContext,
-      personalMemory,
-      personalSkillSettings,
-      recalledSessions
+      browserPageContext
     });
-    if (turn.status === "completed") {
-      schedulePersonalMemoryPostTurnReview(input, turn, browserPageContext);
-    }
-    return turn;
   } catch (error) {
     if (error instanceof AssistantAgentTurnRuntimeError) {
       return error.turn;
@@ -673,31 +631,6 @@ function createSmokeAssistantAgentTaskTurn(input: string): AssistantAgentTurnRes
     toolCalls: [],
     cancellation: { requested: false }
   };
-}
-
-function schedulePersonalMemoryPostTurnReview(
-  userInput: string,
-  turn: AssistantAgentTurnResult,
-  browserPageContext: BrowserPageContext
-): void {
-  const settings = assistantAgentSettingsStore.get();
-  void recordCompletedAssistantTurnForPersonalization({
-    userInput,
-    turn,
-    browserPageContext,
-    memoryStore: personalMemoryStore,
-    memoryJournalStore: personalMemoryJournalStore,
-    pendingMemoryStore: pendingPersonalMemoryStore,
-    sessionMemoryStore,
-    memoryWriteApprovalEnabled: personalMemoryWriteApprovalEnabled,
-    runReviewTurn: (reviewPrompt, { personalMemory }) => runAssistantAgentTurn(reviewPrompt, {
-      settings: {
-        ...settings,
-        timeoutMs: Math.min(settings.timeoutMs, PERSONAL_MEMORY_REVIEW_TIMEOUT_MS)
-      },
-      personalMemory
-    })
-  });
 }
 
 function createAssistantAgentTaskMessage(turn: AssistantAgentTurnResult): string {
