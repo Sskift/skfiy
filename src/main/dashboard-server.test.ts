@@ -636,19 +636,8 @@ describe("dashboard loopback HTTP response helper", () => {
         path: "/repo/dist/skfiy"
       }
     });
-    expect(snapshot.operatorReadiness).toMatchObject({
-      appReadiness: {
-        chrome: {
-          source: "runtime"
-        },
-        finder: {
-          source: "permission"
-        },
-        ghostty: {
-          source: "runtime"
-        }
-      }
-    });
+    expect(snapshot.operatorReadiness).toMatchObject({ state: "blocked" });
+    expect(snapshot.operatorReadiness).not.toHaveProperty("appReadiness");
     expect(snapshot.operatorReadiness).not.toHaveProperty("commandSurface");
   });
 

@@ -76,27 +76,7 @@ const snapshot: DashboardSnapshot = {
     cli: { state: "installed" }
   },
   operatorReadiness: {
-    state: "blocked",
-    appReadiness: {
-      chrome: {
-        app: "Chrome",
-        state: "blocked",
-        source: "runtime",
-        reason: "Chrome Native Messaging host manifest is not installed."
-      },
-      finder: {
-        app: "Finder",
-        state: "ready",
-        source: "permission",
-        reason: "Finder Automation permission is granted."
-      },
-      ghostty: {
-        app: "Ghostty",
-        state: "needs-evidence",
-        source: "runtime",
-        reason: "Ghostty route has no live readiness probe yet."
-      }
-    }
+    state: "blocked"
   },
   permissions: {
     screenRecording: "granted",
@@ -285,6 +265,9 @@ describe("DashboardApp", () => {
     expect(within(tools).getByText(
       "Advanced Computer Use tool-layer planner. Not a Background Agent chat provider."
     )).toBeInTheDocument();
+    expect(within(tools).queryByRole("heading", { name: "Chrome readiness" })).not.toBeInTheDocument();
+    expect(within(tools).queryByRole("heading", { name: "Finder readiness" })).not.toBeInTheDocument();
+    expect(within(tools).queryByRole("heading", { name: "Ghostty readiness" })).not.toBeInTheDocument();
     const provider = screen.getByRole("region", { name: "Background Agent" });
     expect(within(provider).queryByRole("heading", { name: "Computer Use Planner settings" })).not.toBeInTheDocument();
   });

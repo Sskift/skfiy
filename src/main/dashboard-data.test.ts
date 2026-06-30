@@ -648,7 +648,7 @@ describe("dashboard snapshot data", () => {
     });
   });
 
-  it("keeps app readiness and alerts driven by live state instead of smoke artifacts", () => {
+  it("keeps operator readiness and alerts driven by live state instead of smoke artifacts", () => {
     const snapshot = createDashboardSnapshot({
       generatedAt: "2026-06-22T09:00:00.000Z",
       descriptor: createDashboardDescriptor({ port: 8787 }),
@@ -687,29 +687,8 @@ describe("dashboard snapshot data", () => {
       }
     });
 
-    expect(snapshot.operatorReadiness).toMatchObject({
-      state: "blocked",
-      appReadiness: {
-        chrome: {
-          app: "Chrome",
-          state: "blocked",
-          source: "runtime",
-          reason: "Chrome pageControl readiness has not been probed yet."
-        },
-        finder: {
-          app: "Finder",
-          state: "needs-evidence",
-          source: "permission",
-          reason: "Finder Automation is not granted in the current live permission check."
-        },
-        ghostty: {
-          app: "Ghostty",
-          state: "needs-evidence",
-          source: "runtime",
-          reason: "Ghostty route has no live readiness probe yet."
-        }
-      }
-    });
+    expect(snapshot.operatorReadiness).toMatchObject({ state: "blocked" });
+    expect(snapshot.operatorReadiness).not.toHaveProperty("appReadiness");
   });
 
   it("normalizes connected Chrome pageControl readiness from runtime health", () => {
@@ -844,16 +823,8 @@ describe("dashboard snapshot data", () => {
       })
     });
 
-    expect(snapshot.operatorReadiness).toMatchObject({
-      appReadiness: {
-        chrome: {
-          app: "Chrome",
-          state: "blocked",
-          source: "runtime",
-          reason: "Host policy has not allowed this page."
-        }
-      }
-    });
+    expect(snapshot.operatorReadiness).toMatchObject({ state: "blocked" });
+    expect(snapshot.operatorReadiness).not.toHaveProperty("appReadiness");
     expect(snapshot.operatorReadiness).not.toHaveProperty("extensionReadiness");
     expect(snapshot.alerts).toContainEqual({
       code: "page-control-policy-blocked",

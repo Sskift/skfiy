@@ -47,15 +47,6 @@ export interface DashboardComputerUseReadiness {
   accessSteps: DashboardComputerUseAccessStep[];
 }
 
-export interface DashboardAppReadinessLane {
-  id: "chrome" | "finder" | "ghostty";
-  title: string;
-  value: string;
-  detail: string;
-  source: string;
-  tone: Tone;
-}
-
 export interface DashboardRecentActivity {
   latestMessage: string;
   turnState: string;
@@ -683,12 +674,6 @@ function hasFinderAutomationPermissionBlocker(snapshot: DashboardSnapshot): bool
     return true;
   }
 
-  const appReadiness = readRecord(snapshot.operatorReadiness.appReadiness);
-  const finderReadiness = readRecord(appReadiness?.finder);
-  if (isFinderAutomationPermissionReason(readString(finderReadiness?.reason))) {
-    return true;
-  }
-
   return false;
 }
 
@@ -699,16 +684,6 @@ function isFinderAutomationPermissionReason(reason: string | undefined): boolean
 
   const normalized = reason.toLowerCase();
   return normalized.includes("finder") && normalized.includes("automation permission");
-}
-
-export function readAppReadinessLanes(snapshot: DashboardSnapshot): DashboardAppReadinessLane[] {
-  const appReadiness = readRecord(snapshot.operatorReadiness.appReadiness);
-
-  return [
-    createAppReadinessLane("chrome", "Chrome readiness", readRecord(appReadiness?.chrome)),
-    createAppReadinessLane("finder", "Finder readiness", readRecord(appReadiness?.finder)),
-    createAppReadinessLane("ghostty", "Ghostty readiness", readRecord(appReadiness?.ghostty))
-  ];
 }
 
 export function readProviderSummaries(snapshot: DashboardSnapshot): DashboardProviderSummary[] {
@@ -826,34 +801,6 @@ function readHealthTone(health: string): Tone {
     return "success";
   }
   if (health === "unavailable" || health === "failed") {
-    return "danger";
-  }
-
-  return "warning";
-}
-
-function createAppReadinessLane(
-  id: DashboardAppReadinessLane["id"],
-  title: string,
-  lane: Record<string, unknown> | undefined
-): DashboardAppReadinessLane {
-  const state = readString(lane?.state) ?? "needs-evidence";
-
-  return {
-    id,
-    title,
-    value: state,
-    detail: readString(lane?.reason) ?? "No readiness detail has been recorded yet.",
-    source: readString(lane?.source) ?? "snapshot",
-    tone: readReadinessTone(state)
-  };
-}
-
-function readReadinessTone(state: string): Tone {
-  if (state === "ready") {
-    return "success";
-  }
-  if (state === "blocked") {
     return "danger";
   }
 

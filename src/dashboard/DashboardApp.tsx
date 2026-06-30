@@ -3,7 +3,6 @@ import {
   Bot,
   CheckCircle2,
   Chrome,
-  Folder,
   Gauge,
   History,
   Home,
@@ -12,7 +11,6 @@ import {
   RefreshCw,
   RotateCcw,
   ShieldCheck,
-  Terminal,
   TriangleAlert
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -43,7 +41,6 @@ import type {
 } from "./contracts";
 import {
   readAlertMessages,
-  readAppReadinessLanes,
   readChatReadinessSummary,
   readChromeControlState,
   readComputerUseReadiness,
@@ -51,7 +48,6 @@ import {
   readReadinessSummary,
   readRecentActivity,
   readUserAttentionSummary,
-  type DashboardAppReadinessLane,
   type DashboardChatReadinessSummary,
   type DashboardChromeControlState,
   type DashboardComputerUseReadiness,
@@ -359,7 +355,6 @@ function DashboardContent({
   const chromeControl = useMemo(() => readChromeControlState(snapshot), [snapshot]);
   const chatReadiness = useMemo(() => readChatReadinessSummary(snapshot), [snapshot]);
   const computerUse = useMemo(() => readComputerUseReadiness(snapshot), [snapshot]);
-  const appReadiness = useMemo(() => readAppReadinessLanes(snapshot), [snapshot]);
   const providers = useMemo(() => readProviderSummaries(snapshot), [snapshot]);
   const activity = useMemo(() => readRecentActivity(snapshot), [snapshot]);
   const userAttention = useMemo(() => readUserAttentionSummary(snapshot), [snapshot]);
@@ -501,9 +496,6 @@ function DashboardContent({
             isSaving={isProviderSettingsSaving}
             onSubmit={onSubmitPlannerProviderSettings}
           />
-          {appReadiness.map((lane) => (
-            <AppReadinessCard key={lane.id} lane={lane} />
-          ))}
         </div>
       </section>
 
@@ -944,34 +936,6 @@ function ChromeHostPolicyControls({
         {feedback}
       </p>
     </form>
-  );
-}
-
-function AppReadinessCard({ lane }: { lane: DashboardAppReadinessLane }) {
-  const Icon = lane.id === "chrome"
-    ? Chrome
-    : lane.id === "finder"
-      ? Folder
-      : Terminal;
-
-  return (
-    <Card.Root className="skfiy-dashboard-card skfiy-dashboard-readiness-card" variant="secondary">
-      <Card.Header className="skfiy-dashboard-card-header">
-        <div>
-          <Card.Description>{lane.source}</Card.Description>
-          <Card.Title>{lane.title}</Card.Title>
-        </div>
-        <Icon size={18} aria-hidden="true" />
-      </Card.Header>
-      <Card.Content className="skfiy-dashboard-card-content">
-        <StatusRow
-          label={lane.title.replace(" readiness", "")}
-          tone={lane.tone}
-          value={lane.value}
-          detail={lane.detail}
-        />
-      </Card.Content>
-    </Card.Root>
   );
 }
 

@@ -193,8 +193,7 @@ export function createDashboardSnapshot({
     descriptor,
     runtimeHealth,
     operatorReadiness: createOperatorReadiness({
-      runtimeHealth,
-      permissions
+      runtimeHealth
     }),
     permissions,
     currentTurn: cloneRecord(currentTurn),
@@ -709,22 +708,19 @@ function readPlannerProviderDetail(
 }
 
 function createOperatorReadiness({
-  runtimeHealth,
-  permissions
+  runtimeHealth
 }: {
   runtimeHealth: Record<string, unknown>;
-  permissions: Record<string, unknown>;
 }): Record<string, unknown> {
   const packagedBinary = createPackagedBinaryReadiness(runtimeHealth);
-  const appReadiness = createAppReadiness({
-    runtimeHealth,
-    permissions
-  });
-  const chromeReadiness = readRecord(appReadiness.chrome);
+  const extension = readRecord(runtimeHealth.extension);
+  const nativeHost = readRecord(runtimeHealth.nativeHost);
+  const pageControl = readRecord(extension?.pageControl);
+  const chromeState = readChromeRuntimeReadinessState({ extension, nativeHost, pageControl });
   const checks = [
-    chromeReadiness,
+    { state: chromeState },
     packagedBinary
-  ].filter((check): check is Record<string, unknown> => Boolean(check));
+  ];
   const state = checks.every((check) => check.state === "ready")
     ? "ready"
     : checks.some((check) => check.state === "blocked")
@@ -733,8 +729,7 @@ function createOperatorReadiness({
 
   return {
     state,
-    packagedBinary,
-    appReadiness
+    packagedBinary
   };
 }
 
@@ -763,63 +758,6 @@ function createPackagedBinaryReadiness(
   };
 }
 
-function createAppReadiness({
-  permissions,
-  runtimeHealth
-}: {
-  permissions: Record<string, unknown>;
-  runtimeHealth: Record<string, unknown>;
-}): Record<string, Record<string, unknown>> {
-  return {
-    chrome: createChromeAppReadiness(runtimeHealth),
-    finder: createFinderAppReadiness(permissions),
-    ghostty: createGhosttyAppReadiness()
-  };
-}
-
-function createChromeAppReadiness(runtimeHealth: Record<string, unknown>): Record<string, unknown> {
-  const extension = readRecord(runtimeHealth.extension);
-  const nativeHost = readRecord(runtimeHealth.nativeHost);
-  const pageControl = readRecord(extension?.pageControl);
-  const state = readChromeRuntimeReadinessState({ extension, nativeHost, pageControl });
-
-  return {
-    app: "Chrome",
-    state,
-    source: "runtime",
-    reason: readChromeAppReadinessReason({
-      extension,
-      nativeHost,
-      pageControl,
-      state
-    })
-  };
-}
-
-function createFinderAppReadiness(permissions: Record<string, unknown>): Record<string, unknown> {
-  const state = permissions.finderAutomation === "granted"
-    ? "ready"
-    : "needs-evidence";
-
-  return {
-    app: "Finder",
-    state,
-    source: "permission",
-    reason: state === "ready"
-      ? "Finder Automation permission is granted."
-      : "Finder Automation is not granted in the current live permission check."
-  };
-}
-
-function createGhosttyAppReadiness(): Record<string, unknown> {
-  return {
-    app: "Ghostty",
-    state: "needs-evidence",
-    source: "runtime",
-    reason: "Ghostty route has no live readiness probe yet."
-  };
-}
-
 function readChromeRuntimeReadinessState({
   extension,
   nativeHost,
@@ -842,27 +780,6 @@ function readChromeRuntimeReadinessState({
   }
 
   return "needs-evidence";
-}
-
-function readChromeAppReadinessReason({
-  extension,
-  nativeHost,
-  pageControl,
-  state
-}: {
-  extension: Record<string, unknown> | undefined;
-  nativeHost: Record<string, unknown> | undefined;
-  pageControl: Record<string, unknown> | undefined;
-  state: "ready" | "blocked" | "needs-evidence";
-}): string {
-  if (state === "ready") {
-    return "Chrome pageControl is ready from the live extension runtime.";
-  }
-
-  return readNonEmptyStringValue(pageControl?.reason)
-    ?? readNonEmptyStringValue(extension?.reason)
-    ?? readNonEmptyStringValue(nativeHost?.reason)
-    ?? "Chrome Native Messaging and pageControl evidence is not ready.";
 }
 
 function createDashboardAlerts({
