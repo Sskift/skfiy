@@ -1,4 +1,5 @@
 import path from "node:path";
+export { parseProcessIds } from "./skfiy-process-matching.mjs";
 
 export const DEFAULT_PORT = 9244;
 export const DEFAULT_TIMEOUT_MS = 70_000;
@@ -181,17 +182,6 @@ export async function withSmokeTimeout(promise, timeoutMs, label) {
   } finally {
     clearTimeout(timeoutId);
   }
-}
-
-export function parseProcessIds(lines) {
-  return lines.flatMap((line) => {
-    const match = /^(\d+)\s+/.exec(line);
-    if (!match) {
-      return [];
-    }
-
-    return [Number(match[1])];
-  });
 }
 
 export function classifyFinderSmokeEvidence({
