@@ -7,7 +7,6 @@ import {
   renameSync as fsRenameSync,
   writeFileSync as fsWriteFileSync
 } from "node:fs";
-import path from "node:path";
 import type {
   DashboardDescriptor,
   DashboardDescriptorInput
@@ -75,7 +74,6 @@ import {
   readRecord
 } from "./dashboard-record-utils.js";
 import {
-  formatDashboardChromeControlCommand,
   parseJsonObject,
   readRequestBody
 } from "./dashboard-server-utils.js";
@@ -83,15 +81,6 @@ import {
   createDashboardProviderSettingsResponse,
   type DashboardProviderSettingsStore
 } from "./dashboard-provider-settings.js";
-import {
-  appendDashboardChromeControlActivity,
-  attachDashboardChromeControlActivity,
-  createDashboardChromeControlActivityEntry,
-  persistDashboardChromeControlActivity,
-  type DashboardChromeControlActivityEntry,
-  type DashboardChromeControlActivityIo,
-  type DashboardChromeControlActivityStore
-} from "./dashboard-chrome-control-activity.js";
 import { createBuiltDashboardHttpResponse } from "./dashboard-static-assets.js";
 
 export interface DashboardHttpRequest {
@@ -110,10 +99,7 @@ export interface DashboardHttpResponseOptions extends DashboardDescriptorInput {
   rootDir?: string;
   homeDir?: string;
   chromeHostPolicyIo?: ChromeHostPolicyResetIo;
-  chromeControlRunner?: DashboardChromeControlRunner;
-  chromeControlPopupOpener?: DashboardChromeControlPopupOpener;
-  chromeControlActivityStore?: DashboardChromeControlActivityStore;
-  chromeControlActivityIo?: DashboardChromeControlActivityIo;
+  chromeAccessRecoveryOpener?: DashboardChromeAccessRecoveryOpener;
   assistantAgentSettings?: AssistantAgentSettings;
   assistantExecutableResolver?: AssistantAgentExecutableResolver;
   assistantReadinessProbeRunner?: AssistantAgentReadinessProbeRunner;
@@ -125,37 +111,14 @@ export interface DashboardHttpResponseOptions extends DashboardDescriptorInput {
   createSnapshot?: (input: DashboardSnapshotInput) => DashboardSnapshot;
 }
 
-export interface DashboardChromeControlRunnerInput {
-  binaryPath: string;
-  args: string[];
-  env?: Record<string, string>;
-}
-
-export interface DashboardChromeControlRunnerResult {
-  exitCode?: number | null;
-  stdout?: string;
-  stderr?: string;
-  error?: string;
-}
-
-export type DashboardChromeControlRunner = (
-  input: DashboardChromeControlRunnerInput
-) => Promise<DashboardChromeControlRunnerResult>;
-
-export interface DashboardChromeControlPopupOpenInput {
+export interface DashboardChromeAccessRecoveryOpenInput {
   url: string;
   chromeAppName: string;
 }
 
-export type DashboardChromeControlPopupOpener = (
-  input: DashboardChromeControlPopupOpenInput
+export type DashboardChromeAccessRecoveryOpener = (
+  input: DashboardChromeAccessRecoveryOpenInput
 ) => Promise<void>;
-
-export type {
-  DashboardChromeControlActivityEntry,
-  DashboardChromeControlActivityIo,
-  DashboardChromeControlActivityStore
-};
 
 export interface DashboardServer {
   bind: {
@@ -219,7 +182,6 @@ export async function startDashboardServer(
   const eventStreams = new Set<http.ServerResponse>();
   const serverOptions: DashboardHttpResponseOptions = {
     ...options,
-    chromeControlActivityStore: options.chromeControlActivityStore ?? { entries: [] },
     assistantAgentSettings: options.assistantAgentSettings
       ?? readInitialAssistantAgentSettings(process.env, { cwd: options.rootDir }),
     plannerProviderSettingsStore: options.plannerProviderSettingsStore
@@ -326,7 +288,7 @@ async function handleDashboardServerRequest({
 
   if (url.pathname === "/api/chrome-control-action") {
     const body = requestMethod === "POST" ? await readRequestBody(request) : "";
-    const dashboardResponse = await createDashboardChromeControlActionResponse({
+    const dashboardResponse = await createDashboardChromeAccessRecoveryResponse({
       method: request.method,
       url: requestUrl,
       body
@@ -433,10 +395,7 @@ function createDescriptorFromOptions(
     rootDir: _rootDir,
     homeDir: _homeDir,
     chromeHostPolicyIo: _chromeHostPolicyIo,
-    chromeControlRunner: _chromeControlRunner,
-    chromeControlPopupOpener: _chromeControlPopupOpener,
-    chromeControlActivityStore: _chromeControlActivityStore,
-    chromeControlActivityIo: _chromeControlActivityIo,
+    chromeAccessRecoveryOpener: _chromeAccessRecoveryOpener,
     assistantAgentSettings: _assistantAgentSettings,
     assistantExecutableResolver: _assistantExecutableResolver,
     assistantReadinessProbeRunner: _assistantReadinessProbeRunner,
@@ -1084,7 +1043,7 @@ export async function createDashboardChromeHostPolicyResponse(
   });
 }
 
-export async function createDashboardChromeControlActionResponse(
+export async function createDashboardChromeAccessRecoveryResponse(
   request: DashboardHttpRequest,
   options: DashboardHttpResponseOptions = {}
 ): Promise<DashboardHttpResponse> {
@@ -1099,164 +1058,71 @@ export async function createDashboardChromeControlActionResponse(
 
   const body = parseJsonObject(request.body ?? "");
   if (!body.ok) {
-    return createDashboardChromeControlErrorResponse({
+    return createDashboardChromeAccessRecoveryErrorResponse({
       generatedAt,
       code: "invalid-json",
       message: body.error
     });
   }
 
-  const action = normalizeDashboardChromeControlAction(body.value.action);
+  const action = normalizeDashboardChromeAccessRecoveryAction(body.value.action);
   if (!action) {
-    return createDashboardChromeControlErrorResponse({
+    return createDashboardChromeAccessRecoveryErrorResponse({
       generatedAt,
       code: "unknown-action",
-      message: "Chrome control action must be open-popup, observe, screenshot, click, fill, submit, or scroll."
+      message: "Dashboard Chrome recovery only supports open-popup."
     });
   }
 
   const extensionId = normalizeDashboardChromeExtensionId(body.value.extensionId);
   if (!extensionId) {
-    return createDashboardChromeControlErrorResponse({
+    return createDashboardChromeAccessRecoveryErrorResponse({
       generatedAt,
       code: "extension-id-required",
-      message: "Chrome control action requires a valid extension id."
+      message: "Chrome access recovery requires a valid extension id."
     });
   }
 
   const targetTabId = normalizeDashboardChromeTargetTabId(body.value.targetTabId);
   if (targetTabId === undefined) {
-    return createDashboardChromeControlErrorResponse({
+    return createDashboardChromeAccessRecoveryErrorResponse({
       generatedAt,
       code: "target-tab-id-required",
-      message: "Chrome control action requires a numeric target tab id."
+      message: "Chrome access recovery requires a numeric target tab id."
     });
   }
 
-  const selector = normalizeOptionalNonEmptyString(body.value.selector);
-  const text = normalizeOptionalNonEmptyString(body.value.text);
-  const dy = normalizeDashboardChromeScrollDelta(body.value.dy);
   const chromeAppName = normalizeDashboardChromeAppName(body.value.chromeAppName)
     ?? readDashboardChromeAppNameFromEnv(process.env);
-  const argumentError = validateDashboardChromeControlArguments({
-    action,
-    selector,
-    text,
-    dy
-  });
-  if (argumentError) {
-    return createDashboardChromeControlErrorResponse({
-      generatedAt,
-      code: argumentError.code,
-      message: argumentError.message
-    });
-  }
-
   const descriptor = createDescriptorFromOptions(options);
   const snapshot = createSnapshotFromOptions(options, descriptor);
   const pageControl = readDashboardChromePageControl(snapshot);
-  const eligibility = validateDashboardChromeControlEligibility({
-    action,
+  const eligibility = validateDashboardChromeAccessRecoveryEligibility({
     pageControl,
     targetTabId
   });
   if (!eligibility.ok) {
-    return createDashboardChromeControlErrorResponse({
+    return createDashboardChromeAccessRecoveryErrorResponse({
       generatedAt,
       code: eligibility.code,
       message: eligibility.message
     });
   }
 
-  const activeTab = readRecord(pageControl.activeTab) ?? {};
-  if (action === "open-popup") {
-    const wakeUrl = createChromeExtensionWakeUrl(extensionId, { targetTabId });
-    const opener = options.chromeControlPopupOpener ?? openDashboardChromeControlPopup;
-    let result: DashboardChromeControlActivityEntry["result"] = "verified";
-    let blockerReason: string | null = null;
-    try {
-      await opener({ url: wakeUrl, chromeAppName });
-    } catch (error) {
-      result = "failed";
-      blockerReason = readErrorMessage(error);
-    }
-    const command = formatDashboardChromeControlCommand("open", ["-a", chromeAppName, wakeUrl]);
-    const activityEntry = createDashboardChromeControlActivityEntry({
-      action,
-      chromeAppName,
-      host: readDashboardChromeHost(activeTab),
-      targetTabId,
-      result,
-      blockerReason,
-      command,
-      generatedAt
-    });
-
-    await persistDashboardChromeControlActivity({
-      homeDir: options.homeDir ?? process.env.HOME,
-      entry: activityEntry,
-      io: options.chromeControlActivityIo
-    });
-    appendDashboardChromeControlActivity(options.chromeControlActivityStore, activityEntry);
-
-    return jsonResponse({
-      schemaVersion: 1,
-      command: "dashboard chrome control action",
-      generatedAt,
-      source: "dashboard",
-      plannedMutation: true,
-      executesSystemMutation: true,
-      result,
-      action,
-      chromeAppName,
-      targetTabId,
-      wakeUrl,
-      launchedCommand: command,
-      blockerReason,
-      activityEntry
-    }, undefined, result === "failed" ? 502 : 200);
+  const wakeUrl = createChromeExtensionWakeUrl(extensionId, { targetTabId });
+  const opener = options.chromeAccessRecoveryOpener ?? openDashboardChromeAccessRecoveryPopup;
+  let result: "verified" | "failed" = "verified";
+  let blockerReason: string | null = null;
+  try {
+    await opener({ url: wakeUrl, chromeAppName });
+  } catch (error) {
+    result = "failed";
+    blockerReason = readErrorMessage(error);
   }
-
-  const rootDir = options.rootDir ?? process.cwd();
-  const binaryPath = path.join(rootDir, "dist", "skfiy");
-  const args = createDashboardChromeControlArgs({
-    action,
-    extensionId,
-    targetTabId,
-    selector,
-    text,
-    dy
-  });
-  const runner = options.chromeControlRunner ?? runDashboardChromeControlCommand;
-  const runResult = await runner({
-    binaryPath,
-    args,
-    env: createDashboardChromeControlEnv(process.env, chromeAppName)
-  });
-  const parsed = parseDashboardChromeControlStdout(runResult.stdout);
-  const result = readDashboardChromeControlResult(runResult, parsed);
-  const blockerReason = readDashboardChromeControlBlockerReason(runResult, parsed);
-  const activityEntry = createDashboardChromeControlActivityEntry({
-    action,
-    chromeAppName,
-    host: readDashboardChromeHost(activeTab),
-    targetTabId,
-    result,
-    blockerReason,
-    command: formatDashboardChromeControlCommand(binaryPath, args),
-    generatedAt
-  });
-
-  await persistDashboardChromeControlActivity({
-    homeDir: options.homeDir ?? process.env.HOME,
-    entry: activityEntry,
-    io: options.chromeControlActivityIo
-  });
-  appendDashboardChromeControlActivity(options.chromeControlActivityStore, activityEntry);
 
   return jsonResponse({
     schemaVersion: 1,
-    command: "dashboard chrome control action",
+    command: "dashboard chrome access recovery",
     generatedAt,
     source: "dashboard",
     plannedMutation: true,
@@ -1265,10 +1131,8 @@ export async function createDashboardChromeControlActionResponse(
     action,
     chromeAppName,
     targetTabId,
-    launchedCommand: activityEntry.command,
-    stdoutSummary: createDashboardChromeControlStdoutSummary(parsed),
-    blockerReason,
-    activityEntry
+    wakeUrl,
+    blockerReason
   }, undefined, result === "failed" ? 502 : 200);
 }
 
@@ -1293,7 +1157,7 @@ function createSnapshotFromOptions(
     snapshot = createDashboardSnapshot({ descriptor, providerSettings });
   }
 
-  return attachDashboardChromeControlActivity(snapshot, options.chromeControlActivityStore);
+  return snapshot;
 }
 
 function createDashboardSnapshotProviderSettings(
@@ -1456,29 +1320,8 @@ function escapeHtml(value: string): string {
   });
 }
 
-type DashboardChromeControlAction =
-  | "open-popup"
-  | "observe"
-  | "screenshot"
-  | "click"
-  | "fill"
-  | "submit"
-  | "scroll";
-
-function normalizeDashboardChromeControlAction(value: unknown): DashboardChromeControlAction | undefined {
-  if (
-    value === "open-popup"
-    || value === "observe"
-    || value === "screenshot"
-    || value === "click"
-    || value === "fill"
-    || value === "submit"
-    || value === "scroll"
-  ) {
-    return value;
-  }
-
-  return undefined;
+function normalizeDashboardChromeAccessRecoveryAction(value: unknown): "open-popup" | undefined {
+  return value === "open-popup" ? value : undefined;
 }
 
 function normalizeDashboardChromeExtensionId(value: unknown): string | undefined {
@@ -1524,66 +1367,6 @@ function readDashboardChromeAppNameFromEnv(env: NodeJS.ProcessEnv): string {
   return normalizeDashboardChromeAppName(env.SKFIY_CHROME_APP_NAME) ?? "Google Chrome";
 }
 
-function createDashboardChromeControlEnv(
-  baseEnv: NodeJS.ProcessEnv,
-  chromeAppName: string
-): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const [key, value] of Object.entries(baseEnv)) {
-    if (typeof value === "string") {
-      env[key] = value;
-    }
-  }
-  env.SKFIY_CHROME_APP_NAME = chromeAppName;
-
-  return env;
-}
-
-function normalizeDashboardChromeScrollDelta(value: unknown): number | undefined {
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return value;
-  }
-  if (typeof value === "string" && value.trim()) {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : undefined;
-  }
-
-  return undefined;
-}
-
-function validateDashboardChromeControlArguments({
-  action,
-  selector,
-  text,
-  dy
-}: {
-  action: DashboardChromeControlAction;
-  selector?: string;
-  text?: string;
-  dy?: number;
-}): { code: string; message: string } | undefined {
-  if ((action === "click" || action === "fill" || action === "submit") && !selector) {
-    return {
-      code: "selector-required",
-      message: `Chrome ${action} action requires a selector.`
-    };
-  }
-  if (action === "fill" && !text) {
-    return {
-      code: "text-required",
-      message: "Chrome fill action requires text."
-    };
-  }
-  if (action === "scroll" && !Number.isFinite(dy)) {
-    return {
-      code: "dy-required",
-      message: "Chrome scroll action requires a numeric dy value."
-    };
-  }
-
-  return undefined;
-}
-
 function readDashboardChromePageControl(snapshot: DashboardSnapshot): Record<string, unknown> {
   const runtime = readRecord(snapshot.runtimeHealth) ?? {};
   const extension = readRecord(runtime.extension) ?? {};
@@ -1591,12 +1374,10 @@ function readDashboardChromePageControl(snapshot: DashboardSnapshot): Record<str
   return readRecord(extension.pageControl) ?? {};
 }
 
-function validateDashboardChromeControlEligibility({
-  action,
+function validateDashboardChromeAccessRecoveryEligibility({
   pageControl,
   targetTabId
 }: {
-  action: DashboardChromeControlAction;
   pageControl: Record<string, unknown>;
   targetTabId: number;
 }): { ok: true } | { ok: false; code: string; message: string } {
@@ -1606,7 +1387,7 @@ function validateDashboardChromeControlEligibility({
     return {
       ok: false,
       code: "target-tab-mismatch",
-      message: "Chrome control action target does not match the current dashboard page."
+      message: "Chrome access recovery target does not match the current dashboard page."
     };
   }
 
@@ -1615,7 +1396,7 @@ function validateDashboardChromeControlEligibility({
     .map((blocker) => readRecord(blocker)?.code)
     .filter((code): code is string => typeof code === "string");
   const scheme = normalizeDashboardChromeScheme(activeTab.scheme);
-  const host = readDashboardChromeHost(activeTab);
+  const host = typeof activeTab.host === "string" ? activeTab.host : "";
   if (
     scheme === "chrome"
     || scheme === "chrome-extension"
@@ -1630,55 +1411,11 @@ function validateDashboardChromeControlEligibility({
     return {
       ok: false,
       code: "unsupported-page",
-      message: "Open an ordinary HTTP or HTTPS page before launching Chrome control actions."
-    };
-  }
-  if (action === "open-popup") {
-    return { ok: true };
-  }
-  if (pageControl.state === "blocked_by_host_policy" || blockerCodes.includes("blocked_by_host_policy")) {
-    return {
-      ok: false,
-      code: "host-policy-blocked",
-      message: "Allow this host in skfiy before launching Chrome control actions."
-    };
-  }
-  if (
-    pageControl.state === "blocked_by_chrome_host_permission"
-    || blockerCodes.includes("blocked_by_chrome_host_permission")
-  ) {
-    return {
-      ok: false,
-      code: "chrome-site-access-required",
-      message: "Grant Chrome site access for the current host before launching page actions."
-    };
-  }
-  if (
-    pageControl.state === "sensitive-paused"
-    || blockerCodes.includes("sensitive_form")
-    || blockerCodes.includes("sensitive-paused")
-  ) {
-    return {
-      ok: false,
-      code: "sensitive-paused",
-      message: "This Chrome action needs explicit user approval before it can run."
-    };
-  }
-
-  const capabilities = readRecord(pageControl.capabilities) ?? {};
-  if (action !== "screenshot" && capabilities.domActions !== true) {
-    return {
-      ok: false,
-      code: "dom-actions-not-ready",
-      message: "Chrome DOM actions are not ready for the current page."
+      message: "Open an ordinary HTTP or HTTPS page before opening Chrome access recovery."
     };
   }
 
   return { ok: true };
-}
-
-function readDashboardChromeHost(activeTab: Record<string, unknown>): string {
-  return typeof activeTab.host === "string" ? activeTab.host : "";
 }
 
 function normalizeDashboardChromeScheme(value: unknown): string {
@@ -1689,70 +1426,10 @@ function normalizeDashboardChromeScheme(value: unknown): string {
   return value.trim().replace(/:$/, "").toLowerCase();
 }
 
-function createDashboardChromeControlArgs({
-  action,
-  extensionId,
-  targetTabId,
-  selector,
-  text,
-  dy
-}: {
-  action: DashboardChromeControlAction;
-  extensionId: string;
-  targetTabId: number;
-  selector?: string;
-  text?: string;
-  dy?: number;
-}): string[] {
-  const args = [
-    "chrome",
-    action,
-    "--extension-id",
-    extensionId,
-    "--target-tab-id",
-    String(targetTabId)
-  ];
-
-  if (selector) {
-    args.push("--selector", selector);
-  }
-  if (text) {
-    args.push("--text", text);
-  }
-  if (Number.isFinite(dy)) {
-    args.push("--dy", String(dy));
-  }
-  args.push("--json");
-
-  return args;
-}
-
-function runDashboardChromeControlCommand({
-  binaryPath,
-  args,
-  env
-}: DashboardChromeControlRunnerInput): Promise<DashboardChromeControlRunnerResult> {
-  return new Promise((resolve) => {
-    execFile(binaryPath, args, {
-      cwd: path.dirname(path.dirname(binaryPath)),
-      env,
-      maxBuffer: 256 * 1024
-    }, (error, stdout, stderr) => {
-      const nodeError = error as NodeJS.ErrnoException | null;
-      resolve({
-        exitCode: typeof nodeError?.code === "number" ? nodeError.code : nodeError ? 1 : 0,
-        stdout,
-        stderr,
-        error: nodeError?.message
-      });
-    });
-  });
-}
-
-function openDashboardChromeControlPopup({
+function openDashboardChromeAccessRecoveryPopup({
   url,
   chromeAppName
-}: DashboardChromeControlPopupOpenInput): Promise<void> {
+}: DashboardChromeAccessRecoveryOpenInput): Promise<void> {
   return new Promise((resolve, reject) => {
     execFile("open", ["-a", chromeAppName, url], (error) => {
       if (error) {
@@ -1766,65 +1443,6 @@ function openDashboardChromeControlPopup({
 
 function readErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function parseDashboardChromeControlStdout(stdout: unknown): Record<string, unknown> | undefined {
-  if (typeof stdout !== "string" || !stdout.trim()) {
-    return undefined;
-  }
-
-  try {
-    const parsed = JSON.parse(stdout);
-    return readRecord(parsed) ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function readDashboardChromeControlResult(
-  runResult: DashboardChromeControlRunnerResult,
-  parsed: Record<string, unknown> | undefined
-): DashboardChromeControlActivityEntry["result"] {
-  if (parsed?.result === "verified") {
-    return "verified";
-  }
-  if (parsed?.result === "blocked") {
-    return "blocked";
-  }
-
-  return runResult.exitCode === 0 ? "verified" : "failed";
-}
-
-function readDashboardChromeControlBlockerReason(
-  runResult: DashboardChromeControlRunnerResult,
-  parsed: Record<string, unknown> | undefined
-): string | null {
-  if (typeof parsed?.reason === "string") {
-    return parsed.reason;
-  }
-  const error = readRecord(parsed?.error);
-  if (typeof error?.message === "string") {
-    return error.message;
-  }
-  if (typeof runResult.error === "string" && runResult.error) {
-    return runResult.error;
-  }
-  if (typeof runResult.stderr === "string" && runResult.stderr.trim()) {
-    return runResult.stderr.trim().slice(0, 240);
-  }
-
-  return null;
-}
-
-function createDashboardChromeControlStdoutSummary(
-  parsed: Record<string, unknown> | undefined
-): Record<string, unknown> {
-  return {
-    result: parsed?.result,
-    action: parsed?.action,
-    targetTabId: parsed?.targetTabId,
-    reason: parsed?.reason
-  };
 }
 
 function createDashboardChromePolicyErrorResponse({
@@ -1851,7 +1469,7 @@ function createDashboardChromePolicyErrorResponse({
   }, undefined, 400);
 }
 
-function createDashboardChromeControlErrorResponse({
+function createDashboardChromeAccessRecoveryErrorResponse({
   generatedAt,
   code,
   message
@@ -1862,7 +1480,7 @@ function createDashboardChromeControlErrorResponse({
 }): DashboardHttpResponse {
   return jsonResponse({
     schemaVersion: 1,
-    command: "dashboard chrome control action",
+    command: "dashboard chrome access recovery",
     generatedAt,
     source: "dashboard",
     plannedMutation: false,

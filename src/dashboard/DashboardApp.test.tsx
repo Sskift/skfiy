@@ -608,14 +608,10 @@ describe("DashboardApp", () => {
         }
       }
     };
-    const runChromeControlAction = vi.fn(async () => ({
+    const runChromeAccessRecovery = vi.fn(async () => ({
       result: "verified",
       action: "open-popup",
-      wakeUrl: "chrome-extension://plcpkkhlcacihjfohlojdknnkademlno/popup.html?skfiyTargetTabId=1782098572",
-      activityEntry: {
-        title: "Chrome open-popup",
-        result: "verified"
-      }
+      wakeUrl: "chrome-extension://plcpkkhlcacihjfohlojdknnkademlno/popup.html?skfiyTargetTabId=1782098572"
     }));
 
     render(<DashboardApp
@@ -626,19 +622,19 @@ describe("DashboardApp", () => {
         externalApiKeyConfigured: true
       }))}
       loadSnapshot={vi.fn(async () => blockedSnapshot)}
-      runChromeControlAction={runChromeControlAction}
+      runChromeAccessRecovery={runChromeAccessRecovery}
     />);
 
     const browser = await screen.findByRole("region", { name: "Browser" });
     fireEvent.click(within(browser).getByRole("button", { name: "Open access page" }));
 
-    await waitFor(() => expect(runChromeControlAction).toHaveBeenCalledTimes(1));
-    expect(runChromeControlAction).toHaveBeenCalledWith({
+    await waitFor(() => expect(runChromeAccessRecovery).toHaveBeenCalledTimes(1));
+    expect(runChromeAccessRecovery).toHaveBeenCalledWith({
       action: "open-popup",
       extensionId: "plcpkkhlcacihjfohlojdknnkademlno",
       targetTabId: 1782098572
     });
-    expect(within(browser).getByText("Chrome open-popup: verified")).toBeInTheDocument();
+    expect(within(browser).getByText("Open access page: verified")).toBeInTheDocument();
   });
 
   it("shows a Finder Automation access checklist from live permission blockers", async () => {

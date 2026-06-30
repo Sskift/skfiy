@@ -307,14 +307,11 @@ export interface DashboardKnowledgeGraph {
   edges: DashboardKnowledgeGraphEdge[];
 }
 
-export interface DashboardChromeControlActionRequest {
-  action: "open-popup" | "observe" | "screenshot" | "click" | "fill" | "submit" | "scroll";
+export interface DashboardChromeAccessRecoveryRequest {
+  action: "open-popup";
   extensionId: string;
   chromeAppName?: string;
   targetTabId: number;
-  selector?: string;
-  text?: string;
-  dy?: number;
 }
 
 export type DashboardChromeHostPolicyAction =

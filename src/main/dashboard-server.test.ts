@@ -11,11 +11,9 @@ import {
 import { createDashboardDescriptor } from "./dashboard-status";
 import {
   createDashboardHttpResponse,
-  startDashboardServer,
-  type DashboardChromeControlRunnerInput
+  startDashboardServer
 } from "./dashboard-server";
 import type { DashboardSnapshot } from "./dashboard-data";
-import { createRuntimeSnapshotStatePath } from "./runtime-snapshot";
 import { createTmuxSupervisionReport } from "./computer-use/tmux-supervisor";
 import { createDashboardBuildIdentity } from "./dashboard-runtime-identity";
 
@@ -167,16 +165,6 @@ function createChromeControlDashboardSnapshot({
     replay: { state: "empty" },
     longHorizon: { state: "unknown" },
     alerts: []
-  };
-}
-
-function createNoopChromeControlActivityIo() {
-  return {
-    exists: async () => false,
-    mkdir: async () => undefined,
-    readFile: async () => "",
-    writeFile: async () => undefined,
-    rename: async () => undefined
   };
 }
 
@@ -1366,133 +1354,8 @@ describe("dashboard loopback HTTP response helper", () => {
     }
   });
 
-  it("launches a local packaged Chrome control action through the loopback server", async () => {
-    const runnerCalls: DashboardChromeControlRunnerInput[] = [];
-    const descriptor = createDashboardDescriptor({ port: 8787 });
-    const dashboard = await startDashboardServer({
-      port: 0,
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
-      createSnapshot: () => createChromeControlDashboardSnapshot({
-        extension: {
-          extensionIds: ["plcpkkhlcacihjfohlojdknnkademlno"]
-        },
-        pageControl: {
-          state: "ready",
-          capable: true,
-          activeTab: {
-            state: "available",
-            tabId: 1782096947,
-            host: "127.0.0.1:59369",
-            scheme: "http:"
-          },
-          capabilities: {
-            domActions: true,
-            screenshot: true,
-            click: true,
-            fill: true,
-            submit: true,
-            scroll: true
-          }
-        }
-      }),
-      chromeControlRunner: async (input) => {
-        runnerCalls.push(input);
-        return {
-          exitCode: 0,
-          stdout: `${JSON.stringify({
-            result: "verified",
-            action: "observe",
-            targetTabId: 1782096947
-          })}\n`,
-          stderr: ""
-        };
-      },
-      chromeControlActivityIo: createNoopChromeControlActivityIo()
-    });
-
-    try {
-      const response = await requestUrl(`${dashboard.url}api/chrome-control-action`, {
-        method: "POST",
-        body: JSON.stringify({
-          action: "observe",
-          extensionId: "plcpkkhlcacihjfohlojdknnkademlno",
-          chromeAppName: "Chromium",
-          targetTabId: 1782096947
-        })
-      });
-
-      expect(response.status).toBe(200);
-      const payload = JSON.parse(response.body);
-      expect(payload).toMatchObject({
-        command: "dashboard chrome control action",
-        source: "dashboard",
-        plannedMutation: true,
-        executesSystemMutation: true,
-        result: "verified",
-        action: "observe",
-        targetTabId: 1782096947,
-        activityEntry: {
-          kind: "chrome-control-action",
-          title: "Chrome observe",
-          result: "verified",
-          target: {
-            app: "Chromium",
-            host: "127.0.0.1:59369",
-            tabId: 1782096947
-          }
-        }
-      });
-      expect(runnerCalls).toHaveLength(1);
-      expect(runnerCalls[0]).toMatchObject({
-        binaryPath: "/repo/dist/skfiy",
-        args: [
-          "chrome",
-          "observe",
-          "--extension-id",
-          "plcpkkhlcacihjfohlojdknnkademlno",
-          "--target-tab-id",
-          "1782096947",
-          "--json"
-        ],
-        env: expect.objectContaining({
-          SKFIY_CHROME_APP_NAME: "Chromium"
-        })
-      });
-      expect(response.body).not.toContain("token=");
-      expect(response.body).not.toContain("visibleText");
-      expect(descriptor.bind.host).toBe("127.0.0.1");
-
-      const snapshotResponse = await readUrl(`${dashboard.url}snapshot.json`);
-      expect(snapshotResponse.status).toBe(200);
-      expect(JSON.parse(snapshotResponse.body)).toMatchObject({
-        currentTurn: {
-          chromeControlActivity: {
-            title: "Chrome observe",
-            result: "verified",
-            target: {
-              host: "127.0.0.1:59369",
-              tabId: 1782096947
-            }
-          }
-        },
-        replay: {
-          chromeControlActions: [
-            expect.objectContaining({
-              title: "Chrome observe",
-              result: "verified"
-            })
-          ]
-        }
-      });
-    } finally {
-      await dashboard.close();
-    }
-  });
-
   it("opens a target-tab Chrome extension recovery page when Browser Context needs popup permissions", async () => {
     const opened: Array<{ url: string; chromeAppName: string }> = [];
-    const runnerCalls: DashboardChromeControlRunnerInput[] = [];
     const dashboard = await startDashboardServer({
       port: 0,
       rootDir: "/repo",
@@ -1528,14 +1391,9 @@ describe("dashboard loopback HTTP response helper", () => {
           blockers: [{ code: "blocked_by_chrome_host_permission" }]
         }
       }),
-      chromeControlRunner: async (input) => {
-        runnerCalls.push(input);
-        return { exitCode: 0, stdout: "{}\n", stderr: "" };
-      },
-      chromeControlPopupOpener: async (input) => {
+      chromeAccessRecoveryOpener: async (input) => {
         opened.push(input);
-      },
-      chromeControlActivityIo: createNoopChromeControlActivityIo()
+      }
     });
 
     try {
@@ -1552,24 +1410,14 @@ describe("dashboard loopback HTTP response helper", () => {
       expect(response.status).toBe(200);
       const payload = JSON.parse(response.body);
       expect(payload).toMatchObject({
-        command: "dashboard chrome control action",
+        command: "dashboard chrome access recovery",
         source: "dashboard",
         plannedMutation: true,
         executesSystemMutation: true,
         result: "verified",
         action: "open-popup",
         chromeAppName: "Chromium",
-        targetTabId: 1782096947,
-        activityEntry: {
-          kind: "chrome-control-action",
-          title: "Chrome open-popup",
-          result: "verified",
-          target: {
-            app: "Chromium",
-            host: "mew-test.bytedance.net",
-            tabId: 1782096947
-          }
-        }
+        targetTabId: 1782096947
       });
       expect(payload.wakeUrl).toMatch(/^chrome-extension:\/\/plcpkkhlcacihjfohlojdknnkademlno\/popup\.html\?/);
       expect(payload.wakeUrl).toContain("skfiyTargetTabId=1782096947");
@@ -1577,150 +1425,12 @@ describe("dashboard loopback HTTP response helper", () => {
         chromeAppName: "Chromium",
         url: payload.wakeUrl
       }]);
-      expect(runnerCalls).toEqual([]);
     } finally {
       await dashboard.close();
     }
   });
 
-  it("persists Chrome control launcher Activity into the runtime snapshot", async () => {
-    const runnerCalls: DashboardChromeControlRunnerInput[] = [];
-    const files: Record<string, string> = {};
-    const mkdirs: string[] = [];
-    const runtimePath = createRuntimeSnapshotStatePath("/Users/tester");
-    files[runtimePath] = `${JSON.stringify({
-      schemaVersion: 1,
-      observedAt: "2026-06-21T00:00:00.000Z",
-      currentTurn: {
-        state: "idle",
-        source: "runtime-snapshot",
-        command: "previous command"
-      },
-      replay: {
-        state: "available",
-        source: "runtime-snapshot",
-        chromeControlActions: [
-          {
-            kind: "chrome-control-action",
-            title: "Chrome screenshot",
-            result: "blocked",
-            target: {
-              app: "Google Chrome",
-              host: "127.0.0.1:59369",
-              tabId: 1782096947
-            },
-            blockerReason: "Screenshot permission needed",
-            command: "dist/skfiy chrome screenshot --json",
-            timestamp: "2026-06-21T00:00:00.000Z"
-          }
-        ]
-      }
-    })}\n`;
-    const dashboard = await startDashboardServer({
-      port: 0,
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
-      createSnapshot: () => createChromeControlDashboardSnapshot({
-        extension: {
-          extensionIds: ["plcpkkhlcacihjfohlojdknnkademlno"]
-        },
-        pageControl: {
-          state: "ready",
-          capable: true,
-          activeTab: {
-            state: "available",
-            tabId: 1782096947,
-            host: "127.0.0.1:59369",
-            scheme: "http"
-          },
-          capabilities: {
-            domActions: true,
-            screenshot: true
-          }
-        }
-      }),
-      chromeControlRunner: async (input) => {
-        runnerCalls.push(input);
-        return {
-          exitCode: 0,
-          stdout: `${JSON.stringify({
-            result: "verified",
-            action: "observe",
-            targetTabId: 1782096947,
-            visibleText: "token=secret should not persist"
-          })}\n`,
-          stderr: ""
-        };
-      },
-      chromeControlActivityIo: {
-        exists: async (targetPath: string) => Object.hasOwn(files, targetPath),
-        mkdir: async (targetPath: string) => {
-          mkdirs.push(targetPath);
-        },
-        readFile: async (targetPath: string) => files[targetPath],
-        writeFile: async (targetPath: string, content: string) => {
-          files[targetPath] = content;
-        },
-        rename: async (oldPath: string, newPath: string) => {
-          files[newPath] = files[oldPath];
-          delete files[oldPath];
-        }
-      }
-    });
-
-    try {
-      const response = await requestUrl(`${dashboard.url}api/chrome-control-action`, {
-        method: "POST",
-        body: JSON.stringify({
-          action: "observe",
-          extensionId: "plcpkkhlcacihjfohlojdknnkademlno",
-          targetTabId: 1782096947
-        })
-      });
-
-      expect(response.status).toBe(200);
-      expect(mkdirs).toEqual([
-        "/Users/tester/Library/Application Support/skfiy"
-      ]);
-      const persisted = JSON.parse(files[runtimePath]);
-      expect(persisted).toMatchObject({
-        schemaVersion: 1,
-        observedAt: expect.any(String),
-        currentTurn: {
-          state: "idle",
-          command: "previous command",
-          chromeControlActivity: {
-            title: "Chrome observe",
-            result: "verified",
-            target: {
-              host: "127.0.0.1:59369",
-              tabId: 1782096947
-            }
-          }
-        },
-        replay: {
-          state: "available",
-          chromeControlActions: [
-            expect.objectContaining({
-              title: "Chrome screenshot",
-              result: "blocked"
-            }),
-            expect.objectContaining({
-              title: "Chrome observe",
-              result: "verified"
-            })
-          ]
-        }
-      });
-      expect(files[runtimePath]).not.toContain("token=secret");
-      expect(runnerCalls).toHaveLength(1);
-    } finally {
-      await dashboard.close();
-    }
-  });
-
-  it("blocks Chrome control action launches for unsupported pages", async () => {
-    const runnerCalls: DashboardChromeControlRunnerInput[] = [];
+  it("blocks Chrome access recovery for unsupported pages", async () => {
     const dashboard = await startDashboardServer({
       port: 0,
       rootDir: "/repo",
@@ -1740,18 +1450,14 @@ describe("dashboard loopback HTTP response helper", () => {
           },
           blockers: [{ code: "internal_chrome_page" }]
         }
-      }),
-      chromeControlRunner: async (input) => {
-        runnerCalls.push(input);
-        return { exitCode: 0, stdout: "{}\n", stderr: "" };
-      }
+      })
     });
 
     try {
       const response = await requestUrl(`${dashboard.url}api/chrome-control-action`, {
         method: "POST",
         body: JSON.stringify({
-          action: "observe",
+          action: "open-popup",
           extensionId: "plcpkkhlcacihjfohlojdknnkademlno",
           targetTabId: 1782096947
         })
@@ -1759,64 +1465,13 @@ describe("dashboard loopback HTTP response helper", () => {
 
       expect(response.status).toBe(400);
       expect(JSON.parse(response.body)).toMatchObject({
-        command: "dashboard chrome control action",
+        command: "dashboard chrome access recovery",
         result: "blocked",
         error: {
           code: "unsupported-page",
           message: expect.stringContaining("ordinary HTTP or HTTPS page")
         }
       });
-      expect(runnerCalls).toEqual([]);
-    } finally {
-      await dashboard.close();
-    }
-  });
-
-  it("blocks Chrome control action launches for non-web page schemes", async () => {
-    const runnerCalls: DashboardChromeControlRunnerInput[] = [];
-    const dashboard = await startDashboardServer({
-      port: 0,
-      rootDir: "/repo",
-      createSnapshot: () => createChromeControlDashboardSnapshot({
-        pageControl: {
-          state: "ready",
-          capable: true,
-          activeTab: {
-            state: "available",
-            tabId: 1782096947,
-            host: "example.test",
-            scheme: "ftp"
-          },
-          capabilities: {
-            domActions: true,
-            screenshot: true
-          }
-        }
-      }),
-      chromeControlRunner: async (input) => {
-        runnerCalls.push(input);
-        return { exitCode: 0, stdout: "{}\n", stderr: "" };
-      }
-    });
-
-    try {
-      const response = await requestUrl(`${dashboard.url}api/chrome-control-action`, {
-        method: "POST",
-        body: JSON.stringify({
-          action: "observe",
-          extensionId: "plcpkkhlcacihjfohlojdknnkademlno",
-          targetTabId: 1782096947
-        })
-      });
-
-      expect(response.status).toBe(400);
-      expect(JSON.parse(response.body)).toMatchObject({
-        result: "blocked",
-        error: {
-          code: "unsupported-page"
-        }
-      });
-      expect(runnerCalls).toEqual([]);
     } finally {
       await dashboard.close();
     }

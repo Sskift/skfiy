@@ -24,7 +24,7 @@ import {
   fetchDashboardSnapshot,
   fetchProviderSettings,
   postAutomationMonitorAction,
-  postChromeControlAction,
+  postChromeAccessRecovery,
   postChromeHostPolicyAction,
   postPersonalMemoryAction,
   postPersonalSkillAction,
@@ -41,7 +41,7 @@ import {
 import type {
   DashboardAutomationMonitorActionRequest,
   DashboardAutomationMonitorActionResponse,
-  DashboardChromeControlActionRequest,
+  DashboardChromeAccessRecoveryRequest,
   DashboardChromeHostPolicyAction,
   DashboardChromeHostPolicyActionRequest,
   DashboardChromeHostPolicyResponse,
@@ -98,8 +98,8 @@ export interface DashboardAppProps {
   loadChromeHostPolicy?: () => Promise<DashboardChromeHostPolicyResponse>;
   loadSnapshot?: () => Promise<DashboardSnapshot>;
   loadProviderSettings?: () => Promise<DashboardProviderSettingsResponse>;
-  runChromeControlAction?: (
-    request: DashboardChromeControlActionRequest
+  runChromeAccessRecovery?: (
+    request: DashboardChromeAccessRecoveryRequest
   ) => Promise<Record<string, unknown>>;
   runAutomationMonitorAction?: (
     request: DashboardAutomationMonitorActionRequest
@@ -149,7 +149,7 @@ export function DashboardApp({
   loadSnapshot = fetchDashboardSnapshot,
   loadProviderSettings = fetchProviderSettings,
   runAutomationMonitorAction = postAutomationMonitorAction,
-  runChromeControlAction = postChromeControlAction,
+  runChromeAccessRecovery = postChromeAccessRecovery,
   runPersonalMemoryAction = postPersonalMemoryAction,
   runPersonalSkillAction = postPersonalSkillAction,
   saveChromeHostPolicyAction = postChromeHostPolicyAction,
@@ -342,7 +342,7 @@ export function DashboardApp({
             onRunAutomationMonitorAction={submitAutomationMonitorAction}
             onRunPersonalMemoryAction={submitPersonalMemoryAction}
             onRunPersonalSkillAction={submitPersonalSkillAction}
-            onRunChromeControlAction={runChromeControlAction}
+            onRunChromeAccessRecovery={runChromeAccessRecovery}
             onSaveChromeHostPolicyAction={saveChromeHostPolicyAction}
             onSubmitPlannerProviderSettings={submitPlannerProviderSettings}
           />
@@ -398,7 +398,7 @@ function DashboardContent({
   onRunAutomationMonitorAction,
   onRunPersonalMemoryAction,
   onRunPersonalSkillAction,
-  onRunChromeControlAction,
+  onRunChromeAccessRecovery,
   onSaveChromeHostPolicyAction,
   onSubmitPlannerProviderSettings
 }: {
@@ -425,8 +425,8 @@ function DashboardContent({
   onRunPersonalSkillAction: (
     request: DashboardPersonalSkillActionRequest
   ) => Promise<void>;
-  onRunChromeControlAction: (
-    request: DashboardChromeControlActionRequest
+  onRunChromeAccessRecovery: (
+    request: DashboardChromeAccessRecoveryRequest
   ) => Promise<Record<string, unknown>>;
   onSaveChromeHostPolicyAction: (
     request: DashboardChromeHostPolicyActionRequest
@@ -709,7 +709,7 @@ function DashboardContent({
               <ChromeAccessRecoveryAction
                 chromeControl={chromeControl}
                 onRefresh={onRefresh}
-                onRunAction={onRunChromeControlAction}
+                onRunAction={onRunChromeAccessRecovery}
               />
               <ChromeHostPolicyControls
                 chromeControl={chromeControl}
@@ -1077,7 +1077,7 @@ function ChromeAccessRecoveryAction({
   chromeControl: DashboardChromeControlState;
   onRefresh: () => Promise<void>;
   onRunAction: (
-    request: DashboardChromeControlActionRequest
+    request: DashboardChromeAccessRecoveryRequest
   ) => Promise<Record<string, unknown>>;
 }) {
   const [isOpening, setIsOpening] = useState(false);
@@ -1101,7 +1101,7 @@ function ChromeAccessRecoveryAction({
       return;
     }
 
-    const request: DashboardChromeControlActionRequest = {
+    const request: DashboardChromeAccessRecoveryRequest = {
       action: "open-popup",
       extensionId: chromeControl.extensionId,
       ...(chromeControl.chromeAppName ? { chromeAppName: chromeControl.chromeAppName } : {}),
@@ -1460,24 +1460,15 @@ function readAutomationIntervalMs(value: string): number | undefined {
 function formatChromeOpenAccessFeedback(
   payload: Record<string, unknown>
 ): string {
-  const activityEntry = readRecord(payload.activityEntry);
-  const title = readPayloadString(activityEntry?.title) ?? "Open access page";
-  const result = readPayloadString(activityEntry?.result)
-    ?? readPayloadString(payload.result)
+  const result = readPayloadString(payload.result)
     ?? "reported";
-  const blockerReason = readPayloadString(activityEntry?.blockerReason);
-  return blockerReason ? `${title}: ${result} - ${blockerReason}` : `${title}: ${result}`;
+  const blockerReason = readPayloadString(payload.blockerReason);
+  return blockerReason ? `Open access page: ${result} - ${blockerReason}` : `Open access page: ${result}`;
 }
 
 function formatChromePolicyFeedback(payload: DashboardChromeHostPolicyResponse): string {
   const result = payload.result === "reset" ? "reset" : payload.result ?? "updated";
   return `Policy ${result}.`;
-}
-
-function readRecord(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : undefined;
 }
 
 function readPayloadString(value: unknown): string | undefined {

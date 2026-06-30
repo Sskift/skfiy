@@ -1,7 +1,7 @@
 import type {
   DashboardAutomationMonitorActionRequest,
   DashboardAutomationMonitorActionResponse,
-  DashboardChromeControlActionRequest,
+  DashboardChromeAccessRecoveryRequest,
   DashboardChromeHostPolicyActionRequest,
   DashboardChromeHostPolicyResponse,
   DashboardPersonalMemoryActionRequest,
@@ -25,8 +25,8 @@ export async function fetchDashboardSnapshot(): Promise<DashboardSnapshot> {
   return await response.json() as DashboardSnapshot;
 }
 
-export async function postChromeControlAction(
-  request: DashboardChromeControlActionRequest
+export async function postChromeAccessRecovery(
+  request: DashboardChromeAccessRecoveryRequest
 ): Promise<Record<string, unknown>> {
   const response = await fetch("/api/chrome-control-action", {
     method: "POST",
@@ -38,7 +38,7 @@ export async function postChromeControlAction(
   const payload = await response.json() as Record<string, unknown>;
 
   if (!response.ok) {
-    throw new Error(readDashboardApiError(payload) ?? `Chrome action failed with HTTP ${response.status}.`);
+    throw new Error(readDashboardApiError(payload) ?? `Chrome access recovery failed with HTTP ${response.status}.`);
   }
 
   return payload;

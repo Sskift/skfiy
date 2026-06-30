@@ -1,14 +1,5 @@
 import type { IncomingMessage } from "node:http";
 
-export function formatDashboardChromeControlCommand(binaryPath: string, args: string[]): string {
-  return [binaryPath, ...args].map((part, index) => {
-    if (index > 0 && args[index - 1] === "--text") {
-      return "<redacted>";
-    }
-    return /^[A-Za-z0-9_./:=@%+-]+$/.test(part) ? part : JSON.stringify(part);
-  }).join(" ");
-}
-
 export function readRequestBody(request: IncomingMessage, maxBytes = 32_768): Promise<string> {
   return new Promise((resolve, reject) => {
     let body = "";
