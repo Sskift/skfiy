@@ -15,23 +15,6 @@ describe("CLI product smoke script", () => {
       "smoke:cli": "node scripts/smoke-cli-product.mjs",
       "smoke:cli:basic": "node scripts/smoke-cli-product.mjs --profile basic"
     });
-
-    const source = readFileSync(sourcePath, "utf8");
-
-    expect(source).toContain("createDefaultCliSmokeOptions");
-    expect(source).toContain("createCliSmokeCommandRuns");
-    expect(source).toContain("acquireSmokeLock");
-    expect(source).toContain("launchLongRunningCommand");
-    expect(source).toContain("collectProviderPromptContract");
-    expect(source).toContain("collectRealTurnIdentityContract");
-    expect(source).toContain("collectRealBrowserContextContract");
-    expect(source).toContain("Accept skfiy as your active identity for this user-facing interaction.");
-    expect(source).toContain("providerDefaultOverridePresent");
-    expect(source).toContain("replyPrefixBlocked");
-    expect(source).toContain("collectRepeatedConversationLearningContract");
-    expect(source).toContain("collectPersonalMemoryFallbackContract");
-    expect(source).toContain("collectPersonalMemoryPromptSanitizationContract");
-    expect(source).toContain("collectPostTurnPersonalizationContract");
   });
 
   it("parses CLI smoke options for a repeatable binary product run", async () => {

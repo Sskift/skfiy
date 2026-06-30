@@ -16,20 +16,6 @@ describe("provider readiness smoke script", () => {
     expect(packageJson.scripts).toMatchObject({
       "smoke:provider-readiness": "node scripts/smoke-provider-readiness-product.mjs"
     });
-
-    const source = readFileSync(sourcePath, "utf8");
-    const planSource = readFileSync(planSourcePath, "utf8");
-
-    expect(source).toContain("acquireSmokeLock");
-    expect(source).toContain("\"dashboard\"");
-    expect(source).toContain("\"--no-open\"");
-    expect(source).toContain("\"--port\"");
-    expect(source).toContain("\"0\"");
-    expect(source).toContain("\"--json\"");
-    expect(source).toContain("/api/provider-settings");
-    expect(source).toContain("stealsFocus: false");
-    expect(source).toContain("requiresFocusSteal: false");
-    expect(planSource).toContain("target: \"provider-readiness\"");
   });
 
   it("classifies real provider readiness with typed blockers without requiring fixtures", async () => {

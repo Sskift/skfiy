@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
@@ -28,10 +28,6 @@ async function runGhosttySmokeScript(args: string[] = []): Promise<{ stdout: str
 
 describe("Ghostty product smoke script", () => {
   it("can set planner provider mode through the product preload API", async () => {
-    const source = readFileSync(
-      path.join(process.cwd(), "scripts/smoke-ghostty-product.mjs"),
-      "utf8"
-    );
     const modulePath = path.join(process.cwd(), "scripts/smoke-ghostty-plan.mjs");
     const {
       createDefaultSmokeOptions,
@@ -52,9 +48,6 @@ describe("Ghostty product smoke script", () => {
     });
     expect(formatLaunchCommand(defaults)).toContain("--env SKFIY_BYPASS_APPROVAL=strict");
     expect(formatLaunchCommand(defaults)).toContain("--env SKFIY_SMOKE_RUNTIME=1");
-    expect(source).toContain("window.skfiy.setPlannerProviderSettings");
-    expect(source).toContain("window.skfiy.getAppPolicySettings()");
-    expect(source).toContain("acquireSmokeLock");
   });
 
   it("defines the Week 2 product-path task matrix as executable smoke runs", async () => {

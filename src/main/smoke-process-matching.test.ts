@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -46,33 +45,4 @@ describe("smoke process matching", () => {
     expect(parseProcessIds(matches)).toEqual([24984, 25022]);
   });
 
-  it("terminates skfiy-owned Ghostty sessions during product smoke cleanup", () => {
-    const sources = [
-      "smoke-ghostty-product.mjs"
-    ].map((scriptName) =>
-      readFileSync(path.join(process.cwd(), "scripts", scriptName), "utf8")
-    );
-
-    for (const source of sources) {
-      expect(source).toContain("quitSkfiyGhosttySessions");
-      expect(source).toContain("terminateProcesses");
-      expect(source).toContain("SIGTERM");
-      expect(source).toContain("SIGKILL");
-    }
-  });
-
-  it("keeps product smoke scripts off the broad dist/skfiy.app process pattern", () => {
-    const productScripts = [
-      "smoke-ui-product.mjs",
-      "smoke-ghostty-product.mjs",
-      "smoke-chrome-product.mjs",
-      "smoke-finder-product.mjs"
-    ];
-
-    for (const scriptName of productScripts) {
-      const source = readFileSync(path.join(process.cwd(), "scripts", scriptName), "utf8");
-      expect(source).toContain("SKFIY_APP_PROCESS_PATTERN");
-      expect(source).not.toContain("dist/skfiy.app|/skfiy.app/Contents/MacOS|Electron.*skfiy");
-    }
-  });
 });

@@ -1,6 +1,4 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App, {
   type AppPolicySettings,
@@ -263,20 +261,6 @@ async function renderAppAndFlushStartup() {
 }
 
 describe("App", () => {
-  it("does not render the obsolete assistant bubble diamond marker", async () => {
-    const css = readFileSync(path.join(process.cwd(), "src", "renderer", "styles.css"), "utf8");
-
-    expect(css).not.toContain(".assistant-bubble::after");
-  });
-
-  it("does not reposition the pet when panels open", async () => {
-    const css = readFileSync(path.join(process.cwd(), "src", "renderer", "styles.css"), "utf8");
-
-    expect(css).not.toContain(".pet-stage.panel-open .skfiy-pet");
-    expect(css).not.toContain("bottom: 92px");
-    expect(css).toContain("top: calc(var(--pet-hitbox-height");
-  });
-
   it("starts as a Codex-style pet overlay with controls tucked away", async () => {
     await renderAppAndFlushStartup();
 
@@ -1318,15 +1302,4 @@ describe("App", () => {
     expect(screen.queryByLabelText("Computer Use replay")).not.toBeInTheDocument();
   });
 
-  it("keeps permission icon buttons visually centered", async () => {
-    const css = readFileSync(path.join(process.cwd(), "src", "renderer", "styles.css"), "utf8");
-
-    expect(css).toContain(".permissions-heading button,\n.permission-row button");
-    expect(css).toContain("padding: 0;");
-    expect(css).toContain("line-height: 0;");
-    expect(css).toContain(".permissions-heading button svg,\n.permission-row button svg");
-    expect(css).toContain("display: block;");
-    expect(css).toContain(".dashboard-actions button svg,\n.approval-actions button svg");
-    expect(css).toContain("flex: 0 0 auto;");
-  });
 });

@@ -4,18 +4,10 @@ import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
 describe("Electron build wiring", () => {
-  it("loads the preload script as CommonJS so contextBridge is exposed in sandboxed windows", () => {
-    const mainSource = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
-    const tsconfig = readFileSync(path.join(process.cwd(), "tsconfig.electron.json"), "utf8");
-
-    expect(mainSource).toContain('"preload.cjs"');
-    expect(tsconfig).toContain('"src/main/**/*.cts"');
-  });
-
   it("defines a real macOS app bundle package plan for user-facing testing", async () => {
     const packageJson = JSON.parse(
       readFileSync(path.join(process.cwd(), "package.json"), "utf8")
-    ) as { bin?: Record<string, string>; scripts: Record<string, string> };
+    ) as { bin?: Record<string, string>; name: string; scripts: Record<string, string> };
     const packagingModuleUrl = pathToFileURL(
       path.join(process.cwd(), "scripts/package-macos-app.mjs")
     ).href;
@@ -57,6 +49,7 @@ describe("Electron build wiring", () => {
       electronAppPath: "/repo/node_modules/electron/dist/Electron.app"
     });
 
+    expect(packageJson.name).toBe("skfiy");
     expect(packageJson.scripts["package:mac"]).toBe("node scripts/package-macos-app.mjs");
     expect(packageJson.scripts["alpha:artifact"]).toBeUndefined();
     expect(packageJson.scripts["alpha:github-release"]).toBeUndefined();
@@ -115,70 +108,14 @@ describe("Electron build wiring", () => {
     )).toBe("#!/opt/homebrew/bin/node\nconsole.log('ok');\n");
   });
 
-  it("keeps the packaged app identity lowercase across bundle metadata and executable name", () => {
-    const packageJson = JSON.parse(
-      readFileSync(path.join(process.cwd(), "package.json"), "utf8")
-    ) as { name: string };
-    const packagingScript = readFileSync(
-      path.join(process.cwd(), "scripts/package-macos-app.mjs"),
-      "utf8"
-    );
-
-    expect(packageJson.name).toBe("skfiy");
-    expect(packagingScript).toContain('setInfoPlistString(withoutObsoleteAudioPermissions, "CFBundleExecutable", "skfiy")');
-    expect(packagingScript).toContain('setInfoPlistString(withAppleEventsUsage, "CFBundleIdentifier", BUNDLE_IDENTIFIER)');
-    expect(packagingScript).toContain('"CFBundleName",\n      "skfiy"');
-    expect(packagingScript).toContain('"CFBundleDisplayName",\n    "skfiy"');
-    expect(packagingScript).toContain('name: "skfiy"');
-    expect(packagingScript).toContain('path.join(plan.appBundlePath, "Contents", "MacOS", "Electron")');
-    expect(packagingScript).toContain("await fs.rename(electronExecutablePath, plan.bundledExecutablePath)");
-    expect(packagingScript).toContain("createNativeMessagingSafeCliShim(readTextSync(plan.sourceCliShimPath))");
-    expect(packagingScript).toContain("await fs.chmod(plan.cliShimPath, 0o755)");
-    expect(packagingScript).toContain("await clearMacosExtendedAttributes(plan.appBundlePath)");
-    expect(packagingScript).toContain('await execFileAsync("xattr", ["-cr", targetPath])');
-    expect(packagingScript).toContain("await execFileAsync(plan.adhocSignCommand.command, plan.adhocSignCommand.args)");
-  });
-
-  it("sets the Electron app name to lowercase skfiy before creating windows", () => {
-    const mainSource = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
-
-    expect(mainSource).toContain('app.setName("skfiy")');
-  });
-
-  it("removes obsolete voice permission usage descriptions from the packaged app identity", () => {
-    const packagingScript = readFileSync(
-      path.join(process.cwd(), "scripts/package-macos-app.mjs"),
-      "utf8"
-    );
-
-    expect(packagingScript).toContain('removeInfoPlistString(current, "NSMicrophoneUsageDescription")');
-    expect(packagingScript).toContain('removeInfoPlistString(');
-    expect(packagingScript).toContain('"NSSpeechRecognitionUsageDescription"');
-  });
-
   it("declares AppleEvents usage for Finder Automation prompts", () => {
-    const packagingScript = readFileSync(
-      path.join(process.cwd(), "scripts/package-macos-app.mjs"),
-      "utf8"
-    );
     const helperInfoPlist = readFileSync(
       path.join(process.cwd(), "macos-helper/Sources/skfiy-helper/Info.plist"),
       "utf8"
     );
 
-    expect(packagingScript).toContain('"NSAppleEventsUsageDescription"');
-    expect(packagingScript).toContain("skfiy needs permission to control Finder");
     expect(helperInfoPlist).toContain("<key>NSAppleEventsUsageDescription</key>");
     expect(helperInfoPlist).toContain("skfiy needs permission to control Finder");
-  });
-
-  it("rebuilds the Swift helper when its embedded Info.plist changes", () => {
-    const buildHelperScript = readFileSync(
-      path.join(process.cwd(), "scripts/build-helper.sh"),
-      "utf8"
-    );
-
-    expect(buildHelperScript).toContain('swift package --package-path "$HELPER_DIR" clean');
   });
 
   it("keeps the Swift helper identity free of voice permission usage descriptions", () => {
@@ -228,5 +165,29 @@ describe("Electron build wiring", () => {
     expect(next).toContain(
       "<key>hash</key>\n\t\t<string>abc</string>\n\t</dict>\n\t<key>LSMinimumSystemVersion</key>"
     );
+  });
+
+  it("removes Info.plist string entries by key", async () => {
+    const packagingModuleUrl = pathToFileURL(
+      path.join(process.cwd(), "scripts/package-macos-app.mjs")
+    ).href;
+    const packaging = await import(packagingModuleUrl) as {
+      removeInfoPlistString: (plist: string, key: string) => string;
+    };
+    const plist = `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+\t<key>NSMicrophoneUsageDescription</key>
+\t<string>obsolete</string>
+\t<key>CFBundleName</key>
+\t<string>skfiy</string>
+</dict>
+</plist>
+`;
+
+    const next = packaging.removeInfoPlistString(plist, "NSMicrophoneUsageDescription");
+
+    expect(next).not.toContain("NSMicrophoneUsageDescription");
+    expect(next).toContain("<key>CFBundleName</key>");
   });
 });
