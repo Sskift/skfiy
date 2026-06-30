@@ -116,6 +116,18 @@ export interface DashboardServer {
 }
 
 const DASHBOARD_EVENT_REFRESH_MS = 2_000;
+type DashboardApiHandler = (
+  request: DashboardHttpRequest,
+  options: DashboardHttpResponseOptions
+) => Promise<DashboardHttpResponse>;
+
+const DASHBOARD_API_HANDLERS: Record<string, DashboardApiHandler> = {
+  "/api/chrome-host-policy": createDashboardChromeHostPolicyResponse,
+  "/api/chrome-control-action": createDashboardChromeAccessRecoveryResponse,
+  "/api/provider-settings": createDashboardProviderSettingsResponse,
+  "/api/personal-memory": createDashboardPersonalMemoryResponse,
+  "/api/personal-skills": createDashboardPersonalSkillsResponse
+};
 
 export function createDashboardHttpResponse(
   request: DashboardHttpRequest,
@@ -245,89 +257,21 @@ async function handleDashboardServerRequest({
   const requestUrl = request.url ?? "/";
   const requestMethod = (request.method ?? "GET").toUpperCase();
   const url = parseDashboardRequestUrl(requestUrl);
+  const liveOptions = createLiveDashboardOptions(options, server);
 
   if (requestMethod === "GET" && url.pathname === "/events") {
-    streamDashboardEvents(response, {
-      ...options,
-      port: readServerPort(server)
-    }, eventStreams);
+    streamDashboardEvents(response, liveOptions, eventStreams);
     return;
   }
 
-  if (url.pathname === "/api/chrome-host-policy") {
-    const body = requestMethod === "POST" ? await readRequestBody(request) : "";
-    const dashboardResponse = await createDashboardChromeHostPolicyResponse({
-      method: request.method,
-      url: requestUrl,
-      body
-    }, {
-      ...options,
-      port: readServerPort(server)
-    });
+  const apiHandler = DASHBOARD_API_HANDLERS[url.pathname];
+  if (apiHandler) {
+    const dashboardResponse = await apiHandler(
+      await createDashboardApiRequest(request, requestUrl, requestMethod),
+      liveOptions
+    );
 
-    response.writeHead(dashboardResponse.status, dashboardResponse.headers);
-    response.end(dashboardResponse.body);
-    return;
-  }
-
-  if (url.pathname === "/api/chrome-control-action") {
-    const body = requestMethod === "POST" ? await readRequestBody(request) : "";
-    const dashboardResponse = await createDashboardChromeAccessRecoveryResponse({
-      method: request.method,
-      url: requestUrl,
-      body
-    }, {
-      ...options,
-      port: readServerPort(server)
-    });
-
-    response.writeHead(dashboardResponse.status, dashboardResponse.headers);
-    response.end(dashboardResponse.body);
-    return;
-  }
-
-  if (url.pathname === "/api/provider-settings") {
-    const body = requestMethod === "POST" ? await readRequestBody(request) : "";
-    const dashboardResponse = await createDashboardProviderSettingsResponse({
-      method: request.method,
-      url: requestUrl,
-      body
-    }, options);
-
-    response.writeHead(dashboardResponse.status, dashboardResponse.headers);
-    response.end(dashboardResponse.body);
-    return;
-  }
-
-  if (url.pathname === "/api/personal-memory") {
-    const body = requestMethod === "POST" ? await readRequestBody(request) : "";
-    const dashboardResponse = await createDashboardPersonalMemoryResponse({
-      method: request.method,
-      url: requestUrl,
-      body
-    }, {
-      ...options,
-      port: readServerPort(server)
-    });
-
-    response.writeHead(dashboardResponse.status, dashboardResponse.headers);
-    response.end(dashboardResponse.body);
-    return;
-  }
-
-  if (url.pathname === "/api/personal-skills") {
-    const body = requestMethod === "POST" ? await readRequestBody(request) : "";
-    const dashboardResponse = await createDashboardPersonalSkillsResponse({
-      method: request.method,
-      url: requestUrl,
-      body
-    }, {
-      ...options,
-      port: readServerPort(server)
-    });
-
-    response.writeHead(dashboardResponse.status, dashboardResponse.headers);
-    response.end(dashboardResponse.body);
+    sendDashboardResponse(response, dashboardResponse);
     return;
   }
 
@@ -337,19 +281,44 @@ async function handleDashboardServerRequest({
     rootDir: options.rootDir
   });
   if (builtDashboardResponse) {
-    response.writeHead(builtDashboardResponse.status, builtDashboardResponse.headers);
-    response.end(builtDashboardResponse.body);
+    sendDashboardResponse(response, builtDashboardResponse);
     return;
   }
 
   const dashboardResponse = createDashboardHttpResponse({
     method: request.method,
     url: requestUrl
-  }, {
+  }, liveOptions);
+
+  sendDashboardResponse(response, dashboardResponse);
+}
+
+async function createDashboardApiRequest(
+  request: http.IncomingMessage,
+  requestUrl: string,
+  requestMethod: string
+): Promise<DashboardHttpRequest> {
+  return {
+    method: request.method,
+    url: requestUrl,
+    body: requestMethod === "POST" ? await readRequestBody(request) : ""
+  };
+}
+
+function createLiveDashboardOptions(
+  options: DashboardHttpResponseOptions,
+  server: http.Server
+): DashboardHttpResponseOptions {
+  return {
     ...options,
     port: readServerPort(server)
-  });
+  };
+}
 
+function sendDashboardResponse(
+  response: http.ServerResponse,
+  dashboardResponse: DashboardHttpResponse
+): void {
   response.writeHead(dashboardResponse.status, dashboardResponse.headers);
   response.end(dashboardResponse.body);
 }

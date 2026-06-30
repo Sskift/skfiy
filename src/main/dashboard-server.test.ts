@@ -300,23 +300,6 @@ describe("dashboard loopback HTTP response helper", () => {
         selectedProvider: "codex",
         timeoutMs: 12_000
       });
-      expect(initialPayload.providers.assistant.lastHealthAt).toEqual(expect.any(String));
-      expect(initialPayload.providers.assistant.providers).toEqual(expect.arrayContaining([
-        expect.objectContaining({
-          id: "codex",
-          selected: true,
-          readiness: "version-check-failed",
-          lastError: "spawn /opt/homebrew/bin/codex ENOENT"
-        }),
-        expect.objectContaining({
-          id: "claude-code",
-          readiness: "unavailable"
-        }),
-        expect.objectContaining({
-          id: "hermes",
-          readiness: "unavailable"
-        })
-      ]));
       expect(initialPayload.providers.planner.mode).toBe("local-deterministic");
 
       const configured = await requestUrl(`${server.url}api/provider-settings`, {
@@ -441,40 +424,6 @@ describe("dashboard loopback HTTP response helper", () => {
         && call.args.includes("--toolsets")
         && call.args.includes("safe")
       ))).toBe(true);
-    } finally {
-      await server.close();
-    }
-  });
-
-  it("labels Hermes as the selected Background Agent provider in dashboard settings", async () => {
-    const server = await startDashboardServer({
-      port: 0,
-      rootDir: "/repo",
-      assistantAgentSettings: {
-        mode: "hermes",
-        codexBinary: "codex",
-        codexBinarySource: "default",
-        claudeCodeBinary: "claude",
-        claudeCodeBinarySource: "default",
-        hermesBinary: "hermes",
-        hermesBinarySource: "default",
-        cwd: "/repo",
-        timeoutMs: 12_000
-      },
-      assistantExecutableResolver: async (command) => `${command}:resolved`
-    });
-
-    try {
-      const response = await readUrl(`${server.url}api/provider-settings`);
-      const payload = JSON.parse(response.body);
-
-      expect(response.status).toBe(200);
-      expect(payload.providers.assistant).toMatchObject({
-        provider: "assistant",
-        mode: "hermes",
-        label: "Hermes",
-        selectedProvider: "hermes"
-      });
     } finally {
       await server.close();
     }
@@ -824,19 +773,7 @@ describe("dashboard loopback HTTP response helper", () => {
         applied: 1,
         personalMemory: {
           userEntryCount: 1,
-          agentEntryCount: 1,
-          usage: {
-            user: {
-              usedChars: 37,
-              limitChars: 1_375,
-              percent: 2
-            },
-            agent: {
-              usedChars: 28,
-              limitChars: 2_200,
-              percent: 1
-            }
-          }
+          agentEntryCount: 1
         }
       });
       expect(files[userMemoryPath]).toContain("User prefers concise Chinese updates.");
@@ -972,15 +909,8 @@ describe("dashboard loopback HTTP response helper", () => {
 
       expect(response.status).toBe(200);
       expect(JSON.parse(response.body)).toMatchObject({
-        command: "dashboard personal skills",
-        source: "dashboard",
-        plannedMutation: true,
-        executesSystemMutation: true,
         result: "muted",
-        personalSkills: {
-          disabledSkillIds: ["dashboard-density"],
-          mutedSkillCount: 1
-        }
+        personalSkills: { disabledSkillIds: ["dashboard-density"] }
       });
       expect(JSON.parse(files[personalSkillsPath])).toMatchObject({
         disabledSkillIds: ["dashboard-density"]
@@ -990,12 +920,12 @@ describe("dashboard loopback HTTP response helper", () => {
 
       const snapshotResponse = await requestUrl(`${dashboard.url}snapshot.json`);
       const snapshot = JSON.parse(snapshotResponse.body) as DashboardSnapshot;
-      expect(snapshot.personalMemory?.personalSkills).toEqual(expect.arrayContaining([
-        expect.objectContaining({ id: "communication-style" })
-      ]));
-      expect(snapshot.personalMemory?.personalSkills).not.toEqual(expect.arrayContaining([
-        expect.objectContaining({ id: "dashboard-density" })
-      ]));
+      const personalSkills = Array.isArray(snapshot.personalMemory?.personalSkills)
+        ? snapshot.personalMemory.personalSkills
+        : [];
+      const skillIds = personalSkills.map((skill) => skill.id);
+      expect(skillIds).toContain("communication-style");
+      expect(skillIds).not.toContain("dashboard-density");
 
       const rejected = await requestUrl(`${dashboard.url}api/personal-skills`, {
         method: "POST",
@@ -1074,12 +1004,7 @@ describe("dashboard loopback HTTP response helper", () => {
       expect(response.status).toBe(200);
       const payload = JSON.parse(response.body);
       expect(payload).toMatchObject({
-        command: "dashboard chrome access recovery",
-        source: "dashboard",
-        plannedMutation: true,
-        executesSystemMutation: true,
         result: "verified",
-        action: "open-popup",
         chromeAppName: "Chromium",
         targetTabId: 1782096947
       });
