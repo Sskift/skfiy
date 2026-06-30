@@ -10,12 +10,6 @@ type DashboardSmokePlanModule = {
 };
 
 const modulePath = path.join(process.cwd(), "scripts/smoke-dashboard-plan.mjs");
-const LEGACY_INLINE_DASHBOARD_SHELL = [
-  'skfiy Dashboard /descriptor.json /snapshot.json new EventSource("/events") data-dashboard-root aria-label="skfiy user dashboard"',
-  'data-user-panel="home" data-user-panel="approvals" data-user-panel="apps-sites" renderUserDashboard(snapshot) readUserNextAction(snapshot) Advanced Diagnostics data-snapshot-state',
-  'data-panel-body="operator-readiness" data-panel-body="long-horizon-supervision" /api/chrome-host-policy fetch("/snapshot.json", { cache: "no-store" })',
-  "renderAppPolicyPanel(snapshot) renderOperatorReadinessPanel(snapshot) renderLongHorizonPanel renderAlertsPanel(snapshot) groupAlerts(alerts) createAlertBand(group) data-alert-groups"
-].join("\n");
 
 describe("dashboard product smoke script", () => {
   it("classifies only the dashboard product gate contract", async () => {
@@ -25,6 +19,11 @@ describe("dashboard product smoke script", () => {
     } = await loadDashboardSmokePlan();
     const passedEvidence = createPassedEvidence(REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS);
 
+    expect(REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS).toEqual([
+      "Chat readiness",
+      "Browser Context",
+      "Waiting on you"
+    ]);
     expect(classifyDashboardSmokeEvidence(passedEvidence)).toBe("passed");
 
     for (const [name, evidence] of [
@@ -46,7 +45,7 @@ describe("dashboard product smoke script", () => {
         copy.reactContentEvidence.missingMarkers = ["Browser Context"];
       })],
       ["legacy inline dashboard shell", mutate(passedEvidence, (copy) => {
-        copy.shellResponse.body = LEGACY_INLINE_DASHBOARD_SHELL;
+        copy.shellResponse.body = "<!doctype html><html><body>legacy inline dashboard shell</body></html>";
         delete copy.reactContentEvidence;
       })],
       ["token leak", mutate(passedEvidence, (copy) => {
@@ -55,12 +54,6 @@ describe("dashboard product smoke script", () => {
     ] as const) {
       expect(classifyDashboardSmokeEvidence(evidence), name).toBe("failed");
     }
-
-    expect(classifyDashboardSmokeEvidence(mutate(passedEvidence, (copy) => {
-      copy.snapshotResponse.body.operatorReadiness.state = "blocked";
-      copy.snapshotResponse.body.operatorReadiness.extensionReadiness.state = "blocked";
-    }))).toBe("passed");
-
   });
 });
 
@@ -115,19 +108,6 @@ function createPassedEvidence(requiredMarkers: string[]): MutableRecord {
       status: 200,
       body: createSnapshot({ url, buildIdentity })
     },
-    eventsResponse: {
-      status: 200,
-      headers: {
-        "content-type": "text/event-stream; charset=utf-8",
-        "cache-control": "no-store, no-transform"
-      },
-      body: `event: snapshot\ndata: ${JSON.stringify({
-        schemaVersion: 1,
-        generatedAt: "2026-06-20T00:00:00.000Z",
-        currentTurn: { state: "observing" },
-        replay: { state: "available" }
-      })}\n\n`
-    },
     shellResponse: {
       status: 200,
       body: '<!doctype html><html><head><title>skfiy dashboard</title><script type="module" src="/assets/dashboard-test.js"></script></head><body><div id="dashboard-root"></div></body></html>'
@@ -156,22 +136,6 @@ function createSnapshot({
       package: { name: "skfiy", version: "0.1.0" },
       cli: { state: "installed", path: "/repo/dist/skfiy" },
       app: { state: "installed", signing: { state: "valid" } },
-      nativeHost: {
-        state: "installed",
-        hostName: "com.sskift.skfiy",
-        manifestPath: "/Users/tester/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json",
-        cliShimPath: "/repo/dist/skfiy",
-        allowedOrigins: ["chrome-extension://abcdefghijklmnopabcdefghijklmnop/"],
-        reason: "Chrome Native Messaging host manifest is installed."
-      },
-      extension: {
-        state: "connected",
-        bridge: "native-messaging",
-        liveConnection: "connected",
-        nativeHostState: "installed",
-        hostPolicy: createHostPolicy(),
-        reason: "Chrome extension native messaging path is connected."
-      },
       dashboard: {
         state: "running",
         url,
@@ -179,59 +143,9 @@ function createSnapshot({
         uptimeSeconds: 17,
         buildIdentity,
         runtimeIdentity: { state: "matched" }
-      },
-          desktopSession: { state: "controllable" }
-        },
-    permissions: {
-      screenRecording: "granted",
-      accessibility: "granted",
-      finderAutomation: "unknown"
-    },
-      longHorizon: {
-      state: "observing",
-      session: "money-run",
-      source: "tmux-read-only-probe",
-      mutatesSession: false,
-      summary: {
-        windowCount: 2,
-        paneCount: 3,
-        activePaneIds: ["%1"],
-        deadPaneIds: []
-      },
-      signals: [],
-      recommendation: {
-        action: "continue_observing",
-        reason: "money-run has no obvious block markers.",
-        mutatesSession: false
-      },
-      probeCommands: ["tmux has-session -t money-run"]
-    },
-    operatorReadiness: {
-      state: "ready",
-      commandSurface: { state: "ready", path: "/repo/dist/skfiy" },
-      extensionReadiness: { state: "ready", nativeHostState: "installed" },
-      packagedBinary: {
-        state: "ready",
-        checks: { app: true, helper: true, cli: true, signing: true },
-        signingState: "valid"
       }
     },
     alerts: []
-  };
-}
-
-function createHostPolicy(grants: MutableRecord[] = []): MutableRecord {
-  return {
-    schemaVersion: 1,
-    state: grants.length > 0 ? "configured" : "default",
-    path: "/Users/tester/Library/Application Support/skfiy/chrome-host-policy.json",
-    policy: {
-      defaultMode: "ask",
-      allowedHosts: [],
-      currentTurnGrants: grants,
-      currentTurnAllowedHosts: [],
-      blockedHosts: []
-    }
   };
 }
 

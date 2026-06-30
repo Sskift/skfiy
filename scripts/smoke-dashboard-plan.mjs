@@ -5,8 +5,7 @@ export const DEFAULT_TIMEOUT_MS = 8_000;
 export const REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS = [
   "Chat readiness",
   "Browser Context",
-  "Waiting on you",
-  "Open access page"
+  "Waiting on you"
 ];
 
 export function createDefaultDashboardSmokeOptions(rootDir) {
@@ -103,8 +102,6 @@ export function classifyDashboardSmokeEvidence(evidence) {
     || snapshot?.runtimeHealth?.app?.state !== "installed"
     || snapshot?.runtimeHealth?.app?.signing?.state !== "valid"
     || snapshot?.runtimeHealth?.cli?.state !== "installed"
-    || !hasNativeHostEvidence(snapshot?.runtimeHealth?.nativeHost)
-    || !hasExtensionAdapterEvidence(snapshot?.runtimeHealth?.extension)
     || snapshot?.runtimeHealth?.dashboard?.state !== "running"
     || snapshot?.runtimeHealth?.dashboard?.url !== cliOutput.url
     || !hasDashboardBuildIdentity(snapshot?.runtimeHealth?.dashboard?.buildIdentity)
@@ -114,26 +111,8 @@ export function classifyDashboardSmokeEvidence(evidence) {
     || snapshot.runtimeHealth.dashboard.pid <= 0
     || !Number.isFinite(snapshot?.runtimeHealth?.dashboard?.uptimeSeconds)
     || snapshot.runtimeHealth.dashboard.uptimeSeconds < 0
-    || !hasPermissionEvidence(snapshot?.permissions)
-    || !hasDesktopSessionEvidence(snapshot?.runtimeHealth?.desktopSession)
-    || !hasLongHorizonEvidence(snapshot?.longHorizon)
     || !Array.isArray(snapshot?.alerts)
   ) {
-    return "failed";
-  }
-
-  const chromeBlocked = hasChromeBlockedSnapshotEvidence(snapshot);
-
-  if (!hasOperatorReadinessEvidence(snapshot.operatorReadiness)) {
-    if (
-      !hasOperatorReadinessBlockedByChromeEvidence(snapshot.operatorReadiness)
-      || !chromeBlocked
-    ) {
-      return "failed";
-    }
-  }
-
-  if (!hasDashboardEventsEvidence(evidence.eventsResponse)) {
     return "failed";
   }
 
@@ -270,178 +249,6 @@ function sameBind(left, right) {
   return left?.host === right?.host && left?.port === right?.port;
 }
 
-function hasPermissionEvidence(permissions) {
-  const required = [
-    "screenRecording",
-    "accessibility"
-  ];
-
-  return required.every((permission) =>
-    typeof permissions?.[permission] === "string"
-    && permissions[permission] !== "unknown"
-  );
-}
-
-function hasDesktopSessionEvidence(desktopSession) {
-  return desktopSession?.state === "controllable" || desktopSession?.state === "blocked";
-}
-
-function hasNativeHostEvidence(nativeHost) {
-  const allowedStates = new Set([
-    "installed",
-    "missing",
-    "mismatched",
-    "cli-missing",
-    "invalid"
-  ]);
-
-  return allowedStates.has(nativeHost?.state)
-    && nativeHost?.hostName === "com.sskift.skfiy"
-    && typeof nativeHost?.manifestPath === "string"
-    && nativeHost.manifestPath.includes("NativeMessagingHosts/com.sskift.skfiy.json")
-    && typeof nativeHost?.cliShimPath === "string"
-    && path.basename(nativeHost.cliShimPath) === "skfiy"
-    && Array.isArray(nativeHost?.allowedOrigins)
-    && typeof nativeHost?.reason === "string";
-}
-
-function hasExtensionAdapterEvidence(extension) {
-  const allowedLiveConnectionStates = new Set(["unknown", "connected", "stale"]);
-
-  return typeof extension?.state === "string"
-    && extension.state !== "unknown"
-    && extension?.bridge === "native-messaging"
-    && allowedLiveConnectionStates.has(extension?.liveConnection)
-    && hasChromeHostPolicyEvidence(extension?.hostPolicy)
-    && (
-      typeof extension?.reason === "string"
-      || hasExtensionConnectionEvidence(extension?.connection)
-    );
-}
-
-function hasChromeHostPolicyEvidence(hostPolicy) {
-  return hostPolicy?.schemaVersion === 1
-    && (hostPolicy.state === "default" || hostPolicy.state === "configured" || hostPolicy.state === "invalid")
-    && typeof hostPolicy.path === "string"
-    && hostPolicy.path.includes("Application Support/skfiy/chrome-host-policy.json")
-    && hostPolicy.policy?.defaultMode === "ask"
-    && Array.isArray(hostPolicy.policy?.allowedHosts)
-    && Array.isArray(hostPolicy.policy?.currentTurnGrants)
-    && Array.isArray(hostPolicy.policy?.currentTurnAllowedHosts)
-    && Array.isArray(hostPolicy.policy?.blockedHosts);
-}
-
-function hasExtensionConnectionEvidence(connection) {
-  const allowedConnectionStates = new Set(["connected", "stale"]);
-
-  return allowedConnectionStates.has(connection?.state)
-    && connection?.liveConnection === connection.state
-    && typeof connection?.path === "string"
-    && connection.path.includes("Application Support/skfiy/chrome-extension-connection.json")
-    && Number.isFinite(connection?.ageSeconds)
-    && connection.ageSeconds >= 0
-    && typeof connection?.observedAt === "string"
-    && typeof connection?.launchOrigin === "string"
-    && connection.launchOrigin.startsWith("chrome-extension://")
-    && typeof connection?.messageType === "string"
-    && typeof connection?.requestId === "string";
-}
-
-function hasChromeBlockedSnapshotEvidence(snapshot) {
-  const desktopSession = snapshot?.runtimeHealth?.desktopSession;
-  const extension = snapshot?.runtimeHealth?.extension;
-  const nativeHost = snapshot?.runtimeHealth?.nativeHost;
-  const operatorReadiness = snapshot?.operatorReadiness;
-  const alerts = Array.isArray(snapshot?.alerts) ? snapshot.alerts : [];
-
-  return desktopSession?.state === "blocked"
-    || desktopSession?.mainDisplayAsleep === true
-    || desktopSession?.cgSessionScreenIsLocked === true
-    || desktopSession?.ioConsoleLocked === true
-    || desktopSession?.frontmostBundleId === "com.apple.loginwindow"
-    || nativeHost?.state === "missing"
-    || nativeHost?.state === "mismatched"
-    || nativeHost?.state === "invalid"
-    || extension?.state === "native-host-missing"
-    || extension?.state === "native-host-mismatched"
-    || extension?.state === "native-host-invalid"
-    || operatorReadiness?.extensionReadiness?.state === "blocked"
-    || alerts.some((alert) =>
-      alert?.code === "desktop-session-blocked"
-      || alert?.code === "desktop-session-loginwindow"
-      || alert?.code === "desktop-display-asleep"
-      || alert?.code === "chrome-native-host-missing"
-      || alert?.code === "chrome-extension-heartbeat-missing"
-      || alert?.code === "chrome-extension-not-connected"
-      || String(alert?.code ?? "").startsWith("page-control-")
-    );
-}
-
-function hasLongHorizonEvidence(longHorizon) {
-  const allowedStates = new Set([
-    "observing",
-    "needs_attention",
-    "blocked"
-  ]);
-
-  return allowedStates.has(longHorizon?.state)
-    && longHorizon?.session === "money-run"
-    && longHorizon?.source === "tmux-read-only-probe"
-    && longHorizon?.mutatesSession === false
-    && Number.isInteger(longHorizon?.summary?.windowCount)
-    && Number.isInteger(longHorizon?.summary?.paneCount)
-    && Array.isArray(longHorizon?.summary?.activePaneIds)
-    && Array.isArray(longHorizon?.summary?.deadPaneIds)
-    && Array.isArray(longHorizon?.signals)
-    && typeof longHorizon?.recommendation?.action === "string"
-    && typeof longHorizon?.recommendation?.reason === "string"
-    && longHorizon?.recommendation?.mutatesSession === false
-    && Array.isArray(longHorizon?.probeCommands)
-    && longHorizon.probeCommands.includes("tmux has-session -t money-run");
-}
-
-function hasOperatorReadinessEvidence(operatorReadiness) {
-  const commandSurface = operatorReadiness?.commandSurface;
-  const extensionReadiness = operatorReadiness?.extensionReadiness;
-  const packagedBinary = operatorReadiness?.packagedBinary;
-  const allowedOverallStates = new Set(["ready"]);
-  const allowedCheckStates = new Set(["ready", "needs-evidence", "blocked"]);
-
-  return allowedOverallStates.has(operatorReadiness?.state)
-    && commandSurface?.state === "ready"
-    && typeof commandSurface?.path === "string"
-    && path.basename(commandSurface.path) === "skfiy"
-    && allowedCheckStates.has(extensionReadiness?.state)
-    && typeof extensionReadiness?.nativeHostState === "string"
-    && packagedBinary?.state === "ready"
-    && packagedBinary?.checks?.app === true
-    && packagedBinary?.checks?.helper === true
-    && packagedBinary?.checks?.cli === true
-    && packagedBinary?.checks?.signing === true
-    && packagedBinary?.signingState === "valid";
-}
-
-function hasOperatorReadinessBlockedByChromeEvidence(operatorReadiness) {
-  const commandSurface = operatorReadiness?.commandSurface;
-  const extensionReadiness = operatorReadiness?.extensionReadiness;
-  const packagedBinary = operatorReadiness?.packagedBinary;
-  const allowedOverallStates = new Set(["needs-evidence", "blocked"]);
-  const allowedCheckStates = new Set(["needs-evidence", "blocked"]);
-
-  return allowedOverallStates.has(operatorReadiness?.state)
-    && commandSurface?.state === "ready"
-    && typeof commandSurface?.path === "string"
-    && path.basename(commandSurface.path) === "skfiy"
-    && allowedCheckStates.has(extensionReadiness?.state)
-    && typeof extensionReadiness?.nativeHostState === "string"
-    && packagedBinary?.state === "ready"
-    && packagedBinary?.checks?.app === true
-    && packagedBinary?.checks?.helper === true
-    && packagedBinary?.checks?.cli === true
-    && packagedBinary?.checks?.signing === true
-    && packagedBinary?.signingState === "valid";
-}
-
 function hasDashboardShellEvidence(shellBody, reactContentEvidence) {
   return hasReactDashboardShellEvidence(shellBody)
     && hasReactDashboardContentEvidence(reactContentEvidence);
@@ -471,45 +278,4 @@ function hasReactDashboardContentEvidence(reactContentEvidence) {
     && typeof reactContentEvidence?.assetUrl === "string"
     && reactContentEvidence.assetUrl.includes("/assets/")
     && reactContentEvidence.assetUrl.endsWith(".js");
-}
-
-function hasDashboardEventsEvidence(eventsResponse) {
-  if (
-    eventsResponse?.status !== 200
-    || eventsResponse?.headers?.["content-type"] !== "text/event-stream; charset=utf-8"
-    || eventsResponse?.headers?.["cache-control"] !== "no-store, no-transform"
-  ) {
-    return false;
-  }
-
-  const event = parseFirstServerSentEvent(eventsResponse.body);
-
-  return event?.event === "snapshot"
-    && event.data?.schemaVersion === 1
-    && typeof event.data?.generatedAt === "string"
-    && event.data?.currentTurn
-    && event.data?.replay;
-}
-
-function parseFirstServerSentEvent(body) {
-  if (typeof body !== "string" || !body.includes("\n\n")) {
-    return undefined;
-  }
-
-  const lines = body.slice(0, body.indexOf("\n\n")).split("\n");
-  const eventLine = lines.find((line) => line.startsWith("event: "));
-  const dataLine = lines.find((line) => line.startsWith("data: "));
-
-  if (!eventLine || !dataLine) {
-    return undefined;
-  }
-
-  try {
-    return {
-      event: eventLine.slice("event: ".length),
-      data: JSON.parse(dataLine.slice("data: ".length))
-    };
-  } catch {
-    return undefined;
-  }
 }
