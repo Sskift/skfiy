@@ -143,7 +143,7 @@ export function createDashboardPageControlSummary(
     ?? readNonEmptyStringValue(blockers[0]?.message)
     ?? readNonEmptyStringValue(blockers[0]?.reason)
     ?? (state === "not-probed" ? "Chrome pageControl readiness has not been probed yet." : undefined);
-  const nextAction = readDashboardPageControlOperatorNextAction(pageControl, state, blockers)
+  const nextAction = readDashboardPageControlOperatorNextAction(pageControl, { state })
     ?? readNonEmptyStringValue(pageControl.nextAction)
     ?? readNonEmptyStringValue(pageControl.guidance)
     ?? readDashboardPageControlNextAction(state, capabilities, contentScript, blockers);
@@ -317,10 +317,17 @@ function readDashboardPageControlNextAction(
   return undefined;
 }
 
-function readDashboardPageControlOperatorNextAction(
+export function readDashboardPageControlOperatorNextAction(
   pageControl: Record<string, unknown>,
-  state: string,
-  blockers: Array<Record<string, string>>
+  {
+    state,
+    readyAction = "Chrome pageControl is ready for the current page.",
+    fallbackAction = "Refresh the skfiy Chrome extension and rerun diagnostics."
+  }: {
+    state: string;
+    readyAction?: string;
+    fallbackAction?: string;
+  }
 ): string | undefined {
   const reportedNextAction = readNonEmptyStringValue(pageControl.nextAction);
 
@@ -334,7 +341,7 @@ function readDashboardPageControlOperatorNextAction(
   const activeTab = readRecord(pageControl.activeTab);
   const chromeHostPermission = readRecord(pageControl.chromeHostPermission);
   const chromeCapturePermission = readRecord(pageControl.chromeCapturePermission);
-  const blockerCodes = blockers.map((blocker) => blocker.code).filter(Boolean);
+  const blockerCodes = readDashboardPageControlBlockerCodes(pageControl);
   const host = readNonEmptyStringValue(activeTab?.host)
     ?? readNonEmptyStringValue(chromeHostPermission?.host)
     ?? readDashboardHostFromPermissionOrigin(readNonEmptyStringValue(chromeHostPermission?.origin));
@@ -355,7 +362,7 @@ function readDashboardPageControlOperatorNextAction(
   const actions: string[] = [];
 
   if (state === "ready") {
-    return "Chrome pageControl is ready for the current page.";
+    return readyAction;
   }
   if (
     reportedNextAction === "allow_host"
@@ -375,7 +382,7 @@ function readDashboardPageControlOperatorNextAction(
     );
   }
   if (actions.length === 0) {
-    actions.push("Refresh the skfiy Chrome extension and rerun diagnostics.");
+    actions.push(fallbackAction);
   }
 
   return actions.join(" ");

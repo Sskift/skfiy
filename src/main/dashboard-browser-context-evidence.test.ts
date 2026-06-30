@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   isDashboardPageControlUnsupportedPage,
+  readDashboardPageControlOperatorNextAction,
   readDashboardPageControlBlockerCodes
 } from "./dashboard-browser-context-evidence";
 
@@ -22,5 +23,9 @@ describe("dashboard browser context evidence", () => {
     ] as const) {
       expect(isDashboardPageControlUnsupportedPage(pageControl)).toBe(expected);
     }
+
+    expect(readDashboardPageControlOperatorNextAction({
+      nextAction: "send_page_action"
+    }, { state: "needs-action", fallbackAction: "Retry pageControl." })).toBe("Retry pageControl.");
   });
 });

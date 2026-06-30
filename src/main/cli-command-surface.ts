@@ -80,6 +80,7 @@ import {
 } from "./cli-money-run-status.js";
 import {
   isDashboardPageControlUnsupportedPage,
+  readDashboardPageControlOperatorNextAction,
   readDashboardPageControlBlockerCodes
 } from "./dashboard-browser-context-evidence.js";
 import {
@@ -2603,10 +2604,17 @@ function createChromePageControlCapability({
     source: source ?? readString(reported?.source) ?? (
       reported ? "extension.pageControl" : normalizedState === "not-probed" ? "not-probed" : "cli-status-derived"
     ),
-    nextAction: createChromePageControlOperatorNextAction({
-      reported,
+    nextAction: readDashboardPageControlOperatorNextAction(reported ?? {}, {
       state: normalizedState,
-      extensionIds
+      readyAction: "Chrome extension page control is ready for the current page.",
+      fallbackAction: `Refresh the skfiy Chrome extension, then rerun \`${formatCommandLine([
+        "skfiy",
+        "chrome",
+        "status",
+        "--json",
+        "--extension-id",
+        extensionIds[0] ?? "<extension-id>"
+      ])}\`.`
     }) ?? createChromePageControlNextAction({
         state: normalizedState,
         extensionIds
@@ -2675,99 +2683,6 @@ function createChromePageControlNextAction({
     return `Run \`skfiy chrome status --json --extension-id ${extensionId}\` after opening a controllable Chrome page.`;
   }
   return `Open a controllable Chrome tab, grant any requested site access, refresh the skfiy extension, then rerun \`skfiy chrome status --json --extension-id ${extensionId}\`.`;
-}
-
-function createChromePageControlOperatorNextAction({
-  reported,
-  state,
-  extensionIds
-}: {
-  reported?: Record<string, unknown>;
-  state: string;
-  extensionIds: string[];
-}): string | undefined {
-  const reportedNextAction = readString(reported?.nextAction);
-
-  if (!reportedNextAction) {
-    return undefined;
-  }
-  if (!isChromePageControlMachineNextAction(reportedNextAction)) {
-    return reportedNextAction;
-  }
-
-  const extensionId = extensionIds[0] ?? "<extension-id>";
-  const activeTab = readRecord(reported?.activeTab);
-  const chromeHostPermission = readRecord(reported?.chromeHostPermission);
-  const chromeCapturePermission = readRecord(reported?.chromeCapturePermission);
-  const blockerCodes = readDashboardPageControlBlockerCodes(reported);
-  const host = readString(activeTab?.host)
-    ?? readString(chromeHostPermission?.host)
-    ?? readChromeHostFromPermissionOrigin(readString(chromeHostPermission?.origin));
-  const chromeHostOrigins = readStringArray(chromeHostPermission?.origins);
-  const chromeCaptureOrigins = readStringArray(chromeCapturePermission?.origins);
-  const chromePopupGrantOrigins = [
-    ...(reportedNextAction === "grant_chrome_host_permission"
-      || readString(chromeHostPermission?.state) === "missing"
-      || blockerCodes.includes("chrome_host_permission_missing")
-      ? [chromeHostOrigins[0] ?? readString(chromeHostPermission?.origin) ?? "the active page"]
-      : []),
-    ...(reportedNextAction === "grant_chrome_capture_permission"
-      || readString(chromeCapturePermission?.state) === "missing"
-      || blockerCodes.includes("chrome_capture_permission_missing")
-      ? [chromeCaptureOrigins[0] ?? "<all_urls>"]
-      : [])
-  ].filter((origin, index, origins) => origins.indexOf(origin) === index);
-  const actions: string[] = [];
-
-  if (state === "ready") {
-    return "Chrome extension page control is ready for the current page.";
-  }
-
-  if (
-    reportedNextAction === "allow_host"
-    || state === "blocked_by_host_policy"
-    || blockerCodes.includes("blocked_by_host_policy")
-  ) {
-    actions.push(host
-      ? `Run \`${formatCommandLine(["skfiy", "chrome", "policy", "set", "--host", host, "--action", "allow-current-turn"])}\` or approve the host in Dashboard Chrome policy.`
-      : "Allow the current host in Dashboard Chrome policy.");
-  }
-
-  if (chromePopupGrantOrigins.length > 0) {
-    actions.push(
-      `Open Dashboard > Browser and click Open access page, then click Grant ${chromePopupGrantOrigins.join(" + ")} and observe.`
-    );
-    actions.push(
-      `Open the skfiy extension popup and click Grant ${chromePopupGrantOrigins.join(" + ")} and observe.`
-    );
-  }
-
-  if (actions.length === 0) {
-    actions.push(
-      `Refresh the skfiy Chrome extension, then rerun \`${formatCommandLine(["skfiy", "chrome", "status", "--json", "--extension-id", extensionId])}\`.`
-    );
-  }
-
-  return actions.join(" ");
-}
-
-function isChromePageControlMachineNextAction(value: string): boolean {
-  return value === "allow_host"
-    || value === "grant_chrome_host_permission"
-    || value === "grant_chrome_capture_permission"
-    || value === "send_page_action";
-}
-
-function readChromeHostFromPermissionOrigin(origin: string | undefined): string | undefined {
-  if (!origin) {
-    return undefined;
-  }
-
-  try {
-    return new URL(origin).host || undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 function createChromePageSafetyCapability({
