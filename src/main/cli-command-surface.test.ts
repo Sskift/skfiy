@@ -2428,19 +2428,11 @@ describe("CLI command surface", () => {
           descriptor: {
             schemaVersion: 1,
             name: "skfiy-dashboard"
-          },
-          stateEvidence: {
-            state: "not-running",
-            source: "dashboard-server-state",
-            statePath,
-            url: server.dashboardUrl,
-            pid: 99_999_999,
-            startedAt,
-            reason: "Recorded dashboard process is no longer running."
           }
         }
       });
       expect((output.dashboard as Record<string, unknown>).pid).toBeUndefined();
+      expect((output.dashboard as Record<string, unknown>).stateEvidence).toBeUndefined();
       expect(stderr).toEqual([]);
     } finally {
       rmSync(homeDir, { recursive: true, force: true });
@@ -2482,15 +2474,6 @@ describe("CLI command surface", () => {
           state: "not-running",
           source: "dashboard-probe",
           url: dashboardUrl,
-          stateEvidence: {
-            state: "not-running",
-            source: "dashboard-server-state",
-            statePath,
-            url: dashboardUrl,
-            pid: 99_999_999,
-            startedAt,
-            reason: "Recorded dashboard process is no longer running."
-          },
           api: {
             chromeHostPolicy: {
               state: "not-probed",
@@ -2501,6 +2484,7 @@ describe("CLI command surface", () => {
         }
       });
       expect((output.dashboard as Record<string, unknown>).pid).toBeUndefined();
+      expect((output.dashboard as Record<string, unknown>).stateEvidence).toBeUndefined();
       expect(stderr).toEqual([]);
     } finally {
       fetchMock.mockRestore();

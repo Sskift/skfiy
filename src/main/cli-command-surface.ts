@@ -3167,12 +3167,10 @@ async function readDashboardStatus(
       return discovered ?? { state: "not-running" };
     }
 
-    const stateEvidence = discovered ? createDashboardStateEvidence(discovered) : undefined;
-
     return {
       state: descriptorProbe.state === "blocked" ? "blocked" : "not-running",
       url: effectiveDashboardUrl,
-      ...(discovered ? { source: "dashboard-probe", stateEvidence } : {}),
+      ...(discovered ? { source: "dashboard-probe" } : {}),
       status: descriptorProbe.status,
       reason: descriptorProbe.reason,
       api: {
@@ -3241,8 +3239,7 @@ function createReachableDashboardDiscoveryMetadata({
 
   if (readString(discovered.state) === "not-running") {
     return compactRecord({
-      source: "dashboard-probe",
-      stateEvidence: createDashboardStateEvidence(discovered)
+      source: "dashboard-probe"
     });
   }
 
@@ -3251,18 +3248,6 @@ function createReachableDashboardDiscoveryMetadata({
     statePath: readString(discovered.statePath),
     pid: readNumber(discovered.pid),
     startedAt: readString(discovered.startedAt)
-  });
-}
-
-function createDashboardStateEvidence(discovered: Record<string, unknown>): Record<string, unknown> {
-  return compactRecord({
-    state: readString(discovered.state),
-    source: readString(discovered.source),
-    statePath: readString(discovered.statePath),
-    url: readString(discovered.url),
-    pid: readNumber(discovered.pid),
-    startedAt: readString(discovered.startedAt),
-    reason: readString(discovered.reason)
   });
 }
 
