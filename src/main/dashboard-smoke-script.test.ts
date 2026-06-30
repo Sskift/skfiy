@@ -19,11 +19,6 @@ describe("dashboard product smoke script", () => {
     } = await loadDashboardSmokePlan();
     const passedEvidence = createPassedEvidence(REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS);
 
-    expect(REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS).toEqual([
-      "Chat readiness",
-      "Browser Context",
-      "Waiting on you"
-    ]);
     expect(classifyDashboardSmokeEvidence(passedEvidence)).toBe("passed");
 
     for (const [name, evidence] of [

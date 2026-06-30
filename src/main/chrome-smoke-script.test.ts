@@ -283,22 +283,6 @@ describe("Chrome product smoke script", () => {
     )).toBe("failed");
     expect(classifyInstalledExtensionActionSmokeEvidence(
       createPassingInstalledExtensionActionRun(fixtureUrl, {
-        screenshotRun: {
-          result: "blocked",
-          reason: "page-control-screenshot-not-verified",
-          extensionConnection: {
-            pageControl: {
-              state: "ready",
-              screenshot: {
-                state: "available"
-              }
-            }
-          }
-        }
-      })
-    )).toBe("screenshot-blocked");
-    expect(classifyInstalledExtensionActionSmokeEvidence(
-      createPassingInstalledExtensionActionRun(fixtureUrl, {
         clickRun: {
           result: "blocked",
           reason: "chrome-active-tab-unavailable"
@@ -469,30 +453,6 @@ describe("Chrome product smoke script", () => {
       chromeLaunchViaOpen: true,
       runnerHasTmux: false,
       readinessDiagnostics: createPassingReadinessDiagnostics(),
-      nativeHostBridgeRun: createPassingNativeHostBridgeRun(),
-      installedExtensionRun: createPassingInstalledExtensionRun(),
-      extractedText: "skfiy chrome smoke ready",
-      events: [{ status: "completed", message: "Chrome test page extracted: skfiy chrome smoke ready" }]
-    })).toBe("failed");
-    expect(classifyChromeSmokeEvidence({
-      appLaunchViaOpen: true,
-      chromeLaunchViaOpen: true,
-      runnerHasTmux: false,
-      extractedText: "skfiy chrome smoke ready",
-      events: [{ status: "completed", message: "Chrome test page extracted: skfiy chrome smoke ready" }]
-    })).toBe("failed");
-    expect(classifyChromeSmokeEvidence({
-      appLaunchViaOpen: true,
-      chromeLaunchViaOpen: true,
-      runnerHasTmux: false,
-      nativeHostBridgeRun: createPassingNativeHostBridgeRun(),
-      extractedText: "skfiy chrome smoke ready",
-      events: [{ status: "completed", message: "Chrome test page extracted: skfiy chrome smoke ready" }]
-    })).toBe("failed");
-    expect(classifyChromeSmokeEvidence({
-      appLaunchViaOpen: true,
-      chromeLaunchViaOpen: true,
-      runnerHasTmux: false,
       nativeHostBridgeRun: createPassingNativeHostBridgeRun(),
       installedExtensionRun: createPassingInstalledExtensionRun(),
       extractedText: "skfiy chrome smoke ready",

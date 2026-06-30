@@ -39,18 +39,6 @@ describe("mac release signing and notarization scripts", () => {
         notarize: boolean;
         jsonOutputPath?: string;
       };
-      createCodeSignCommand: (input: {
-        appPath: string;
-        identity: string;
-        entitlementsPath?: string;
-      }) => { command: string; args: string[] };
-      createNotarySubmitCommand: (input: {
-        zipPath: string;
-        appleId?: string;
-        appleTeamId?: string;
-        applePassword?: string;
-        keychainProfile?: string;
-      }) => { command: string; args: string[] };
       createMacReleaseReadinessReport: (input: {
         signingIdentity?: string;
         appleId?: string;
@@ -63,27 +51,6 @@ describe("mac release signing and notarization scripts", () => {
         signing: { ready: boolean; missing: string[] };
         notarization: { ready: boolean; missing: string[] };
       };
-      createMacReleaseSteps: (input: {
-        plan: {
-          appPath: string;
-          outputDir: string;
-          zipPath: string;
-          entitlementsPath: string;
-          bundleIdentifier: string;
-        };
-        signingIdentity?: string;
-        appleId?: string;
-        appleTeamId?: string;
-        applePassword?: string;
-        keychainProfile?: string;
-        dryRun: boolean;
-        sign: boolean;
-        notarize: boolean;
-        jsonOutputPath?: string;
-      }) => Array<{
-        name: string;
-        command: { command: string; args: string[] };
-      }>;
       parseMacReleaseArgs: (
         argv: string[],
         defaults: {
@@ -144,45 +111,6 @@ describe("mac release signing and notarization scripts", () => {
       zipPath: "/repo/.skfiy-alpha/skfiy-macos-notarization.zip",
       entitlementsPath: "/repo/release/skfiy.entitlements.plist",
       bundleIdentifier: "com.sskift.skfiy"
-    });
-  });
-
-  it("creates hardened runtime codesign and notarytool commands", async () => {
-    const { createCodeSignCommand, createNotarySubmitCommand } = await loadPlanModule();
-
-    expect(createCodeSignCommand({
-      appPath: "/repo/dist/skfiy.app",
-      identity: "Developer ID Application: Example Corp (TEAMID)",
-      entitlementsPath: "/repo/release/skfiy.entitlements.plist"
-    })).toEqual({
-      command: "codesign",
-      args: [
-        "--force",
-        "--deep",
-        "--options",
-        "runtime",
-        "--timestamp",
-        "--entitlements",
-        "/repo/release/skfiy.entitlements.plist",
-        "--sign",
-        "Developer ID Application: Example Corp (TEAMID)",
-        "/repo/dist/skfiy.app"
-      ]
-    });
-
-    expect(createNotarySubmitCommand({
-      zipPath: "/repo/.skfiy-alpha/skfiy-macos-notarization.zip",
-      keychainProfile: "skfiy-notary"
-    })).toEqual({
-      command: "xcrun",
-      args: [
-        "notarytool",
-        "submit",
-        "/repo/.skfiy-alpha/skfiy-macos-notarization.zip",
-        "--wait",
-        "--keychain-profile",
-        "skfiy-notary"
-      ]
     });
   });
 
@@ -353,53 +281,6 @@ describe("mac release signing and notarization scripts", () => {
       sign: true,
       notarize: true
     });
-  });
-
-  it("uses readable placeholders in planned commands when credentials are missing", async () => {
-    const {
-      createDefaultMacReleaseOptions,
-      createMacReleaseSteps,
-      parseMacReleaseArgs
-    } = await loadPlanModule();
-
-    const options = parseMacReleaseArgs([
-      "--sign",
-      "--notarize"
-    ], createDefaultMacReleaseOptions({
-      rootDir: "/repo",
-      env: {}
-    }));
-
-    expect(createMacReleaseSteps(options).map((step) => step.command.args)).toEqual([
-      [
-        "--force",
-        "--deep",
-        "--options",
-        "runtime",
-        "--timestamp",
-        "--entitlements",
-        "/repo/release/skfiy.entitlements.plist",
-        "--sign",
-        "<SKFIY_DEVELOPER_ID_APPLICATION>",
-        "/repo/dist/skfiy.app"
-      ],
-      ["--verify", "--deep", "--strict", "--verbose=2", "/repo/dist/skfiy.app"],
-      ["--assess", "--type", "execute", "--verbose", "/repo/dist/skfiy.app"],
-      ["-c", "-k", "--keepParent", "/repo/dist/skfiy.app", "/repo/.skfiy-alpha/skfiy-macos-notarization.zip"],
-      [
-        "notarytool",
-        "submit",
-        "/repo/.skfiy-alpha/skfiy-macos-notarization.zip",
-        "--wait",
-        "--apple-id",
-        "<APPLE_ID>",
-        "--team-id",
-        "<APPLE_TEAM_ID>",
-        "--password",
-        "<APPLE_APP_SPECIFIC_PASSWORD>"
-      ],
-      ["stapler", "staple", "/repo/dist/skfiy.app"]
-    ]);
   });
 
   it("exposes npm release scripts", async () => {

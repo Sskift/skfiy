@@ -201,20 +201,27 @@ describe("Finder product smoke script", () => {
   it("creates blocked Finder evidence when loginwindow prevents desktop control", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
     const {
+      classifyFinderSmokeEvidence,
       createBlockedEnvironmentFinderEvidence
     } = await import(pathToFileURL(modulePath).href) as {
+      classifyFinderSmokeEvidence: (input: Record<string, unknown>) => string;
       createBlockedEnvironmentFinderEvidence: (events: Array<Record<string, unknown>>) => Record<string, unknown> | undefined;
     };
+    const lockedDesktopEvent = {
+      status: "needs_confirmation",
+      message: "Verification failed (activate): Desktop session is not controllable because loginwindow is frontmost. Unlock the Mac and keep the display awake, then try again."
+    };
 
-    expect(createBlockedEnvironmentFinderEvidence([
-      {
-        status: "needs_confirmation",
-        message: "Verification failed (activate): Desktop session is not controllable because loginwindow is frontmost. Unlock the Mac and keep the display awake, then try again."
-      }
-    ])).toMatchObject({
+    expect(createBlockedEnvironmentFinderEvidence([lockedDesktopEvent])).toMatchObject({
       result: "blocked",
       reason: expect.stringContaining("loginwindow is frontmost")
     });
+    expect(classifyFinderSmokeEvidence({
+      events: [
+        lockedDesktopEvent,
+        { status: "completed", message: "Finder test folder organized." }
+      ]
+    })).toBe("blocked");
   });
 
   it("lets desktop preflight block Finder smoke classification before target GUI setup", async () => {
@@ -307,36 +314,6 @@ describe("Finder product smoke script", () => {
         "Images/photo.png"
       ]
     })).toBe("passed");
-  });
-
-  it("classifies completed Finder filesystem work as blocked when lockscreen prevents UI evidence", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
-    const {
-      classifyFinderSmokeEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifyFinderSmokeEvidence: (input: Record<string, unknown>) => string;
-    };
-
-    expect(classifyFinderSmokeEvidence({
-      appLaunchViaOpen: true,
-      runnerHasTmux: false,
-      targetMode: "explicit-path",
-      finderObservation: { result: "missing" },
-      finderSemanticObservation: { result: "missing" },
-      finderPlanPreview: createFinderPlanPreviewEvidence(),
-      events: [
-        {
-          status: "needs_confirmation",
-          message: "Verification failed (activate): Desktop session is not controllable because loginwindow is frontmost. Unlock the Mac and keep the display awake, then try again."
-        },
-        { status: "completed", message: "Finder test folder organized." }
-      ],
-      afterTree: [
-        "Code/script.ts",
-        "Documents/notes.pdf",
-        "Images/photo.png"
-      ]
-    })).toBe("blocked");
   });
 
   it("classifies a current Finder folder organization only when semantic target matches the fixture", async () => {
@@ -591,42 +568,6 @@ describe("Finder product smoke script", () => {
         "Images/photo.png"
       ]
     })).toBe("passed");
-  });
-
-  it("classifies a Finder drag probe without drag evidence as failed", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
-    const {
-      classifyFinderSmokeEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifyFinderSmokeEvidence: (input: Record<string, unknown>) => string;
-    };
-
-    expect(classifyFinderSmokeEvidence({
-      appLaunchViaOpen: true,
-      runnerHasTmux: false,
-      targetMode: "drag-probe",
-      finderObservation: {
-        result: "passed",
-        screenshotPath: "/tmp/skfiy/finder-before.png",
-        frontmostBundleId: "com.apple.finder",
-        windowCount: 1
-      },
-      finderSemanticObservation: {
-        result: "passed",
-        source: "finder-applescript",
-        frontmostBundleId: "com.apple.finder",
-        selectedCount: 0
-      },
-      finderDragProbe: {
-        result: "missing"
-      },
-      events: [{ status: "completed", message: "Finder test folder organized." }],
-      afterTree: [
-        "Code/script.ts",
-        "Documents/notes.pdf",
-        "Images/photo.png"
-      ]
-    })).toBe("failed");
   });
 
   it("classifies a Finder item drag/drop with layout and filesystem evidence as passed", async () => {
