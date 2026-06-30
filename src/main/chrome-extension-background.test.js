@@ -14,6 +14,10 @@ const PAGE_OBSERVE = "skfiy.page.observe";
 const PAGE_ACTION = "skfiy.page.action";
 const PAGE_SCREENSHOT = "skfiy.page.screenshot";
 const TABS_DISCOVER = "skfiy.tabs.discover";
+const LOCAL_TEST_HOST = "127.0.0.1:63852";
+const LOCAL_TEST_ORIGIN = "http://127.0.0.1/*";
+const LOCAL_TEST_URL = `http://${LOCAL_TEST_HOST}/`;
+const EXTENSION_ORIGIN = "chrome-extension://abcdefghijklmnopabcdefghijklmnop/";
 
 function createEvent() {
   const listeners = [];
@@ -53,7 +57,7 @@ function createPolicyResponse(policy = {}) {
     requestId: "policy-sync-response",
     result: "accepted",
     bridgeState: "connected",
-    launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
+    launchOrigin: EXTENSION_ORIGIN,
     messageType: "skfiy.host_policy.request",
     hostPolicy: {
       schemaVersion: 1,
@@ -77,7 +81,7 @@ function createPageObserveResponse() {
     requestId: "page-control-heartbeat-response",
     result: "accepted",
     bridgeState: "connected",
-    launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
+    launchOrigin: EXTENSION_ORIGIN,
     messageType: "skfiy.page.observe"
   };
 }
@@ -89,9 +93,66 @@ function createTabsDiscoverResponse(requestId = "tabs-discover-response") {
     requestId,
     result: "accepted",
     bridgeState: "connected",
-    launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
+    launchOrigin: EXTENSION_ORIGIN,
     messageType: TABS_DISCOVER
   };
+}
+
+function setStoredHostPolicy(mock, policy = {}) {
+  mock.storage[HOST_POLICY_STORAGE_KEY] = {
+    defaultMode: "ask",
+    allowedHosts: [],
+    currentTurnAllowedHosts: [],
+    blockedHosts: [],
+    ...policy
+  };
+}
+
+function setLocalTargetTab(mock, {
+  tabId = 42,
+  windowId = 7,
+  url = LOCAL_TEST_URL
+} = {}) {
+  mock.chrome.tabs.get.mockImplementation(async (requestedTabId) => (
+    requestedTabId === tabId
+      ? { id: tabId, windowId, url }
+      : undefined
+  ));
+}
+
+function setWakeTargetTabs(mock, wakeUrl, {
+  wakeTabId = 99,
+  targetTabId = 42,
+  windowId = 7,
+  targetUrl = LOCAL_TEST_URL
+} = {}) {
+  mock.chrome.tabs.get.mockImplementation(async (tabId) => {
+    if (tabId === wakeTabId) {
+      return { id: wakeTabId, windowId, url: wakeUrl };
+    }
+    if (tabId === targetTabId) {
+      return { id: targetTabId, windowId, url: targetUrl };
+    }
+    return undefined;
+  });
+}
+
+function triggerWakeUrl(mock, url, {
+  tabId = 99,
+  windowId = 7
+} = {}) {
+  mock.chrome.tabs.onUpdated.listeners[0](tabId, {
+    status: "complete"
+  }, {
+    id: tabId,
+    windowId,
+    url
+  });
+}
+
+async function fireWakeUrl(mock, url, options) {
+  triggerWakeUrl(mock, url, options);
+  await new Promise((resolve) => setTimeout(resolve, 200));
 }
 
 function createChromeMock(nativeResponses = [], options = {}) {
@@ -304,12 +365,7 @@ afterEach(() => {
 describe("Chrome extension background page routing", () => {
   it("blocks script injection when host policy allows a host but Chrome host permission is missing", async () => {
     const mock = createChromeMock();
-    mock.storage[HOST_POLICY_STORAGE_KEY] = {
-      defaultMode: "ask",
-      allowedHosts: ["allowed.example"],
-      currentTurnAllowedHosts: [],
-      blockedHosts: []
-    };
+    setStoredHostPolicy(mock, { allowedHosts: ["allowed.example"] });
     mock.chrome.tabs.query.mockResolvedValue([{
       id: 17,
       windowId: 2,
@@ -373,12 +429,7 @@ describe("Chrome extension background page routing", () => {
         url: "https://allowed.example/dashboard"
       }
     });
-    mock.storage[HOST_POLICY_STORAGE_KEY] = {
-      defaultMode: "ask",
-      allowedHosts: ["allowed.example"],
-      currentTurnAllowedHosts: [],
-      blockedHosts: []
-    };
+    setStoredHostPolicy(mock, { allowedHosts: ["allowed.example"] });
     globalThis.chrome = mock.chrome;
     await importBackground();
 
@@ -508,12 +559,10 @@ describe("Chrome extension background page routing", () => {
         }
       ]
     });
-    mock.storage[HOST_POLICY_STORAGE_KEY] = {
-      defaultMode: "ask",
+    setStoredHostPolicy(mock, {
       allowedHosts: ["allowed.example", "missing-permission.example", "content-missing.example"],
-      currentTurnAllowedHosts: [],
       blockedHosts: ["blocked.example"]
-    };
+    });
     globalThis.chrome = mock.chrome;
     await importBackground();
 
@@ -616,13 +665,12 @@ describe("Chrome extension background page routing", () => {
 describe("Chrome extension background policy sync", () => {
   it("returns stored policy sync status with a normalized entry count", async () => {
     const mock = createChromeMock();
-    mock.storage[HOST_POLICY_STORAGE_KEY] = {
-      defaultMode: "ask",
+    setStoredHostPolicy(mock, {
       allowedHosts: ["example.com"],
       currentTurnGrants: [],
       currentTurnAllowedHosts: ["turn.example"],
       blockedHosts: ["blocked.example"]
-    };
+    });
     mock.storage[HOST_POLICY_SYNC_STORAGE_KEY] = {
       schemaVersion: 1,
       state: "synced",
@@ -711,12 +759,7 @@ describe("Chrome extension background policy sync", () => {
         url: "https://allowed.example/dashboard"
       }
     });
-    mock.storage[HOST_POLICY_STORAGE_KEY] = {
-      defaultMode: "ask",
-      allowedHosts: ["allowed.example"],
-      currentTurnAllowedHosts: [],
-      blockedHosts: []
-    };
+    setStoredHostPolicy(mock, { allowedHosts: ["allowed.example"] });
     mock.storage[HOST_POLICY_SYNC_STORAGE_KEY] = {
       schemaVersion: 1,
       state: "error",
@@ -778,33 +821,16 @@ describe("Chrome extension background policy sync", () => {
   });
 
   it("uses the requested target tab for popup policy status diagnostics", async () => {
+    const wakeUrl = `${EXTENSION_ORIGIN}popup.html?skfiyTargetTabId=42`;
     const mock = createChromeMock([], {
       activeTab: {
         id: 99,
         windowId: 7,
-        url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyTargetTabId=42"
+        url: wakeUrl
       }
     });
-    mock.chrome.tabs.get.mockImplementation(async (tabId) => {
-      if (tabId === 42) {
-        return {
-          id: 42,
-          windowId: 7,
-          url: "https://target.example/dashboard"
-        };
-      }
-      return {
-        id: 99,
-        windowId: 7,
-        url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyTargetTabId=42"
-      };
-    });
-    mock.storage[HOST_POLICY_STORAGE_KEY] = {
-      defaultMode: "ask",
-      allowedHosts: ["target.example"],
-      currentTurnAllowedHosts: [],
-      blockedHosts: []
-    };
+    setWakeTargetTabs(mock, wakeUrl, { targetUrl: "https://target.example/dashboard" });
+    setStoredHostPolicy(mock, { allowedHosts: ["target.example"] });
     globalThis.chrome = mock.chrome;
     await importBackground();
 
@@ -887,12 +913,7 @@ describe("Chrome extension background policy sync", () => {
         observedAt: "2026-06-20T10:07:00.000Z"
       }
     });
-    mock.storage[HOST_POLICY_STORAGE_KEY] = {
-      defaultMode: "ask",
-      allowedHosts: ["allowed.example"],
-      currentTurnAllowedHosts: [],
-      blockedHosts: []
-    };
+    setStoredHostPolicy(mock, { allowedHosts: ["allowed.example"] });
     globalThis.chrome = mock.chrome;
     await importBackground();
 
@@ -995,12 +1016,7 @@ describe("Chrome extension background policy sync", () => {
         }
       }
     });
-    mock.storage[HOST_POLICY_STORAGE_KEY] = {
-      defaultMode: "ask",
-      allowedHosts: ["allowed.example"],
-      currentTurnAllowedHosts: [],
-      blockedHosts: []
-    };
+    setStoredHostPolicy(mock, { allowedHosts: ["allowed.example"] });
     globalThis.chrome = mock.chrome;
     await importBackground();
 
@@ -1073,12 +1089,7 @@ describe("Chrome extension background policy sync", () => {
         observedAt: "2026-06-20T10:08:00.000Z"
       }
     });
-    mock.storage[HOST_POLICY_STORAGE_KEY] = {
-      defaultMode: "ask",
-      allowedHosts: ["allowed.example"],
-      currentTurnAllowedHosts: [],
-      blockedHosts: []
-    };
+    setStoredHostPolicy(mock, { allowedHosts: ["allowed.example"] });
     globalThis.chrome = mock.chrome;
     await importBackground();
 
@@ -1124,12 +1135,7 @@ describe("Chrome extension background policy sync", () => {
       },
       grantedOrigins: ["https://allowed.example/*", "<all_urls>"]
     });
-    mock.storage[HOST_POLICY_STORAGE_KEY] = {
-      defaultMode: "ask",
-      allowedHosts: ["allowed.example"],
-      currentTurnAllowedHosts: [],
-      blockedHosts: []
-    };
+    setStoredHostPolicy(mock, { allowedHosts: ["allowed.example"] });
     globalThis.chrome = mock.chrome;
     await importBackground();
 
@@ -1198,12 +1204,7 @@ describe("Chrome extension background policy sync", () => {
         }
       }
     });
-    mock.storage[HOST_POLICY_STORAGE_KEY] = {
-      defaultMode: "ask",
-      allowedHosts: ["allowed.example"],
-      currentTurnAllowedHosts: [],
-      blockedHosts: []
-    };
+    setStoredHostPolicy(mock, { allowedHosts: ["allowed.example"] });
     globalThis.chrome = mock.chrome;
     await importBackground();
 
@@ -1760,50 +1761,22 @@ describe("Chrome extension background policy sync", () => {
     const pageObserveSnapshot = {
       schemaVersion: 1,
       title: "skfiy observe smoke",
-      url: "http://127.0.0.1:63852/",
+      url: LOCAL_TEST_URL,
       visibleText: "skfiy observe live smoke 2026-06-21 compiled binary path"
     };
+    const wakeUrl = `${EXTENSION_ORIGIN}popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=observe`;
     const mock = createChromeMock([
       createPageObserveResponse()
     ], {
-      grantedOrigins: ["http://127.0.0.1/*", "<all_urls>"],
+      grantedOrigins: [LOCAL_TEST_ORIGIN, "<all_urls>"],
       pageObserveSnapshot
     });
-    mock.storage[HOST_POLICY_STORAGE_KEY] = {
-      defaultMode: "ask",
-      allowedHosts: ["127.0.0.1:63852"],
-      currentTurnAllowedHosts: [],
-      blockedHosts: []
-    };
-    mock.chrome.tabs.get.mockImplementation(async (tabId) => {
-      if (tabId === 99) {
-        return {
-          id: 99,
-          windowId: 7,
-          url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=observe"
-        };
-      }
-      if (tabId === 42) {
-        return {
-          id: 42,
-          windowId: 7,
-          url: "http://127.0.0.1:63852/"
-        };
-      }
-      return undefined;
-    });
+    setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
+    setWakeTargetTabs(mock, wakeUrl);
     globalThis.chrome = mock.chrome;
     await importBackground();
 
-    mock.chrome.tabs.onUpdated.listeners[0](99, {
-      status: "complete"
-    }, {
-      id: 99,
-      windowId: 7,
-      url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=observe"
-    });
-
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await fireWakeUrl(mock, wakeUrl);
 
     expect(mock.postedMessages).toEqual([
       expect.objectContaining({
@@ -1827,7 +1800,7 @@ describe("Chrome extension background policy sync", () => {
       createPageObserveResponse(),
       createPageObserveResponse()
     ], {
-      grantedOrigins: ["http://127.0.0.1/*", "<all_urls>"],
+      grantedOrigins: [LOCAL_TEST_ORIGIN, "<all_urls>"],
       captureVisibleTabDataUrl: screenshotDataUrl,
       pageActionResults: [
         { result: "passed", action: "click" },
@@ -1836,42 +1809,21 @@ describe("Chrome extension background policy sync", () => {
         { result: "passed", action: "scroll" }
       ]
     });
-    mock.storage[HOST_POLICY_STORAGE_KEY] = {
-      defaultMode: "ask",
-      allowedHosts: ["127.0.0.1:63852"],
-      currentTurnAllowedHosts: [],
-      blockedHosts: []
-    };
-    mock.chrome.tabs.get.mockImplementation(async (tabId) => {
-      if (tabId === 42) {
-        return {
-          id: 42,
-          windowId: 7,
-          url: "http://127.0.0.1:63852/"
-        };
-      }
-      return undefined;
-    });
+    setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
+    setLocalTargetTab(mock);
     globalThis.chrome = mock.chrome;
     await importBackground();
 
     const wakeUrls = [
-      "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=screenshot&skfiyRequestId=cli-screenshot-current",
-      "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=click&skfiySelector=%23submit&skfiyRequestId=cli-click-current",
-      "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=fill&skfiySelector=%23name&skfiyText=skfiy&skfiyRequestId=cli-fill-current",
-      "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=submit&skfiySelector=form&skfiyRequestId=cli-submit-current",
-      "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=scroll&skfiyDy=600&skfiyRequestId=cli-scroll-current"
+      `${EXTENSION_ORIGIN}popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=screenshot&skfiyRequestId=cli-screenshot-current`,
+      `${EXTENSION_ORIGIN}popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=click&skfiySelector=%23submit&skfiyRequestId=cli-click-current`,
+      `${EXTENSION_ORIGIN}popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=fill&skfiySelector=%23name&skfiyText=skfiy&skfiyRequestId=cli-fill-current`,
+      `${EXTENSION_ORIGIN}popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=submit&skfiySelector=form&skfiyRequestId=cli-submit-current`,
+      `${EXTENSION_ORIGIN}popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=scroll&skfiyDy=600&skfiyRequestId=cli-scroll-current`
     ];
 
     for (const [index, url] of wakeUrls.entries()) {
-      mock.chrome.tabs.onUpdated.listeners[0](99, {
-        status: "complete"
-      }, {
-        id: 99,
-        windowId: 7,
-        url
-      });
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await fireWakeUrl(mock, url);
       await waitForAssertion(() => {
         expect(mock.postedMessages).toHaveLength(index + 1);
       });
@@ -1927,7 +1879,7 @@ describe("Chrome extension background policy sync", () => {
           requestId: "cli-screenshot-current",
           tabId: 42,
           targetTabId: 42,
-          host: "127.0.0.1:63852",
+          host: LOCAL_TEST_HOST,
           format: "png",
           hasDataUrl: true,
           dataUrlBytes: screenshotDataUrl.length
@@ -1956,41 +1908,20 @@ describe("Chrome extension background policy sync", () => {
       createPageObserveResponse(),
       createPageObserveResponse()
     ], {
-      grantedOrigins: ["http://127.0.0.1/*"]
+      grantedOrigins: [LOCAL_TEST_ORIGIN]
     });
-    mock.storage[HOST_POLICY_STORAGE_KEY] = {
-      defaultMode: "ask",
-      allowedHosts: ["127.0.0.1:63852"],
-      currentTurnAllowedHosts: [],
-      blockedHosts: []
-    };
-    mock.chrome.tabs.get.mockImplementation(async (tabId) => {
-      if (tabId === 42) {
-        return {
-          id: 42,
-          windowId: 7,
-          url: "http://127.0.0.1:63852/"
-        };
-      }
-      return undefined;
-    });
+    setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
+    setLocalTargetTab(mock);
     globalThis.chrome = mock.chrome;
     await importBackground();
 
     const wakeUrls = [
-      "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=submit-no-response&skfiyTargetTabId=42&skfiyWakeAction=submit&skfiyRequestId=page-control-submit-cli-1&skfiySelector=form",
-      "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=scroll-no-response&skfiyTargetTabId=42&skfiyWakeAction=scroll&skfiyRequestId=page-control-scroll-cli-2&skfiyDy=600"
+      `${EXTENSION_ORIGIN}popup.html?skfiyWake=submit-no-response&skfiyTargetTabId=42&skfiyWakeAction=submit&skfiyRequestId=page-control-submit-cli-1&skfiySelector=form`,
+      `${EXTENSION_ORIGIN}popup.html?skfiyWake=scroll-no-response&skfiyTargetTabId=42&skfiyWakeAction=scroll&skfiyRequestId=page-control-scroll-cli-2&skfiyDy=600`
     ];
 
     for (const [index, url] of wakeUrls.entries()) {
-      mock.chrome.tabs.onUpdated.listeners[0](99, {
-        status: "complete"
-      }, {
-        id: 99,
-        windowId: 7,
-        url
-      });
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await fireWakeUrl(mock, url);
       await waitForAssertion(() => {
         expect(mock.postedMessages).toHaveLength(index + 1);
       });
@@ -2032,27 +1963,13 @@ describe("Chrome extension background policy sync", () => {
     const mock = createChromeMock([
       createPageObserveResponse()
     ], {
-      grantedOrigins: ["http://127.0.0.1/*", "<all_urls>"],
+      grantedOrigins: [LOCAL_TEST_ORIGIN, "<all_urls>"],
       pageActionResults: [
         { result: "passed", action: "fill" }
       ]
     });
-    mock.storage[HOST_POLICY_STORAGE_KEY] = {
-      defaultMode: "ask",
-      allowedHosts: ["127.0.0.1:63852"],
-      currentTurnAllowedHosts: [],
-      blockedHosts: []
-    };
-    mock.chrome.tabs.get.mockImplementation(async (tabId) => {
-      if (tabId === 42) {
-        return {
-          id: 42,
-          windowId: 7,
-          url: "http://127.0.0.1:63852/"
-        };
-      }
-      return undefined;
-    });
+    setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
+    setLocalTargetTab(mock);
     globalThis.chrome = mock.chrome;
     await importBackground();
 
@@ -2132,38 +2049,18 @@ describe("Chrome extension background policy sync", () => {
     const mock = createChromeMock([
       createPageObserveResponse()
     ], {
-      grantedOrigins: ["http://127.0.0.1/*"],
+      grantedOrigins: [LOCAL_TEST_ORIGIN],
       pageActionResults: [
         { result: "passed", action: "fill" }
       ]
     });
-    mock.storage[HOST_POLICY_STORAGE_KEY] = {
-      defaultMode: "ask",
-      allowedHosts: ["127.0.0.1:63852"],
-      currentTurnAllowedHosts: [],
-      blockedHosts: []
-    };
-    mock.chrome.tabs.get.mockImplementation(async (tabId) => {
-      if (tabId === 42) {
-        return {
-          id: 42,
-          windowId: 7,
-          url: "http://127.0.0.1:63852/"
-        };
-      }
-      return undefined;
-    });
+    setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
+    setLocalTargetTab(mock);
     globalThis.chrome = mock.chrome;
     await importBackground();
 
-    const wakeUrl = "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=popup-fill-race&skfiyTargetTabId=42&skfiyWakeAction=fill&skfiyRequestId=page-control-fill-cli-race&skfiySelector=%23name&skfiyText=skfiy";
-    mock.chrome.tabs.onUpdated.listeners[0](99, {
-      status: "complete"
-    }, {
-      id: 99,
-      windowId: 7,
-      url: wakeUrl
-    });
+    const wakeUrl = `${EXTENSION_ORIGIN}popup.html?skfiyWake=popup-fill-race&skfiyTargetTabId=42&skfiyWakeAction=fill&skfiyRequestId=page-control-fill-cli-race&skfiySelector=%23name&skfiyText=skfiy`;
+    triggerWakeUrl(mock, wakeUrl);
 
     const sendResponse = vi.fn();
     mock.chrome.runtime.onMessage.listeners[0]({
@@ -2211,27 +2108,13 @@ describe("Chrome extension background policy sync", () => {
     const mock = createChromeMock([
       createPageObserveResponse()
     ], {
-      grantedOrigins: ["http://127.0.0.1/*"],
+      grantedOrigins: [LOCAL_TEST_ORIGIN],
       pageActionResults: [
         { result: "passed", action: "click" }
       ]
     });
-    mock.storage[HOST_POLICY_STORAGE_KEY] = {
-      defaultMode: "ask",
-      allowedHosts: ["127.0.0.1:63852"],
-      currentTurnAllowedHosts: [],
-      blockedHosts: []
-    };
-    mock.chrome.tabs.get.mockImplementation(async (tabId) => {
-      if (tabId === 42) {
-        return {
-          id: 42,
-          windowId: 7,
-          url: "http://127.0.0.1:63852/"
-        };
-      }
-      return undefined;
-    });
+    setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
+    setLocalTargetTab(mock);
     globalThis.chrome = mock.chrome;
     await importBackground();
 
@@ -2275,31 +2158,17 @@ describe("Chrome extension background policy sync", () => {
     const mock = createChromeMock([
       createPageObserveResponse()
     ], {
-      grantedOrigins: ["http://127.0.0.1/*"],
+      grantedOrigins: [LOCAL_TEST_ORIGIN],
       pageActionResults: [
         { result: "passed", action: "fill" }
       ]
     });
-    mock.storage[HOST_POLICY_STORAGE_KEY] = {
-      defaultMode: "ask",
-      allowedHosts: ["127.0.0.1:63852"],
-      currentTurnAllowedHosts: [],
-      blockedHosts: []
-    };
-    mock.chrome.tabs.get.mockImplementation(async (tabId) => {
-      if (tabId === 42) {
-        return {
-          id: 42,
-          windowId: 7,
-          url: "http://127.0.0.1:63852/"
-        };
-      }
-      return undefined;
-    });
+    setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
+    setLocalTargetTab(mock);
     globalThis.chrome = mock.chrome;
     await importBackground();
 
-    const url = "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=dedupe-1&skfiyTargetTabId=42&skfiyWakeAction=fill&skfiySelector=%23name&skfiyText=skfiy";
+    const url = `${EXTENSION_ORIGIN}popup.html?skfiyWake=dedupe-1&skfiyTargetTabId=42&skfiyWakeAction=fill&skfiySelector=%23name&skfiyText=skfiy`;
     mock.chrome.tabs.onUpdated.listeners[0](99, {
       url
     }, {
@@ -2335,32 +2204,18 @@ describe("Chrome extension background policy sync", () => {
     const mock = createChromeMock([
       createPageObserveResponse()
     ], {
-      grantedOrigins: ["http://127.0.0.1/*"],
+      grantedOrigins: [LOCAL_TEST_ORIGIN],
       pageActionResults: [
         { result: "passed", action: "fill" }
       ]
     });
-    mock.storage[HOST_POLICY_STORAGE_KEY] = {
-      defaultMode: "ask",
-      allowedHosts: ["127.0.0.1:63852"],
-      currentTurnAllowedHosts: [],
-      blockedHosts: []
-    };
-    mock.chrome.tabs.get.mockImplementation(async (tabId) => {
-      if (tabId === 42) {
-        return {
-          id: 42,
-          windowId: 7,
-          url: "http://127.0.0.1:63852/"
-        };
-      }
-      return undefined;
-    });
+    setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
+    setLocalTargetTab(mock);
     globalThis.chrome = mock.chrome;
     await importBackground();
 
-    const staleUrl = `chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=${now - 600_000}&skfiyTargetTabId=42&skfiyWakeAction=click&skfiyRequestId=page-control-click-cli-stale&skfiySelector=%23click-only`;
-    const currentUrl = `chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=${now}&skfiyTargetTabId=42&skfiyWakeAction=fill&skfiyRequestId=page-control-fill-cli-current&skfiySelector=%23name&skfiyText=skfiy`;
+    const staleUrl = `${EXTENSION_ORIGIN}popup.html?skfiyWake=${now - 600_000}&skfiyTargetTabId=42&skfiyWakeAction=click&skfiyRequestId=page-control-click-cli-stale&skfiySelector=%23click-only`;
+    const currentUrl = `${EXTENSION_ORIGIN}popup.html?skfiyWake=${now}&skfiyTargetTabId=42&skfiyWakeAction=fill&skfiyRequestId=page-control-fill-cli-current&skfiySelector=%23name&skfiyText=skfiy`;
 
     mock.chrome.tabs.onUpdated.listeners[0](99, { status: "complete" }, {
       id: 99,
@@ -2394,36 +2249,18 @@ describe("Chrome extension background policy sync", () => {
     const mock = createChromeMock([
       createPageObserveResponse()
     ], {
-      grantedOrigins: ["http://127.0.0.1/*", "<all_urls>"],
+      grantedOrigins: [LOCAL_TEST_ORIGIN, "<all_urls>"],
       captureVisibleTabError: "The active tab cannot be captured"
     });
-    mock.storage[HOST_POLICY_STORAGE_KEY] = {
-      defaultMode: "ask",
-      allowedHosts: ["127.0.0.1:63852"],
-      currentTurnAllowedHosts: [],
-      blockedHosts: []
-    };
-    mock.chrome.tabs.get.mockImplementation(async (tabId) => {
-      if (tabId === 42) {
-        return {
-          id: 42,
-          windowId: 7,
-          url: "http://127.0.0.1:63852/"
-        };
-      }
-      return undefined;
-    });
+    setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
+    setLocalTargetTab(mock);
     globalThis.chrome = mock.chrome;
     await importBackground();
 
-    mock.chrome.tabs.onUpdated.listeners[0](99, {
-      status: "complete"
-    }, {
-      id: 99,
-      windowId: 7,
-      url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=screenshot"
-    });
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await fireWakeUrl(
+      mock,
+      `${EXTENSION_ORIGIN}popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=screenshot`
+    );
 
     await waitForAssertion(() => {
       expect(mock.postedMessages).toHaveLength(1);
@@ -2449,35 +2286,17 @@ describe("Chrome extension background policy sync", () => {
     const mock = createChromeMock([
       createPageObserveResponse()
     ], {
-      grantedOrigins: ["http://127.0.0.1/*"]
+      grantedOrigins: [LOCAL_TEST_ORIGIN]
     });
-    mock.storage[HOST_POLICY_STORAGE_KEY] = {
-      defaultMode: "ask",
-      allowedHosts: ["127.0.0.1:63852"],
-      currentTurnAllowedHosts: [],
-      blockedHosts: []
-    };
-    mock.chrome.tabs.get.mockImplementation(async (tabId) => {
-      if (tabId === 42) {
-        return {
-          id: 42,
-          windowId: 7,
-          url: "http://127.0.0.1:63852/"
-        };
-      }
-      return undefined;
-    });
+    setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
+    setLocalTargetTab(mock);
     globalThis.chrome = mock.chrome;
     await importBackground();
 
-    mock.chrome.tabs.onUpdated.listeners[0](99, {
-      status: "complete"
-    }, {
-      id: 99,
-      windowId: 7,
-      url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=screenshot&skfiyRequestId=missing-capture-permission"
-    });
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await fireWakeUrl(
+      mock,
+      `${EXTENSION_ORIGIN}popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=screenshot&skfiyRequestId=missing-capture-permission`
+    );
 
     await waitForAssertion(() => {
       expect(mock.postedMessages).toHaveLength(1);
