@@ -615,7 +615,7 @@ export function normalizeCliCommand(
   return error("unknown-command", `Unknown command: ${command ?? ""}`);
 }
 
-export function createCliOutput(
+function createCliOutput(
   invocation: CliCommandInvocation,
   options: CreateCliOutputOptions = {}
 ): Record<string, unknown> {

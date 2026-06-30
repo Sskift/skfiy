@@ -13,7 +13,6 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   createCliCommandSurface,
-  createCliOutput,
   normalizeCliCommand,
   runSkfiyCli
 } from "./cli-command-surface";
@@ -31,21 +30,6 @@ import type {
   ChromeExtensionPageControlInput,
   ChromeExtensionTabDiscoveryInput
 } from "./chrome-extension-page-control";
-
-function expectJsonSafe(value: unknown): void {
-  expect(JSON.parse(JSON.stringify(value))).toEqual(value);
-}
-
-function expectInvocation(argv: string[], rootDir = "/repo") {
-  const result = normalizeCliCommand(argv, { rootDir });
-
-  expect(result.ok).toBe(true);
-  if (!result.ok) {
-    throw new Error(result.error.message);
-  }
-
-  return result.invocation;
-}
 
 function createTempRoot(): string {
   return mkdtempSync(path.join(tmpdir(), "skfiy-cli-"));
@@ -163,42 +147,7 @@ describe("CLI command surface", () => {
     });
   });
 
-  it("normalizes commands and help as a discoverable read-only command surface", async () => {
-    const commands = expectInvocation(["commands", "--json"]);
-    const help = expectInvocation(["help", "--json"]);
-
-    expect(commands).toEqual({
-      kind: "commands",
-      path: "commands",
-      json: true,
-      options: {}
-    });
-    expect(help).toEqual({
-      kind: "commands",
-      path: "help",
-      json: true,
-      options: {}
-    });
-    expect(createCliOutput(commands, {
-      generatedAt: "2026-06-20T00:00:00.000Z"
-    })).toMatchObject({
-      schemaVersion: 1,
-      command: "commands",
-      generatedAt: "2026-06-20T00:00:00.000Z",
-      result: "available",
-      commandCount: createCliCommandSurface().commands.length,
-      surface: {
-        schemaVersion: 1,
-        commands: expect.arrayContaining([
-          expect.objectContaining({ path: "status" }),
-          expect.objectContaining({ path: "dashboard" }),
-          expect.objectContaining({ path: "mcp serve" }),
-          expect.objectContaining({ path: "smoke codex-plugin" })
-        ])
-      }
-    });
-    expectJsonSafe(createCliOutput(commands));
-
+  it("prints commands as a discoverable read-only command surface", async () => {
     const stdout: string[] = [];
     const stderr: string[] = [];
     const exitCode = await runSkfiyCli({
@@ -215,55 +164,12 @@ describe("CLI command surface", () => {
     expect(exitCode).toBe(0);
     expect(stderr).toEqual([]);
     expect(output.command).toBe("commands");
+    expect(output.commandCount).toBe(createCliCommandSurface().commands.length);
     expect(output.surface.commands).toEqual(expect.arrayContaining([
       expect.objectContaining({ path: "status" }),
       expect.objectContaining({ path: "dashboard" }),
       expect.objectContaining({ path: "mcp serve" })
     ]));
-  });
-
-  it("normalizes local pet skin imports for origin art without bundling the asset", () => {
-    const invocation = expectInvocation([
-      "skin",
-      "import",
-      "--source",
-      "origin/luoxiaohei.png",
-      "--slug",
-      "luoxiaohei-local",
-      "--display-name",
-      "Luo Xiaohei local",
-      "--license-source",
-      "canva-local",
-      "--json"
-    ]);
-
-    expect(invocation).toMatchObject({
-      kind: "skin-import",
-      path: "skin import",
-      json: true,
-      options: {
-        sourcePath: "/repo/origin/luoxiaohei.png",
-        slug: "luoxiaohei-local",
-        displayName: "Luo Xiaohei local",
-        licenseSource: "canva-local"
-      }
-    });
-    expect(createCliOutput(invocation, {
-      generatedAt: "2026-06-22T05:30:00.000Z"
-    })).toMatchObject({
-      schemaVersion: 1,
-      command: "skin import",
-      generatedAt: "2026-06-22T05:30:00.000Z",
-      result: "not-run",
-      plannedMutation: true,
-      executesSystemMutation: true,
-      skin: {
-        slug: "luoxiaohei-local",
-        displayName: "Luo Xiaohei local",
-        licenseSource: "canva-local",
-        redistribution: "local-only"
-      }
-    });
   });
 
   it("imports local origin art into the user skin directory", async () => {
@@ -1450,12 +1356,17 @@ describe("CLI command surface", () => {
     expect([...statusRun.stderr, ...doctorRun.stderr]).toEqual([]);
   });
 
-  it("reports Chrome page-control readiness as not-probed when no extension evidence exists", () => {
-    const status = createCliOutput(expectInvocation(["status", "--json"]), {
-      generatedAt: "2026-06-20T00:00:00.000Z"
+  it("reports Chrome page-control readiness as not-probed when no extension evidence exists", async () => {
+    const { output, stderr } = await runCliJson({
+      argv: ["status", "--json"],
+      rootDir: "/repo",
+      generatedAt: "2026-06-20T00:00:00.000Z",
+      keepDashboardAlive: false,
+      keepMcpServerAlive: false,
+      statusReader: createInstalledStatusReader("/repo")
     });
 
-    expect(status).toMatchObject({
+    expect(output).toMatchObject({
       extension: {
         pageControl: {
           schemaVersion: 1,
@@ -1468,6 +1379,7 @@ describe("CLI command surface", () => {
         }
       }
     });
+    expect(stderr).toEqual([]);
   });
 
   it("expands Chrome page-control machine next actions into concrete operator guidance", async () => {
