@@ -37,10 +37,6 @@ import {
   type PlannerProviderSettings
 } from "./planner-provider-settings.js";
 import {
-  createAutomationMonitorSnapshotFromStoreSnapshot,
-  createAutomationMonitorStatePath
-} from "./automation-monitor.js";
-import {
   compareDashboardRuntimeIdentity,
   createDashboardBuildIdentity,
   normalizeDashboardBuildIdentity
@@ -74,7 +70,6 @@ export interface DashboardSnapshotInput {
   currentTurn?: Record<string, unknown>;
   replay?: Record<string, unknown>;
   longHorizon?: Record<string, unknown>;
-  automation?: Record<string, unknown>;
   providerSettings?: DashboardProviderSettingsInput;
   personalMemory?: Record<string, unknown>;
 }
@@ -140,7 +135,6 @@ export interface DashboardSnapshot {
   currentTurn: Record<string, unknown>;
   replay: Record<string, unknown>;
   longHorizon: Record<string, unknown>;
-  automation?: Record<string, unknown>;
   personalMemory?: Record<string, unknown>;
   alerts: Array<Record<string, unknown>>;
   providers?: {
@@ -156,7 +150,6 @@ export function createDashboardSnapshot({
   currentTurn = { state: "idle" },
   replay = { state: "empty" },
   longHorizon = { state: "unknown", session: "money-run" },
-  automation,
   providerSettings,
   personalMemory
 }: DashboardSnapshotInput): DashboardSnapshot {
@@ -207,7 +200,6 @@ export function createDashboardSnapshot({
     currentTurn: cloneRecord(currentTurn),
     replay: cloneRecord(replay),
     longHorizon: cloneRecord(longHorizon),
-    ...(automation ? { automation: cloneRecord(automation) } : {}),
     ...(personalMemory ? { personalMemory: cloneRecord(personalMemory) } : {}),
     ...(providerSettings ? { providers: createDashboardProviderSummaries(providerSettings, generatedAt) } : {}),
     alerts: createDashboardAlerts({
@@ -294,55 +286,11 @@ export function createDashboardWorkspaceSnapshot({
     currentTurn: runtimeSnapshot.currentTurn,
     replay: runtimeSnapshot.replay,
     longHorizon: readWorkspaceLongHorizon(io),
-    automation: readWorkspaceAutomationMonitors(io, snapshotGeneratedAt),
     personalMemory: readWorkspacePersonalMemory(io),
     providerSettings: providerSettings ?? readWorkspaceProviderSettings(env, rootDir)
   });
 
   return snapshot;
-}
-
-function readWorkspaceAutomationMonitors(
-  io: DashboardWorkspaceIo,
-  generatedAt: string
-): Record<string, unknown> | undefined {
-  const homeDir = io.homeDir?.();
-  if (!homeDir) {
-    return undefined;
-  }
-
-  const statePath = createAutomationMonitorStatePath(homeDir);
-  if (!io.exists(statePath)) {
-    return undefined;
-  }
-
-  try {
-    return createAutomationMonitorSnapshotFromStoreSnapshot(
-      JSON.parse(io.readFile(statePath)),
-      generatedAt
-    ) as unknown as Record<string, unknown>;
-  } catch (error) {
-    return {
-      schemaVersion: 1,
-      generatedAt,
-      activeCount: 0,
-      attentionCount: 1,
-      schedulerInactiveCount: 0,
-      scheduler: {
-        state: "inactive",
-        scope: "app-process",
-        owner: "skfiy",
-        activeTimerCount: 0,
-        mutatesSession: false,
-        reason: "Automation monitor state could not be read."
-      },
-      monitors: [],
-      state: "error",
-      reason: error instanceof Error
-        ? `Automation monitor state could not be read: ${error.message}`
-        : "Automation monitor state could not be read."
-    };
-  }
 }
 
 function readWorkspacePersonalMemory(io: DashboardWorkspaceIo): Record<string, unknown> | undefined {

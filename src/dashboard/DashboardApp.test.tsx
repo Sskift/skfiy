@@ -115,42 +115,6 @@ const snapshot: DashboardSnapshot = {
     state: "observing",
     session: "money-run"
   },
-  automation: {
-    schemaVersion: 1,
-    generatedAt: "2026-06-25T10:00:00.000Z",
-    activeCount: 1,
-    attentionCount: 0,
-    schedulerInactiveCount: 0,
-    scheduler: {
-      state: "active",
-      scope: "app-process",
-      owner: "skfiy",
-      activeTimerCount: 1,
-      startedAt: "2026-06-25T09:50:00.000Z",
-      mutatesSession: false
-    },
-    monitors: [
-      {
-        id: "tmux-session:money-run-goal",
-        kind: "tmux-session",
-        label: "money-run goal",
-        enabled: true,
-        intervalMs: 600_000,
-        sessionName: "money-run-goal",
-        status: "observing",
-        checkCount: 3,
-        lastCheckedAt: "2026-06-25T09:59:00.000Z",
-        nextCheckAt: "2026-06-25T10:09:00.000Z",
-        lastResult: "observing",
-        lastResultAt: "2026-06-25T09:59:00.000Z",
-        observedSession: "money-run-goal",
-        schedulerState: "active",
-        schedulerScope: "app-process",
-        mutatesSession: false,
-        lastSummary: "money-run-goal has 1 window, 1 pane, and no obvious block markers."
-      }
-    ]
-  },
   alerts: [
     {
       code: "screen-recording-missing",

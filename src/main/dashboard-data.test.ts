@@ -57,55 +57,7 @@ function createPageControlStatus({
 }
 
 describe("dashboard snapshot data", () => {
-  it("includes skfiy-owned automation monitor state when provided", () => {
-    const snapshot = createDashboardSnapshot({
-      generatedAt: "2026-06-25T10:00:00.000Z",
-      descriptor: createDashboardDescriptor({ port: 8787 }),
-      automation: {
-        schemaVersion: 1,
-        generatedAt: "2026-06-25T10:00:00.000Z",
-        activeCount: 1,
-        attentionCount: 0,
-        monitors: [
-          {
-            id: "tmux-session:money-run-goal",
-            kind: "tmux-session",
-            label: "money-run goal",
-            enabled: true,
-            intervalMs: 600_000,
-            sessionName: "money-run-goal",
-            status: "observing",
-            checkCount: 1,
-            lastCheckedAt: "2026-06-25T09:59:00.000Z",
-            lastSummary: "money-run-goal has 1 window, 1 pane, and no obvious block markers."
-          }
-        ]
-      }
-    });
-
-    expect(snapshot.automation).toEqual({
-      schemaVersion: 1,
-      generatedAt: "2026-06-25T10:00:00.000Z",
-      activeCount: 1,
-      attentionCount: 0,
-      monitors: [
-        {
-          id: "tmux-session:money-run-goal",
-          kind: "tmux-session",
-          label: "money-run goal",
-          enabled: true,
-          intervalMs: 600_000,
-          sessionName: "money-run-goal",
-          status: "observing",
-          checkCount: 1,
-          lastCheckedAt: "2026-06-25T09:59:00.000Z",
-          lastSummary: "money-run-goal has 1 window, 1 pane, and no obvious block markers."
-        }
-      ]
-    });
-  });
-
-  it("reads skfiy-owned automation monitor state from the local workspace snapshot", () => {
+  it("keeps automation monitor state out of the dashboard snapshot", () => {
     const automationPath = createAutomationMonitorStatePath("/Users/tester");
     const files: Record<string, string> = {
       [automationPath]: JSON.stringify({
@@ -154,34 +106,7 @@ describe("dashboard snapshot data", () => {
       }
     });
 
-    expect(snapshot.automation).toMatchObject({
-      schemaVersion: 1,
-      generatedAt: "2026-06-25T09:59:00.000Z",
-      activeCount: 1,
-      attentionCount: 1,
-      scheduler: {
-        state: "inactive",
-        scope: "app-process",
-        owner: "skfiy",
-        activeTimerCount: 0,
-        mutatesSession: false
-      },
-      monitors: [
-        {
-          id: "tmux-session:money-run-goal",
-          label: "money-run goal",
-          status: "scheduler_inactive",
-          checkCount: 2,
-          lastSummary: "money-run-goal has 1 window, 1 pane, and no obvious block markers.",
-          lastResult: "observing",
-          lastResultAt: "2026-06-25T09:59:00.000Z",
-          observedSession: "money-run-goal",
-          schedulerState: "inactive",
-          schedulerScope: "app-process",
-          mutatesSession: false
-        }
-      ]
-    });
+    expect(snapshot).not.toHaveProperty("automation");
   });
 
   it("adds redacted provider readiness summaries to snapshot data", () => {

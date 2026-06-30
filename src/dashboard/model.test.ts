@@ -127,7 +127,7 @@ describe("readUserAttentionSummary", () => {
   });
 
   it("does not treat automation monitor scheduler attention as default dashboard user attention", () => {
-    const summary = readUserAttentionSummary({
+    const snapshotWithAutomation: DashboardSnapshot & { automation: Record<string, unknown> } = {
       ...createSnapshot(),
       currentTurn: {
         state: "idle",
@@ -162,7 +162,8 @@ describe("readUserAttentionSummary", () => {
         ]
       },
       alerts: []
-    });
+    };
+    const summary = readUserAttentionSummary(snapshotWithAutomation);
 
     expect(summary).toMatchObject({
       value: "No action needed",
