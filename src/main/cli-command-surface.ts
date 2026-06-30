@@ -82,7 +82,7 @@ import {
   isDashboardPageControlUnsupportedPage,
   readDashboardPageControlOperatorNextAction,
   readDashboardPageControlBlockerCodes
-} from "./dashboard-browser-context-evidence.js";
+} from "./dashboard-browser-context-status.js";
 import {
   CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY,
   CHROME_EXTENSION_PAGE_SAFETY_CAPABILITY,
@@ -2302,7 +2302,7 @@ function normalizeChromePageControlCapability({
     cliShimPath?: string;
   };
 }): Record<string, unknown> {
-  const existing = readChromePageControlEvidence(extension, readRecord(connection));
+  const existing = readChromePageControlStatus(extension, readRecord(connection));
   if (existing) {
     return createChromePageControlCapability({
       reported: existing.record,
@@ -2336,7 +2336,7 @@ function normalizeChromePageControlCapability({
   });
 }
 
-function readChromePageControlEvidence(
+function readChromePageControlStatus(
   extension: Record<string, unknown>,
   connection?: Record<string, unknown>
 ): { record: Record<string, unknown>; source: string } | undefined {

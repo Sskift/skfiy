@@ -60,7 +60,7 @@ import {
 } from "./dashboard-record-utils.js";
 import {
   isDashboardPageControlUnsupportedPage
-} from "./dashboard-browser-context-evidence.js";
+} from "./dashboard-browser-context-status.js";
 import {
   parseJsonObject,
   readRequestBody

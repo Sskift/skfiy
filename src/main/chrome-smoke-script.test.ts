@@ -340,7 +340,7 @@ describe("Chrome product smoke script", () => {
     }))).toBe("passed");
     expect(classifyChromeSmokeEvidence(createPassingChromeSmokeEvidence({
       installedExtensionRun: createBlockedInstalledExtensionRun(),
-      pageControl: createBlockedPageControlEvidence(),
+      pageControl: createBlockedPageControlStatus(),
       extractedText: "skfiy chrome smoke ready",
       events: [{ status: "completed", message: "Chrome test page extracted: skfiy chrome smoke ready" }]
     }))).toBe("passed");
@@ -463,7 +463,7 @@ function createPassingChromeSmokeEvidence(overrides: Record<string, unknown> = {
     readinessDiagnostics: createPassingReadinessDiagnostics(),
     nativeHostBridgeRun: createPassingNativeHostBridgeRun(),
     installedExtensionRun: createPassingInstalledExtensionRun(),
-    pageControl: createPassingPageControlEvidence(),
+    pageControl: createPassingPageControlStatus(),
     ...overrides
   };
 }
@@ -715,7 +715,7 @@ function createPassingPageControlHealth() {
         optionalHostPermissions: ["http://*/*", "https://*/*"]
       }
     },
-    pageControl: createPassingPageControlEvidence(),
+    pageControl: createPassingPageControlStatus(),
     diagnostics: {
       extension: {
         id: "abcdefghijklmnopabcdefghijklmnop"
@@ -727,7 +727,7 @@ function createPassingPageControlHealth() {
   };
 }
 
-function createPassingPageControlEvidence() {
+function createPassingPageControlStatus() {
   return {
     schemaVersion: 1,
     capability: "chrome-extension-page-control",
@@ -741,7 +741,7 @@ function createPassingPageControlEvidence() {
   };
 }
 
-function createBlockedPageControlEvidence() {
+function createBlockedPageControlStatus() {
   return {
     schemaVersion: 1,
     capability: "chrome-extension-page-control",

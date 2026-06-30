@@ -20,14 +20,14 @@ export {
   readChromePageControlOperatorNextAction as readDashboardPageControlOperatorNextAction
 } from "../shared/chrome-page-control.js";
 
-export function readDashboardPageControlEvidence(
+export function readDashboardPageControlStatus(
   runtimeHealth: Record<string, unknown>
 ): Record<string, unknown> {
   return readDashboardPageControlFromRuntime(runtimeHealth)
     ?? createDashboardPageControlNotProbed();
 }
 
-export function readDashboardBrowserContextEvidence(
+export function readDashboardBrowserContextStatus(
   runtimeHealth: Record<string, unknown>
 ): Record<string, unknown> {
   const runtimeContext = readDashboardBrowserContextFromRuntime(runtimeHealth);

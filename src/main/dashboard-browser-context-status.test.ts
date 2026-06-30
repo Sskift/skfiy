@@ -3,9 +3,9 @@ import {
   isDashboardPageControlUnsupportedPage,
   readDashboardPageControlOperatorNextAction,
   readDashboardPageControlBlockerCodes
-} from "./dashboard-browser-context-evidence";
+} from "./dashboard-browser-context-status";
 
-describe("dashboard browser context evidence", () => {
+describe("dashboard browser context status", () => {
   it("normalizes blocker codes and unsupported current pages", () => {
     expect(readDashboardPageControlBlockerCodes({
       blockers: [

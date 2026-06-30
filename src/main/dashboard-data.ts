@@ -49,9 +49,9 @@ import {
 import {
   isDashboardPageControlPolicyBlocked,
   isDashboardPageControlUncontrollable,
-  readDashboardBrowserContextEvidence,
-  readDashboardPageControlEvidence
-} from "./dashboard-browser-context-evidence.js";
+  readDashboardBrowserContextStatus,
+  readDashboardPageControlStatus
+} from "./dashboard-browser-context-status.js";
 import {
   createWorkspaceChromeExtensionStatus,
   readWorkspaceChromeExtensionConnection,
@@ -180,11 +180,11 @@ export function createDashboardSnapshot({
   if (runtimeSnapshot) {
     runtimeHealth.runtimeSnapshot = runtimeSnapshot;
   }
-  const extensionEvidence = readRecord(runtimeHealth.extension) ?? {};
+  const extensionStatus = readRecord(runtimeHealth.extension) ?? {};
   runtimeHealth.extension = {
-    ...sanitizeDashboardChromeExtensionStatus(extensionEvidence),
-    pageControl: readDashboardPageControlEvidence(runtimeHealth),
-    browserContext: readDashboardBrowserContextEvidence(runtimeHealth)
+    ...sanitizeDashboardChromeExtensionStatus(extensionStatus),
+    pageControl: readDashboardPageControlStatus(runtimeHealth),
+    browserContext: readDashboardBrowserContextStatus(runtimeHealth)
   };
 
   return {
@@ -792,7 +792,7 @@ function createDashboardAlerts({
   const extension = readRecord(runtimeHealth.extension);
   const nativeHost = readRecord(runtimeHealth.nativeHost);
   const runtimeSnapshot = readRecord(runtimeHealth.runtimeSnapshot);
-  const pageControl = readDashboardPageControlEvidence(runtimeHealth);
+  const pageControl = readDashboardPageControlStatus(runtimeHealth);
 
   if (permissions.screenRecording !== "granted") {
     alerts.push({

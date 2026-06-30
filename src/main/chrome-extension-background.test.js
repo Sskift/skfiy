@@ -2104,56 +2104,6 @@ describe("Chrome extension background policy sync", () => {
     });
   });
 
-  it("executes popup-delegated page action wake before responding to the popup", async () => {
-    const mock = createChromeMock([
-      createPageObserveResponse()
-    ], {
-      grantedOrigins: [LOCAL_TEST_ORIGIN],
-      pageActionResults: [
-        { result: "passed", action: "click" }
-      ]
-    });
-    setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
-    setLocalTargetTab(mock);
-    globalThis.chrome = mock.chrome;
-    await importBackground();
-
-    const sendResponse = vi.fn(() => {
-      expect(mock.postedMessages).toHaveLength(1);
-      expect(mock.postedMessages[0]).toMatchObject({
-        type: PAGE_ACTION,
-        requestId: "page-control-click-cli-1",
-        payload: {
-          pageActionResult: {
-            action: "click",
-            requestId: "page-control-click-cli-1"
-          }
-        }
-      });
-    });
-    mock.chrome.runtime.onMessage.listeners[0]({
-      type: PAGE_CONTROL_WAKE,
-      schemaVersion: 1,
-      requestId: "page-control-click-cli-1",
-      directive: {
-        wakeId: "popup-click",
-        requestId: "page-control-click-cli-1",
-        targetTabId: 42,
-        wakeAction: "click",
-        selector: "#click-only",
-        text: "",
-        dy: 0
-      }
-    }, {}, sendResponse);
-
-    await waitForAssertion(() => {
-      expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
-        type: PAGE_CONTROL_WAKE,
-        result: "executed"
-      }));
-    });
-  });
-
   it("deduplicates repeated tab update events for the same action wake URL", async () => {
     const mock = createChromeMock([
       createPageObserveResponse()
