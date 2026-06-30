@@ -82,6 +82,18 @@ function createPageObserveResponse() {
   };
 }
 
+function createTabsDiscoverResponse(requestId = "tabs-discover-response") {
+  return {
+    schemaVersion: 1,
+    type: "skfiy.native.response",
+    requestId,
+    result: "accepted",
+    bridgeState: "connected",
+    launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
+    messageType: TABS_DISCOVER
+  };
+}
+
 function createChromeMock(nativeResponses = [], options = {}) {
   const storage = {};
   const postedMessages = [];
@@ -1421,15 +1433,7 @@ describe("Chrome extension background policy sync", () => {
 
   it("runs tab discovery when the service worker starts after a tabs wake page already loaded", async () => {
     const mock = createChromeMock([
-      {
-        schemaVersion: 1,
-        type: "skfiy.native.response",
-        requestId: "tabs-discover-response",
-        result: "accepted",
-        bridgeState: "connected",
-        launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-        messageType: TABS_DISCOVER
-      },
+      createTabsDiscoverResponse(),
       createPolicyResponse({ allowedHosts: ["loaded.example"] }),
       createPageObserveResponse()
     ], {
@@ -1479,15 +1483,7 @@ describe("Chrome extension background policy sync", () => {
 
   it("records tab discovery blocker evidence when Chrome tab query fails", async () => {
     const mock = createChromeMock([
-      {
-        schemaVersion: 1,
-        type: "skfiy.native.response",
-        requestId: "tabs-discover-response",
-        result: "accepted",
-        bridgeState: "connected",
-        launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-        messageType: TABS_DISCOVER
-      }
+      createTabsDiscoverResponse()
     ], {
       queryTabsError: "Tabs cannot be queried in this context"
     });
@@ -1523,81 +1519,9 @@ describe("Chrome extension background policy sync", () => {
     });
   });
 
-  it("runs tab discovery when a tabs wake page is created", async () => {
+  it("runs tab discovery from created wake tabs with request isolation and cleanup", async () => {
     const mock = createChromeMock([
-      {
-        schemaVersion: 1,
-        type: "skfiy.native.response",
-        requestId: "tabs-discover-response",
-        result: "accepted",
-        bridgeState: "connected",
-        launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-        messageType: TABS_DISCOVER
-      }
-    ], {
-      allTabs: [
-        {
-          id: 99,
-          windowId: 7,
-          active: true,
-          url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=created-tabs&skfiyWakeAction=tabs"
-        },
-        {
-          id: 41,
-          windowId: 7,
-          title: "Created app",
-          url: "https://created.example/dashboard"
-        }
-      ]
-    });
-    globalThis.chrome = mock.chrome;
-    await importBackground();
-
-    expect(mock.chrome.tabs.onCreated.addListener).toHaveBeenCalledTimes(1);
-    mock.chrome.tabs.onCreated.listeners[0]({
-      id: 99,
-      windowId: 7,
-      active: true,
-      url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=created-tabs&skfiyWakeAction=tabs"
-    });
-    await new Promise((resolve) => setTimeout(resolve, 200));
-
-    await waitForAssertion(() => {
-      expect(mock.postedMessages).toEqual(expect.arrayContaining([
-        expect.objectContaining({
-          schemaVersion: 1,
-          type: TABS_DISCOVER,
-          payload: expect.objectContaining({
-            pageTabs: expect.objectContaining({
-              result: "passed",
-              tabs: expect.arrayContaining([
-                expect.objectContaining({
-                  id: 99,
-                  blocker: "chrome_extension_page"
-                }),
-                expect.objectContaining({
-                  id: 41,
-                  host: "created.example"
-                })
-              ])
-            })
-          })
-        })
-      ]));
-    });
-  });
-
-  it("runs tab discovery from created wake tabs without relying on delayed timers", async () => {
-    const mock = createChromeMock([
-      {
-        schemaVersion: 1,
-        type: "skfiy.native.response",
-        requestId: "tabs-discover-immediate",
-        result: "accepted",
-        bridgeState: "connected",
-        launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-        messageType: TABS_DISCOVER
-      }
+      createTabsDiscoverResponse("tabs-discover-immediate")
     ], {
       allTabs: [
         {
@@ -1631,58 +1555,8 @@ describe("Chrome extension background policy sync", () => {
       const discoveryMessage = mock.postedMessages.find((message) => message.type === TABS_DISCOVER);
       expect(discoveryMessage?.requestId).toBe("tabs-discover-immediate");
       expect(discoveryMessage?.payload?.pageTabs?.tabs).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: 99, blocker: "chrome_extension_page" }),
         expect.objectContaining({ id: 41, host: "immediate.example" })
-      ]));
-    });
-  });
-
-  it("closes tabs-discovery wake tabs after native evidence is recorded", async () => {
-    const mock = createChromeMock([
-      {
-        schemaVersion: 1,
-        type: "skfiy.native.response",
-        requestId: "tabs-discover-close-wake",
-        result: "accepted",
-        bridgeState: "connected",
-        launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-        messageType: TABS_DISCOVER
-      }
-    ], {
-      allTabs: [
-        {
-          id: 99,
-          windowId: 7,
-          active: true,
-          url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=created-tabs-close&skfiyWakeAction=tabs&skfiyRequestId=tabs-discover-close-wake"
-        },
-        {
-          id: 41,
-          windowId: 7,
-          title: "Close wake app",
-          url: "https://close-wake.example/dashboard"
-        }
-      ]
-    });
-    globalThis.chrome = mock.chrome;
-    await importBackground();
-
-    mock.chrome.tabs.onCreated.listeners[0]({
-      id: 99,
-      windowId: 7,
-      active: true,
-      url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=created-tabs-close&skfiyWakeAction=tabs&skfiyRequestId=tabs-discover-close-wake"
-    });
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
-
-    await waitForAssertion(() => {
-      expect(mock.postedMessages).toEqual(expect.arrayContaining([
-        expect.objectContaining({
-          schemaVersion: 1,
-          type: TABS_DISCOVER,
-          requestId: "tabs-discover-close-wake"
-        })
       ]));
       expect(mock.chrome.tabs.remove).toHaveBeenCalledWith(99);
     });
@@ -1692,15 +1566,7 @@ describe("Chrome extension background policy sync", () => {
     vi.useFakeTimers();
     try {
       const mock = createChromeMock([
-        {
-          schemaVersion: 1,
-          type: "skfiy.native.response",
-          requestId: "tabs-discover-stalled-diagnostics",
-          result: "accepted",
-          bridgeState: "connected",
-          launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-          messageType: TABS_DISCOVER
-        }
+        createTabsDiscoverResponse("tabs-discover-stalled-diagnostics")
       ], {
         grantedOrigins: ["http://127.0.0.1/*"],
         stalledDiagnosticTabIds: [41],
@@ -1770,15 +1636,7 @@ describe("Chrome extension background policy sync", () => {
 
   it("recovers tab discovery when an extension wake update omits the query string", async () => {
     const mock = createChromeMock([
-      {
-        schemaVersion: 1,
-        type: "skfiy.native.response",
-        requestId: "tabs-discover-response",
-        result: "accepted",
-        bridgeState: "connected",
-        launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-        messageType: TABS_DISCOVER
-      }
+      createTabsDiscoverResponse()
     ], {
       allTabs: [
         {
