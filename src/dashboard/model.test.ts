@@ -7,21 +7,14 @@ import {
 } from "./model";
 
 describe("readComputerUseReadiness", () => {
-  it("builds Finder Automation access steps from live permission alerts", () => {
+  it("builds Finder Automation access steps from live permission state", () => {
     const readiness = readComputerUseReadiness({
       ...createSnapshot(),
       permissions: {
         screenRecording: "granted",
         accessibility: "granted",
         finderAutomation: "unknown"
-      },
-      alerts: [
-        {
-          code: "finder-automation-unknown",
-          severity: "info",
-          message: "Finder Automation is not granted in the current live permission check."
-        }
-      ]
+      }
     });
 
     expect(readiness.accessSteps).toEqual([
@@ -168,8 +161,7 @@ function createSnapshot(): DashboardSnapshot {
       bind: { host: "127.0.0.1", port: 51234 },
       url: "http://127.0.0.1:51234/",
       auth: { mode: "optional-token", tokenPrinted: false },
-      updates: { transport: "sse", scope: "local-http" },
-      panels: []
+      updates: { transport: "sse", scope: "local-http" }
     },
     runtimeHealth: {
       desktopSession: { state: "controllable" },
@@ -184,7 +176,6 @@ function createSnapshot(): DashboardSnapshot {
       },
       nativeHost: { state: "installed" }
     },
-    operatorReadiness: {},
     permissions: {
       screenRecording: "missing",
       accessibility: "granted",

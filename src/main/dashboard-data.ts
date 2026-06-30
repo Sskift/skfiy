@@ -107,7 +107,6 @@ export interface DashboardSnapshot {
   generatedAt: string;
   descriptor: DashboardDescriptor;
   runtimeHealth: Record<string, unknown>;
-  operatorReadiness: Record<string, unknown>;
   permissions: Record<string, unknown>;
   currentTurn: Record<string, unknown>;
   replay: Record<string, unknown>;
@@ -167,9 +166,6 @@ export function createDashboardSnapshot({
     generatedAt,
     descriptor,
     runtimeHealth,
-    operatorReadiness: createOperatorReadiness({
-      runtimeHealth
-    }),
     permissions,
     currentTurn: cloneRecord(currentTurn),
     replay: cloneRecord(replay),
@@ -456,81 +452,6 @@ function readPlannerProviderDetail(
   }
 
   return runtime.message;
-}
-
-function createOperatorReadiness({
-  runtimeHealth
-}: {
-  runtimeHealth: Record<string, unknown>;
-}): Record<string, unknown> {
-  const packagedBinary = createPackagedBinaryReadiness(runtimeHealth);
-  const extension = readRecord(runtimeHealth.extension);
-  const nativeHost = readRecord(runtimeHealth.nativeHost);
-  const pageControl = readRecord(extension?.pageControl);
-  const chromeState = readChromeRuntimeReadinessState({ extension, nativeHost, pageControl });
-  const checks = [
-    { state: chromeState },
-    packagedBinary
-  ];
-  const state = checks.every((check) => check.state === "ready")
-    ? "ready"
-    : checks.some((check) => check.state === "blocked")
-      ? "blocked"
-      : "needs-action";
-
-  return {
-    state,
-    packagedBinary
-  };
-}
-
-function createPackagedBinaryReadiness(
-  runtimeHealth: Record<string, unknown>
-): Record<string, unknown> {
-  const app = readRecord(runtimeHealth.app);
-  const helper = readRecord(runtimeHealth.helper);
-  const cli = readRecord(runtimeHealth.cli);
-  const signing = readRecord(app?.signing);
-  const checks = {
-    app: app?.state === "installed",
-    helper: helper?.state === "installed",
-    cli: cli?.state === "installed",
-    signing: signing?.state === "valid"
-  };
-  const state = Object.values(checks).every(Boolean) ? "ready" : "blocked";
-
-  return {
-    state,
-    checks,
-    ...(typeof app?.path === "string" ? { appPath: app.path } : {}),
-    ...(typeof helper?.path === "string" ? { helperPath: helper.path } : {}),
-    ...(typeof cli?.path === "string" ? { cliPath: cli.path } : {}),
-    ...(typeof signing?.state === "string" ? { signingState: signing.state } : {})
-  };
-}
-
-function readChromeRuntimeReadinessState({
-  extension,
-  nativeHost,
-  pageControl
-}: {
-  extension: Record<string, unknown> | undefined;
-  nativeHost: Record<string, unknown> | undefined;
-  pageControl: Record<string, unknown> | undefined;
-}): "ready" | "blocked" | "needs-action" {
-  if (pageControl?.state === "ready") {
-    return "ready";
-  }
-
-  if (
-    nativeHost?.state === "missing"
-    || extension?.state === "native-host-missing"
-    || isDashboardPageControlPolicyBlocked(pageControl ?? {})
-  ) {
-    return "blocked";
-  }
-
-  return "needs-action";
 }
 
 function createDashboardAlerts({

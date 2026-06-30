@@ -930,7 +930,6 @@ body {
   max-width: 1240px;
 }
 
-.skfiy-dashboard-overview-panel,
 .skfiy-dashboard-card.card,
 .skfiy-dashboard-card.card--tertiary,
 .skfiy-dashboard-key-value-list {
@@ -945,72 +944,20 @@ body {
   backdrop-filter: blur(16px);
 }
 
-.skfiy-dashboard-overview-panel {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr);
-  gap: 14px;
-  min-width: 0;
-  padding: 16px;
-  border-radius: 8px;
-}
-
-.skfiy-dashboard-overview-copy h3 {
-  margin: 5px 0 7px;
-  color: var(--skfiy-text);
-  font-size: 20px;
-  font-weight: 780;
-  line-height: 1.16;
-}
-
-.skfiy-dashboard-overview-copy p,
 .skfiy-dashboard-muted-message,
 .skfiy-dashboard-card-header .card__description {
   color: var(--skfiy-muted);
 }
 
-.skfiy-dashboard-overview-meta {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.skfiy-dashboard-overview-meta div {
-  display: grid;
-  align-content: start;
-  gap: 6px;
-  min-width: 0;
-  min-height: 72px;
-  padding: 10px;
-  border: 1px solid var(--skfiy-line);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.045);
-}
-
-.skfiy-dashboard-overview-meta span,
 .skfiy-dashboard-key-value span,
 .skfiy-dashboard-activity-counts span {
   color: var(--skfiy-muted);
 }
 
-.skfiy-dashboard-overview-meta span {
-  font-size: 11px;
-  font-weight: 760;
-  line-height: 1.1;
-  text-transform: uppercase;
-}
-
-.skfiy-dashboard-overview-meta strong,
 .skfiy-dashboard-key-value strong,
 .skfiy-dashboard-provider strong,
 .skfiy-dashboard-activity-counts strong {
   color: var(--skfiy-text);
-}
-
-.skfiy-dashboard-overview-meta strong {
-  min-width: 0;
-  font-size: 14px;
-  line-height: 1.28;
-  overflow-wrap: anywhere;
 }
 
 .skfiy-dashboard-first-scan {
@@ -1260,8 +1207,7 @@ body {
 
   .skfiy-dashboard-provider-form-grid,
   .skfiy-dashboard-control-fields,
-  .skfiy-dashboard-control-actions,
-  .skfiy-dashboard-overview-panel {
+  .skfiy-dashboard-control-actions {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -1276,8 +1222,7 @@ body {
     padding: 14px;
   }
 
-  .skfiy-dashboard-key-value,
-  .skfiy-dashboard-overview-meta {
+  .skfiy-dashboard-key-value {
     grid-template-columns: minmax(0, 1fr);
   }
 

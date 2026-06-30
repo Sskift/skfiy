@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  DASHBOARD_PANEL_IDS,
-  createDashboardDescriptor,
-  createDashboardPanels
-} from "./dashboard-status";
+import { createDashboardDescriptor } from "./dashboard-status";
 
 describe("dashboard status descriptor", () => {
   it("creates a loopback-only dashboard descriptor with no logged token", () => {
@@ -36,86 +32,4 @@ describe("dashboard status descriptor", () => {
     expect(JSON.parse(JSON.stringify(descriptor))).toEqual(descriptor);
   });
 
-  it("lists the planned dashboard panels in operator-plane order", () => {
-    const panels = createDashboardPanels();
-
-    expect(DASHBOARD_PANEL_IDS).toEqual([
-      "runtime-health",
-      "operator-readiness",
-      "permissions",
-      "current-turn",
-      "replay",
-      "app-policy",
-      "long-horizon-supervision",
-      "alerts"
-    ]);
-    expect(panels.map((panel) => panel.id)).toEqual(DASHBOARD_PANEL_IDS);
-    expect(panels.map((panel) => panel.title)).toEqual([
-      "Runtime health",
-      "Operator readiness",
-      "Permission health",
-      "Current turn",
-      "Replay timeline",
-      "App policy",
-      "Long-horizon supervision",
-      "Alerts"
-    ]);
-  });
-
-  it("keeps panel metadata focused on the planned audit signals", () => {
-    const panels = createDashboardPanels();
-
-    expect(panels.find((panel) => panel.id === "runtime-health")).toMatchObject({
-      signals: [
-        "app",
-        "helper",
-        "dashboard",
-        "extension",
-        "pid",
-        "uptime",
-        "version",
-        "bundle-id",
-        "signing"
-      ]
-    });
-    expect(panels.find((panel) => panel.id === "operator-readiness")).toMatchObject({
-      signals: [
-        "command-surface",
-        "extension-readiness",
-        "packaged-binary",
-        "app-readiness"
-      ]
-    });
-    expect(panels.find((panel) => panel.id === "current-turn")).toMatchObject({
-      signals: [
-        "agent-provider",
-        "computer-use-tool",
-        "target-app",
-        "policy-decision",
-        "risk",
-        "status"
-      ],
-      actions: ["stop-current-turn"]
-    });
-    expect(panels.find((panel) => panel.id === "app-policy")).toMatchObject({
-      actions: [
-        "show-chrome-host-policy",
-        "set-chrome-host-policy",
-        "reset-chrome-host-policy"
-      ]
-    });
-    expect(panels.find((panel) => panel.id === "alerts")).toMatchObject({
-      signals: [
-        "permission-missing",
-        "desktop-locked-or-asleep",
-        "helper-not-signed",
-        "extension-disconnected",
-        "runtime-snapshot-stale"
-      ]
-    });
-  });
-
-  it("embeds the panel list in the descriptor for a future server or CLI response", () => {
-    expect(createDashboardDescriptor({ port: 0 }).panels).toEqual(createDashboardPanels());
-  });
 });

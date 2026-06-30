@@ -351,49 +351,6 @@ describe("dashboard snapshot data", () => {
     });
   });
 
-  it("keeps operator readiness and alerts driven by live state instead of smoke artifacts", () => {
-    const snapshot = createDashboardSnapshot({
-      generatedAt: "2026-06-22T09:00:00.000Z",
-      descriptor: createDashboardDescriptor({ port: 8787 }),
-      status: {
-        permissions: {
-          screenRecording: "granted",
-          accessibility: "granted",
-          finderAutomation: "unknown"
-        },
-        desktopSession: {
-          state: "blocked",
-          frontmostBundleId: "com.apple.loginwindow",
-          mainDisplayAsleep: true
-        },
-        nativeHost: {
-          state: "missing"
-        },
-        extension: {
-          state: "native-host-missing",
-          liveConnection: "unknown",
-          nativeHostState: "missing"
-        },
-        cli: {
-          state: "installed",
-          path: "/repo/dist/skfiy"
-        },
-        app: {
-          state: "installed",
-          path: "/repo/dist/skfiy.app",
-          signing: { state: "valid" }
-        },
-        helper: {
-          state: "installed",
-          path: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper"
-        }
-      }
-    });
-
-    expect(snapshot.operatorReadiness).toMatchObject({ state: "blocked" });
-    expect(snapshot.operatorReadiness).not.toHaveProperty("appReadiness");
-  });
-
   it("normalizes connected Chrome pageControl readiness from runtime health", () => {
     const snapshot = createDashboardSnapshot({
       generatedAt: "2026-06-20T00:00:00.000Z",
@@ -513,7 +470,6 @@ describe("dashboard snapshot data", () => {
       })
     });
 
-    expect(snapshot.operatorReadiness).toMatchObject({ state: "blocked" });
     expect(snapshot.alerts).toContainEqual(expect.objectContaining({
       code: "page-control-policy-blocked",
       state: "blocked_by_host_policy",

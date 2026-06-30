@@ -17,13 +17,6 @@ export interface DashboardStatusItem {
   tone: Tone;
 }
 
-export interface DashboardReadinessSummary {
-  title: string;
-  label: string;
-  detail: string;
-  tone: Tone;
-}
-
 export interface DashboardOperatorScanSummary {
   title: string;
   value: string;
@@ -550,35 +543,6 @@ function isDesktopLockedForChromeRefresh(
     || readString(desktopSession?.frontmostBundleId) === "com.apple.loginwindow";
 }
 
-export function readReadinessSummary(snapshot: DashboardSnapshot): DashboardReadinessSummary {
-  const state = readNestedString(snapshot.operatorReadiness, ["state"]) ?? "unknown";
-
-  if (state === "ready") {
-    return {
-      title: "Ready for Computer Use",
-      label: "ready",
-      detail: "Agent, browser, packaged runtime, and fresh status signals are aligned.",
-      tone: "success"
-    };
-  }
-
-  if (state === "blocked") {
-    return {
-      title: "Needs attention before control",
-      label: "blocked",
-      detail: "One or more required runtime checks are blocking safe operation.",
-      tone: "danger"
-    };
-  }
-
-  return {
-    title: "Needs readiness action",
-    label: state,
-    detail: "Review current readiness checks before treating skfiy as ready.",
-    tone: "warning"
-  };
-}
-
 export function readComputerUseReadiness(snapshot: DashboardSnapshot): DashboardComputerUseReadiness {
   const desktopSession = readRecord(snapshot.runtimeHealth.desktopSession);
   const desktopState = readString(desktopSession?.state) ?? "unknown";
@@ -610,10 +574,6 @@ function readComputerUseAccessSteps(snapshot: DashboardSnapshot): DashboardCompu
     return [];
   }
 
-  if (!hasFinderAutomationPermissionBlocker(snapshot)) {
-    return [];
-  }
-
   return [
     {
       id: "open-automation-settings",
@@ -628,28 +588,6 @@ function readComputerUseAccessSteps(snapshot: DashboardSnapshot): DashboardCompu
       tone: "warning"
     },
   ];
-}
-
-function hasFinderAutomationPermissionBlocker(snapshot: DashboardSnapshot): boolean {
-  const finderAlert = snapshot.alerts.some((alert) => (
-    readString(alert.code)?.startsWith("finder-automation") === true
-    || isFinderAutomationPermissionReason(readString(alert.reason))
-    || isFinderAutomationPermissionReason(readString(alert.message))
-  ));
-  if (finderAlert) {
-    return true;
-  }
-
-  return false;
-}
-
-function isFinderAutomationPermissionReason(reason: string | undefined): boolean {
-  if (!reason) {
-    return false;
-  }
-
-  const normalized = reason.toLowerCase();
-  return normalized.includes("finder") && normalized.includes("automation permission");
 }
 
 export function readProviderSummaries(snapshot: DashboardSnapshot): DashboardProviderSummary[] {
@@ -750,17 +688,6 @@ export function readUserAttentionSummary(snapshot: DashboardSnapshot): Dashboard
     };
   }
 
-  const readinessState = readString(snapshot.operatorReadiness.state) ?? "unknown";
-  if (readinessState !== "ready") {
-    return {
-      title: "Waiting on you",
-      value: readinessState === "blocked" ? "Resolve readiness blockers" : "Review readiness actions",
-      detail: "Review readiness checks before starting the next turn.",
-      tone: readinessState === "blocked" ? "danger" : "warning",
-      source: "Readiness"
-    };
-  }
-
   return {
     title: "Waiting on you",
     value: "No action needed",
@@ -803,12 +730,6 @@ function readHealthTone(health: string): Tone {
   }
 
   return "warning";
-}
-
-export function readAlertMessages(snapshot: DashboardSnapshot): string[] {
-  return snapshot.alerts
-    .map((alert) => readString(alert.message))
-    .filter((message): message is string => Boolean(message));
 }
 
 export function readLatestMessage(snapshot: DashboardSnapshot): string {

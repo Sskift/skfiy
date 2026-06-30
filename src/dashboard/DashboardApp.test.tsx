@@ -15,8 +15,7 @@ const snapshot: DashboardSnapshot = {
     url: "http://127.0.0.1:52363/",
     auth: { mode: "optional-token", tokenPrinted: false },
     updates: { transport: "sse", scope: "local-http" },
-    eventStore: { mode: "append-only", requiredForExecution: false },
-    panels: []
+    eventStore: { mode: "append-only", requiredForExecution: false }
   },
   runtimeHealth: {
     app: { state: "installed" },
@@ -73,9 +72,6 @@ const snapshot: DashboardSnapshot = {
     nativeHost: { state: "installed" },
     desktopSession: { state: "controllable" },
     cli: { state: "installed" }
-  },
-  operatorReadiness: {
-    state: "blocked"
   },
   permissions: {
     screenRecording: "granted",
@@ -235,12 +231,8 @@ describe("DashboardApp", () => {
     />);
 
     const overview = await screen.findByRole("region", { name: "Operator workspace" });
-    expect(within(overview).getByRole("heading", { name: "Chat readiness" })).toBeInTheDocument();
     expect(within(overview).getAllByText("Codex").length).toBeGreaterThan(0);
-    expect(within(overview).getByRole("heading", { name: "Browser Context" })).toBeInTheDocument();
     expect(within(overview).queryByText("blocked_by_chrome_host_permission")).not.toBeInTheDocument();
-    expect(within(overview).getByRole("heading", { name: "Waiting on you" })).toBeInTheDocument();
-
     expect(within(overview).getAllByText("Grant site access").length).toBeGreaterThan(0);
     const browser = screen.getByRole("region", { name: "Browser" });
     expect(within(browser).getAllByText("blocked_by_chrome_host_permission").length).toBeGreaterThan(0);

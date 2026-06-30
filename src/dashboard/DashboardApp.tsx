@@ -34,12 +34,10 @@ import type {
   DashboardSnapshot
 } from "./contracts";
 import {
-  readAlertMessages,
   readChatReadinessSummary,
   readChromeControlState,
   readComputerUseReadiness,
   readProviderSummaries,
-  readReadinessSummary,
   readRecentActivity,
   readUserAttentionSummary,
   type DashboardChatReadinessSummary,
@@ -266,14 +264,12 @@ function DashboardContent({
     update: DashboardPlannerProviderSettingsUpdate
   ) => Promise<void>;
 }) {
-  const readiness = useMemo(() => readReadinessSummary(snapshot), [snapshot]);
   const chromeControl = useMemo(() => readChromeControlState(snapshot), [snapshot]);
   const chatReadiness = useMemo(() => readChatReadinessSummary(snapshot), [snapshot]);
   const computerUse = useMemo(() => readComputerUseReadiness(snapshot), [snapshot]);
   const providers = useMemo(() => readProviderSummaries(snapshot), [snapshot]);
   const activity = useMemo(() => readRecentActivity(snapshot), [snapshot]);
   const userAttention = useMemo(() => readUserAttentionSummary(snapshot), [snapshot]);
-  const alerts = useMemo(() => readAlertMessages(snapshot), [snapshot]);
 
   return (
     <div className="skfiy-dashboard-content">
@@ -286,30 +282,6 @@ function DashboardContent({
           <div>
             <span>Overview</span>
             <h2 id="overview-title">Operator workspace</h2>
-          </div>
-          <StatusChip tone={readiness.tone}>
-            {readiness.label}
-          </StatusChip>
-        </div>
-        <div className="skfiy-dashboard-overview-panel">
-          <div className="skfiy-dashboard-overview-copy">
-            <span className="skfiy-dashboard-kicker">Operator readiness</span>
-            <h3>{readiness.title}</h3>
-            <p>{readiness.detail}</p>
-          </div>
-          <div className="skfiy-dashboard-overview-meta">
-            <div>
-              <span>Updated</span>
-              <strong>{formatGeneratedAt(snapshot.generatedAt)}</strong>
-            </div>
-            <div>
-              <span>Dashboard</span>
-              <strong title={snapshot.descriptor.url}>{formatDashboardUrl(snapshot.descriptor.url)}</strong>
-            </div>
-            <div>
-              <span>Alerts</span>
-              <strong>{alerts.length === 0 ? "none" : String(alerts.length)}</strong>
-            </div>
           </div>
         </div>
         <DashboardFirstScan
@@ -910,27 +882,4 @@ function DashboardLoading() {
 
 function readErrorMessage(value: unknown): string {
   return value instanceof Error ? value.message : String(value);
-}
-
-function formatGeneratedAt(value: string): string {
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) {
-    return "unknown";
-  }
-
-  return new Intl.DateTimeFormat(undefined, {
-    hour: "2-digit",
-    minute: "2-digit",
-    month: "short",
-    day: "numeric"
-  }).format(date);
-}
-
-function formatDashboardUrl(value: string): string {
-  try {
-    const url = new URL(value);
-    return `${url.host}${url.pathname === "/" ? "" : url.pathname}`;
-  } catch {
-    return value || "unknown";
-  }
 }

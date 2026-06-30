@@ -156,7 +156,6 @@ function createChromeControlDashboardSnapshot({
         ...(pageControl ? { pageControl } : {})
       }
     },
-    operatorReadiness: { state: "ready" },
     permissions: {},
     currentTurn: { state: "idle" },
     replay: { state: "empty" },
@@ -419,7 +418,6 @@ describe("dashboard loopback HTTP response helper", () => {
           runtimeHealth: {
             dashboard: { state: "running" }
           },
-          operatorReadiness: { state: "unknown" },
           permissions: {},
           currentTurn: { state: "idle" },
           replay: { state: "empty" },
@@ -456,7 +454,6 @@ describe("dashboard loopback HTTP response helper", () => {
             dashboard: { state: "running" },
             extension: { state: "unknown" }
           },
-          operatorReadiness: { state: "unknown" },
           permissions: {
             screenRecording: "granted",
             accessibility: "granted",
@@ -482,7 +479,6 @@ describe("dashboard loopback HTTP response helper", () => {
         app: { state: "installed" },
         dashboard: { state: "running" }
       },
-      operatorReadiness: { state: "unknown" },
       permissions: {
         screenRecording: "granted",
         finderAutomation: "unknown"
@@ -534,9 +530,6 @@ describe("dashboard loopback HTTP response helper", () => {
         path: "/repo/dist/skfiy"
       }
     });
-    expect(snapshot.operatorReadiness).toMatchObject({ state: "blocked" });
-    expect(snapshot.operatorReadiness).not.toHaveProperty("appReadiness");
-    expect(snapshot.operatorReadiness).not.toHaveProperty("commandSurface");
   });
 
   it("keeps the response helper read-only and minimal for unsupported routes", () => {
@@ -586,7 +579,6 @@ describe("dashboard loopback HTTP response helper", () => {
         runtimeHealth: {
           dashboard: { state: "running" }
         },
-        operatorReadiness: { state: "unknown" },
         permissions: {},
         currentTurn: { state: "idle" },
         replay: { state: "empty" },

@@ -11,7 +11,6 @@ export interface DashboardDescriptor {
   runtime?: {
     buildIdentity?: Record<string, unknown>;
   };
-  panels: Array<Record<string, unknown>>;
 }
 
 export interface DashboardProviderSummary {
@@ -92,7 +91,6 @@ export interface DashboardSnapshot {
   generatedAt: string;
   descriptor: DashboardDescriptor;
   runtimeHealth: Record<string, unknown>;
-  operatorReadiness: Record<string, unknown>;
   permissions: Record<string, unknown>;
   currentTurn: Record<string, unknown>;
   replay: Record<string, unknown>;
