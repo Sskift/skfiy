@@ -5,8 +5,9 @@ import type {
 } from "./contracts";
 import {
   isChromePageControlUnsupportedPage,
+  readChromePageControlAccessSteps,
   readChromePageControlBlockerCodes,
-  readChromePageControlPermissionOriginHost
+  type ChromePageControlAccessStep
 } from "../shared/chrome-page-control";
 
 export type Tone = "success" | "warning" | "danger" | "neutral";
@@ -73,12 +74,7 @@ export interface DashboardBrowserContextSummary {
   nextAction?: string;
 }
 
-export interface DashboardBrowserContextAccessStep {
-  id: string;
-  label: string;
-  detail: string;
-  tone: Tone;
-}
+export type DashboardBrowserContextAccessStep = ChromePageControlAccessStep;
 
 export interface DashboardComputerUseAccessStep {
   id: string;
@@ -124,7 +120,7 @@ export function readChromeControlState(snapshot: DashboardSnapshot): DashboardCh
   const chromeHostPermission = readRecord(pageControl?.chromeHostPermission);
   const chromeCapturePermission = readRecord(pageControl?.chromeCapturePermission);
   const browserContext = readDashboardBrowserContextSummary(readRecord(extension?.browserContext), pageControl);
-  const browserContextAccessSteps = readBrowserContextAccessSteps(pageControl);
+  const browserContextAccessSteps = readChromePageControlAccessSteps(pageControl);
   const state = readString(pageControl?.state) ?? "unknown";
   const capable = typeof pageControl?.capable === "boolean"
     ? pageControl.capable
@@ -191,81 +187,6 @@ export function readChromeControlState(snapshot: DashboardSnapshot): DashboardCh
     browserContextAccessSteps,
     hostPolicy
   };
-}
-
-function readBrowserContextAccessSteps(
-  pageControl: Record<string, unknown> | undefined
-): DashboardBrowserContextAccessStep[] {
-  const state = readString(pageControl?.state) ?? "";
-  if (state === "ready") {
-    return [];
-  }
-
-  const activeTab = readRecord(pageControl?.activeTab);
-  const hostPolicy = readRecord(pageControl?.hostPolicy);
-  const chromeHostPermission = readRecord(pageControl?.chromeHostPermission);
-  const chromeCapturePermission = readRecord(pageControl?.chromeCapturePermission);
-  const host = readString(activeTab?.host)
-    ?? readString(chromeHostPermission?.host)
-    ?? readChromePageControlPermissionOriginHost(chromeHostPermission?.origin);
-  const hostOrigins = readStringArray(chromeHostPermission?.origins);
-  const captureOrigins = readStringArray(chromeCapturePermission?.origins);
-  const chromePopupGrantOrigins = [
-    ...(readString(chromeHostPermission?.state) === "missing"
-      ? [hostOrigins[0] ?? readString(chromeHostPermission?.origin) ?? "current page origin"]
-      : []),
-    ...(readString(chromeCapturePermission?.state) === "missing"
-      ? [captureOrigins[0] ?? "<all_urls>"]
-      : [])
-  ].filter((origin, index, origins) => origins.indexOf(origin) === index);
-  const steps: DashboardBrowserContextAccessStep[] = [];
-
-  if (host && readString(hostPolicy?.decision) !== "allowed") {
-    steps.push({
-      id: "allow-current-host",
-      label: "Allow current host",
-      detail: host,
-      tone: "warning"
-    });
-  }
-
-  if (readString(chromeHostPermission?.state) === "missing") {
-    steps.push({
-      id: "grant-site-access",
-      label: "Grant Chrome site access",
-      detail: hostOrigins[0] ?? readString(chromeHostPermission?.origin) ?? "current page origin",
-      tone: "warning"
-    });
-  }
-
-  if (readString(chromeCapturePermission?.state) === "missing") {
-    steps.push({
-      id: "grant-visible-tab-capture",
-      label: "Grant visible-tab capture",
-      detail: captureOrigins[0] ?? "<all_urls>",
-      tone: "warning"
-    });
-  }
-
-  if (chromePopupGrantOrigins.length > 0) {
-    steps.push({
-      id: "open-skfiy-chrome-popup",
-      label: "Open access page",
-      detail: `Click Grant ${chromePopupGrantOrigins.join(" + ")} and observe.`,
-      tone: "warning"
-    });
-  }
-
-  if (steps.length > 0) {
-    steps.push({
-      id: "observe-current-page",
-      label: "Observe current page",
-      detail: "The popup observes the page automatically after access is granted.",
-      tone: "neutral"
-    });
-  }
-
-  return steps;
 }
 
 function readDashboardBrowserContextSummary(

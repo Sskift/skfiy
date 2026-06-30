@@ -8,6 +8,13 @@ function readString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim().length > 0 ? value : undefined;
 }
 
+export interface ChromePageControlAccessStep {
+  id: string;
+  label: string;
+  detail: string;
+  tone: "success" | "warning" | "danger" | "neutral";
+}
+
 export function readChromePageControlBlockerCodes(
   pageControl: Record<string, unknown> | undefined
 ): string[] {
@@ -29,6 +36,77 @@ export function readChromePageControlPermissionOriginHost(origin: unknown): stri
   } catch {
     return undefined;
   }
+}
+
+export function readChromePageControlAccessSteps(
+  pageControl: Record<string, unknown> | undefined
+): ChromePageControlAccessStep[] {
+  const state = readString(pageControl?.state) ?? "";
+  if (state === "ready") {
+    return [];
+  }
+
+  const activeTab = readRecord(pageControl?.activeTab);
+  const hostPolicy = readRecord(pageControl?.hostPolicy);
+  const chromeHostPermission = readRecord(pageControl?.chromeHostPermission);
+  const chromeCapturePermission = readRecord(pageControl?.chromeCapturePermission);
+  const host = readString(activeTab?.host)
+    ?? readString(chromeHostPermission?.host)
+    ?? readChromePageControlPermissionOriginHost(chromeHostPermission?.origin);
+  const hostOrigins = readStringArray(chromeHostPermission?.origins);
+  const captureOrigins = readStringArray(chromeCapturePermission?.origins);
+  const chromePopupGrantOrigins = [
+    ...(readString(chromeHostPermission?.state) === "missing"
+      ? [hostOrigins[0] ?? readString(chromeHostPermission?.origin) ?? "current page origin"]
+      : []),
+    ...(readString(chromeCapturePermission?.state) === "missing"
+      ? [captureOrigins[0] ?? "<all_urls>"]
+      : [])
+  ].filter((origin, index, origins) => origins.indexOf(origin) === index);
+  const steps: ChromePageControlAccessStep[] = [];
+  const addStep = (
+    id: string,
+    label: string,
+    detail: string,
+    tone: ChromePageControlAccessStep["tone"] = "warning"
+  ) => {
+    steps.push({ id, label, detail, tone });
+  };
+
+  if (host && readString(hostPolicy?.decision) !== "allowed") {
+    addStep("allow-current-host", "Allow current host", host);
+  }
+
+  if (readString(chromeHostPermission?.state) === "missing") {
+    addStep(
+      "grant-site-access",
+      "Grant Chrome site access",
+      hostOrigins[0] ?? readString(chromeHostPermission?.origin) ?? "current page origin"
+    );
+  }
+
+  if (readString(chromeCapturePermission?.state) === "missing") {
+    addStep("grant-visible-tab-capture", "Grant visible-tab capture", captureOrigins[0] ?? "<all_urls>");
+  }
+
+  if (chromePopupGrantOrigins.length > 0) {
+    addStep(
+      "open-skfiy-chrome-popup",
+      "Open access page",
+      `Click Grant ${chromePopupGrantOrigins.join(" + ")} and observe.`
+    );
+  }
+
+  if (steps.length > 0) {
+    addStep(
+      "observe-current-page",
+      "Observe current page",
+      "The popup observes the page automatically after access is granted.",
+      "neutral"
+    );
+  }
+
+  return steps;
 }
 
 export function isChromePageControlPolicyBlocked(
