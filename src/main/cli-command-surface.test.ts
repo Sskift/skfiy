@@ -2796,8 +2796,6 @@ describe("CLI command surface", () => {
       const dashboardUrl = `http://127.0.0.1:${address.port}/`;
       const statePath = createDashboardServerStatePath(homeDir);
       const startedAt = "2026-06-20T00:00:00.000Z";
-      const stdout: string[] = [];
-      const stderr: string[] = [];
 
       mkdirSync(path.dirname(statePath), { recursive: true });
       writeFileSync(statePath, `${JSON.stringify(createDashboardServerState({
@@ -2817,16 +2815,13 @@ describe("CLI command surface", () => {
         }
       }), null, 2)}\n`);
 
-      await expect(runSkfiyCli({
+      const { output, stderr } = await runCliJson({
         argv: ["status", "--json"],
         rootDir: "/repo",
         homeDir,
-        generatedAt: startedAt,
-        stdout: { write: (chunk: string) => stdout.push(chunk) },
-        stderr: { write: (chunk: string) => stderr.push(chunk) }
-      })).resolves.toBe(0);
+        generatedAt: startedAt
+      });
 
-      const output = JSON.parse(stdout.join(""));
       expect(output).toMatchObject({
         schemaVersion: 1,
         command: "status",
@@ -3839,30 +3834,15 @@ describe("CLI command surface", () => {
         }
       })
     };
-    const stdout: string[] = [];
-    const stderr: string[] = [];
-
-    await expect(runSkfiyCli({
+    const { output, stderr } = await runCliJson({
       argv: ["chrome", "status", "--extension-id", "abcdefghijklmnopabcdefghijklmnop"],
       rootDir: "/repo",
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:00:00.000Z",
-      stdout: { write: (chunk: string) => stdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) },
-      chromeNativeHostIo: {
-        exists: async (targetPath: string) => Object.hasOwn(files, targetPath),
-        mkdir: async () => {},
-        readFile: async (targetPath: string) => files[targetPath],
-        writeFile: async (targetPath: string, content: string) => {
-          files[targetPath] = content;
-        },
-        rm: async (targetPath: string) => {
-          delete files[targetPath];
-        }
-      }
-    })).resolves.toBe(0);
+      chromeNativeHostIo: createMemoryChromeIo(files)
+    });
 
-    expect(JSON.parse(stdout.join(""))).toMatchObject({
+    expect(output).toMatchObject({
       schemaVersion: 1,
       command: "chrome status",
       executesSystemMutation: false,
@@ -3985,30 +3965,15 @@ describe("CLI command surface", () => {
         }
       })
     };
-    const stdout: string[] = [];
-    const stderr: string[] = [];
-
-    await expect(runSkfiyCli({
+    const { output, stderr } = await runCliJson({
       argv: ["chrome", "status", "--extension-id", "abcdefghijklmnopabcdefghijklmnop"],
       rootDir: "/repo",
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:00:00.000Z",
-      stdout: { write: (chunk: string) => stdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) },
-      chromeNativeHostIo: {
-        exists: async (targetPath: string) => Object.hasOwn(files, targetPath),
-        mkdir: async () => {},
-        readFile: async (targetPath: string) => files[targetPath],
-        writeFile: async (targetPath: string, content: string) => {
-          files[targetPath] = content;
-        },
-        rm: async (targetPath: string) => {
-          delete files[targetPath];
-        }
-      }
-    })).resolves.toBe(0);
+      chromeNativeHostIo: createMemoryChromeIo(files)
+    });
 
-    expect(JSON.parse(stdout.join(""))).toMatchObject({
+    expect(output).toMatchObject({
       command: "chrome status",
       nativeHost: {
         state: "installed",
@@ -4105,17 +4070,13 @@ describe("CLI command surface", () => {
 
   it("runs dashboard through the shared CLI entrypoint without printing tokens", async () => {
     const homeDir = createTempRoot();
-    const stdout: string[] = [];
-    const stderr: string[] = [];
     const started: Array<{ port: number; rootDir?: string }> = [];
 
-    await expect(runSkfiyCli({
+    const { output, stdout, stderr } = await runCliJson({
       argv: ["dashboard", "--no-open", "--port", "0", "--json"],
       rootDir: "/repo",
       homeDir,
       generatedAt: "2026-06-20T00:00:00.000Z",
-      stdout: { write: (chunk: string) => stdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) },
       keepDashboardAlive: false,
       dashboardServerStarter: async (input) => {
         started.push(input);
@@ -4125,11 +4086,10 @@ describe("CLI command surface", () => {
           close: async () => undefined
         };
       }
-    })).resolves.toBe(0);
+    });
 
     expect(started).toEqual([{ port: 0, rootDir: "/repo" }]);
     const statePath = createDashboardServerStatePath(homeDir);
-    const output = JSON.parse(stdout.join(""));
     expect(output).toMatchObject({
       schemaVersion: 1,
       command: "dashboard",
