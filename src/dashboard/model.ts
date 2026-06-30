@@ -52,41 +52,6 @@ export interface DashboardAppReadinessLane {
   tone: Tone;
 }
 
-export interface DashboardAutomationMonitorView {
-  id: string;
-  label: string;
-  sessionName?: string;
-  status: string;
-  detail: string;
-  cadence: string;
-  tone: Tone;
-  lastCheckedAt?: string;
-  nextCheckAt?: string;
-  lastResult?: string;
-  observedSession?: string;
-  mutatesSession: boolean;
-}
-
-export interface DashboardAutomationSchedulerView {
-  state: string;
-  label: string;
-  detail: string;
-  tone: Tone;
-  scope: string;
-  activeTimerCount: number;
-  mutatesSession: false;
-}
-
-export interface DashboardAutomationSummary {
-  activeCount: number;
-  attentionCount: number;
-  schedulerInactiveCount: number;
-  scheduler: DashboardAutomationSchedulerView;
-  generatedAt?: string;
-  monitors: DashboardAutomationMonitorView[];
-  tone: Tone;
-}
-
 export interface DashboardRecentActivity {
   latestMessage: string;
   turnState: string;
@@ -194,47 +159,6 @@ function createSessionNodeDetail(
   return session.recallBasis
     ? `${base} · Recall basis: ${session.recallBasis}`
     : base;
-}
-
-export function readAutomationSummary(snapshot: DashboardSnapshot): DashboardAutomationSummary {
-  const automation = readRecord(snapshot.automation);
-  const scheduler = readAutomationSchedulerSummary(readRecord(automation?.scheduler));
-  const monitors = readRecordArray(automation?.monitors).map((monitor, index) => {
-    const status = readString(monitor.status) ?? "idle";
-    const intervalMs = readNumber(monitor.intervalMs);
-    return {
-      id: readString(monitor.id) ?? `monitor-${index + 1}`,
-      label: readString(monitor.label) ?? readString(monitor.sessionName) ?? `Monitor ${index + 1}`,
-      sessionName: readString(monitor.sessionName),
-      status,
-      detail: readString(monitor.lastSummary)
-        ?? readString(readRecord(readRecord(monitor.lastReport)?.recommendation)?.reason)
-        ?? "Waiting for the first skfiy-owned check.",
-      cadence: formatMonitorInterval(intervalMs),
-      tone: readAutomationMonitorTone(status),
-      lastCheckedAt: readString(monitor.lastCheckedAt),
-      nextCheckAt: readString(monitor.nextCheckAt),
-      lastResult: readString(monitor.lastResult),
-      observedSession: readString(monitor.observedSession) ?? readString(monitor.sessionName),
-      mutatesSession: monitor.mutatesSession === true
-    };
-  });
-  const activeCount = readNumber(automation?.activeCount)
-    ?? monitors.filter((monitor) => monitor.status !== "disabled").length;
-  const attentionCount = readNumber(automation?.attentionCount)
-    ?? monitors.filter((monitor) => monitor.tone === "warning" || monitor.tone === "danger").length;
-  const schedulerInactiveCount = readNumber(automation?.schedulerInactiveCount)
-    ?? monitors.filter((monitor) => monitor.status === "scheduler_inactive").length;
-
-  return {
-    activeCount,
-    attentionCount,
-    schedulerInactiveCount,
-    scheduler,
-    generatedAt: readString(automation?.generatedAt),
-    monitors,
-    tone: attentionCount > 0 ? "warning" : activeCount > 0 ? "success" : "neutral"
-  };
 }
 
 export function readChromeControlState(snapshot: DashboardSnapshot): DashboardChromeControlState {
@@ -908,28 +832,6 @@ export function readUserAttentionSummary(snapshot: DashboardSnapshot): Dashboard
     };
   }
 
-  const automation = readAutomationSummary(snapshot);
-  const attentionMonitor = automation.monitors.find((monitor) => (
-    monitor.tone === "danger" || monitor.tone === "warning"
-  ));
-  if (automation.attentionCount > 0 && attentionMonitor) {
-    return {
-      title: "Waiting on you",
-      value: `${attentionMonitor.label} needs attention`,
-      detail: attentionMonitor.detail,
-      tone: attentionMonitor.tone,
-      source: "Automation monitor",
-      meta: [
-        { label: "monitor", value: attentionMonitor.status, tone: attentionMonitor.tone },
-        {
-          label: "mutates",
-          value: attentionMonitor.mutatesSession ? "yes" : "no",
-          tone: attentionMonitor.mutatesSession ? "danger" : "success"
-        }
-      ]
-    };
-  }
-
   const nextAction = readNextAction(snapshot);
   if (nextAction.tone !== "success") {
     return {
@@ -1134,58 +1036,6 @@ function createPermissionStatus(label: string, value: unknown): DashboardStatusI
     value: state.replaceAll("-", " "),
     tone: state === "granted" ? "success" : state === "denied" ? "danger" : "warning"
   };
-}
-
-function formatMonitorInterval(intervalMs: number | undefined): string {
-  if (!intervalMs) {
-    return "manual";
-  }
-
-  const minutes = Math.round(intervalMs / 60_000);
-  if (minutes < 60) {
-    return `every ${minutes}m`;
-  }
-
-  const hours = Math.round(minutes / 60);
-  return `every ${hours}h`;
-}
-
-function readAutomationSchedulerSummary(scheduler: Record<string, unknown> | undefined): DashboardAutomationSchedulerView {
-  const state = readString(scheduler?.state) === "active" ? "active" : "inactive";
-  const scope = readString(scheduler?.scope) ?? "app-process";
-  const activeTimerCount = readNumber(scheduler?.activeTimerCount) ?? 0;
-  const startedAt = readString(scheduler?.startedAt);
-  const reason = readString(scheduler?.reason);
-  const timerLabel = `${activeTimerCount} ${activeTimerCount === 1 ? "timer" : "timers"}`;
-  const detailParts = [
-    `${scope} scheduler`,
-    timerLabel,
-    ...(state === "active" && startedAt ? [`started ${startedAt}`] : []),
-    ...(state === "inactive" && reason ? [reason] : [])
-  ];
-
-  return {
-    state,
-    label: `scheduler ${state}`,
-    detail: detailParts.join(" · "),
-    tone: state === "active" ? "success" : "warning",
-    scope,
-    activeTimerCount,
-    mutatesSession: false
-  };
-}
-
-function readAutomationMonitorTone(status: string): Tone {
-  if (status === "observing") {
-    return "success";
-  }
-  if (status === "blocked" || status === "error") {
-    return "danger";
-  }
-  if (status === "needs_attention" || status === "idle" || status === "scheduler_inactive") {
-    return "warning";
-  }
-  return "neutral";
 }
 
 function readAlertTone(alert: Record<string, unknown>): Tone {

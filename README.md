@@ -291,18 +291,14 @@ build identity is `stale-dashboard-build-mismatch`, not ready.
 Dashboard alerts use stable blocker codes for locked `loginwindow` sessions,
 display sleep, missing TCC grants, stale Chrome extension heartbeats, stale
 dashboard builds, Browser Context host-policy or Chrome optional-permission
-blockers, Background Agent auth blockers, and money-run panes that need operator
-attention. Dashboard current status comes from live runtime, permission, and
-extension state; old smoke artifacts are retained only as historical output.
+blockers, and Background Agent auth blockers. Dashboard current status comes
+from live runtime, permission, and extension state; old smoke artifacts are
+retained only as historical output.
 
-Automation monitors are skfiy-owned app-process schedulers. Dashboard
-`run-now` calls are bounded, read-only one-shots and report
-`mutatesSession: false`; they do not prove that a background scheduler is still
-running. Monitor rows include scheduler state, last check, next check, last
-result, observed tmux session, and session-mutation status. If persisted state
-says the last result was observing but the app-process scheduler is inactive,
-the Dashboard and CLI must report the monitor as scheduler-inactive instead of
-currently observing.
+money-run supervision is a diagnostic Computer Use route backed by read-only
+tmux probes and explicit product smoke. It is not a default Dashboard control
+surface, and monitor scheduler state must not decide the Dashboard first-scan
+"Waiting on you" answer.
 
 The Chrome smoke now also records `installedExtensionRun`; on this machine it is
 a known blocker because branded `Google Chrome` 146 no longer honors automated

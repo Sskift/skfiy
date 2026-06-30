@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DashboardSnapshot } from "./contracts";
 import {
-  readAutomationSummary,
   readChromeControlState,
   readComputerUseReadiness,
   readUserAttentionSummary
@@ -100,70 +99,6 @@ describe("readChromeControlState", () => {
   });
 });
 
-describe("readAutomationSummary", () => {
-  it("surfaces app-process scheduler state and read-only monitor evidence", () => {
-    const summary = readAutomationSummary({
-      ...createSnapshot(),
-      automation: {
-        schemaVersion: 1,
-        generatedAt: "2026-06-25T10:00:00.000Z",
-        activeCount: 1,
-        attentionCount: 1,
-        schedulerInactiveCount: 1,
-        scheduler: {
-          state: "inactive",
-          scope: "app-process",
-          owner: "skfiy",
-          activeTimerCount: 0,
-          mutatesSession: false,
-          reason: "Open skfiy to resume interval checks."
-        },
-        monitors: [
-          {
-            id: "tmux-session:money-run-goal",
-            label: "money-run goal",
-            sessionName: "money-run-goal",
-            status: "scheduler_inactive",
-            intervalMs: 300_000,
-            checkCount: 2,
-            lastCheckedAt: "2026-06-25T09:59:00.000Z",
-            nextCheckAt: "2026-06-25T10:04:00.000Z",
-            lastResult: "observing",
-            observedSession: "money-run-goal",
-            mutatesSession: false,
-            lastSummary: "money-run-goal has 1 window, 1 pane, and no obvious block markers."
-          }
-        ]
-      }
-    });
-
-    expect(summary).toMatchObject({
-      activeCount: 1,
-      attentionCount: 1,
-      schedulerInactiveCount: 1,
-      scheduler: {
-        state: "inactive",
-        label: "scheduler inactive",
-        detail: "app-process scheduler · 0 timers · Open skfiy to resume interval checks.",
-        tone: "warning",
-        mutatesSession: false
-      },
-      monitors: [
-        {
-          id: "tmux-session:money-run-goal",
-          status: "scheduler_inactive",
-          lastResult: "observing",
-          lastCheckedAt: "2026-06-25T09:59:00.000Z",
-          nextCheckAt: "2026-06-25T10:04:00.000Z",
-          observedSession: "money-run-goal",
-          mutatesSession: false,
-          tone: "warning"
-        }
-      ]
-    });
-  });
-});
-
 describe("readUserAttentionSummary", () => {
   it("prioritizes invalid runtime snapshot evidence over generic next actions", () => {
     const summary = readUserAttentionSummary({
@@ -188,6 +123,51 @@ describe("readUserAttentionSummary", () => {
       detail: "Runtime snapshot is invalid; run explicit runtime repair before trusting live turn evidence.",
       tone: "warning",
       source: "Runtime snapshot"
+    });
+  });
+
+  it("does not treat automation monitor scheduler attention as default dashboard user attention", () => {
+    const summary = readUserAttentionSummary({
+      ...createSnapshot(),
+      currentTurn: {
+        state: "idle",
+        latestMessage: "Ready for the next turn."
+      },
+      operatorReadiness: {
+        state: "ready"
+      },
+      automation: {
+        schemaVersion: 1,
+        generatedAt: "2026-06-25T10:00:00.000Z",
+        activeCount: 1,
+        attentionCount: 1,
+        schedulerInactiveCount: 1,
+        scheduler: {
+          state: "inactive",
+          scope: "app-process",
+          owner: "skfiy",
+          activeTimerCount: 0,
+          mutatesSession: false
+        },
+        monitors: [
+          {
+            id: "tmux-session:money-run-goal",
+            label: "money-run goal",
+            sessionName: "money-run-goal",
+            status: "scheduler_inactive",
+            intervalMs: 300_000,
+            mutatesSession: false,
+            lastSummary: "Scheduler is inactive."
+          }
+        ]
+      },
+      alerts: []
+    });
+
+    expect(summary).toMatchObject({
+      value: "No action needed",
+      tone: "success",
+      source: "Ready"
     });
   });
 });

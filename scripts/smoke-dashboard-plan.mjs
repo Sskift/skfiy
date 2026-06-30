@@ -6,8 +6,7 @@ export const REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS = [
   "Chat readiness",
   "Browser Context",
   "Waiting on you",
-  "Open access page",
-  "Automation monitors"
+  "Open access page"
 ];
 
 export function createDefaultDashboardSmokeOptions(rootDir) {

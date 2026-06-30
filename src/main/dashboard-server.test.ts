@@ -14,7 +14,6 @@ import {
   startDashboardServer
 } from "./dashboard-server";
 import type { DashboardSnapshot } from "./dashboard-data";
-import { createTmuxSupervisionReport } from "./computer-use/tmux-supervisor";
 import { createDashboardBuildIdentity } from "./dashboard-runtime-identity";
 
 function readUrl(url: string): Promise<{
@@ -129,8 +128,6 @@ function readFirstSseEvent(url: string): Promise<{
   });
 }
 
-
-
 function createChromeControlDashboardSnapshot({
   extension = {},
   nativeHost = { state: "installed" },
@@ -167,28 +164,6 @@ function createChromeControlDashboardSnapshot({
     alerts: []
   };
 }
-
-function createInMemoryAutomationMonitorIo() {
-  const files = new Map<string, string>();
-
-  return {
-    files,
-    io: {
-      exists: (targetPath: string) => files.has(targetPath),
-      mkdir: () => undefined,
-      readFile: (targetPath: string) => files.get(targetPath) ?? "",
-      rename: (fromPath: string, toPath: string) => {
-        files.set(toPath, files.get(fromPath) ?? "");
-        files.delete(fromPath);
-      },
-      writeFile: (targetPath: string, content: string) => {
-        files.set(targetPath, content);
-      }
-    }
-  };
-}
-
-
 
 describe("dashboard loopback HTTP response helper", () => {
   it("serves the descriptor JSON without echoing requested host or tokens", () => {
@@ -509,123 +484,6 @@ describe("dashboard loopback HTTP response helper", () => {
       await server.close();
     }
   });
-
-  it("serves safe skfiy automation monitor actions without mutating the tmux session", async () => {
-    const automationIo = createInMemoryAutomationMonitorIo();
-    const observeSession = vi.fn(async (sessionName: string) => createTmuxSupervisionReport({
-      sessionName,
-      hasSession: true,
-      windowsOutput: "@1\t0\tmain\t1\t1\n",
-      panesOutput: [
-        `${sessionName}\t@1\t0\tmain\t%1\t0\t1\t0\tbash\tcodex`
-      ].join("\n"),
-      paneTails: {
-        "%1": "running normally\n"
-      }
-    }));
-    const server = await startDashboardServer({
-      homeDir: "/Users/tester",
-      automationMonitorIo: automationIo.io,
-      automationTmuxClient: { observeSession }
-    });
-
-    try {
-      const configured = await requestUrl(`${server.url}api/automation-monitor`, {
-        method: "POST",
-        body: JSON.stringify({
-          action: "upsert-tmux",
-          sessionName: "money-run-goal",
-          label: "money-run goal",
-          intervalMs: 600_000,
-          enabled: true
-        })
-      });
-
-      expect(configured.status).toBe(200);
-      const configuredPayload = JSON.parse(configured.body);
-      expect(configuredPayload).toMatchObject({
-        command: "dashboard automation monitor",
-        source: "dashboard",
-        plannedMutation: true,
-        executesSystemMutation: false,
-        mutatesSession: false,
-        result: "configured",
-        monitorId: "tmux-session:money-run-goal",
-        monitor: {
-          status: "scheduler_inactive",
-          lastResult: "observing",
-          mutatesSession: false
-        },
-        automation: {
-          activeCount: 1,
-          attentionCount: 1,
-          schedulerInactiveCount: 1,
-          scheduler: {
-            state: "inactive",
-            scope: "app-process",
-            activeTimerCount: 0,
-            mutatesSession: false
-          },
-          monitors: [
-            {
-              id: "tmux-session:money-run-goal",
-              kind: "tmux-session",
-              label: "money-run goal",
-              sessionName: "money-run-goal",
-              status: "scheduler_inactive",
-              lastResult: "observing",
-              checkCount: 1,
-              intervalMs: 600_000,
-              mutatesSession: false
-            }
-          ]
-        }
-      });
-      expect(observeSession).toHaveBeenCalledWith("money-run-goal");
-
-      const checked = await requestUrl(`${server.url}api/automation-monitor`, {
-        method: "POST",
-        body: JSON.stringify({
-          action: "run-now",
-          monitorId: "tmux-session:money-run-goal"
-        })
-      });
-
-      expect(checked.status).toBe(200);
-      const checkedPayload = JSON.parse(checked.body);
-      expect(checkedPayload).toMatchObject({
-        result: "checked",
-        monitorId: "tmux-session:money-run-goal",
-        mutatesSession: false,
-        monitor: {
-          status: "scheduler_inactive",
-          lastResult: "observing",
-          mutatesSession: false
-        },
-        automation: {
-          attentionCount: 1,
-          schedulerInactiveCount: 1,
-          monitors: [
-            {
-              id: "tmux-session:money-run-goal",
-              status: "scheduler_inactive",
-              lastResult: "observing",
-              checkCount: 2,
-              mutatesSession: false
-            }
-          ]
-        }
-      });
-      expect(observeSession).toHaveBeenCalledTimes(2);
-
-      const persistedState = Array.from(automationIo.files.values()).join("\n");
-      expect(persistedState).toContain("\"sessionName\": \"money-run-goal\"");
-      expect(persistedState).toContain("\"checkCount\": 2");
-    } finally {
-      await server.close();
-    }
-  });
-
 
   it("serves a token-free initial snapshot event for local live refresh", () => {
     const response = createDashboardHttpResponse(
