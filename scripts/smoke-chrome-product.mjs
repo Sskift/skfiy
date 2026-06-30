@@ -2228,44 +2228,43 @@ async function cleanupSkfiyFocusLane() {
 }
 
 async function runChromeBringYourOwnCurrentPageCommand(cdp, options, evidence) {
-  const events = await runChromeProductCommand(cdp, CURRENT_PAGE_COMMAND, options);
-  const extractedText = extractCompletedChromeCurrentPageText(events);
-  const pageSnapshot = extractChromeCurrentPageSnapshot(events);
+  const run = await runChromeCurrentPageCommand(cdp, CURRENT_PAGE_COMMAND, options);
 
   return {
-    command: CURRENT_PAGE_COMMAND,
+    ...run,
     chromeEndpoint: options.currentPageEndpoint,
     appLaunchViaOpen: true,
     chromeLaunchViaOpen: false,
     runnerHasTmux: Boolean(process.env.TMUX),
-    pageSnapshot,
-    events,
-    extractedText,
     result: classifyChromeBringYourOwnCurrentPageEvidence({
       ...evidence,
+      ...run,
       chromeEndpoint: options.currentPageEndpoint,
-      chromeLaunchViaOpen: false,
-      events,
-      pageSnapshot
+      chromeLaunchViaOpen: false
     })
   };
 }
 
 async function runChromeCurrentPageSmokeRun(cdp, evidence, options) {
-  const events = await runChromeProductCommand(cdp, evidence.currentPageCommand, options);
-  const extractedText = extractCompletedChromeCurrentPageText(events);
-  const pageSnapshot = extractChromeCurrentPageSnapshot(events);
+  const run = await runChromeCurrentPageCommand(cdp, evidence.currentPageCommand, options);
 
   return {
-    command: evidence.currentPageCommand,
-    pageSnapshot,
-    events,
-    extractedText,
+    ...run,
     result: classifyChromeCurrentPageSmokeEvidence({
       ...evidence,
-      events,
-      pageSnapshot
+      ...run
     })
+  };
+}
+
+async function runChromeCurrentPageCommand(cdp, command, options) {
+  const events = await runChromeProductCommand(cdp, command, options);
+
+  return {
+    command,
+    pageSnapshot: extractChromeCurrentPageSnapshot(events),
+    events,
+    extractedText: extractCompletedChromeCurrentPageText(events)
   };
 }
 
@@ -2295,31 +2294,19 @@ async function runChromeClassifiedSmokeRun(cdp, evidence, options, {
 }
 
 async function readRendererEvidence(cdp, evidence) {
-  const permissions = await cdp.send("Runtime.evaluate", {
-    expression: "window.skfiy.getPermissions()",
-    awaitPromise: true,
-    returnByValue: true
-  });
-  const runtimeStatus = await cdp.send("Runtime.evaluate", {
-    expression: "window.skfiy.getRuntimeStatus()",
-    awaitPromise: true,
-    returnByValue: true
-  });
-  const startupWarnings = await cdp.send("Runtime.evaluate", {
-    expression: "window.skfiy.getStartupWarnings()",
-    awaitPromise: true,
-    returnByValue: true
-  });
-  const appPolicySettings = await cdp.send("Runtime.evaluate", {
-    expression: "window.skfiy.getAppPolicySettings()",
-    awaitPromise: true,
-    returnByValue: true
-  });
-
-  evidence.permissions = permissions.result?.value;
-  evidence.runtimeStatus = runtimeStatus.result?.value;
-  evidence.startupWarnings = startupWarnings.result?.value;
-  evidence.appPolicySettings = appPolicySettings.result?.value;
+  for (const [field, expression] of Object.entries({
+    permissions: "window.skfiy.getPermissions()",
+    runtimeStatus: "window.skfiy.getRuntimeStatus()",
+    startupWarnings: "window.skfiy.getStartupWarnings()",
+    appPolicySettings: "window.skfiy.getAppPolicySettings()"
+  })) {
+    const result = await cdp.send("Runtime.evaluate", {
+      expression,
+      awaitPromise: true,
+      returnByValue: true
+    });
+    evidence[field] = result.result?.value;
+  }
 }
 
 function readBrokenChromeEndpoint(options) {
