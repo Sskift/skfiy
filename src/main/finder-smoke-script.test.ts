@@ -2,7 +2,46 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
-function createFinderPlanPreviewEvidence(rootPath = "/tmp/skfiy-finder-smoke") {
+interface FinderSmokePlanModule {
+  assertFinderFocusStealAllowed: (options: Record<string, unknown>) => void;
+  classifyFinderSmokeEvidence: (input: Record<string, unknown>) => string;
+  createBlockedEnvironmentFinderEvidence: (
+    events: Array<Record<string, unknown>>
+  ) => Record<string, unknown> | undefined;
+  createDefaultFinderSmokeOptions: (rootDir: string) => Record<string, unknown>;
+  createFinderTargetDirSafetyEvidence: (input: {
+    fixtureRoot?: string;
+    targetDir?: string;
+  }) => Record<string, unknown>;
+  createPermissionBlockedFinderEvidence: (
+    permissions: Record<string, unknown>
+  ) => Record<string, unknown> | undefined;
+  parseFinderSmokeArgs: (
+    argv: string[],
+    defaults: Record<string, unknown>
+  ) => Record<string, unknown>;
+  parseProcessIds: (lines: string[]) => number[];
+  readFinderSmokeEventEvidence: (input: Record<string, unknown>) => {
+    finderSemanticObservation: Record<string, unknown>;
+    finderPlanPreview: Record<string, unknown>;
+  };
+  withSmokeTimeout: <T>(promise: Promise<T>, timeoutMs: number, label: string) => Promise<T>;
+}
+
+const DEFAULT_FIXTURE_ROOT = "/tmp/skfiy-finder-smoke";
+const EXPECTED_AFTER_TREE = [
+  "Code/script.ts",
+  "Documents/notes.pdf",
+  "Images/photo.png"
+];
+const COMPLETED_EVENT = { status: "completed", message: "Finder test folder organized." };
+
+async function loadFinderSmokePlan(): Promise<FinderSmokePlanModule> {
+  const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
+  return import(pathToFileURL(modulePath).href) as Promise<FinderSmokePlanModule>;
+}
+
+function createFinderPlanPreviewEvidence(rootPath = DEFAULT_FIXTURE_ROOT) {
   return {
     result: "passed",
     rootPath,
@@ -30,21 +69,96 @@ function createFinderPlanPreviewEvidence(rootPath = "/tmp/skfiy-finder-smoke") {
   };
 }
 
+function createPassedFinderObservation() {
+  return {
+    result: "passed",
+    screenshotPath: "/tmp/skfiy/finder-before.png",
+    frontmostBundleId: "com.apple.finder",
+    windowCount: 1
+  };
+}
+
+function createPassedFinderSemanticObservation({
+  frontmostBundleId = "com.apple.finder",
+  selectedCount = 0,
+  selectedItems,
+  targetPath = DEFAULT_FIXTURE_ROOT
+}: {
+  frontmostBundleId?: string;
+  selectedCount?: number;
+  selectedItems?: Array<Record<string, unknown>>;
+  targetPath?: string;
+} = {}) {
+  return {
+    result: "passed",
+    source: "finder-applescript",
+    frontmostBundleId,
+    targetPath,
+    selectedCount,
+    ...(selectedItems ? { selectedItems } : {})
+  };
+}
+
+function createSelectedFolderSemanticObservation(
+  fixtureRoot = DEFAULT_FIXTURE_ROOT,
+  frontmostBundleId = "com.apple.finder"
+) {
+  return createPassedFinderSemanticObservation({
+    frontmostBundleId,
+    targetPath: path.dirname(fixtureRoot),
+    selectedCount: 1,
+    selectedItems: [{
+      path: fixtureRoot,
+      name: path.basename(fixtureRoot),
+      kind: "directory"
+    }]
+  });
+}
+
+function createPassedFinderPlanConfirmation(targetMode = "current-finder-folder") {
+  const label = targetMode === "selected-finder-folder" ? "selected-folder" : "current-folder";
+
+  return {
+    result: "passed",
+    reason: `Finder ${label} organization needs confirmation after plan preview.`,
+    confirmedAfterPreview: true
+  };
+}
+
+function createCompletedFinderEvidence(
+  overrides: Record<string, unknown> = {},
+  fixtureRoot = typeof overrides.fixtureRoot === "string"
+    ? overrides.fixtureRoot
+    : DEFAULT_FIXTURE_ROOT
+) {
+  const targetMode = typeof overrides.targetMode === "string"
+    ? overrides.targetMode
+    : "explicit-path";
+
+  return {
+    appLaunchViaOpen: true,
+    runnerHasTmux: false,
+    targetMode,
+    fixtureRoot,
+    finderObservation: createPassedFinderObservation(),
+    finderSemanticObservation: targetMode === "selected-finder-folder"
+      ? createSelectedFolderSemanticObservation(fixtureRoot)
+      : createPassedFinderSemanticObservation({ targetPath: fixtureRoot }),
+    finderPlanPreview: createFinderPlanPreviewEvidence(fixtureRoot),
+    finderPlanConfirmation: createPassedFinderPlanConfirmation(targetMode),
+    events: [COMPLETED_EVENT],
+    afterTree: EXPECTED_AFTER_TREE,
+    ...overrides
+  };
+}
+
 describe("Finder product smoke script", () => {
   it("requires an explicit focus-steal opt-in before running Finder product smoke", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
     const {
       assertFinderFocusStealAllowed,
       createDefaultFinderSmokeOptions,
       parseFinderSmokeArgs
-    } = await import(pathToFileURL(modulePath).href) as {
-      assertFinderFocusStealAllowed: (options: Record<string, unknown>) => void;
-      createDefaultFinderSmokeOptions: (rootDir: string) => Record<string, unknown>;
-      parseFinderSmokeArgs: (
-        argv: string[],
-        defaults: Record<string, unknown>
-      ) => Record<string, unknown>;
-    };
+    } = await loadFinderSmokePlan();
     const defaults = createDefaultFinderSmokeOptions("/repo");
 
     expect(defaults).toMatchObject({ allowFocusSteal: false });
@@ -59,72 +173,17 @@ describe("Finder product smoke script", () => {
   });
 
   it("requires target-dir Finder evidence to use an isolated fixture inside the requested directory", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
     const {
       classifyFinderSmokeEvidence,
       createFinderTargetDirSafetyEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifyFinderSmokeEvidence: (input: Record<string, unknown>) => string;
-      createFinderTargetDirSafetyEvidence: (input: {
-        fixtureRoot?: string;
-        targetDir?: string;
-      }) => Record<string, unknown>;
-    };
-
-    const baseEvidence = {
-      appLaunchViaOpen: true,
-      runnerHasTmux: false,
-      targetMode: "explicit-path",
-      targetDir: "/Users/test/Documents/skfiy-smoke-target",
-      finderObservation: {
-        result: "passed",
-        screenshotPath: "/tmp/skfiy/finder-before.png",
-        frontmostBundleId: "com.apple.finder",
-        windowCount: 1
-      },
-      finderSemanticObservation: {
-        result: "passed",
-        source: "finder-applescript",
-        frontmostBundleId: "com.apple.finder",
-        targetPath: "/Users/test/Documents/skfiy-smoke-target/skfiy-finder-smoke-abc123",
-        selectedCount: 0
-      },
-      finderPlanPreview: {
-        result: "passed",
-        rootPath: "/Users/test/Documents/skfiy-smoke-target/skfiy-finder-smoke-abc123",
-        operationCount: 6,
-        destructiveOperationCount: 0,
-        createFolders: [
-          "/Users/test/Documents/skfiy-smoke-target/skfiy-finder-smoke-abc123/Images",
-          "/Users/test/Documents/skfiy-smoke-target/skfiy-finder-smoke-abc123/Documents",
-          "/Users/test/Documents/skfiy-smoke-target/skfiy-finder-smoke-abc123/Code"
-        ],
-        moveFiles: [
-          {
-            from: "/Users/test/Documents/skfiy-smoke-target/skfiy-finder-smoke-abc123/photo.png",
-            to: "/Users/test/Documents/skfiy-smoke-target/skfiy-finder-smoke-abc123/Images/photo.png"
-          },
-          {
-            from: "/Users/test/Documents/skfiy-smoke-target/skfiy-finder-smoke-abc123/notes.pdf",
-            to: "/Users/test/Documents/skfiy-smoke-target/skfiy-finder-smoke-abc123/Documents/notes.pdf"
-          },
-          {
-            from: "/Users/test/Documents/skfiy-smoke-target/skfiy-finder-smoke-abc123/script.ts",
-            to: "/Users/test/Documents/skfiy-smoke-target/skfiy-finder-smoke-abc123/Code/script.ts"
-          }
-        ]
-      },
-      events: [{ status: "completed", message: "Finder test folder organized." }],
-      afterTree: [
-        "Code/script.ts",
-        "Documents/notes.pdf",
-        "Images/photo.png"
-      ]
-    };
+    } = await loadFinderSmokePlan();
+    const targetDir = "/Users/test/Documents/skfiy-smoke-target";
+    const fixtureRoot = `${targetDir}/skfiy-finder-smoke-abc123`;
+    const baseEvidence = createCompletedFinderEvidence({ targetDir }, fixtureRoot);
 
     expect(createFinderTargetDirSafetyEvidence({
-      targetDir: "/Users/test/Documents/skfiy-smoke-target",
-      fixtureRoot: "/Users/test/Documents/skfiy-smoke-target/skfiy-finder-smoke-abc123"
+      targetDir,
+      fixtureRoot
     })).toMatchObject({
       result: "passed",
       fixtureInsideTargetDir: true
@@ -132,7 +191,6 @@ describe("Finder product smoke script", () => {
 
     expect(classifyFinderSmokeEvidence({
       ...baseEvidence,
-      fixtureRoot: "/Users/test/Documents/skfiy-smoke-target/skfiy-finder-smoke-abc123",
       targetDirSafety: {
         result: "passed",
         fixtureInsideTargetDir: true
@@ -140,8 +198,8 @@ describe("Finder product smoke script", () => {
     })).toBe("passed");
 
     expect(createFinderTargetDirSafetyEvidence({
-      targetDir: "/Users/test/Documents/skfiy-smoke-target",
-      fixtureRoot: "/Users/test/Documents/skfiy-smoke-target"
+      targetDir,
+      fixtureRoot: targetDir
     })).toMatchObject({
       result: "failed",
       fixtureInsideTargetDir: false
@@ -149,7 +207,7 @@ describe("Finder product smoke script", () => {
 
     expect(classifyFinderSmokeEvidence({
       ...baseEvidence,
-      fixtureRoot: "/Users/test/Documents/skfiy-smoke-target",
+      fixtureRoot: targetDir,
       targetDirSafety: {
         result: "failed",
         fixtureInsideTargetDir: false
@@ -158,7 +216,6 @@ describe("Finder product smoke script", () => {
 
     expect(classifyFinderSmokeEvidence({
       ...baseEvidence,
-      fixtureRoot: "/Users/test/Documents/skfiy-smoke-target/skfiy-finder-smoke-abc123",
       targetDirSafety: {
         result: "passed",
         fixtureInsideTargetDir: true
@@ -168,14 +225,10 @@ describe("Finder product smoke script", () => {
   });
 
   it("classifies an executing Finder task with denied Computer Use permissions as blocked", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
     const {
       classifyFinderSmokeEvidence,
       createPermissionBlockedFinderEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifyFinderSmokeEvidence: (input: Record<string, unknown>) => string;
-      createPermissionBlockedFinderEvidence: (permissions: Record<string, unknown>) => Record<string, unknown> | undefined;
-    };
+    } = await loadFinderSmokePlan();
 
     expect(classifyFinderSmokeEvidence({
       events: [
@@ -199,14 +252,10 @@ describe("Finder product smoke script", () => {
   });
 
   it("creates blocked Finder evidence when loginwindow prevents desktop control", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
     const {
       classifyFinderSmokeEvidence,
       createBlockedEnvironmentFinderEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifyFinderSmokeEvidence: (input: Record<string, unknown>) => string;
-      createBlockedEnvironmentFinderEvidence: (events: Array<Record<string, unknown>>) => Record<string, unknown> | undefined;
-    };
+    } = await loadFinderSmokePlan();
     const lockedDesktopEvent = {
       status: "needs_confirmation",
       message: "Verification failed (activate): Desktop session is not controllable because loginwindow is frontmost. Unlock the Mac and keep the display awake, then try again."
@@ -225,12 +274,9 @@ describe("Finder product smoke script", () => {
   });
 
   it("lets desktop preflight block Finder smoke classification before target GUI setup", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
     const {
       classifyFinderSmokeEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifyFinderSmokeEvidence: (input: Record<string, unknown>) => string;
-    };
+    } = await loadFinderSmokePlan();
 
     expect(classifyFinderSmokeEvidence({
       desktopPreflight: {
@@ -242,12 +288,9 @@ describe("Finder product smoke script", () => {
   });
 
   it("times out stalled Finder smoke async operations with a labelled error", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
     const {
       withSmokeTimeout
-    } = await import(pathToFileURL(modulePath).href) as {
-      withSmokeTimeout: <T>(promise: Promise<T>, timeoutMs: number, label: string) => Promise<T>;
-    };
+    } = await loadFinderSmokePlan();
 
     await expect(withSmokeTimeout(
       new Promise(() => undefined),
@@ -263,12 +306,9 @@ describe("Finder product smoke script", () => {
   });
 
   it("parses process ids from pgrep output for smoke cleanup", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
     const {
       parseProcessIds
-    } = await import(pathToFileURL(modulePath).href) as {
-      parseProcessIds: (lines: string[]) => number[];
-    };
+    } = await loadFinderSmokePlan();
 
     expect(parseProcessIds([
       "65362 /Users/bytedance/Desktop/test/skfiy/dist/skfiy.app/Contents/MacOS/skfiy --remote-debugging-port=9244",
@@ -278,122 +318,43 @@ describe("Finder product smoke script", () => {
   });
 
   it("classifies a completed Finder organization with expected after tree as passed", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
     const {
       classifyFinderSmokeEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifyFinderSmokeEvidence: (input: Record<string, unknown>) => string;
-    };
+    } = await loadFinderSmokePlan();
 
-    expect(classifyFinderSmokeEvidence({
-      appLaunchViaOpen: true,
-      runnerHasTmux: false,
-      finderObservation: {
-        result: "passed",
-        screenshotPath: "/tmp/skfiy/finder-before.png",
-        frontmostBundleId: "com.apple.finder",
-        windowCount: 1
-      },
-      finderSemanticObservation: {
-        result: "passed",
-        source: "finder-applescript",
-        frontmostBundleId: "com.apple.finder",
-        targetPath: "/tmp/skfiy-finder-smoke",
-        selectedCount: 1
-      },
-      finderPlanPreview: createFinderPlanPreviewEvidence(),
-      finderPlanConfirmation: {
-        result: "passed",
-        reason: "Finder current-folder organization needs confirmation after plan preview.",
-        confirmedAfterPreview: true
-      },
-      events: [{ status: "completed", message: "Finder test folder organized." }],
-      afterTree: [
-        "Code/script.ts",
-        "Documents/notes.pdf",
-        "Images/photo.png"
-      ]
-    })).toBe("passed");
+    expect(classifyFinderSmokeEvidence(createCompletedFinderEvidence())).toBe("passed");
   });
 
   it("classifies a current Finder folder organization only when semantic target matches the fixture", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
     const {
       classifyFinderSmokeEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifyFinderSmokeEvidence: (input: Record<string, unknown>) => string;
-    };
+    } = await loadFinderSmokePlan();
 
-    const baseEvidence = {
-      appLaunchViaOpen: true,
-      runnerHasTmux: false,
+    const baseEvidence = createCompletedFinderEvidence({
       targetMode: "current-finder-folder",
-      fixtureRoot: "/tmp/skfiy-finder-smoke",
-      finderObservation: {
-        result: "passed",
-        screenshotPath: "/tmp/skfiy/finder-before.png",
-        frontmostBundleId: "com.apple.finder",
-        windowCount: 1
-      },
-      finderPlanPreview: createFinderPlanPreviewEvidence(),
-      finderPlanConfirmation: {
-        result: "passed",
-        reason: "Finder current-folder organization needs confirmation after plan preview.",
-        confirmedAfterPreview: true
-      },
-      events: [{ status: "completed", message: "Finder test folder organized." }],
-      afterTree: [
-        "Code/script.ts",
-        "Documents/notes.pdf",
-        "Images/photo.png"
-      ]
-    };
+      fixtureRoot: DEFAULT_FIXTURE_ROOT
+    });
+
+    expect(classifyFinderSmokeEvidence(baseEvidence)).toBe("passed");
 
     expect(classifyFinderSmokeEvidence({
       ...baseEvidence,
-      finderSemanticObservation: {
-        result: "passed",
-        source: "finder-applescript",
-        frontmostBundleId: "com.apple.finder",
-        targetPath: "/tmp/skfiy-finder-smoke",
-        selectedCount: 0
-      }
-    })).toBe("passed");
-
-    expect(classifyFinderSmokeEvidence({
-      ...baseEvidence,
-      finderSemanticObservation: {
-        result: "passed",
-        source: "finder-applescript",
-        frontmostBundleId: "com.apple.finder",
-        targetPath: "/tmp/skfiy-finder-smoke",
-        selectedCount: 0
-      },
       finderPlanConfirmation: undefined
     })).toBe("failed");
 
     expect(classifyFinderSmokeEvidence({
       ...baseEvidence,
-      finderSemanticObservation: {
-        result: "passed",
-        source: "finder-applescript",
-        frontmostBundleId: "com.apple.finder",
+      finderSemanticObservation: createPassedFinderSemanticObservation({
         targetPath: "/tmp/other-folder",
         selectedCount: 0
-      }
+      })
     })).toBe("failed");
   });
 
   it("reads the latest Finder smoke evidence that matches the isolated fixture root", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
     const {
       readFinderSmokeEventEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      readFinderSmokeEventEvidence: (input: Record<string, unknown>) => {
-        finderSemanticObservation: Record<string, unknown>;
-        finderPlanPreview: Record<string, unknown>;
-      };
-    };
+    } = await loadFinderSmokePlan();
     const fixtureRoot = "/tmp/skfiy-finder-smoke-CZSwTE";
     const parentRoot = "/tmp";
 
@@ -453,102 +414,38 @@ describe("Finder product smoke script", () => {
   });
 
   it("classifies a selected Finder folder organization only when semantic selection contains the fixture directory", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
     const {
       classifyFinderSmokeEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifyFinderSmokeEvidence: (input: Record<string, unknown>) => string;
-    };
+    } = await loadFinderSmokePlan();
 
-    const baseEvidence = {
-      appLaunchViaOpen: true,
-      runnerHasTmux: false,
+    const baseEvidence = createCompletedFinderEvidence({
       targetMode: "selected-finder-folder",
-      fixtureRoot: "/tmp/skfiy-finder-smoke",
-      finderObservation: {
-        result: "passed",
-        screenshotPath: "/tmp/skfiy/finder-before.png",
-        frontmostBundleId: "com.apple.finder",
-        windowCount: 1
-      },
-      finderPlanPreview: createFinderPlanPreviewEvidence(),
-      finderPlanConfirmation: {
-        result: "passed",
-        reason: "Finder selected-folder organization needs confirmation after plan preview.",
-        confirmedAfterPreview: true
-      },
-      events: [{ status: "completed", message: "Finder test folder organized." }],
-      afterTree: [
-        "Code/script.ts",
-        "Documents/notes.pdf",
-        "Images/photo.png"
-      ]
-    };
+      fixtureRoot: DEFAULT_FIXTURE_ROOT
+    });
+
+    expect(classifyFinderSmokeEvidence(baseEvidence)).toBe("passed");
 
     expect(classifyFinderSmokeEvidence({
       ...baseEvidence,
-      finderSemanticObservation: {
-        result: "passed",
-        source: "finder-applescript",
-        frontmostBundleId: "com.apple.finder",
+      finderSemanticObservation: createPassedFinderSemanticObservation({
         targetPath: "/tmp",
         selectedCount: 1,
-        selectedItems: [
-          {
-            path: "/tmp/skfiy-finder-smoke",
-            name: "skfiy-finder-smoke",
-            kind: "directory"
-          }
-        ]
-      }
-    })).toBe("passed");
-
-    expect(classifyFinderSmokeEvidence({
-      ...baseEvidence,
-      finderSemanticObservation: {
-        result: "passed",
-        source: "finder-applescript",
-        frontmostBundleId: "com.apple.finder",
-        targetPath: "/tmp",
-        selectedCount: 1,
-        selectedItems: [
-          {
-            path: "/tmp/other-folder",
-            name: "other-folder",
-            kind: "directory"
-          }
-        ]
-      }
+        selectedItems: [{
+          path: "/tmp/other-folder",
+          name: "other-folder",
+          kind: "directory"
+        }]
+      })
     })).toBe("failed");
   });
 
   it("classifies a Finder drag probe with drag evidence and expected after tree as passed", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
     const {
       classifyFinderSmokeEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifyFinderSmokeEvidence: (input: Record<string, unknown>) => string;
-    };
+    } = await loadFinderSmokePlan();
 
-    expect(classifyFinderSmokeEvidence({
-      appLaunchViaOpen: true,
-      runnerHasTmux: false,
+    expect(classifyFinderSmokeEvidence(createCompletedFinderEvidence({
       targetMode: "drag-probe",
-      fixtureRoot: "/tmp/skfiy-finder-smoke",
-      finderObservation: {
-        result: "passed",
-        screenshotPath: "/tmp/skfiy/finder-before.png",
-        frontmostBundleId: "com.apple.finder",
-        windowCount: 1
-      },
-      finderSemanticObservation: {
-        result: "passed",
-        source: "finder-applescript",
-        frontmostBundleId: "com.apple.finder",
-        targetPath: "/tmp/skfiy-finder-smoke",
-        selectedCount: 0
-      },
-      finderPlanPreview: createFinderPlanPreviewEvidence(),
       finderDragProbe: {
         result: "passed",
         source: "finder-hid-drag",
@@ -560,48 +457,23 @@ describe("Finder product smoke script", () => {
           status: "executing",
           message: "Verified drag: Finder drag probe from 260,360 to 580,360 over 300ms."
         },
-        { status: "completed", message: "Finder test folder organized." }
-      ],
-      afterTree: [
-        "Code/script.ts",
-        "Documents/notes.pdf",
-        "Images/photo.png"
+        COMPLETED_EVENT
       ]
-    })).toBe("passed");
+    }))).toBe("passed");
   });
 
   it("classifies a Finder item drag/drop with layout and filesystem evidence as passed", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
     const {
       classifyFinderSmokeEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifyFinderSmokeEvidence: (input: Record<string, unknown>) => string;
-    };
+    } = await loadFinderSmokePlan();
 
-    expect(classifyFinderSmokeEvidence({
-      appLaunchViaOpen: true,
-      runnerHasTmux: false,
+    expect(classifyFinderSmokeEvidence(createCompletedFinderEvidence({
       targetMode: "item-drag-drop",
-      fixtureRoot: "/tmp/skfiy-finder-smoke",
-      finderObservation: {
-        result: "passed",
-        screenshotPath: "/tmp/skfiy/finder-before.png",
-        frontmostBundleId: "com.apple.finder",
-        windowCount: 1
-      },
-      finderSemanticObservation: {
-        result: "passed",
-        source: "finder-applescript",
-        frontmostBundleId: "com.apple.finder",
-        targetPath: "/tmp/skfiy-finder-smoke",
-        selectedCount: 0
-      },
-      finderPlanPreview: createFinderPlanPreviewEvidence(),
       finderItemDragDrop: {
         result: "passed",
         source: "finder-applescript-layout+hid-drag",
         frontmostBundleId: "com.apple.finder",
-        folderPath: "/tmp/skfiy-finder-smoke",
+        folderPath: DEFAULT_FIXTURE_ROOT,
         movedItem: "photo.png",
         targetItem: "Images",
         from: { x: 160, y: 220 },
@@ -610,25 +482,17 @@ describe("Finder product smoke script", () => {
       events: [
         {
           status: "executing",
-          message: "Verified item_drag_drop: Dragged Finder item: /tmp/skfiy-finder-smoke/photo.png -> /tmp/skfiy-finder-smoke/Images/photo.png"
+          message: `Verified item_drag_drop: Dragged Finder item: ${DEFAULT_FIXTURE_ROOT}/photo.png -> ${DEFAULT_FIXTURE_ROOT}/Images/photo.png`
         },
-        { status: "completed", message: "Finder test folder organized." }
-      ],
-      afterTree: [
-        "Code/script.ts",
-        "Documents/notes.pdf",
-        "Images/photo.png"
+        COMPLETED_EVENT
       ]
-    })).toBe("passed");
+    }))).toBe("passed");
   });
 
   it("classifies Finder permission blockers from any observation lane as blocked", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
     const {
       classifyFinderSmokeEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifyFinderSmokeEvidence: (input: Record<string, unknown>) => string;
-    };
+    } = await loadFinderSmokePlan();
     const blockedCases = [
       {
         finderObservation: {
@@ -659,36 +523,19 @@ describe("Finder product smoke script", () => {
     ];
 
     for (const blockedCase of blockedCases) {
-      expect(classifyFinderSmokeEvidence({
-        appLaunchViaOpen: true,
-        runnerHasTmux: false,
-        events: [{ status: "completed", message: "Finder test folder organized." }],
-        afterTree: [
-          "Code/script.ts",
-          "Documents/notes.pdf",
-          "Images/photo.png"
-        ],
-        ...blockedCase
-      })).toBe("blocked");
+      expect(classifyFinderSmokeEvidence(createCompletedFinderEvidence(blockedCase))).toBe("blocked");
     }
   });
 
   it("fails completed Finder organization when required observation evidence is missing", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
     const {
       classifyFinderSmokeEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifyFinderSmokeEvidence: (input: Record<string, unknown>) => string;
-    };
+    } = await loadFinderSmokePlan();
     const completedBase = {
       appLaunchViaOpen: true,
       runnerHasTmux: false,
-      events: [{ status: "completed", message: "Finder test folder organized." }],
-      afterTree: [
-        "Code/script.ts",
-        "Documents/notes.pdf",
-        "Images/photo.png"
-      ]
+      events: [COMPLETED_EVENT],
+      afterTree: EXPECTED_AFTER_TREE
     };
 
     expect(classifyFinderSmokeEvidence(completedBase)).toBe("failed");
@@ -703,66 +550,19 @@ describe("Finder product smoke script", () => {
   });
 
   it("accepts selected-folder semantic evidence when skfiy is frontmost after AppleEvents consent", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
     const {
       classifyFinderSmokeEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifyFinderSmokeEvidence: (input: Record<string, unknown>) => string;
-    };
+    } = await loadFinderSmokePlan();
     const fixtureRoot = "/var/folders/skfiy-finder-smoke-abc123";
 
-    expect(classifyFinderSmokeEvidence({
-      appLaunchViaOpen: true,
-      runnerHasTmux: false,
+    expect(classifyFinderSmokeEvidence(createCompletedFinderEvidence({
       targetMode: "selected-finder-folder",
       fixtureRoot,
-      finderObservation: {
-        result: "passed",
-        screenshotPath: "/tmp/skfiy/finder-before.png",
-        frontmostBundleId: "com.apple.finder"
-      },
-      finderSemanticObservation: {
-        result: "passed",
-        source: "finder-applescript",
-        frontmostBundleId: "com.sskift.skfiy",
-        targetPath: "/var/folders",
-        selectedCount: 1,
-        selectedItems: [
-          {
-            path: fixtureRoot,
-            name: "skfiy-finder-smoke-abc123",
-            kind: "directory"
-          }
-        ]
-      },
-      finderPlanPreview: {
-        result: "passed",
-        rootPath: fixtureRoot,
-        operationCount: 6,
-        destructiveOperationCount: 0,
-        createFolders: [
-          `${fixtureRoot}/Images`,
-          `${fixtureRoot}/Documents`,
-          `${fixtureRoot}/Code`
-        ],
-        moveFiles: [
-          { from: `${fixtureRoot}/photo.png`, to: `${fixtureRoot}/Images/photo.png` },
-          { from: `${fixtureRoot}/notes.pdf`, to: `${fixtureRoot}/Documents/notes.pdf` },
-          { from: `${fixtureRoot}/script.ts`, to: `${fixtureRoot}/Code/script.ts` }
-        ]
-      },
-      finderPlanConfirmation: {
-        result: "passed",
-        confirmedAfterPreview: true,
-        reason: "Finder selected-folder organization needs confirmation after plan preview."
-      },
-      events: [{ status: "completed", message: "Finder test folder organized." }],
-      afterTree: [
-        "Code/script.ts",
-        "Documents/notes.pdf",
-        "Images/photo.png"
-      ]
-    })).toBe("passed");
+      finderSemanticObservation: createSelectedFolderSemanticObservation(
+        fixtureRoot,
+        "com.sskift.skfiy"
+      )
+    }))).toBe("passed");
   });
 
 });
