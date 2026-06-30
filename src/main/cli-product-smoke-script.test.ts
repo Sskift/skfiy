@@ -23,6 +23,7 @@ describe("CLI product smoke script", () => {
     const defaults = createDefaultCliSmokeOptions("/repo");
     const matrixIds = CLI_COMMAND_MATRIX.map((command) => command.id);
 
+    expect(matrixIds).not.toContain("commands-json");
     expect(matrixIds).not.toContain("smoke-dashboard-json");
     expect(CLI_COMMAND_MATRIX.some((command) => "nestedProductSmoke" in command)).toBe(false);
     expect(createCliSmokeCommandRuns(defaults).map((run) => run.id)).toEqual(matrixIds);
@@ -144,27 +145,6 @@ function createPassingCommandEvidence(command: { id: string; args: string[] }) {
         bind: { host: "127.0.0.1", port: 51234 }
       },
       cleanup: { exited: true }
-    };
-  }
-
-  if (command.id === "commands-json") {
-    return {
-      ...base,
-      stdoutJson: {
-        schemaVersion: 1,
-        command: "commands",
-        result: "available",
-        commandCount: 4,
-        surface: {
-          schemaVersion: 1,
-          commands: [
-            { path: "commands" },
-            { path: "status" },
-            { path: "mcp serve" },
-            { path: "smoke codex-plugin" }
-          ]
-        }
-      }
     };
   }
 

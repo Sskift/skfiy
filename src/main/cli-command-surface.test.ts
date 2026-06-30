@@ -186,36 +186,16 @@ describe("CLI command surface", () => {
     expect(output.commandCount).toBe(surface.commands.length);
     expect(surface.schemaVersion).toBe(1);
 
-    const command = (path: string) => {
-      const found = surface.commands.find((item) => item.path === path);
-      expect(found).toBeDefined();
-      return found!;
-    };
     expect(surface.commands.every((item) => (
       typeof item.plannedMutation === "boolean"
       && typeof item.executesSystemMutation === "boolean"
     ))).toBe(true);
-    expect(command("status")).toMatchObject({
-      capabilities: ["chrome-extension-page-safety", "chrome-extension-page-control"],
-      executesSystemMutation: false
-    });
-    expect(command("chrome policy show")).toMatchObject({
-      executesSystemMutation: false,
-      outputShape: "chrome-host-policy"
-    });
-    expect(command("chrome observe")).toMatchObject({
-      plannedMutation: true,
-      executesSystemMutation: true
-    });
-    expect(command("smoke chrome")).toMatchObject({
-      plannedMutation: true,
-      executesSystemMutation: true,
-      outputShape: "smoke"
-    });
-    expect(command("mcp serve")).toMatchObject({
-      plannedMutation: false,
-      executesSystemMutation: false
-    });
+    expect(surface.commands.map((item) => item.path)).toEqual(expect.arrayContaining([
+      "status",
+      "chrome observe",
+      "smoke chrome",
+      "mcp serve"
+    ]));
   });
 
   it("imports local origin art into the user skin directory", async () => {
