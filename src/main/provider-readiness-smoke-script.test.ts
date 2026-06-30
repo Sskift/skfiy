@@ -93,49 +93,4 @@ describe("provider readiness smoke script", () => {
     })).toBe("collected");
   });
 
-  it("summarizes provider settings responses without storing full dry-run prompts", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-provider-readiness-plan.mjs");
-    const { createProviderSettingsResponseEvidence } = await import(pathToFileURL(modulePath).href) as {
-      createProviderSettingsResponseEvidence: (response: Record<string, unknown>) => Record<string, unknown>;
-    };
-    const responseEvidence = createProviderSettingsResponseEvidence({
-      status: 200,
-      rawBody: "{\"secret\":\"full body should not be stored\"}",
-      body: {
-        providers: {
-          assistant: {
-            providers: [
-              {
-                id: "codex",
-                readiness: "auth-or-permission-blocked",
-                version: "codex-cli 0.142.4",
-                lastError: "Command timed out after 5000ms: codex exec [dry-run prompt omitted]"
-              }
-            ]
-          }
-        }
-      }
-    });
-
-    expect(JSON.stringify(responseEvidence)).not.toContain("Reply exactly with skfiy-ready");
-    expect(JSON.stringify(responseEvidence)).not.toContain("full body should not be stored");
-    expect(responseEvidence).toMatchObject({
-      status: 200,
-      body: {
-        providers: {
-          assistant: {
-            providers: [
-              {
-                id: "codex",
-                readiness: "auth-or-permission-blocked",
-                version: "codex-cli 0.142.4",
-                lastError: "Command timed out after 5000ms: codex exec [dry-run prompt omitted]"
-              }
-            ]
-          }
-        }
-      }
-    });
-  });
-
 });

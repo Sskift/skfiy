@@ -77,6 +77,7 @@ async function main() {
       evidence.cleanup = await terminateDashboardProcess(dashboardProcess);
     }
     await smokeLock?.release();
+    trimProviderReadinessSmokeEvidence(evidence);
 
     if (options.outputPath) {
       try {
@@ -174,8 +175,7 @@ async function readJsonResponse(url, timeoutMs) {
   return {
     status: textResponse.status,
     headers: textResponse.headers,
-    body,
-    rawBody: textResponse.body
+    body
   };
 }
 
@@ -230,6 +230,41 @@ async function terminateDashboardProcess(child) {
       };
     })
   ]);
+}
+
+function trimProviderReadinessSmokeEvidence(evidence) {
+  delete evidence.cliStdout;
+  delete evidence.cliStderr;
+  evidence.cliOutput = summarizeDashboardCliOutput(evidence.cliOutput);
+  evidence.providerSettingsResponse = summarizeProviderSettingsResponse(evidence.providerSettingsResponse);
+}
+
+function summarizeDashboardCliOutput(cliOutput) {
+  if (!cliOutput || typeof cliOutput !== "object") {
+    return cliOutput;
+  }
+
+  return compactRecord({
+    command: cliOutput.command,
+    result: cliOutput.result,
+    url: cliOutput.url,
+    shouldOpen: cliOutput.shouldOpen,
+    tokenPrinted: cliOutput.tokenPrinted,
+    serverPid: cliOutput.serverPid
+  });
+}
+
+function summarizeProviderSettingsResponse(response) {
+  return compactRecord({
+    status: response?.status,
+    jsonParseError: response?.jsonParseError
+  });
+}
+
+function compactRecord(record) {
+  return Object.fromEntries(
+    Object.entries(record).filter(([, value]) => value !== undefined)
+  );
 }
 
 function waitForExit(child) {

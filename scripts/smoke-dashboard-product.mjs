@@ -102,6 +102,7 @@ async function main() {
       }
     }
     await smokeLock?.release();
+    trimDashboardSmokeEvidence(evidence);
 
     if (options.outputPath) {
       try {
@@ -242,8 +243,7 @@ async function readJsonResponse(url, timeoutMs) {
   return {
     status: textResponse.status,
     headers: textResponse.headers,
-    body,
-    rawBody: textResponse.body
+    body
   };
 }
 
@@ -279,6 +279,101 @@ function hasTokenLeak(parts) {
       || /"tokenPrinted"\s*:\s*true/i.test(part)
       || /"token"\s*:\s*"[^"]+"/i.test(part)
     );
+}
+
+function trimDashboardSmokeEvidence(evidence) {
+  delete evidence.cliStdout;
+  delete evidence.cliStderr;
+  evidence.cliOutput = summarizeDashboardCliOutput(evidence.cliOutput);
+  evidence.descriptorResponse = summarizeDescriptorResponse(evidence.descriptorResponse);
+  evidence.snapshotResponse = summarizeSnapshotResponse(evidence.snapshotResponse);
+  evidence.shellResponse = summarizeShellResponse(evidence.shellResponse);
+}
+
+function summarizeDashboardCliOutput(cliOutput) {
+  if (!cliOutput || typeof cliOutput !== "object") {
+    return cliOutput;
+  }
+
+  return compactRecord({
+    command: cliOutput.command,
+    result: cliOutput.result,
+    url: cliOutput.url,
+    bind: cliOutput.bind,
+    shouldOpen: cliOutput.shouldOpen,
+    tokenPrinted: cliOutput.tokenPrinted,
+    serverPid: cliOutput.serverPid,
+    statePath: cliOutput.statePath,
+    descriptor: cliOutput.descriptor ? {
+      bind: cliOutput.descriptor.bind,
+      url: cliOutput.descriptor.url,
+      auth: cliOutput.descriptor.auth,
+      runtime: cliOutput.descriptor.runtime
+    } : undefined
+  });
+}
+
+function summarizeDescriptorResponse(response) {
+  const body = response?.body;
+
+  return compactRecord({
+    status: response?.status,
+    jsonParseError: response?.jsonParseError,
+    body: body ? {
+      bind: body.bind,
+      url: body.url,
+      auth: body.auth,
+      runtime: body.runtime
+    } : undefined
+  });
+}
+
+function summarizeSnapshotResponse(response) {
+  const snapshot = response?.body;
+  const dashboard = snapshot?.runtimeHealth?.dashboard;
+
+  return compactRecord({
+    status: response?.status,
+    jsonParseError: response?.jsonParseError,
+    body: snapshot ? {
+      schemaVersion: snapshot.schemaVersion,
+      generatedAt: snapshot.generatedAt,
+      runtimeHealth: {
+        package: snapshot.runtimeHealth?.package,
+        app: {
+          state: snapshot.runtimeHealth?.app?.state,
+          signing: {
+            state: snapshot.runtimeHealth?.app?.signing?.state
+          }
+        },
+        cli: {
+          state: snapshot.runtimeHealth?.cli?.state
+        },
+        dashboard: dashboard ? {
+          state: dashboard.state,
+          url: dashboard.url,
+          pid: dashboard.pid,
+          uptimeSeconds: dashboard.uptimeSeconds,
+          buildIdentity: dashboard.buildIdentity,
+          runtimeIdentity: dashboard.runtimeIdentity
+        } : undefined
+      },
+      alertCount: Array.isArray(snapshot.alerts) ? snapshot.alerts.length : undefined
+    } : undefined
+  });
+}
+
+function summarizeShellResponse(response) {
+  return compactRecord({
+    status: response?.status,
+    bodyBytes: typeof response?.body === "string" ? Buffer.byteLength(response.body) : undefined
+  });
+}
+
+function compactRecord(record) {
+  return Object.fromEntries(
+    Object.entries(record).filter(([, value]) => value !== undefined)
+  );
 }
 
 async function terminateDashboardProcess(child) {

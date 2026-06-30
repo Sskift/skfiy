@@ -29,6 +29,9 @@ import type {
   ChromeExtensionTabDiscoveryInput
 } from "./chrome-extension-page-control";
 
+const CHROME_EXTENSION_ID = "abcdefghijklmnopabcdefghijklmnop";
+const DASHBOARD_URL = "http://127.0.0.1:8787/";
+
 function createTempRoot(): string {
   return mkdtempSync(path.join(tmpdir(), "skfiy-cli-"));
 }
@@ -81,6 +84,117 @@ function createInstalledStatusReader(
     },
     ...overrides
   });
+}
+
+function createInstalledChromeStatusReader({
+  rootDir = "/repo",
+  extension = {},
+  hostPolicy,
+  pageControl,
+  dashboard = createReachableDashboardStatus(),
+  moneyRun
+}: {
+  rootDir?: string;
+  extension?: Record<string, unknown>;
+  hostPolicy?: Record<string, unknown>;
+  pageControl?: Record<string, unknown>;
+  dashboard?: Record<string, unknown>;
+  moneyRun?: Record<string, unknown>;
+} = {}) {
+  return createInstalledStatusReader(rootDir, {
+    extension: {
+      state: "connected",
+      bridge: "native-messaging",
+      liveConnection: "connected",
+      nativeHostState: "installed",
+      ...(hostPolicy ? { hostPolicy } : {}),
+      ...(pageControl ? { pageControl } : {}),
+      ...extension
+    },
+    nativeHost: {
+      state: "installed",
+      cliShimPath: path.join(rootDir, "dist", "skfiy"),
+      extensionIds: [CHROME_EXTENSION_ID]
+    },
+    dashboard,
+    ...(moneyRun ? { moneyRun } : {})
+  });
+}
+
+function createReachableDashboardStatus(): Record<string, unknown> {
+  return {
+    state: "running",
+    url: DASHBOARD_URL,
+    api: {
+      chromeHostPolicy: {
+        state: "reachable"
+      }
+    }
+  };
+}
+
+function createChromeHostPolicy(
+  policy: Record<string, unknown> = {}
+): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    state: Object.keys(policy).length > 0 ? "configured" : "default",
+    policy: {
+      defaultMode: "ask",
+      allowedHosts: [],
+      currentTurnAllowedHosts: [],
+      blockedHosts: [],
+      ...policy
+    }
+  };
+}
+
+function createHostPolicyBlockedPageControl({
+  host,
+  scheme,
+  hostPolicy = {
+    decision: "ask",
+    reason: "default_policy"
+  },
+  chromeHostPermission = {
+    state: "granted",
+    reason: "optional_host_permission_granted",
+    origins: [`https://${host}/*`]
+  },
+  chromeCapturePermission = {
+    state: "granted",
+    reason: "all_urls_granted",
+    origins: ["<all_urls>"]
+  }
+}: {
+  host: string;
+  scheme?: string;
+  hostPolicy?: Record<string, unknown>;
+  chromeHostPermission?: Record<string, unknown>;
+  chromeCapturePermission?: Record<string, unknown>;
+}): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    capable: false,
+    state: "blocked_by_host_policy",
+    reason: "Host policy has not allowed this page.",
+    source: "extension.connection.pageControl",
+    activeTab: {
+      state: "available",
+      tabId: 42,
+      windowId: 7,
+      ...(scheme ? { scheme } : {}),
+      host
+    },
+    hostPolicy,
+    chromeHostPermission,
+    chromeCapturePermission,
+    blockers: [{
+      code: "blocked_by_host_policy",
+      reason: "default_policy",
+      message: "Host policy has not allowed this page."
+    }]
+  };
 }
 
 async function runCliJson(
@@ -948,40 +1062,20 @@ describe("CLI command surface", () => {
   });
 
   it("distinguishes Chrome page-safety from missing page-control readiness", async () => {
-    const statusReader = createInstalledStatusReader("/repo", {
+    const statusReader = createInstalledChromeStatusReader({
+      hostPolicy: createChromeHostPolicy(),
       extension: {
-        state: "connected",
-        bridge: "native-messaging",
-        liveConnection: "connected",
-        nativeHostState: "installed",
         connection: {
           state: "connected",
           liveConnection: "connected",
-          launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
+          launchOrigin: `chrome-extension://${CHROME_EXTENSION_ID}/`,
           messageType: "skfiy.page.observe"
         },
-        hostPolicy: {
-          schemaVersion: 1,
-          state: "default",
-          policy: {
-            defaultMode: "ask",
-            allowedHosts: [],
-            currentTurnAllowedHosts: [],
-            blockedHosts: []
-          }
-        }
-      },
-      nativeHost: {
-        state: "installed",
-        cliShimPath: "/repo/dist/skfiy",
-        extensionIds: ["abcdefghijklmnopabcdefghijklmnop"]
-      },
-      dashboard: {
-        state: "running",
-        url: "http://127.0.0.1:8787/",
-        api: {
-          chromeHostPolicy: {
-            state: "reachable"
+        smoke: {
+          pageControl: {
+            state: "ready",
+            source: "old-smoke",
+            capabilities: { domActions: true }
           }
         }
       }
@@ -992,9 +1086,9 @@ describe("CLI command surface", () => {
         "status",
         "--json",
         "--extension-id",
-        "abcdefghijklmnopabcdefghijklmnop",
+        CHROME_EXTENSION_ID,
         "--dashboard-url",
-        "http://127.0.0.1:8787/"
+        DASHBOARD_URL
       ],
       rootDir: "/repo",
       homeDir: "/Users/tester",
@@ -1006,9 +1100,9 @@ describe("CLI command surface", () => {
         "doctor",
         "--json",
         "--extension-id",
-        "abcdefghijklmnopabcdefghijklmnop",
+        CHROME_EXTENSION_ID,
         "--dashboard-url",
-        "http://127.0.0.1:8787/"
+        DASHBOARD_URL
       ],
       rootDir: "/repo",
       homeDir: "/Users/tester",
@@ -1049,105 +1143,24 @@ describe("CLI command surface", () => {
         })
       ])
     });
+    expect(JSON.stringify(statusOutput)).not.toContain("old-smoke");
     expect([...statusRun.stderr, ...doctorRun.stderr]).toEqual([]);
   });
 
-  it("keeps historical page-control smoke output out of current readiness", async () => {
-    const { output, stderr } = await runCliJson({
-      argv: ["status", "--json", "--extension-id", "abcdefghijklmnopabcdefghijklmnop"],
-      rootDir: "/repo",
-      generatedAt: "2026-06-20T00:00:00.000Z",
-      keepDashboardAlive: false,
-      statusReader: createInstalledStatusReader("/repo", {
-        extension: {
-          state: "connected",
-          bridge: "native-messaging",
-          liveConnection: "connected",
-          nativeHostState: "installed",
-          smoke: {
-            pageControl: {
-              state: "ready",
-              source: "old-smoke",
-              capabilities: { domActions: true }
-            }
-          }
-        },
-        nativeHost: {
-          state: "installed",
-          cliShimPath: "/repo/dist/skfiy",
-          extensionIds: ["abcdefghijklmnopabcdefghijklmnop"]
+  it("does not treat Chrome internal pages as actionable Browser Context readiness blockers", async () => {
+    const statusReader = createInstalledChromeStatusReader({
+      pageControl: createHostPolicyBlockedPageControl({
+        host: "extensions",
+        chromeHostPermission: {
+            state: "not_applicable",
+            reason: "non_http_page",
+            origins: []
         }
       })
     });
 
-    expect(output).toMatchObject({
-      extension: {
-        capabilities: { pageControl: false },
-        pageControl: { state: "needs-action", source: "cli-status-derived" }
-      }
-    });
-    expect(JSON.stringify(output)).not.toContain("old-smoke");
-    expect(stderr).toEqual([]);
-  });
-
-  it("does not treat Chrome internal pages as actionable Browser Context readiness blockers", async () => {
-    const statusReader = createInstalledStatusReader("/repo", {
-      extension: {
-        state: "connected",
-        bridge: "native-messaging",
-        liveConnection: "connected",
-        nativeHostState: "installed",
-        pageControl: {
-          schemaVersion: 1,
-          capable: false,
-          state: "blocked_by_host_policy",
-          reason: "Host policy has not allowed this page.",
-          source: "extension.connection.pageControl",
-          activeTab: {
-            state: "available",
-            tabId: 42,
-            windowId: 7,
-            host: "extensions"
-          },
-          hostPolicy: {
-            decision: "ask",
-            reason: "default_policy"
-          },
-          chromeHostPermission: {
-            state: "not_applicable",
-            reason: "non_http_page",
-            origins: []
-          },
-          chromeCapturePermission: {
-            state: "granted",
-            reason: "all_urls_granted",
-            origins: ["<all_urls>"]
-          },
-          blockers: [{
-            code: "blocked_by_host_policy",
-            reason: "default_policy",
-            message: "Host policy has not allowed this page."
-          }]
-        }
-      },
-      nativeHost: {
-        state: "installed",
-        cliShimPath: "/repo/dist/skfiy",
-        extensionIds: ["abcdefghijklmnopabcdefghijklmnop"]
-      },
-      dashboard: {
-        state: "running",
-        url: "http://127.0.0.1:8787/",
-        api: {
-          chromeHostPolicy: {
-            state: "reachable"
-          }
-        }
-      },
-    });
-
     const { output, stderr } = await runCliJson({
-      argv: ["status", "--json", "--extension-id", "abcdefghijklmnopabcdefghijklmnop"],
+      argv: ["status", "--json", "--extension-id", CHROME_EXTENSION_ID],
       rootDir: "/repo",
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:00:00.000Z",
@@ -1171,60 +1184,11 @@ describe("CLI command surface", () => {
   });
 
   it("keeps Browser Context readiness blockers for ordinary HTTPS pages", async () => {
-    const statusReader = createInstalledStatusReader("/repo", {
-      extension: {
-        state: "connected",
-        bridge: "native-messaging",
-        liveConnection: "connected",
-        nativeHostState: "installed",
-        pageControl: {
-          schemaVersion: 1,
-          capable: false,
-          state: "blocked_by_host_policy",
-          reason: "Host policy has not allowed this page.",
-          source: "extension.connection.pageControl",
-          activeTab: {
-            state: "available",
-            tabId: 42,
-            windowId: 7,
-            scheme: "https:",
-            host: "bytedance.larkoffice.com"
-          },
-          hostPolicy: {
-            decision: "ask",
-            reason: "default_policy"
-          },
-          chromeHostPermission: {
-            state: "granted",
-            reason: "optional_host_permission_granted",
-            origins: ["https://bytedance.larkoffice.com/*"]
-          },
-          chromeCapturePermission: {
-            state: "granted",
-            reason: "all_urls_granted",
-            origins: ["<all_urls>"]
-          },
-          blockers: [{
-            code: "blocked_by_host_policy",
-            reason: "default_policy",
-            message: "Host policy has not allowed this page."
-          }]
-        }
-      },
-      nativeHost: {
-        state: "installed",
-        cliShimPath: "/repo/dist/skfiy",
-        extensionIds: ["abcdefghijklmnopabcdefghijklmnop"]
-      },
-      dashboard: {
-        state: "running",
-        url: "http://127.0.0.1:8787/",
-        api: {
-          chromeHostPolicy: {
-            state: "reachable"
-          }
-        }
-      },
+    const statusReader = createInstalledChromeStatusReader({
+      pageControl: createHostPolicyBlockedPageControl({
+        host: "bytedance.larkoffice.com",
+        scheme: "https:"
+      }),
       moneyRun: {
         state: "observing",
         session: "money-run",
@@ -1234,7 +1198,7 @@ describe("CLI command surface", () => {
     });
 
     const { output, stderr } = await runCliJson({
-      argv: ["status", "--json", "--extension-id", "abcdefghijklmnopabcdefghijklmnop"],
+      argv: ["status", "--json", "--extension-id", CHROME_EXTENSION_ID],
       rootDir: "/repo",
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:00:00.000Z",
@@ -1316,74 +1280,18 @@ describe("CLI command surface", () => {
   });
 
   it("does not keep a stale Browser Context host-policy blocker after the active host is allowed", async () => {
-    const statusReader = createInstalledStatusReader("/repo", {
-      extension: {
-        state: "connected",
-        bridge: "native-messaging",
-        liveConnection: "connected",
-        nativeHostState: "installed",
-        hostPolicy: {
-          schemaVersion: 1,
-          state: "configured",
-          policy: {
-            defaultMode: "ask",
-            allowedHosts: [],
-            currentTurnAllowedHosts: ["bytedance.larkoffice.com"],
-            blockedHosts: []
-          }
-        },
-        pageControl: {
-          schemaVersion: 1,
-          capable: false,
-          state: "blocked_by_host_policy",
-          reason: "Host policy has not allowed this page.",
-          source: "extension.connection.pageControl",
-          activeTab: {
-            state: "available",
-            tabId: 42,
-            windowId: 7,
-            scheme: "https:",
-            host: "bytedance.larkoffice.com"
-          },
-          hostPolicy: {
-            decision: "ask",
-            reason: "default_policy"
-          },
-          chromeHostPermission: {
-            state: "granted",
-            reason: "optional_host_permission_granted",
-            origins: ["https://bytedance.larkoffice.com/*"]
-          },
-          chromeCapturePermission: {
-            state: "granted",
-            reason: "all_urls_granted",
-            origins: ["<all_urls>"]
-          },
-          blockers: [{
-            code: "blocked_by_host_policy",
-            reason: "default_policy",
-            message: "Host policy has not allowed this page."
-          }]
-        }
-      },
-      nativeHost: {
-        state: "installed",
-        cliShimPath: "/repo/dist/skfiy",
-        extensionIds: ["abcdefghijklmnopabcdefghijklmnop"]
-      },
-      dashboard: {
-        state: "running",
-        url: "http://127.0.0.1:8787/",
-        api: {
-          chromeHostPolicy: {
-            state: "reachable"
-          }
-        }
-      }
+    const statusReader = createInstalledChromeStatusReader({
+      hostPolicy: createChromeHostPolicy({
+        currentTurnAllowedHosts: ["bytedance.larkoffice.com"]
+      }),
+      pageControl: createHostPolicyBlockedPageControl({
+        host: "bytedance.larkoffice.com",
+        scheme: "https:"
+      })
     });
 
     const { output, stderr } = await runCliJson({
-      argv: ["status", "--json", "--extension-id", "abcdefghijklmnopabcdefghijklmnop"],
+      argv: ["status", "--json", "--extension-id", CHROME_EXTENSION_ID],
       rootDir: "/repo",
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:00:00.000Z",
@@ -1397,12 +1305,8 @@ describe("CLI command surface", () => {
   });
 
   it("passes through Chrome page-control readiness from extension diagnostics into status and doctor", async () => {
-    const statusReader = createInstalledStatusReader("/repo", {
+    const statusReader = createInstalledChromeStatusReader({
       extension: {
-        state: "connected",
-        bridge: "native-messaging",
-        liveConnection: "connected",
-        nativeHostState: "installed",
         diagnostics: {
           currentTab: {
             state: "available",
@@ -1435,20 +1339,6 @@ describe("CLI command surface", () => {
             }
           }
         }
-      },
-      nativeHost: {
-        state: "installed",
-        cliShimPath: "/repo/dist/skfiy",
-        extensionIds: ["abcdefghijklmnopabcdefghijklmnop"]
-      },
-      dashboard: {
-        state: "running",
-        url: "http://127.0.0.1:8787/",
-        api: {
-          chromeHostPolicy: {
-            state: "reachable"
-          }
-        }
       }
     });
 
@@ -1457,7 +1347,7 @@ describe("CLI command surface", () => {
         "status",
         "--json",
         "--extension-id",
-        "abcdefghijklmnopabcdefghijklmnop"
+        CHROME_EXTENSION_ID
       ],
       rootDir: "/repo",
       homeDir: "/Users/tester",
@@ -1469,7 +1359,7 @@ describe("CLI command surface", () => {
         "doctor",
         "--json",
         "--extension-id",
-        "abcdefghijklmnopabcdefghijklmnop"
+        CHROME_EXTENSION_ID
       ],
       rootDir: "/repo",
       homeDir: "/Users/tester",

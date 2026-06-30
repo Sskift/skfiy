@@ -126,9 +126,7 @@ export function createProviderReadinessSummary(body) {
 export function createProviderSettingsResponseEvidence(response) {
   return compactRecord({
     status: response?.status,
-    headers: response?.headers,
-    jsonParseError: response?.jsonParseError,
-    body: sanitizeProviderSettingsBody(response?.body)
+    jsonParseError: response?.jsonParseError
   });
 }
 
@@ -170,74 +168,6 @@ function normalizeProviderReadiness(provider) {
     lastError: sanitizeProviderLastError(provider?.lastError),
     chatReady: readiness === "chat-ready",
     typedBlocker
-  });
-}
-
-function sanitizeProviderSettingsBody(body) {
-  if (!body || typeof body !== "object") {
-    return undefined;
-  }
-
-  const assistant = body.providers?.assistant;
-  const planner = body.providers?.planner;
-  return compactRecord({
-    schemaVersion: body.schemaVersion,
-    command: readString(body.command),
-    generatedAt: readString(body.generatedAt),
-    source: readString(body.source),
-    plannedMutation: body.plannedMutation === true,
-    executesSystemMutation: body.executesSystemMutation === true,
-    result: readString(body.result),
-    providers: compactRecord({
-      assistant: assistant && typeof assistant === "object"
-        ? compactRecord({
-          provider: readString(assistant.provider),
-          mode: readString(assistant.mode),
-          label: readString(assistant.label),
-          health: readString(assistant.health),
-          configured: assistant.configured === true,
-          readiness: readString(assistant.readiness),
-          selectedProvider: readString(assistant.selectedProvider),
-          timeoutMs: Number.isFinite(assistant.timeoutMs) ? assistant.timeoutMs : undefined,
-          providers: Array.isArray(assistant.providers)
-            ? assistant.providers.map(sanitizeAssistantProviderForEvidence).filter(Boolean)
-            : undefined,
-          detail: readString(assistant.detail),
-          lastError: sanitizeProviderLastError(assistant.lastError)
-        })
-        : undefined,
-      planner: planner && typeof planner === "object"
-        ? compactRecord({
-          provider: readString(planner.provider),
-          mode: readString(planner.mode),
-          label: readString(planner.label),
-          health: readString(planner.health),
-          externalProviderLabel: readString(planner.externalProviderLabel),
-          endpointConfigured: planner.endpointConfigured === true,
-          externalApiKeyConfigured: planner.externalApiKeyConfigured === true
-        })
-        : undefined
-    })
-  });
-}
-
-function sanitizeAssistantProviderForEvidence(provider) {
-  if (!provider || typeof provider !== "object") {
-    return undefined;
-  }
-
-  return compactRecord({
-    id: readString(provider.id),
-    label: readString(provider.label),
-    selected: provider.selected === true,
-    configured: provider.configured === true,
-    readiness: readString(provider.readiness),
-    binarySource: readString(provider.binarySource),
-    binaryPath: readString(provider.binaryPath),
-    resolvedBinaryPath: readString(provider.resolvedBinaryPath),
-    version: readString(provider.version),
-    readinessDetail: readString(provider.readinessDetail),
-    lastError: sanitizeProviderLastError(provider.lastError)
   });
 }
 

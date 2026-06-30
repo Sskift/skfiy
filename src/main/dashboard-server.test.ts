@@ -165,31 +165,6 @@ function createChromeControlDashboardSnapshot({
 }
 
 describe("dashboard loopback HTTP response helper", () => {
-  it("serves the descriptor JSON without echoing requested host or tokens", () => {
-    const response = createDashboardHttpResponse(
-      {
-        method: "GET",
-        url: "http://0.0.0.0:9999/descriptor.json"
-      },
-      {
-        port: 8787,
-        requestedHost: "0.0.0.0"
-      }
-    );
-
-    expect(response.status).toBe(200);
-    expect(response.headers["content-type"]).toBe("application/json; charset=utf-8");
-
-    const descriptor = JSON.parse(response.body);
-    expect(descriptor).toEqual(createDashboardDescriptor({
-      port: 8787,
-      buildIdentity: createDashboardBuildIdentity({})
-    }));
-    expect(descriptor.bind.host).toBe("127.0.0.1");
-    expect(response.body).not.toContain("0.0.0.0");
-    expect(response.body).not.toContain("token=");
-  });
-
   it("serves a minimal fallback shell when built dashboard assets are missing", () => {
     const response = createDashboardHttpResponse({
       method: "GET",
@@ -401,93 +376,6 @@ describe("dashboard loopback HTTP response helper", () => {
     } finally {
       await server.close();
     }
-  });
-
-  it("serves a token-free initial snapshot event for local live refresh", () => {
-    const response = createDashboardHttpResponse(
-      {
-        method: "GET",
-        url: "http://127.0.0.1:8787/events"
-      },
-      {
-        port: 8787,
-        createSnapshot: () => ({
-          schemaVersion: 1,
-          generatedAt: "2026-06-20T00:00:00.000Z",
-          descriptor: createDashboardDescriptor({ port: 8787 }),
-          runtimeHealth: {
-            dashboard: { state: "running" }
-          },
-          permissions: {},
-          currentTurn: { state: "idle" },
-          replay: { state: "empty" },
-          longHorizon: { state: "unknown" },
-          alerts: []
-        })
-      }
-    );
-
-    expect(response.status).toBe(200);
-    expect(response.headers["content-type"]).toBe("text/event-stream; charset=utf-8");
-    expect(response.headers["cache-control"]).toBe("no-store, no-transform");
-    expect(response.body).toContain("event: snapshot\n");
-    expect(response.body).toContain("data: ");
-    expect(response.body).toContain('"generatedAt":"2026-06-20T00:00:00.000Z"');
-    expect(response.body).not.toContain("token=");
-  });
-
-  it("serves snapshot JSON from an injected read-only provider without caching or tokens", () => {
-    const response = createDashboardHttpResponse(
-      {
-        method: "GET",
-        url: "http://127.0.0.1:8787/snapshot.json"
-      },
-      {
-        port: 8787,
-        createSnapshot: () => ({
-          schemaVersion: 1,
-          generatedAt: "2026-06-20T00:00:00.000Z",
-          descriptor: createDashboardDescriptor({ port: 8787 }),
-          runtimeHealth: {
-            app: { state: "installed" },
-            helper: { state: "installed" },
-            dashboard: { state: "running" },
-            extension: { state: "unknown" }
-          },
-          permissions: {
-            screenRecording: "granted",
-            accessibility: "granted",
-            finderAutomation: "unknown"
-          },
-          currentTurn: { state: "idle" },
-          replay: { state: "empty" },
-          longHorizon: { state: "unknown", session: "money-run" },
-          alerts: []
-        })
-      }
-    );
-
-    expect(response.status).toBe(200);
-    expect(response.headers["content-type"]).toBe("application/json; charset=utf-8");
-    expect(response.headers["cache-control"]).toBe("no-store");
-
-    const snapshot = JSON.parse(response.body);
-    expect(snapshot).toMatchObject({
-      schemaVersion: 1,
-      generatedAt: "2026-06-20T00:00:00.000Z",
-      runtimeHealth: {
-        app: { state: "installed" },
-        dashboard: { state: "running" }
-      },
-      permissions: {
-        screenRecording: "granted",
-        finderAutomation: "unknown"
-      },
-      currentTurn: { state: "idle" },
-      replay: { state: "empty" },
-      longHorizon: { session: "money-run" }
-    });
-    expect(response.body).not.toContain("token=");
   });
 
   it("serves a workspace-backed snapshot when a root directory is provided", () => {

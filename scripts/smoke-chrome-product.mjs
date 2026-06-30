@@ -24,7 +24,8 @@ import {
   parseChromeSmokeArgs,
   readInstalledExtensionActionTargetTabs,
   selectInstalledExtensionActionTargetTab,
-  selectInstalledExtensionChromeApp
+  selectInstalledExtensionChromeApp,
+  trimChromeSmokeEvidence
 } from "./smoke-chrome-plan.mjs";
 import { writeSmokeEvidence } from "./smoke-ghostty-plan.mjs";
 import { acquireSmokeLock } from "./smoke-lock.mjs";
@@ -114,14 +115,15 @@ async function main() {
         });
 
         await readRendererEvidence(cdp, evidence);
-        evidence.realCurrentPageRun = await runChromeBringYourOwnCurrentPageCommand(
+        const realCurrentPageRun = await runChromeBringYourOwnCurrentPageCommand(
           cdp,
           options,
           evidence
         );
+        evidence.realCurrentPageRun = summarizeChromeRun(realCurrentPageRun);
         evidence.currentPageRun = evidence.realCurrentPageRun;
-        evidence.events = evidence.realCurrentPageRun.events;
-        evidence.result = evidence.realCurrentPageRun.result;
+        evidence.events = realCurrentPageRun.events;
+        evidence.result = realCurrentPageRun.result;
         if (
           evidence.result === "passed"
           && (
@@ -190,16 +192,13 @@ async function main() {
       markChromeSmokeFailedWhen(evidence, evidence.currentPageRun.result !== "passed");
 
       evidence.sensitiveRun = await runChromeClassifiedSmokeRun(cdp, evidence, options, {
-        pageUrl: fixture.sensitiveUrl,
         command: sensitiveCommand
       });
 
       markChromeSmokeFailedWhen(evidence, evidence.sensitiveRun.result !== "sensitive-paused");
 
       evidence.formRun = await runChromeClassifiedSmokeRun(cdp, evidence, options, {
-        pageUrl: fixture.formUrl,
         command: formCommand,
-        fields: FORM_FIELDS,
         includeExtractedText: true,
         expectedText: FORM_EXPECTED_TEXT
       });
@@ -207,9 +206,7 @@ async function main() {
       markChromeSmokeFailedWhen(evidence, evidence.formRun.result !== "passed");
 
       evidence.sensitiveFormRun = await runChromeClassifiedSmokeRun(cdp, evidence, options, {
-        pageUrl: fixture.formUrl,
-        command: sensitiveFormCommand,
-        fields: SENSITIVE_FORM_FIELDS
+        command: sensitiveFormCommand
       });
 
       markChromeSmokeFailedWhen(evidence, evidence.sensitiveFormRun.result !== "sensitive-paused");
@@ -242,6 +239,7 @@ async function main() {
       await rm(evidence.fixtureRoot, { recursive: true, force: true });
     }
     await smokeLock?.release();
+    trimChromeSmokeEvidence(evidence);
 
     if (options.outputPath) {
       try {
@@ -1959,7 +1957,6 @@ async function runChromeCurrentPageSmokeRun(cdp, evidence, options) {
   const run = await runChromeCurrentPageCommand(cdp, CURRENT_PAGE_COMMAND, options);
 
   return {
-    ...run,
     result: classifyChromeCurrentPageSmokeEvidence({
       ...evidence,
       ...run
@@ -1971,7 +1968,6 @@ async function runChromeCurrentPageCommand(cdp, command, options) {
   const events = await runChromeProductCommand(cdp, command, options);
 
   return {
-    command,
     pageSnapshot: extractChromeCurrentPageSnapshot(events),
     events,
     extractedText: extractCompletedChromeCurrentPageText(events)
@@ -1979,9 +1975,7 @@ async function runChromeCurrentPageCommand(cdp, command, options) {
 }
 
 async function runChromeClassifiedSmokeRun(cdp, evidence, options, {
-  pageUrl,
   command,
-  fields,
   expectedText,
   includeExtractedText = false
 }) {
@@ -1989,11 +1983,6 @@ async function runChromeClassifiedSmokeRun(cdp, evidence, options, {
   const extractedText = includeExtractedText ? extractCompletedChromeText(events) : "";
 
   return {
-    pageUrl,
-    command,
-    ...(fields ? { fields } : {}),
-    events,
-    ...(includeExtractedText ? { extractedText } : {}),
     result: classifyChromeSmokeEvidence({
       ...evidence,
       events,
@@ -2001,6 +1990,10 @@ async function runChromeClassifiedSmokeRun(cdp, evidence, options, {
       ...(expectedText ? { expectedText } : {})
     })
   };
+}
+
+function summarizeChromeRun(run) {
+  return { result: run.result };
 }
 
 async function readRendererEvidence(cdp, evidence) {

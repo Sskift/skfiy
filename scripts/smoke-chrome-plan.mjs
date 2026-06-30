@@ -242,6 +242,140 @@ export function classifyChromeSmokeEvidence({
   return "passed";
 }
 
+export function trimChromeSmokeEvidence(evidence) {
+  const record = readRecord(evidence);
+  if (!record) {
+    return;
+  }
+
+  for (const field of [
+    "events",
+    "extractedText",
+    "runtimeStatus",
+    "startupWarnings",
+    "appPolicySettings"
+  ]) {
+    delete record[field];
+  }
+
+  for (const field of [
+    "readinessDiagnostics",
+    "nativeHostBridgeRun",
+    "installedExtensionRun",
+    "installedExtensionActionRun",
+    "currentPageRun",
+    "realCurrentPageRun",
+    "sensitiveRun",
+    "formRun",
+    "sensitiveFormRun"
+  ]) {
+    record[field] = summarizeChromeSmokeRun(record[field]);
+  }
+
+  record.permissions = summarizeChromeSmokePermissions(record.permissions);
+  record.pageControl = summarizeChromeSmokePageControl(record.pageControl);
+}
+
+const CHROME_SMOKE_TAB_FIELDS = ["state", "tabId", "windowId", "host", "scheme", "eligible", "blocker"];
+
+function summarizeChromeSmokeRun(run) {
+  const record = readRecord(run);
+  return record ? compactRecord({
+    ...pickFields(record, [
+      "result",
+      "reason",
+      "blockedReason",
+      "blockerReason",
+      "error",
+      "extensionId",
+      "launchOrigin",
+      "chromeVersion",
+      "recommendedBrowser"
+    ]),
+    selectedTargetTab: pickRecordFields(record.selectedTargetTab, CHROME_SMOKE_TAB_FIELDS)
+  }) : run;
+}
+
+function summarizeChromeSmokePageControl(pageControl) {
+  const record = readRecord(pageControl);
+  if (!record) {
+    return pageControl;
+  }
+
+  return compactRecord({
+    ...pickFields(record, [
+      "schemaVersion",
+      "capability",
+      "state",
+      "capable",
+      "reason",
+      "source",
+      "nextAction"
+    ]),
+    activeTab: pickRecordFields(record.activeTab, CHROME_SMOKE_TAB_FIELDS),
+    hostPolicy: pickRecordFields(record.hostPolicy, ["decision", "reason", "state"]),
+    chromeHostPermission: summarizeChromeSmokePermission(record.chromeHostPermission),
+    chromeCapturePermission: summarizeChromeSmokePermission(record.chromeCapturePermission),
+    contentScript: pickRecordFields(record.contentScript, ["state", "reason"]),
+    capabilities: summarizeBooleanRecord(record.capabilities),
+    blockers: Array.isArray(record.blockers)
+      ? record.blockers.map((blocker) => pickRecordFields(blocker, ["code", "reason", "message"])).filter(Boolean)
+      : undefined
+  });
+}
+
+function summarizeChromeSmokePermissions(permissions) {
+  const record = readRecord(permissions);
+  if (!record) {
+    return permissions;
+  }
+
+  return compactRecord({
+    screenRecording: readChromeSmokePermissionState(record.screenRecording),
+    accessibility: readChromeSmokePermissionState(record.accessibility),
+    finderAutomation: readChromeSmokePermissionState(record.finderAutomation)
+  });
+}
+
+function readChromeSmokePermissionState(value) {
+  const record = readRecord(value);
+  const state = record?.state ?? record?.status ?? value;
+
+  return typeof state === "string" ? state : undefined;
+}
+
+function summarizeChromeSmokePermission(permission) {
+  const record = readRecord(permission);
+  return record ? compactRecord({
+    ...pickFields(record, ["state", "reason", "origin"]),
+    origins: Array.isArray(record.origins)
+      ? record.origins.filter((origin) => typeof origin === "string")
+      : undefined
+  }) : undefined;
+}
+
+function summarizeBooleanRecord(value) {
+  const record = readRecord(value);
+  return record ? compactRecord(Object.fromEntries(
+    Object.entries(record).filter(([, entry]) => typeof entry === "boolean")
+  )) : undefined;
+}
+
+function pickRecordFields(value, fields) {
+  const record = readRecord(value);
+  return record ? compactRecord(pickFields(record, fields)) : undefined;
+}
+
+function pickFields(record, fields) {
+  return Object.fromEntries(fields.map((field) => [field, record[field]]));
+}
+
+function compactRecord(record) {
+  return Object.fromEntries(
+    Object.entries(record).filter(([, value]) => value !== undefined)
+  );
+}
+
 function hasInstalledExtensionSmokeEvidence(run) {
   if (isKnownInstalledExtensionSmokeBlocker(run)) {
     return true;

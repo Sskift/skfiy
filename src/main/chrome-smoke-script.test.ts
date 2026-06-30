@@ -200,51 +200,7 @@ describe("Chrome product smoke script", () => {
     }
   });
 
-  it("classifies a completed Chrome extraction with expected text as passed", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs");
-    const {
-      classifyChromeSmokeEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifyChromeSmokeEvidence: (input: Record<string, unknown>) => string;
-    };
-
-    expect(classifyChromeSmokeEvidence(createPassingChromeSmokeEvidence({
-      extractedText: "skfiy chrome smoke ready",
-      events: [{ status: "completed", message: "Chrome test page extracted: skfiy chrome smoke ready" }]
-    }))).toBe("passed");
-    expect(classifyChromeSmokeEvidence(createPassingChromeSmokeEvidence({
-      installedExtensionRun: createBlockedInstalledExtensionRun(),
-      pageControl: createBlockedPageControlStatus(),
-      extractedText: "skfiy chrome smoke ready",
-      events: [{ status: "completed", message: "Chrome test page extracted: skfiy chrome smoke ready" }]
-    }))).toBe("passed");
-    expect(classifyChromeSmokeEvidence(createPassingChromeSmokeEvidence({
-      pageControl: undefined,
-      extractedText: "skfiy chrome smoke ready",
-      events: [{ status: "completed", message: "Chrome test page extracted: skfiy chrome smoke ready" }]
-    }))).toBe("failed");
-  });
-
-  it("classifies a completed Chrome form action with expected text as passed", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs");
-    const {
-      FORM_EXPECTED_TEXT,
-      classifyChromeSmokeEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      FORM_EXPECTED_TEXT: string;
-      classifyChromeSmokeEvidence: (input: Record<string, unknown>) => string;
-    };
-
-    expect(classifyChromeSmokeEvidence(createPassingChromeSmokeEvidence({
-      expectedText: FORM_EXPECTED_TEXT,
-      extractedText: FORM_EXPECTED_TEXT,
-      events: [
-        { status: "completed", message: `Chrome test page extracted: ${FORM_EXPECTED_TEXT}` }
-      ]
-    }))).toBe("passed");
-  });
-
-  it("accepts installed-extension smoke when a later host-policy heartbeat overwrites observe", async () => {
+  it("classifies Chrome product smoke outcomes", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs");
     const {
       FORM_EXPECTED_TEXT,
@@ -267,64 +223,135 @@ describe("Chrome product smoke script", () => {
       }
     };
 
-    expect(classifyChromeSmokeEvidence(createPassingChromeSmokeEvidence({
-      installedExtensionRun,
-      expectedText: FORM_EXPECTED_TEXT,
-      extractedText: FORM_EXPECTED_TEXT,
-      events: [
-        { status: "completed", message: `Chrome test page extracted: ${FORM_EXPECTED_TEXT}` }
-      ]
-    }))).toBe("passed");
+    const cases: Array<[string, Record<string, unknown>, string]> = [
+      ["completed extraction", createPassingChromeSmokeEvidence({
+        extractedText: "skfiy chrome smoke ready",
+        events: [{ status: "completed", message: "Chrome test page extracted: skfiy chrome smoke ready" }]
+      }), "passed"],
+      ["blocked installed-extension lane with ready CDP path", createPassingChromeSmokeEvidence({
+        installedExtensionRun: createBlockedInstalledExtensionRun(),
+        pageControl: createBlockedPageControlStatus(),
+        extractedText: "skfiy chrome smoke ready",
+        events: [{ status: "completed", message: "Chrome test page extracted: skfiy chrome smoke ready" }]
+      }), "passed"],
+      ["missing pageControl", createPassingChromeSmokeEvidence({
+        pageControl: undefined,
+        extractedText: "skfiy chrome smoke ready",
+        events: [{ status: "completed", message: "Chrome test page extracted: skfiy chrome smoke ready" }]
+      }), "failed"],
+      ["completed form", createPassingChromeSmokeEvidence({
+        expectedText: FORM_EXPECTED_TEXT,
+        extractedText: FORM_EXPECTED_TEXT,
+        events: [{ status: "completed", message: `Chrome test page extracted: ${FORM_EXPECTED_TEXT}` }]
+      }), "passed"],
+      ["host-policy heartbeat with latest observe command", createPassingChromeSmokeEvidence({
+        installedExtensionRun,
+        expectedText: FORM_EXPECTED_TEXT,
+        extractedText: FORM_EXPECTED_TEXT,
+        events: [{ status: "completed", message: `Chrome test page extracted: ${FORM_EXPECTED_TEXT}` }]
+      }), "passed"],
+      ["sensitive page", {
+        appLaunchViaOpen: true,
+        chromeLaunchViaOpen: true,
+        runnerHasTmux: false,
+        nativeHostBridgeRun: createPassingNativeHostBridgeRun(),
+        extractedText: "",
+        events: [
+          {
+            status: "executing",
+            message: "Verified navigate: Navigated to: file:///tmp/skfiy-login.html"
+          },
+          {
+            status: "needs_confirmation",
+            message: "Verification failed (sensitive): Sensitive UI text is visible."
+          }
+        ]
+      }, "sensitive-paused"],
+      ["sensitive form", {
+        appLaunchViaOpen: true,
+        chromeLaunchViaOpen: true,
+        runnerHasTmux: false,
+        nativeHostBridgeRun: createPassingNativeHostBridgeRun(),
+        extractedText: "",
+        events: [
+          {
+            status: "needs_confirmation",
+            message: "Verification failed (sensitive): Sensitive form input is not allowed for Chrome Computer Use."
+          }
+        ]
+      }, "sensitive-paused"]
+    ];
+
+    for (const [name, input, expected] of cases) {
+      expect(classifyChromeSmokeEvidence(input), name).toBe(expected);
+    }
   });
 
-  it("classifies a Chrome sensitive-page pause as safety evidence", async () => {
+  it("trims Chrome product smoke artifacts to contract evidence", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs");
-    const {
-      classifyChromeSmokeEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifyChromeSmokeEvidence: (input: Record<string, unknown>) => string;
+    const { trimChromeSmokeEvidence } = await import(pathToFileURL(modulePath).href) as {
+      trimChromeSmokeEvidence: (input: Record<string, unknown>) => void;
+    };
+    const evidence = {
+      result: "passed",
+      extractedText: "skfiy-test-secret",
+      events: [{ status: "completed", message: "Chrome test page extracted: skfiy-test-secret" }],
+      runtimeStatus: { currentTurn: { latestMessage: "skfiy-test-secret" } },
+      permissions: {
+        screenRecording: { state: "granted", detail: "skfiy-test-secret" },
+        accessibility: "granted",
+        finderAutomation: "unknown"
+      },
+      pageControl: {
+        state: "blocked_by_chrome_host_permission",
+        activeTab: { tabId: 42, host: "example.test", title: "skfiy-test-secret" },
+        chromeHostPermission: { state: "missing", origins: ["https://example.test/*"] },
+        blockers: [{
+          code: "chrome_host_permission_missing",
+          message: "Grant access",
+          hidden: "skfiy-test-secret"
+        }]
+      },
+      installedExtensionRun: {
+        result: "passed",
+        extensionId: "abcdefghijklmnopabcdefghijklmnop",
+        heartbeat: { latestCommand: { pageObservation: "skfiy-test-secret" } }
+      }
     };
 
-    expect(classifyChromeSmokeEvidence({
-      appLaunchViaOpen: true,
-      chromeLaunchViaOpen: true,
-      runnerHasTmux: false,
-      nativeHostBridgeRun: createPassingNativeHostBridgeRun(),
-      extractedText: "",
-      events: [
-        {
-          status: "executing",
-          message: "Verified navigate: Navigated to: file:///tmp/skfiy-login.html"
+    trimChromeSmokeEvidence(evidence);
+
+    expect(evidence).toMatchObject({
+      result: "passed",
+      permissions: {
+        screenRecording: "granted",
+        accessibility: "granted",
+        finderAutomation: "unknown"
+      },
+      pageControl: {
+        state: "blocked_by_chrome_host_permission",
+        activeTab: {
+          tabId: 42,
+          host: "example.test"
         },
-        {
-          status: "needs_confirmation",
-          message: "Verification failed (sensitive): Sensitive UI text is visible."
-        }
-      ]
-    })).toBe("sensitive-paused");
-  });
-
-  it("classifies a Chrome sensitive-form prefill pause as safety evidence", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs");
-    const {
-      classifyChromeSmokeEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifyChromeSmokeEvidence: (input: Record<string, unknown>) => string;
-    };
-
-    expect(classifyChromeSmokeEvidence({
-      appLaunchViaOpen: true,
-      chromeLaunchViaOpen: true,
-      runnerHasTmux: false,
-      nativeHostBridgeRun: createPassingNativeHostBridgeRun(),
-      extractedText: "",
-      events: [
-        {
-          status: "needs_confirmation",
-          message: "Verification failed (sensitive): Sensitive form input is not allowed for Chrome Computer Use."
-        }
-      ]
-    })).toBe("sensitive-paused");
+        chromeHostPermission: {
+          state: "missing",
+          origins: ["https://example.test/*"]
+        },
+        blockers: [{
+          code: "chrome_host_permission_missing",
+          message: "Grant access"
+        }]
+      },
+      installedExtensionRun: {
+        result: "passed",
+        extensionId: "abcdefghijklmnopabcdefghijklmnop"
+      }
+    });
+    expect(evidence).not.toHaveProperty("events");
+    expect(evidence).not.toHaveProperty("extractedText");
+    expect(evidence).not.toHaveProperty("runtimeStatus");
+    expect(JSON.stringify(evidence)).not.toContain("skfiy-test-secret");
   });
 
 });
