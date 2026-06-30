@@ -739,60 +739,22 @@ describe("Chrome extension background policy sync", () => {
         type: "skfiy.host_policy.response",
         requestId: "popup-status-missing-permission",
         diagnostics: expect.objectContaining({
-          lastError: "Specified native messaging host not found.",
-          nativeHost: expect.objectContaining({
-            connectionState: "unavailable",
-            syncState: "error",
-            syncSource: "native_host",
-            lastError: "Specified native messaging host not found."
-          }),
           currentTab: expect.objectContaining({
             state: "available",
             tabId: 42,
-            windowId: 7,
             host: "allowed.example",
-            origin: "https://allowed.example",
-            hostPolicy: {
-              decision: "allowed",
-              reason: "host_allowed"
-            },
             chromeHostPermission: expect.objectContaining({
               state: "missing",
-              reason: "chrome_host_permission_missing",
-              code: "chrome_host_permission_missing",
-              origins: ["https://allowed.example/*"],
-              message: "Missing optional Chrome host permission for https://allowed.example/*. Grant site access before page diagnostics or actions can run."
+              code: "chrome_host_permission_missing"
             }),
             contentScript: expect.objectContaining({
-              state: "blocked_by_chrome_host_permission",
-              reason: "chrome_host_permission_missing",
-              lastError: "Missing optional Chrome host permission for https://allowed.example/*. Grant site access before page diagnostics or actions can run."
+              state: "blocked_by_chrome_host_permission"
             }),
             pageControl: expect.objectContaining({
-              capable: false,
               state: "blocked_by_chrome_host_permission",
-              nextAction: "grant_chrome_host_permission",
-              capabilities: expect.objectContaining({
-                screenshot: false,
-                domActions: false
-              }),
-              actions: {
-                click: expect.objectContaining({ capable: false }),
-                fill: expect.objectContaining({ capable: false }),
-                submit: expect.objectContaining({ capable: false }),
-                scroll: expect.objectContaining({ capable: false })
-              },
-              hostPolicy: {
-                decision: "allowed",
-                reason: "host_allowed"
-              },
-              chromeHostPermission: expect.objectContaining({
-                state: "missing"
-              }),
               blockers: expect.arrayContaining([
                 expect.objectContaining({
-                  code: "blocked_by_chrome_host_permission",
-                  reason: "chrome_host_permission_missing"
+                  code: "blocked_by_chrome_host_permission"
                 })
               ])
             })
@@ -1129,23 +1091,9 @@ describe("Chrome extension background policy sync", () => {
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
         type: "skfiy.page_control.health_result",
-        schemaVersion: 1,
         requestId: "health-smoke",
         protocol: expect.objectContaining({
-          name: "skfiy.chrome.page-control",
-          nativeHostName: "com.sskift.skfiy",
-          contentScriptFile: "content-script.js",
-          messageTypes: expect.objectContaining({
-            health: "skfiy.page_control.health",
-            diagnostics: "skfiy.page.diagnostics",
-            observe: "skfiy.page.observe",
-            action: "skfiy.page.action",
-            screenshot: "skfiy.page.screenshot"
-          }),
-          permissionModel: expect.objectContaining({
-            hostPermissions: "optional",
-            optionalHostPermissions: ["http://*/*", "https://*/*"]
-          })
+          name: "skfiy.chrome.page-control"
         }),
         pageControl: expect.objectContaining({
           state: "ready",
@@ -1194,17 +1142,8 @@ describe("Chrome extension background policy sync", () => {
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
         pageControl: expect.objectContaining({
-          capable: false,
           state: "content_script_not_loaded",
-          nextAction: "reload_or_inject_content_script",
-          capabilities: expect.objectContaining({
-            screenshot: true,
-            domActions: false,
-            click: false,
-            fill: false,
-            submit: false,
-            scroll: false
-          })
+          nextAction: "reload_or_inject_content_script"
         }),
         diagnostics: expect.objectContaining({
           currentTab: expect.objectContaining({

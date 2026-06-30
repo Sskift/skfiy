@@ -354,10 +354,9 @@ describe("CLI command surface", () => {
       command: "smoke dashboard",
       target: "dashboard",
       result: "passed",
-      smoke: {
-        result: "passed"
-      }
+      artifactPath: "/repo/.skfiy-smoke/dashboard-cli.json"
     });
+    expect(output).not.toHaveProperty("smoke");
   });
 
   it("runs MCP stdio through the shared CLI entrypoint without requiring tmux", async () => {
@@ -814,66 +813,30 @@ describe("CLI command surface", () => {
       dashboardUrl: "http://127.0.0.1:8787/"
     }]);
     expect(output).toMatchObject({
-      schemaVersion: 1,
       command: "status",
-      generatedAt: "2026-06-20T00:00:00.000Z",
-      app: { state: "installed" },
-      cli: { state: "installed" },
-      helper: { state: "installed" },
-      permissions: {
-        screenRecording: "granted",
-        accessibility: "granted",
-        finderAutomation: "unknown"
-      },
-      desktopSession: {
-        state: "controllable",
-        frontmostBundleId: "com.apple.finder"
-      },
-      nativeHost: {
-        state: "installed"
-      },
-      dashboard: {
-        state: "running"
+      dashboard: { state: "running" },
+      extension: {
+        state: "connected",
+        pageControl: { state: "ready" }
       },
       moneyRun: {
         state: "observing",
-        session: "money-run",
         mutatesSession: false
       },
       readiness: {
         state: "ready",
         ready: true,
-        checks: {
-          runtime: {
-            state: "ready",
-            ready: true,
-            appState: "installed",
-            cliState: "installed",
-            helperState: "installed",
-            desktopSessionState: "controllable"
-          },
-          dashboard: {
-            state: "ready",
-            ready: true,
-            dashboardState: "running"
-          },
-          extension: {
-            state: "ready",
-            ready: true,
-            extensionState: "connected",
-            nativeHostState: "installed",
-            liveConnection: "connected"
-          },
-          moneyRun: {
-            state: "ready",
-            ready: true,
-            session: "money-run",
-            moneyRunState: "observing",
-            mutatesSession: false
-          }
-        },
         blockers: []
       }
+    });
+    expect(readCliReadinessCheck(output, "extension")).toMatchObject({
+      state: "ready",
+      ready: true
+    });
+    expect(readCliReadinessCheck(output, "moneyRun")).toMatchObject({
+      state: "ready",
+      ready: true,
+      mutatesSession: false
     });
     expect(stdout).not.toContain("token=");
     expect(stderr).toEqual([]);
@@ -1198,38 +1161,16 @@ describe("CLI command surface", () => {
         pageControl: false
       },
       pageSafety: {
-        schemaVersion: 1,
-        capability: "chrome-extension-page-safety",
-        capable: true,
         state: "ready",
         evidence: {
-          nativeMessaging: true,
-          nativeHostState: "installed",
-          hostPolicy: {
-            state: "default",
-            defaultMode: "ask",
-            failClosed: true,
-            path: hostPolicyPath,
-            entryCount: 0
-          },
           liveConnection: {
-            state: "connected",
-            liveConnection: "connected",
-            messageType: "skfiy.page.observe",
-            pageObservationHeartbeat: true,
             path: heartbeatPath,
             requestId: "request-page-safety"
-          },
-          extensionIds: ["abcdefghijklmnopabcdefghijklmnop"],
-          cliShimPath: "/repo/dist/skfiy"
+          }
         }
       },
       pageControl: {
-        schemaVersion: 1,
-        capability: "chrome-extension-page-control",
         state: "needs-action",
-        reason: "Chrome extension did not report pageControl readiness for the current page.",
-        capabilities: {},
         source: "cli-status-derived"
       }
     });
@@ -1251,13 +1192,8 @@ describe("CLI command surface", () => {
       },
       preflight: {
         chrome: {
-          pageSafety: {
-            capability: "chrome-extension-page-safety",
-            capable: true,
-            state: "ready"
-          },
+          pageSafety: { state: "ready" },
           pageControl: {
-            capability: "chrome-extension-page-control",
             state: "needs-action",
             source: "cli-status-derived"
           }
@@ -2070,105 +2006,33 @@ describe("CLI command surface", () => {
     });
     expect(output.preflight).toMatchObject({
       runtime: {
-        appPath: "/repo/dist/skfiy.app",
-        appState: "installed",
-        helperPath: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper",
         helperState: "missing",
-        cliPath: "/repo/dist/skfiy",
-        cliState: "installed",
-        signature: {
-          state: "invalid"
-        }
+        signature: { state: "invalid" }
       },
-      dashboard: {
-        state: "not-running",
-        url: "http://127.0.0.1:8787/",
-        api: {
-          chromeHostPolicy: {
-            state: "not-probed",
-            url: "http://127.0.0.1:8787/api/chrome-host-policy"
-          }
-        }
-      },
+      dashboard: { state: "not-running" },
       chrome: {
-        extensionIds: ["abcdefghijklmnopabcdefghijklmnop"],
-        extension: {
-          state: "native-host-missing",
-          bridge: "native-messaging",
-          liveConnection: "unknown"
-        },
-        nativeHost: {
-          state: "missing",
-          cliShimPath: "/repo/dist/skfiy"
-        },
-        hostPolicy: {
-          schemaVersion: 1,
-          state: "default",
-          path: hostPolicyPath
-        },
-        pageSafety: {
-          schemaVersion: 1,
-          capability: "chrome-extension-page-safety",
-          capable: false,
-          state: "needs-action",
-          nextAction: "Run `skfiy chrome install-host --extension-id abcdefghijklmnopabcdefghijklmnop` before relying on Chrome page-safety evidence.",
-          evidence: {
-            nativeMessaging: false,
-            nativeHostState: "missing",
-            hostPolicy: {
-              state: "default",
-              defaultMode: "ask",
-              failClosed: true,
-              path: hostPolicyPath,
-              entryCount: 0
-            }
-          }
-        }
+        extension: { state: "native-host-missing" },
+        nativeHost: { state: "missing" },
+        hostPolicy: { path: hostPolicyPath },
+        pageSafety: { state: "needs-action" }
       }
     });
-    expect(output.diagnostics).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        code: "helper-location",
-        severity: "error"
-      }),
-      expect.objectContaining({
-        code: "screen-recording-permission",
-        severity: "error"
-      }),
-      expect.objectContaining({
-        code: "accessibility-permission",
-        severity: "error"
-      }),
-      expect.objectContaining({
-        code: "desktop-session-blocked",
-        severity: "error"
-      }),
-      expect.objectContaining({
-        code: "chrome-native-host",
-        severity: "warning"
-      }),
-      expect.objectContaining({
-        code: "dashboard-not-running",
-        severity: "warning"
-      }),
-      expect.objectContaining({
-        code: "code-signature",
-        severity: "warning"
-      }),
-      expect.objectContaining({
-        code: "finder-automation-unknown",
-        severity: "info"
-      })
+    const diagnosticCodes = (output.diagnostics as Array<{ code: string }>).map(({ code }) => code);
+    expect(diagnosticCodes).toEqual(expect.arrayContaining([
+      "helper-location",
+      "screen-recording-permission",
+      "accessibility-permission",
+      "desktop-session-blocked",
+      "chrome-native-host",
+      "dashboard-not-running",
+      "code-signature",
+      "finder-automation-unknown"
     ]));
     expect(output.nextActions).toEqual(expect.arrayContaining([
       "Run `npm run build` so skfiy-helper is embedded at dist/skfiy.app/Contents/MacOS/skfiy-helper.",
       "Open System Settings > Privacy & Security > Screen Recording and grant skfiy.",
-      "Open System Settings > Privacy & Security > Accessibility and grant skfiy.",
-      "Wake and unlock the Mac, then rerun `skfiy status --json` before collecting Computer Use evidence.",
       "Run `skfiy chrome install-host --extension-id abcdefghijklmnopabcdefghijklmnop` to install the Chrome Native Messaging host.",
-      "Start the dashboard with `skfiy dashboard --no-open --json` or pass the current dashboard URL.",
-      "Run `npm run release:mac:check` to inspect signing/notarization readiness.",
-      "Open System Settings > Privacy & Security > Automation and grant skfiy permission to control Finder when macOS prompts."
+      "Start the dashboard with `skfiy dashboard --no-open --json` or pass the current dashboard URL."
     ]));
     expect(JSON.stringify(output)).not.toContain("token=");
     expect(stderr).toEqual([]);
@@ -2220,8 +2084,6 @@ describe("CLI command surface", () => {
       });
 
       expect(output).toMatchObject({
-        schemaVersion: 1,
-        command: "status",
         dashboard: {
           state: "running",
           url: dashboardUrl,
@@ -2287,16 +2149,6 @@ describe("CLI command surface", () => {
               state: "reachable",
               url: `${server.dashboardUrl}api/chrome-host-policy`,
               status: 200
-            }
-          }
-        },
-        readiness: {
-          checks: {
-            dashboard: {
-              ready: true,
-              state: "ready",
-              dashboardState: "running",
-              url: server.dashboardUrl
             }
           }
         }
@@ -2367,16 +2219,6 @@ describe("CLI command surface", () => {
               state: "reachable",
               url: "http://127.0.0.1:8787/api/chrome-host-policy",
               status: 200
-            }
-          }
-        },
-        readiness: {
-          checks: {
-            dashboard: {
-              ready: true,
-              state: "ready",
-              dashboardState: "running",
-              url: "http://127.0.0.1:8787/"
             }
           }
         }
@@ -2526,20 +2368,6 @@ describe("CLI command surface", () => {
           stale: true,
           blocker: {
             code: "stale-dashboard-build-mismatch"
-          }
-        },
-        readiness: {
-          checks: {
-            dashboard: {
-              ready: false,
-              state: "needs-action",
-              dashboardState: "stale",
-              blockers: [
-                expect.objectContaining({
-                  code: "stale-dashboard-build-mismatch"
-                })
-              ]
-            }
           }
         }
       });

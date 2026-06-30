@@ -3619,13 +3619,20 @@ async function runSmokeCli({
   const result = typeof smoke?.result === "string"
     ? smoke.result
     : smokeResult.exitCode === 0 ? "completed" : "failed";
+  const artifactPath = readString(smoke?.artifactPath) ?? invocation.outputPath;
+  const reason = readString(smoke?.reason);
+  const stealsFocus = readBoolean(smoke?.stealsFocus);
+  const requiresFocusSteal = readBoolean(smoke?.requiresFocusSteal);
 
   stdout.write(`${JSON.stringify({
     ...createCliOutput(invocation, { generatedAt }),
     result,
     exitCode: smokeResult.exitCode,
-    smoke,
-    smokeStderr: smokeResult.stderr
+    ...(artifactPath ? { artifactPath } : {}),
+    ...(reason ? { reason } : {}),
+    ...(stealsFocus !== undefined ? { stealsFocus } : {}),
+    ...(requiresFocusSteal !== undefined ? { requiresFocusSteal } : {}),
+    ...(smokeResult.stderr ? { smokeStderr: smokeResult.stderr } : {})
   }, null, 2)}\n`);
 
   return smokeResult.exitCode;
