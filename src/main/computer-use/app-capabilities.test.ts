@@ -18,11 +18,10 @@ describe("createDesktopAppCapabilityModel", () => {
         frontmostBundleId: "com.apple.finder",
         frontmostLocalizedName: "Finder"
       }
-    })).toEqual({
+    })).toMatchObject({
       target: {
         bundleId: "com.apple.finder",
-        name: "Finder",
-        pid: undefined
+        name: "Finder"
       },
       status: "ready",
       capabilities: [

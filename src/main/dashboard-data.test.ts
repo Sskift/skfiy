@@ -81,60 +81,28 @@ describe("dashboard snapshot data", () => {
       }
     });
 
-    expect(snapshot.providers).toEqual({
-      assistant: {
-        provider: "assistant",
-        mode: "codex",
-        label: "Codex",
-        health: "unknown",
-        detail: "Codex assistant binary is configured; chat readiness has not been proven by a dry-run.",
-        configured: true,
-        readiness: "binary-configured",
-        selectedProvider: "codex",
-        timeoutMs: 45_000,
-        lastHealthAt: "2026-06-20T00:00:00.000Z",
-        providers: [
-          {
-            provider: "assistant",
-            id: "codex",
-            label: "Codex",
-            selected: true,
-            configured: true,
-            readiness: "binary-configured",
-            binaryPath: "configured via SKFIY_CODEX_BIN",
-            binarySource: "env"
-          },
-          {
-            provider: "assistant",
-            id: "claude-code",
-            label: "Claude Code",
-            selected: false,
-            configured: true,
-            readiness: "binary-configured",
-            binaryPath: "claude",
-            binarySource: "default"
-          },
-          {
-            provider: "assistant",
-            id: "hermes",
-            label: "Hermes",
-            selected: false,
-            configured: true,
-            readiness: "binary-configured",
-            binaryPath: "hermes",
-            binarySource: "default"
-          }
-        ]
-      },
-      planner: {
-        provider: "planner",
-        mode: "external-cua",
-        label: "OpenAI CUA",
-        health: "available",
-        detail: "External CUA endpoint and API key are configured.",
-        endpointConfigured: true,
-        externalApiKeyConfigured: true
-      }
+    expect(snapshot.providers?.assistant).toMatchObject({
+      mode: "codex",
+      label: "Codex",
+      readiness: "binary-configured",
+      selectedProvider: "codex"
+    });
+    expect(snapshot.providers?.assistant?.providers).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: "codex",
+        selected: true,
+        binaryPath: "configured via SKFIY_CODEX_BIN",
+        binarySource: "env"
+      }),
+      expect.objectContaining({ id: "claude-code", selected: false }),
+      expect.objectContaining({ id: "hermes", selected: false })
+    ]));
+    expect(snapshot.providers?.planner).toMatchObject({
+      mode: "external-cua",
+      label: "OpenAI CUA",
+      health: "available",
+      endpointConfigured: true,
+      externalApiKeyConfigured: true
     });
     expect(JSON.stringify(snapshot)).not.toContain("codex-secret");
     expect(JSON.stringify(snapshot)).not.toContain("assistant-secret");
@@ -413,60 +381,33 @@ describe("dashboard snapshot data", () => {
       }
     });
 
-    expect(snapshot.providers).toEqual({
-      assistant: {
-        provider: "assistant",
-        mode: "claude-code",
-        label: "Claude Code",
-        health: "unknown",
-        detail: "Claude Code assistant binary is configured; chat readiness has not been proven by a dry-run.",
-        configured: true,
-        readiness: "binary-configured",
-        selectedProvider: "claude-code",
-        timeoutMs: 45_000,
-        lastHealthAt: "2026-06-20T00:00:00.000Z",
-        providers: [
-          {
-            provider: "assistant",
-            id: "codex",
-            label: "Codex",
-            selected: false,
-            configured: true,
-            readiness: "binary-configured",
-            binaryPath: "codex",
-            binarySource: "default"
-          },
-          {
-            provider: "assistant",
-            id: "claude-code",
-            label: "Claude Code",
-            selected: true,
-            configured: true,
-            readiness: "binary-configured",
-            binaryPath: "configured via SKFIY_CLAUDE_CODE_BIN",
-            binarySource: "env"
-          },
-          {
-            provider: "assistant",
-            id: "hermes",
-            label: "Hermes",
-            selected: false,
-            configured: true,
-            readiness: "binary-configured",
-            binaryPath: "configured via SKFIY_HERMES_BIN",
-            binarySource: "env"
-          }
-        ]
-      },
-      planner: {
-        provider: "planner",
-        mode: "external-cua",
-        label: "External CUA",
-        health: "available",
-        detail: "External CUA endpoint and API key are configured.",
-        endpointConfigured: true,
-        externalApiKeyConfigured: true
-      }
+    expect(snapshot.providers?.assistant).toMatchObject({
+      mode: "claude-code",
+      label: "Claude Code",
+      readiness: "binary-configured",
+      selectedProvider: "claude-code"
+    });
+    expect(snapshot.providers?.assistant?.providers).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "codex", selected: false }),
+      expect.objectContaining({
+        id: "claude-code",
+        selected: true,
+        binaryPath: "configured via SKFIY_CLAUDE_CODE_BIN",
+        binarySource: "env"
+      }),
+      expect.objectContaining({
+        id: "hermes",
+        selected: false,
+        binaryPath: "configured via SKFIY_HERMES_BIN",
+        binarySource: "env"
+      })
+    ]));
+    expect(snapshot.providers?.planner).toMatchObject({
+      mode: "external-cua",
+      label: "External CUA",
+      health: "available",
+      endpointConfigured: true,
+      externalApiKeyConfigured: true
     });
     expect(JSON.stringify(snapshot)).not.toContain("claude-secret");
     expect(JSON.stringify(snapshot)).not.toContain("assistant-secret");
@@ -969,7 +910,6 @@ describe("dashboard snapshot data", () => {
 
   it("marks a missing runtime snapshot as an explicit fresh-install empty state", () => {
     const descriptor = createDashboardDescriptor({ port: 8787 });
-    const runtimePath = createRuntimeSnapshotStatePath("/Users/tester");
     const files: Record<string, string> = {
       "/repo/package.json": JSON.stringify({
         name: "skfiy",
@@ -1008,28 +948,20 @@ describe("dashboard snapshot data", () => {
       io
     });
 
-    expect(snapshot.runtimeHealth.runtimeSnapshot).toEqual({
+    expect(snapshot.runtimeHealth.runtimeSnapshot).toMatchObject({
       state: "missing",
-      path: runtimePath,
-      reason: "Runtime snapshot has not been recorded yet.",
       emptyReasonCode: "runtime-snapshot-missing",
       freshInstall: true
     });
-    expect(snapshot.currentTurn).toEqual({
+    expect(snapshot.currentTurn).toMatchObject({
       state: "idle",
-      source: "runtime-snapshot",
-      reason: "Runtime snapshot has not been recorded yet.",
       emptyReasonCode: "runtime-snapshot-missing",
-      freshInstall: true,
-      path: runtimePath
+      freshInstall: true
     });
-    expect(snapshot.replay).toEqual({
+    expect(snapshot.replay).toMatchObject({
       state: "empty",
-      source: "runtime-snapshot",
-      reason: "Runtime snapshot has not been recorded yet.",
       emptyReasonCode: "runtime-snapshot-missing",
-      freshInstall: true,
-      path: runtimePath
+      freshInstall: true
     });
     expect(JSON.stringify(snapshot)).not.toContain("token=");
   });

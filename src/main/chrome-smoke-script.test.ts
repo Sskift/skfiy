@@ -273,7 +273,6 @@ describe("Chrome product smoke script", () => {
     )).toBe("passed");
     expect(classifyInstalledExtensionActionSmokeEvidence(
       createPassingInstalledExtensionActionRun(fixtureUrl, {
-        selectedTargetTab: undefined,
         tabsRun: {
           result: "verified",
           discoveryMode: "extension",
@@ -352,13 +351,7 @@ describe("Chrome product smoke script", () => {
           tabs: [
             { id: 8, url: "chrome://extensions/", eligible: false, state: "blocked" }
           ]
-        },
-        observeRun: undefined,
-        fillRun: undefined,
-        clickRun: undefined,
-        submitRun: undefined,
-        scrollRun: undefined,
-        finalObserveRun: undefined
+        }
       })
     )).toBe("blocked");
     expect(classifyInstalledExtensionActionSmokeEvidence(

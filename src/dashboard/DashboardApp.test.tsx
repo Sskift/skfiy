@@ -230,12 +230,7 @@ describe("DashboardApp", () => {
     expect(screen.getByText("Loading assistant provider health.")).toBeInTheDocument();
 
     await act(async () => {
-      resolveProviderSettings(createProviderSettingsPayload({
-        mode: "external-cua",
-        externalProviderLabel: "OpenAI CUA",
-        externalEndpoint: "https://cua.example.test/plan",
-        externalApiKeyConfigured: true
-      }));
+      resolveProviderSettings(createProviderSettingsPayload());
       await providerSettingsPromise;
     });
 
@@ -246,12 +241,7 @@ describe("DashboardApp", () => {
 
   it("renders a user-control dashboard from the skfiy snapshot contract", async () => {
     render(<DashboardApp
-      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload({
-        mode: "external-cua",
-        externalProviderLabel: "OpenAI CUA",
-        externalEndpoint: "https://cua.example.test/plan",
-        externalApiKeyConfigured: true
-      }))}
+      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload())}
       loadSnapshot={vi.fn(async () => snapshot)}
     />);
 
@@ -293,12 +283,7 @@ describe("DashboardApp", () => {
 
   it("keeps the default dashboard scan path focused on chat, browser context, and user action", async () => {
     render(<DashboardApp
-      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload({
-        mode: "external-cua",
-        externalProviderLabel: "OpenAI CUA",
-        externalEndpoint: "https://cua.example.test/plan",
-        externalApiKeyConfigured: true
-      }))}
+      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload())}
       loadSnapshot={vi.fn(async () => snapshot)}
     />);
 
@@ -314,12 +299,7 @@ describe("DashboardApp", () => {
 
   it("frames Computer Use as an agent tool layer instead of a primary chat surface", async () => {
     render(<DashboardApp
-      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload({
-        mode: "external-cua",
-        externalProviderLabel: "OpenAI CUA",
-        externalEndpoint: "https://cua.example.test/plan",
-        externalApiKeyConfigured: true
-      }))}
+      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload())}
       loadSnapshot={vi.fn(async () => snapshot)}
     />);
 
@@ -372,12 +352,7 @@ describe("DashboardApp", () => {
     };
 
     render(<DashboardApp
-      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload({
-        mode: "external-cua",
-        externalProviderLabel: "OpenAI CUA",
-        externalEndpoint: "https://cua.example.test/plan",
-        externalApiKeyConfigured: true
-      }))}
+      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload())}
       loadSnapshot={vi.fn(async () => blockedSnapshot)}
     />);
 
@@ -438,12 +413,7 @@ describe("DashboardApp", () => {
     };
 
     render(<DashboardApp
-      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload({
-        mode: "external-cua",
-        externalProviderLabel: "OpenAI CUA",
-        externalEndpoint: "https://cua.example.test/plan",
-        externalApiKeyConfigured: true
-      }))}
+      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload())}
       loadSnapshot={vi.fn(async () => blockedSnapshot)}
     />);
 
@@ -512,12 +482,7 @@ describe("DashboardApp", () => {
     }));
 
     render(<DashboardApp
-      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload({
-        mode: "external-cua",
-        externalProviderLabel: "OpenAI CUA",
-        externalEndpoint: "https://cua.example.test/plan",
-        externalApiKeyConfigured: true
-      }))}
+      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload())}
       loadSnapshot={vi.fn(async () => blockedSnapshot)}
       runChromeAccessRecovery={runChromeAccessRecovery}
     />);
@@ -553,12 +518,7 @@ describe("DashboardApp", () => {
     };
 
     render(<DashboardApp
-      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload({
-        mode: "external-cua",
-        externalProviderLabel: "OpenAI CUA",
-        externalEndpoint: "https://cua.example.test/plan",
-        externalApiKeyConfigured: true
-      }))}
+      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload())}
       loadSnapshot={vi.fn(async () => blockedSnapshot)}
     />);
 
@@ -579,9 +539,6 @@ describe("DashboardApp", () => {
       if (url === "/api/provider-settings") {
         expect(init?.method).toBeUndefined();
         return createJsonResponse(createProviderSettingsPayload({
-          mode: "external-cua",
-          externalProviderLabel: "OpenAI CUA",
-          externalEndpoint: "https://cua.example.test/plan",
           externalApiKeyConfigured: false
         }));
       }
@@ -606,8 +563,6 @@ describe("DashboardApp", () => {
     const submittedBodies: unknown[] = [];
     let currentProviderSettings = createProviderSettingsPayload({
       mode: "local-deterministic",
-      externalProviderLabel: "External CUA",
-      externalEndpoint: undefined,
       externalApiKeyConfigured: false
     });
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -617,12 +572,7 @@ describe("DashboardApp", () => {
       }
       if (url === "/api/provider-settings" && init?.method === "POST") {
         submittedBodies.push(JSON.parse(String(init.body)));
-        currentProviderSettings = createProviderSettingsPayload({
-          mode: "external-cua",
-          externalProviderLabel: "OpenAI CUA",
-          externalEndpoint: "https://cua.example.test/plan",
-          externalApiKeyConfigured: true
-        });
+        currentProviderSettings = createProviderSettingsPayload();
         return createJsonResponse({
           ...currentProviderSettings,
           result: "configured"
@@ -687,12 +637,7 @@ describe("DashboardApp", () => {
   it("forgets a personal memory entry from dashboard controls and refreshes the snapshot", async () => {
     let currentSnapshot = snapshot;
     const loadSnapshot = vi.fn(async () => currentSnapshot);
-    const loadProviderSettings = vi.fn(async () => createProviderSettingsPayload({
-      mode: "external-cua",
-      externalProviderLabel: "OpenAI CUA",
-      externalEndpoint: "https://cua.example.test/plan",
-      externalApiKeyConfigured: true
-    }));
+    const loadProviderSettings = vi.fn(async () => createProviderSettingsPayload());
     const runPersonalMemoryAction = vi.fn(async (request: unknown) => {
       expect(request).toEqual({
         action: "forget",
@@ -736,12 +681,7 @@ describe("DashboardApp", () => {
   it("approves and rejects staged personal memory writes from dashboard controls", async () => {
     let currentSnapshot = snapshot;
     const loadSnapshot = vi.fn(async () => currentSnapshot);
-    const loadProviderSettings = vi.fn(async () => createProviderSettingsPayload({
-      mode: "external-cua",
-      externalProviderLabel: "OpenAI CUA",
-      externalEndpoint: "https://cua.example.test/plan",
-      externalApiKeyConfigured: true
-    }));
+    const loadProviderSettings = vi.fn(async () => createProviderSettingsPayload());
     const runPersonalMemoryAction = vi.fn(async (request: unknown) => {
       if ((request as { action?: string }).action === "approve-pending") {
         expect(request).toEqual({
@@ -826,12 +766,7 @@ describe("DashboardApp", () => {
       }
     };
     const loadSnapshot = vi.fn(async () => replaceSnapshot);
-    const loadProviderSettings = vi.fn(async () => createProviderSettingsPayload({
-      mode: "external-cua",
-      externalProviderLabel: "OpenAI CUA",
-      externalEndpoint: "https://cua.example.test/plan",
-      externalApiKeyConfigured: true
-    }));
+    const loadProviderSettings = vi.fn(async () => createProviderSettingsPayload());
 
     render(<DashboardApp
       loadProviderSettings={loadProviderSettings}
@@ -856,12 +791,7 @@ describe("DashboardApp", () => {
 
   it("renders memory journal learning receipts with provider and stage", async () => {
     render(<DashboardApp
-      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload({
-        mode: "external-cua",
-        externalProviderLabel: "OpenAI CUA",
-        externalEndpoint: "https://cua.example.test/plan",
-        externalApiKeyConfigured: true
-      }))}
+      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload())}
       loadSnapshot={vi.fn(async () => snapshot)}
     />);
 
@@ -877,12 +807,7 @@ describe("DashboardApp", () => {
   it("mutes a personal skill card from dashboard controls and refreshes the snapshot", async () => {
     let currentSnapshot = snapshot;
     const loadSnapshot = vi.fn(async () => currentSnapshot);
-    const loadProviderSettings = vi.fn(async () => createProviderSettingsPayload({
-      mode: "external-cua",
-      externalProviderLabel: "OpenAI CUA",
-      externalEndpoint: "https://cua.example.test/plan",
-      externalApiKeyConfigured: true
-    }));
+    const loadProviderSettings = vi.fn(async () => createProviderSettingsPayload());
     const runPersonalSkillAction = vi.fn(async (request: unknown): Promise<DashboardPersonalSkillActionResponse> => {
       expect(request).toEqual({
         action: "mute",
@@ -928,12 +853,7 @@ describe("DashboardApp", () => {
     const policyRequests: unknown[] = [];
     const policyMethods: Array<string | undefined> = [];
     const loadSnapshot = vi.fn(async () => snapshot);
-    const loadProviderSettings = vi.fn(async () => createProviderSettingsPayload({
-      mode: "external-cua",
-      externalProviderLabel: "OpenAI CUA",
-      externalEndpoint: "https://cua.example.test/plan",
-      externalApiKeyConfigured: true
-    }));
+    const loadProviderSettings = vi.fn(async () => createProviderSettingsPayload());
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       expect(String(input)).toBe("/api/chrome-host-policy");
       policyMethods.push(init?.method);
@@ -980,11 +900,23 @@ describe("DashboardApp", () => {
 });
 
 function createProviderSettingsPayload(planner: {
-  mode: "local-deterministic" | "external-cua" | "disabled";
-  externalProviderLabel: string;
+  mode?: "local-deterministic" | "external-cua" | "disabled";
+  externalProviderLabel?: string;
   externalEndpoint?: string;
-  externalApiKeyConfigured: boolean;
-}): DashboardProviderSettingsResponse {
+  externalApiKeyConfigured?: boolean;
+} = {}): DashboardProviderSettingsResponse {
+  const mode = planner.mode ?? "external-cua";
+  const plannerSettings = {
+    mode,
+    externalProviderLabel: planner.externalProviderLabel ?? (
+      mode === "external-cua" ? "OpenAI CUA" : "External CUA"
+    ),
+    externalEndpoint: planner.externalEndpoint ?? (
+      mode === "external-cua" ? "https://cua.example.test/plan" : undefined
+    ),
+    externalApiKeyConfigured: planner.externalApiKeyConfigured ?? mode === "external-cua"
+  };
+
   return {
     schemaVersion: 1,
     command: "dashboard provider settings",
@@ -1041,13 +973,13 @@ function createProviderSettingsPayload(planner: {
       },
       planner: {
         provider: "planner",
-        mode: planner.mode,
-        label: planner.externalProviderLabel,
-        health: planner.mode === "disabled" ? "unavailable" : "available",
-        endpoint: planner.externalEndpoint,
-        externalProviderLabel: planner.externalProviderLabel,
-        externalEndpoint: planner.externalEndpoint,
-        externalApiKeyConfigured: planner.externalApiKeyConfigured
+        mode: plannerSettings.mode,
+        label: plannerSettings.externalProviderLabel,
+        health: plannerSettings.mode === "disabled" ? "unavailable" : "available",
+        endpoint: plannerSettings.externalEndpoint,
+        externalProviderLabel: plannerSettings.externalProviderLabel,
+        externalEndpoint: plannerSettings.externalEndpoint,
+        externalApiKeyConfigured: plannerSettings.externalApiKeyConfigured
       }
     }
   };

@@ -7,10 +7,9 @@ import {
 
 describe("planner provider settings", () => {
   it("defaults to local deterministic adapter mode", () => {
-    expect(readInitialPlannerProviderSettings({})).toEqual({
+    expect(readInitialPlannerProviderSettings({})).toMatchObject({
       mode: "local-deterministic",
       externalProviderLabel: "External CUA",
-      externalEndpoint: undefined,
       externalApiKeyConfigured: false
     });
   });

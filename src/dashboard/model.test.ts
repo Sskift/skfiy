@@ -93,7 +93,6 @@ describe("readChromeControlState", () => {
     expect(chromeControl).toMatchObject({
       siteAccessLane: "missing",
       capturePermissionLane: "missing",
-      contentScript: undefined,
       screenshotLane: "fallback available"
     });
   });

@@ -99,7 +99,6 @@ beforeEach(() => {
   const plannerProviderSettings: PlannerProviderSettings = {
     mode: "local-deterministic",
     externalProviderLabel: "External CUA",
-    externalEndpoint: undefined,
     externalApiKeyConfigured: false
   };
 

@@ -1165,7 +1165,6 @@ function createDefaultPlannerProviderSettings(): PlannerProviderSettings {
   return {
     mode: "local-deterministic",
     externalProviderLabel: "External CUA",
-    externalEndpoint: undefined,
     externalApiKeyConfigured: false
   };
 }

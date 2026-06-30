@@ -549,7 +549,6 @@ const DEFAULT_ASSISTANT_AGENT_SETTINGS_RESPONSE: AssistantAgentSettingsResponse 
 const DEFAULT_PLANNER_PROVIDER_SETTINGS: PlannerProviderSettings = {
   mode: "local-deterministic",
   externalProviderLabel: "External CUA",
-  externalEndpoint: undefined,
   externalApiKeyConfigured: false
 };
 
