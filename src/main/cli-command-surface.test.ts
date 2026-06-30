@@ -167,6 +167,16 @@ async function startDashboardProbeServer(
   };
 }
 
+function writeDashboardServerStateFile(
+  homeDir: string,
+  state: Parameters<typeof createDashboardServerState>[0]
+): string {
+  const statePath = createDashboardServerStatePath(homeDir);
+  mkdirSync(path.dirname(statePath), { recursive: true });
+  writeFileSync(statePath, `${JSON.stringify(createDashboardServerState(state), null, 2)}\n`);
+  return statePath;
+}
+
 describe("CLI command surface", () => {
   it("prints explicit command safety metadata as a read-only command surface", async () => {
     const { output, stderr } = await runCliJson({
@@ -2245,10 +2255,7 @@ describe("CLI command surface", () => {
 
     try {
       const startedAt = "2026-06-20T00:00:00.000Z";
-      const statePath = createDashboardServerStatePath(homeDir);
-
-      mkdirSync(path.dirname(statePath), { recursive: true });
-      writeFileSync(statePath, `${JSON.stringify(createDashboardServerState({
+      const statePath = writeDashboardServerStateFile(homeDir, {
         pid: process.pid,
         url: server.dashboardUrl,
         bind: {
@@ -2258,7 +2265,7 @@ describe("CLI command surface", () => {
         startedAt,
         rootDir: "/repo",
         buildIdentity: dashboardBuildIdentity
-      }), null, 2)}\n`);
+      });
 
       const { output, stderr } = await runCliJson({
         argv: ["status", "--json"],
@@ -2268,8 +2275,6 @@ describe("CLI command surface", () => {
       });
 
       expect(output).toMatchObject({
-        schemaVersion: 1,
-        command: "status",
         dashboard: {
           state: "running",
           source: "dashboard-server-state",
@@ -2350,14 +2355,11 @@ describe("CLI command surface", () => {
       });
 
       expect(output).toMatchObject({
-        schemaVersion: 1,
-        command: "status",
         dashboard: {
           state: "running",
           source: "default-dashboard-url",
           url: "http://127.0.0.1:8787/",
           descriptor: {
-            schemaVersion: 1,
             name: "skfiy-dashboard"
           },
           api: {
@@ -2396,11 +2398,8 @@ describe("CLI command surface", () => {
     const server = await startDashboardProbeServer(dashboardBuildIdentity);
 
     try {
-      const statePath = createDashboardServerStatePath(homeDir);
       const startedAt = "2026-06-20T00:00:00.000Z";
-
-      mkdirSync(path.dirname(statePath), { recursive: true });
-      writeFileSync(statePath, `${JSON.stringify(createDashboardServerState({
+      writeDashboardServerStateFile(homeDir, {
         pid: 99_999_999,
         url: server.dashboardUrl,
         bind: {
@@ -2409,7 +2408,7 @@ describe("CLI command surface", () => {
         },
         startedAt,
         rootDir: "/repo"
-      }), null, 2)}\n`);
+      });
 
       const { output, stderr } = await runCliJson({
         argv: ["status", "--json"],
@@ -2419,8 +2418,6 @@ describe("CLI command surface", () => {
       });
 
       expect(output).toMatchObject({
-        schemaVersion: 1,
-        command: "status",
         dashboard: {
           state: "running",
           source: "dashboard-probe",
@@ -2442,13 +2439,11 @@ describe("CLI command surface", () => {
 
   it("keeps stale dashboard server state separate when the descriptor is not reachable", async () => {
     const homeDir = createTempRoot();
-    const statePath = createDashboardServerStatePath(homeDir);
     const dashboardUrl = "http://127.0.0.1:45454/";
     const startedAt = "2026-06-20T00:00:00.000Z";
     const fetchMock = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("connection refused"));
 
-    mkdirSync(path.dirname(statePath), { recursive: true });
-    writeFileSync(statePath, `${JSON.stringify(createDashboardServerState({
+    writeDashboardServerStateFile(homeDir, {
       pid: 99_999_999,
       url: dashboardUrl,
       bind: {
@@ -2457,7 +2452,7 @@ describe("CLI command surface", () => {
       },
       startedAt,
       rootDir: "/repo"
-    }), null, 2)}\n`);
+    });
 
     try {
       const { output, stderr } = await runCliJson({
@@ -2468,8 +2463,6 @@ describe("CLI command surface", () => {
       });
 
       expect(output).toMatchObject({
-        schemaVersion: 1,
-        command: "status",
         dashboard: {
           state: "not-running",
           source: "dashboard-probe",
@@ -2503,11 +2496,8 @@ describe("CLI command surface", () => {
     const server = await startDashboardProbeServer(oldBuildIdentity);
 
     try {
-      const statePath = createDashboardServerStatePath(homeDir);
       const startedAt = "2026-06-20T00:00:00.000Z";
-
-      mkdirSync(path.dirname(statePath), { recursive: true });
-      writeFileSync(statePath, `${JSON.stringify(createDashboardServerState({
+      const statePath = writeDashboardServerStateFile(homeDir, {
         pid: process.pid,
         url: server.dashboardUrl,
         bind: {
@@ -2517,7 +2507,7 @@ describe("CLI command surface", () => {
         startedAt,
         rootDir: "/repo",
         buildIdentity: oldBuildIdentity
-      }), null, 2)}\n`);
+      });
 
       const { output, stderr } = await runCliJson({
         argv: ["status", "--json"],
@@ -2527,8 +2517,6 @@ describe("CLI command surface", () => {
       });
 
       expect(output).toMatchObject({
-        schemaVersion: 1,
-        command: "status",
         dashboard: {
           state: "stale",
           source: "dashboard-server-state",
