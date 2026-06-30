@@ -1029,34 +1029,6 @@ describe("dashboard snapshot data", () => {
     expect(snapshot.operatorReadiness).not.toHaveProperty("recent" + "SmokeEvidence");
   });
 
-  it("uses live Chrome pageControl blockers", () => {
-    const snapshot = createDashboardSnapshot({
-      generatedAt: "2026-06-22T09:00:00.000Z",
-      descriptor: createDashboardDescriptor({ port: 8787 }),
-      status: createPageControlStatus({
-        extension: {
-          state: "connected",
-          pageControl: {
-            state: "blocked_by_host_policy",
-            capable: false,
-            reason: "Host policy has not allowed this page."
-          }
-        }
-      })
-    });
-
-    expect(snapshot.operatorReadiness).toMatchObject({
-      appReadiness: {
-        chrome: {
-          app: "Chrome",
-          state: "blocked",
-          source: "runtime",
-          reason: "Host policy has not allowed this page."
-        }
-      }
-    });
-  });
-
   it("normalizes connected Chrome pageControl readiness from runtime health", () => {
     const snapshot = createDashboardSnapshot({
       generatedAt: "2026-06-20T00:00:00.000Z",
@@ -1189,6 +1161,16 @@ describe("dashboard snapshot data", () => {
       })
     });
 
+    expect(snapshot.operatorReadiness).toMatchObject({
+      appReadiness: {
+        chrome: {
+          app: "Chrome",
+          state: "blocked",
+          source: "runtime",
+          reason: "Host policy has not allowed this page."
+        }
+      }
+    });
     expect(snapshot.alerts).toContainEqual({
       code: "page-control-policy-blocked",
       severity: "warning",
