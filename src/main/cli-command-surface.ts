@@ -102,7 +102,6 @@ export const PERMISSION_SETTINGS_TARGETS = [
 
 export type SmokeTarget = typeof SMOKE_TARGETS[number];
 export type PermissionSettingsTarget = typeof PERMISSION_SETTINGS_TARGETS[number];
-export type DashboardProbeSubcommand = "status" | "snapshot";
 export type ChromeSubcommand =
   | "status"
   | "extension-info"
@@ -244,15 +243,6 @@ export type CliCommandInvocation =
       options: {
         noOpen: boolean;
         port: number;
-      };
-    }
-  | {
-      kind: "dashboard-probe";
-      path: `dashboard ${DashboardProbeSubcommand}`;
-      subcommand: DashboardProbeSubcommand;
-      json: boolean;
-      options: {
-        url: string;
       };
     }
   | {
@@ -442,7 +432,7 @@ const COMMANDS: CliCommandDefinition[] = [
   },
   {
     path: "status",
-    summary: "Report app, helper, permissions, desktop-session, extension, and dashboard status.",
+    summary: "Report app, helper, permissions, desktop-session, extension, and dashboard state.",
     jsonOutput: true,
     plannedMutation: false,
     executesSystemMutation: false,
@@ -465,22 +455,6 @@ const COMMANDS: CliCommandDefinition[] = [
     plannedMutation: false,
     executesSystemMutation: false,
     outputShape: "dashboard"
-  },
-  {
-    path: "dashboard status",
-    summary: "Fetch descriptor, snapshot status, and operator readiness from a running dashboard.",
-    jsonOutput: true,
-    plannedMutation: false,
-    executesSystemMutation: false,
-    outputShape: "dashboard-status"
-  },
-  {
-    path: "dashboard snapshot",
-    summary: "Fetch the full snapshot JSON from a running dashboard.",
-    jsonOutput: true,
-    plannedMutation: false,
-    executesSystemMutation: false,
-    outputShape: "dashboard-snapshot"
   },
   {
     path: "permissions open <screen-recording|accessibility|automation-finder>",
@@ -690,27 +664,6 @@ export function normalizeCliCommand(
 
   if (command === "dashboard") {
     const subcommand = argv[1];
-    if (isDashboardProbeSubcommand(subcommand)) {
-      const url = readOptionValue(argv, "--url") ?? readOptionValue(argv, "--dashboard-url");
-
-      if (!url || url.startsWith("--")) {
-        return error(
-          "missing-dashboard-url",
-          `Dashboard ${subcommand} requires --url <url>.`
-        );
-      }
-
-      return ok({
-        kind: "dashboard-probe",
-        path: `dashboard ${subcommand}`,
-        subcommand,
-        json: argv.includes("--json"),
-        options: {
-          url
-        }
-      });
-    }
-
     if (subcommand && !subcommand.startsWith("--")) {
       return error(
         "unknown-dashboard-subcommand",
@@ -1032,13 +985,6 @@ export function createCliOutput(
     };
   }
 
-  if (invocation.kind === "dashboard-probe") {
-    return createDashboardProbeNotRunOutput({
-      invocation,
-      generatedAt
-    });
-  }
-
   if (invocation.kind === "permissions-open") {
     return createPermissionSettingsOpenOutput({
       invocation,
@@ -1235,186 +1181,6 @@ export function createCliOutput(
   }
 
   throw new Error("Unsupported CLI invocation.");
-}
-
-function createDashboardProbeNotRunOutput({
-  invocation,
-  generatedAt
-}: {
-  invocation: Extract<CliCommandInvocation, { kind: "dashboard-probe" }>;
-  generatedAt: string;
-}): Record<string, unknown> {
-  return {
-    schemaVersion: 1,
-    command: invocation.path,
-    generatedAt,
-    executesSystemMutation: false,
-    result: "not-run",
-    url: sanitizeDashboardUrlForOutput(invocation.options.url),
-    endpoints: createDashboardProbeEndpoints(invocation.options.url),
-    fetch: {
-      descriptor: { state: "unknown" },
-      snapshot: { state: "unknown" }
-    },
-    descriptor: { state: "unknown" },
-    snapshot: { state: "unknown" },
-    operatorReadiness: { state: "unknown" }
-  };
-}
-
-async function runDashboardProbeCli({
-  invocation,
-  generatedAt,
-  stdout
-}: {
-  invocation: Extract<CliCommandInvocation, { kind: "dashboard-probe" }>;
-  generatedAt?: string;
-  stdout: SkfiyCliIo;
-}): Promise<number> {
-  const output = await createDashboardProbeRunOutput({
-    invocation,
-    generatedAt: generatedAt ?? new Date().toISOString()
-  });
-
-  stdout.write(`${JSON.stringify(output, null, 2)}\n`);
-  return output.result === "ok" ? 0 : 1;
-}
-
-async function createDashboardProbeRunOutput({
-  invocation,
-  generatedAt
-}: {
-  invocation: Extract<CliCommandInvocation, { kind: "dashboard-probe" }>;
-  generatedAt: string;
-}): Promise<Record<string, unknown>> {
-  const baseOutput = createDashboardProbeNotRunOutput({
-    invocation,
-    generatedAt
-  });
-  const descriptorUrl = createDashboardDescriptorUrl(invocation.options.url);
-  const snapshotUrl = createDashboardSnapshotUrl(invocation.options.url);
-
-  if (!descriptorUrl || !snapshotUrl) {
-    return {
-      ...baseOutput,
-      result: "error",
-      error: {
-        code: "invalid-dashboard-url",
-        message: `Invalid dashboard URL: ${sanitizeSensitiveString(invocation.options.url)}`
-      },
-      fetch: {
-        descriptor: {
-          state: "not-probed",
-          reason: "Invalid dashboard URL."
-        },
-        snapshot: {
-          state: "not-probed",
-          reason: "Invalid dashboard URL."
-        }
-      }
-    };
-  }
-
-  const [descriptorProbe, snapshotProbe] = await Promise.all([
-    fetchDashboardJson(descriptorUrl),
-    fetchDashboardJson(snapshotUrl)
-  ]);
-  const descriptorBody = readRecord(descriptorProbe.body);
-  const snapshotBody = readRecord(snapshotProbe.body);
-  const result = descriptorProbe.state === "reachable"
-    && snapshotProbe.state === "reachable"
-    ? "ok"
-    : "error";
-  const operatorReadiness = sanitizeTokenFree(
-    readRecord(snapshotBody?.operatorReadiness) ?? { state: "unknown" }
-  );
-  const commonOutput = {
-    ...baseOutput,
-    result,
-    fetch: {
-      descriptor: createDashboardFetchSummary(descriptorProbe),
-      snapshot: createDashboardFetchSummary(snapshotProbe)
-    },
-    descriptor: descriptorBody
-      ? sanitizeTokenFree(descriptorBody)
-      : createDashboardFetchSummary(descriptorProbe),
-    operatorReadiness
-  };
-
-  if (invocation.subcommand === "snapshot") {
-    return {
-      ...commonOutput,
-      snapshot: snapshotBody
-        ? sanitizeTokenFree(snapshotBody)
-        : createDashboardFetchSummary(snapshotProbe)
-    };
-  }
-
-  return {
-    ...commonOutput,
-    snapshot: createDashboardStatusSnapshotSummary(snapshotProbe, snapshotBody)
-  };
-}
-
-function createDashboardStatusSnapshotSummary(
-  probe: Record<string, unknown>,
-  snapshot: Record<string, unknown> | undefined
-): Record<string, unknown> {
-  if (!snapshot) {
-    return createDashboardFetchSummary(probe);
-  }
-
-  const runtimeHealth = readRecord(snapshot.runtimeHealth);
-  const summary: Record<string, unknown> = {
-    ...createDashboardFetchSummary(probe),
-    schemaVersion: snapshot.schemaVersion,
-    generatedAt: snapshot.generatedAt,
-    runtimeHealth: {
-      dashboard: readRecord(runtimeHealth?.dashboard) ?? { state: "unknown" },
-      cli: readRecord(runtimeHealth?.cli) ?? { state: "unknown" },
-      extension: readRecord(runtimeHealth?.extension) ?? { state: "unknown" },
-      nativeHost: readRecord(runtimeHealth?.nativeHost) ?? { state: "unknown" }
-    },
-    operatorReadiness: readRecord(snapshot.operatorReadiness) ?? { state: "unknown" },
-    alerts: Array.isArray(snapshot.alerts) ? snapshot.alerts : []
-  };
-
-  return sanitizeTokenFree(summary) as Record<string, unknown>;
-}
-
-function createDashboardFetchSummary(probe: Record<string, unknown>): Record<string, unknown> {
-  const summary: Record<string, unknown> = {
-    state: readString(probe.state) ?? "unknown"
-  };
-  const url = readString(probe.url);
-  const reason = readString(probe.reason);
-
-  if (url) {
-    summary.url = sanitizeDashboardUrlForOutput(url);
-  }
-  if (typeof probe.status === "number") {
-    summary.status = probe.status;
-  }
-  if (reason) {
-    summary.reason = sanitizeSensitiveString(reason);
-  }
-
-  return summary;
-}
-
-function createDashboardProbeEndpoints(dashboardUrl: string): Record<string, string> {
-  const endpoints: Record<string, string> = {};
-  const descriptorUrl = createDashboardDescriptorUrl(dashboardUrl);
-  const snapshotUrl = createDashboardSnapshotUrl(dashboardUrl);
-
-  if (descriptorUrl) {
-    endpoints.descriptor = sanitizeDashboardUrlForOutput(descriptorUrl);
-  }
-  if (snapshotUrl) {
-    endpoints.snapshot = sanitizeDashboardUrlForOutput(snapshotUrl);
-  }
-
-  return endpoints;
 }
 
 function sanitizeTokenFree(value: unknown): unknown {
@@ -1692,14 +1458,6 @@ export async function runSkfiyCli({
       keepMcpServerAlive,
       stdout,
       stderr
-    });
-  }
-
-  if (result.invocation.kind === "dashboard-probe") {
-    return runDashboardProbeCli({
-      invocation: result.invocation,
-      generatedAt,
-      stdout
     });
   }
 
@@ -4511,10 +4269,6 @@ function createDashboardDescriptorUrl(dashboardUrl: string | undefined): string 
   return createDashboardRelativeUrl("/descriptor.json", dashboardUrl);
 }
 
-function createDashboardSnapshotUrl(dashboardUrl: string | undefined): string | undefined {
-  return createDashboardRelativeUrl("/snapshot.json", dashboardUrl);
-}
-
 function createDashboardApiUrl(dashboardUrl: string | undefined): string | undefined {
   return createDashboardRelativeUrl("/api/chrome-host-policy", dashboardUrl);
 }
@@ -5689,10 +5443,6 @@ function isChromePageControlSubcommand(value: ChromeSubcommand): value is Chrome
     || value === "fill"
     || value === "submit"
     || value === "scroll";
-}
-
-function isDashboardProbeSubcommand(value: string | undefined): value is DashboardProbeSubcommand {
-  return value === "status" || value === "snapshot";
 }
 
 function isChromePolicySubcommand(value: string | undefined): value is ChromePolicySubcommand {

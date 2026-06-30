@@ -269,7 +269,7 @@ heartbeat from `chrome-extension-connection.json`. The dashboard also exposes
 same Chrome host policy used by the CLI and MV3 native-host bridge.
 `smoke:dashboard` seeds an isolated `runtime-snapshot.json` fixture and requires
 `/snapshot.json` to expose real `currentTurn` and `replay` fields from that
-runtime snapshot before dashboard status can pass. Runtime snapshots include
+runtime snapshot before Dashboard readiness can pass. Runtime snapshots include
 bounded approval/stop state, latest action, latest verification, latest
 screenshot, timeline tail, and replay summaries so the dashboard can inspect the
 current Computer Use turn without reading raw task internals.

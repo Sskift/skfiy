@@ -59,7 +59,7 @@ export function createSkfiyMcpToolDefinitions(): Array<Record<string, unknown>> 
   return [
     {
       name: "skfiy.status",
-      description: "Read skfiy app, helper, permission, extension, native host, and dashboard status.",
+      description: "Read skfiy status for app, helper, permission, extension, native host, and dashboard state.",
       inputSchema: createToolInputSchema(),
       annotations: {
         readOnlyHint: true,

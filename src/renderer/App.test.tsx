@@ -489,8 +489,8 @@ describe("App", () => {
 
     await waitFor(() => {
       expect(screen.getByText("桌面会话")).toBeInTheDocument();
+      expect(screen.getByText("不可控")).toBeInTheDocument();
     });
-    expect(screen.getByText("不可控")).toBeInTheDocument();
     expect(screen.getByLabelText("桌面会话阻塞原因")).toHaveTextContent(
       "Desktop session is locked by loginwindow"
     );
