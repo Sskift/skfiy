@@ -10,13 +10,14 @@ import {
   isChromePageControlPolicyBlocked as isDashboardPageControlPolicyBlocked,
   isChromePageControlUnsupportedPage as isDashboardPageControlUnsupportedPage,
   readChromePageControlBlockerCodes as readDashboardPageControlBlockerCodes,
-  readChromePageControlPermissionOriginHost
+  readChromePageControlOperatorNextAction as readDashboardPageControlOperatorNextAction
 } from "../shared/chrome-page-control.js";
 
 export {
   isChromePageControlPolicyBlocked as isDashboardPageControlPolicyBlocked,
   isChromePageControlUnsupportedPage as isDashboardPageControlUnsupportedPage,
-  readChromePageControlBlockerCodes as readDashboardPageControlBlockerCodes
+  readChromePageControlBlockerCodes as readDashboardPageControlBlockerCodes,
+  readChromePageControlOperatorNextAction as readDashboardPageControlOperatorNextAction
 } from "../shared/chrome-page-control.js";
 
 export function readDashboardPageControlEvidence(
@@ -319,100 +320,6 @@ function readDashboardPageControlNextAction(
   }
 
   return undefined;
-}
-
-export function readDashboardPageControlOperatorNextAction(
-  pageControl: Record<string, unknown>,
-  {
-    state,
-    readyAction = "Chrome pageControl is ready for the current page.",
-    fallbackAction = "Refresh the skfiy Chrome extension and rerun diagnostics."
-  }: {
-    state: string;
-    readyAction?: string;
-    fallbackAction?: string;
-  }
-): string | undefined {
-  const reportedNextAction = readNonEmptyStringValue(pageControl.nextAction);
-
-  if (!reportedNextAction) {
-    return undefined;
-  }
-  if (!isDashboardPageControlMachineNextAction(reportedNextAction)) {
-    return reportedNextAction;
-  }
-
-  const activeTab = readRecord(pageControl.activeTab);
-  const chromeHostPermission = readRecord(pageControl.chromeHostPermission);
-  const chromeCapturePermission = readRecord(pageControl.chromeCapturePermission);
-  const blockerCodes = readDashboardPageControlBlockerCodes(pageControl);
-  const host = readNonEmptyStringValue(activeTab?.host)
-    ?? readNonEmptyStringValue(chromeHostPermission?.host)
-    ?? readChromePageControlPermissionOriginHost(chromeHostPermission?.origin);
-  const chromeHostOrigins = readDashboardStringArray(chromeHostPermission?.origins);
-  const chromeCaptureOrigins = readDashboardStringArray(chromeCapturePermission?.origins);
-  const chromePopupGrantOrigins = [
-    ...(reportedNextAction === "grant_chrome_host_permission"
-      || readNonEmptyStringValue(chromeHostPermission?.state) === "missing"
-      || blockerCodes.includes("chrome_host_permission_missing")
-      ? [chromeHostOrigins[0] ?? readNonEmptyStringValue(chromeHostPermission?.origin) ?? "the active page"]
-      : []),
-    ...(reportedNextAction === "grant_chrome_capture_permission"
-      || readNonEmptyStringValue(chromeCapturePermission?.state) === "missing"
-      || blockerCodes.includes("chrome_capture_permission_missing")
-      ? [chromeCaptureOrigins[0] ?? "<all_urls>"]
-      : [])
-  ].filter((origin, index, origins) => origins.indexOf(origin) === index);
-  const actions: string[] = [];
-
-  if (state === "ready") {
-    return readyAction;
-  }
-  if (
-    reportedNextAction === "allow_host"
-    || state === "blocked_by_host_policy"
-    || blockerCodes.includes("blocked_by_host_policy")
-  ) {
-    actions.push(host
-      ? `Run \`${formatDashboardCommandLine(["skfiy", "chrome", "policy", "set", "--host", host, "--action", "allow-current-turn"])}\` or approve the host in Dashboard Chrome policy.`
-      : "Allow the current host in Dashboard Chrome policy.");
-  }
-  if (chromePopupGrantOrigins.length > 0) {
-    actions.push(
-      `Open Dashboard > Browser and click Open access page, then click Grant ${chromePopupGrantOrigins.join(" + ")} and observe.`
-    );
-    actions.push(
-      `Open the skfiy extension popup and click Grant ${chromePopupGrantOrigins.join(" + ")} and observe.`
-    );
-  }
-  if (actions.length === 0) {
-    actions.push(fallbackAction);
-  }
-
-  return actions.join(" ");
-}
-
-function isDashboardPageControlMachineNextAction(value: string): boolean {
-  return value === "allow_host"
-    || value === "grant_chrome_host_permission"
-    || value === "grant_chrome_capture_permission"
-    || value === "send_page_action";
-}
-
-function readDashboardStringArray(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
-    : [];
-}
-
-function formatDashboardCommandLine(commandLine: string[]): string {
-  return commandLine.map(formatDashboardCommandArg).join(" ");
-}
-
-function formatDashboardCommandArg(arg: string): string {
-  return /^[A-Za-z0-9_./:@%#{}=-]+$/.test(arg)
-    ? arg
-    : JSON.stringify(arg);
 }
 
 function isDashboardPageControlCapable(

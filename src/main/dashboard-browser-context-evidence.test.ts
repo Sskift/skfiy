@@ -28,4 +28,34 @@ describe("dashboard browser context evidence", () => {
       nextAction: "send_page_action"
     }, { state: "needs-action", fallbackAction: "Retry pageControl." })).toBe("Retry pageControl.");
   });
+
+  it("expands page-control machine recovery actions for operators", () => {
+    const nextAction = readDashboardPageControlOperatorNextAction({
+      nextAction: "allow_host",
+      activeTab: {
+        host: "mew.bytedance.net"
+      },
+      chromeHostPermission: {
+        state: "missing",
+        origins: ["https://mew.bytedance.net/*"]
+      },
+      chromeCapturePermission: {
+        state: "missing",
+        origins: ["<all_urls>"]
+      },
+      blockers: [{
+        code: "blocked_by_host_policy"
+      }]
+    }, { state: "blocked_by_host_policy" });
+
+    expect(nextAction).toContain(
+      "skfiy chrome policy set --host mew.bytedance.net --action allow-current-turn"
+    );
+    expect(nextAction).toContain(
+      "Open Dashboard > Browser and click Open access page"
+    );
+    expect(nextAction).toContain(
+      "Open the skfiy extension popup and click Grant https://mew.bytedance.net/* + <all_urls> and observe."
+    );
+  });
 });

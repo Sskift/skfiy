@@ -67,3 +67,97 @@ export function isChromePageControlUnsupportedPage(
       && readString(chromeHostPermission?.reason) === "non_http_page"
     );
 }
+
+export function readChromePageControlOperatorNextAction(
+  pageControl: Record<string, unknown> | undefined,
+  {
+    state = readString(pageControl?.state) ?? "",
+    readyAction = "Chrome pageControl is ready for the current page.",
+    fallbackAction = "Refresh the skfiy Chrome extension and rerun diagnostics."
+  }: {
+    state?: string;
+    readyAction?: string;
+    fallbackAction?: string;
+  } = {}
+): string | undefined {
+  const reportedNextAction = readString(pageControl?.nextAction);
+
+  if (!reportedNextAction) {
+    return undefined;
+  }
+  if (!isChromePageControlMachineNextAction(reportedNextAction)) {
+    return reportedNextAction;
+  }
+
+  const activeTab = readRecord(pageControl?.activeTab);
+  const chromeHostPermission = readRecord(pageControl?.chromeHostPermission);
+  const chromeCapturePermission = readRecord(pageControl?.chromeCapturePermission);
+  const blockerCodes = readChromePageControlBlockerCodes(pageControl);
+  const host = readString(activeTab?.host)
+    ?? readString(chromeHostPermission?.host)
+    ?? readChromePageControlPermissionOriginHost(chromeHostPermission?.origin);
+  const chromeHostOrigins = readStringArray(chromeHostPermission?.origins);
+  const chromeCaptureOrigins = readStringArray(chromeCapturePermission?.origins);
+  const chromePopupGrantOrigins = [
+    ...(reportedNextAction === "grant_chrome_host_permission"
+      || readString(chromeHostPermission?.state) === "missing"
+      || blockerCodes.includes("chrome_host_permission_missing")
+      ? [chromeHostOrigins[0] ?? readString(chromeHostPermission?.origin) ?? "the active page"]
+      : []),
+    ...(reportedNextAction === "grant_chrome_capture_permission"
+      || readString(chromeCapturePermission?.state) === "missing"
+      || blockerCodes.includes("chrome_capture_permission_missing")
+      ? [chromeCaptureOrigins[0] ?? "<all_urls>"]
+      : [])
+  ].filter((origin, index, origins) => origins.indexOf(origin) === index);
+  const actions: string[] = [];
+
+  if (state === "ready") {
+    return readyAction;
+  }
+  if (
+    reportedNextAction === "allow_host"
+    || state === "blocked_by_host_policy"
+    || blockerCodes.includes("blocked_by_host_policy")
+  ) {
+    actions.push(host
+      ? `Run \`${formatCommandLine(["skfiy", "chrome", "policy", "set", "--host", host, "--action", "allow-current-turn"])}\` or approve the host in Dashboard Chrome policy.`
+      : "Allow the current host in Dashboard Chrome policy.");
+  }
+  if (chromePopupGrantOrigins.length > 0) {
+    actions.push(
+      `Open Dashboard > Browser and click Open access page, then click Grant ${chromePopupGrantOrigins.join(" + ")} and observe.`
+    );
+    actions.push(
+      `Open the skfiy extension popup and click Grant ${chromePopupGrantOrigins.join(" + ")} and observe.`
+    );
+  }
+  if (actions.length === 0) {
+    actions.push(fallbackAction);
+  }
+
+  return actions.join(" ");
+}
+
+function isChromePageControlMachineNextAction(value: string): boolean {
+  return value === "allow_host"
+    || value === "grant_chrome_host_permission"
+    || value === "grant_chrome_capture_permission"
+    || value === "send_page_action";
+}
+
+function readStringArray(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+    : [];
+}
+
+function formatCommandLine(commandLine: string[]): string {
+  return commandLine.map(formatCommandArg).join(" ");
+}
+
+function formatCommandArg(arg: string): string {
+  return /^[A-Za-z0-9_./:@%#{}=-]+$/.test(arg)
+    ? arg
+    : JSON.stringify(arg);
+}
