@@ -2,18 +2,21 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
+async function loadChromeSmokePlan() {
+  return import(pathToFileURL(path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs")).href);
+}
+
+async function loadChromeNativeHost() {
+  return import(pathToFileURL(path.join(process.cwd(), "scripts/smoke-chrome-native-host.mjs")).href);
+}
+
 describe("Chrome product smoke script", () => {
   it("builds Chrome Native Messaging manifest paths outside the product smoke runner", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-chrome-native-host.mjs");
     const {
       createNativeMessagingHostManifest,
       createNativeMessagingHostManifestPath,
       createNativeMessagingHostProfileManifestPath
-    } = await import(pathToFileURL(modulePath).href) as {
-      createNativeMessagingHostManifest: (input: { cliPath: string; extensionId: string }) => Record<string, unknown>;
-      createNativeMessagingHostManifestPath: (homeDir: string, chromeAppName?: string) => string;
-      createNativeMessagingHostProfileManifestPath: (chromeUserDataDir: string) => string;
-    };
+    } = await loadChromeNativeHost();
 
     expect(createNativeMessagingHostManifest({
       cliPath: "/repo/dist/skfiy",
@@ -32,18 +35,11 @@ describe("Chrome product smoke script", () => {
   });
 
   it("classifies current-page smoke lanes", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs");
-    const planModule = await import(pathToFileURL(modulePath).href) as Record<string, unknown>;
-
     const {
       classifyChromeBringYourOwnCurrentPageEvidence,
       classifyChromeCurrentPageSmokeEvidence,
       selectInstalledExtensionChromeApp
-    } = planModule as {
-      classifyChromeBringYourOwnCurrentPageEvidence: (input: Record<string, unknown>) => string;
-      classifyChromeCurrentPageSmokeEvidence: (input: Record<string, unknown>) => string;
-      selectInstalledExtensionChromeApp: (input: Record<string, unknown>) => Record<string, unknown>;
-    };
+    } = await loadChromeSmokePlan();
 
     const selectedApps = [
       selectInstalledExtensionChromeApp({
@@ -119,14 +115,10 @@ describe("Chrome product smoke script", () => {
   });
 
   it("selects installed-extension action target tabs", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs");
     const {
       readInstalledExtensionActionTargetTabs,
       selectInstalledExtensionActionTargetTab
-    } = await import(pathToFileURL(modulePath).href) as {
-      readInstalledExtensionActionTargetTabs: (tabsRun: Record<string, unknown>) => Record<string, unknown>[];
-      selectInstalledExtensionActionTargetTab: (tabs: Record<string, unknown>[], fixtureUrl: string) => Record<string, unknown> | undefined;
-    };
+    } = await loadChromeSmokePlan();
     const fixtureUrl = "http://127.0.0.1:63852/?skfiy_action_live=20260621";
     const redactedFixtureUrl = "http://127.0.0.1:63852/?skfiy_action_live=<redacted>";
 
@@ -165,12 +157,9 @@ describe("Chrome product smoke script", () => {
   });
 
   it("classifies installed-extension action smoke by product outcome", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs");
     const {
       classifyInstalledExtensionActionSmokeEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifyInstalledExtensionActionSmokeEvidence: (input: Record<string, unknown>) => string;
-    };
+    } = await loadChromeSmokePlan();
     const fixtureUrl = "http://127.0.0.1:63852/?skfiy_action_live=20260621";
 
     const cases: Array<[Record<string, unknown>, string]> = [
@@ -201,14 +190,10 @@ describe("Chrome product smoke script", () => {
   });
 
   it("classifies Chrome product smoke outcomes", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs");
     const {
       FORM_EXPECTED_TEXT,
       classifyChromeSmokeEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      FORM_EXPECTED_TEXT: string;
-      classifyChromeSmokeEvidence: (input: Record<string, unknown>) => string;
-    };
+    } = await loadChromeSmokePlan();
     const installedExtensionRun = createPassingInstalledExtensionRun() as Record<string, unknown>;
 
     installedExtensionRun.heartbeat = {
@@ -288,10 +273,7 @@ describe("Chrome product smoke script", () => {
   });
 
   it("trims Chrome product smoke artifacts to contract evidence", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs");
-    const { trimChromeSmokeEvidence } = await import(pathToFileURL(modulePath).href) as {
-      trimChromeSmokeEvidence: (input: Record<string, unknown>) => void;
-    };
+    const { trimChromeSmokeEvidence } = await loadChromeSmokePlan();
     const evidence = {
       result: "passed",
       extractedText: "skfiy-test-secret",
