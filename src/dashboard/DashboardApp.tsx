@@ -1,25 +1,19 @@
 import {
   Activity,
-  ArrowDown,
   ArrowRight,
   Bot,
-  Camera,
   CheckCircle2,
   Chrome,
-  Eye,
   Folder,
   Gauge,
   History,
   Home,
   MonitorCog,
   MousePointer2,
-  MousePointerClick,
   RefreshCw,
   RotateCcw,
-  Send,
   ShieldCheck,
   Terminal,
-  Type as TypeIcon,
   TriangleAlert
 } from "lucide-react";
 import type { FormEvent, ReactNode } from "react";
@@ -134,19 +128,6 @@ const NAV_ITEMS = [
   { id: "memory", label: "Memory", icon: History },
   { id: "knowledge-graph", label: "Graph", icon: Gauge }
 ] as const;
-
-const CHROME_CONTROL_ACTIONS: Array<{
-  action: DashboardChromeControlActionRequest["action"];
-  label: string;
-  icon: typeof Eye;
-}> = [
-  { action: "observe", label: "Observe current tab", icon: Eye },
-  { action: "screenshot", label: "Screenshot current tab", icon: Camera },
-  { action: "click", label: "Click selector", icon: MousePointerClick },
-  { action: "fill", label: "Fill selector", icon: TypeIcon },
-  { action: "submit", label: "Submit form", icon: Send },
-  { action: "scroll", label: "Scroll page", icon: ArrowDown }
-];
 
 type ChromeHostPolicyControlAction = DashboardChromeHostPolicyAction | "refresh";
 
@@ -725,7 +706,7 @@ function DashboardContent({
                   )}
                 </div>
               </div>
-              <ChromeControlActions
+              <ChromeAccessRecoveryAction
                 chromeControl={chromeControl}
                 onRefresh={onRefresh}
                 onRunAction={onRunChromeControlAction}
@@ -1088,7 +1069,7 @@ function DashboardCommandCenter({
   );
 }
 
-function ChromeControlActions({
+function ChromeAccessRecoveryAction({
   chromeControl,
   onRefresh,
   onRunAction
@@ -1099,156 +1080,64 @@ function ChromeControlActions({
     request: DashboardChromeControlActionRequest
   ) => Promise<Record<string, unknown>>;
 }) {
-  const [selector, setSelector] = useState("");
-  const [text, setText] = useState("");
-  const [dy, setDy] = useState("600");
-  const [busyAction, setBusyAction] = useState<DashboardChromeControlActionRequest["action"] | null>(null);
+  const [isOpening, setIsOpening] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [feedbackTone, setFeedbackTone] = useState<Tone>("neutral");
-  const canRun = chromeControl.actionable
-    && Boolean(chromeControl.extensionId)
-    && Number.isInteger(chromeControl.tabId);
   const canOpenAccessPage = chromeControl.browserContextAccessSteps.some(
     (step) => step.id === "open-skfiy-chrome-popup"
   )
     && Boolean(chromeControl.extensionId)
     && Number.isInteger(chromeControl.tabId);
 
-  const launchAction = async (action: DashboardChromeControlActionRequest["action"]) => {
-    const trimmedSelector = selector.trim();
-    const trimmedText = text.trim();
+  if (!canOpenAccessPage && !chromeControl.actionUnavailableReason) {
+    return null;
+  }
+
+  const openAccessPage = async () => {
     const targetTabId = Number.isInteger(chromeControl.tabId) ? chromeControl.tabId : undefined;
-    const canLaunch = action === "open-popup" ? canOpenAccessPage : canRun;
-    if (!canLaunch || !chromeControl.extensionId || targetTabId === undefined) {
+    if (!canOpenAccessPage || !chromeControl.extensionId || targetTabId === undefined) {
       setFeedbackTone("warning");
-      setFeedback(action === "open-popup"
-        ? "Chrome access page is not available for the current tab."
-        : chromeControl.actionUnavailableReason ?? "Chrome action controls are not ready.");
-      return;
-    }
-    if ((action === "click" || action === "fill") && !trimmedSelector) {
-      setFeedbackTone("warning");
-      setFeedback("Enter a selector before launching this action.");
-      return;
-    }
-    if (action === "fill" && !trimmedText) {
-      setFeedbackTone("warning");
-      setFeedback("Enter fill text before launching this action.");
+      setFeedback("Chrome access page is not available for the current tab.");
       return;
     }
 
     const request: DashboardChromeControlActionRequest = {
-      action,
+      action: "open-popup",
       extensionId: chromeControl.extensionId,
       ...(chromeControl.chromeAppName ? { chromeAppName: chromeControl.chromeAppName } : {}),
       targetTabId
     };
-    if (action === "click" || action === "fill") {
-      request.selector = trimmedSelector;
-    }
-    if (action === "submit") {
-      request.selector = trimmedSelector || "form";
-    }
-    if (action === "fill") {
-      request.text = trimmedText;
-    }
-    if (action === "scroll") {
-      const scrollDelta = readScrollDelta(dy);
-      if (scrollDelta === undefined) {
-        setFeedbackTone("warning");
-        setFeedback("Enter a numeric scroll delta before launching this action.");
-        return;
-      }
-      request.dy = scrollDelta;
-    }
 
-    setBusyAction(action);
+    setIsOpening(true);
     setFeedbackTone("neutral");
-    setFeedback(`Running Chrome ${action}...`);
+    setFeedback("Opening Chrome access page...");
     try {
       const payload = await onRunAction(request);
       setFeedbackTone("success");
-      setFeedback(formatChromeActionFeedback(action, payload));
+      setFeedback(formatChromeOpenAccessFeedback(payload));
       await onRefresh();
     } catch (error) {
       setFeedbackTone("danger");
       setFeedback(readErrorMessage(error));
     } finally {
-      setBusyAction(null);
+      setIsOpening(false);
     }
   };
 
   return (
-    <form
-      aria-label="Chrome control actions"
-      className="skfiy-dashboard-control-form"
-      onSubmit={(event) => event.preventDefault()}
-    >
-      <div className="skfiy-dashboard-control-fields">
-        <div className="skfiy-dashboard-field">
-          <label htmlFor="chrome-control-selector">Selector</label>
-          <input
-            id="chrome-control-selector"
-            aria-label="Chrome action selector"
-            autoComplete="off"
-            onChange={(event) => setSelector(event.target.value)}
-            placeholder="#selector"
-            spellCheck={false}
-            type="text"
-            value={selector}
-          />
-        </div>
-        <div className="skfiy-dashboard-field">
-          <label htmlFor="chrome-control-fill-text">Text</label>
-          <input
-            id="chrome-control-fill-text"
-            aria-label="Chrome fill text"
-            autoComplete="off"
-            onChange={(event) => setText(event.target.value)}
-            placeholder="fill text"
-            type="text"
-            value={text}
-          />
-        </div>
-        <div className="skfiy-dashboard-field">
-          <label htmlFor="chrome-control-scroll-delta">dy</label>
-          <input
-            id="chrome-control-scroll-delta"
-            aria-label="Chrome scroll delta"
-            inputMode="numeric"
-            onChange={(event) => setDy(event.target.value)}
-            type="number"
-            value={dy}
-          />
-        </div>
-      </div>
+    <div className="skfiy-dashboard-control-panel">
       <div className="skfiy-dashboard-control-actions">
         {canOpenAccessPage ? (
           <button
             className="skfiy-dashboard-button button"
-            disabled={busyAction !== null}
-            onClick={() => void launchAction("open-popup")}
+            disabled={isOpening}
+            onClick={() => void openAccessPage()}
             type="button"
           >
             <ShieldCheck size={15} aria-hidden="true" />
-            {busyAction === "open-popup" ? "Opening access page" : "Open access page"}
+            {isOpening ? "Opening access page" : "Open access page"}
           </button>
         ) : null}
-        {CHROME_CONTROL_ACTIONS.map((item) => {
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.action}
-              className="skfiy-dashboard-button button"
-              disabled={busyAction !== null}
-              onClick={() => void launchAction(item.action)}
-              type="button"
-            >
-              <Icon size={15} aria-hidden="true" />
-              {busyAction === item.action ? `Running ${item.action}` : item.label}
-            </button>
-          );
-        })}
       </div>
       {chromeControl.actionUnavailableReason ? (
         <p className="skfiy-dashboard-muted-message">{chromeControl.actionUnavailableReason}</p>
@@ -1260,7 +1149,7 @@ function ChromeControlActions({
       >
         {feedback}
       </p>
-    </form>
+    </div>
   );
 }
 
@@ -1568,20 +1457,11 @@ function readAutomationIntervalMs(value: string): number | undefined {
   return Math.round(parsed * 60_000);
 }
 
-function readScrollDelta(value: string): number | undefined {
-  if (!value.trim()) {
-    return 600;
-  }
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : undefined;
-}
-
-function formatChromeActionFeedback(
-  action: DashboardChromeControlActionRequest["action"],
+function formatChromeOpenAccessFeedback(
   payload: Record<string, unknown>
 ): string {
   const activityEntry = readRecord(payload.activityEntry);
-  const title = readPayloadString(activityEntry?.title) ?? `Chrome ${action}`;
+  const title = readPayloadString(activityEntry?.title) ?? "Open access page";
   const result = readPayloadString(activityEntry?.result)
     ?? readPayloadString(payload.result)
     ?? "reported";

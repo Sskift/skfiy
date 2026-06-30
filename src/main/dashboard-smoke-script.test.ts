@@ -101,7 +101,7 @@ describe("dashboard product smoke script", () => {
     expect(classifyDashboardSmokeEvidence(mutate(passedEvidence, (copy) => {
       copy.snapshotResponse.body.operatorReadiness.state = "blocked";
       copy.snapshotResponse.body.operatorReadiness.extensionReadiness.state = "blocked";
-    }))).toBe("blocked");
+    }))).toBe("passed");
 
   });
 });

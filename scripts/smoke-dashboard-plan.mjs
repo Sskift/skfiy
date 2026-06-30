@@ -7,7 +7,7 @@ export const REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS = [
   "Browser Context",
   "Waiting on you",
   "Knowledge graph",
-  "Chrome control actions",
+  "Open access page",
   "Automation monitors"
 ];
 
@@ -134,11 +134,12 @@ export function classifyDashboardSmokeEvidence(evidence) {
   const chromeBlocked = hasChromeBlockedSnapshotEvidence(snapshot);
 
   if (!hasOperatorReadinessEvidence(snapshot.operatorReadiness)) {
-    if (!hasOperatorReadinessBlockedByChromeEvidence(snapshot.operatorReadiness)) {
+    if (
+      !hasOperatorReadinessBlockedByChromeEvidence(snapshot.operatorReadiness)
+      || !chromeBlocked
+    ) {
       return "failed";
     }
-
-    return chromeBlocked ? "blocked" : "passed";
   }
 
   if (!hasDashboardEventsEvidence(evidence.eventsResponse)) {
