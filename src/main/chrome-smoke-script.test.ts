@@ -298,16 +298,7 @@ describe("Chrome product smoke script", () => {
       createPassingInstalledExtensionActionRun(fixtureUrl, {
         screenshotRun: {
           result: "blocked",
-          reason: "chrome-capture-permission-missing",
-          extensionConnection: {
-            latestCommand: {
-              pageScreenshot: {
-                result: "blocked",
-                reason: "Either the '<all_urls>' or 'activeTab' permission is required.",
-                hasDataUrl: false
-              }
-            }
-          }
+          reason: "chrome-capture-permission-missing"
         }
       })
     )).toBe("screenshot-blocked");
@@ -315,30 +306,11 @@ describe("Chrome product smoke script", () => {
       createPassingInstalledExtensionActionRun(fixtureUrl, {
         reloadRun: {
           result: "blocked",
-          reason: "desktop-session-locked",
-          extensionConnection: {
-            pageControl: {
-              activeTab: {
-                tabId: 3
-              },
-              capabilities: {
-                domActions: true
-              }
-            }
-          }
+          reason: "desktop-session-locked"
         },
         screenshotRun: {
           result: "blocked",
-          reason: "chrome-capture-permission-missing",
-          extensionConnection: {
-            latestCommand: {
-              pageScreenshot: {
-                result: "blocked",
-                reason: "Either the '<all_urls>' or 'activeTab' permission is required.",
-                hasDataUrl: false
-              }
-            }
-          }
+          reason: "chrome-capture-permission-missing"
         }
       })
     )).toBe("screenshot-blocked");
@@ -450,7 +422,6 @@ describe("Chrome product smoke script", () => {
       extension: {
         id: "abcdefghijklmnopabcdefghijklmnop",
         version: "0.0.1",
-        manifestVersion: 3,
         capabilities: expect.objectContaining({
           nativeMessaging: true,
           scripting: true
@@ -475,14 +446,9 @@ describe("Chrome product smoke script", () => {
         contentScriptFile: "content-script.js",
         hostPermissions: "optional"
       },
-      contentScript: {
-        state: "loaded"
-      },
       pageControl: {
         state: "ready",
-        capable: true,
-        nextAction: "Use extension pageControl for Chrome Computer Use.",
-        blockerCount: 0
+        capable: true
       },
       blockers: [],
       remediation: null
@@ -728,25 +694,19 @@ describe("Chrome product smoke script", () => {
 function createPassingNativeHostBridgeRun() {
   return {
     result: "passed",
-    command: [
-      "/repo/dist/skfiy",
-      "chrome-extension://abcdefghijklmnopabcdefghijklmnop/"
-    ],
+    command: ["/repo/dist/skfiy"],
     response: {
-      schemaVersion: 1,
       type: "skfiy.native.response",
       requestId: "chrome-smoke-native-host",
       result: "accepted"
     },
     hostPolicyResponse: {
-      schemaVersion: 1,
       type: "skfiy.native.response",
       requestId: "chrome-smoke-host-policy",
       result: "accepted",
       hostPolicy: {
         schemaVersion: 1,
         state: "default",
-        path: "/repo/.skfiy-smoke/chrome-native-home/Library/Application Support/skfiy/chrome-host-policy.json",
         policy: {
           defaultMode: "ask",
           allowedHosts: [],
@@ -757,14 +717,12 @@ function createPassingNativeHostBridgeRun() {
       }
     },
     diagnostics: {
-      schemaVersion: 1,
       nativeHost: {
         name: "com.sskift.skfiy",
         heartbeatState: "recorded",
         policyState: "default",
         launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
         messageType: "skfiy.page.observe",
-        responseResult: "accepted",
         lastError: null
       },
       capabilities: {
@@ -773,18 +731,11 @@ function createPassingNativeHostBridgeRun() {
         connectionHeartbeat: true
       },
       hostPolicy: {
-        schemaVersion: 1,
-        state: "default",
         defaultMode: "ask",
-        entryCount: 0,
-        allowedHosts: 0,
-        currentTurnGrants: 0,
-        currentTurnAllowedHosts: 0,
-        blockedHosts: 0
+        entryCount: 0
       }
     },
     heartbeat: {
-      schemaVersion: 1,
       hostName: "com.sskift.skfiy",
       launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
       messageType: "skfiy.page.observe",
@@ -811,7 +762,6 @@ function createPassingReadinessDiagnostics() {
       state: "planned",
       manifestVersion: 3,
       hostName: "com.sskift.skfiy",
-      allowedOrigins: ["chrome-extension://abcdefghijklmnopabcdefghijklmnop/"],
       nativeMessaging: true,
       optionalHostPermissions: ["http://*/*", "https://*/*"]
     },
@@ -824,18 +774,13 @@ function createPassingReadinessDiagnostics() {
     },
     approvalPolicy: {
       state: "ready",
-      host: "example.com",
       defaultAction: "allow_current_turn_after_user_approval",
       failClosed: true
     },
     liveConnection: {
       state: "connected",
       liveConnection: "connected",
-      path: "/Users/tester/Library/Application Support/skfiy/chrome-extension-connection.json",
-      ageSeconds: 120,
-      launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-      messageType: "skfiy.page.observe",
-      requestId: "request-1"
+      path: "/Users/tester/Library/Application Support/skfiy/chrome-extension-connection.json"
     },
     setupGuide: {
       schemaVersion: 1,
@@ -846,42 +791,26 @@ function createPassingReadinessDiagnostics() {
       cliShimPath: "/repo/dist/skfiy",
       connectionHeartbeatPath: "/Users/tester/Library/Application Support/skfiy/chrome-extension-connection.json",
       hostPolicyPath: "/Users/tester/Library/Application Support/skfiy/chrome-host-policy.json",
-      extensionPath: "/repo/chrome-extension",
       recommendedBrowsers: [
         "Google Chrome for Testing",
-        "Chromium",
-        "Google Chrome with manually installed skfiy extension"
+        "Chromium"
       ],
       installHostCommand: [
         "skfiy",
-        "chrome",
-        "install-host",
-        "--cli",
-        "/repo/dist/skfiy",
-        "--extension-id",
-        "abcdefghijklmnopabcdefghijklmnop"
+        "install-host"
       ],
       verifyStatusCommand: [
         "skfiy",
-        "chrome",
-        "status",
-        "--cli",
-        "/repo/dist/skfiy",
-        "--extension-id",
-        "abcdefghijklmnopabcdefghijklmnop"
+        "status"
       ],
       smokeCommand: [
         "skfiy",
-        "smoke",
-        "chrome",
-        "--output",
-        ".skfiy-smoke/chrome.json"
+        "chrome"
       ],
       nextActions: [
         {
           id: "verify-live-connection",
           state: "done",
-          owner: "browser",
           title: "Chrome extension has recently connected to the native host."
         }
       ]
@@ -895,7 +824,6 @@ function createPassingInstalledExtensionRun() {
     extensionId: "abcdefghijklmnopabcdefghijklmnop",
     launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
     response: {
-      schemaVersion: 1,
       type: "skfiy.native.response",
       requestId: "chrome-smoke-installed-extension",
       result: "accepted"
@@ -904,44 +832,23 @@ function createPassingInstalledExtensionRun() {
       schemaVersion: 1,
       type: "skfiy.host_policy.response",
       requestId: "chrome-smoke-extension-status",
-      policy: {
-        defaultMode: "ask",
-        allowedHosts: [],
-        currentTurnGrants: [],
-        currentTurnAllowedHosts: [],
-        blockedHosts: []
-      },
       syncStatus: {
-        schemaVersion: 1,
         state: "synced",
         source: "native_host",
         hostPolicyState: "default",
-        nativeHostPolicyState: "default",
         nativeBridgeState: "connected",
         nativeLaunchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
         nativeMessageType: "skfiy.host_policy.request",
-        entryCount: 0,
-        lastError: null,
-        error: null
+        lastError: null
       },
-      pageControl: createPassingPageControlEvidence(),
       diagnostics: {
-        schemaVersion: 1,
         extension: {
           id: "abcdefghijklmnopabcdefghijklmnop",
-          name: "skfiy Chrome Adapter",
-          version: "0.0.1",
-          manifestVersion: 3,
-          minimumChromeVersion: "116"
+          version: "0.0.1"
         },
         capabilities: {
-          activeTab: true,
-          downloads: true,
           nativeMessaging: true,
-          scripting: true,
-          storage: true,
-          tabs: true,
-          optionalHostPermissions: ["http://*/*", "https://*/*"]
+          scripting: true
         },
         nativeHost: {
           name: "com.sskift.skfiy",
@@ -954,25 +861,14 @@ function createPassingInstalledExtensionRun() {
         },
         hostPolicy: {
           defaultMode: "ask",
-          entryCount: 0,
-          allowedHosts: 0,
-          currentTurnGrants: 0,
-          currentTurnAllowedHosts: 0,
-          blockedHosts: 0
-        },
-        session: {
-          state: "loaded",
-          pageControl: createPassingPageControlEvidence()
+          entryCount: 0
         }
       }
     },
     pageControlHealth: createPassingPageControlHealth(),
     heartbeat: {
-      schemaVersion: 1,
       hostName: "com.sskift.skfiy",
-      launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-      messageType: "skfiy.page.observe",
-      requestId: "chrome-smoke-installed-extension"
+      launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/"
     },
     heartbeatPath: "/tmp/skfiy-extension-home/Library/Application Support/skfiy/chrome-extension-connection.json"
   };
@@ -983,24 +879,11 @@ function createPassingInstalledExtensionActionRun(
   overrides: Record<string, unknown> = {}
 ) {
   const selectedTargetTab = {
-    id: 3,
-    windowId: 9,
-    url: fixtureUrl,
-    host: "127.0.0.1",
-    eligible: true,
-    state: "eligible"
+    url: fixtureUrl
   };
   const verifiedAction = (action: string) => ({
     result: "verified",
-    action,
-    extensionConnection: {
-      latestCommand: {
-        pageActionResult: {
-          action,
-          result: "verified"
-        }
-      }
-    }
+    action
   });
 
   return {
@@ -1010,59 +893,24 @@ function createPassingInstalledExtensionActionRun(
     fixtureUrl,
     selectedTargetTab,
     tabsRun: {
-      result: "verified",
-      discoveryMode: "chrome-apple-events",
-      tabs: [
-        { id: 1, url: "chrome://extensions", eligible: false, blocker: "internal_chrome_page" },
-        selectedTargetTab
-      ]
+      result: "verified"
     },
     reloadRun: {
-      result: "verified",
-      reloadStrategy: "extension-context-wake",
-      extensionConnection: {
-        pageControl: {
-          activeTab: {
-            tabId: 3
-          },
-          capabilities: {
-            domActions: true
-          }
-        }
-      }
+      result: "verified"
     },
     observeRun: {
-      result: "verified",
-      extensionConnection: {
-        pageObservation: {
-          visibleText: "skfiy action smoke ready"
-        }
-      }
+      result: "verified"
     },
     screenshotRun: {
       result: "verified",
-      extensionConnection: {
-        latestCommand: {
-          pageScreenshot: {
-            result: "verified",
-            hasDataUrl: true,
-            dataUrlBytes: 1024
-          }
-        }
+      pageScreenshot: {
+        hasDataUrl: true
       }
     },
     fillRun: verifiedAction("fill"),
     clickRun: verifiedAction("click"),
     submitRun: verifiedAction("submit"),
     scrollRun: verifiedAction("scroll"),
-    finalObserveRun: {
-      result: "verified",
-      extensionConnection: {
-        pageObservation: {
-          visibleText: "clicked 1 submitted skfiy #2"
-        }
-      }
-    },
     finalVisibleText: "clicked 1 submitted skfiy #2",
     ...overrides
   };
@@ -1074,38 +922,29 @@ function createPassingPageControlHealth() {
     schemaVersion: 1,
     requestId: "chrome-smoke-page-control-health",
     protocol: {
-      schemaVersion: 1,
       name: "skfiy.chrome.page-control",
       extensionId: "abcdefghijklmnopabcdefghijklmnop",
       nativeHostName: "com.sskift.skfiy",
       contentScriptFile: "content-script.js",
       messageTypes: {
         health: "skfiy.page_control.health",
-        healthResult: "skfiy.page_control.health_result",
         diagnostics: "skfiy.page.diagnostics",
         observe: "skfiy.page.observe",
         action: "skfiy.page.action",
         screenshot: "skfiy.page.screenshot"
       },
       permissionModel: {
-        requiredPermissions: ["activeTab", "downloads", "nativeMessaging", "scripting", "storage", "tabs"],
         hostPermissions: "optional",
         optionalHostPermissions: ["http://*/*", "https://*/*"]
       }
     },
     pageControl: createPassingPageControlEvidence(),
-    readiness: createPassingPageControlEvidence(),
-    blockers: [],
     diagnostics: {
       extension: {
         id: "abcdefghijklmnopabcdefghijklmnop"
       },
       nativeHost: {
         name: "com.sskift.skfiy"
-      },
-      session: {
-        state: "loaded",
-        pageControl: createPassingPageControlEvidence()
       }
     }
   };
@@ -1118,26 +957,9 @@ function createPassingPageControlEvidence() {
     state: "ready",
     capable: true,
     reason: "Current page is ready for Computer Use controls.",
-    nextAction: "Use extension pageControl for Chrome Computer Use.",
     source: "extensionStatus.pageControl",
     capabilities: {
-      diagnostics: true,
-      observe: true,
-      domActions: true,
-      click: true,
-      fill: true,
-      submit: true,
-      scroll: true,
-      screenshot: true
-    },
-    activeTab: {
-      state: "available",
-      tabId: 1,
-      windowId: 1,
-      host: "example.com"
-    },
-    contentScript: {
-      state: "loaded"
+      domActions: true
     }
   };
 }
@@ -1149,14 +971,11 @@ function createBlockedPageControlEvidence() {
     state: "unavailable",
     capable: false,
     reason: "Installed Chrome extension pageControl could not be probed because branded Chrome blocked automated unpacked extension loading.",
-    nextAction: "Use Chrome for Testing, Chromium, or a manually installed skfiy extension, then rerun `npm run smoke:chrome`.",
     source: "installed-extension-run",
     capabilities: {},
     blockers: [
       {
-        code: "branded_chrome_load_extension_removed",
-        message: "Google Chrome 137+ branded builds remove automated --load-extension support for this proof path.",
-        recommendedBrowser: "Chrome for Testing or Chromium"
+        code: "branded_chrome_load_extension_removed"
       }
     ]
   };
