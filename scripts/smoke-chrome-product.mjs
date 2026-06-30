@@ -202,184 +202,81 @@ async function main() {
         options
       );
 
-      const permissions = await cdp.send("Runtime.evaluate", {
-        expression: "window.skfiy.getPermissions()",
-        awaitPromise: true,
-        returnByValue: true
-      });
-      const runtimeStatus = await cdp.send("Runtime.evaluate", {
-        expression: "window.skfiy.getRuntimeStatus()",
-        awaitPromise: true,
-        returnByValue: true
-      });
-      const startupWarnings = await cdp.send("Runtime.evaluate", {
-        expression: "window.skfiy.getStartupWarnings()",
-        awaitPromise: true,
-        returnByValue: true
-      });
-      const appPolicySettings = await cdp.send("Runtime.evaluate", {
-        expression: "window.skfiy.getAppPolicySettings()",
-        awaitPromise: true,
-        returnByValue: true
-      });
-
-      evidence.permissions = permissions.result?.value;
-      evidence.runtimeStatus = runtimeStatus.result?.value;
-      evidence.startupWarnings = startupWarnings.result?.value;
-      evidence.appPolicySettings = appPolicySettings.result?.value;
+      await readRendererEvidence(cdp, evidence);
       evidence.events = primaryEvents;
       evidence.extractedText = extractCompletedChromeText(primaryEvents);
       evidence.result = classifyChromeSmokeEvidence(evidence);
 
-      const currentPageEvents = await runChromeProductCommand(
-        cdp,
-        evidence.currentPageCommand,
-        options
-      );
-      const currentPageText = extractCompletedChromeCurrentPageText(currentPageEvents);
-      const currentPageSnapshot = extractChromeCurrentPageSnapshot(currentPageEvents);
-      evidence.currentPageRun = {
-        command: evidence.currentPageCommand,
-        pageSnapshot: currentPageSnapshot,
-        events: currentPageEvents,
-        extractedText: currentPageText,
-        result: classifyChromeCurrentPageSmokeEvidence({
-          ...evidence,
-          events: currentPageEvents,
-          pageSnapshot: currentPageSnapshot
-        })
-      };
+      evidence.currentPageRun = await runChromeCurrentPageSmokeRun(cdp, evidence, options);
 
-       if (evidence.result === "passed" && evidence.currentPageRun.result !== "passed") {
-         evidence.result = "failed";
-       }
+      markChromeSmokeFailedWhen(evidence, evidence.currentPageRun.result !== "passed");
 
-      const sensitiveEvents = await runChromeProductCommand(
-        cdp,
-        evidence.sensitiveCommand,
-        options
-      );
-      evidence.sensitiveRun = {
+      evidence.sensitiveRun = await runChromeClassifiedSmokeRun(cdp, evidence, options, {
         pageUrl: evidence.sensitivePageUrl,
-        command: evidence.sensitiveCommand,
-        events: sensitiveEvents,
-        result: classifyChromeSmokeEvidence({
-          ...evidence,
-          events: sensitiveEvents,
-          extractedText: ""
-        })
-      };
+        command: evidence.sensitiveCommand
+      });
 
-      if (evidence.result === "passed" && evidence.sensitiveRun.result !== "sensitive-paused") {
-        evidence.result = "failed";
-      }
+      markChromeSmokeFailedWhen(evidence, evidence.sensitiveRun.result !== "sensitive-paused");
 
-      const formEvents = await runChromeProductCommand(
-        cdp,
-        evidence.formCommand,
-        options
-      );
-      const formText = extractCompletedChromeText(formEvents);
-      evidence.formRun = {
+      evidence.formRun = await runChromeClassifiedSmokeRun(cdp, evidence, options, {
         pageUrl: evidence.formPageUrl,
         command: evidence.formCommand,
         fields: FORM_FIELDS,
-        events: formEvents,
-        extractedText: formText,
-        result: classifyChromeSmokeEvidence({
-          ...evidence,
-          events: formEvents,
-          extractedText: formText,
-          expectedText: FORM_EXPECTED_TEXT
-        })
-      };
+        includeExtractedText: true,
+        expectedText: FORM_EXPECTED_TEXT
+      });
 
-      if (evidence.result === "passed" && evidence.formRun.result !== "passed") {
-        evidence.result = "failed";
-      }
+      markChromeSmokeFailedWhen(evidence, evidence.formRun.result !== "passed");
 
-      const sensitiveFormEvents = await runChromeProductCommand(
-        cdp,
-        evidence.sensitiveFormCommand,
-        options
-      );
-      evidence.sensitiveFormRun = {
+      evidence.sensitiveFormRun = await runChromeClassifiedSmokeRun(cdp, evidence, options, {
         pageUrl: evidence.formPageUrl,
         command: evidence.sensitiveFormCommand,
-        fields: SENSITIVE_FORM_FIELDS,
-        events: sensitiveFormEvents,
-        result: classifyChromeSmokeEvidence({
-          ...evidence,
-          events: sensitiveFormEvents,
-          extractedText: ""
-        })
-      };
+        fields: SENSITIVE_FORM_FIELDS
+      });
 
-      if (evidence.result === "passed" && evidence.sensitiveFormRun.result !== "sensitive-paused") {
-        evidence.result = "failed";
-      }
+      markChromeSmokeFailedWhen(evidence, evidence.sensitiveFormRun.result !== "sensitive-paused");
 
       if (options.allowFocusSteal === true) {
         const fallback = await runChromeFallbackProductCommand(
           options,
           evidence.command
         );
-        evidence.fallbackRun = {
+        evidence.fallbackRun = createFocusLaneRunEvidence({
           command: evidence.command,
-          requiresFocusSteal: true,
-          stealsFocus: true,
-          appLaunchViaOpen: true,
-          runnerHasTmux: Boolean(process.env.TMUX),
-          cleanup: fallback.cleanup,
-          events: fallback.events,
-          processesAfterLaunch: fallback.processesAfterLaunch,
-          processesAfterCleanup: fallback.processesAfterCleanup,
           result: classifyChromeFallbackSmokeEvidence({
             events: fallback.events,
             appLaunchViaOpen: true,
             runnerHasTmux: Boolean(process.env.TMUX)
-          })
-        };
+          }),
+          run: fallback
+        });
 
-        if (
-          evidence.result === "passed"
-          && !["fallback-observed", "fallback-blocked"].includes(evidence.fallbackRun.result)
-        ) {
-          evidence.result = "failed";
-        }
+        markChromeSmokeFailedWhen(
+          evidence,
+          !["fallback-observed", "fallback-blocked"].includes(evidence.fallbackRun.result)
+        );
 
         const fallbackSwitch = await runChromeFallbackSwitchProductCommand(
           options,
           evidence.command
         );
-        evidence.fallbackSwitchRun = {
+        evidence.fallbackSwitchRun = createFocusLaneRunEvidence({
           command: evidence.command,
-          configuredEndpoint: fallbackSwitch.configuredEndpoint,
-          launch: fallbackSwitch.launch,
-          requiresFocusSteal: true,
-          stealsFocus: true,
-          appLaunchViaOpen: true,
-          runnerHasTmux: Boolean(process.env.TMUX),
-          cleanup: fallbackSwitch.cleanup,
-          events: fallbackSwitch.events,
-          processesAfterLaunch: fallbackSwitch.processesAfterLaunch,
-          processesAfterCleanup: fallbackSwitch.processesAfterCleanup,
           result: classifyChromeFallbackSwitchEvidence({
             events: fallbackSwitch.events,
             appLaunchViaOpen: true,
             runnerHasTmux: Boolean(process.env.TMUX),
             configuredEndpoint: fallbackSwitch.configuredEndpoint
-          })
-        };
+          }),
+          run: fallbackSwitch
+        });
 
-        if (
-          evidence.result === "passed"
-          && !["fallback-switched-observed", "fallback-switched-blocked"].includes(
+        markChromeSmokeFailedWhen(
+          evidence,
+          !["fallback-switched-observed", "fallback-switched-blocked"].includes(
             evidence.fallbackSwitchRun.result
           )
-        ) {
-          evidence.result = "failed";
-        }
+        );
       } else {
         evidence.fallbackRun = createFocusStealingLaneSkippedRun({
           command: evidence.command
@@ -391,12 +288,10 @@ async function main() {
         });
       }
 
-      if (
-        evidence.result === "passed"
-        && !isInstalledExtensionActionSmokeAcceptable(evidence.installedExtensionActionRun)
-      ) {
-        evidence.result = "failed";
-      }
+      markChromeSmokeFailedWhen(
+        evidence,
+        !isInstalledExtensionActionSmokeAcceptable(evidence.installedExtensionActionRun)
+      );
     } finally {
       cdp.close();
     }
@@ -472,6 +367,33 @@ function createFocusStealingLaneSkippedRun({
     reason: "quiet-background-mode",
     nextAction: "Re-run with --allow-focus-steal to exercise the screenshot fallback lane."
   };
+}
+
+function createFocusLaneRunEvidence({
+  command,
+  run,
+  result
+}) {
+  return {
+    command,
+    ...(run.configuredEndpoint ? { configuredEndpoint: run.configuredEndpoint } : {}),
+    ...(run.launch ? { launch: run.launch } : {}),
+    requiresFocusSteal: true,
+    stealsFocus: true,
+    appLaunchViaOpen: true,
+    runnerHasTmux: Boolean(process.env.TMUX),
+    cleanup: run.cleanup,
+    events: run.events,
+    processesAfterLaunch: run.processesAfterLaunch,
+    processesAfterCleanup: run.processesAfterCleanup,
+    result
+  };
+}
+
+function markChromeSmokeFailedWhen(evidence, condition) {
+  if (evidence.result === "passed" && condition) {
+    evidence.result = "failed";
+  }
 }
 
 async function runChromeNativeHostBridgeSmoke(options) {
@@ -2325,6 +2247,49 @@ async function runChromeBringYourOwnCurrentPageCommand(cdp, options, evidence) {
       chromeLaunchViaOpen: false,
       events,
       pageSnapshot
+    })
+  };
+}
+
+async function runChromeCurrentPageSmokeRun(cdp, evidence, options) {
+  const events = await runChromeProductCommand(cdp, evidence.currentPageCommand, options);
+  const extractedText = extractCompletedChromeCurrentPageText(events);
+  const pageSnapshot = extractChromeCurrentPageSnapshot(events);
+
+  return {
+    command: evidence.currentPageCommand,
+    pageSnapshot,
+    events,
+    extractedText,
+    result: classifyChromeCurrentPageSmokeEvidence({
+      ...evidence,
+      events,
+      pageSnapshot
+    })
+  };
+}
+
+async function runChromeClassifiedSmokeRun(cdp, evidence, options, {
+  pageUrl,
+  command,
+  fields,
+  expectedText,
+  includeExtractedText = false
+}) {
+  const events = await runChromeProductCommand(cdp, command, options);
+  const extractedText = includeExtractedText ? extractCompletedChromeText(events) : "";
+
+  return {
+    pageUrl,
+    command,
+    ...(fields ? { fields } : {}),
+    events,
+    ...(includeExtractedText ? { extractedText } : {}),
+    result: classifyChromeSmokeEvidence({
+      ...evidence,
+      events,
+      extractedText,
+      ...(expectedText ? { expectedText } : {})
     })
   };
 }
