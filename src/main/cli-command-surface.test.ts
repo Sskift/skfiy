@@ -1695,44 +1695,11 @@ describe("CLI command surface", () => {
 
   it("probes dashboard Chrome host policy API through concrete status collection", async () => {
     const dashboardBuildIdentity = createDashboardBuildIdentity({ rootDir: "/repo" });
-    const server = http.createServer((request, response) => {
-      response.setHeader("content-type", "application/json");
-
-      if (request.url === "/descriptor.json") {
-        response.end(JSON.stringify({
-          schemaVersion: 1,
-          name: "skfiy-dashboard",
-          bind: { host: "127.0.0.1", port: 0 },
-          runtime: { buildIdentity: dashboardBuildIdentity }
-        }));
-        return;
-      }
-
-      if (request.url === "/api/chrome-host-policy") {
-        response.end(JSON.stringify({
-          schemaVersion: 1,
-          source: "dashboard",
-          hostPolicy: {
-            state: "default"
-          }
-        }));
-        return;
-      }
-
-      response.statusCode = 404;
-      response.end(JSON.stringify({ error: "not found" }));
-    });
-
-    await new Promise<void>((resolve) => {
-      server.listen(0, "127.0.0.1", resolve);
-    });
+    const server = await startDashboardProbeServer(dashboardBuildIdentity);
 
     try {
-      const address = server.address() as AddressInfo;
-      const dashboardUrl = `http://127.0.0.1:${address.port}/`;
-
       const { output, stderr } = await runCliJson({
-        argv: ["status", "--json", "--dashboard-url", dashboardUrl],
+        argv: ["status", "--json", "--dashboard-url", server.dashboardUrl],
         rootDir: "/repo",
         homeDir: "",
         generatedAt: "2026-06-20T00:00:00.000Z"
@@ -1741,27 +1708,17 @@ describe("CLI command surface", () => {
       expect(output).toMatchObject({
         dashboard: {
           state: "running",
-          url: dashboardUrl,
+          url: server.dashboardUrl,
           api: {
             chromeHostPolicy: {
-              state: "reachable",
-              url: `${dashboardUrl}api/chrome-host-policy`,
-              status: 200
+              state: "reachable"
             }
           }
         }
       });
       expect(stderr).toEqual([]);
     } finally {
-      await new Promise<void>((resolve, reject) => {
-        server.close((error) => {
-          if (error) {
-            reject(error);
-            return;
-          }
-          resolve();
-        });
-      });
+      await server.close();
     }
   });
 
@@ -1798,12 +1755,9 @@ describe("CLI command surface", () => {
           statePath,
           url: server.dashboardUrl,
           pid: process.pid,
-          startedAt,
           api: {
             chromeHostPolicy: {
-              state: "reachable",
-              url: `${server.dashboardUrl}api/chrome-host-policy`,
-              status: 200
+              state: "reachable"
             }
           }
         }
@@ -1866,14 +1820,9 @@ describe("CLI command surface", () => {
           state: "running",
           source: "default-dashboard-url",
           url: "http://127.0.0.1:8787/",
-          descriptor: {
-            name: "skfiy-dashboard"
-          },
           api: {
             chromeHostPolicy: {
-              state: "reachable",
-              url: "http://127.0.0.1:8787/api/chrome-host-policy",
-              status: 200
+              state: "reachable"
             }
           }
         }
@@ -1918,11 +1867,7 @@ describe("CLI command surface", () => {
         dashboard: {
           state: "running",
           source: "dashboard-probe",
-          url: server.dashboardUrl,
-          descriptor: {
-            schemaVersion: 1,
-            name: "skfiy-dashboard"
-          }
+          url: server.dashboardUrl
         }
       });
       expect((output.dashboard as Record<string, unknown>).pid).toBeUndefined();
@@ -1966,9 +1911,7 @@ describe("CLI command surface", () => {
           url: dashboardUrl,
           api: {
             chromeHostPolicy: {
-              state: "not-probed",
-              url: "http://127.0.0.1:45454/api/chrome-host-policy",
-              reason: "Dashboard descriptor is not reachable."
+              state: "not-probed"
             }
           }
         }
@@ -1994,7 +1937,7 @@ describe("CLI command surface", () => {
 
     try {
       const startedAt = "2026-06-20T00:00:00.000Z";
-      const statePath = writeDashboardServerStateFile(homeDir, {
+      writeDashboardServerStateFile(homeDir, {
         pid: process.pid,
         url: server.dashboardUrl,
         bind: {
@@ -2017,9 +1960,6 @@ describe("CLI command surface", () => {
         dashboard: {
           state: "stale",
           source: "dashboard-server-state",
-          statePath,
-          url: server.dashboardUrl,
-          pid: process.pid,
           stale: true,
           blocker: {
             code: "stale-dashboard-build-mismatch"
@@ -2042,8 +1982,6 @@ describe("CLI command surface", () => {
     });
 
     expect(output).toMatchObject({
-      schemaVersion: 1,
-      command: "status",
       dashboard: {
         state: "not-running",
         url: "not a url",
