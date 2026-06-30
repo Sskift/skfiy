@@ -374,7 +374,7 @@ describe("money-run supervision smoke script", () => {
   it("prints help that explains the scaffold is read-only", async () => {
     const { stdout } = await runMoneyRunScript(["--help"]);
 
-    expect(stdout).toContain("Product-path read-only supervision smoke for the money-run session.");
+    expect(stdout).toContain("Read-only supervision smoke for the money-run session.");
     expect(stdout).toContain("--output <path>");
     expect(stdout).toContain("--require-passed");
     expect(stdout).toContain("--direct-tmux");
@@ -400,7 +400,7 @@ describe("money-run supervision smoke script", () => {
       defaultAllowFocusSteal: false,
       parsedAllowFocusSteal: true,
       directTmuxAllowed: null,
-      productBlocked: "smoke:money-run product path requires frontmost app control. Re-run with --allow-focus-steal only when it is acceptable to focus skfiy and use the active desktop.",
+      productBlocked: "smoke:money-run foreground lane requires frontmost app control. Re-run with --allow-focus-steal only when it is acceptable to focus skfiy and use the active desktop.",
       productAllowed: null
     });
   });
@@ -459,7 +459,7 @@ describe("money-run supervision smoke script", () => {
     expect(JSON.parse(stdout)).toEqual([0, 0, 2, 2]);
   });
 
-  it("accepts default approval bypass when the product path reaches tmux supervision", async () => {
+  it("accepts default approval bypass when the packaged app reaches tmux supervision", async () => {
     const { stdout } = await runMoneyRunModuleExpression(`
       const events = [
         { status: "observing", message: "Codex planned 1 Computer Use tool call for money-run supervision." },
@@ -497,7 +497,7 @@ describe("money-run supervision smoke script", () => {
     });
   });
 
-  it("describes the packaged app product path for dry runs", async () => {
+  it("describes the packaged app probe plan for dry runs", async () => {
     const { stdout } = await runMoneyRunScript([
       "--session",
       "money-run",
@@ -512,7 +512,6 @@ describe("money-run supervision smoke script", () => {
       command: "监督 tmux money-run 这个 session",
       launch: expect.stringContaining("open -na"),
       appLaunchViaOpen: true,
-      productPath: "LaunchServices -> renderer -> preload -> main -> tmux supervision -> tmux read-only probes",
       approvalRequired: true,
       mutatesSession: false
     });

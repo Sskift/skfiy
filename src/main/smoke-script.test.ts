@@ -50,7 +50,7 @@ describe("Ghostty product smoke script", () => {
     expect(formatLaunchCommand(defaults)).toContain("--env SKFIY_SMOKE_RUNTIME=1");
   });
 
-  it("defines the Week 2 product-path task matrix as executable smoke runs", async () => {
+  it("defines the Ghostty task matrix as executable smoke runs", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-ghostty-plan.mjs");
 
     expect(existsSync(modulePath)).toBe(true);
@@ -416,7 +416,7 @@ describe("Ghostty product smoke script", () => {
     })).toBe("blocked");
   });
 
-  it("requires product-path screenshot and action verification evidence before classifying a completed run as passed", async () => {
+  it("requires screenshot and action verification evidence before classifying a completed run as passed", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-ghostty-plan.mjs");
     const {
       classifySmokeRunEvidence
@@ -426,7 +426,6 @@ describe("Ghostty product smoke script", () => {
         screenshots?: Array<{ stage: string; exists: boolean; nonEmpty: boolean; bytes?: number }>;
         runnerHasTmux?: boolean;
         appLaunchViaOpen?: boolean;
-        productPath?: string;
       }) => string;
     };
     const completedEvents = [{ status: "completed", message: "Command submitted to Ghostty." }];
@@ -440,14 +439,12 @@ describe("Ghostty product smoke script", () => {
       events: completedEvents,
       appLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> helper -> Ghostty",
       screenshots: []
     })).toBe("failed");
     expect(classifySmokeRunEvidence({
       events: completedEvents,
       appLaunchViaOpen: true,
       runnerHasTmux: true,
-      productPath: "renderer -> preload -> main -> helper -> Ghostty",
       screenshots: [
         { stage: "before", exists: true, nonEmpty: true, bytes: 2048 },
         { stage: "after", exists: true, nonEmpty: true, bytes: 4096 }
@@ -457,7 +454,6 @@ describe("Ghostty product smoke script", () => {
       events: completedEvents,
       appLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> helper -> Ghostty",
       screenshots: [
         { stage: "before", exists: true, nonEmpty: true, bytes: 2048 },
         { stage: "after", exists: true, nonEmpty: true, bytes: 4096 }
@@ -467,7 +463,6 @@ describe("Ghostty product smoke script", () => {
       events: verifiedEvents,
       appLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> helper -> Ghostty",
       screenshots: [
         { stage: "before", exists: true, nonEmpty: true, bytes: 2048 },
         { stage: "after", exists: true, nonEmpty: true, bytes: 4096 }

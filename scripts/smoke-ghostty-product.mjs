@@ -13,7 +13,6 @@ import {
   createHelpText,
   formatLaunchCommand,
   parseSmokeArgs,
-  PRODUCT_PATH,
   readGhosttyFocusStealBlocker,
   SMOKE_RUNTIME_ENV,
   STRICT_APPROVAL_ENV,
@@ -57,7 +56,6 @@ async function main() {
     requiresFocusSteal: true,
     stealsFocus: options.allowFocusSteal === true,
     runnerHasTmux: Boolean(process.env.TMUX),
-    productPath: PRODUCT_PATH,
     approvalBypassEnv: STRICT_APPROVAL_ENV,
     artifactPath: options.outputPath,
     desktopPreflight: undefined,
@@ -140,7 +138,6 @@ async function main() {
         runs.push(await runSmokeCommand(cdp, options, run, {
           appLaunchViaOpen: evidence.appLaunchViaOpen,
           desktopPreflight: evidence.desktopPreflight,
-          productPath: evidence.productPath,
           runnerHasTmux: evidence.runnerHasTmux
         }));
       }

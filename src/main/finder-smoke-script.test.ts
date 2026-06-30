@@ -65,23 +65,17 @@ describe("Finder product smoke script", () => {
     });
   });
 
-  it("defines Finder product paths and output options", async () => {
+  it("defines Finder smoke options", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
 
     expect(existsSync(modulePath)).toBe(true);
 
     const {
-      DRAG_PROBE_PRODUCT_PATH,
-      ITEM_DRAG_DROP_PRODUCT_PATH,
-      PRODUCT_PATH,
       createDefaultFinderSmokeOptions,
       createHelpText,
       DEFAULT_TIMEOUT_MS,
       parseFinderSmokeArgs
     } = await import(pathToFileURL(modulePath).href) as {
-      DRAG_PROBE_PRODUCT_PATH: string;
-      ITEM_DRAG_DROP_PRODUCT_PATH: string;
-      PRODUCT_PATH: string;
       DEFAULT_TIMEOUT_MS: number;
       createDefaultFinderSmokeOptions: (rootDir: string) => Record<string, unknown>;
       createHelpText: (defaults: Record<string, unknown>) => string;
@@ -91,11 +85,6 @@ describe("Finder product smoke script", () => {
       ) => Record<string, unknown>;
     };
 
-    expect(PRODUCT_PATH).toBe("renderer -> preload -> main -> helper observe_app -> fs -> Finder");
-    expect(DRAG_PROBE_PRODUCT_PATH)
-      .toBe("renderer -> preload -> main -> helper observe_app -> helper drag -> fs -> Finder");
-    expect(ITEM_DRAG_DROP_PRODUCT_PATH)
-      .toBe("renderer -> preload -> main -> helper observe_app -> helper finder item layout -> helper drag -> fs -> Finder");
     expect(DEFAULT_TIMEOUT_MS).toBeGreaterThanOrEqual(60_000);
     expect(createDefaultFinderSmokeOptions("/repo")).toMatchObject({
       timeoutMs: DEFAULT_TIMEOUT_MS
@@ -206,7 +195,6 @@ describe("Finder product smoke script", () => {
     const baseEvidence = {
       appLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> helper observe_app -> fs -> Finder",
       targetMode: "explicit-path",
       targetDir: "/Users/test/Documents/skfiy-smoke-target",
       finderObservation: {
@@ -414,7 +402,6 @@ describe("Finder product smoke script", () => {
     expect(classifyFinderSmokeEvidence({
       appLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> helper observe_app -> fs -> Finder",
       finderObservation: {
         result: "passed",
         screenshotPath: "/tmp/skfiy/finder-before.png",
@@ -454,7 +441,6 @@ describe("Finder product smoke script", () => {
     expect(classifyFinderSmokeEvidence({
       appLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> helper observe_app -> fs -> Finder",
       targetMode: "explicit-path",
       finderObservation: { result: "missing" },
       finderSemanticObservation: { result: "missing" },
@@ -485,7 +471,6 @@ describe("Finder product smoke script", () => {
     const baseEvidence = {
       appLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> helper observe_app -> fs -> Finder",
       targetMode: "current-finder-folder",
       fixtureRoot: "/tmp/skfiy-finder-smoke",
       finderObservation: {
@@ -622,7 +607,6 @@ describe("Finder product smoke script", () => {
     const baseEvidence = {
       appLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> helper observe_app -> fs -> Finder",
       targetMode: "selected-finder-folder",
       fixtureRoot: "/tmp/skfiy-finder-smoke",
       finderObservation: {
@@ -693,7 +677,6 @@ describe("Finder product smoke script", () => {
     expect(classifyFinderSmokeEvidence({
       appLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> helper observe_app -> helper drag -> fs -> Finder",
       targetMode: "drag-probe",
       fixtureRoot: "/tmp/skfiy-finder-smoke",
       finderObservation: {
@@ -742,7 +725,6 @@ describe("Finder product smoke script", () => {
     expect(classifyFinderSmokeEvidence({
       appLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> helper observe_app -> helper drag -> fs -> Finder",
       targetMode: "drag-probe",
       finderObservation: {
         result: "passed",
@@ -779,7 +761,6 @@ describe("Finder product smoke script", () => {
     expect(classifyFinderSmokeEvidence({
       appLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> helper observe_app -> helper finder item layout -> helper drag -> fs -> Finder",
       targetMode: "item-drag-drop",
       fixtureRoot: "/tmp/skfiy-finder-smoke",
       finderObservation: {
@@ -832,7 +813,6 @@ describe("Finder product smoke script", () => {
     expect(classifyFinderSmokeEvidence({
       appLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> helper observe_app -> helper finder item layout -> helper drag -> fs -> Finder",
       targetMode: "item-drag-drop",
       fixtureRoot: "/tmp/skfiy-finder-smoke",
       finderObservation: {
@@ -877,7 +857,6 @@ describe("Finder product smoke script", () => {
     expect(classifyFinderSmokeEvidence({
       appLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> helper observe_app -> helper drag -> fs -> Finder",
       targetMode: "drag-probe",
       finderObservation: {
         result: "passed",
@@ -921,7 +900,6 @@ describe("Finder product smoke script", () => {
     expect(classifyFinderSmokeEvidence({
       appLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> helper observe_app -> fs -> Finder",
       targetMode: "current-finder-folder",
       fixtureRoot: "/tmp/skfiy-finder-smoke",
       finderObservation: {
@@ -953,7 +931,6 @@ describe("Finder product smoke script", () => {
     expect(classifyFinderSmokeEvidence({
       appLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> helper observe_app -> fs -> Finder",
       events: [{ status: "completed", message: "Finder test folder organized." }],
       afterTree: [
         "Code/script.ts",
@@ -974,7 +951,6 @@ describe("Finder product smoke script", () => {
     expect(classifyFinderSmokeEvidence({
       appLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> helper observe_app -> fs -> Finder",
       finderObservation: {
         result: "passed",
         screenshotPath: "/tmp/skfiy/finder-before.png",
@@ -1001,7 +977,6 @@ describe("Finder product smoke script", () => {
     expect(classifyFinderSmokeEvidence({
       appLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> helper observe_app -> fs -> Finder",
       targetMode: "selected-finder-folder",
       fixtureRoot,
       finderObservation: {
@@ -1064,7 +1039,6 @@ describe("Finder product smoke script", () => {
     expect(classifyFinderSmokeEvidence({
       appLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> helper observe_app -> fs -> Finder",
       finderObservation: {
         result: "blocked",
         reason: "Screen Recording permission is required for skfiy."
@@ -1089,7 +1063,6 @@ describe("Finder product smoke script", () => {
     expect(classifyFinderSmokeEvidence({
       appLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "renderer -> preload -> main -> helper observe_app -> fs -> Finder",
       finderObservation: {
         result: "passed",
         screenshotPath: "/tmp/skfiy/finder-before.png",

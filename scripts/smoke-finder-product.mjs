@@ -17,7 +17,6 @@ import {
   parseFinderSmokeArgs,
   readFinderFocusStealBlocker,
   readFinderSmokeEventEvidence,
-  readFinderProductPath,
   withSmokeTimeout
 } from "./smoke-finder-plan.mjs";
 import { writeSmokeEvidence } from "./smoke-ghostty-plan.mjs";
@@ -52,7 +51,6 @@ async function main() {
     requiresFocusSteal: true,
     stealsFocus: options.allowFocusSteal === true,
     runnerHasTmux: Boolean(process.env.TMUX),
-    productPath: readFinderProductPath(options.targetMode),
     artifactPath: options.outputPath,
     desktopPreflight: undefined,
     targetMode: options.targetMode,

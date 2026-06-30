@@ -13,13 +13,12 @@ const execFileAsync = promisify(execFile);
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT_DIR = path.resolve(SCRIPT_DIR, "..");
 const BUNDLE_IDENTIFIER = "com.sskift.skfiy";
-const PRODUCT_PATH = "LaunchServices -> renderer -> preload -> main -> tmux supervision -> tmux read-only probes";
 const SMOKE_RUNTIME_ENV = "SKFIY_SMOKE_RUNTIME=1";
 const DEFAULT_CDP_PORT = 9250;
 const WINDOW_FORMAT = "#{window_id}\t#{window_index}\t#{window_name}\t#{window_active}\t#{window_panes}";
 const PANE_FORMAT = "#{session_name}\t#{window_id}\t#{window_index}\t#{window_name}\t#{pane_id}\t#{pane_index}\t#{pane_active}\t#{pane_dead}\t#{pane_current_command}\t#{pane_title}";
 const MONEY_RUN_FOCUS_STEAL_MESSAGE =
-  "smoke:money-run product path requires frontmost app control. "
+  "smoke:money-run foreground lane requires frontmost app control. "
   + "Re-run with --allow-focus-steal only when it is acceptable to focus skfiy and use the active desktop.";
 
 export function createDefaultMoneyRunSupervisionOptions(rootDir = DEFAULT_ROOT_DIR) {
@@ -156,7 +155,7 @@ export function createMoneyRunSupervisionHelpText(defaults) {
   return [
     "Usage: npm run smoke:money-run -- [--session <name>] [--app <path>] [--tail-lines <count>] [--output <path>] [--require-passed] [--allow-focus-steal] [--direct-tmux] [--dry-run]",
     "",
-    "Product-path read-only supervision smoke for the money-run session.",
+    "Read-only supervision smoke for the money-run session.",
     "By default it launches the compiled skfiy.app, sends the tmux supervision command through",
     "renderer -> preload -> main, approves the read-only tmux probe, and records task events.",
     "",
@@ -169,11 +168,11 @@ export function createMoneyRunSupervisionHelpText(defaults) {
     `  --tail-lines <count>   recent lines captured per pane (default: ${defaults.tailLines})`,
     "  --output <path>        write the report JSON to a file instead of stdout only",
     "  --json-output <path>   compatibility alias for --output",
-    "  --require-passed       exit non-zero unless the product-path smoke result is passed",
-    "  --allow-focus-steal    allow the packaged app product path to focus skfiy and use the active desktop",
+    "  --require-passed       exit non-zero unless the packaged-app smoke result is passed",
+    "  --allow-focus-steal    allow the packaged app smoke lane to focus skfiy and use the active desktop",
     `  --module <path>        compiled supervisor module (default: ${defaults.modulePath})`,
     "  --direct-tmux          run the old direct tmux diagnostic path without launching skfiy.app",
-    "  --dry-run              print the product-path probe plan without launching skfiy.app",
+    "  --dry-run              print the packaged-app probe plan without launching skfiy.app",
     "  --help, -h             show this help",
     "",
     "This script does not create sessions, send keys, kill panes, attach, detach, or otherwise mutate tmux."
@@ -191,7 +190,6 @@ export function createMoneyRunProductDryRun(options) {
     requiresFocusSteal: true,
     stealsFocus: options.allowFocusSteal === true,
     runnerHasTmux: Boolean(process.env.TMUX),
-    productPath: PRODUCT_PATH,
     approvalRequired: true,
     requirePassed: options.requirePassed === true,
     allowFocusSteal: options.allowFocusSteal === true,
@@ -375,7 +373,6 @@ async function runMoneyRunProductSmoke(options) {
     requiresFocusSteal: true,
     stealsFocus: options.allowFocusSteal === true,
     runnerHasTmux: Boolean(process.env.TMUX),
-    productPath: PRODUCT_PATH,
     approvalRequired: true,
     requirePassed: options.requirePassed === true,
     mutatesSession: false,

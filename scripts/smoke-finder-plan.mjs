@@ -3,11 +3,8 @@ import path from "node:path";
 export const DEFAULT_PORT = 9244;
 export const DEFAULT_TIMEOUT_MS = 70_000;
 export const DEFAULT_SETTLE_MS = 500;
-export const PRODUCT_PATH = "renderer -> preload -> main -> helper observe_app -> fs -> Finder";
-export const DRAG_PROBE_PRODUCT_PATH = "renderer -> preload -> main -> helper observe_app -> helper drag -> fs -> Finder";
-export const ITEM_DRAG_DROP_PRODUCT_PATH = "renderer -> preload -> main -> helper observe_app -> helper finder item layout -> helper drag -> fs -> Finder";
 export const FINDER_FOCUS_STEAL_MESSAGE =
-  "smoke:finder product path requires frontmost app control. "
+  "smoke:finder foreground lane requires frontmost app control. "
   + "Re-run with --allow-focus-steal only when it is acceptable to focus Finder/skfiy and use the active desktop.";
 export const FINDER_TARGET_MODES = new Set([
   "explicit-path",
@@ -126,7 +123,7 @@ export function readFinderFocusStealBlocker(options) {
 export function createHelpText(defaults) {
   return `Usage: npm run smoke:finder -- [options]
 
-Runs the packaged skfiy app through a Finder test-folder organization product path.
+Runs the packaged skfiy app through a Finder test-folder organization smoke lane.
 
 Options:
   --app <path>          App bundle path. Default: ${defaults.appPath}
@@ -213,8 +210,7 @@ export function classifyFinderSmokeEvidence({
   targetDirSafety,
   fixtureRoot,
   runnerHasTmux = false,
-  appLaunchViaOpen = false,
-  productPath
+  appLaunchViaOpen = false
 }) {
   if (desktopPreflight?.result === "blocked") {
     return "blocked";
@@ -284,7 +280,6 @@ export function classifyFinderSmokeEvidence({
   if (
     runnerHasTmux
     || appLaunchViaOpen !== true
-    || productPath !== readFinderProductPath(targetMode)
   ) {
     return "failed";
   }
@@ -508,18 +503,6 @@ export function createBlockedEnvironmentFinderEvidence(events) {
     result: "blocked",
     reason: `Finder Computer Use environment blocked: ${blockedEvent.message}`
   };
-}
-
-export function readFinderProductPath(targetMode) {
-  if (targetMode === "drag-probe") {
-    return DRAG_PROBE_PRODUCT_PATH;
-  }
-
-  if (targetMode === "item-drag-drop") {
-    return ITEM_DRAG_DROP_PRODUCT_PATH;
-  }
-
-  return PRODUCT_PATH;
 }
 
 function hasExpectedAfterTree(afterTree) {

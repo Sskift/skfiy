@@ -11,10 +11,9 @@ export const DEFAULT_TIMEOUT_MS = 8_000;
 export const DEFAULT_SETTLE_MS = 500;
 export const STRICT_APPROVAL_ENV = "SKFIY_BYPASS_APPROVAL=strict";
 export const SMOKE_RUNTIME_ENV = "SKFIY_SMOKE_RUNTIME=1";
-export const PRODUCT_PATH = "renderer -> preload -> main -> helper -> Ghostty";
 export const PLANNER_MODES = new Set(["local-deterministic", "external-cua", "disabled"]);
 export const GHOSTTY_FOCUS_STEAL_MESSAGE =
-  "smoke:ghostty product path requires frontmost app control. "
+  "smoke:ghostty foreground lane requires frontmost app control. "
   + "Re-run with --allow-focus-steal only when it is acceptable to focus Ghostty/skfiy and use the active desktop.";
 
 export const GHOSTTY_PRODUCT_SMOKE_MATRIX = [
@@ -222,7 +221,6 @@ export function classifySmokeRunEvidence({
   screenshots = [],
   runnerHasTmux = false,
   appLaunchViaOpen = false,
-  productPath,
   requiresComputerUseEvidence = true
 }) {
   if (desktopPreflight?.result === "blocked") {
@@ -242,7 +240,6 @@ export function classifySmokeRunEvidence({
   if (
     runnerHasTmux
     || appLaunchViaOpen !== true
-    || productPath !== PRODUCT_PATH
     || !hasNonEmptyScreenshotStage(screenshots, "before")
     || !hasNonEmptyScreenshotStage(screenshots, "after")
     || !hasRequiredActionVerification(events)
@@ -319,8 +316,7 @@ export function formatLaunchCommand(options) {
 export function createHelpText(defaults) {
   return `Usage: npm run smoke:ghostty -- [options]
 
-Runs the packaged skfiy app through the real product path:
-renderer -> preload -> main -> helper -> Ghostty.
+Runs the packaged skfiy app through the Ghostty foreground smoke lane.
 
 Options:
   --app <path>          App bundle path. Default: dist/skfiy.app
