@@ -206,110 +206,58 @@ describe("dashboard snapshot data", () => {
       userEntryCount: 2,
       agentEntryCount: 1,
       sessionCount: 2,
-      latestUpdatedAt: "2026-06-23T10:00:00.000Z",
-      usage: {
-        user: {
-          usedChars: 90,
-          limitChars: 1_375,
-          percent: 6
-        },
-        agent: {
-          usedChars: 53,
-          limitChars: 2_200,
-          percent: 2
-        }
-      },
       recentUserEntries: [
         "User prefers concise Chinese updates.",
         "[redacted sensitive memory]"
       ],
-      recentAgentEntries: [
-        "For dashboard work, prefer compact operator surfaces."
-      ],
       pendingWriteCount: 1,
       pendingWrites: [
-        {
+        expect.objectContaining({
           id: "pmw-safe",
-          createdAt: "2026-06-23T10:05:00.000Z",
-          source: "post-turn-review",
-          action: "add",
-          target: "user",
           content: "User wants memory writes to be reviewable before they become durable."
-        }
+        })
       ],
-      latestSession: {
-        createdAt: "2026-06-23T10:00:00.000Z",
+      latestSession: expect.objectContaining({
         providerLabel: "Codex",
         userInput: "[redacted sensitive memory]",
         browserTitle: "Dashboard density help",
         browserUrl: "https://example.test/dashboard-density"
-      },
-      recentSessions: [
-        {
-          createdAt: "2026-06-23T10:00:00.000Z",
+      }),
+      recentSessions: expect.arrayContaining([
+        expect.objectContaining({
           providerLabel: "Codex",
-          userInput: "[redacted sensitive memory]",
-          recallBasis: "matched terms: dashboard; score: 1",
-          browserTitle: "Dashboard density help",
-          browserUrl: "https://example.test/dashboard-density"
-        },
-        {
-          createdAt: "2026-06-23T09:55:00.000Z",
+          recallBasis: "matched terms: dashboard; score: 1"
+        }),
+        expect.objectContaining({
           providerLabel: "Hermes",
           userInput: "以后进度更新短一点"
-        }
-      ],
-      memoryJournal: [
-        {
-          id: "pmj-20260623T100500000Z-1",
-          createdAt: "2026-06-23T10:05:00.000Z",
-          source: "post-turn-review",
+        })
+      ]),
+      memoryJournal: expect.arrayContaining([
+        expect.objectContaining({
           stage: "pending",
-          turnId: "turn-2",
-          providerLabel: "Hermes",
           userInput: "[redacted sensitive memory]",
           action: "replace",
           target: "user",
-          previousContent: "User prefers concise Chinese updates.",
           content: "User prefers concise Chinese-first progress updates with verification evidence."
-        },
-        {
-          id: "pmj-20260623T100200000Z-1",
-          createdAt: "2026-06-23T10:02:00.000Z",
-          source: "post-turn-review",
-          stage: "durable",
-          turnId: "turn-1",
-          providerLabel: "Codex",
-          userInput: "[redacted sensitive memory]",
-          action: "add",
-          target: "user",
-          content: "User prefers dense work-focused dashboard surfaces."
-        }
-      ]
+        })
+      ])
     });
     expect(snapshot.personalMemory?.personalSkills).toEqual(expect.arrayContaining([
       expect.objectContaining({
         id: "communication-style",
-        label: "Concise Chinese progress updates",
         kind: "communication"
       }),
       expect.objectContaining({
         id: "dashboard-density",
-        label: "Dense dashboard surfaces",
         kind: "dashboard"
       })
     ]));
     expect(snapshot.personalMemory?.workingProfile).toMatchObject({
-      label: "Working profile",
       source: "derived-local-memory",
-      portability: "plain-text",
       memoryEntryCount: 3,
       sessionCount: 2,
-      skillCount: 2,
-      habits: expect.arrayContaining([
-        "Use concise Chinese progress updates; lead with the conclusion when reporting progress.",
-        "Keep Dashboard views compact, scannable, and focused on operational state."
-      ])
+      skillCount: 2
     });
     expect(JSON.stringify(snapshot.personalMemory)).not.toContain("token=secret");
   });

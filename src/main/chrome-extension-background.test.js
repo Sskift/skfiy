@@ -2086,48 +2086,36 @@ describe("Chrome extension background policy sync", () => {
     expect(mock.chrome.tabs.update).toHaveBeenCalledWith(42, {
       active: true
     });
-    expect(mock.chrome.tabs.sendMessage).toHaveBeenNthCalledWith(1, 42, expect.objectContaining({
-      type: PAGE_ACTION,
-      tabId: 42,
-      payload: {
-        action: {
-          kind: "click",
-          selector: "#submit"
-        }
+
+    const actionExpectations = [
+      {
+        requestId: "cli-click-current",
+        sentAction: { kind: "click", selector: "#submit" },
+        result: { action: "click", selector: "#submit" }
+      },
+      {
+        requestId: "cli-fill-current",
+        sentAction: { kind: "fill", selector: "#name", value: "skfiy" },
+        result: { action: "fill", selector: "#name" }
+      },
+      {
+        requestId: "cli-submit-current",
+        sentAction: { kind: "submit", selector: "form", confirmed: true },
+        result: { action: "submit", selector: "form" }
+      },
+      {
+        requestId: "cli-scroll-current",
+        sentAction: { kind: "scroll", deltaY: 600 },
+        result: { action: "scroll", deltaY: 600 }
       }
-    }));
-    expect(mock.chrome.tabs.sendMessage).toHaveBeenNthCalledWith(2, 42, expect.objectContaining({
-      type: PAGE_ACTION,
-      tabId: 42,
-      payload: {
-        action: {
-          kind: "fill",
-          selector: "#name",
-          value: "skfiy"
-        }
-      }
-    }));
-    expect(mock.chrome.tabs.sendMessage).toHaveBeenNthCalledWith(3, 42, expect.objectContaining({
-      type: PAGE_ACTION,
-      tabId: 42,
-      payload: {
-        action: {
-          kind: "submit",
-          selector: "form",
-          confirmed: true
-        }
-      }
-    }));
-    expect(mock.chrome.tabs.sendMessage).toHaveBeenNthCalledWith(4, 42, expect.objectContaining({
-      type: PAGE_ACTION,
-      tabId: 42,
-      payload: {
-        action: {
-          kind: "scroll",
-          deltaY: 600
-        }
-      }
-    }));
+    ];
+    for (const [index, { sentAction }] of actionExpectations.entries()) {
+      expect(mock.chrome.tabs.sendMessage).toHaveBeenNthCalledWith(index + 1, 42, expect.objectContaining({
+        type: PAGE_ACTION,
+        tabId: 42,
+        payload: { action: sentAction }
+      }));
+    }
 
     expect(mock.postedMessages[0]).toMatchObject({
       schemaVersion: 1,
@@ -2151,42 +2139,17 @@ describe("Chrome extension background policy sync", () => {
     });
     expect(mock.postedMessages[0].payload.pageScreenshot.dataUrl).toBeUndefined();
 
-    expect(mock.postedMessages.slice(1).map((message) => message.requestId)).toEqual([
-      "cli-click-current",
-      "cli-fill-current",
-      "cli-submit-current",
-      "cli-scroll-current"
-    ]);
-    expect(mock.postedMessages.slice(1).map((message) => message.payload.pageActionResult)).toEqual([
-      expect.objectContaining({
-        requestId: "cli-click-current",
+    expect(mock.postedMessages.slice(1).map((message) => message.requestId)).toEqual(
+      actionExpectations.map(({ requestId }) => requestId)
+    );
+    expect(mock.postedMessages.slice(1).map((message) => message.payload.pageActionResult)).toEqual(
+      actionExpectations.map(({ requestId, result }) => expect.objectContaining({
+        requestId,
         result: "passed",
-        action: "click",
         targetTabId: 42,
-        selector: "#submit"
-      }),
-      expect.objectContaining({
-        requestId: "cli-fill-current",
-        result: "passed",
-        action: "fill",
-        targetTabId: 42,
-        selector: "#name"
-      }),
-      expect.objectContaining({
-        requestId: "cli-submit-current",
-        result: "passed",
-        action: "submit",
-        targetTabId: 42,
-        selector: "form"
-      }),
-      expect.objectContaining({
-        requestId: "cli-scroll-current",
-        result: "passed",
-        action: "scroll",
-        targetTabId: 42,
-        deltaY: 600
-      })
-    ]);
+        ...result
+      }))
+    );
     expect(mock.postedMessages[2].payload.pageActionResult.value).toBeUndefined();
     expect(mock.postedMessages[2].payload.pageActionResult.text).toBeUndefined();
   });
