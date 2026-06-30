@@ -109,36 +109,35 @@ async function runCliJson(
   };
 }
 
+function readCliReadinessCheck(output: Record<string, unknown>, check: string): unknown {
+  return (output.readiness as { checks?: Record<string, unknown> } | undefined)?.checks?.[check];
+}
+
 describe("CLI command surface", () => {
   it("prints explicit command safety metadata as a read-only command surface", async () => {
-    const stdout: string[] = [];
-    const stderr: string[] = [];
-    const exitCode = await runSkfiyCli({
+    const { output, stderr } = await runCliJson({
       argv: ["commands", "--json"],
       rootDir: "/repo",
       generatedAt: "2026-06-20T00:00:00.000Z",
       keepDashboardAlive: false,
-      keepMcpServerAlive: false,
-      stdout: { write: (chunk) => stdout.push(chunk) },
-      stderr: { write: (chunk) => stderr.push(chunk) }
+      keepMcpServerAlive: false
     });
-    const output = JSON.parse(stdout.join(""));
 
-    expect(exitCode).toBe(0);
     expect(stderr).toEqual([]);
     expect(output.command).toBe("commands");
-    expect(output.commandCount).toBe(output.surface.commands.length);
-    expect(output.surface.schemaVersion).toBe(1);
+    const surface = output.surface as {
+      schemaVersion: number;
+      commands: Array<{ path: string; plannedMutation?: unknown; executesSystemMutation?: unknown }>;
+    };
+    expect(output.commandCount).toBe(surface.commands.length);
+    expect(surface.schemaVersion).toBe(1);
 
     const command = (path: string) => {
-      const found = output.surface.commands.find((item: { path: string }) => item.path === path);
+      const found = surface.commands.find((item) => item.path === path);
       expect(found).toBeDefined();
       return found!;
     };
-    expect(output.surface.commands.every((item: {
-      plannedMutation?: unknown;
-      executesSystemMutation?: unknown;
-    }) => (
+    expect(surface.commands.every((item) => (
       typeof item.plannedMutation === "boolean"
       && typeof item.executesSystemMutation === "boolean"
     ))).toBe(true);
@@ -277,8 +276,6 @@ describe("CLI command surface", () => {
   });
 
   it("runs product smoke scripts through the shared CLI entrypoint", async () => {
-    const stdout: string[] = [];
-    const stderr: string[] = [];
     const smokeRuns: Array<{
       cwd: string;
       scriptPath: string;
@@ -286,7 +283,7 @@ describe("CLI command surface", () => {
       target: string;
     }> = [];
 
-    await expect(runSkfiyCli({
+    const { output, stderr } = await runCliJson({
       argv: [
         "smoke",
         "dashboard",
@@ -307,10 +304,8 @@ describe("CLI command surface", () => {
           }, null, 2)}\n`,
           stderr: ""
         };
-      },
-      stdout: { write: (chunk: string) => stdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(0);
+      }
+    });
 
     expect(smokeRuns).toEqual([
       {
@@ -324,7 +319,7 @@ describe("CLI command surface", () => {
         ]
       }
     ]);
-    expect(JSON.parse(stdout.join(""))).toMatchObject({
+    expect(output).toMatchObject({
       schemaVersion: 1,
       command: "smoke dashboard",
       generatedAt: "2026-06-20T00:00:00.000Z",
@@ -347,11 +342,9 @@ describe("CLI command surface", () => {
   });
 
   it("runs MCP stdio through the shared CLI entrypoint without requiring tmux", async () => {
-    const stdout: string[] = [];
-    const stderr: string[] = [];
     const starts: unknown[] = [];
 
-    await expect(runSkfiyCli({
+    const { output, stderr } = await runCliJson({
       argv: ["mcp", "serve", "--stdio", "--json"],
       rootDir: "/repo",
       homeDir: "/Users/tester",
@@ -365,16 +358,14 @@ describe("CLI command surface", () => {
         };
       },
       keepMcpServerAlive: false,
-      stdout: { write: (chunk: string) => stdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(0);
+    });
 
     expect(starts).toEqual([{
       rootDir: "/repo",
       homeDir: "/Users/tester",
       transport: "stdio"
     }]);
-    expect(JSON.parse(stdout.join(""))).toEqual({
+    expect(output).toEqual({
       schemaVersion: 1,
       command: "mcp serve",
       generatedAt: "2026-06-20T00:00:00.000Z",
@@ -784,11 +775,9 @@ describe("CLI command surface", () => {
   });
 
   it("runs status through concrete probes and keeps the output dashboard-safe", async () => {
-    const stdout: string[] = [];
-    const stderr: string[] = [];
     const statusInputs: unknown[] = [];
 
-    await expect(runSkfiyCli({
+    const { output, stdout, stderr } = await runCliJson({
       argv: [
         "status",
         "--json",
@@ -866,10 +855,8 @@ describe("CLI command surface", () => {
             }
           }
         };
-      },
-      stdout: { write: (chunk: string) => stdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(0);
+      }
+    });
 
     expect(statusInputs).toEqual([{
       rootDir: "/repo",
@@ -880,7 +867,7 @@ describe("CLI command surface", () => {
       extensionIds: ["abcdefghijklmnopabcdefghijklmnop"],
       dashboardUrl: "http://127.0.0.1:8787/"
     }]);
-    expect(JSON.parse(stdout.join(""))).toMatchObject({
+    expect(output).toMatchObject({
       schemaVersion: 1,
       command: "status",
       generatedAt: "2026-06-20T00:00:00.000Z",
@@ -942,7 +929,7 @@ describe("CLI command surface", () => {
         blockers: []
       }
     });
-    expect(stdout.join("")).not.toContain("token=");
+    expect(stdout).not.toContain("token=");
     expect(stderr).toEqual([]);
   });
 
@@ -1927,9 +1914,7 @@ describe("CLI command surface", () => {
   });
 
   it("reports money-run attention state with inspectable non-mutating blocker details", async () => {
-    const stdout: string[] = [];
-
-    await expect(runSkfiyCli({
+    const { output } = await runCliJson({
       argv: ["status", "--json"],
       rootDir: "/repo",
       generatedAt: "2026-06-20T00:00:00.000Z",
@@ -1963,12 +1948,10 @@ describe("CLI command surface", () => {
             mutatesSession: false
           }
         }
-      }),
-      stdout: { write: (chunk: string) => stdout.push(chunk) },
-      stderr: { write: () => undefined }
-    })).resolves.toBe(0);
+      })
+    });
 
-    expect(JSON.parse(stdout.join("")).readiness.checks.moneyRun).toMatchObject({
+    expect(readCliReadinessCheck(output, "moneyRun")).toMatchObject({
       state: "needs-action",
       ready: false,
       mutatesSession: false,
@@ -1985,9 +1968,7 @@ describe("CLI command surface", () => {
   });
 
   it("treats mutating money-run probes as a readiness blocker", async () => {
-    const stdout: string[] = [];
-
-    await expect(runSkfiyCli({
+    const { output } = await runCliJson({
       argv: ["status", "--json"],
       rootDir: "/repo",
       generatedAt: "2026-06-20T00:00:00.000Z",
@@ -2018,12 +1999,10 @@ describe("CLI command surface", () => {
             mutatesSession: false
           }
         }
-      }),
-      stdout: { write: (chunk: string) => stdout.push(chunk) },
-      stderr: { write: () => undefined }
-    })).resolves.toBe(0);
+      })
+    });
 
-    expect(JSON.parse(stdout.join("")).readiness.checks.moneyRun).toMatchObject({
+    expect(readCliReadinessCheck(output, "moneyRun")).toMatchObject({
       state: "needs-action",
       ready: false,
       mutatesSession: true,
@@ -2037,13 +2016,11 @@ describe("CLI command surface", () => {
   });
 
   it("runs doctor diagnostics from status and signing probes", async () => {
-    const stdout: string[] = [];
-    const stderr: string[] = [];
     const statusInputs: unknown[] = [];
     const signatureInputs: unknown[] = [];
     const hostPolicyPath = "/Users/tester/Library/Application Support/skfiy/chrome-host-policy.json";
 
-    await expect(runSkfiyCli({
+    const { output, stderr } = await runCliJson({
       argv: [
         "doctor",
         "--json",
@@ -2117,10 +2094,8 @@ describe("CLI command surface", () => {
           state: "invalid",
           reason: "designated requirement does not include com.sskift.skfiy"
         };
-      },
-      stdout: { write: (chunk: string) => stdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(0);
+      }
+    });
 
     expect(statusInputs).toEqual([{
       rootDir: "/repo",
@@ -2134,8 +2109,6 @@ describe("CLI command surface", () => {
     expect(signatureInputs).toEqual([{
       appPath: "/repo/dist/skfiy.app"
     }]);
-
-    const output = JSON.parse(stdout.join(""));
 
     expect(output).toMatchObject({
       schemaVersion: 1,
@@ -2399,19 +2372,15 @@ describe("CLI command surface", () => {
     try {
       const address = server.address() as AddressInfo;
       const dashboardUrl = `http://127.0.0.1:${address.port}/`;
-      const stdout: string[] = [];
-      const stderr: string[] = [];
 
-      await expect(runSkfiyCli({
+      const { output, stderr } = await runCliJson({
         argv: ["status", "--json", "--dashboard-url", dashboardUrl],
         rootDir: "/repo",
         homeDir: "",
-        generatedAt: "2026-06-20T00:00:00.000Z",
-        stdout: { write: (chunk: string) => stdout.push(chunk) },
-        stderr: { write: (chunk: string) => stderr.push(chunk) }
-      })).resolves.toBe(0);
+        generatedAt: "2026-06-20T00:00:00.000Z"
+      });
 
-      expect(JSON.parse(stdout.join(""))).toMatchObject({
+      expect(output).toMatchObject({
         schemaVersion: 1,
         command: "status",
         dashboard: {
@@ -2480,8 +2449,6 @@ describe("CLI command surface", () => {
       const dashboardUrl = `http://127.0.0.1:${address.port}/`;
       const startedAt = "2026-06-20T00:00:00.000Z";
       const statePath = createDashboardServerStatePath(homeDir);
-      const stdout: string[] = [];
-      const stderr: string[] = [];
 
       mkdirSync(path.dirname(statePath), { recursive: true });
       writeFileSync(statePath, `${JSON.stringify(createDashboardServerState({
@@ -2496,16 +2463,14 @@ describe("CLI command surface", () => {
         buildIdentity: dashboardBuildIdentity
       }), null, 2)}\n`);
 
-      await expect(runSkfiyCli({
+      const { output, stderr } = await runCliJson({
         argv: ["status", "--json"],
         rootDir: "/repo",
         homeDir,
-        generatedAt: startedAt,
-        stdout: { write: (chunk: string) => stdout.push(chunk) },
-        stderr: { write: (chunk: string) => stderr.push(chunk) }
-      })).resolves.toBe(0);
+        generatedAt: startedAt
+      });
 
-      expect(JSON.parse(stdout.join(""))).toMatchObject({
+      expect(output).toMatchObject({
         schemaVersion: 1,
         command: "status",
         dashboard: {
@@ -2552,8 +2517,6 @@ describe("CLI command surface", () => {
   it("auto-discovers the default loopback dashboard when no server state exists", async () => {
     const homeDir = createTempRoot();
     const dashboardBuildIdentity = createDashboardBuildIdentity({ rootDir: "/repo" });
-    const stdout: string[] = [];
-    const stderr: string[] = [];
     const requestedUrls: string[] = [];
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -2590,16 +2553,14 @@ describe("CLI command surface", () => {
     });
 
     try {
-      await expect(runSkfiyCli({
+      const { output, stderr } = await runCliJson({
         argv: ["status", "--json"],
         rootDir: "/repo",
         homeDir,
-        generatedAt: "2026-06-20T00:00:00.000Z",
-        stdout: { write: (chunk: string) => stdout.push(chunk) },
-        stderr: { write: (chunk: string) => stderr.push(chunk) }
-      })).resolves.toBe(0);
+        generatedAt: "2026-06-20T00:00:00.000Z"
+      });
 
-      expect(JSON.parse(stdout.join(""))).toMatchObject({
+      expect(output).toMatchObject({
         schemaVersion: 1,
         command: "status",
         dashboard: {
@@ -3848,23 +3809,18 @@ describe("CLI command surface", () => {
   });
 
   it("runs permission settings open through an injected opener without requiring tmux", async () => {
-    const stdout: string[] = [];
-    const stderr: string[] = [];
     const openedUrls: string[] = [];
 
-    await expect(runSkfiyCli({
+    const { output, stderr } = await runCliJson({
       argv: ["permissions", "open", "screen-recording", "--json"],
       rootDir: "/repo",
       generatedAt: "2026-06-20T00:00:00.000Z",
       permissionSettingsOpener: async (url: string) => {
         openedUrls.push(url);
-      },
-      stdout: { write: (chunk: string) => stdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(0);
+      }
+    });
 
     const url = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture";
-    const output = JSON.parse(stdout.join(""));
 
     expect(openedUrls).toEqual([url]);
     expect(output).toEqual({
@@ -3888,21 +3844,14 @@ describe("CLI command surface", () => {
   });
 
   it("returns the permission settings target when opening System Settings fails", async () => {
-    const stdout: string[] = [];
-    const stderr: string[] = [];
-
-    await expect(runSkfiyCli({
+    const { output, stderr } = await runCliJson({
       argv: ["permissions", "open", "automation-finder", "--json"],
       rootDir: "/repo",
       generatedAt: "2026-06-20T00:00:00.000Z",
       permissionSettingsOpener: async () => {
         throw new Error("open exited with code 1.");
-      },
-      stdout: { write: (chunk: string) => stdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(1);
-
-    const output = JSON.parse(stdout.join(""));
+      }
+    }, 1);
 
     expect(output).toMatchObject({
       schemaVersion: 1,
