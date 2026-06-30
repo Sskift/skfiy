@@ -14,9 +14,6 @@ import {
   classifyChromeSmokeEvidence,
   classifyInstalledExtensionActionSmokeEvidence,
   createDefaultChromeSmokeOptions,
-  createInstalledExtensionBlockerRemediation,
-  createInstalledExtensionBlockers,
-  createInstalledExtensionReadinessSnapshot,
   createHelpText,
   EXPECTED_TEXT,
   FORM_EXPECTED_TEXT,
@@ -552,17 +549,6 @@ async function runInstalledChromeExtensionSmoke(options) {
       && hasInstalledExtensionHeartbeatEvidence(heartbeat, launchOrigin)
       && hasInstalledExtensionStatusDiagnostics(extensionStatus, extensionId)
       && hasInstalledExtensionPageControlHealth(pageControlHealth, extensionId);
-    const readinessSnapshot = createInstalledExtensionReadinessSnapshot({
-      result: passed ? "passed" : "failed",
-      extensionId,
-      launchOrigin,
-      extensionStatus,
-      pageControlHealth,
-      response,
-      heartbeat,
-      heartbeatReadError
-    });
-
     return {
       result: passed ? "passed" : "failed",
       chromeLaunch: formatChromeExtensionLaunchCommand(
@@ -586,7 +572,6 @@ async function runInstalledChromeExtensionSmoke(options) {
       response,
       extensionStatus,
       pageControlHealth,
-      readinessSnapshot,
       heartbeatPath,
       ...(heartbeat ? { heartbeat } : {}),
       ...(heartbeatReadError ? { heartbeatReadError } : {}),
@@ -1465,18 +1450,9 @@ function createInstalledExtensionLoadBlockedRun({
     ? "branded_chrome_load_extension_removed"
     : "skfiy_extension_worker_not_loaded";
   const result = blockedReason === "branded_chrome_load_extension_removed" ? "blocked" : "error";
-  const remediation = createInstalledExtensionBlockerRemediation({
-    blockedReason,
-    chromeAppName,
-    chromeVersion: diagnostic.chromeVersion,
-    recommendedBrowser: "Chrome for Testing or Chromium"
-  });
-  const blockers = createInstalledExtensionBlockers({
-    blockedReason,
-    chromeAppName,
-    chromeVersion: diagnostic.chromeVersion,
-    recommendedBrowser: "Chrome for Testing or Chromium"
-  });
+  const message = blockedReason === "branded_chrome_load_extension_removed"
+    ? "Branded Google Chrome blocked automated unpacked extension loading for the installed-extension smoke path."
+    : "The skfiy extension service worker was not visible in Chrome DevTools targets.";
 
   return {
     result,
@@ -1495,14 +1471,17 @@ function createInstalledExtensionLoadBlockedRun({
     ...(manifestPath ? { manifestPath } : {}),
     ...(diagnostic.launchAttempts ? { launchAttempts: diagnostic.launchAttempts } : {}),
     blockedReason,
-    blockers,
-    remediation,
-    readinessSnapshot: createInstalledExtensionReadinessSnapshot({
-      result,
-      blockedReason,
-      blockers,
-      remediation
-    }),
+    blockers: [
+      {
+        code: blockedReason,
+        message,
+        nextAction: "Use Chrome for Testing, Chromium, or a manually installed skfiy extension, then rerun `npm run smoke:chrome`.",
+        docsPath: "docs/chrome-extension-setup.md",
+        chromeAppName,
+        chromeVersion: diagnostic.chromeVersion,
+        recommendedBrowser: "Chrome for Testing or Chromium"
+      }
+    ],
     recommendedBrowser: "Chrome for Testing or Chromium",
     diagnosticTargets: diagnostic.targets,
     diagnosticExtensions: diagnostic.extensions

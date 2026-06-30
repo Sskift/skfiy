@@ -50,12 +50,11 @@ export function createChromeSmokePageControlEvidence(evidence) {
         {
           code: installedExtensionRun.blockedReason,
           message: "Google Chrome 137+ branded builds remove automated --load-extension support for this proof path.",
-          nextAction: installedExtensionRun.remediation?.nextAction,
-          docsPath: installedExtensionRun.remediation?.docsPath,
+          nextAction: "Use Chrome for Testing, Chromium, or a manually installed skfiy extension, then rerun `npm run smoke:chrome`.",
+          docsPath: "docs/chrome-extension-setup.md",
           recommendedBrowser: installedExtensionRun.recommendedBrowser ?? "Chrome for Testing or Chromium"
         }
       ],
-      remediation: installedExtensionRun.remediation ?? null,
       browserSelection: installedExtensionRun.browserSelection ?? null
     };
   }

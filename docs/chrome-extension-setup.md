@@ -313,10 +313,8 @@ The smoke records `readinessDiagnostics`, `nativeHostBridgeRun`, and
 extension sent a Native Messaging frame to `dist/skfiy`, the host responded, and
 the heartbeat file matches the loaded `chrome-extension://.../` origin. The
 `installedExtensionRun.pageControlHealth` field proves the read-only
-`skfiy.page_control.health` protocol. `installedExtensionRun.readinessSnapshot`
-summarizes manifest id/version, Native Messaging handshake state, health
-protocol state, content-script state, and pageControl state in one small
-contract for dashboards or handoff reports.
+`skfiy.page_control.health` protocol. Blocked runs report a typed `blockedReason`
+and `blockers` array instead of a second readiness summary.
 
 ## Chromium Dashboard Validation
 
@@ -392,9 +390,8 @@ stays focused on the built loopback Dashboard and current snapshot shell.
   when CDP is unavailable and the Chrome path falls back to screenshot or
   pointer control.
 - Branded Chrome blocks automated unpacked loading: use Chromium or Chrome for
-  Testing for `smoke:chrome --extension-chrome-app`. The smoke also writes
-  `installedExtensionRun.remediation` and typed blockers so the next command and
-  docs path are visible without reading raw CDP targets.
+  Testing for `smoke:chrome --extension-chrome-app`. The smoke reports the typed
+  blocker `branded_chrome_load_extension_removed`.
 
 ## Reset
 
