@@ -79,6 +79,10 @@ import {
   readMoneyRunStatusForStatus
 } from "./cli-money-run-status.js";
 import {
+  isDashboardPageControlUnsupportedPage,
+  readDashboardPageControlBlockerCodes
+} from "./dashboard-browser-context-evidence.js";
+import {
   CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY,
   CHROME_EXTENSION_PAGE_SAFETY_CAPABILITY,
   CHROME_PAGE_OBSERVE_MESSAGE_TYPE,
@@ -2092,7 +2096,7 @@ function createExtensionReadiness(
   if (
     pageControl
     && readString(pageControl.state) !== "ready"
-    && !isNonActionablePageControlCurrentPage(pageControl)
+    && !isDashboardPageControlUnsupportedPage(pageControl)
     && !isResolvedHostPolicyPageControlBlocker(pageControl, hostPolicy)
   ) {
     blockers.push(createPageControlReadinessBlocker(pageControl));
@@ -2116,7 +2120,7 @@ function createExtensionReadiness(
 
 function createPageControlReadinessBlocker(pageControl: Record<string, unknown>): Record<string, unknown> {
   const state = readString(pageControl.state) ?? "unknown";
-  const blockerCodes = readPageControlBlockerCodes(pageControl);
+  const blockerCodes = readDashboardPageControlBlockerCodes(pageControl);
   const activeTab = readRecord(pageControl.activeTab);
   const hostPolicy = readRecord(pageControl.hostPolicy);
   const chromeHostPermission = readRecord(pageControl.chromeHostPermission);
@@ -2148,50 +2152,13 @@ function isResolvedHostPolicyPageControlBlocker(
 ): boolean {
   const activeTab = readRecord(pageControl.activeTab);
   const host = readString(activeTab?.host);
-  const blockers = readPageControlBlockerCodes(pageControl);
+  const blockers = readDashboardPageControlBlockerCodes(pageControl);
 
   if (!host || !hostPolicy || blockers.length === 0 || !blockers.includes("blocked_by_host_policy")) {
     return false;
   }
 
   return decideChromeHostPolicy(hostPolicy.policy, host).decision === "allow";
-}
-
-function isNonActionablePageControlCurrentPage(pageControl: Record<string, unknown>): boolean {
-  const activeTab = readRecord(pageControl.activeTab);
-  const scheme = normalizeUrlScheme(readString(activeTab?.scheme));
-  const host = readString(activeTab?.host) ?? "";
-  const chromeHostPermission = readRecord(pageControl.chromeHostPermission);
-  const blockerCodes = readPageControlBlockerCodes(pageControl);
-
-  return scheme === "chrome"
-    || scheme === "chrome-extension"
-    || scheme === "file"
-    || (scheme !== "" && scheme !== "http" && scheme !== "https")
-    || host === "extensions"
-    || host.startsWith("chrome://")
-    || host.startsWith("chrome-extension://")
-    || blockerCodes.includes("internal_chrome_page")
-    || blockerCodes.includes("chrome_extension_page")
-    || blockerCodes.includes("unsupported_scheme")
-    || (
-      readString(chromeHostPermission?.state) === "not_applicable"
-      && readString(chromeHostPermission?.reason) === "non_http_page"
-    );
-}
-
-function readPageControlBlockerCodes(pageControl: Record<string, unknown>): string[] {
-  const blockers = Array.isArray(pageControl.blockers)
-    ? pageControl.blockers.map((blocker) => readRecord(blocker)).filter(Boolean)
-    : [];
-
-  return blockers
-    .map((blocker) => readString(blocker?.code))
-    .filter((code): code is string => Boolean(code));
-}
-
-function normalizeUrlScheme(scheme: string | undefined): string {
-  return (scheme ?? "").trim().toLowerCase().replace(/:$/, "");
 }
 
 function addStateBlocker(
@@ -2732,12 +2699,7 @@ function createChromePageControlOperatorNextAction({
   const activeTab = readRecord(reported?.activeTab);
   const chromeHostPermission = readRecord(reported?.chromeHostPermission);
   const chromeCapturePermission = readRecord(reported?.chromeCapturePermission);
-  const blockers = Array.isArray(reported?.blockers)
-    ? reported.blockers.map((blocker) => readRecord(blocker)).filter(Boolean)
-    : [];
-  const blockerCodes = blockers
-    .map((blocker) => readString(blocker?.code))
-    .filter(Boolean);
+  const blockerCodes = readDashboardPageControlBlockerCodes(reported);
   const host = readString(activeTab?.host)
     ?? readString(chromeHostPermission?.host)
     ?? readChromeHostFromPermissionOrigin(readString(chromeHostPermission?.origin));

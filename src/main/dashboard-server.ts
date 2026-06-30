@@ -59,6 +59,9 @@ import {
   readRecord
 } from "./dashboard-record-utils.js";
 import {
+  isDashboardPageControlUnsupportedPage
+} from "./dashboard-browser-context-evidence.js";
+import {
   parseJsonObject,
   readRequestBody
 } from "./dashboard-server-utils.js";
@@ -1151,23 +1154,7 @@ function validateDashboardChromeAccessRecoveryEligibility({
     };
   }
 
-  const blockers = Array.isArray(pageControl.blockers) ? pageControl.blockers : [];
-  const blockerCodes = blockers
-    .map((blocker) => readRecord(blocker)?.code)
-    .filter((code): code is string => typeof code === "string");
-  const scheme = normalizeDashboardChromeScheme(activeTab.scheme);
-  const host = typeof activeTab.host === "string" ? activeTab.host : "";
-  if (
-    scheme === "chrome"
-    || scheme === "chrome-extension"
-    || scheme === "file"
-    || (scheme !== "" && scheme !== "http" && scheme !== "https")
-    || host.startsWith("chrome://")
-    || host.startsWith("chrome-extension://")
-    || blockerCodes.includes("internal_chrome_page")
-    || blockerCodes.includes("chrome_extension_page")
-    || blockerCodes.includes("unsupported_scheme")
-  ) {
+  if (isDashboardPageControlUnsupportedPage(pageControl)) {
     return {
       ok: false,
       code: "unsupported-page",
@@ -1176,14 +1163,6 @@ function validateDashboardChromeAccessRecoveryEligibility({
   }
 
   return { ok: true };
-}
-
-function normalizeDashboardChromeScheme(value: unknown): string {
-  if (typeof value !== "string") {
-    return "";
-  }
-
-  return value.trim().replace(/:$/, "").toLowerCase();
 }
 
 function openDashboardChromeAccessRecoveryPopup({

@@ -253,6 +253,14 @@ function readDashboardPageControlBlockers(value: unknown): Array<Record<string, 
     : [];
 }
 
+export function readDashboardPageControlBlockerCodes(pageControl: Record<string, unknown> | undefined): string[] {
+  return Array.isArray(pageControl?.blockers)
+    ? pageControl.blockers
+      .map((blocker) => readRecord(blocker)?.code)
+      .filter((code): code is string => typeof code === "string" && code.length > 0)
+    : [];
+}
+
 function readDashboardPageControlCounts(
   counts: Record<string, unknown> | undefined
 ): Record<string, unknown> | undefined {
@@ -428,16 +436,37 @@ export function isDashboardPageControlPolicyBlocked(
   pageControl: Record<string, unknown>
 ): boolean {
   const state = typeof pageControl.state === "string" ? pageControl.state : "";
-  const blockerCodes = Array.isArray(pageControl.blockers)
-    ? pageControl.blockers
-      .map((blocker) => readRecord(blocker)?.code)
-      .filter((code): code is string => typeof code === "string")
-    : [];
+  const blockerCodes = readDashboardPageControlBlockerCodes(pageControl);
 
   return state === "blocked_by_host_policy"
     || state === "blocked_by_chrome_host_permission"
     || blockerCodes.includes("blocked_by_host_policy")
     || blockerCodes.includes("blocked_by_chrome_host_permission");
+}
+
+export function isDashboardPageControlUnsupportedPage(
+  pageControl: Record<string, unknown> | undefined
+): boolean {
+  const activeTab = readRecord(pageControl?.activeTab);
+  const chromeHostPermission = readRecord(pageControl?.chromeHostPermission);
+  const blockerCodes = readDashboardPageControlBlockerCodes(pageControl);
+  const scheme = (readNonEmptyStringValue(activeTab?.scheme) ?? "").trim().toLowerCase().replace(/:$/, "");
+  const host = readNonEmptyStringValue(activeTab?.host) ?? "";
+
+  return scheme === "chrome"
+    || scheme === "chrome-extension"
+    || scheme === "file"
+    || (scheme !== "" && scheme !== "http" && scheme !== "https")
+    || host === "extensions"
+    || host.startsWith("chrome://")
+    || host.startsWith("chrome-extension://")
+    || blockerCodes.includes("internal_chrome_page")
+    || blockerCodes.includes("chrome_extension_page")
+    || blockerCodes.includes("unsupported_scheme")
+    || (
+      readNonEmptyStringValue(chromeHostPermission?.state) === "not_applicable"
+      && readNonEmptyStringValue(chromeHostPermission?.reason) === "non_http_page"
+    );
 }
 
 export function isDashboardPageControlUncontrollable(
