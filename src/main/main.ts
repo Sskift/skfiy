@@ -124,12 +124,6 @@ import {
 } from "./runtime-snapshot.js";
 import { readDefaultLocalOriginPetSkin } from "./pet-skin.js";
 import { readDefaultApprovalBypass } from "./approval-bypass.js";
-import {
-  createAutomationMonitorManager,
-  createAutomationMonitorStatePath,
-  createAutomationMonitorStore,
-  type AutomationMonitorStoreIo
-} from "./automation-monitor.js";
 
 type ManualMode = "active" | "quiet";
 type TaskStatus =
@@ -219,13 +213,6 @@ const turnReplayStore = createTurnReplayStore({
     persistRuntimeSnapshot(replay);
   }
 });
-const automationMonitorManager = createAutomationMonitorManager({
-  store: createAutomationMonitorStore({
-    filePath: createAutomationMonitorStatePath(os.homedir()),
-    io: createNodeAutomationMonitorStoreIo()
-  }),
-  tmuxClient: createTmuxSupervisionClient()
-});
 const assistantComputerUseExecutor = createAssistantComputerUseExecutor({
   replayStore: turnReplayStore
 });
@@ -238,20 +225,6 @@ let activeTaskController: AbortController | null = null;
 let activeComputerUseToolIdentity: AssistantComputerUseToolIdentity | null = null;
 let pendingApproval: PendingApproval | null = null;
 let stopTurnHotkeyRegistered = false;
-
-function createNodeAutomationMonitorStoreIo(): AutomationMonitorStoreIo {
-  return {
-    exists: fs.existsSync,
-    mkdir: (dirPath) => {
-      fs.mkdirSync(dirPath, { recursive: true });
-    },
-    readFile: (filePath) => fs.readFileSync(filePath, "utf8"),
-    rename: fs.renameSync,
-    writeFile: (filePath, content) => {
-      fs.writeFileSync(filePath, content, "utf8");
-    }
-  };
-}
 
 function persistRuntimeSnapshot(
   replay: TurnReplay | null,
@@ -1778,7 +1751,6 @@ ipcMain.handle("skfiy:get-pet-skin", async () => {
 });
 
 app.whenReady().then(async () => {
-  automationMonitorManager.start();
   await createWindow();
   if (!stopTurnHotkeyRegistered) {
     stopTurnHotkeyRegistered = registerStopTurnHotkey({
@@ -1792,10 +1764,6 @@ app.whenReady().then(async () => {
       await createWindow();
     }
   });
-});
-
-app.on("before-quit", () => {
-  automationMonitorManager.stop();
 });
 
 app.on("window-all-closed", () => {

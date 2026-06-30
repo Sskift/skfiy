@@ -10,7 +10,6 @@ import {
   RUNTIME_SNAPSHOT_SCHEMA_VERSION,
   RUNTIME_TURN_MARKER_SCHEMA_VERSION
 } from "./runtime-snapshot";
-import { createAutomationMonitorStatePath } from "./automation-monitor";
 
 function createPageControlStatus({
   extension
@@ -57,58 +56,6 @@ function createPageControlStatus({
 }
 
 describe("dashboard snapshot data", () => {
-  it("keeps automation monitor state out of the dashboard snapshot", () => {
-    const automationPath = createAutomationMonitorStatePath("/Users/tester");
-    const files: Record<string, string> = {
-      [automationPath]: JSON.stringify({
-        schemaVersion: 1,
-        monitors: [
-          {
-            id: "tmux-session:money-run-goal",
-            kind: "tmux-session",
-            label: "money-run goal",
-            enabled: true,
-            intervalMs: 600_000,
-            sessionName: "money-run-goal",
-            createdAt: "2026-06-25T09:00:00.000Z",
-            updatedAt: "2026-06-25T09:00:00.000Z"
-          }
-        ],
-        runtimes: [
-          {
-            id: "tmux-session:money-run-goal",
-            kind: "tmux-session",
-            label: "money-run goal",
-            enabled: true,
-            intervalMs: 600_000,
-            sessionName: "money-run-goal",
-            createdAt: "2026-06-25T09:00:00.000Z",
-            updatedAt: "2026-06-25T09:00:00.000Z",
-            status: "observing",
-            checkCount: 2,
-            lastCheckedAt: "2026-06-25T09:59:00.000Z",
-            lastSummary: "money-run-goal has 1 window, 1 pane, and no obvious block markers."
-          }
-        ]
-      })
-    };
-
-    const snapshot = createDashboardWorkspaceSnapshot({
-      rootDir: "/repo",
-      descriptor: createDashboardDescriptor({ port: 8787 }),
-      generatedAt: "2026-06-25T10:00:00.000Z",
-      io: {
-        exists: (targetPath) => targetPath in files,
-        readFile: (targetPath) => files[targetPath],
-        readdir: () => [],
-        stat: () => ({ mtimeMs: Date.parse("2026-06-25T09:59:00.000Z") }),
-        homeDir: () => "/Users/tester"
-      }
-    });
-
-    expect(snapshot).not.toHaveProperty("automation");
-  });
-
   it("adds redacted provider readiness summaries to snapshot data", () => {
     const snapshot = createDashboardSnapshot({
       generatedAt: "2026-06-20T00:00:00.000Z",

@@ -126,51 +126,6 @@ describe("readUserAttentionSummary", () => {
     });
   });
 
-  it("does not treat automation monitor scheduler attention as default dashboard user attention", () => {
-    const snapshotWithAutomation: DashboardSnapshot & { automation: Record<string, unknown> } = {
-      ...createSnapshot(),
-      currentTurn: {
-        state: "idle",
-        latestMessage: "Ready for the next turn."
-      },
-      operatorReadiness: {
-        state: "ready"
-      },
-      automation: {
-        schemaVersion: 1,
-        generatedAt: "2026-06-25T10:00:00.000Z",
-        activeCount: 1,
-        attentionCount: 1,
-        schedulerInactiveCount: 1,
-        scheduler: {
-          state: "inactive",
-          scope: "app-process",
-          owner: "skfiy",
-          activeTimerCount: 0,
-          mutatesSession: false
-        },
-        monitors: [
-          {
-            id: "tmux-session:money-run-goal",
-            label: "money-run goal",
-            sessionName: "money-run-goal",
-            status: "scheduler_inactive",
-            intervalMs: 300_000,
-            mutatesSession: false,
-            lastSummary: "Scheduler is inactive."
-          }
-        ]
-      },
-      alerts: []
-    };
-    const summary = readUserAttentionSummary(snapshotWithAutomation);
-
-    expect(summary).toMatchObject({
-      value: "No action needed",
-      tone: "success",
-      source: "Ready"
-    });
-  });
 });
 
 function createSnapshot(): DashboardSnapshot {

@@ -26,30 +26,10 @@ imported.
 
 ## Current Local Status
 
-Use the short git commit in local artifact file names. For the current machine,
-Finder Automation has passed with the compiled `skfiy.app` identity; if a future
-Finder smoke blocks, classify the artifact by domain instead of treating every
-Finder failure as an Automation grant problem.
-
-- UI permission and pet drag smoke: passed,
-  `.skfiy-smoke/ui-<commit>.json`.
-- Ghostty terminal-adapter smoke: passed,
-  `.skfiy-smoke/ghostty-<commit>.json`.
-- Chromium/Chrome Computer Use smoke: passed,
-  `.skfiy-smoke/chrome-<commit>.json`.
-- Binary CLI command matrix smoke: repeatable product gate,
-  `.skfiy-smoke/cli-<commit>.json`.
-- Dashboard CLI smoke: repeatable product gate,
-  `.skfiy-smoke/dashboard-<commit>.json`.
-- Background Agent provider readiness smoke: real binary/version/dry-run probe
-  or typed blocker per Codex, Claude Code, and Hermes,
-  `.skfiy-smoke/provider-readiness-<commit>.json`.
-- Codex plugin MCP smoke: packaged CLI product gate,
-  `.skfiy-smoke/codex-plugin-<commit>.json`.
-- Long-horizon `money-run` tmux supervision smoke: passed,
-  `.skfiy-smoke/money-run-<commit>.json`.
-- Finder item drag/drop smoke: passed for the Automation grant path,
-  `.skfiy-smoke/finder-automation-granted-passed.json`.
+Local smoke output is debugging data, not a release proof chain. When a route
+blocks, classify the live blocker by domain instead of treating every failure as
+the same readiness problem. Provider readiness must come from real binary/version
+and dry-run probes, or from typed auth/quota/permission blockers.
 
 Finder desktop-session blockers are separate from Screen Recording,
 Accessibility, and Finder Automation. If the artifact reports
@@ -61,8 +41,7 @@ awake first; if it reports an Automation blocker, grant the compiled
 npm run smoke:finder -- --app dist/skfiy.app --item-drag-drop --require-passed --output .skfiy-smoke/finder-<commit>.json
 ```
 
-Smoke outputs are local debugging artifacts, not a release proof chain. Keep
-only the current artifacts needed to debug a failing route; old
+Keep only the current local smoke output needed to debug a failing route; old
 smoke output, `.DS_Store`, and helper build caches can be deleted locally.
 
 ## Documentation Map
@@ -297,8 +276,8 @@ retained only as historical output.
 
 money-run supervision is a diagnostic Computer Use route backed by read-only
 tmux probes and explicit product smoke. It is not a default Dashboard control
-surface, and monitor scheduler state must not decide the Dashboard first-scan
-"Waiting on you" answer.
+surface, and diagnostic money-run probe state must not decide the Dashboard
+first-scan "Waiting on you" answer.
 
 The Chrome smoke now also records `installedExtensionRun`; on this machine it is
 a known blocker because branded `Google Chrome` 146 no longer honors automated

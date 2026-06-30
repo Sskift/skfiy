@@ -623,24 +623,6 @@ describe("DashboardApp", () => {
     expect(within(checklist).getByText("Enable Finder under skfiy, then keep Finder available.")).toBeInTheDocument();
   });
 
-  it("keeps automation monitor management out of the default dashboard UI", async () => {
-    render(<DashboardApp
-      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload({
-        mode: "external-cua",
-        externalProviderLabel: "OpenAI CUA",
-        externalEndpoint: "https://cua.example.test/plan",
-        externalApiKeyConfigured: true
-      }))}
-      loadSnapshot={vi.fn(async () => snapshot)}
-    />);
-
-    await screen.findByRole("region", { name: "Agent tools" });
-
-    expect(screen.queryByRole("list", { name: "Automation monitors" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("form", { name: "Automation monitor settings" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Run automation monitor:/u })).not.toBeInTheDocument();
-  });
-
   it("loads redacted planner settings from the provider settings endpoint", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);

@@ -6,7 +6,7 @@ Cleanup baseline commit: `d97f542`
 This document is the supervisor-facing convergence checklist for the active
 agent and Computer Use work. It does not replace
 `docs/superpowers/plans/2026-06-23-pet-agent-browser-dashboard.md`; it turns that plan
-into grouped ownership, QA/SRE gates, and real-scenario acceptance evidence.
+into grouped ownership, QA/SRE gates, and real-scenario acceptance checks.
 
 ## Supervisor Workflow
 
@@ -23,8 +23,8 @@ into grouped ownership, QA/SRE gates, and real-scenario acceptance evidence.
 3. The supervisor reviews every subagent result for:
    - product-boundary fit
    - changed files and conflict risk
-   - focused test evidence
-   - real-scenario evidence or a recorded manual-authorization skip
+   - focused test results
+   - real-scenario result or a recorded manual-authorization skip
 4. Do not mark a feature ready because unit tests pass alone. A feature is ready
    only when its product-path smoke or equivalent real scenario is either
    passing or explicitly blocked by a manual macOS authorization/preflight state.
@@ -137,25 +137,12 @@ The old Chrome extension architecture note was removed after its durable setup,
 permission, and Browser Context recovery details were folded into
 `docs/chrome-extension-setup.md`, Browser Context tests, and the active plan.
 
-Current Task 12 verification status on 2026-06-27: the final product-path
-visual evidence has passed. `npm run smoke:desktop-session -- --output
-.skfiy-smoke/desktop-session-current.json` records `result: "passed"` with
-Screen Recording and Accessibility granted, a controllable desktop session,
-`ioConsoleLocked: false`, `mainDisplayAsleep: false`, and a non-black screenshot.
-`npm run build` packages `dist/skfiy.app`. The individual UI smoke records the already-authorized
-`result: "no-onboarding"` state, `launchMode: "hidden"`, pet drag proof,
-assistant conversation proof, stop-turn proof, and cleanup with no remaining
-app processes. The individual Dashboard smoke records `result: "passed"` through
-`skfiy dashboard --no-open`, fresh UI evidence as `no-onboarding`,
-runtime snapshot current-turn/replay state at `/snapshot.json`, and Knowledge
-graph screenshot evidence. The first-scan hierarchy is protected by the focused React/model tests
-from the active plan; Dashboard product smoke verifies the shell markers and
-keeps graph/evidence detail reachable as a secondary operator surface.
-
-No Task 12 Step 8 blocker remains. Current Dashboard warnings for Chrome Native
-Messaging host setup, stale optional smoke output, and Finder Automation unknown
-are typed environment follow-ups, not blockers for the completed
-product-surface simplification package.
+Task 12 remains bounded to first-scan product hierarchy: Dashboard must answer
+chat readiness, Browser Context readiness, and user attention before showing
+operator detail. `npm run build`, UI smoke, Dashboard smoke, and focused
+React/model tests are the relevant checks. If macOS or browser permissions block
+one of those checks, report the typed blocker instead of preserving old local
+artifact names as product state.
 
 ## Current Branch Hardening
 
@@ -163,35 +150,27 @@ The current branch focuses on runtime truthfulness and local verification rather
 than release proof artifacts.
 
 - UI smoke is valid as `no-onboarding` when Screen Recording and Accessibility
-  are already granted; it still proves pet drag, stop hotkey, and stop behavior.
+  are already granted; it still checks pet drag, stop hotkey, and stop behavior.
 - Chrome smoke passes through strict app-policy approval, CDP extraction,
   native-host heartbeat, installed-extension Native Messaging, and current-page
-  evidence. The stricter installed-extension action smoke has now been run with
-  Chromium extension id `plcpkkhlcacihjfohlojdknnkademlno`; the local artifact
-  `.skfiy-smoke/chrome-extension-action-865e2e8.json` proves
-  `installedExtensionActionRun.result: passed`, `classification: passed`,
-  page-control readiness, and verified observe/screenshot/fill/click/submit/
-  scroll actions on the authorized HTTP fixture.
-- Ghostty ready-marker recovery has passed product-path smoke. Future Ghostty
-  failures caused by `frontmostBundleId=com.apple.loginwindow` or display sleep
-  remain desktop-session blockers, not adapter regressions.
-- Finder Automation has passed with the compiled `skfiy.app` identity in
-  `.skfiy-smoke/finder-automation-granted-passed.json`. Future Finder blockers
-  must distinguish desktop preflight, TCC Screen Recording/Accessibility, and
-  AppleEvents/Finder Automation.
+  checks.
+- Ghostty failures caused by `frontmostBundleId=com.apple.loginwindow` or display
+  sleep remain desktop-session blockers, not adapter regressions.
+- Finder blockers must distinguish desktop preflight, TCC Screen
+  Recording/Accessibility, and AppleEvents/Finder Automation.
 - Dashboard runtime readiness now records a build identity. A reachable
   loopback dashboard with an older descriptor is
   `stale-dashboard-build-mismatch`, not ready.
 - Background Agent readiness distinguishes executable discovery, version probe,
-  bounded dry-run chat proof, and auth/quota/permission failure. Only dry-run
-  chat proof is `chat-ready`.
+  bounded dry-run chat check, and auth/quota/permission failure. Only a dry-run
+  chat pass is `chat-ready`.
 - Hidden UI smoke uses a smoke-only deterministic assistant reply so provider
   quota does not mask renderer, pet drag, or stop-turn product evidence.
   Provider auth/quota failures still remain real typed blockers for Background
   Agent readiness dry-runs.
-- Automation monitor snapshots are diagnostic money-run data, not Dashboard
-  first-scan state. Inactive scheduler data may be inspected through the
-  money-run route, but it must not create a default Dashboard user-action item.
+- money-run read-only probes are diagnostic status data, not Dashboard first-scan
+  state. They may be inspected through the money-run route, but they must not
+  create a default Dashboard user-action item.
 - money-run supervision is still non-mutating. If pane output contains an error
   marker such as an `AttributeError`, status and Dashboard should report
   `money-run-needs-attention` with recommendation action `inspect_output`.
@@ -204,7 +183,7 @@ ready for broad rollout. The remaining blockers are split between manual
 desktop-session authorization and product design gaps.
 
 - Agent and tool ownership: `src/main/assistant-computer-use-executor.ts` now
-  defines an agent-owned Computer Use tool continuation contract and proves one
+  defines an agent-owned Computer Use tool continuation contract and exercises one
   `{turnId, toolCallId}` through approval, denial, bypass, cancellation,
   completion, replay, transcript, and runtime snapshot evidence. `main.ts` now
   stores pending approvals by that identity and resumes approval through the
@@ -218,13 +197,12 @@ desktop-session authorization and product design gaps.
   content markers for readiness and Browser Context recovery controls rather than
   accepting a bare shell. Chrome page actions and host-policy controls are now
   available in the React dashboard.
-  Installed-extension execution with the real Chromium id is proven by
-  `smoke:chrome`; dashboard smoke stays focused on the operator recovery path
-  and CLI status alignment.
+  Installed-extension execution stays in `smoke:chrome`; dashboard smoke stays
+  focused on the operator recovery path and CLI status alignment.
 - Real Computer Use: pet drag/click/stop, Ghostty recovery, Chrome CDP/native
-  host paths, Finder Automation, and money-run read-only supervision have real
-  route evidence. Frontmost or other-app routing remains future adapter work and
-  is not yet a readiness signal.
+  host paths, Finder Automation, and money-run read-only supervision are the
+  current verified routes. Frontmost or other-app routing remains future adapter
+  work and is not yet a readiness signal.
 
 | Priority | Workstream | Finding | First implementation package | Focused acceptance |
 | --- | --- | --- | --- | --- |
