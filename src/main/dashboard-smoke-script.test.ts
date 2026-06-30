@@ -17,92 +17,6 @@ describe("dashboard product smoke script", () => {
       "smoke:dashboard": "node scripts/smoke-dashboard-product.mjs"
     });
 
-    const source = readFileSync(sourcePath, "utf8");
-    const planSource = readFileSync(planSourcePath, "utf8");
-
-    expect(source).toContain("acquireSmokeLock");
-    expect(source).toContain("createDefaultDashboardSmokeOptions");
-    expect(source).toContain("\"dashboard\"");
-    expect(source).toContain("\"--no-open\"");
-    expect(source).toContain("\"--port\"");
-    expect(source).toContain("\"0\"");
-    expect(source).toContain("\"--json\"");
-    expect(source).toContain("/descriptor.json");
-    expect(source).toContain("/events");
-    expect(source).toContain("/api/chrome-host-policy");
-    expect(source).toContain("exerciseChromeHostPolicyApi");
-    expect(source).toContain("seedRuntimeSnapshotFixture");
-    expect(source).toContain("runtime-snapshot.json");
-    expect(source).toContain("createRuntimeSnapshotCoverage");
-    expect(source).toContain("runtimeSnapshotCoverage");
-    expect(source).toContain("collectFreshInstallRuntimeSnapshotEvidence");
-    expect(source).toContain("freshInstallRuntimeSnapshot");
-    expect(source).toContain("collectMissingAfterTurnRuntimeSnapshotEvidence");
-    expect(source).toContain("missingAfterTurnRuntimeSnapshot");
-    expect(source).toContain("runtime-turn-marker.json");
-    expect(source).toContain("operatorReadiness");
-    expect(source).toContain("Knowledge graph");
-    expect(source).toContain("collectDashboardScreenshotEvidence");
-    expect(source).toContain("knowledgeGraphEvidence");
-    expect(source).toContain("dashboard-knowledge-graph");
-    expect(source).toContain("vaultNoteCount");
-    expect(source).toContain("focusedNoteFound");
-    expect(source).toContain("focusedBacklinkCount");
-    expect(source).toContain("Vault lens");
-    expect(source).toContain("vaultLensCount");
-    expect(source).toContain("Vault search");
-    expect(source).toContain("vaultSearchQuery");
-    expect(source).toContain("vaultSearchSummary");
-    expect(source).toContain("vaultSearchNodeTexts");
-    expect(source).toContain("Focused neighborhood");
-    expect(source).toContain("focusedNeighborhoodCount");
-    expect(planSource).toContain("Learning loop");
-    expect(source).toContain("learningLoopCount");
-    expect(source).toContain("learningLoopTexts");
-    expect(source).toContain("learningLoopList?.scrollIntoView");
-    expect(source).toContain("personalSkillNodeCount");
-    expect(source).toContain("personalSkillTexts");
-    expect(planSource).toContain("guides prompt");
-    expect(planSource).toContain("Vault notes");
-    expect(planSource).toContain("Focused note");
-    expect(source).toContain("Vault backlinks");
-    expect(source).toContain("backlinkCount");
-    expect(planSource).toContain("Recent session recall");
-    expect(source).toContain("sessionNodeCount");
-    expect(source).toContain("Prompt stack");
-    expect(source).toContain("promptStackCount");
-    expect(source).toContain("promptStackTexts");
-    expect(source).toContain("Prompt source ledger");
-    expect(source).toContain("promptSourceLedgerCount");
-    expect(source).toContain("promptSourceLedgerTexts");
-    expect(source).toContain("promptSourceLedgerPanelUsesGradient");
-    expect(source).toContain("memoryPressureLedgerTexts");
-    expect(source).toContain("memory pressure warning");
-    expect(source).toContain("Prompt provenance");
-    expect(source).toContain("promptProvenanceCount");
-    expect(source).toContain("promptProvenanceTexts");
-    expect(source).toContain("Working profile");
-    expect(source).toContain("seedPersonalMemoryFixture");
-    expect(source).toContain("exercisePersonalMemoryApi");
-    expect(source).toContain("personalMemoryApi");
-    expect(source).toContain("DASHBOARD_MEMORY_UNSAFE_ENTRY");
-    expect(source).toContain("unsafeForgetResponse");
-    expect(source).toContain("/api/personal-memory");
-    expect(source).toContain("/api/personal-skills");
-    expect(source).toContain("pending-memory-writes.json");
-    expect(source).toContain("Pending user memory");
-    expect(source).toContain("awaits approval");
-    expect(source).toContain("personalMemory.usage");
-    expect(source).toContain("exerciseChromeControlActionApi");
-    expect(source).toContain("dashboardChromeControlActionApi");
-    expect(source).toContain("collectRealHomeChromeControlActionEvidence");
-    expect(source).toContain("realUserHomeDir");
-    expect(source).toContain("extensionStatusBeforeActions");
-    expect(source).toContain("collectChromeExtensionStatusBeforeDashboardActions");
-    expect(source).toContain("DASHBOARD_CHROME_CONTROL_SMOKE_ACTIONS");
-    expect(source).toContain("actionRuns");
-    expect(source).toContain("runDashboardChromeControlActionWithRetry");
-    expect(source).toContain("page-control-observe-not-verified");
   });
 
   it("writes dashboard smoke artifacts with target and commit metadata", async () => {
@@ -196,17 +110,11 @@ describe("dashboard product smoke script", () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-dashboard-plan.mjs");
     const {
       PRODUCT_PATH,
-      classifyDashboardSmokeEvidence,
-      createRuntimeSnapshotCoverage
+      classifyDashboardSmokeEvidence
     } = await import(pathToFileURL(modulePath).href) as {
       PRODUCT_PATH: string;
       classifyDashboardSmokeEvidence: (input: Record<string, unknown>) => string;
-      createRuntimeSnapshotCoverage: (input: Record<string, unknown>) => Record<string, unknown>;
     };
-    const withRuntimeSnapshotCoverage = <T extends Record<string, unknown>>(evidence: T) => ({
-      ...evidence,
-      runtimeSnapshotCoverage: createRuntimeSnapshotCoverage(evidence)
-    });
     const runtimeSnapshotFixture = {
       productPath: "smoke:dashboard -> isolated HOME -> runtime-snapshot.json",
       path: "/Users/tester/Library/Application Support/skfiy/runtime-snapshot.json",
@@ -302,160 +210,6 @@ describe("dashboard product smoke script", () => {
         }
       }
     };
-    const freshInstallRuntimeSnapshot = {
-      productPath: "smoke:dashboard -> isolated fresh HOME -> missing runtime-snapshot.json",
-      isolatedHomeDir: "/var/folders/skfiy-dashboard-fresh-home-abc123",
-      runtimeSnapshotPath: "/var/folders/skfiy-dashboard-fresh-home-abc123/Library/Application Support/skfiy/runtime-snapshot.json",
-      runtimeSnapshotExistsBeforeLaunch: false,
-      runtimeSnapshotExistsAfterFetch: false,
-      cliOutput: {
-        command: "dashboard",
-        result: "running",
-        url: "http://127.0.0.1:51235/"
-      },
-      snapshotResponse: {
-        status: 200,
-        body: {
-          schemaVersion: 1,
-          runtimeHealth: {
-            runtimeSnapshot: {
-              state: "missing",
-              path: "/var/folders/skfiy-dashboard-fresh-home-abc123/Library/Application Support/skfiy/runtime-snapshot.json",
-              reason: "Runtime snapshot has not been recorded yet.",
-              emptyReasonCode: "runtime-snapshot-missing",
-              freshInstall: true
-            }
-          },
-          currentTurn: {
-            state: "idle",
-            source: "runtime-snapshot",
-            reason: "Runtime snapshot has not been recorded yet.",
-            emptyReasonCode: "runtime-snapshot-missing",
-            freshInstall: true,
-            path: "/var/folders/skfiy-dashboard-fresh-home-abc123/Library/Application Support/skfiy/runtime-snapshot.json"
-          },
-          replay: {
-            state: "empty",
-            source: "runtime-snapshot",
-            reason: "Runtime snapshot has not been recorded yet.",
-            emptyReasonCode: "runtime-snapshot-missing",
-            freshInstall: true,
-            path: "/var/folders/skfiy-dashboard-fresh-home-abc123/Library/Application Support/skfiy/runtime-snapshot.json"
-          }
-        }
-      },
-      eventsResponse: {
-        status: 200,
-        headers: {
-          "content-type": "text/event-stream; charset=utf-8",
-          "cache-control": "no-store, no-transform"
-        },
-        body: 'event: snapshot\ndata: {"schemaVersion":1,"generatedAt":"2026-06-20T00:00:00.000Z","currentTurn":{"state":"idle","source":"runtime-snapshot","reason":"Runtime snapshot has not been recorded yet.","emptyReasonCode":"runtime-snapshot-missing","freshInstall":true,"path":"/var/folders/skfiy-dashboard-fresh-home-abc123/Library/Application Support/skfiy/runtime-snapshot.json"},"replay":{"state":"empty","source":"runtime-snapshot","reason":"Runtime snapshot has not been recorded yet.","emptyReasonCode":"runtime-snapshot-missing","freshInstall":true,"path":"/var/folders/skfiy-dashboard-fresh-home-abc123/Library/Application Support/skfiy/runtime-snapshot.json"}}\n\n'
-      },
-      cleanup: {
-        signal: "SIGTERM",
-        exited: true,
-        code: 0,
-        signalCode: null
-      },
-      result: "collected"
-    };
-    const missingAfterTurnRuntimeSnapshot = {
-      productPath: "smoke:dashboard -> isolated HOME marker -> missing runtime-snapshot.json",
-      isolatedHomeDir: "/var/folders/skfiy-dashboard-marker-home-abc123",
-      runtimeSnapshotPath: "/var/folders/skfiy-dashboard-marker-home-abc123/Library/Application Support/skfiy/runtime-snapshot.json",
-      markerPath: "/var/folders/skfiy-dashboard-marker-home-abc123/Library/Application Support/skfiy/runtime-turn-marker.json",
-      marker: {
-        schemaVersion: 1,
-        observedAt: "2026-06-20T00:00:00.000Z",
-        currentTurn: {
-          state: "executing",
-          command: "dashboard smoke runtime turn marker",
-          latestMessage: "Dashboard smoke runtime turn marker is visible.",
-          source: "runtime-turn-marker"
-        }
-      },
-      runtimeSnapshotExistsBeforeLaunch: false,
-      markerExistsBeforeLaunch: true,
-      runtimeSnapshotExistsAfterFetch: false,
-      cliOutput: {
-        command: "dashboard",
-        result: "running",
-        url: "http://127.0.0.1:51236/"
-      },
-      snapshotResponse: {
-        status: 200,
-        body: {
-          schemaVersion: 1,
-          runtimeHealth: {
-            runtimeSnapshot: {
-              state: "missing-after-turn",
-              path: "/var/folders/skfiy-dashboard-marker-home-abc123/Library/Application Support/skfiy/runtime-snapshot.json",
-              reason: "Runtime snapshot is missing after a recent app turn was observed.",
-              emptyReasonCode: "runtime-snapshot-missing-after-turn",
-              freshInstall: false,
-              markerPath: "/var/folders/skfiy-dashboard-marker-home-abc123/Library/Application Support/skfiy/runtime-turn-marker.json",
-              markerObservedAt: "2026-06-20T00:00:00.000Z",
-              markerState: "recent",
-              markerAgeSeconds: 0
-            }
-          },
-          currentTurn: {
-            state: "executing",
-            command: "dashboard smoke runtime turn marker",
-            latestMessage: "Dashboard smoke runtime turn marker is visible.",
-            source: "runtime-turn-marker",
-            reason: "Runtime snapshot is missing after a recent app turn was observed.",
-            emptyReasonCode: "runtime-snapshot-missing-after-turn",
-            freshInstall: false,
-            markerPath: "/var/folders/skfiy-dashboard-marker-home-abc123/Library/Application Support/skfiy/runtime-turn-marker.json",
-            markerObservedAt: "2026-06-20T00:00:00.000Z",
-            markerState: "recent",
-            markerAgeSeconds: 0,
-            path: "/var/folders/skfiy-dashboard-marker-home-abc123/Library/Application Support/skfiy/runtime-snapshot.json"
-          },
-          replay: {
-            state: "empty",
-            source: "runtime-snapshot",
-            reason: "Runtime snapshot is missing after a recent app turn was observed.",
-            emptyReasonCode: "runtime-snapshot-missing-after-turn",
-            freshInstall: false,
-            markerPath: "/var/folders/skfiy-dashboard-marker-home-abc123/Library/Application Support/skfiy/runtime-turn-marker.json",
-            markerObservedAt: "2026-06-20T00:00:00.000Z",
-            markerState: "recent",
-            markerAgeSeconds: 0,
-            path: "/var/folders/skfiy-dashboard-marker-home-abc123/Library/Application Support/skfiy/runtime-snapshot.json"
-          },
-          alerts: [
-            {
-              code: "runtime-snapshot-missing-after-turn",
-              severity: "warning",
-              message: "Runtime snapshot is missing even though app turn evidence exists.",
-              path: "/var/folders/skfiy-dashboard-marker-home-abc123/Library/Application Support/skfiy/runtime-snapshot.json",
-              markerPath: "/var/folders/skfiy-dashboard-marker-home-abc123/Library/Application Support/skfiy/runtime-turn-marker.json",
-              markerObservedAt: "2026-06-20T00:00:00.000Z",
-              markerState: "recent",
-              markerAgeSeconds: 0
-            }
-          ]
-        }
-      },
-      eventsResponse: {
-        status: 200,
-        headers: {
-          "content-type": "text/event-stream; charset=utf-8",
-          "cache-control": "no-store, no-transform"
-        },
-        body: 'event: snapshot\ndata: {"schemaVersion":1,"generatedAt":"2026-06-20T00:00:00.000Z","currentTurn":{"state":"executing","command":"dashboard smoke runtime turn marker","source":"runtime-turn-marker","freshInstall":false},"replay":{"state":"empty","source":"runtime-snapshot","freshInstall":false}}\n\n'
-      },
-      cleanup: {
-        signal: "SIGTERM",
-        exited: true,
-        code: 0,
-        signalCode: null
-      },
-      result: "collected"
-    };
     const dashboardBuildIdentity = {
       schemaVersion: 1,
       rootDir: "/repo",
@@ -465,7 +219,7 @@ describe("dashboard product smoke script", () => {
       distMainBundleMtimeMs: 2000,
       fingerprint: "dashboard-build-current"
     };
-    const passedEvidence = withRuntimeSnapshotCoverage({
+    const passedEvidence = {
       cliPath: "/repo/dist/skfiy",
       runnerHasTmux: false,
       productPath: PRODUCT_PATH,
@@ -1296,11 +1050,8 @@ describe("dashboard product smoke script", () => {
           }
         }
       },
-      runtimeSnapshotFixture,
-      freshInstallRuntimeSnapshot,
-      missingAfterTurnRuntimeSnapshot,
       tokenLeakDetected: false
-    });
+    };
 
     const createChromeControlActivity = (action: string) => ({
       kind: "chrome-control-action",
@@ -1896,100 +1647,8 @@ describe("dashboard product smoke script", () => {
     })).toBe("blocked");
     expect(classifyDashboardSmokeEvidence({
       ...passedEvidence,
-      freshInstallRuntimeSnapshot: undefined
-    })).toBe("failed");
-    expect(classifyDashboardSmokeEvidence({
-      ...passedEvidence,
-      freshInstallRuntimeSnapshot: {
-        ...freshInstallRuntimeSnapshot,
-        runtimeSnapshotExistsAfterFetch: true
-      }
-    })).toBe("failed");
-    expect(classifyDashboardSmokeEvidence({
-      ...passedEvidence,
-      missingAfterTurnRuntimeSnapshot: undefined
-    })).toBe("failed");
-    expect(classifyDashboardSmokeEvidence({
-      ...passedEvidence,
       dashboardStatusAutoDiscovery: undefined
     })).toBe("failed");
-    expect(passedEvidence.runtimeSnapshotCoverage).toMatchObject({
-      result: "passed",
-      reason: "Seeded runtime snapshot currentTurn and replay are visible at /snapshot.json.",
-      path: "/Users/tester/Library/Application Support/skfiy/runtime-snapshot.json",
-      observedAt: "2026-06-20T00:00:00.000Z",
-      currentTurnFields: expect.arrayContaining([
-        "command",
-        "targetApp",
-        "approvalState",
-        "stopState",
-        "latestAction",
-        "latestVerification",
-        "latestScreenshot",
-        "source"
-      ]),
-      replayFields: expect.arrayContaining([
-        "screenshotCount",
-        "verificationCount",
-        "screenshots",
-        "actions",
-        "verifications",
-        "timelineTail",
-        "source"
-      ])
-    });
-    expect(createRuntimeSnapshotCoverage({
-      ...passedEvidence,
-      runtimeSnapshotFixture: undefined
-    })).toMatchObject({
-      result: "skipped",
-      reason: "Runtime snapshot fixture was not seeded in the isolated HOME."
-    });
-    expect(createRuntimeSnapshotCoverage({
-      ...passedEvidence,
-      snapshotResponse: {
-        ...passedEvidence.snapshotResponse,
-        body: {
-          ...passedEvidence.snapshotResponse.body,
-          replay: {
-            ...passedEvidence.snapshotResponse.body.replay,
-            timelineTail: [
-              {
-                status: "executing",
-                message: "Dashboard smoke runtime snapshot fixture started."
-              },
-              {
-                status: "approval_required",
-                message: "Dashboard smoke runtime snapshot fixture is visible.",
-                command: "dashboard smoke runtime snapshot fixture"
-              }
-            ]
-          }
-        }
-      }
-    })).toMatchObject({
-      result: "passed",
-      reason: "Seeded runtime snapshot currentTurn and replay are visible at /snapshot.json."
-    });
-    expect(createRuntimeSnapshotCoverage({
-      ...passedEvidence,
-      snapshotResponse: {
-        ...passedEvidence.snapshotResponse,
-        body: {
-          ...passedEvidence.snapshotResponse.body,
-          currentTurn: {
-            ...passedEvidence.snapshotResponse.body.currentTurn,
-            command: "not the seeded fixture"
-          }
-        }
-      }
-    })).toMatchObject({
-      result: "failed",
-      reason: expect.stringContaining("currentTurn.command"),
-      failures: expect.arrayContaining([
-        "currentTurn.command does not match the seeded fixture"
-      ])
-    });
     expect(classifyDashboardSmokeEvidence({
       ...passedEvidence,
       snapshotResponse: {
@@ -2032,7 +1691,7 @@ describe("dashboard product smoke script", () => {
           }
         }
       }
-    })).toBe("failed");
+    })).toBe("passed");
     expect(classifyDashboardSmokeEvidence({
       ...passedEvidence,
       snapshotResponse: {

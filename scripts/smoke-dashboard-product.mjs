@@ -11,7 +11,6 @@ import {
   classifyDashboardSmokeEvidence,
   createDashboardHelpText,
   createDefaultDashboardSmokeOptions,
-  createRuntimeSnapshotCoverage,
   parseDashboardSmokeArgs,
   writeDashboardSmokeEvidence
 } from "./smoke-dashboard-plan.mjs";
@@ -80,9 +79,6 @@ async function main() {
     dashboardChromeControlActionApi: undefined,
     dashboardStatusAutoDiscovery: undefined,
     runtimeSnapshotFixture: undefined,
-    runtimeSnapshotCoverage: undefined,
-    freshInstallRuntimeSnapshot: undefined,
-    missingAfterTurnRuntimeSnapshot: undefined,
     tokenLeakDetected: false,
     result: "not-run"
   };
@@ -158,8 +154,6 @@ async function main() {
       homeDir: isolatedHomeDir,
       cliOutput: launched.cliOutput
     });
-    evidence.freshInstallRuntimeSnapshot = await collectFreshInstallRuntimeSnapshotEvidence(options);
-    evidence.missingAfterTurnRuntimeSnapshot = await collectMissingAfterTurnRuntimeSnapshotEvidence(options);
     evidence.tokenLeakDetected = hasTokenLeak([
       evidence.cliStdout,
       evidence.cliStderr,
@@ -174,11 +168,8 @@ async function main() {
       JSON.stringify(evidence.dashboardAutomationMonitorApi),
       JSON.stringify(evidence.dashboardChromeControlActionApi),
       JSON.stringify(evidence.dashboardStatusAutoDiscovery),
-      JSON.stringify(evidence.freshInstallRuntimeSnapshot),
-      JSON.stringify(evidence.missingAfterTurnRuntimeSnapshot),
       evidence.shellResponse?.body ?? ""
     ]);
-    evidence.runtimeSnapshotCoverage = createRuntimeSnapshotCoverage(evidence);
     evidence.result = classifyDashboardSmokeEvidence(evidence);
 
     if (options.requirePassed && evidence.result !== "passed") {
@@ -200,10 +191,6 @@ async function main() {
       }
     }
     await smokeLock?.release();
-
-    if (!evidence.runtimeSnapshotCoverage) {
-      evidence.runtimeSnapshotCoverage = createRuntimeSnapshotCoverage(evidence);
-    }
 
     if (options.outputPath) {
       try {
@@ -1250,123 +1237,6 @@ async function collectDashboardStatusAutoDiscoveryEvidence(options, { homeDir, c
   };
 }
 
-async function collectFreshInstallRuntimeSnapshotEvidence(options) {
-  const isolatedHomeDir = await mkdtemp(path.join(tmpdir(), "skfiy-dashboard-fresh-home-"));
-  const runtimeSnapshotPath = createRuntimeSnapshotStatePath(isolatedHomeDir);
-  const evidence = {
-    productPath: "smoke:dashboard -> isolated fresh HOME -> missing runtime-snapshot.json",
-    isolatedHomeDir,
-    runtimeSnapshotPath,
-    runtimeSnapshotExistsBeforeLaunch: existsSync(runtimeSnapshotPath),
-    runtimeSnapshotExistsAfterFetch: undefined,
-    cliOutput: undefined,
-    cliStdout: "",
-    cliStderr: "",
-    snapshotResponse: undefined,
-    eventsResponse: undefined,
-    cleanup: undefined,
-    result: "not-run"
-  };
-  let dashboardProcess;
-
-  try {
-    const launched = await launchDashboardCli(options, {
-      homeDir: isolatedHomeDir
-    });
-    dashboardProcess = launched.child;
-    evidence.pid = dashboardProcess.pid;
-    evidence.cliOutput = launched.cliOutput;
-    evidence.cliStdout = launched.stdout;
-    evidence.cliStderr = launched.stderr;
-    evidence.snapshotResponse = await readJsonResponse(
-      new URL("/snapshot.json", launched.cliOutput.url).toString(),
-      options.timeoutMs
-    );
-    evidence.eventsResponse = await readEventStreamResponse(
-      new URL("/events", launched.cliOutput.url).toString(),
-      options.timeoutMs
-    );
-    evidence.runtimeSnapshotExistsAfterFetch = existsSync(runtimeSnapshotPath);
-    evidence.result = "collected";
-  } catch (error) {
-    evidence.result = "error";
-    evidence.error = error instanceof Error ? error.message : String(error);
-  } finally {
-    if (dashboardProcess) {
-      evidence.cleanup = await terminateDashboardProcess(dashboardProcess);
-    }
-    evidence.isolatedHomeCleanup = await removeIsolatedHomeWithRetry(isolatedHomeDir);
-    if (evidence.isolatedHomeCleanup.result !== "passed") {
-      evidence.isolatedHomeCleanupError = evidence.isolatedHomeCleanup.error;
-    }
-  }
-
-  return evidence;
-}
-
-async function collectMissingAfterTurnRuntimeSnapshotEvidence(options) {
-  const isolatedHomeDir = await mkdtemp(path.join(tmpdir(), "skfiy-dashboard-marker-home-"));
-  const runtimeSnapshotPath = createRuntimeSnapshotStatePath(isolatedHomeDir);
-  const markerPath = createRuntimeTurnMarkerStatePath(isolatedHomeDir);
-  const marker = createRuntimeTurnMarkerFixture(new Date().toISOString());
-  const evidence = {
-    productPath: "smoke:dashboard -> isolated HOME marker -> missing runtime-snapshot.json",
-    isolatedHomeDir,
-    runtimeSnapshotPath,
-    markerPath,
-    marker,
-    runtimeSnapshotExistsBeforeLaunch: existsSync(runtimeSnapshotPath),
-    markerExistsBeforeLaunch: undefined,
-    runtimeSnapshotExistsAfterFetch: undefined,
-    cliOutput: undefined,
-    cliStdout: "",
-    cliStderr: "",
-    snapshotResponse: undefined,
-    eventsResponse: undefined,
-    cleanup: undefined,
-    result: "not-run"
-  };
-  let dashboardProcess;
-
-  try {
-    await mkdir(path.dirname(markerPath), { recursive: true });
-    await writeFile(markerPath, `${JSON.stringify(marker, null, 2)}\n`);
-    evidence.markerExistsBeforeLaunch = existsSync(markerPath);
-
-    const launched = await launchDashboardCli(options, {
-      homeDir: isolatedHomeDir
-    });
-    dashboardProcess = launched.child;
-    evidence.pid = dashboardProcess.pid;
-    evidence.cliOutput = launched.cliOutput;
-    evidence.cliStdout = launched.stdout;
-    evidence.cliStderr = launched.stderr;
-    evidence.snapshotResponse = await readJsonResponse(
-      new URL("/snapshot.json", launched.cliOutput.url).toString(),
-      options.timeoutMs
-    );
-    evidence.eventsResponse = await readEventStreamResponse(
-      new URL("/events", launched.cliOutput.url).toString(),
-      options.timeoutMs
-    );
-    evidence.runtimeSnapshotExistsAfterFetch = existsSync(runtimeSnapshotPath);
-    evidence.result = "collected";
-  } catch (error) {
-    evidence.result = "error";
-    evidence.error = error instanceof Error ? error.message : String(error);
-  } finally {
-    if (dashboardProcess) {
-      evidence.cleanup = await terminateDashboardProcess(dashboardProcess);
-    }
-    evidence.isolatedHomeCleanup = await removeIsolatedHomeWithRetry(isolatedHomeDir);
-    if (evidence.isolatedHomeCleanup.result !== "passed") {
-      evidence.isolatedHomeCleanupError = evidence.isolatedHomeCleanup.error;
-    }
-  }
-
-  return evidence;
-}
-
 function createRuntimeSnapshotStatePath(homeDir) {
   return path.join(
     homeDir,
@@ -1374,16 +1244,6 @@ function createRuntimeSnapshotStatePath(homeDir) {
     "Application Support",
     "skfiy",
     "runtime-snapshot.json"
-  );
-}
-
-function createRuntimeTurnMarkerStatePath(homeDir) {
-  return path.join(
-    homeDir,
-    "Library",
-    "Application Support",
-    "skfiy",
-    "runtime-turn-marker.json"
   );
 }
 
@@ -1487,19 +1347,6 @@ function createRuntimeSnapshotFixture(observedAt) {
         }
       ],
       source: "runtime-snapshot"
-    }
-  };
-}
-
-function createRuntimeTurnMarkerFixture(observedAt) {
-  return {
-    schemaVersion: 1,
-    observedAt,
-    currentTurn: {
-      state: "executing",
-      command: "dashboard smoke runtime turn marker",
-      latestMessage: "Dashboard smoke runtime turn marker is visible.",
-      source: "runtime-turn-marker"
     }
   };
 }

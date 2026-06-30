@@ -147,8 +147,8 @@ Screen Recording and Accessibility granted, a controllable desktop session,
 assistant conversation proof, stop-turn proof, and cleanup with no remaining
 app processes. The individual Dashboard smoke records `result: "passed"` through
 `skfiy dashboard --no-open`, fresh UI evidence as `no-onboarding`,
-`runtimeSnapshotCoverage.result: "passed"`, and Knowledge graph screenshot
-evidence. The first-scan hierarchy is protected by the focused React/model tests
+runtime snapshot current-turn/replay state at `/snapshot.json`, and Knowledge
+graph screenshot evidence. The first-scan hierarchy is protected by the focused React/model tests
 from the active plan; Dashboard product smoke verifies the shell markers and
 keeps graph/evidence detail reachable as a secondary operator surface.
 

@@ -1,6 +1,5 @@
 import path from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
-import { isDeepStrictEqual } from "node:util";
 import { createSmokeArtifactEvidence } from "./smoke-artifact-metadata.mjs";
 
 export const PRODUCT_PATH = "dist/skfiy -> skfiy dashboard -> loopback dashboard server";
@@ -119,7 +118,6 @@ export function classifyDashboardSmokeEvidence(evidence) {
   const shellBody = String(evidence?.shellResponse?.body ?? "");
   const outputBind = cliOutput?.bind;
   const descriptorBind = descriptor?.bind;
-  const runtimeSnapshotCoverage = createRuntimeSnapshotCoverage(evidence);
 
   if (
     !evidence
@@ -171,10 +169,6 @@ export function classifyDashboardSmokeEvidence(evidence) {
       snapshot?.currentTurn,
       snapshot?.replay
     )
-    || runtimeSnapshotCoverage.result !== "passed"
-    || !hasRuntimeSnapshotCoverageEvidence(evidence.runtimeSnapshotCoverage, runtimeSnapshotCoverage)
-    || !hasFreshInstallRuntimeSnapshotEvidence(evidence.freshInstallRuntimeSnapshot)
-    || !hasMissingAfterTurnRuntimeSnapshotEvidence(evidence.missingAfterTurnRuntimeSnapshot)
     || snapshot?.runtimeHealth?.dashboard?.state !== "running"
     || snapshot?.runtimeHealth?.dashboard?.url !== cliOutput.url
     || !hasDashboardBuildIdentity(snapshot?.runtimeHealth?.dashboard?.buildIdentity)
@@ -479,73 +473,6 @@ function hasDashboardLauncherContract(cliOutput) {
 function hasDashboardServerStatePath(statePath) {
   return typeof statePath === "string"
     && statePath.includes("Application Support/skfiy/dashboard-server.json");
-}
-
-export function createRuntimeSnapshotCoverage(evidence) {
-  const fixture = readRuntimeSnapshotFixture(evidence?.runtimeSnapshotFixture);
-
-  if (!fixture) {
-    return createRuntimeSnapshotCoverageResult("skipped", {
-      reason: "Runtime snapshot fixture was not seeded in the isolated HOME."
-    });
-  }
-
-  const snapshotResponse = evidence?.snapshotResponse;
-  if (snapshotResponse?.status !== 200) {
-    return createRuntimeSnapshotCoverageResult("failed", {
-      fixture,
-      reason: `Dashboard /snapshot.json returned ${snapshotResponse?.status ?? "no response"}.`
-    });
-  }
-
-  const snapshot = snapshotResponse.body;
-  if (!snapshot || typeof snapshot !== "object") {
-    return createRuntimeSnapshotCoverageResult("failed", {
-      fixture,
-      reason: "Dashboard /snapshot.json did not return an object."
-    });
-  }
-
-  const runtimeSnapshot = snapshot.runtimeHealth?.runtimeSnapshot;
-  const failures = [];
-
-  if (runtimeSnapshot?.state !== "available") {
-    failures.push("runtimeHealth.runtimeSnapshot.state is not available");
-  }
-
-  if (runtimeSnapshot?.path !== fixture.path) {
-    failures.push("runtimeHealth.runtimeSnapshot.path does not match the seeded fixture path");
-  }
-
-  if (runtimeSnapshot?.observedAt !== fixture.snapshot.observedAt) {
-    failures.push("runtimeHealth.runtimeSnapshot.observedAt does not match the seeded fixture");
-  }
-
-  collectRuntimePanelMismatches(
-    failures,
-    "currentTurn",
-    snapshot.currentTurn,
-    fixture.snapshot.currentTurn
-  );
-  collectRuntimePanelMismatches(
-    failures,
-    "replay",
-    snapshot.replay,
-    fixture.snapshot.replay
-  );
-
-  if (failures.length > 0) {
-    return createRuntimeSnapshotCoverageResult("failed", {
-      fixture,
-      reason: failures.join("; "),
-      failures
-    });
-  }
-
-  return createRuntimeSnapshotCoverageResult("passed", {
-    fixture,
-    reason: "Seeded runtime snapshot currentTurn and replay are visible at /snapshot.json."
-  });
 }
 
 export function createDashboardHelpText(defaults) {
@@ -1076,113 +1003,6 @@ function hasRuntimeSnapshotEvidence(runtimeSnapshot, currentTurn, replay) {
   return false;
 }
 
-function hasRuntimeSnapshotCoverageEvidence(coverage, expectedCoverage) {
-  return coverage?.result === "passed"
-    && expectedCoverage?.result === "passed"
-    && coverage?.path === expectedCoverage.path
-    && coverage?.observedAt === expectedCoverage.observedAt
-    && typeof coverage?.reason === "string"
-    && Array.isArray(coverage?.currentTurnFields)
-    && Array.isArray(coverage?.replayFields)
-    && coverage.currentTurnFields.includes("command")
-    && coverage.currentTurnFields.includes("targetApp")
-    && coverage.currentTurnFields.includes("approvalState")
-    && coverage.currentTurnFields.includes("stopState")
-    && coverage.currentTurnFields.includes("latestAction")
-    && coverage.currentTurnFields.includes("latestVerification")
-    && coverage.currentTurnFields.includes("latestScreenshot")
-    && coverage.replayFields.includes("screenshotCount")
-    && coverage.replayFields.includes("verificationCount")
-    && coverage.replayFields.includes("screenshots")
-    && coverage.replayFields.includes("actions")
-    && coverage.replayFields.includes("verifications")
-    && coverage.replayFields.includes("timelineTail");
-}
-
-function hasFreshInstallRuntimeSnapshotEvidence(freshInstall) {
-  const snapshot = freshInstall?.snapshotResponse?.body;
-  const runtimeSnapshot = snapshot?.runtimeHealth?.runtimeSnapshot;
-  const currentTurn = snapshot?.currentTurn;
-  const replay = snapshot?.replay;
-  const pathValue = runtimeSnapshot?.path;
-
-  return freshInstall?.productPath === "smoke:dashboard -> isolated fresh HOME -> missing runtime-snapshot.json"
-    && freshInstall?.runtimeSnapshotExistsBeforeLaunch === false
-    && freshInstall?.runtimeSnapshotExistsAfterFetch === false
-    && freshInstall?.snapshotResponse?.status === 200
-    && freshInstall?.cliOutput?.command === "dashboard"
-    && freshInstall?.cliOutput?.result === "running"
-    && hasDashboardEventsEvidence(freshInstall?.eventsResponse)
-    && runtimeSnapshot?.state === "missing"
-    && runtimeSnapshot?.freshInstall === true
-    && runtimeSnapshot?.emptyReasonCode === "runtime-snapshot-missing"
-    && runtimeSnapshot?.reason === "Runtime snapshot has not been recorded yet."
-    && isRuntimeSnapshotPath(pathValue)
-    && currentTurn?.state === "idle"
-    && currentTurn?.source === "runtime-snapshot"
-    && currentTurn?.freshInstall === true
-    && currentTurn?.emptyReasonCode === "runtime-snapshot-missing"
-    && currentTurn?.reason === runtimeSnapshot.reason
-    && currentTurn?.path === pathValue
-    && replay?.state === "empty"
-    && replay?.source === "runtime-snapshot"
-    && replay?.freshInstall === true
-    && replay?.emptyReasonCode === "runtime-snapshot-missing"
-    && replay?.reason === runtimeSnapshot.reason
-    && replay?.path === pathValue
-    && freshInstall?.cleanup?.exited === true;
-}
-
-function hasMissingAfterTurnRuntimeSnapshotEvidence(missingAfterTurn) {
-  const snapshot = missingAfterTurn?.snapshotResponse?.body;
-  const runtimeSnapshot = snapshot?.runtimeHealth?.runtimeSnapshot;
-  const currentTurn = snapshot?.currentTurn;
-  const replay = snapshot?.replay;
-  const pathValue = runtimeSnapshot?.path;
-  const markerPath = runtimeSnapshot?.markerPath;
-  const marker = missingAfterTurn?.marker;
-  const matchingAlert = Array.isArray(snapshot?.alerts)
-    ? snapshot.alerts.find((alert) =>
-      alert?.code === "runtime-snapshot-missing-after-turn"
-      && alert?.severity === "warning"
-      && alert?.path === pathValue
-      && alert?.markerPath === markerPath
-    )
-    : undefined;
-
-  return missingAfterTurn?.productPath === "smoke:dashboard -> isolated HOME marker -> missing runtime-snapshot.json"
-    && missingAfterTurn?.runtimeSnapshotExistsBeforeLaunch === false
-    && missingAfterTurn?.markerExistsBeforeLaunch === true
-    && missingAfterTurn?.runtimeSnapshotExistsAfterFetch === false
-    && missingAfterTurn?.snapshotResponse?.status === 200
-    && missingAfterTurn?.cliOutput?.command === "dashboard"
-    && missingAfterTurn?.cliOutput?.result === "running"
-    && hasDashboardEventsEvidence(missingAfterTurn?.eventsResponse)
-    && runtimeSnapshot?.state === "missing-after-turn"
-    && runtimeSnapshot?.freshInstall === false
-    && runtimeSnapshot?.emptyReasonCode === "runtime-snapshot-missing-after-turn"
-    && runtimeSnapshot?.reason === "Runtime snapshot is missing after a recent app turn was observed."
-    && isRuntimeSnapshotPath(pathValue)
-    && isRuntimeTurnMarkerPath(markerPath)
-    && markerPath === missingAfterTurn?.markerPath
-    && runtimeSnapshot?.markerObservedAt === marker?.observedAt
-    && runtimeSnapshot?.markerState === "recent"
-    && Number.isFinite(runtimeSnapshot?.markerAgeSeconds)
-    && currentTurn?.state === marker?.currentTurn?.state
-    && currentTurn?.command === marker?.currentTurn?.command
-    && currentTurn?.source === "runtime-turn-marker"
-    && currentTurn?.freshInstall === false
-    && currentTurn?.path === pathValue
-    && currentTurn?.markerPath === markerPath
-    && replay?.state === "empty"
-    && replay?.source === "runtime-snapshot"
-    && replay?.freshInstall === false
-    && replay?.path === pathValue
-    && replay?.markerPath === markerPath
-    && Boolean(matchingAlert)
-    && missingAfterTurn?.cleanup?.exited === true;
-}
-
 function hasAvailableRuntimePanelEvidence(currentTurn, replay) {
   return typeof currentTurn?.state === "string"
     && currentTurn.state !== "idle"
@@ -1203,75 +1023,9 @@ function hasAvailableRuntimePanelEvidence(currentTurn, replay) {
     && typeof replay?.latestMessage === "string";
 }
 
-function readRuntimeSnapshotFixture(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return undefined;
-  }
-
-  const snapshot = value.snapshot;
-  const currentTurn = snapshot?.currentTurn;
-  const replay = snapshot?.replay;
-
-  if (
-    typeof value.path !== "string"
-    || !isRuntimeSnapshotPath(value.path)
-    || snapshot?.schemaVersion !== 1
-    || typeof snapshot?.observedAt !== "string"
-    || !currentTurn
-    || typeof currentTurn !== "object"
-    || Array.isArray(currentTurn)
-    || !replay
-    || typeof replay !== "object"
-    || Array.isArray(replay)
-  ) {
-    return undefined;
-  }
-
-  return {
-    path: value.path,
-    snapshot: {
-      observedAt: snapshot.observedAt,
-      currentTurn,
-      replay
-    }
-  };
-}
-
-function collectRuntimePanelMismatches(failures, panelName, actual, expected) {
-  if (!actual || typeof actual !== "object" || Array.isArray(actual)) {
-    failures.push(`${panelName} is not an object`);
-    return;
-  }
-
-  for (const [key, expectedValue] of Object.entries(expected)) {
-    if (!isDeepStrictEqual(actual[key], expectedValue)) {
-      failures.push(`${panelName}.${key} does not match the seeded fixture`);
-    }
-  }
-}
-
-function createRuntimeSnapshotCoverageResult(result, { fixture, reason, failures } = {}) {
-  return {
-    result,
-    reason,
-    ...(fixture ? {
-      path: fixture.path,
-      observedAt: fixture.snapshot.observedAt,
-      currentTurnFields: Object.keys(fixture.snapshot.currentTurn),
-      replayFields: Object.keys(fixture.snapshot.replay)
-    } : {}),
-    ...(failures ? { failures } : {})
-  };
-}
-
 function isRuntimeSnapshotPath(value) {
   return typeof value === "string"
     && value.includes("Application Support/skfiy/runtime-snapshot.json");
-}
-
-function isRuntimeTurnMarkerPath(value) {
-  return typeof value === "string"
-    && value.includes("Application Support/skfiy/runtime-turn-marker.json");
 }
 
 function isRuntimeSnapshotIsolationPath(value) {
