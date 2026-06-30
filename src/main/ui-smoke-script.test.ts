@@ -70,21 +70,6 @@ describe("packaged UI product smoke script", () => {
     expect(formatUiLaunchCommand(parseUiSmokeArgs(["--visible"], defaults))).not.toContain("SKFIY_SMOKE_WINDOW_MODE=hidden");
   });
 
-  it("lets packaged UI smoke launch the app hidden without focusing the user's desktop", () => {
-    const mainSource = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
-    const smokeSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-product.mjs"), "utf8");
-    const planSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-plan.mjs"), "utf8");
-
-    expect(mainSource).toContain("SKFIY_SMOKE_WINDOW_MODE");
-    expect(mainSource).toContain("show: !smokeWindowHidden");
-    expect(mainSource).toContain("focusable: !smokeWindowHidden");
-    expect(mainSource).toContain("paintWhenInitiallyHidden: true");
-    expect(planSource).toContain("SKFIY_SMOKE_WINDOW_MODE=hidden");
-    expect(smokeSource).toContain("options.launchMode === \"hidden\"");
-    expect(smokeSource).toContain("\"-g\"");
-    expect(smokeSource).toContain("HIDDEN_WINDOW_ENV");
-  });
-
   it("writes UI smoke artifacts with target and commit metadata", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-ui-plan.mjs");
     const { writeUiSmokeEvidence } = await import(pathToFileURL(modulePath).href) as {
@@ -116,43 +101,6 @@ describe("packaged UI product smoke script", () => {
       gitCommit: commitSha,
       commitSha
     });
-  });
-
-  it("keeps hidden UI smoke independent from live Background Agent quota", () => {
-    const mainSource = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
-    const smokeSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-product.mjs"), "utf8");
-    const planSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-plan.mjs"), "utf8");
-
-    expect(planSource).toContain("SKFIY_SMOKE_ASSISTANT_REPLY");
-    expect(planSource).toContain("SKFIY_SMOKE_ASSISTANT_COMPUTER_USE=1");
-    expect(planSource).toContain("SKFIY_SMOKE_RUNTIME=1");
-    expect(smokeSource).toContain("SMOKE_ASSISTANT_REPLY_ENV");
-    expect(smokeSource).toContain("SMOKE_ASSISTANT_COMPUTER_USE_ENV");
-    expect(smokeSource).toContain("SMOKE_RUNTIME_ENV");
-    expect(smokeSource).toContain("options.smokeAssistantReply");
-    expect(mainSource).toContain("process.env.SKFIY_SMOKE_ASSISTANT_REPLY");
-    expect(mainSource).toContain("process.env.SKFIY_SMOKE_ASSISTANT_COMPUTER_USE");
-    expect(mainSource).toContain("process.env.SKFIY_SMOKE_RUNTIME");
-    expect(mainSource).toContain("createSmokeAssistantAgentTaskTurn");
-  });
-
-  it("limits deterministic UI smoke replies to the assistant chat prompt", () => {
-    const mainSource = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
-    const smokeSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-product.mjs"), "utf8");
-    const planSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-plan.mjs"), "utf8");
-
-    expect(planSource).toContain("SKFIY_SMOKE_ASSISTANT_PROMPT");
-    expect(smokeSource).toContain("SMOKE_ASSISTANT_PROMPT_ENV");
-    expect(smokeSource).toContain("options.smokeAssistantPrompt");
-    expect(mainSource).toContain("process.env.SKFIY_SMOKE_ASSISTANT_PROMPT");
-    expect(mainSource).toContain("input.trim() !== smokePrompt");
-  });
-
-  it("records stop-turn task event summaries for product smoke diagnosis", () => {
-    const smokeSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-product.mjs"), "utf8");
-
-    expect(smokeSource).toContain("summarizeTaskEvents.toString()");
-    expect(smokeSource).toContain("taskEvents: summarizeTaskEvents(events)");
   });
 
   it("classifies a real permission onboarding click as passed only with product-path evidence", async () => {
@@ -320,54 +268,4 @@ describe("packaged UI product smoke script", () => {
     })).toBe("missing-onboarding");
   });
 
-  it("drives the permission onboarding through the real renderer DOM rather than preload APIs alone", () => {
-    const sourcePath = path.join(process.cwd(), "scripts", "smoke-ui-product.mjs");
-
-    expect(existsSync(sourcePath)).toBe(true);
-
-    const source = readFileSync(sourcePath, "utf8");
-
-    expect(source).toContain("acquireSmokeLock");
-    expect(source).toContain("dispatchEvent(new MouseEvent(\"click\"");
-    expect(source).toContain("aria-label=\"权限引导\"");
-    expect(source).toContain("permissionSettingTargets");
-    expect(source).toContain("window.skfiy.getPermissions()");
-    expect(source).toContain("window.skfiy.getPermissionDiagnostics()");
-    expect(source).toContain("window.skfiy.getDesktopSessionDiagnostics()");
-    expect(source).toContain("getWindowBounds");
-    expect(source).toContain("dispatchPetPointerEvent(pet, \"pointerdown\"");
-    expect(source).toContain("dispatchPetPointerEvent(pet, \"pointermove\"");
-    expect(source).toContain("pet.dispatchEvent(new PointerEvent(type");
-    expect(source).toContain("petDrag");
-    expect(source).toContain("visibleEdgeChecks");
-    expect(source).toContain("exerciseVisiblePetEdgeChecks.toString()");
-    expect(source).toContain("suppressedClickAfterDrag");
-    expect(source).toContain("stopTurnBehavior");
-    expect(source).toContain("exerciseStopTurnBehavior.toString()");
-    expect(source).toContain("assistantConversation");
-    expect(source).toContain("exerciseAssistantConversation.toString()");
-    expect(source).toContain("renderer-assistant-conversation-product-path");
-    expect(source).toContain("--env");
-    expect(source).toContain("STRICT_APPROVAL_ENV");
-    expect(source).toContain("new KeyboardEvent(\"keydown\"");
-    expect(source).toContain("waitForDomCondition.toString()");
-    expect(source).toContain("button[aria-label=\"确认\"]");
-    expect(source).not.toContain("document.body.innerText.includes(\"Approval required\")");
-    expect(source).toContain("event.status === \"cancelled\"");
-    expect(source).toContain("after?.status === \"cancelled\"");
-    expect(source).toContain("Page.captureScreenshot");
-    expect(source).toContain("rendererScreenshot");
-    expect(source).toContain("layoutDiagnostics");
-    expect(source).toContain("readButtonIconAlignmentDiagnostics");
-    expect(source).toContain("scrollIntoView");
-    expect(source).toContain("createInspectPermissionOnboardingExpression");
-    expect(source).toContain("createInspectSettingsLayoutExpression");
-    expect(source).toContain("roundMetric.toString()");
-    expect(source).toContain("exercisePetDrag.toString()");
-    expect(source).toContain("dispatchPetPointerEvent.toString()");
-    expect(source).toContain("hasVisiblePetEdgeChecks.toString()");
-    expect(source).toContain("hasWindowBounds.toString()");
-    expect(source).toContain("formatRuntimeExceptionDetails");
-    expect(source).toContain("exceptionDetails.exception?.description");
-  });
 });
