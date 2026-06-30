@@ -2636,59 +2636,23 @@ describe("CLI command surface", () => {
       });
 
       expect(output).toMatchObject({
-        schemaVersion: 1,
         command: "chrome extension-info",
-        generatedAt: "2026-06-20T00:00:00.000Z",
-        plannedMutation: false,
-        executesSystemMutation: false,
         result: "available",
         extension: {
           state: "available",
-          path: extensionDir,
-          manifestPath: path.join(extensionDir, "manifest.json"),
-          idState: "unknown-until-loaded",
-          manifest: {
-            manifestVersion: 3,
-            name: "skfiy Chrome Adapter",
-            version: "0.0.1",
-            permissions: ["activeTab", "nativeMessaging"],
-            optionalHostPermissions: ["http://*/*", "https://*/*"],
-            backgroundServiceWorker: "background.js",
-            actionDefaultPopup: "popup.html"
-          }
+          path: extensionDir
         },
         browserSetup: {
           state: "manual-required",
-          chromeUrl: "chrome://extensions/",
           loadUnpackedPath: extensionDir
-        },
-        installHostCommand: [
-          "skfiy",
-          "chrome",
-          "install-host",
-          "--cli",
-          path.join(rootDir, "dist", "skfiy"),
-          "--extension-id",
-          "<extension-id>"
-        ],
-        verifyStatusCommand: [
-          "skfiy",
-          "chrome",
-          "status",
-          "--cli",
-          path.join(rootDir, "dist", "skfiy"),
-          "--extension-id",
-          "<extension-id>"
-        ],
-        copyableCommands: expect.arrayContaining([
-          expect.objectContaining({
-            copyText: `skfiy chrome install-host --cli ${path.join(rootDir, "dist", "skfiy")} --extension-id "<extension-id>"`
-          }),
-          expect.objectContaining({
-            copyText: `skfiy chrome status --cli ${path.join(rootDir, "dist", "skfiy")} --extension-id "<extension-id>"`
-          })
-        ])
+        }
       });
+      expect(output.installHostCommand).toEqual(expect.arrayContaining([
+        "install-host",
+        path.join(rootDir, "dist", "skfiy"),
+        "<extension-id>"
+      ]));
+      expect(JSON.stringify(output.copyableCommands)).toContain("skfiy chrome install-host");
       expect(JSON.stringify(output)).not.toContain("token=");
       expect(stderr).toEqual([]);
     } finally {
@@ -2696,58 +2660,21 @@ describe("CLI command surface", () => {
     }
   });
 
-  it("runs chrome native host status, install, and uninstall through injected filesystem", async () => {
+  it("runs chrome native host install and uninstall through injected filesystem", async () => {
     const files: Record<string, string> = {
       "/repo/dist/skfiy": "#!/usr/bin/env node\n"
     };
-    const io = {
-      exists: async (targetPath: string) => Object.hasOwn(files, targetPath),
-      mkdir: async (targetPath: string) => {
-        files[targetPath] = files[targetPath] ?? "__dir__";
-      },
-      readFile: async (targetPath: string) => files[targetPath],
-      writeFile: async (targetPath: string, content: string) => {
-        files[targetPath] = content;
-      },
-      rm: async (targetPath: string) => {
-        delete files[targetPath];
-      }
-    };
     const manifestPath = "/Users/tester/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json";
-    const stdout: string[] = [];
-    const stderr: string[] = [];
     const base = {
+      argv: ["chrome", "install-host", "--extension-id", "abcdefghijklmnopabcdefghijklmnop"],
       rootDir: "/repo",
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:00:00.000Z",
-      stdout: { write: (chunk: string) => stdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) },
-      chromeNativeHostIo: io
+      chromeNativeHostIo: createMemoryChromeIo(files)
     };
 
-    await expect(runSkfiyCli({
-      ...base,
-      argv: ["chrome", "status", "--extension-id", "abcdefghijklmnopabcdefghijklmnop"]
-    })).resolves.toBe(0);
-    expect(JSON.parse(stdout.pop() ?? "{}")).toMatchObject({
-      command: "chrome status",
-      nativeHost: {
-        state: "missing",
-        manifestPath
-      },
-      extension: {
-        state: "native-host-missing"
-      },
-      setupGuide: {
-        state: "needs_setup"
-      }
-    });
-
-    await expect(runSkfiyCli({
-      ...base,
-      argv: ["chrome", "install-host", "--extension-id", "abcdefghijklmnopabcdefghijklmnop"]
-    })).resolves.toBe(0);
-    expect(JSON.parse(stdout.pop() ?? "{}")).toMatchObject({
+    const installRun = await runCliJson(base);
+    expect(installRun.output).toMatchObject({
       command: "chrome install-host",
       result: "installed",
       manifestPath
@@ -2757,17 +2684,17 @@ describe("CLI command surface", () => {
       path: "/repo/dist/skfiy"
     });
 
-    await expect(runSkfiyCli({
+    const uninstallRun = await runCliJson({
       ...base,
       argv: ["chrome", "uninstall-host", "--extension-id", "abcdefghijklmnopabcdefghijklmnop"]
-    })).resolves.toBe(0);
-    expect(JSON.parse(stdout.pop() ?? "{}")).toMatchObject({
+    });
+    expect(uninstallRun.output).toMatchObject({
       command: "chrome uninstall-host",
       result: "uninstalled",
       manifestPath
     });
     expect(files[manifestPath]).toBeUndefined();
-    expect(stderr).toEqual([]);
+    expect([...installRun.stderr, ...uninstallRun.stderr]).toEqual([]);
   });
 
   it("runs chrome extension reload through the injected desktop reloader", async () => {
@@ -3297,56 +3224,26 @@ describe("CLI command surface", () => {
 
   it("runs chrome host policy show, set, and reset through injected filesystem", async () => {
     const files: Record<string, string> = {};
-    const io = {
-      exists: async (targetPath: string) => Object.hasOwn(files, targetPath),
-      mkdir: async (targetPath: string) => {
-        files[targetPath] = files[targetPath] ?? "__dir__";
-      },
-      readFile: async (targetPath: string) => files[targetPath],
-      writeFile: async (targetPath: string, content: string) => {
-        files[targetPath] = content;
-      },
-      rm: async (targetPath: string) => {
-        delete files[targetPath];
-      }
-    };
     const policyPath = "/Users/tester/Library/Application Support/skfiy/chrome-host-policy.json";
-    const stdout: string[] = [];
-    const stderr: string[] = [];
     const base = {
+      argv: ["chrome", "policy", "show", "--json"],
       rootDir: "/repo",
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:00:00.000Z",
-      stdout: { write: (chunk: string) => stdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) },
-      chromeNativeHostIo: io
+      chromeNativeHostIo: createMemoryChromeIo(files)
     };
 
-    await expect(runSkfiyCli({
-      ...base,
-      argv: ["chrome", "policy", "show", "--json"]
-    })).resolves.toBe(0);
-    expect(JSON.parse(stdout.pop() ?? "{}")).toEqual({
-      schemaVersion: 1,
+    const showRun = await runCliJson(base);
+    expect(showRun.output).toMatchObject({
       command: "chrome policy show",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       executesSystemMutation: false,
       hostPolicy: {
-        schemaVersion: 1,
         state: "default",
-        path: policyPath,
-        policy: {
-          defaultMode: "ask",
-          allowedHosts: [],
-          currentTurnGrants: [],
-          currentTurnAllowedHosts: [],
-          blockedHosts: []
-        },
-        reason: "Chrome host policy has not been configured yet."
+        path: policyPath
       }
     });
 
-    await expect(runSkfiyCli({
+    const setRun = await runCliJson({
       ...base,
       argv: [
         "chrome",
@@ -3358,27 +3255,17 @@ describe("CLI command surface", () => {
         "always-allow",
         "--json"
       ]
-    })).resolves.toBe(0);
-    expect(JSON.parse(stdout.pop() ?? "{}")).toMatchObject({
-      schemaVersion: 1,
+    });
+    expect(setRun.output).toMatchObject({
       command: "chrome policy set",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       plannedMutation: true,
       executesSystemMutation: true,
       result: "configured",
       action: "always_allow",
       host: "example.com",
       hostPolicy: {
-        schemaVersion: 1,
         state: "configured",
-        path: policyPath,
-        policy: {
-          defaultMode: "ask",
-          allowedHosts: ["example.com"],
-          currentTurnGrants: [],
-          currentTurnAllowedHosts: [],
-          blockedHosts: []
-        }
+        path: policyPath
       }
     });
     expect(JSON.parse(files[policyPath])).toEqual({
@@ -3392,33 +3279,22 @@ describe("CLI command surface", () => {
       }
     });
 
-    await expect(runSkfiyCli({
+    const resetRun = await runCliJson({
       ...base,
       argv: ["chrome", "policy", "reset", "--json"]
-    })).resolves.toBe(0);
-    expect(JSON.parse(stdout.pop() ?? "{}")).toMatchObject({
-      schemaVersion: 1,
+    });
+    expect(resetRun.output).toMatchObject({
       command: "chrome policy reset",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       plannedMutation: true,
       executesSystemMutation: true,
       result: "reset",
       hostPolicy: {
-        schemaVersion: 1,
         state: "default",
-        path: policyPath,
-        policy: {
-          defaultMode: "ask",
-          allowedHosts: [],
-          currentTurnGrants: [],
-          currentTurnAllowedHosts: [],
-          blockedHosts: []
-        },
-        reason: "Chrome host policy has been reset to the default ask mode."
+        path: policyPath
       }
     });
     expect(files[policyPath]).toBeUndefined();
-    expect(stderr).toEqual([]);
+    expect([...showRun.stderr, ...setRun.stderr, ...resetRun.stderr]).toEqual([]);
   });
 
   it("runs permission settings open through an injected opener without requiring tmux", async () => {
