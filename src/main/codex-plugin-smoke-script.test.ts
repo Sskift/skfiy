@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
 describe("Codex plugin product smoke script", () => {
-  it("is exposed as an npm script and exercises the plugin MCP product path", () => {
+  it("is exposed as an npm script and exercises the plugin MCP lane", () => {
     const packageJson = JSON.parse(
       readFileSync(path.join(process.cwd(), "package.json"), "utf8")
     ) as { scripts?: Record<string, string> };
@@ -22,15 +22,11 @@ describe("Codex plugin product smoke script", () => {
     expect(existsSync(modulePath)).toBe(true);
 
     const {
-      PRODUCT_PATH,
-      CACHE_INSTALL_PRODUCT_PATH,
       EXPECTED_MCP_ARGS,
       createCodexPluginHelpText,
       createDefaultCodexPluginSmokeOptions,
       parseCodexPluginSmokeArgs
     } = await import(pathToFileURL(modulePath).href) as {
-      PRODUCT_PATH: string;
-      CACHE_INSTALL_PRODUCT_PATH: string;
       EXPECTED_MCP_ARGS: string[];
       createCodexPluginHelpText: (defaults: Record<string, unknown>) => string;
       createDefaultCodexPluginSmokeOptions: (rootDir: string) => Record<string, unknown>;
@@ -41,8 +37,6 @@ describe("Codex plugin product smoke script", () => {
     };
     const defaults = createDefaultCodexPluginSmokeOptions("/repo");
 
-    expect(PRODUCT_PATH)
-      .toBe("plugin scaffold -> staged marketplace install -> .mcp.json -> packaged skfiy CLI -> MCP stdio");
     expect(EXPECTED_MCP_ARGS).toEqual(["mcp", "serve", "--stdio"]);
     expect(defaults).toMatchObject({
       pluginRoot: path.join("/repo", "plugins", "skfiy"),
@@ -92,22 +86,16 @@ describe("Codex plugin product smoke script", () => {
     expect(createCodexPluginHelpText(defaults)).toContain("--codex");
     expect(createCodexPluginHelpText(defaults)).toContain("--skip-cache-install");
     expect(createCodexPluginHelpText(defaults)).toContain("--require-passed");
-    expect(CACHE_INSTALL_PRODUCT_PATH).toContain("isolated CODEX_HOME cache");
   });
 
   it("classifies plugin smoke evidence as passed only for installed-command MCP status", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-codex-plugin-plan.mjs");
     const {
-      PRODUCT_PATH,
-      CACHE_INSTALL_PRODUCT_PATH,
       classifyCodexPluginSmokeEvidence
     } = await import(pathToFileURL(modulePath).href) as {
-      PRODUCT_PATH: string;
-      CACHE_INSTALL_PRODUCT_PATH: string;
       classifyCodexPluginSmokeEvidence: (input: Record<string, unknown>) => string;
     };
     const passedEvidence = {
-      productPath: PRODUCT_PATH,
       runnerHasTmux: false,
       sourcePluginRoot: "/repo/plugins/skfiy",
       installStagingDir: "/repo/.skfiy-plugin-install/codex-plugin",
@@ -136,7 +124,6 @@ describe("Codex plugin product smoke script", () => {
       cacheInstallRequested: true,
       cacheInstall: {
         result: "passed",
-        productPath: CACHE_INSTALL_PRODUCT_PATH,
         codexCommand: "codex",
         codexHomeDir: "/tmp/skfiy-codex-plugin-home-abc123",
         marketplaceRoot: "/repo/.skfiy-plugin-install/codex-plugin/marketplace",

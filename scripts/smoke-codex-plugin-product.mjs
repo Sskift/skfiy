@@ -6,9 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  CACHE_INSTALL_PRODUCT_PATH,
   EXPECTED_MCP_ARGS,
-  PRODUCT_PATH,
   classifyCodexPluginSmokeEvidence,
   createCodexPluginHelpText,
   createDefaultCodexPluginSmokeOptions,
@@ -53,7 +51,6 @@ async function main() {
     configuredCommandUsed: undefined,
     commandLookupPathPrepend: undefined,
     command: undefined,
-    productPath: PRODUCT_PATH,
     runnerHasTmux: Boolean(process.env.TMUX),
     artifactPath: options.outputPath,
     requests: [],
@@ -178,7 +175,6 @@ async function runCodexPluginCacheInstallSmoke({
 }) {
   const codexHomeDir = await mkdtemp(path.join(tmpdir(), "skfiy-codex-plugin-home-"));
   const evidence = {
-    productPath: CACHE_INSTALL_PRODUCT_PATH,
     codexCommand: options.codexCommand,
     codexHomeDir,
     marketplaceRoot: stagedInstall.marketplaceRoot,
