@@ -6,33 +6,44 @@ describe("CLI product smoke script", () => {
   it("classifies CLI smoke evidence by product gates instead of artifact permutations", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-cli-plan.mjs");
     const {
-      CLI_BASIC_COMMAND_IDS,
       CLI_COMMAND_MATRIX,
-      classifyCliSmokeEvidence
+      classifyCliSmokeEvidence,
+      createCliSmokeCommandRuns,
+      createCliSmokeHelpText,
+      createDefaultCliSmokeOptions,
+      parseCliSmokeArgs
     } = await import(pathToFileURL(modulePath).href) as {
-      CLI_BASIC_COMMAND_IDS: string[];
       CLI_COMMAND_MATRIX: Array<{ id: string; args: string[] }>;
       classifyCliSmokeEvidence: (input: Record<string, unknown>) => string;
+      createCliSmokeCommandRuns: (options: Record<string, unknown>) => Array<{ id: string }>;
+      createCliSmokeHelpText: (defaults: Record<string, unknown>) => string;
+      createDefaultCliSmokeOptions: (rootDir: string) => Record<string, unknown>;
+      parseCliSmokeArgs: (argv: string[], defaults: Record<string, unknown>) => Record<string, unknown>;
     };
+    const defaults = createDefaultCliSmokeOptions("/repo");
+    const matrixIds = CLI_COMMAND_MATRIX.map((command) => command.id);
 
-    const createPassedEvidence = (profile: "full" | "basic" = "full") => ({
+    expect(matrixIds).not.toContain("smoke-dashboard-json");
+    expect(CLI_COMMAND_MATRIX.some((command) => "nestedProductSmoke" in command)).toBe(false);
+    expect(createCliSmokeCommandRuns(defaults).map((run) => run.id)).toEqual(matrixIds);
+    expect(createCliSmokeHelpText(defaults)).not.toContain("--profile");
+    expect(() => parseCliSmokeArgs(["--profile", "basic"], defaults)).toThrow(
+      "Unknown CLI smoke option: --profile"
+    );
+
+    const createPassedEvidence = () => ({
       cliPath: "/repo/dist/skfiy",
       isolatedHomeDir: "/repo/.skfiy-cli-smoke/home",
       runnerHasTmux: false,
-      profile,
-      commands: CLI_COMMAND_MATRIX
-        .filter((command) => profile === "full" || CLI_BASIC_COMMAND_IDS.includes(command.id))
-        .map((command) => createPassingCommandEvidence(command)),
+      commands: CLI_COMMAND_MATRIX.map((command) => createPassingCommandEvidence(command)),
       result: "passed"
     });
     const passedEvidence = createPassedEvidence();
-    const basicEvidence = createPassedEvidence("basic");
 
     expect(classifyCliSmokeEvidence(passedEvidence)).toBe("passed");
-    expect(classifyCliSmokeEvidence(basicEvidence)).toBe("passed");
     expect(classifyCliSmokeEvidence({
-      ...basicEvidence,
-      commands: [...basicEvidence.commands, createPassingCommandEvidence(CLI_COMMAND_MATRIX.at(-1)!)]
+      ...passedEvidence,
+      commands: [...passedEvidence.commands, createPassingCommandEvidence(CLI_COMMAND_MATRIX[0])]
     })).toBe("failed");
 
     expect(classifyCliSmokeEvidence({
@@ -225,22 +236,6 @@ function createPassingCommandEvidence(command: { id: string; args: string[] }) {
             reason: "tmux session money-run was not found.",
             mutatesSession: false
           }
-        }
-      }
-    };
-  }
-
-  if (command.id === "smoke-dashboard-json") {
-    return {
-      ...base,
-      stdoutJson: {
-        schemaVersion: 1,
-        command: "smoke dashboard",
-        result: "passed",
-        exitCode: 0,
-        smoke: {
-          result: "passed",
-          runnerHasTmux: false
         }
       }
     };

@@ -409,7 +409,6 @@ npm run smoke:desktop-session -- --output .skfiy-smoke/desktop-session.json
 npm run smoke:ui -- --output .skfiy-smoke/ui-permission-onboarding.json
 npm run smoke:ghostty -- --matrix --output .skfiy-smoke/ghostty-matrix.json
 npm run smoke:chrome -- --output .skfiy-smoke/chrome-page.json
-npm run smoke:cli:basic -- --output .skfiy-smoke/cli-basic.json
 npm run smoke:cli -- --output .skfiy-smoke/cli-command-matrix.json
 npm run smoke:dashboard -- --output .skfiy-smoke/dashboard.json
 npm run smoke:codex-plugin -- --output .skfiy-smoke/codex-plugin.json

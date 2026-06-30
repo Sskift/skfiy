@@ -3,7 +3,6 @@ import { mkdir, writeFile } from "node:fs/promises";
 
 export const DEFAULT_TIMEOUT_MS = 30_000;
 export const FIXTURE_EXTENSION_ID = "abcdefghijklmnopabcdefghijklmnop";
-export const CLI_SMOKE_PROFILE_NAMES = ["full", "basic"];
 
 export const CLI_COMMAND_MATRIX = [
   {
@@ -30,38 +29,15 @@ export const CLI_COMMAND_MATRIX = [
     id: "dashboard-json",
     args: ["dashboard", "--no-open", "--port", "0", "--json"],
     longRunning: true
-  },
-  {
-    id: "smoke-dashboard-json",
-    args: [
-      "smoke",
-      "dashboard",
-      "--output",
-      "__CLI_SMOKE_DASHBOARD_JSON__",
-      "--require-passed",
-      "--json"
-    ],
-    nestedProductSmoke: true
   }
-];
-
-export const CLI_BASIC_COMMAND_IDS = [
-  "commands-json",
-  "status-json",
-  "doctor-json",
-  "chrome-status",
-  "mcp-serve-json",
-  "dashboard-json"
 ];
 
 export function createDefaultCliSmokeOptions(rootDir) {
   return {
     cliPath: path.join(rootDir, "dist", "skfiy"),
     isolatedHomeDir: path.join(rootDir, ".skfiy-cli-smoke", "home"),
-    scratchDir: path.join(rootDir, ".skfiy-cli-smoke"),
     timeoutMs: DEFAULT_TIMEOUT_MS,
     outputPath: undefined,
-    profile: "full",
     requirePassed: false,
     help: false
   };
@@ -80,7 +56,6 @@ export function parseCliSmokeArgs(argv, defaults) {
         break;
       case "--isolated-home":
         options.isolatedHomeDir = path.resolve(readRequiredValue(argv, index, arg));
-        options.scratchDir = path.dirname(options.isolatedHomeDir);
         index += 1;
         break;
       case "--timeout-ms":
@@ -89,10 +64,6 @@ export function parseCliSmokeArgs(argv, defaults) {
         break;
       case "--output":
         options.outputPath = path.resolve(readRequiredValue(argv, index, arg));
-        index += 1;
-        break;
-      case "--profile":
-        options.profile = readProfileValue(readRequiredValue(argv, index, arg));
         index += 1;
         break;
       case "--require-passed":
@@ -111,30 +82,28 @@ export function parseCliSmokeArgs(argv, defaults) {
 }
 
 export function createCliSmokeCommandRuns(options) {
-  return getCliSmokeCommandMatrix(options.profile).map((entry) => ({
+  return CLI_COMMAND_MATRIX.map((entry) => ({
     ...entry,
     command: [
       options.cliPath,
-      ...entry.args.map((arg) => replaceCommandPlaceholder(arg, options))
+      ...entry.args
     ]
   }));
 }
 
 export function classifyCliSmokeEvidence(evidence) {
-  const expectedMatrix = getCliSmokeCommandMatrix(evidence?.profile);
-
   if (
     !evidence
     || evidence.runnerHasTmux
     || !isBuiltCliPath(evidence.cliPath)
     || !isIsolatedHomeDir(evidence.isolatedHomeDir)
     || !Array.isArray(evidence.commands)
-    || evidence.commands.length !== expectedMatrix.length
+    || evidence.commands.length !== CLI_COMMAND_MATRIX.length
   ) {
     return "failed";
   }
 
-  for (const expected of expectedMatrix) {
+  for (const expected of CLI_COMMAND_MATRIX) {
     const command = evidence.commands.find((item) => item?.id === expected.id);
 
     if (!isPassingCommandEvidence(command, expected, evidence.cliPath)) {
@@ -149,13 +118,12 @@ export function createCliSmokeHelpText(defaults) {
   return `Usage: npm run smoke:cli -- [options]
 
 Runs the built skfiy CLI through a binary command matrix:
-dist/skfiy -> commands/status/doctor/chrome status/mcp/dashboard/smoke dashboard.
+dist/skfiy -> commands/status/doctor/chrome status/mcp/dashboard.
 
 Options:
   --cli <path>            Built CLI path. Default: ${defaults.cliPath}
   --isolated-home <path>  Temporary HOME for Chrome host status. Default: ${defaults.isolatedHomeDir}
   --timeout-ms <ms>       Wait time for each CLI command. Default: ${defaults.timeoutMs}
-  --profile <full|basic>  Matrix profile. basic skips nested dashboard smoke.
   --output <path>         Persist JSON evidence to a file.
   --require-passed        Exit 2 unless the CLI smoke result is passed.
   -h, --help              Show this help.
@@ -171,14 +139,6 @@ export async function writeCliSmokeEvidence(
 
   await io.mkdir(path.dirname(artifactPath), { recursive: true });
   await io.writeFile(artifactPath, `${JSON.stringify(evidence, null, 2)}\n`);
-}
-
-function replaceCommandPlaceholder(arg, options) {
-  if (arg === "__CLI_SMOKE_DASHBOARD_JSON__") {
-    return path.join(options.scratchDir, "dashboard-smoke.json");
-  }
-
-  return arg;
 }
 
 function readRequiredValue(argv, index, name) {
@@ -199,22 +159,6 @@ function readPositiveInteger(value, name) {
   }
 
   return parsed;
-}
-
-function readProfileValue(value) {
-  if (!CLI_SMOKE_PROFILE_NAMES.includes(value)) {
-    throw new Error(`--profile must be one of: ${CLI_SMOKE_PROFILE_NAMES.join(", ")}.`);
-  }
-
-  return value;
-}
-
-function getCliSmokeCommandMatrix(profile = "full") {
-  if (profile === "basic") {
-    return CLI_COMMAND_MATRIX.filter((entry) => CLI_BASIC_COMMAND_IDS.includes(entry.id));
-  }
-
-  return CLI_COMMAND_MATRIX;
 }
 
 function isPassingCommandEvidence(command, expected, cliPath) {
@@ -263,14 +207,6 @@ function isPassingCommandEvidence(command, expected, cliPath) {
       && hasChromeExtensionAdapterEvidence(command.stdoutJson?.extension);
   }
 
-  if (expected.id === "smoke-dashboard-json") {
-    return command.stdoutJson?.command === "smoke dashboard"
-      && command.stdoutJson?.result === "passed"
-      && command.stdoutJson?.exitCode === 0
-      && command.stdoutJson?.smoke?.result === "passed"
-      && command.stdoutJson?.smoke?.runnerHasTmux === false;
-  }
-
   return true;
 }
 
@@ -285,11 +221,7 @@ function matchesExpectedCommand(command, expected, cliPath) {
     return false;
   }
 
-  return expected.args.every((arg, index) => (
-    arg.startsWith("__CLI_SMOKE_")
-      ? typeof actualArgs[index] === "string" && actualArgs[index].length > 0
-      : actualArgs[index] === arg
-  ));
+  return expected.args.every((arg, index) => actualArgs[index] === arg);
 }
 
 function isBuiltCliPath(cliPath) {

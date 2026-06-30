@@ -30,8 +30,6 @@ async function main() {
     timestamp: new Date().toISOString(),
     cliPath: options.cliPath,
     isolatedHomeDir: options.isolatedHomeDir,
-    scratchDir: options.scratchDir,
-    profile: options.profile,
     runnerHasTmux: Boolean(process.env.TMUX),
     artifactPath: options.outputPath,
     commands: [],
@@ -48,11 +46,6 @@ async function main() {
     });
 
     for (const run of createCliSmokeCommandRuns(options)) {
-      if (run.nestedProductSmoke && smokeLock) {
-        await smokeLock.release();
-        smokeLock = undefined;
-      }
-
       const commandEvidence = run.longRunning
         ? await launchLongRunningCommand(run, options)
         : await runCommand(run, options);
@@ -93,7 +86,6 @@ function assertCliSmokeReady(options) {
 async function prepareIsolatedHome(options) {
   await rm(options.isolatedHomeDir, { force: true, recursive: true });
   await mkdir(options.isolatedHomeDir, { recursive: true });
-  await mkdir(options.scratchDir, { recursive: true });
 }
 
 function runCommand(run, options) {
