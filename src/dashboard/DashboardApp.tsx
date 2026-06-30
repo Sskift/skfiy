@@ -22,8 +22,6 @@ import {
   fetchProviderSettings,
   postChromeAccessRecovery,
   postChromeHostPolicyAction,
-  postPersonalMemoryAction,
-  postPersonalSkillAction,
   postPlannerProviderSettings
 } from "./api";
 import type {
@@ -31,10 +29,6 @@ import type {
   DashboardChromeHostPolicyAction,
   DashboardChromeHostPolicyActionRequest,
   DashboardChromeHostPolicyResponse,
-  DashboardPersonalMemoryActionRequest,
-  DashboardPersonalMemoryActionResponse,
-  DashboardPersonalSkillActionRequest,
-  DashboardPersonalSkillActionResponse,
   DashboardPlannerProviderSettingsUpdate,
   DashboardProviderSettingsResponse,
   DashboardSnapshot
@@ -61,7 +55,6 @@ import {
   ProviderCard
 } from "./DashboardProviderSettings";
 import { StatusChip } from "./DashboardStatusChip";
-import { PersonalMemoryPanel } from "./DashboardPersonalMemory";
 
 export interface DashboardAppProps {
   loadChromeHostPolicy?: () => Promise<DashboardChromeHostPolicyResponse>;
@@ -70,12 +63,6 @@ export interface DashboardAppProps {
   runChromeAccessRecovery?: (
     request: DashboardChromeAccessRecoveryRequest
   ) => Promise<Record<string, unknown>>;
-  runPersonalMemoryAction?: (
-    request: DashboardPersonalMemoryActionRequest
-  ) => Promise<DashboardPersonalMemoryActionResponse>;
-  runPersonalSkillAction?: (
-    request: DashboardPersonalSkillActionRequest
-  ) => Promise<DashboardPersonalSkillActionResponse>;
   saveChromeHostPolicyAction?: (
     request: DashboardChromeHostPolicyActionRequest
   ) => Promise<DashboardChromeHostPolicyResponse>;
@@ -89,8 +76,7 @@ const NAV_ITEMS = [
   { id: "provider", label: "Agent", icon: Bot },
   { id: "agent-tools", label: "Tools", icon: MonitorCog },
   { id: "browser", label: "Browser Context", icon: Chrome },
-  { id: "activity", label: "Activity", icon: Activity },
-  { id: "memory", label: "Memory", icon: History }
+  { id: "activity", label: "Activity", icon: Activity }
 ] as const;
 
 type ChromeHostPolicyControlAction = DashboardChromeHostPolicyAction | "refresh";
@@ -113,8 +99,6 @@ export function DashboardApp({
   loadSnapshot = fetchDashboardSnapshot,
   loadProviderSettings = fetchProviderSettings,
   runChromeAccessRecovery = postChromeAccessRecovery,
-  runPersonalMemoryAction = postPersonalMemoryAction,
-  runPersonalSkillAction = postPersonalSkillAction,
   saveChromeHostPolicyAction = postChromeHostPolicyAction,
   savePlannerProviderSettings = postPlannerProviderSettings
 }: DashboardAppProps) {
@@ -123,9 +107,6 @@ export function DashboardApp({
   const [error, setError] = useState<string | null>(null);
   const [providerSettingsError, setProviderSettingsError] = useState<string | null>(null);
   const [providerSettingsNotice, setProviderSettingsNotice] = useState<string | null>(null);
-  const [memoryError, setMemoryError] = useState<string | null>(null);
-  const [memoryNotice, setMemoryNotice] = useState<string | null>(null);
-  const [isSavingMemory, setIsSavingMemory] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isSavingProviderSettings, setIsSavingProviderSettings] = useState(false);
 
@@ -155,40 +136,6 @@ export function DashboardApp({
     setProviderSettingsNotice(null);
     setIsRefreshing(false);
   }, [loadProviderSettings, loadSnapshot]);
-
-  const submitPersonalMemoryAction = useCallback(async (
-    request: DashboardPersonalMemoryActionRequest
-  ) => {
-    setIsSavingMemory(true);
-    setMemoryError(null);
-    setMemoryNotice(null);
-    try {
-      const response = await runPersonalMemoryAction(request);
-      await refresh();
-      setMemoryNotice(readPersonalMemoryNotice(response.result));
-    } catch (submitError) {
-      setMemoryError(readErrorMessage(submitError));
-    } finally {
-      setIsSavingMemory(false);
-    }
-  }, [refresh, runPersonalMemoryAction]);
-
-  const submitPersonalSkillAction = useCallback(async (
-    request: DashboardPersonalSkillActionRequest
-  ) => {
-    setIsSavingMemory(true);
-    setMemoryError(null);
-    setMemoryNotice(null);
-    try {
-      const response = await runPersonalSkillAction(request);
-      await refresh();
-      setMemoryNotice(response.result === "unmuted" ? "Personal skill unmuted" : "Personal skill muted");
-    } catch (submitError) {
-      setMemoryError(readErrorMessage(submitError));
-    } finally {
-      setIsSavingMemory(false);
-    }
-  }, [refresh, runPersonalSkillAction]);
 
   const submitPlannerProviderSettings = useCallback(async (
     update: DashboardPlannerProviderSettingsUpdate
@@ -274,13 +221,8 @@ export function DashboardApp({
             providerSettingsNotice={providerSettingsNotice}
             isProviderSettingsLoading={isRefreshing && !providerSettings}
             isProviderSettingsSaving={isSavingProviderSettings}
-            isMemorySaving={isSavingMemory}
-            memoryError={memoryError}
-            memoryNotice={memoryNotice}
             onLoadChromeHostPolicy={loadChromeHostPolicy}
             onRefresh={refresh}
-            onRunPersonalMemoryAction={submitPersonalMemoryAction}
-            onRunPersonalSkillAction={submitPersonalSkillAction}
             onRunChromeAccessRecovery={runChromeAccessRecovery}
             onSaveChromeHostPolicyAction={saveChromeHostPolicyAction}
             onSubmitPlannerProviderSettings={submitPlannerProviderSettings}
@@ -293,19 +235,6 @@ export function DashboardApp({
   );
 }
 
-function readPersonalMemoryNotice(result: DashboardPersonalMemoryActionResponse["result"]): string {
-  if (result === "approved") {
-    return "Pending memory approved";
-  }
-  if (result === "rejected") {
-    return "Pending memory rejected";
-  }
-  if (result === "not-found") {
-    return "Memory was already absent";
-  }
-  return "Memory forgotten";
-}
-
 function DashboardContent({
   snapshot,
   providerSettings,
@@ -313,13 +242,8 @@ function DashboardContent({
   providerSettingsNotice,
   isProviderSettingsLoading,
   isProviderSettingsSaving,
-  isMemorySaving,
-  memoryError,
-  memoryNotice,
   onLoadChromeHostPolicy,
   onRefresh,
-  onRunPersonalMemoryAction,
-  onRunPersonalSkillAction,
   onRunChromeAccessRecovery,
   onSaveChromeHostPolicyAction,
   onSubmitPlannerProviderSettings
@@ -330,17 +254,8 @@ function DashboardContent({
   providerSettingsNotice: string | null;
   isProviderSettingsLoading: boolean;
   isProviderSettingsSaving: boolean;
-  isMemorySaving: boolean;
-  memoryError: string | null;
-  memoryNotice: string | null;
   onLoadChromeHostPolicy: () => Promise<DashboardChromeHostPolicyResponse>;
   onRefresh: () => Promise<void>;
-  onRunPersonalMemoryAction: (
-    request: DashboardPersonalMemoryActionRequest
-  ) => Promise<void>;
-  onRunPersonalSkillAction: (
-    request: DashboardPersonalSkillActionRequest
-  ) => Promise<void>;
   onRunChromeAccessRecovery: (
     request: DashboardChromeAccessRecoveryRequest
   ) => Promise<Record<string, unknown>>;
@@ -655,28 +570,6 @@ function DashboardContent({
             </div>
           </Card.Content>
         </Card.Root>
-      </section>
-
-      <section
-        id="memory"
-        className="skfiy-dashboard-section skfiy-dashboard-grid skfiy-dashboard-grid--main"
-        aria-labelledby="memory-title"
-      >
-        <div className="skfiy-dashboard-section-heading">
-          <div>
-            <span>Local knowledge</span>
-            <h2 id="memory-title">Memory</h2>
-          </div>
-        </div>
-        <PersonalMemoryPanel
-          assistantProviderLabel={snapshot.providers?.assistant?.label ?? "Background Agent"}
-          error={memoryError}
-          isSaving={isMemorySaving}
-          memory={snapshot.personalMemory}
-          notice={memoryNotice}
-          onForget={onRunPersonalMemoryAction}
-          onMuteSkill={onRunPersonalSkillAction}
-        />
       </section>
 
     </div>

@@ -112,6 +112,47 @@ function readCliReadinessCheck(output: Record<string, unknown>, check: string): 
   return (output.readiness as { checks?: Record<string, unknown> } | undefined)?.checks?.[check];
 }
 
+function createConnectedChromeExtensionConnection(overrides: Record<string, unknown> = {}) {
+  return {
+    state: "connected" as const,
+    liveConnection: "connected" as const,
+    path: "/Users/tester/Library/Application Support/skfiy/chrome-extension-connection.json",
+    ageSeconds: 0,
+    observedAt: "2026-06-20T00:00:00.000Z",
+    messageType: "skfiy.page.observe",
+    requestId: "page-control-health-popup_heartbeat-1",
+    ...overrides
+  };
+}
+
+function createStaleChromeExtensionRegistrationFiles({
+  localVersion,
+  registeredVersion
+}: {
+  localVersion: string;
+  registeredVersion: string;
+}): Record<string, string> {
+  return {
+    "/repo/chrome-extension/manifest.json": JSON.stringify({
+      manifest_version: 3,
+      name: "skfiy Chrome Adapter",
+      version: localVersion
+    }),
+    "/Users/tester/Library/Application Support/Google/Chrome/Default/Secure Preferences": JSON.stringify({
+      extensions: {
+        settings: {
+          abcdefghijklmnopabcdefghijklmnop: {
+            path: "/repo/chrome-extension",
+            service_worker_registration_info: {
+              version: registeredVersion
+            }
+          }
+        }
+      }
+    })
+  };
+}
+
 async function startDashboardProbeServer(
   buildIdentity: unknown
 ): Promise<{
@@ -2116,15 +2157,10 @@ describe("CLI command surface", () => {
           confidence: 0.82
         },
         click: { ok: true },
-        extensionConnection: {
-          state: "connected" as const,
-          liveConnection: "connected" as const,
-          path: "/Users/tester/Library/Application Support/skfiy/chrome-extension-connection.json",
-          ageSeconds: 0,
-          observedAt: "2026-06-20T00:00:00.000Z",
+        extensionConnection: createConnectedChromeExtensionConnection({
           messageType: "skfiy.host_policy.request",
           requestId: "host-policy-sync-service_worker_loaded-1"
-        },
+        }),
         candidates: []
       };
     });
@@ -2164,25 +2200,10 @@ describe("CLI command surface", () => {
   });
 
   it("reports an extension card reload requirement when reload is blocked by stale service worker registration", async () => {
-    const files: Record<string, string> = {
-      "/repo/chrome-extension/manifest.json": JSON.stringify({
-        manifest_version: 3,
-        name: "skfiy Chrome Adapter",
-        version: "0.0.6"
-      }),
-      "/Users/tester/Library/Application Support/Google/Chrome/Default/Secure Preferences": JSON.stringify({
-        extensions: {
-          settings: {
-            abcdefghijklmnopabcdefghijklmnop: {
-              path: "/repo/chrome-extension",
-              service_worker_registration_info: {
-                version: "0.0.5"
-              }
-            }
-          }
-        }
-      })
-    };
+    const files = createStaleChromeExtensionRegistrationFiles({
+      localVersion: "0.0.6",
+      registeredVersion: "0.0.5"
+    });
     const chromeExtensionReloader = vi.fn(async () => ({
       schemaVersion: 1 as const,
       result: "blocked" as const,
@@ -2193,11 +2214,7 @@ describe("CLI command surface", () => {
       screenshotPath: "/tmp/skfiy-chrome-extension-reload.png",
       ocrLabelCount: 0,
       observedWindowTitle: "扩展程序",
-      extensionConnection: {
-        state: "connected" as const,
-        liveConnection: "connected" as const,
-        path: "/Users/tester/Library/Application Support/skfiy/chrome-extension-connection.json",
-        ageSeconds: 0,
+      extensionConnection: createConnectedChromeExtensionConnection({
         observedAt: "2026-06-21T12:00:00.000Z",
         messageType: "skfiy.page.observe",
         requestId: "page-control-health-popup-wake",
@@ -2207,7 +2224,7 @@ describe("CLI command surface", () => {
             tabId: 42
           }
         }
-      },
+      }),
       reason: "desktop-session-locked",
       candidates: [],
       nextAction: "Unlock the desktop, keep the display awake, then retry `skfiy chrome reload-extension`."
@@ -2264,12 +2281,7 @@ describe("CLI command surface", () => {
         action: "observe" as const,
         extensionId: "abcdefghijklmnopabcdefghijklmnop",
         wakeUrl: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=observe",
-        extensionConnection: {
-          state: "connected" as const,
-          liveConnection: "connected" as const,
-          path: "/Users/tester/Library/Application Support/skfiy/chrome-extension-connection.json",
-          ageSeconds: 0,
-          observedAt: "2026-06-20T00:00:00.000Z",
+        extensionConnection: createConnectedChromeExtensionConnection({
           messageType: "skfiy.page.observe",
           requestId: "popup-observe-native-1",
           pageObservation: {
@@ -2277,7 +2289,7 @@ describe("CLI command surface", () => {
             url: "http://127.0.0.1:63852/",
             visibleText: "skfiy chrome smoke ready"
           }
-        }
+        })
       };
     });
 
@@ -2347,11 +2359,7 @@ describe("CLI command surface", () => {
             nextAction: "Open a normal HTTP(S) page before asking skfiy to control Chrome."
           }
         ],
-        extensionConnection: {
-          state: "connected" as const,
-          liveConnection: "connected" as const,
-          path: "/Users/tester/Library/Application Support/skfiy/chrome-extension-connection.json",
-          ageSeconds: 0,
+        extensionConnection: createConnectedChromeExtensionConnection({
           observedAt: "2026-06-21T12:00:00.000Z",
           messageType: "skfiy.tabs.discover",
           requestId: "tabs-discover-native-1",
@@ -2361,7 +2369,7 @@ describe("CLI command surface", () => {
               { id: 43, state: "blocked", blocker: "internal_chrome_page" }
             ]
           }
-        }
+        })
       };
     });
 
@@ -2410,40 +2418,21 @@ describe("CLI command surface", () => {
   });
 
   it("reports stale Chrome extension registration when chrome tabs cannot verify fresh discovery", async () => {
-    const files: Record<string, string> = {
-      "/repo/chrome-extension/manifest.json": JSON.stringify({
-        manifest_version: 3,
-        name: "skfiy Chrome Adapter",
-        version: "0.0.2"
-      }),
-      "/Users/tester/Library/Application Support/Google/Chrome/Default/Secure Preferences": JSON.stringify({
-        extensions: {
-          settings: {
-            abcdefghijklmnopabcdefghijklmnop: {
-              path: "/repo/chrome-extension",
-              service_worker_registration_info: {
-                version: "0.0.1"
-              }
-            }
-          }
-        }
-      })
-    };
+    const files = createStaleChromeExtensionRegistrationFiles({
+      localVersion: "0.0.2",
+      registeredVersion: "0.0.1"
+    });
     const chromeExtensionTabDiscoveryInvoker = vi.fn(async () => ({
       schemaVersion: 1 as const,
       result: "blocked" as const,
       extensionId: "abcdefghijklmnopabcdefghijklmnop",
       wakeUrl: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyWakeAction=tabs",
       tabs: [],
-      extensionConnection: {
-        state: "connected" as const,
-        liveConnection: "connected" as const,
-        path: "/Users/tester/Library/Application Support/skfiy/chrome-extension-connection.json",
-        ageSeconds: 0,
+      extensionConnection: createConnectedChromeExtensionConnection({
         observedAt: "2026-06-21T12:00:00.000Z",
         messageType: "skfiy.page.observe",
         requestId: "page-control-health-popup_wake-1"
-      },
+      }),
       reason: "chrome-tabs-not-verified",
       nextAction: "Reload the skfiy Chrome extension, ensure Native Messaging is connected, then retry `skfiy chrome tabs`."
     }));
@@ -2532,15 +2521,9 @@ describe("CLI command surface", () => {
         action: expectedInput.action,
         extensionId: "abcdefghijklmnopabcdefghijklmnop",
         wakeUrl: `chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyWakeAction=${expectedInput.action}`,
-        extensionConnection: {
-          state: "connected" as const,
-          liveConnection: "connected" as const,
-          path: "/Users/tester/Library/Application Support/skfiy/chrome-extension-connection.json",
-          ageSeconds: 0,
-          observedAt: "2026-06-20T00:00:00.000Z",
-          messageType: "skfiy.page.observe",
+        extensionConnection: createConnectedChromeExtensionConnection({
           requestId: `page-control-${expectedInput.action}-1`
-        }
+        })
       };
     });
 

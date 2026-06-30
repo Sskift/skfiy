@@ -2,10 +2,6 @@ import type {
   DashboardChromeAccessRecoveryRequest,
   DashboardChromeHostPolicyActionRequest,
   DashboardChromeHostPolicyResponse,
-  DashboardPersonalMemoryActionRequest,
-  DashboardPersonalMemoryActionResponse,
-  DashboardPersonalSkillActionRequest,
-  DashboardPersonalSkillActionResponse,
   DashboardPlannerProviderSettingsUpdate,
   DashboardProviderSettingsResponse,
   DashboardSnapshot
@@ -104,44 +100,6 @@ export async function postPlannerProviderSettings(
   }
 
   return payload as unknown as DashboardProviderSettingsResponse;
-}
-
-export async function postPersonalMemoryAction(
-  request: DashboardPersonalMemoryActionRequest
-): Promise<DashboardPersonalMemoryActionResponse> {
-  const response = await fetch("/api/personal-memory", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json"
-    },
-    body: JSON.stringify(request)
-  });
-  const payload = await response.json() as Record<string, unknown>;
-
-  if (!response.ok) {
-    throw new Error(readDashboardApiError(payload) ?? `Personal memory update failed with HTTP ${response.status}.`);
-  }
-
-  return payload as unknown as DashboardPersonalMemoryActionResponse;
-}
-
-export async function postPersonalSkillAction(
-  request: DashboardPersonalSkillActionRequest
-): Promise<DashboardPersonalSkillActionResponse> {
-  const response = await fetch("/api/personal-skills", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json"
-    },
-    body: JSON.stringify(request)
-  });
-  const payload = await response.json() as Record<string, unknown>;
-
-  if (!response.ok) {
-    throw new Error(readDashboardApiError(payload) ?? `Personal skill update failed with HTTP ${response.status}.`);
-  }
-
-  return payload as unknown as DashboardPersonalSkillActionResponse;
 }
 
 function readDashboardApiError(payload: Record<string, unknown>): string | undefined {

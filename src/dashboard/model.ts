@@ -129,33 +129,6 @@ export interface DashboardChromeControlState {
   hostPolicy: DashboardChromeHostPolicySummary;
 }
 
-function readRecentMemorySessions(
-  personalMemory: NonNullable<DashboardSnapshot["personalMemory"]>
-) {
-  if (Array.isArray(personalMemory.recentSessions) && personalMemory.recentSessions.length > 0) {
-    return personalMemory.recentSessions.slice(0, 3);
-  }
-
-  return personalMemory.latestSession ? [personalMemory.latestSession] : [];
-}
-
-function createSessionNodeDetail(
-  session: NonNullable<DashboardSnapshot["personalMemory"]>["latestSession"]
-): string {
-  if (!session) {
-    return "remembered session";
-  }
-
-  const browserLabel = session.browserTitle ?? session.browserUrl;
-  const base = browserLabel
-    ? `${session.providerLabel}: ${session.userInput} · ${browserLabel}`
-    : `${session.providerLabel}: ${session.userInput}`;
-
-  return session.recallBasis
-    ? `${base} · Recall basis: ${session.recallBasis}`
-    : base;
-}
-
 export function readChromeControlState(snapshot: DashboardSnapshot): DashboardChromeControlState {
   const extension = readRecord(snapshot.runtimeHealth.extension);
   const nativeHost = readRecord(snapshot.runtimeHealth.nativeHost);
