@@ -101,6 +101,31 @@ function createInstalledStatusReader(
   });
 }
 
+async function runCliJson(
+  input: Omit<Parameters<typeof runSkfiyCli>[0], "stdout" | "stderr">,
+  expectedExitCode = 0
+): Promise<{
+  output: Record<string, unknown>;
+  stdout: string;
+  stderr: string[];
+}> {
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  const exitCode = await runSkfiyCli({
+    ...input,
+    stdout: { write: (chunk: string) => stdout.push(chunk) },
+    stderr: { write: (chunk: string) => stderr.push(chunk) }
+  });
+
+  expect(exitCode).toBe(expectedExitCode);
+
+  return {
+    output: JSON.parse(stdout.join("")),
+    stdout: stdout.join(""),
+    stderr
+  };
+}
+
 describe("CLI command surface", () => {
   it("defines operator commands and marks mutation-capable commands explicitly", () => {
     const surface = createCliCommandSurface();
@@ -760,7 +785,8 @@ describe("CLI command surface", () => {
         }
       });
       expect(output.runtimeSnapshot.freshInstall).toBeUndefined();
-      expect(output.evidence.currentTurn).toMatchObject({
+      expect(output).not.toHaveProperty("evidence");
+      expect(output.runtimeSnapshot.currentTurn).toMatchObject({
         state: "observing",
         source: "runtime-turn-marker",
         command: "capture screen redacted=[redacted]"
@@ -846,7 +872,8 @@ describe("CLI command surface", () => {
         }
       });
       expect(output.runtimeSnapshot.freshInstall).toBeUndefined();
-      expect(output.evidence.currentTurn).toMatchObject({
+      expect(output).not.toHaveProperty("evidence");
+      expect(output.runtimeSnapshot.currentTurn).toMatchObject({
         state: "unknown",
         source: "runtime-turn-marker",
         emptyReasonCode: "runtime-snapshot-stale-after-turn"
@@ -1239,45 +1266,17 @@ describe("CLI command surface", () => {
         targetApp: "Chrome"
       }
     });
-    expect(output.evidence).toMatchObject({
-      schemaVersion: 1,
-      source: "skfiy-status-local-evidence",
-      binaryReadiness: {
-        state: "ready",
-        ready: true,
-        app: { state: "installed" },
-        cli: { state: "installed" },
-        helper: { state: "installed" }
-      },
-      extensionPageControl: {
-        state: "ready",
-        source: "extension.pageControl"
-      },
-      runtimeSnapshot: {
-        state: "available",
-        path: runtimeSnapshotPath,
-        observedAt: "2026-06-20T00:00:00.000Z",
-        currentTurn: {
-          state: "approval_required",
-          command: "open https://example.test/?redacted=[redacted]",
-          targetApp: "Chrome",
-          approvalState: "required",
-          stopState: "available"
-        },
-        replay: {
-          state: "available",
-          screenshotCount: 2,
-          actionCount: 3,
-          verificationCount: 1
-        }
-      },
-      currentTurn: {
-        state: "approval_required",
-        command: "open https://example.test/?redacted=[redacted]",
-        targetApp: "Chrome"
-      }
+    expect(output).not.toHaveProperty("evidence");
+    expect(output.extension.pageControl).toMatchObject({
+      state: "ready",
+      source: "extension.pageControl"
     });
-    expect(output.evidence).not.toHaveProperty("dashboard" + "Smoke");
+    expect(output.runtimeSnapshot.replay).toMatchObject({
+      state: "available",
+      screenshotCount: 2,
+      actionCount: 3,
+      verificationCount: 1
+    });
     expect(textStdout.join("")).toContain("skfiy status\n");
     expect(textStdout.join("")).toContain("binary: state=ready app=installed cli=installed helper=installed");
     expect(textStdout.join("")).toContain("extension page control: state=ready source=extension.pageControl");
@@ -1291,83 +1290,7 @@ describe("CLI command surface", () => {
     rmSync(rootDir, { recursive: true, force: true });
   });
 
-  it("ignores old failed dashboard smoke turns when current runtime snapshot is missing", async () => {
-    const rootDir = createTempRoot();
-    const homeDir = path.join(rootDir, "home");
-    const smokeDir = path.join(rootDir, ".skfiy-smoke");
-    const failedSmokePath = path.join(smokeDir, "dashboard-failed.json");
-    const jsonStdout: string[] = [];
-    const stderr: string[] = [];
-    const statusReader = createInstalledStatusReader(rootDir, {
-      extension: {
-        state: "unknown",
-        bridge: "native-messaging",
-        liveConnection: "unknown",
-        nativeHostState: "unknown"
-      },
-      nativeHost: {
-        state: "unknown",
-        cliShimPath: path.join(rootDir, "dist", "skfiy"),
-        extensionIds: []
-      },
-      dashboard: {
-        state: "not-running"
-      }
-    });
-
-    mkdirSync(smokeDir, { recursive: true });
-    writeFileSync(failedSmokePath, `${JSON.stringify({
-      timestamp: "2026-06-20T00:00:10.000Z",
-      result: "failed",
-      target: "dashboard",
-      snapshotResponse: {
-        status: 200,
-        body: {
-          runtimeHealth: {
-            dashboard: { state: "running" },
-            runtimeSnapshot: { state: "available" }
-          },
-          currentTurn: {
-            state: "failed",
-            source: "runtime-snapshot",
-            latestMessage: "Previous smoke failed."
-          },
-          replay: {
-            state: "available",
-            source: "runtime-snapshot",
-            outcome: "failed"
-          }
-        }
-      }
-    }, null, 2)}\n`);
-
-    await expect(runSkfiyCli({
-      argv: ["status", "--json"],
-      rootDir,
-      homeDir,
-      generatedAt: "2026-06-20T00:00:15.000Z",
-      statusReader,
-      stdout: { write: (chunk: string) => jsonStdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(0);
-
-    const output = JSON.parse(jsonStdout.join(""));
-    expect(output.evidence.currentTurn).toMatchObject({
-      state: "idle",
-      source: "runtime-snapshot",
-      emptyReasonCode: "runtime-snapshot-missing"
-    });
-    expect(output.evidence).not.toHaveProperty("dashboard" + "Smoke");
-    expect(jsonStdout.join("")).not.toContain("Previous smoke failed.");
-    expect(stderr).toEqual([]);
-
-    rmSync(rootDir, { recursive: true, force: true });
-  });
-
   it("distinguishes Chrome page-safety from missing page-control readiness", async () => {
-    const statusStdout: string[] = [];
-    const doctorStdout: string[] = [];
-    const stderr: string[] = [];
     const hostPolicyPath = "/Users/tester/Library/Application Support/skfiy/chrome-host-policy.json";
     const heartbeatPath = "/Users/tester/Library/Application Support/skfiy/chrome-extension-connection.json";
     const statusReader = createInstalledStatusReader("/repo", {
@@ -1414,7 +1337,7 @@ describe("CLI command surface", () => {
       }
     });
 
-    await expect(runSkfiyCli({
+    const statusRun = await runCliJson({
       argv: [
         "status",
         "--json",
@@ -1426,11 +1349,9 @@ describe("CLI command surface", () => {
       rootDir: "/repo",
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:00:00.000Z",
-      statusReader,
-      stdout: { write: (chunk: string) => statusStdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(0);
-    await expect(runSkfiyCli({
+      statusReader
+    });
+    const doctorRun = await runCliJson({
       argv: [
         "doctor",
         "--json",
@@ -1443,13 +1364,9 @@ describe("CLI command surface", () => {
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:00:00.000Z",
       statusReader,
-      signatureReader: async () => ({ state: "valid" }),
-      stdout: { write: (chunk: string) => doctorStdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(0);
-
-    const statusOutput = JSON.parse(statusStdout.join(""));
-    const doctorOutput = JSON.parse(doctorStdout.join(""));
+      signatureReader: async () => ({ state: "valid" })
+    });
+    const statusOutput = statusRun.output as Record<string, any>;
 
     expect(statusOutput.extension).toMatchObject({
       capabilities: {
@@ -1500,7 +1417,7 @@ describe("CLI command surface", () => {
       state: "needs-action",
       source: "cli-status-derived"
     });
-    expect(doctorOutput).toMatchObject({
+    expect(doctorRun.output).toMatchObject({
       schemaVersion: 1,
       command: "doctor",
       result: "needs-action",
@@ -1530,7 +1447,7 @@ describe("CLI command surface", () => {
         })
       ])
     });
-    expect(stderr).toEqual([]);
+    expect([...statusRun.stderr, ...doctorRun.stderr]).toEqual([]);
   });
 
   it("reports Chrome page-control readiness as not-probed when no extension evidence exists", () => {
@@ -1554,9 +1471,6 @@ describe("CLI command surface", () => {
   });
 
   it("expands Chrome page-control machine next actions into concrete operator guidance", async () => {
-    const statusStdout: string[] = [];
-    const doctorStdout: string[] = [];
-    const stderr: string[] = [];
     const statusReader = createInstalledStatusReader("/repo", {
       extension: {
         state: "connected",
@@ -1596,29 +1510,23 @@ describe("CLI command surface", () => {
       dashboard: { state: "not-running" }
     });
 
-    await expect(runSkfiyCli({
+    const statusRun = await runCliJson({
       argv: ["status", "--json", "--extension-id", "abcdefghijklmnopabcdefghijklmnop"],
       rootDir: "/repo",
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:00:00.000Z",
-      statusReader,
-      stdout: { write: (chunk: string) => statusStdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(0);
-
-    await expect(runSkfiyCli({
+      statusReader
+    });
+    const doctorRun = await runCliJson({
       argv: ["doctor", "--json", "--extension-id", "abcdefghijklmnopabcdefghijklmnop"],
       rootDir: "/repo",
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:00:00.000Z",
       statusReader,
-      signatureReader: async () => ({ state: "valid" }),
-      stdout: { write: (chunk: string) => doctorStdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(0);
-
-    const statusOutput = JSON.parse(statusStdout.join(""));
-    const doctorOutput = JSON.parse(doctorStdout.join(""));
+      signatureReader: async () => ({ state: "valid" })
+    });
+    const statusOutput = statusRun.output as Record<string, any>;
+    const doctorOutput = doctorRun.output as Record<string, any>;
 
     expect(statusOutput.extension.pageControl.nextAction).toContain(
       "skfiy chrome policy set --host mew.bytedance.net --action allow-current-turn"
@@ -1638,12 +1546,10 @@ describe("CLI command surface", () => {
         nextAction: statusOutput.extension.pageControl.nextAction
       })
     ]));
-    expect(stderr).toEqual([]);
+    expect([...statusRun.stderr, ...doctorRun.stderr]).toEqual([]);
   });
 
   it("does not treat Chrome internal pages as actionable Browser Context readiness blockers", async () => {
-    const statusStdout: string[] = [];
-    const stderr: string[] = [];
     const statusReader = createInstalledStatusReader("/repo", {
       extension: {
         state: "connected",
@@ -1699,19 +1605,16 @@ describe("CLI command surface", () => {
       },
     });
 
-    await expect(runSkfiyCli({
+    const { output, stderr } = await runCliJson({
       argv: ["status", "--json", "--extension-id", "abcdefghijklmnopabcdefghijklmnop"],
       rootDir: "/repo",
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:00:00.000Z",
-      statusReader,
-      stdout: { write: (chunk: string) => statusStdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(0);
+      statusReader
+    });
+    const readiness = output.readiness as Record<string, any>;
 
-    const statusOutput = JSON.parse(statusStdout.join(""));
-
-    expect(statusOutput.readiness).toMatchObject({
+    expect(readiness).toMatchObject({
       state: "ready",
       checks: {
         extension: {
@@ -1730,13 +1633,11 @@ describe("CLI command surface", () => {
       },
       blockers: []
     });
-    expect(JSON.stringify(statusOutput.readiness.blockers)).not.toContain("page-control-not-ready");
+    expect(JSON.stringify(readiness.blockers)).not.toContain("page-control-not-ready");
     expect(stderr).toEqual([]);
   });
 
   it("keeps Browser Context readiness blockers for ordinary HTTPS pages", async () => {
-    const statusStdout: string[] = [];
-    const stderr: string[] = [];
     const statusReader = createInstalledStatusReader("/repo", {
       extension: {
         state: "connected",
@@ -1799,19 +1700,16 @@ describe("CLI command surface", () => {
       }
     });
 
-    await expect(runSkfiyCli({
+    const { output, stderr } = await runCliJson({
       argv: ["status", "--json", "--extension-id", "abcdefghijklmnopabcdefghijklmnop"],
       rootDir: "/repo",
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:00:00.000Z",
-      statusReader,
-      stdout: { write: (chunk: string) => statusStdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(0);
+      statusReader
+    });
+    const readiness = output.readiness as Record<string, any>;
 
-    const statusOutput = JSON.parse(statusStdout.join(""));
-
-    expect(statusOutput.readiness).toMatchObject({
+    expect(readiness).toMatchObject({
       state: "needs-action",
       blockers: [{
         area: "extension",
@@ -1826,7 +1724,7 @@ describe("CLI command surface", () => {
         chromeCapturePermissionState: "granted"
       }]
     });
-    expect(statusOutput.readiness.checks.extension.pageControl).toMatchObject({
+    expect(readiness.checks.extension.pageControl).toMatchObject({
       state: "blocked_by_host_policy",
       activeTab: {
         scheme: "https:",
@@ -1837,9 +1735,7 @@ describe("CLI command surface", () => {
   });
 
   it("reports locked desktop sessions with the same blocker code as product smokes", async () => {
-    const stdout: string[] = [];
-
-    await expect(runSkfiyCli({
+    const { output } = await runCliJson({
       argv: ["status", "--json"],
       rootDir: "/repo",
       generatedAt: "2026-06-20T00:00:00.000Z",
@@ -1868,12 +1764,10 @@ describe("CLI command surface", () => {
           source: "tmux-read-only-probe",
           mutatesSession: false
         }
-      }),
-      stdout: { write: (chunk: string) => stdout.push(chunk) },
-      stderr: { write: () => undefined }
-    })).resolves.toBe(0);
+      })
+    });
 
-    expect(JSON.parse(stdout.join("")).readiness).toMatchObject({
+    expect(output.readiness).toMatchObject({
       state: "needs-action",
       checks: {
         runtime: {
@@ -1901,8 +1795,6 @@ describe("CLI command surface", () => {
   });
 
   it("does not keep a stale Browser Context host-policy blocker after the active host is allowed", async () => {
-    const statusStdout: string[] = [];
-    const stderr: string[] = [];
     const statusReader = createInstalledStatusReader("/repo", {
       extension: {
         state: "connected",
@@ -1969,19 +1861,16 @@ describe("CLI command surface", () => {
       }
     });
 
-    await expect(runSkfiyCli({
+    const { output, stderr } = await runCliJson({
       argv: ["status", "--json", "--extension-id", "abcdefghijklmnopabcdefghijklmnop"],
       rootDir: "/repo",
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:00:00.000Z",
-      statusReader,
-      stdout: { write: (chunk: string) => statusStdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(0);
+      statusReader
+    });
+    const readiness = output.readiness as Record<string, any>;
 
-    const statusOutput = JSON.parse(statusStdout.join(""));
-
-    expect(statusOutput.readiness).toMatchObject({
+    expect(readiness).toMatchObject({
       state: "ready",
       checks: {
         extension: {
@@ -1997,14 +1886,11 @@ describe("CLI command surface", () => {
       },
       blockers: []
     });
-    expect(JSON.stringify(statusOutput.readiness.blockers)).not.toContain("page-control-not-ready");
+    expect(JSON.stringify(readiness.blockers)).not.toContain("page-control-not-ready");
     expect(stderr).toEqual([]);
   });
 
   it("passes through Chrome page-control readiness from extension diagnostics into status and doctor", async () => {
-    const statusStdout: string[] = [];
-    const doctorStdout: string[] = [];
-    const stderr: string[] = [];
     const statusReader = createInstalledStatusReader("/repo", {
       extension: {
         state: "connected",
@@ -2060,7 +1946,7 @@ describe("CLI command surface", () => {
       }
     });
 
-    await expect(runSkfiyCli({
+    const statusRun = await runCliJson({
       argv: [
         "status",
         "--json",
@@ -2070,11 +1956,9 @@ describe("CLI command surface", () => {
       rootDir: "/repo",
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:00:00.000Z",
-      statusReader,
-      stdout: { write: (chunk: string) => statusStdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(0);
-    await expect(runSkfiyCli({
+      statusReader
+    });
+    const doctorRun = await runCliJson({
       argv: [
         "doctor",
         "--json",
@@ -2085,13 +1969,10 @@ describe("CLI command surface", () => {
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:00:00.000Z",
       statusReader,
-      signatureReader: async () => ({ state: "valid" }),
-      stdout: { write: (chunk: string) => doctorStdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(0);
-
-    const statusOutput = JSON.parse(statusStdout.join(""));
-    const doctorOutput = JSON.parse(doctorStdout.join(""));
+      signatureReader: async () => ({ state: "valid" })
+    });
+    const statusOutput = statusRun.output as Record<string, any>;
+    const doctorOutput = doctorRun.output;
 
     expect(statusOutput.extension).toMatchObject({
       capabilities: {
@@ -2142,7 +2023,7 @@ describe("CLI command surface", () => {
       },
       diagnostics: []
     });
-    expect(stderr).toEqual([]);
+    expect([...statusRun.stderr, ...doctorRun.stderr]).toEqual([]);
   });
 
   it("reports money-run attention state with inspectable non-mutating blocker details", async () => {

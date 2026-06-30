@@ -1278,10 +1278,10 @@ async function runStatusCli({
 
   try {
     const effectiveGeneratedAt = generatedAt ?? new Date().toISOString();
-    const status = withCliStatusEvidence(
+    const status = withCliRuntimeSnapshot(
       withStatusReadiness(await statusReader(input), input),
       {
-        ...input,
+        homeDir: input.homeDir,
         generatedAt: effectiveGeneratedAt
       }
     );
@@ -1683,70 +1683,23 @@ function withStatusReadiness<TStatus extends Record<string, unknown>>(
   };
 }
 
-function withCliStatusEvidence<TStatus extends Record<string, unknown>>(
+function withCliRuntimeSnapshot<TStatus extends Record<string, unknown>>(
   status: TStatus,
   context: {
-    rootDir: string;
     homeDir: string;
-    appPath: string;
-    helperPath: string;
-    cliShimPath: string;
-    extensionIds: string[];
     generatedAt: string;
   }
-): TStatus & { evidence: Record<string, unknown>; runtimeSnapshot: Record<string, unknown> } {
-  const evidence = createCliStatusEvidence(status, context);
-  const runtimeSnapshot = readRecord(evidence.runtimeSnapshot) ?? {
-    state: "unknown",
-    reason: "CLI status evidence did not include runtime snapshot details."
-  };
+): TStatus & { runtimeSnapshot: Record<string, unknown> } {
+  const runtimeSnapshot = readRecord(status.runtimeSnapshot)
+    ?? readCliRuntimeSnapshot(context.homeDir, context.generatedAt);
 
   return {
     ...status,
-    evidence,
     runtimeSnapshot
   };
 }
 
-function createCliStatusEvidence(
-  status: Record<string, unknown>,
-  context: {
-    rootDir: string;
-    homeDir: string;
-    appPath: string;
-    helperPath: string;
-    cliShimPath: string;
-    extensionIds: string[];
-    generatedAt: string;
-  }
-): Record<string, unknown> {
-  const extension = readRecord(status.extension);
-  const runtimeSnapshot = readRuntimeSnapshotEvidence(context.homeDir, context.generatedAt);
-
-  return {
-    schemaVersion: 1,
-    source: "skfiy-status-local-evidence",
-    binaryReadiness: createBinaryReadinessEvidence(status, context),
-    extensionPageControl: readRecord(extension?.pageControl)
-      ?? createChromePageControlCapability({
-        extensionState: "unknown",
-        nativeHostState: "unknown",
-        liveConnection: "unknown",
-        extensionIds: context.extensionIds
-      }),
-    runtimeSnapshot,
-    currentTurn: runtimeSnapshot.currentTurn
-  };
-}
-
-function createBinaryReadinessEvidence(
-  status: Record<string, unknown>,
-  context: {
-    appPath: string;
-    helperPath: string;
-    cliShimPath: string;
-  }
-): Record<string, unknown> {
+function createBinaryStatusSummary(status: Record<string, unknown>): Record<string, unknown> {
   const app = readRecord(status.app);
   const cli = readRecord(status.cli);
   const helper = readRecord(status.helper);
@@ -1763,23 +1716,13 @@ function createBinaryReadinessEvidence(
       : [appState, cliState, helperState].every((state) => state === "unknown")
         ? "unknown"
         : "needs-action",
-    ready,
-    app: {
-      state: appState,
-      path: readString(app?.path) ?? context.appPath
-    },
-    cli: {
-      state: cliState,
-      path: readString(cli?.path) ?? context.cliShimPath
-    },
-    helper: {
-      state: helperState,
-      path: readString(helper?.path) ?? context.helperPath
-    }
+    app: { state: appState },
+    cli: { state: cliState },
+    helper: { state: helperState }
   };
 }
 
-function readRuntimeSnapshotEvidence(homeDir: string, generatedAt: string): Record<string, unknown> {
+function readCliRuntimeSnapshot(homeDir: string, generatedAt: string): Record<string, unknown> {
   if (!homeDir) {
     return {
       state: "not-probed",
@@ -1791,11 +1734,11 @@ function readRuntimeSnapshotEvidence(homeDir: string, generatedAt: string): Reco
     };
   }
 
-  const evidence = createRuntimeEvidence({ homeDir, generatedAt });
+  const runtime = createRuntimeEvidence({ homeDir, generatedAt });
   return stripFalseFreshInstall({
-    ...evidence.status,
-    currentTurn: readRecord(evidence.status.currentTurn) ?? evidence.currentTurn,
-    replay: readRecord(evidence.status.replay) ?? evidence.replay
+    ...runtime.status,
+    currentTurn: readRecord(runtime.status.currentTurn) ?? runtime.currentTurn,
+    replay: readRecord(runtime.status.replay) ?? runtime.replay
   });
 }
 
@@ -1817,31 +1760,16 @@ function stripFalseFreshInstall(status: Record<string, unknown>): Record<string,
   return next;
 }
 
-function readObservedAgeSeconds(observedAt: string | undefined, generatedAt: string): number | undefined {
-  if (!observedAt) {
-    return undefined;
-  }
-
-  const observedAtMs = Date.parse(observedAt);
-  const generatedAtMs = Date.parse(generatedAt);
-
-  return Number.isFinite(observedAtMs) && Number.isFinite(generatedAtMs)
-    ? Math.max(0, Math.round((generatedAtMs - observedAtMs) / 1000))
-    : undefined;
-}
-
 function formatStatusTextOutput(output: Record<string, unknown>): string {
-  const evidence = readRecord(output.evidence);
   const readiness = readRecord(output.readiness);
-  const binary = readRecord(evidence?.binaryReadiness);
-  const pageControl = readRecord(evidence?.extensionPageControl);
-  const runtimeSnapshot = readRecord(evidence?.runtimeSnapshot);
-  const currentTurn = readRecord(evidence?.currentTurn);
+  const extension = readRecord(output.extension);
+  const runtimeSnapshot = readRecord(output.runtimeSnapshot);
+  const currentTurn = readRecord(runtimeSnapshot?.currentTurn);
   const lines = [
     "skfiy status",
     `readiness: ${readString(readiness?.state) ?? "unknown"}`,
-    `binary: ${formatBinaryReadinessText(binary)}`,
-    `extension page control: ${formatPageControlText(pageControl)}`,
+    `binary: ${formatBinaryReadinessText(createBinaryStatusSummary(output))}`,
+    `extension page control: ${formatPageControlText(readRecord(extension?.pageControl))}`,
     `runtime-snapshot: ${formatRuntimeSnapshotText(runtimeSnapshot)}`,
     `current-turn: ${formatCurrentTurnText(currentTurn)}`
   ];
