@@ -194,7 +194,7 @@ const snapshot: DashboardSnapshot = {
       }
     },
     recentUserEntries: ["User prefers concise Chinese updates."],
-    recentAgentEntries: ["For dashboard work, prefer dense Obsidian-like knowledge surfaces."],
+    recentAgentEntries: ["For dashboard work, prefer compact operator surfaces."],
     pendingWriteCount: 2,
     pendingWrites: [
       {
@@ -225,27 +225,27 @@ const snapshot: DashboardSnapshot = {
         evidence: ["User prefers concise Chinese updates."]
       },
       {
-        id: "dashboard-knowledge-surface",
+        id: "dashboard-density",
         kind: "dashboard",
-        label: "Obsidian-style knowledge dashboard",
+        label: "Dense dashboard surfaces",
         description: "User wants dashboard work to feel like a linked local knowledge surface.",
-        promptHint: "Favor linked memory, sessions, skills, and graph/canvas evidence over control-plane panels.",
+        promptHint: "Keep Dashboard views compact, scannable, and focused on operational state.",
         evidenceCount: 2,
-        evidence: ["For dashboard work, prefer dense Obsidian-like knowledge surfaces."]
+        evidence: ["For dashboard work, prefer compact operator surfaces."]
       }
     ],
     workingProfile: {
       label: "Working profile",
       source: "derived-local-memory",
       portability: "plain-text",
-      summary: "Portable skfiy working profile: Concise Chinese progress updates; Obsidian-style knowledge dashboard.",
+      summary: "Portable skfiy working profile: Concise Chinese progress updates; Dense dashboard surfaces.",
       habits: [
         "Use concise Chinese progress updates.",
-        "Favor linked memory, sessions, skills, and graph/canvas evidence over control-plane panels."
+        "Keep Dashboard views compact, scannable, and focused on operational state."
       ],
       evidence: [
         "User prefers concise Chinese updates.",
-        "For dashboard work, prefer dense Obsidian-like knowledge surfaces."
+        "For dashboard work, prefer compact operator surfaces."
       ],
       memoryEntryCount: 2,
       sessionCount: 2,
@@ -316,7 +316,6 @@ describe("DashboardApp", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { level: 1, name: "skfiy" })).toBeInTheDocument();
     });
-    expect(screen.getByRole("region", { name: "Knowledge graph" })).toBeInTheDocument();
     expect(screen.getByText("Loading assistant provider health.")).toBeInTheDocument();
 
     await act(async () => {
@@ -354,7 +353,6 @@ describe("DashboardApp", () => {
       "Overview",
       "Agent",
       "Memory",
-      "Graph",
       "Tools",
       "Browser Context",
       "Activity",
@@ -362,11 +360,11 @@ describe("DashboardApp", () => {
     ]) {
       expect(within(navigation).getByRole("link", { name: linkName })).toBeInTheDocument();
     }
+    expect(within(navigation).queryByRole("link", { name: "Graph" })).not.toBeInTheDocument();
 
     expect(screen.getByRole("heading", { name: "skfiy agent workspace" })).toBeInTheDocument();
     const overview = screen.getByRole("region", { name: "Operator workspace" });
     const commandCenter = screen.getByRole("region", { name: "Agent workspace" });
-    const graph = screen.getByRole("region", { name: "Knowledge graph" });
     for (const regionName of [
       "Background Agent",
       "Memory",
@@ -383,7 +381,6 @@ describe("DashboardApp", () => {
     expect(within(commandCenter).getByRole("img", { name: "Agent runtime flow chart" })).toBeInTheDocument();
     expect(within(commandCenter).getByRole("img", { name: "Activity bar chart" })).toBeInTheDocument();
     expect(overview.compareDocumentPosition(commandCenter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(commandCenter.compareDocumentPosition(graph) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     expect(screen.getByLabelText("Dashboard connection: connected")).toBeInTheDocument();
   }, 20_000);
@@ -408,7 +405,6 @@ describe("DashboardApp", () => {
     expect(within(overview).queryByText(/release behind-head/i)).not.toBeInTheDocument();
 
     expect(screen.getByRole("region", { name: "Activity" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Knowledge graph" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Runtime status" })).not.toBeInTheDocument();
   });
 
@@ -1095,15 +1091,15 @@ describe("DashboardApp", () => {
     const runPersonalSkillAction = vi.fn(async (request: unknown): Promise<DashboardPersonalSkillActionResponse> => {
       expect(request).toEqual({
         action: "mute",
-        skillId: "dashboard-knowledge-surface"
+        skillId: "dashboard-density"
       });
       currentSnapshot = {
         ...snapshot,
         personalMemory: {
           ...snapshot.personalMemory!,
-          mutedPersonalSkillIds: ["dashboard-knowledge-surface"],
+          mutedPersonalSkillIds: ["dashboard-density"],
           personalSkills: snapshot.personalMemory!.personalSkills!.filter((skill) => (
-            skill.id !== "dashboard-knowledge-surface"
+            skill.id !== "dashboard-density"
           ))
         }
       };
@@ -1117,17 +1113,17 @@ describe("DashboardApp", () => {
     />);
 
     const memory = await screen.findByRole("region", { name: "Memory" });
-    expect(within(memory).getByText("Obsidian-style knowledge dashboard")).toBeInTheDocument();
+    expect(within(memory).getByText("Dense dashboard surfaces")).toBeInTheDocument();
 
     fireEvent.click(within(memory).getByRole("button", {
-      name: "Mute personal skill: Obsidian-style knowledge dashboard"
+      name: "Mute personal skill: Dense dashboard surfaces"
     }));
 
     await waitFor(() => {
       expect(runPersonalSkillAction).toHaveBeenCalledTimes(1);
     });
     await waitFor(() => {
-      expect(within(memory).queryByText("Obsidian-style knowledge dashboard")).not.toBeInTheDocument();
+      expect(within(memory).queryByText("Dense dashboard surfaces")).not.toBeInTheDocument();
     });
     expect(within(memory).getByText("Personal skill muted")).toBeInTheDocument();
     expect(loadSnapshot).toHaveBeenCalledTimes(2);

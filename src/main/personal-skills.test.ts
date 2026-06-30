@@ -12,10 +12,10 @@ describe("personal skill cards", () => {
       memory: {
         userEntries: [
           "User prefers concise Chinese progress updates.",
-          "User prefers dense Obsidian-like knowledge surfaces for dashboard work."
+          "User prefers dense work-focused dashboard surfaces."
         ],
         agentEntries: [
-          "For skfiy UI work, verify packaged app smoke evidence."
+          "For skfiy UI work, verify focused product checks."
         ]
       },
       sessions: [
@@ -29,8 +29,8 @@ describe("personal skill cards", () => {
         {
           turnId: "turn-2",
           createdAt: "2026-06-23T10:05:00.000Z",
-          userInput: "Dashboard 要像 Obsidian，有知识图谱和双链",
-          assistantReply: "我会做成本地知识画布。",
+          userInput: "Dashboard 要密集、可扫读",
+          assistantReply: "我会做成紧凑工作台。",
           providerLabel: "Codex"
         }
       ]
@@ -44,16 +44,16 @@ describe("personal skill cards", () => {
         promptHint: expect.stringContaining("Chinese")
       }),
       expect.objectContaining({
-        id: "dashboard-knowledge-surface",
+        id: "dashboard-density",
         kind: "dashboard",
-        label: "Obsidian-style knowledge dashboard",
-        promptHint: expect.stringContaining("knowledge")
+        label: "Dense dashboard surfaces",
+        promptHint: expect.stringContaining("scannable")
       }),
       expect.objectContaining({
         id: "verification-evidence",
         kind: "workflow",
-        label: "Evidence-first product verification",
-        promptHint: expect.stringContaining("verification")
+        label: "Focused product verification",
+        promptHint: expect.stringContaining("focused tests")
       })
     ]));
     expect(cards.find((card) => card.id === "communication-style")?.evidenceCount).toBeGreaterThan(1);
@@ -109,20 +109,20 @@ describe("personal skill cards", () => {
       memory: {
         userEntries: [
           "User prefers concise Chinese progress updates.",
-          "User prefers dense Obsidian-like knowledge surfaces for dashboard work."
+          "User prefers dense work-focused dashboard surfaces."
         ],
         agentEntries: []
       },
       settings: {
-        disabledSkillIds: ["dashboard-knowledge-surface"]
+        disabledSkillIds: ["dashboard-density"]
       }
     });
     const block = createPersonalSkillsPromptBlock(cards);
 
     expect(cards.map((card) => card.id)).toContain("communication-style");
-    expect(cards.map((card) => card.id)).not.toContain("dashboard-knowledge-surface");
+    expect(cards.map((card) => card.id)).not.toContain("dashboard-density");
     expect(block).toContain("Concise Chinese progress updates");
-    expect(block).not.toContain("Obsidian-style knowledge dashboard");
+    expect(block).not.toContain("Dense dashboard surfaces");
   });
 
   it("persists disabled personal skill ids in a sidecar instead of rewriting memory", () => {
@@ -146,18 +146,18 @@ describe("personal skill cards", () => {
     expect(store.read()).toEqual({
       disabledSkillIds: []
     });
-    expect(store.setMuted("dashboard-knowledge-surface", true)).toMatchObject({
+    expect(store.setMuted("dashboard-density", true)).toMatchObject({
       result: "muted",
       settings: {
-        disabledSkillIds: ["dashboard-knowledge-surface"],
+        disabledSkillIds: ["dashboard-density"],
         updatedAt: "2026-06-24T00:00:00.000Z"
       }
     });
     expect(JSON.parse(files[settingsPath])).toMatchObject({
-      disabledSkillIds: ["dashboard-knowledge-surface"],
+      disabledSkillIds: ["dashboard-density"],
       updatedAt: "2026-06-24T00:00:00.000Z"
     });
-    expect(store.setMuted("dashboard-knowledge-surface", false)).toMatchObject({
+    expect(store.setMuted("dashboard-density", false)).toMatchObject({
       result: "unmuted",
       settings: {
         disabledSkillIds: []

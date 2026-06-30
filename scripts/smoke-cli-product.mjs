@@ -121,15 +121,15 @@ async function collectProviderPromptContract() {
     {
       turnId: "provider-contract-recall",
       createdAt: "2026-06-23T00:05:00.000Z",
-      userInput: "我喜欢 Obsidian 风格 dashboard，token sk-provider-contract-secret-123456 不要泄漏",
-      assistantReply: "我会使用知识图谱、backlinks 和深色画布。",
+      userInput: "我喜欢密集 dashboard，token sk-provider-contract-secret-123456 不要泄漏",
+      assistantReply: "我会保持 dashboard 密集、可扫读。",
       providerLabel: "Hermes",
       browserContext: {
         url: "https://example.test/skfiy-provider-contract",
         title: "skfiy provider contract"
       }
     }
-  ], "Obsidian dashboard", 1);
+  ], "dashboard 密集", 1);
   const userInput = "你是谁，并总结当前页面。";
   const providers = [
     createProviderPromptContract(buildAssistantAgentInvocation, {
@@ -452,7 +452,7 @@ async function collectRepeatedConversationLearningContract() {
     baseDir: "/tmp/skfiy-cli-repeated-conversation-contract",
     io: createSessionIo(files)
   });
-  const firstUserInput = "以后 dashboard 默认做 Obsidian 那种密集知识图谱，不要营销大卡片。";
+  const firstUserInput = "以后 dashboard 默认做密集、可扫读的工作台，不要营销大卡片。";
   const firstTurn = await runAssistantAgentTurn(firstUserInput, {
     settings: createAssistantAgentSettings("codex"),
     personalMemory: memoryStore.read(),
@@ -478,7 +478,7 @@ async function collectRepeatedConversationLearningContract() {
     runReviewTurn: async () => createCompletedTurn(
       "repeated-learning-memory-review",
       "Hermes",
-      `{"operations":[{"action":"add","target":"user","content":"User prefers dense Obsidian-like knowledge surfaces for dashboard work."},{"action":"add","target":"user","content":"User dislikes marketing-style hero/card-heavy dashboard layouts."}]}`
+      `{"operations":[{"action":"add","target":"user","content":"User prefers dense work-focused dashboard surfaces."},{"action":"add","target":"user","content":"User dislikes marketing-style hero/card-heavy dashboard layouts."}]}`
     )
   });
 
@@ -487,7 +487,7 @@ async function collectRepeatedConversationLearningContract() {
   const secondUserInput = "继续 dashboard 的视觉方向";
   const recalledForSecondTurn = searchSessionMemory(
     sessionsAfterFirstTurn,
-    "Obsidian dashboard 知识图谱 视觉方向",
+    "dashboard 密集 工作台 视觉方向",
     3
   );
   let secondPrompt = "";
@@ -502,7 +502,7 @@ async function collectRepeatedConversationLearningContract() {
         label: "Hermes"
       });
       return {
-        stdout: "我记得你喜欢 Obsidian 风格的本地知识面板。\n",
+        stdout: "我记得你喜欢密集、可扫读的工作台。\n",
         stderr: ""
       };
     },
@@ -525,11 +525,11 @@ async function collectRepeatedConversationLearningContract() {
     status: secondTurn.status,
     responseMessage: secondTurn.message,
     recalledSessionCount: recalledForSecondTurn.length,
-    promptIncludesMemory: secondPrompt.includes("User prefers dense Obsidian-like knowledge surfaces for dashboard work.")
+    promptIncludesMemory: secondPrompt.includes("User prefers dense work-focused dashboard surfaces.")
       && secondPrompt.includes("User dislikes marketing-style hero/card-heavy dashboard layouts."),
     promptIncludesRecalledSession: secondPrompt.includes(firstUserInput),
-    promptIncludesPersonalSkill: secondPrompt.includes("Obsidian-style knowledge dashboard")
-      && secondPrompt.includes("Favor linked knowledge from memory, sessions, skills, and graph/canvas evidence"),
+    promptIncludesPersonalSkill: secondPrompt.includes("Dense dashboard surfaces")
+      && secondPrompt.includes("Keep Dashboard views compact, scannable, and focused on operational state."),
     promptIncludesWorkingProfile: secondPrompt.includes("Working profile")
       && secondPrompt.includes("Portable skfiy working profile")
       && secondPrompt.includes("<skfiy-working-profile>"),
@@ -546,11 +546,11 @@ async function collectRepeatedConversationLearningContract() {
   const passed = firstTurnEvidence.providerLabel === "Codex"
     && firstTurnEvidence.status === "completed"
     && firstTurnEvidence.sessionCount === 1
-    && firstTurnEvidence.durableUserEntries.includes("User prefers dense Obsidian-like knowledge surfaces for dashboard work.")
+    && firstTurnEvidence.durableUserEntries.includes("User prefers dense work-focused dashboard surfaces.")
     && firstTurnEvidence.durableUserEntries.includes("User dislikes marketing-style hero/card-heavy dashboard layouts.")
     && secondTurnEvidence.providerLabel === "Hermes"
     && secondTurnEvidence.status === "completed"
-    && secondTurnEvidence.responseMessage === "我记得你喜欢 Obsidian 风格的本地知识面板。"
+    && secondTurnEvidence.responseMessage === "我记得你喜欢密集、可扫读的工作台。"
     && secondTurnEvidence.recalledSessionCount === 1
     && secondTurnEvidence.promptIncludesMemory
     && secondTurnEvidence.promptIncludesRecalledSession
@@ -587,7 +587,7 @@ async function collectPersonalMemoryFallbackContract() {
     existingMemory: { userEntries: [], agentEntries: [] }
   });
   const dashboardStylePreferenceOperations = createFallbackPersonalMemoryOperations({
-    userInput: "以后 dashboard 默认做 Obsidian 那种密集知识图谱，不要营销大卡片。",
+    userInput: "以后 dashboard 默认做密集、可扫读的工作台，不要营销大卡片。",
     assistantReply: "记住了，我会按更密集的知识面板来做。",
     existingMemory: { userEntries: [], agentEntries: [] }
   });
@@ -635,7 +635,7 @@ async function collectPersonalMemoryFallbackContract() {
     && dashboardStylePreference.operations.some((operation) => (
       operation.action === "add"
       && operation.target === "user"
-      && operation.content === "User prefers dense Obsidian-like knowledge surfaces for dashboard work."
+      && operation.content === "User prefers dense work-focused dashboard surfaces."
     ))
     && dashboardStylePreference.operations.some((operation) => (
       operation.action === "add"
@@ -848,7 +848,7 @@ async function collectPostTurnPersonalizationContract() {
     JSON.stringify(stagedWhenApprovalEnabled)
   ]);
   const passed = durableReviewWrite.sessionCount === 1
-    && durableReviewWrite.durableUserEntries.includes("User prefers dense Obsidian-like dashboard surfaces.")
+    && durableReviewWrite.durableUserEntries.includes("User prefers dense work-focused dashboard surfaces.")
     && durableReviewWrite.reviewPromptIncludesDurableInstruction
     && durableReviewWrite.reviewPromptReceivesExistingMemory
     && durableReviewWrite.memoryJournalEntryCount === 1
@@ -863,7 +863,7 @@ async function collectPostTurnPersonalizationContract() {
     && stagedWhenApprovalEnabled.durableUserEntryCount === 0
     && stagedWhenApprovalEnabled.pendingWriteCount === 1
     && stagedWhenApprovalEnabled.pendingSource === "post-turn-review"
-    && stagedWhenApprovalEnabled.pendingContent === "User prefers dense Obsidian-like knowledge surfaces for dashboard work."
+    && stagedWhenApprovalEnabled.pendingContent === "User prefers dense work-focused dashboard surfaces."
     && stagedWhenApprovalEnabled.memoryJournalEntryCount === 1
     && stagedWhenApprovalEnabled.memoryJournalStage === "pending"
     && stagedWhenApprovalEnabled.memoryJournalSource === "post-turn-review"
@@ -904,7 +904,7 @@ async function collectDurableReviewWrite({
   let reviewPersonalMemory;
 
   await recordCompletedAssistantTurnForPersonalization({
-    userInput: "以后 dashboard 要有 Obsidian 那种视觉冲击。",
+    userInput: "以后 dashboard 要密集、可扫读。",
     turn: createCompletedTurn("turn-durable-review", "Codex", "我会记下这个偏好。"),
     browserPageContext: {
       state: "ready",
@@ -920,7 +920,7 @@ async function collectDurableReviewWrite({
       return createCompletedTurn(
         "turn-memory-review",
         "Hermes",
-        `{"operations":[{"action":"add","target":"user","content":"User prefers dense Obsidian-like dashboard surfaces."}]}`
+        `{"operations":[{"action":"add","target":"user","content":"User prefers dense work-focused dashboard surfaces."}]}`
       );
     }
   });
@@ -1013,7 +1013,7 @@ async function collectStagedWhenApprovalEnabled({
   });
 
   await recordCompletedAssistantTurnForPersonalization({
-    userInput: "以后 dashboard 默认做 Obsidian 那种密集知识图谱。",
+    userInput: "以后 dashboard 默认做密集、可扫读的工作台。",
     turn: createCompletedTurn("turn-staged", "Claude Code", "我会记下这个方向。"),
     browserPageContext: {
       state: "unavailable"
@@ -1026,7 +1026,7 @@ async function collectStagedWhenApprovalEnabled({
     runReviewTurn: async () => createCompletedTurn(
       "turn-memory-review",
       "Claude Code",
-      `{"operations":[{"action":"add","target":"user","content":"User prefers dense Obsidian-like knowledge surfaces for dashboard work."}]}`
+      `{"operations":[{"action":"add","target":"user","content":"User prefers dense work-focused dashboard surfaces."}]}`
     )
   });
 

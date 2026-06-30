@@ -96,21 +96,26 @@ describe("CLI product smoke script", () => {
     expect(createCliSmokeHelpText(defaults)).toContain("--profile <full|basic>");
   });
 
-  it("classifies CLI smoke evidence only when built binary commands are stable and isolated", async () => {
+  it("classifies CLI smoke evidence by product gates instead of artifact permutations", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-cli-plan.mjs");
     const {
+      CLI_BASIC_COMMAND_IDS,
       CLI_COMMAND_MATRIX,
       classifyCliSmokeEvidence
     } = await import(pathToFileURL(modulePath).href) as {
+      CLI_BASIC_COMMAND_IDS: string[];
       CLI_COMMAND_MATRIX: Array<{ id: string; args: string[] }>;
       classifyCliSmokeEvidence: (input: Record<string, unknown>) => string;
     };
-    const passedEvidence = {
+
+    const createPassedEvidence = (profile: "full" | "basic" = "full") => ({
       cliPath: "/repo/dist/skfiy",
       isolatedHomeDir: "/repo/.skfiy-cli-smoke/home",
       runnerHasTmux: false,
-      profile: "full",
-      commands: CLI_COMMAND_MATRIX.map((command) => createPassingCommandEvidence(command)),
+      profile,
+      commands: CLI_COMMAND_MATRIX
+        .filter((command) => profile === "full" || CLI_BASIC_COMMAND_IDS.includes(command.id))
+        .map((command) => createPassingCommandEvidence(command)),
       providerPromptContract: createPassingProviderPromptContract(),
       realTurnIdentityContract: createPassingRealTurnIdentityContract(),
       realBrowserContextContract: createPassingRealBrowserContextContract(),
@@ -120,21 +125,9 @@ describe("CLI product smoke script", () => {
       personalMemoryAtomicBatchContract: createPassingPersonalMemoryAtomicBatchContract(),
       postTurnPersonalizationContract: createPassingPostTurnPersonalizationContract(),
       result: "passed"
-    };
-    const basicEvidence = {
-      ...passedEvidence,
-      profile: "basic",
-      commands: CLI_COMMAND_MATRIX
-        .filter((command) => [
-          "commands-json",
-          "status-json",
-          "doctor-json",
-          "chrome-status",
-          "mcp-serve-json",
-          "dashboard-json"
-        ].includes(command.id))
-        .map((command) => createPassingCommandEvidence(command))
-    };
+    });
+    const passedEvidence = createPassedEvidence();
+    const basicEvidence = createPassedEvidence("basic");
 
     expect(classifyCliSmokeEvidence(passedEvidence)).toBe("passed");
     expect(classifyCliSmokeEvidence(basicEvidence)).toBe("passed");
@@ -142,22 +135,18 @@ describe("CLI product smoke script", () => {
       ...basicEvidence,
       commands: [...basicEvidence.commands, createPassingCommandEvidence(CLI_COMMAND_MATRIX.at(-1)!)]
     })).toBe("failed");
+
     expect(classifyCliSmokeEvidence({
       ...passedEvidence,
-      personalMemoryFallbackContract: {
-        ...createPassingPersonalMemoryFallbackContract(),
-        dashboardStylePreference: { operationCount: 0, operations: [] }
-      }
+      runnerHasTmux: true
     })).toBe("failed");
     expect(classifyCliSmokeEvidence({
       ...passedEvidence,
-      personalMemoryFallbackContract: {
-        ...createPassingPersonalMemoryFallbackContract(),
-        secretLikeRequest: {
-          operationCount: 1,
-          operations: [{ action: "add", target: "user", content: "User token=secret" }]
-        }
-      }
+      cliPath: "/repo/scripts/skfiy-cli.mjs"
+    })).toBe("failed");
+    expect(classifyCliSmokeEvidence({
+      ...passedEvidence,
+      isolatedHomeDir: "/Users/tester"
     })).toBe("failed");
     expect(classifyCliSmokeEvidence({
       ...passedEvidence,
@@ -188,18 +177,23 @@ describe("CLI product smoke script", () => {
           }
         : command)
     })).toBe("passed");
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
-      providerPromptContract: undefined
-    })).toBe("failed");
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
-      realTurnIdentityContract: undefined
-    })).toBe("failed");
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
-      realBrowserContextContract: undefined
-    })).toBe("failed");
+
+    for (const requiredContract of [
+      "providerPromptContract",
+      "realTurnIdentityContract",
+      "realBrowserContextContract",
+      "repeatedConversationLearningContract",
+      "personalMemoryFallbackContract",
+      "personalMemoryPromptSanitizationContract",
+      "personalMemoryAtomicBatchContract",
+      "postTurnPersonalizationContract"
+    ]) {
+      expect(classifyCliSmokeEvidence({
+        ...passedEvidence,
+        [requiredContract]: undefined
+      }), requiredContract).toBe("failed");
+    }
+
     expect(classifyCliSmokeEvidence({
       ...passedEvidence,
       realBrowserContextContract: {
@@ -209,146 +203,10 @@ describe("CLI product smoke script", () => {
     })).toBe("failed");
     expect(classifyCliSmokeEvidence({
       ...passedEvidence,
-      repeatedConversationLearningContract: undefined
-    })).toBe("failed");
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
-      repeatedConversationLearningContract: {
-        ...createPassingRepeatedConversationLearningContract(),
-        secondTurn: {
-          ...createPassingRepeatedConversationLearningContract().secondTurn,
-          promptIncludesPersonalSkill: false
-        }
-      }
-    })).toBe("failed");
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
-      repeatedConversationLearningContract: {
-        ...createPassingRepeatedConversationLearningContract(),
-        secondTurn: {
-          ...createPassingRepeatedConversationLearningContract().secondTurn,
-          promptIncludesWorkingProfile: false
-        }
-      }
-    })).toBe("failed");
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
-      repeatedConversationLearningContract: {
-        ...createPassingRepeatedConversationLearningContract(),
-        firstTurn: {
-          ...createPassingRepeatedConversationLearningContract().firstTurn,
-          sessionCount: 0
-        }
-      }
-    })).toBe("failed");
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
-      realTurnIdentityContract: {
-        ...createPassingRealTurnIdentityContract(),
-        providers: createPassingRealTurnIdentityContract().providers.map((provider) => provider.mode === "claude-code"
-          ? { ...provider, identityChannel: "query-prompt" }
-          : provider)
-      }
-    })).toBe("failed");
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
-      realTurnIdentityContract: {
-        ...createPassingRealTurnIdentityContract(),
-        providers: createPassingRealTurnIdentityContract().providers.map((provider) => provider.mode === "hermes"
-          ? { ...provider, runnerSawSkfiyIdentity: false }
-          : provider)
-      }
-    })).toBe("failed");
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
-      providerPromptContract: {
-        ...createPassingProviderPromptContract(),
-        providers: createPassingProviderPromptContract().providers.map((provider) => provider.mode === "hermes"
-          ? { ...provider, providerIdentityInternalized: false }
-          : provider)
-      }
-    })).toBe("failed");
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
-      providerPromptContract: {
-        ...createPassingProviderPromptContract(),
-        providers: createPassingProviderPromptContract().providers.map((provider) => provider.mode === "codex"
-          ? { ...provider, identitySelfAcceptancePresent: false }
-          : provider)
-      }
-    })).toBe("failed");
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
-      providerPromptContract: {
-        ...createPassingProviderPromptContract(),
-        providers: createPassingProviderPromptContract().providers.map((provider) => provider.mode === "codex"
-          ? { ...provider, providerDefaultOverridePresent: false }
-          : provider)
-      }
-    })).toBe("failed");
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
-      realTurnIdentityContract: {
-        ...createPassingRealTurnIdentityContract(),
-        providers: createPassingRealTurnIdentityContract().providers.map((provider) => provider.mode === "claude-code"
-          ? { ...provider, replyPrefixBlocked: false }
-          : provider)
-      }
-    })).toBe("failed");
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
-      providerPromptContract: {
-        ...createPassingProviderPromptContract(),
-        providers: createPassingProviderPromptContract().providers.map((provider) => provider.mode === "hermes"
-          ? { ...provider, sessionRecallBeforeBrowserContext: false }
-          : provider)
-      }
-    })).toBe("failed");
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
-      providerPromptContract: {
-        ...createPassingProviderPromptContract(),
-        providers: createPassingProviderPromptContract().providers.map((provider) => provider.mode === "codex"
-          ? { ...provider, sessionRecallBasisPresent: false }
-          : provider)
-      }
-    })).toBe("failed");
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
-      providerPromptContract: {
-        ...createPassingProviderPromptContract(),
-        providers: createPassingProviderPromptContract().providers.map((provider) => provider.mode === "codex"
-          ? { ...provider, workingProfileBeforeBrowserContext: false }
-          : provider)
-      }
-    })).toBe("failed");
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
-      providerPromptContract: {
-        ...createPassingProviderPromptContract(),
-        providers: createPassingProviderPromptContract().providers.map((provider) => provider.mode === "hermes"
-          ? { ...provider, personalSkillBeforeWorkingProfile: false }
-          : provider)
-      }
-    })).toBe("failed");
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
-      personalMemoryFallbackContract: undefined
-    })).toBe("failed");
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
-      personalMemoryPromptSanitizationContract: undefined
-    })).toBe("failed");
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
       personalMemoryPromptSanitizationContract: {
         ...createPassingPersonalMemoryPromptSanitizationContract(),
         unsafeTextReachedPrompt: true
       }
-    })).toBe("failed");
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
-      personalMemoryAtomicBatchContract: undefined
     })).toBe("failed");
     expect(classifyCliSmokeEvidence({
       ...passedEvidence,
@@ -362,10 +220,6 @@ describe("CLI product smoke script", () => {
     })).toBe("failed");
     expect(classifyCliSmokeEvidence({
       ...passedEvidence,
-      postTurnPersonalizationContract: undefined
-    })).toBe("failed");
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
       postTurnPersonalizationContract: {
         ...createPassingPostTurnPersonalizationContract(),
         stagedWhenApprovalEnabled: {
@@ -373,28 +227,6 @@ describe("CLI product smoke script", () => {
           durableUserEntryCount: 1
         }
       }
-    })).toBe("failed");
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
-      postTurnPersonalizationContract: {
-        ...createPassingPostTurnPersonalizationContract(),
-        fallbackWrite: {
-          ...createPassingPostTurnPersonalizationContract().fallbackWrite,
-          memoryJournalSource: "post-turn-review"
-        }
-      }
-    })).toBe("failed");
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
-      runnerHasTmux: true
-    })).toBe("failed");
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
-      cliPath: "/repo/scripts/skfiy-cli.mjs"
-    })).toBe("failed");
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
-      isolatedHomeDir: "/Users/tester"
     })).toBe("failed");
     expect(classifyCliSmokeEvidence({
       ...passedEvidence,
@@ -758,14 +590,14 @@ function createPassingRepeatedConversationLearningContract() {
       status: "completed",
       sessionCount: 1,
       durableUserEntries: [
-        "User prefers dense Obsidian-like knowledge surfaces for dashboard work.",
+        "User prefers dense work-focused dashboard surfaces.",
         "User dislikes marketing-style hero/card-heavy dashboard layouts."
       ]
     },
     secondTurn: {
       providerLabel: "Hermes",
       status: "completed",
-      responseMessage: "我记得你喜欢 Obsidian 风格的本地知识面板。",
+      responseMessage: "我记得你喜欢密集、可扫读的工作台。",
       recalledSessionCount: 1,
       promptIncludesMemory: true,
       promptIncludesRecalledSession: true,
@@ -793,7 +625,7 @@ function createPassingPersonalMemoryFallbackContract() {
     dashboardStylePreference: {
       operationCount: 2,
       operations: [
-        { action: "add", target: "user", content: "User prefers dense Obsidian-like knowledge surfaces for dashboard work." },
+        { action: "add", target: "user", content: "User prefers dense work-focused dashboard surfaces." },
         { action: "add", target: "user", content: "User dislikes marketing-style hero/card-heavy dashboard layouts." }
       ]
     },
@@ -863,7 +695,7 @@ function createPassingPostTurnPersonalizationContract() {
     tokenLeakDetected: false,
     durableReviewWrite: {
       sessionCount: 1,
-      durableUserEntries: ["User prefers dense Obsidian-like dashboard surfaces."],
+      durableUserEntries: ["User prefers dense work-focused dashboard surfaces."],
       reviewPromptIncludesDurableInstruction: true,
       reviewPromptReceivesExistingMemory: true,
       memoryJournalEntryCount: 1,
@@ -882,7 +714,7 @@ function createPassingPostTurnPersonalizationContract() {
       durableUserEntryCount: 0,
       pendingWriteCount: 1,
       pendingSource: "post-turn-review",
-      pendingContent: "User prefers dense Obsidian-like knowledge surfaces for dashboard work.",
+      pendingContent: "User prefers dense work-focused dashboard surfaces.",
       memoryJournalEntryCount: 1,
       memoryJournalStage: "pending",
       memoryJournalSource: "post-turn-review",

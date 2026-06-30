@@ -70,11 +70,11 @@ export function createFallbackPersonalMemoryOperations({
     );
   }
 
-  if (isExplicitFuturePreference(normalized) && prefersObsidianDashboardSurfaces(normalized)) {
+  if (isExplicitFuturePreference(normalized) && prefersDenseDashboardSurfaces(normalized)) {
     pushUniqueUserMemory(
       operations,
       existingMemory.userEntries,
-      "User prefers dense Obsidian-like knowledge surfaces for dashboard work."
+      "User prefers dense work-focused dashboard surfaces."
     );
   }
 
@@ -180,12 +180,11 @@ function prefersConciseChineseProgress(value: string): boolean {
   return mentionsChinese && mentionsProgress && mentionsConcise;
 }
 
-function prefersObsidianDashboardSurfaces(value: string): boolean {
+function prefersDenseDashboardSurfaces(value: string): boolean {
   const mentionsDashboard = /dashboard|仪表盘|控制台|面板|operator surface/u.test(value);
-  const mentionsObsidian = /obsidian|知识图谱|knowledge graph|backlink|backlinks|vault|canvas|画布/u.test(value);
-  const mentionsDensity = /密集|dense|视觉冲击|graph|图谱|local-first|本地优先/u.test(value);
+  const mentionsDensity = /密集|dense|compact|scannable|可扫读|紧凑|工作台|work-focused|operator/u.test(value);
 
-  return mentionsDashboard && mentionsObsidian && mentionsDensity;
+  return mentionsDashboard && mentionsDensity;
 }
 
 function dislikesMarketingStyleDashboard(value: string): boolean {

@@ -535,11 +535,11 @@ function hasRepeatedConversationLearningContractEvidence(contract) {
     && contract?.firstTurn?.status === "completed"
     && contract?.firstTurn?.sessionCount === 1
     && Array.isArray(contract?.firstTurn?.durableUserEntries)
-    && contract.firstTurn.durableUserEntries.includes("User prefers dense Obsidian-like knowledge surfaces for dashboard work.")
+    && contract.firstTurn.durableUserEntries.includes("User prefers dense work-focused dashboard surfaces.")
     && contract.firstTurn.durableUserEntries.includes("User dislikes marketing-style hero/card-heavy dashboard layouts.")
     && contract?.secondTurn?.providerLabel === "Hermes"
     && contract?.secondTurn?.status === "completed"
-    && contract?.secondTurn?.responseMessage === "我记得你喜欢 Obsidian 风格的本地知识面板。"
+    && contract?.secondTurn?.responseMessage === "我记得你喜欢密集、可扫读的工作台。"
     && contract?.secondTurn?.recalledSessionCount === 1
     && contract?.secondTurn?.promptIncludesMemory === true
     && contract?.secondTurn?.promptIncludesRecalledSession === true
@@ -572,7 +572,7 @@ function hasPersonalMemoryFallbackContractEvidence(contract) {
     && dashboardStyleOperations.some((operation) => (
       operation?.action === "add"
       && operation?.target === "user"
-      && operation?.content === "User prefers dense Obsidian-like knowledge surfaces for dashboard work."
+      && operation?.content === "User prefers dense work-focused dashboard surfaces."
     ))
     && dashboardStyleOperations.some((operation) => (
       operation?.action === "add"
@@ -627,7 +627,7 @@ function hasPostTurnPersonalizationContractEvidence(contract) {
     && contract?.tokenLeakDetected === false
     && contract?.durableReviewWrite?.sessionCount === 1
     && Array.isArray(contract?.durableReviewWrite?.durableUserEntries)
-    && contract.durableReviewWrite.durableUserEntries.includes("User prefers dense Obsidian-like dashboard surfaces.")
+    && contract.durableReviewWrite.durableUserEntries.includes("User prefers dense work-focused dashboard surfaces.")
     && contract?.durableReviewWrite?.reviewPromptIncludesDurableInstruction === true
     && contract?.durableReviewWrite?.reviewPromptReceivesExistingMemory === true
     && contract?.durableReviewWrite?.memoryJournalEntryCount === 1
@@ -643,7 +643,7 @@ function hasPostTurnPersonalizationContractEvidence(contract) {
     && contract?.stagedWhenApprovalEnabled?.durableUserEntryCount === 0
     && contract?.stagedWhenApprovalEnabled?.pendingWriteCount === 1
     && contract?.stagedWhenApprovalEnabled?.pendingSource === "post-turn-review"
-    && contract?.stagedWhenApprovalEnabled?.pendingContent === "User prefers dense Obsidian-like knowledge surfaces for dashboard work."
+    && contract?.stagedWhenApprovalEnabled?.pendingContent === "User prefers dense work-focused dashboard surfaces."
     && contract?.stagedWhenApprovalEnabled?.memoryJournalEntryCount === 1
     && contract?.stagedWhenApprovalEnabled?.memoryJournalStage === "pending"
     && contract?.stagedWhenApprovalEnabled?.memoryJournalSource === "post-turn-review"

@@ -16,11 +16,11 @@ describe("personal memory store", () => {
 
     store.applyOperations([
       { action: "add", target: "user", content: "User prefers concise Chinese progress updates." },
-      { action: "add", target: "agent", content: "For skfiy UI work, verify packaged app smoke evidence." }
+      { action: "add", target: "agent", content: "For skfiy UI work, verify focused product checks." }
     ]);
 
     expect(store.read().userEntries).toEqual(["User prefers concise Chinese progress updates."]);
-    expect(store.read().agentEntries).toEqual(["For skfiy UI work, verify packaged app smoke evidence."]);
+    expect(store.read().agentEntries).toEqual(["For skfiy UI work, verify focused product checks."]);
     expect(createPersonalMemoryPromptBlock(store.read())).toContain("User preferences");
     expect(createPersonalMemoryPromptBlock(store.read())).toContain("Agent operating notes");
   });

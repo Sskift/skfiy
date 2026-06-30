@@ -397,7 +397,7 @@ describe("assistant agent provider", () => {
       observedAt: "2026-06-23T00:00:00.000Z"
     }, {
       userEntries: ["User prefers concise Chinese progress updates."],
-      agentEntries: ["For skfiy UI work, verify packaged app smoke evidence."]
+      agentEntries: ["For skfiy UI work, verify focused product checks."]
     });
 
     const prompt = invocation.args.at(-1) ?? "";
@@ -421,17 +421,17 @@ describe("assistant agent provider", () => {
       agentEntries: []
     }, [
       {
-        turnId: "turn-obsidian",
+        turnId: "turn-dashboard-density",
         createdAt: "2026-06-23T10:05:00.000Z",
-        userInput: "我想要 Obsidian 风格 dashboard",
-        assistantReply: "我会偏知识图谱和深色画布。",
+        userInput: "我想要密集、可扫读的 dashboard",
+        assistantReply: "我会偏密集、可扫读的工作台。",
         providerLabel: "Hermes"
       }
     ]);
 
     const prompt = invocation.args.at(-1) ?? "";
     expect(prompt).toContain("<skfiy-recalled-sessions>");
-    expect(prompt).toContain("我想要 Obsidian 风格 dashboard");
+    expect(prompt).toContain("我想要密集、可扫读的 dashboard");
     expect(prompt.indexOf("<skfiy-recalled-memory>")).toBeLessThan(prompt.indexOf("<skfiy-recalled-sessions>"));
     expect(prompt.indexOf("<skfiy-recalled-sessions>")).toBeLessThan(prompt.indexOf("Current Chrome page"));
     expect(prompt.indexOf("<skfiy-recalled-sessions>")).toBeLessThan(prompt.indexOf("User: 继续 dashboard 的视觉方向"));
@@ -447,17 +447,17 @@ describe("assistant agent provider", () => {
     }, {
       userEntries: [
         "User prefers concise Chinese progress updates.",
-        "User prefers dense Obsidian-like knowledge surfaces for dashboard work."
+        "User prefers dense work-focused dashboard surfaces."
       ],
       agentEntries: [
-        "For skfiy UI work, verify packaged app smoke evidence."
+        "For skfiy UI work, verify focused product checks."
       ]
     }, [
       {
-        turnId: "turn-obsidian",
+        turnId: "turn-dashboard-density",
         createdAt: "2026-06-23T10:05:00.000Z",
-        userInput: "Dashboard 要像 Obsidian，有知识图谱和双链",
-        assistantReply: "我会做成本地知识画布。",
+        userInput: "Dashboard 要密集、可扫读",
+        assistantReply: "我会做成紧凑工作台。",
         providerLabel: "Hermes"
       }
     ]);
@@ -465,8 +465,8 @@ describe("assistant agent provider", () => {
     const prompt = invocation.args.at(-1) ?? "";
     expect(prompt).toContain("<skfiy-personal-skills>");
     expect(prompt).toContain("Concise Chinese progress updates");
-    expect(prompt).toContain("Obsidian-style knowledge dashboard");
-    expect(prompt).toContain("Evidence-first product verification");
+    expect(prompt).toContain("Dense dashboard surfaces");
+    expect(prompt).toContain("Focused product verification");
     expect(prompt.indexOf("<skfiy-recalled-sessions>")).toBeLessThan(prompt.indexOf("<skfiy-personal-skills>"));
     expect(prompt.indexOf("<skfiy-personal-skills>")).toBeLessThan(prompt.indexOf("Current Chrome page"));
     expect(prompt.indexOf("<skfiy-personal-skills>")).toBeLessThan(prompt.indexOf("User: 继续 dashboard 的视觉方向"));
@@ -482,17 +482,17 @@ describe("assistant agent provider", () => {
     }, {
       userEntries: [
         "User prefers concise Chinese progress updates.",
-        "User prefers dense Obsidian-like knowledge surfaces for dashboard work."
+        "User prefers dense work-focused dashboard surfaces."
       ],
       agentEntries: [
-        "For skfiy UI work, verify packaged app smoke evidence."
+        "For skfiy UI work, verify focused product checks."
       ]
     }, [
       {
-        turnId: "turn-obsidian",
+        turnId: "turn-dashboard-density",
         createdAt: "2026-06-23T10:05:00.000Z",
-        userInput: "Dashboard 要像 Obsidian，有知识图谱和双链",
-        assistantReply: "我会做成本地知识画布。",
+        userInput: "Dashboard 要密集、可扫读",
+        assistantReply: "我会做成紧凑工作台。",
         providerLabel: "Hermes"
       }
     ]);
@@ -517,18 +517,18 @@ describe("assistant agent provider", () => {
     }, {
       userEntries: [
         "User prefers concise Chinese progress updates.",
-        "User prefers dense Obsidian-like knowledge surfaces for dashboard work."
+        "User prefers dense work-focused dashboard surfaces."
       ],
       agentEntries: []
     }, [], {
-      disabledSkillIds: ["dashboard-knowledge-surface"]
+      disabledSkillIds: ["dashboard-density"]
     });
 
     const prompt = invocation.args.at(-1) ?? "";
     expect(prompt).toContain("<skfiy-personal-skills>");
     expect(prompt).toContain("Concise Chinese progress updates");
-    expect(prompt).not.toContain("Obsidian-style knowledge dashboard");
-    expect(prompt).not.toContain("Favor linked knowledge");
+    expect(prompt).not.toContain("Dense dashboard surfaces");
+    expect(prompt).not.toContain("Keep Dashboard views compact");
   });
 
   it("uses the Claude Code system prompt for skfiy identity without duplicating it in the user prompt", () => {

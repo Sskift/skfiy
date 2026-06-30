@@ -35,7 +35,6 @@ import {
   ProgressMeter,
   RuntimeFlowChart,
   SignalRadarChart,
-  readGraphTone,
   readToneScore
 } from "./DashboardCharts";
 import type {
@@ -62,7 +61,6 @@ import {
   readChatReadinessSummary,
   readChromeControlState,
   readComputerUseReadiness,
-  readKnowledgeGraph,
   readLatestTaskSignal,
   readNextAction,
   readProviderSummaries,
@@ -92,7 +90,6 @@ import {
 } from "./DashboardProviderSettings";
 import { StatusChip } from "./DashboardStatusChip";
 import { PersonalMemoryPanel } from "./DashboardPersonalMemory";
-import { KnowledgeGraph } from "./KnowledgeGraph";
 
 export interface DashboardAppProps {
   loadChromeHostPolicy?: () => Promise<DashboardChromeHostPolicyResponse>;
@@ -125,8 +122,7 @@ const NAV_ITEMS = [
   { id: "browser", label: "Browser Context", icon: Chrome },
   { id: "activity", label: "Activity", icon: Activity },
   { id: "next-action", label: "Next action", icon: ArrowRight },
-  { id: "memory", label: "Memory", icon: History },
-  { id: "knowledge-graph", label: "Graph", icon: Gauge }
+  { id: "memory", label: "Memory", icon: History }
 ] as const;
 
 type ChromeHostPolicyControlAction = DashboardChromeHostPolicyAction | "refresh";
@@ -450,7 +446,6 @@ function DashboardContent({
   const nextAction = useMemo(() => readNextAction(snapshot), [snapshot]);
   const userAttention = useMemo(() => readUserAttentionSummary(snapshot), [snapshot]);
   const alerts = useMemo(() => readAlertMessages(snapshot), [snapshot]);
-  const knowledgeGraph = useMemo(() => readKnowledgeGraph(snapshot), [snapshot]);
 
   return (
     <div className="skfiy-dashboard-content">
@@ -739,7 +734,6 @@ function DashboardContent({
           capabilities={capabilities}
           chromeControl={chromeControl}
           computerUse={computerUse}
-          knowledgeGraph={knowledgeGraph}
           nextAction={nextAction}
           readiness={readiness}
           stateItems={stateItems}
@@ -829,19 +823,6 @@ function DashboardContent({
         />
       </section>
 
-      <section
-        id="knowledge-graph"
-        className="skfiy-dashboard-section skfiy-dashboard-grid skfiy-dashboard-grid--main skfiy-dashboard-section--graph"
-      >
-        <div className="skfiy-dashboard-section-heading">
-          <div>
-            <span>Knowledge map</span>
-            <h2 id="knowledge-graph-title">Knowledge graph</h2>
-          </div>
-          <StatusChip tone="neutral">{knowledgeGraph.nodes.length} nodes</StatusChip>
-        </div>
-        <KnowledgeGraph nodes={knowledgeGraph.nodes} edges={knowledgeGraph.edges} />
-      </section>
     </div>
   );
 }
@@ -960,7 +941,6 @@ function DashboardCommandCenter({
   capabilities,
   chromeControl,
   computerUse,
-  knowledgeGraph,
   nextAction,
   readiness,
   stateItems
@@ -970,7 +950,6 @@ function DashboardCommandCenter({
   capabilities: DashboardCapabilitySummary[];
   chromeControl: DashboardChromeControlState;
   computerUse: DashboardComputerUseReadiness;
-  knowledgeGraph: ReturnType<typeof readKnowledgeGraph>;
   nextAction: DashboardNextAction;
   readiness: DashboardReadinessSummary;
   stateItems: DashboardStatusItem[];
@@ -986,7 +965,6 @@ function DashboardCommandCenter({
   );
   const flowNodes = [
     { label: "Agent", detail: capabilities[0]?.value ?? "provider", tone: capabilities[0]?.tone ?? "neutral" },
-    { label: "Memory", detail: `${knowledgeGraph.nodes.filter((node) => node.kind === "memory").length} nodes`, tone: readGraphTone(knowledgeGraph, "memory") },
     { label: "Browser", detail: chromeControl.label, tone: chromeControl.tone },
     { label: "Tool layer", detail: computerUse.desktop.value, tone: computerUse.desktop.tone }
   ];

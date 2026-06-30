@@ -98,32 +98,30 @@ const SKILL_PATTERNS: SkillPattern[] = [
     ]
   },
   {
-    id: "dashboard-knowledge-surface",
+    id: "dashboard-density",
     kind: "dashboard",
-    label: "Obsidian-style knowledge dashboard",
-    description: "User wants dashboard work to feel like a linked local knowledge surface.",
-    promptHint: "Favor linked knowledge from memory, sessions, skills, and graph/canvas evidence over control-plane panels.",
+    label: "Dense dashboard surfaces",
+    description: "User prefers compact, scannable Dashboard surfaces for operational work.",
+    promptHint: "Keep Dashboard views compact, scannable, and focused on operational state.",
     patterns: [
-      /Obsidian/i,
       /dashboard/i,
-      /knowledge/i,
-      /graph/i,
-      /canvas/i,
-      /backlink/i,
-      /linked local/i,
       /dense/i,
-      /知识图谱/u,
-      /双链/u,
-      /画布/u,
-      /知识/u
+      /compact/i,
+      /scannable/i,
+      /operator surface/i,
+      /work-focused/i,
+      /密集/u,
+      /可扫读/u,
+      /紧凑/u,
+      /工作台/u
     ]
   },
   {
     id: "verification-evidence",
     kind: "workflow",
-    label: "Evidence-first product verification",
-    description: "User expects product-facing work to be backed by focused verification evidence.",
-    promptHint: "Back product-facing changes with focused verification: tests, build output, and smoke evidence when relevant.",
+    label: "Focused product verification",
+    description: "User expects product-facing work to be verified without turning artifacts into product state.",
+    promptHint: "Use focused tests and build checks for product-facing changes; keep smoke artifacts out of product state.",
     patterns: [
       /verify/i,
       /verification/i,

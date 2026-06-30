@@ -4,165 +4,8 @@ import {
   readAutomationSummary,
   readChromeControlState,
   readComputerUseReadiness,
-  readKnowledgeGraph,
   readUserAttentionSummary
 } from "./model";
-
-describe("readKnowledgeGraph", () => {
-  it("connects memory, sessions, provider, browser context, Computer Use, and alerts", () => {
-    const graph = readKnowledgeGraph(createSnapshot());
-
-    expect(graph.nodes).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: "memory:user", kind: "memory", label: "User preferences" }),
-      expect.objectContaining({ id: "memory:agent", kind: "memory", label: "Agent operating notes" }),
-      expect.objectContaining({
-        id: "session:latest",
-        kind: "session",
-        label: "Latest session",
-        detail: expect.stringContaining("Recall basis: matched terms: dashboard; score: 1")
-      }),
-      expect.objectContaining({ id: "session:recent-2", kind: "session", label: "Recent session 2" }),
-      expect.objectContaining({ id: "provider:codex", kind: "provider", label: "Codex" }),
-      expect.objectContaining({ id: "browser:context", kind: "browser", label: "Browser Context" }),
-      expect.objectContaining({ id: "computer-use", kind: "computer-use", label: "Computer Use" }),
-      expect.objectContaining({
-        id: "skill:communication-style",
-        kind: "skill",
-        label: "Concise Chinese progress updates"
-      }),
-      expect.objectContaining({
-        id: "skill:dashboard-knowledge-surface",
-        kind: "skill",
-        label: "Obsidian-style knowledge dashboard"
-      }),
-      expect.objectContaining({
-        id: "profile:working",
-        kind: "memory",
-        label: "Working profile"
-      }),
-      expect.objectContaining({
-        id: "memory:evolution",
-        kind: "memory",
-        label: "Memory evolution",
-        detail: "2 learning receipts across 2 providers"
-      }),
-      expect.objectContaining({
-        id: "memory:journal:pmj-20260623t120500000z-1",
-        kind: "memory",
-        label: "Learning receipt",
-        detail: "pending · replace user · User prefers concise Chinese-first progress updates with verification evidence. · learned from Hermes turn turn-2"
-      }),
-      expect.objectContaining({
-        id: "memory:pending:pmw-review-style",
-        kind: "memory",
-        label: "Pending user memory",
-        tone: "warning"
-      }),
-      expect.objectContaining({ id: "alert:screen-recording-missing", kind: "alert" })
-    ]));
-    expect(graph.edges).toEqual(expect.arrayContaining([
-      expect.objectContaining({ from: "memory:user", to: "provider:codex", label: "injects prompt" }),
-      expect.objectContaining({ from: "memory:agent", to: "provider:codex", label: "guides behavior" }),
-      expect.objectContaining({ from: "skill:memory-review", to: "memory:pending:pmw-review-style", label: "stages" }),
-      expect.objectContaining({ from: "memory:pending:pmw-review-style", to: "memory:user", label: "awaits approval" }),
-      expect.objectContaining({ from: "memory:user", to: "skill:communication-style", label: "distills skill" }),
-      expect.objectContaining({ from: "memory:user", to: "profile:working", label: "shapes profile" }),
-      expect.objectContaining({ from: "profile:working", to: "provider:codex", label: "travels with prompt" }),
-      expect.objectContaining({ from: "skill:dashboard-knowledge-surface", to: "profile:working", label: "summarizes habit" }),
-      expect.objectContaining({
-        from: "skill:memory-review",
-        to: "memory:journal:pmj-20260623t120500000z-1",
-        label: "records receipt"
-      }),
-      expect.objectContaining({
-        from: "skill:memory-review",
-        to: "memory:evolution",
-        label: "records timeline"
-      }),
-      expect.objectContaining({
-        from: "memory:evolution",
-        to: "memory:journal:pmj-20260623t120500000z-1",
-        label: "orders receipt"
-      }),
-      expect.objectContaining({
-        from: "memory:journal:pmj-20260623t120500000z-1",
-        to: "memory:user",
-        label: "awaits approval"
-      }),
-      expect.objectContaining({ from: "skill:communication-style", to: "provider:codex", label: "guides prompt" }),
-      expect.objectContaining({ from: "skill:dashboard-knowledge-surface", to: "provider:codex", label: "guides prompt" }),
-      expect.objectContaining({ from: "browser:context", to: "session:latest", label: "observed in" }),
-      expect.objectContaining({ from: "session:latest", to: "provider:codex", label: "recalls context" }),
-      expect.objectContaining({ from: "session:recent-2", to: "provider:codex", label: "recalls context" }),
-      expect.objectContaining({ from: "provider:codex", to: "session:recent-2", label: "answered" }),
-      expect.objectContaining({ from: "session:latest", to: "skill:memory-review", label: "teaches" }),
-      expect.objectContaining({ from: "computer-use", to: "turn:current", label: "requires approval" }),
-      expect.objectContaining({ from: "alert:screen-recording-missing", to: "computer-use", label: "blocked by" })
-    ]));
-  });
-
-  it("surfaces high memory pressure as a warning graph node", () => {
-    const graph = readKnowledgeGraph({
-      ...createSnapshot(),
-      personalMemory: {
-        ...createSnapshot().personalMemory!,
-        usage: {
-          user: {
-            usedChars: 1_210,
-            limitChars: 1_375,
-            percent: 88
-          },
-          agent: {
-            usedChars: 320,
-            limitChars: 2_200,
-            percent: 14
-          }
-        }
-      }
-    });
-
-    expect(graph.nodes).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        id: "memory:user",
-        tone: "warning",
-        detail: expect.stringContaining("88% - 1,210/1,375 chars")
-      }),
-      expect.objectContaining({
-        id: "memory:agent",
-        tone: "success",
-        detail: expect.stringContaining("14% - 320/2,200 chars")
-      })
-    ]));
-  });
-
-  it("shows pending replace memory writes as revisions in the graph detail", () => {
-    const graph = readKnowledgeGraph({
-      ...createSnapshot(),
-      personalMemory: {
-        ...createSnapshot().personalMemory!,
-        pendingWriteCount: 1,
-        pendingWrites: [
-          {
-            id: "pmw-revise-progress",
-            createdAt: "2026-06-24T05:00:00.000Z",
-            source: "post-turn-review",
-            action: "replace",
-            target: "user",
-            previousContent: "User prefers concise Chinese progress updates.",
-            content: "User prefers concise Chinese-first progress updates with verification evidence."
-          }
-        ]
-      }
-    });
-
-    expect(graph.nodes).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        id: "memory:pending:pmw-revise-progress",
-        detail: "replace · from User prefers concise Chinese progress updates. -> User prefers concise Chinese-first progress updates with verification evidence."
-      })
-    ]));
-  });
-});
 
 describe("readComputerUseReadiness", () => {
   it("builds Finder Automation access steps from live permission alerts", () => {
@@ -396,7 +239,7 @@ function createSnapshot(): DashboardSnapshot {
       agentEntryCount: 1,
       sessionCount: 3,
       recentUserEntries: ["User prefers concise Chinese updates."],
-      recentAgentEntries: ["Prefer Obsidian-like dashboard surfaces."],
+      recentAgentEntries: ["Prefer compact dashboard surfaces."],
       pendingWriteCount: 1,
       pendingWrites: [
         {
@@ -419,27 +262,27 @@ function createSnapshot(): DashboardSnapshot {
           evidence: ["User prefers concise Chinese updates."]
         },
         {
-          id: "dashboard-knowledge-surface",
+          id: "dashboard-density",
           kind: "dashboard",
-          label: "Obsidian-style knowledge dashboard",
+          label: "Dense dashboard surfaces",
           description: "User wants dashboard work to feel like a linked local knowledge surface.",
-          promptHint: "Favor linked memory, sessions, skills, and graph/canvas evidence over control-plane panels.",
+          promptHint: "Keep Dashboard views compact, scannable, and focused on operational state.",
           evidenceCount: 2,
-          evidence: ["Prefer Obsidian-like dashboard surfaces."]
+          evidence: ["Prefer compact dashboard surfaces."]
         }
       ],
       workingProfile: {
         label: "Working profile",
         source: "derived-local-memory",
         portability: "plain-text",
-        summary: "Portable skfiy working profile: Concise Chinese progress updates; Obsidian-style knowledge dashboard.",
+        summary: "Portable skfiy working profile: Concise Chinese progress updates; Dense dashboard surfaces.",
         habits: [
           "Use concise Chinese progress updates.",
-          "Favor linked memory, sessions, skills, and graph/canvas evidence over control-plane panels."
+          "Keep Dashboard views compact, scannable, and focused on operational state."
         ],
         evidence: [
           "User prefers concise Chinese updates.",
-          "Prefer Obsidian-like dashboard surfaces."
+          "Prefer compact dashboard surfaces."
         ],
         memoryEntryCount: 2,
         sessionCount: 3,

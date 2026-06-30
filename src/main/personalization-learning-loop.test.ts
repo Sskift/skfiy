@@ -39,11 +39,11 @@ describe("personalization learning loop", () => {
     const runReviewTurn = vi.fn().mockResolvedValue(createCompletedTurn(
       "memory-review",
       "Hermes",
-      `{"operations":[{"action":"add","target":"user","content":"User prefers dense Obsidian-like dashboard surfaces."}]}`
+      `{"operations":[{"action":"add","target":"user","content":"User prefers dense work-focused dashboard surfaces."}]}`
     ));
 
     await recordCompletedAssistantTurnForPersonalization({
-      userInput: "以后 dashboard 要有 Obsidian 那种视觉冲击。",
+      userInput: "以后 dashboard 要密集、可扫读。",
       turn: createCompletedTurn("turn-1", "Codex", "我会记下这个偏好。"),
       browserPageContext: {
         state: "ready",
@@ -59,7 +59,7 @@ describe("personalization learning loop", () => {
     expect(sessionStore.readAll()).toEqual([
       expect.objectContaining({
         turnId: "turn-1",
-        userInput: "以后 dashboard 要有 Obsidian 那种视觉冲击。",
+        userInput: "以后 dashboard 要密集、可扫读。",
         assistantReply: "我会记下这个偏好。",
         providerLabel: "Codex",
         browserContext: {
@@ -77,17 +77,17 @@ describe("personalization learning loop", () => {
       })
     );
     expect(memoryStore.read().userEntries).toEqual([
-      "User prefers dense Obsidian-like dashboard surfaces."
+      "User prefers dense work-focused dashboard surfaces."
     ]);
     expect(memoryJournalStore.read()).toEqual([
       expect.objectContaining({
         action: "add",
-        content: "User prefers dense Obsidian-like dashboard surfaces.",
+        content: "User prefers dense work-focused dashboard surfaces.",
         providerLabel: "Codex",
         source: "post-turn-review",
         stage: "durable",
         turnId: "turn-1",
-        userInput: "以后 dashboard 要有 Obsidian 那种视觉冲击。"
+        userInput: "以后 dashboard 要密集、可扫读。"
       })
     ]);
   });
@@ -155,7 +155,7 @@ describe("personalization learning loop", () => {
     });
 
     await recordCompletedAssistantTurnForPersonalization({
-      userInput: "以后 dashboard 默认做 Obsidian 那种密集知识图谱。",
+      userInput: "以后 dashboard 默认做密集、可扫读的工作台。",
       turn: createCompletedTurn("turn-1", "Claude Code", "我会记下这个方向。"),
       browserPageContext: { state: "unavailable" },
       memoryStore,
@@ -166,7 +166,7 @@ describe("personalization learning loop", () => {
       runReviewTurn: async () => createCompletedTurn(
         "memory-review",
         "Claude Code",
-        `{"operations":[{"action":"add","target":"user","content":"User prefers dense Obsidian-like knowledge surfaces for dashboard work."}]}`
+        `{"operations":[{"action":"add","target":"user","content":"User prefers dense work-focused dashboard surfaces."}]}`
       )
     });
 
@@ -177,13 +177,13 @@ describe("personalization learning loop", () => {
         source: "post-turn-review",
         action: "add",
         target: "user",
-        content: "User prefers dense Obsidian-like knowledge surfaces for dashboard work."
+        content: "User prefers dense work-focused dashboard surfaces."
       })
     ]);
     expect(memoryJournalStore.read()).toEqual([
       expect.objectContaining({
         action: "add",
-        content: "User prefers dense Obsidian-like knowledge surfaces for dashboard work.",
+        content: "User prefers dense work-focused dashboard surfaces.",
         providerLabel: "Claude Code",
         source: "post-turn-review",
         stage: "pending",

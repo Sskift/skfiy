@@ -120,10 +120,10 @@ Acceptance for that package:
   browser page, and is anything waiting for approval or inspection.
 - Pet right-click settings stay lightweight: Background Agent choice, app policy
   summary, and permissions. Dense replay and Computer Use Planner settings are
-  hidden under the existing advanced disclosure; smoke and graph detail live in
-  secondary Dashboard areas.
-- Smoke artifacts, radar/flow charts, and the Knowledge graph remain available for
-  operators, but they are not the first mental model for ordinary use.
+  hidden under the existing advanced disclosure; smoke output stays command-line
+  debugging data instead of Dashboard product state.
+- Radar/flow charts remain secondary operator detail, but the removed Knowledge
+  graph is no longer a Dashboard surface or readiness requirement.
 - Malformed runtime snapshot state is surfaced as
   `runtime-snapshot-invalid` in Dashboard while current-turn data falls
   back to `unknown` before UI presents replay/current-turn data as trustworthy.

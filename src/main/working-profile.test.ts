@@ -10,19 +10,19 @@ describe("working profile", () => {
       memory: {
         userEntries: [
           "User prefers concise Chinese updates.",
-          "User prefers dense Obsidian-like knowledge surfaces for dashboard work.",
+          "User prefers dense work-focused dashboard surfaces.",
           "User token=secret should never be shown."
         ],
         agentEntries: [
-          "For product-facing work, verify with focused tests, build output, and smoke evidence."
+          "For product-facing work, verify with focused tests and build output."
         ]
       },
       sessions: [
         {
           turnId: "turn-1",
           createdAt: "2026-06-24T08:00:00.000Z",
-          userInput: "以后 dashboard 做得像 Obsidian，有知识图谱和双链",
-          assistantReply: "我会做成本地知识画布。",
+          userInput: "以后 dashboard 做得密集、可扫读",
+          assistantReply: "我会做成紧凑工作台。",
           providerLabel: "Hermes"
         },
         {
@@ -44,13 +44,13 @@ describe("working profile", () => {
           evidence: ["User prefers concise Chinese updates."]
         },
         {
-          id: "dashboard-knowledge-surface",
+          id: "dashboard-density",
           kind: "dashboard",
-          label: "Obsidian-style knowledge dashboard",
+          label: "Dense dashboard surfaces",
           description: "User wants dashboard work to feel like a linked local knowledge surface.",
-          promptHint: "Favor linked memory, sessions, skills, and graph/canvas evidence.",
+          promptHint: "Keep Dashboard views compact, scannable, and focused on operational state.",
           evidenceCount: 2,
-          evidence: ["User prefers dense Obsidian-like knowledge surfaces for dashboard work."]
+          evidence: ["User prefers dense work-focused dashboard surfaces."]
         }
       ]
     });
@@ -68,13 +68,13 @@ describe("working profile", () => {
       skillCount: 2
     });
     expect(profile.summary).toContain("Concise Chinese progress updates");
-    expect(profile.summary).toContain("Obsidian-style knowledge dashboard");
+    expect(profile.summary).toContain("Dense dashboard surfaces");
     expect(profile.habits).toEqual(expect.arrayContaining([
       "Use concise Chinese progress updates.",
-      "Favor linked memory, sessions, skills, and graph/canvas evidence."
+      "Keep Dashboard views compact, scannable, and focused on operational state."
     ]));
     expect(profile.evidence).toEqual(expect.arrayContaining([
-      "User prefers dense Obsidian-like knowledge surfaces for dashboard work."
+      "User prefers dense work-focused dashboard surfaces."
     ]));
     expect(JSON.stringify(profile)).not.toContain("token=secret");
   });
@@ -94,7 +94,7 @@ describe("working profile", () => {
     const profile = createWorkingProfile({
       memory: {
         userEntries: ["User prefers concise Chinese updates."],
-        agentEntries: ["Verify product-facing work with smoke evidence."]
+        agentEntries: ["Verify product-facing work with focused checks."]
       },
       personalSkills: [
         {

@@ -277,7 +277,7 @@ describe("dashboard snapshot data", () => {
         "User's API token=secret should not be displayed."
       ].join("\n---\n"),
       "/Users/tester/Library/Application Support/skfiy/memory/AGENT.md": [
-        "For dashboard work, prefer dense Obsidian-like knowledge surfaces."
+        "For dashboard work, prefer compact operator surfaces."
       ].join("\n"),
       "/Users/tester/Library/Application Support/skfiy/memory/pending-memory-writes.json": JSON.stringify({
         schemaVersion: 1,
@@ -311,12 +311,12 @@ describe("dashboard snapshot data", () => {
         JSON.stringify({
           turnId: "turn-1",
           createdAt: "2026-06-23T10:00:00.000Z",
-          userInput: "喜欢 Obsidian dashboard token=secret",
+          userInput: "喜欢密集 dashboard token=secret",
           assistantReply: "会保留这个偏好。",
           providerLabel: "Codex",
           browserContext: {
-            title: "Obsidian help",
-            url: "https://obsidian.md"
+            title: "Dashboard density help",
+            url: "https://example.test/dashboard-density"
           }
         })
       ].join("\n"),
@@ -328,10 +328,10 @@ describe("dashboard snapshot data", () => {
           stage: "durable",
           turnId: "turn-1",
           providerLabel: "Codex",
-          userInput: "喜欢 Obsidian dashboard token=secret",
+          userInput: "喜欢密集 dashboard token=secret",
           action: "add",
           target: "user",
-          content: "User prefers dense Obsidian-like knowledge surfaces for dashboard work."
+          content: "User prefers dense work-focused dashboard surfaces."
         }),
         JSON.stringify({
           id: "pmj-20260623T100500000Z-1",
@@ -374,9 +374,9 @@ describe("dashboard snapshot data", () => {
           percent: 6
         },
         agent: {
-          usedChars: 66,
+          usedChars: 53,
           limitChars: 2_200,
-          percent: 3
+          percent: 2
         }
       },
       recentUserEntries: [
@@ -384,7 +384,7 @@ describe("dashboard snapshot data", () => {
         "[redacted sensitive memory]"
       ],
       recentAgentEntries: [
-        "For dashboard work, prefer dense Obsidian-like knowledge surfaces."
+        "For dashboard work, prefer compact operator surfaces."
       ],
       pendingWriteCount: 1,
       pendingWrites: [
@@ -401,17 +401,17 @@ describe("dashboard snapshot data", () => {
         createdAt: "2026-06-23T10:00:00.000Z",
         providerLabel: "Codex",
         userInput: "[redacted sensitive memory]",
-        browserTitle: "Obsidian help",
-        browserUrl: "https://obsidian.md"
+        browserTitle: "Dashboard density help",
+        browserUrl: "https://example.test/dashboard-density"
       },
       recentSessions: [
         {
           createdAt: "2026-06-23T10:00:00.000Z",
           providerLabel: "Codex",
           userInput: "[redacted sensitive memory]",
-          recallBasis: "matched terms: dashboard, obsidian; score: 2",
-          browserTitle: "Obsidian help",
-          browserUrl: "https://obsidian.md"
+          recallBasis: "matched terms: dashboard; score: 1",
+          browserTitle: "Dashboard density help",
+          browserUrl: "https://example.test/dashboard-density"
         },
         {
           createdAt: "2026-06-23T09:55:00.000Z",
@@ -443,7 +443,7 @@ describe("dashboard snapshot data", () => {
           userInput: "[redacted sensitive memory]",
           action: "add",
           target: "user",
-          content: "User prefers dense Obsidian-like knowledge surfaces for dashboard work."
+          content: "User prefers dense work-focused dashboard surfaces."
         }
       ]
     });
@@ -454,8 +454,8 @@ describe("dashboard snapshot data", () => {
         kind: "communication"
       }),
       expect.objectContaining({
-        id: "dashboard-knowledge-surface",
-        label: "Obsidian-style knowledge dashboard",
+        id: "dashboard-density",
+        label: "Dense dashboard surfaces",
         kind: "dashboard"
       })
     ]));
@@ -468,7 +468,7 @@ describe("dashboard snapshot data", () => {
       skillCount: 2,
       habits: expect.arrayContaining([
         "Use concise Chinese progress updates; lead with the conclusion when reporting progress.",
-        "Favor linked knowledge from memory, sessions, skills, and graph/canvas evidence over control-plane panels."
+        "Keep Dashboard views compact, scannable, and focused on operational state."
       ])
     });
     expect(JSON.stringify(snapshot.personalMemory)).not.toContain("token=secret");
@@ -478,10 +478,10 @@ describe("dashboard snapshot data", () => {
     const files: Record<string, string> = {
       "/Users/tester/Library/Application Support/skfiy/memory/USER.md": [
         "User prefers concise Chinese updates.",
-        "User prefers dense Obsidian-like knowledge surfaces for dashboard work."
+        "User prefers dense work-focused dashboard surfaces."
       ].join("\n"),
       "/Users/tester/Library/Application Support/skfiy/memory/personal-skills.json": JSON.stringify({
-        disabledSkillIds: ["dashboard-knowledge-surface"],
+        disabledSkillIds: ["dashboard-density"],
         updatedAt: "2026-06-24T00:00:00.000Z"
       })
     };
@@ -500,7 +500,7 @@ describe("dashboard snapshot data", () => {
     });
 
     expect(snapshot.personalMemory).toMatchObject({
-      mutedPersonalSkillIds: ["dashboard-knowledge-surface"]
+      mutedPersonalSkillIds: ["dashboard-density"]
     });
     expect(snapshot.personalMemory?.personalSkills).toEqual(expect.arrayContaining([
       expect.objectContaining({
@@ -509,7 +509,7 @@ describe("dashboard snapshot data", () => {
     ]));
     expect(snapshot.personalMemory?.personalSkills).not.toEqual(expect.arrayContaining([
       expect.objectContaining({
-        id: "dashboard-knowledge-surface"
+        id: "dashboard-density"
       })
     ]));
   });

@@ -1268,7 +1268,7 @@ describe("dashboard loopback HTTP response helper", () => {
       "/repo/package.json": JSON.stringify({ name: "skfiy", version: "0.1.0" }),
       [userMemoryPath]: [
         "User prefers concise Chinese updates.",
-        "User prefers dense Obsidian-like knowledge surfaces for dashboard work."
+        "User prefers dense work-focused dashboard surfaces."
       ].join("\n")
     };
     const workspaceIo = {
@@ -1302,7 +1302,7 @@ describe("dashboard loopback HTTP response helper", () => {
         method: "POST",
         body: JSON.stringify({
           action: "mute",
-          skillId: "dashboard-knowledge-surface"
+          skillId: "dashboard-density"
         })
       });
 
@@ -1314,15 +1314,15 @@ describe("dashboard loopback HTTP response helper", () => {
         executesSystemMutation: true,
         result: "muted",
         personalSkills: {
-          disabledSkillIds: ["dashboard-knowledge-surface"],
+          disabledSkillIds: ["dashboard-density"],
           mutedSkillCount: 1
         }
       });
       expect(JSON.parse(files[personalSkillsPath])).toMatchObject({
-        disabledSkillIds: ["dashboard-knowledge-surface"]
+        disabledSkillIds: ["dashboard-density"]
       });
-      expect(files[userMemoryPath]).toContain("Obsidian-like knowledge surfaces");
-      expect(response.body).not.toContain("Obsidian-like knowledge surfaces");
+      expect(files[userMemoryPath]).toContain("dense work-focused dashboard surfaces");
+      expect(response.body).not.toContain("dense work-focused dashboard surfaces");
 
       const snapshotResponse = await requestUrl(`${dashboard.url}snapshot.json`);
       const snapshot = JSON.parse(snapshotResponse.body) as DashboardSnapshot;
@@ -1330,7 +1330,7 @@ describe("dashboard loopback HTTP response helper", () => {
         expect.objectContaining({ id: "communication-style" })
       ]));
       expect(snapshot.personalMemory?.personalSkills).not.toEqual(expect.arrayContaining([
-        expect.objectContaining({ id: "dashboard-knowledge-surface" })
+        expect.objectContaining({ id: "dashboard-density" })
       ]));
 
       const rejected = await requestUrl(`${dashboard.url}api/personal-skills`, {

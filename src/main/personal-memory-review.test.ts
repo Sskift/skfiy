@@ -48,11 +48,11 @@ describe("personal memory review", () => {
 
   it("extracts durable dashboard style preferences locally when provider review is unavailable", () => {
     expect(createFallbackPersonalMemoryOperations({
-      userInput: "以后 dashboard 默认做 Obsidian 那种密集知识图谱，不要营销大卡片。",
+      userInput: "以后 dashboard 默认做密集、可扫读的工作台，不要营销大卡片。",
       assistantReply: "记住了，我会按更密集的知识面板来做。",
       existingMemory: { userEntries: [], agentEntries: [] }
     })).toEqual([
-      { action: "add", target: "user", content: "User prefers dense Obsidian-like knowledge surfaces for dashboard work." },
+      { action: "add", target: "user", content: "User prefers dense work-focused dashboard surfaces." },
       { action: "add", target: "user", content: "User dislikes marketing-style hero/card-heavy dashboard layouts." }
     ]);
   });

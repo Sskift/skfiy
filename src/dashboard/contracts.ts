@@ -278,35 +278,6 @@ export interface DashboardAutomationMonitorActionResponse {
   };
 }
 
-export type DashboardKnowledgeGraphNodeKind =
-  | "memory"
-  | "session"
-  | "provider"
-  | "browser"
-  | "computer-use"
-  | "skill"
-  | "turn"
-  | "alert";
-
-export interface DashboardKnowledgeGraphNode {
-  id: string;
-  label: string;
-  kind: DashboardKnowledgeGraphNodeKind;
-  tone: "success" | "warning" | "danger" | "neutral";
-  detail?: string;
-}
-
-export interface DashboardKnowledgeGraphEdge {
-  from: string;
-  to: string;
-  label: string;
-}
-
-export interface DashboardKnowledgeGraph {
-  nodes: DashboardKnowledgeGraphNode[];
-  edges: DashboardKnowledgeGraphEdge[];
-}
-
 export interface DashboardChromeAccessRecoveryRequest {
   action: "open-popup";
   extensionId: string;

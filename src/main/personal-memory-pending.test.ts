@@ -66,7 +66,7 @@ describe("pending personal memory writes", () => {
     });
 
     pendingStore.stageOperations([
-      { action: "add", target: "agent", content: "Prefer Obsidian-style dashboard evidence." }
+      { action: "add", target: "agent", content: "Prefer compact dashboard checks." }
     ]);
     const rejected = pendingStore.reject("pmw-20260624T050000000Z-1");
 

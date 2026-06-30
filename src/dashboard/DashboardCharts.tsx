@@ -131,24 +131,6 @@ export function ActivityBarChart({
   );
 }
 
-export function readGraphTone(
-  graph: { nodes: Array<{ kind: string; tone: Tone }> },
-  kind: string
-): Tone {
-  const nodes = graph.nodes.filter((node) => node.kind === kind);
-  if (nodes.some((node) => node.tone === "danger")) {
-    return "danger";
-  }
-  if (nodes.some((node) => node.tone === "warning")) {
-    return "warning";
-  }
-  if (nodes.some((node) => node.tone === "success")) {
-    return "success";
-  }
-
-  return "neutral";
-}
-
 export function readToneScore(tone: Tone): number {
   if (tone === "success") {
     return 92;
@@ -179,4 +161,3 @@ function readRadarPoint(
 function clampScore(value: number): number {
   return Math.max(0, Math.min(100, Math.round(value)));
 }
-

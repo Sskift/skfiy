@@ -6,7 +6,6 @@ export const REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS = [
   "Assistant Provider",
   "Browser Context",
   "Waiting on you",
-  "Knowledge graph",
   "Open access page",
   "Automation monitors"
 ];
