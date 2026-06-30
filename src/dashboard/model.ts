@@ -24,7 +24,6 @@ export interface DashboardOperatorScanSummary {
   value: string;
   detail: string;
   tone: Tone;
-  meta: DashboardStatusItem[];
 }
 
 export type DashboardChatReadinessSummary = DashboardOperatorScanSummary;
@@ -772,19 +771,7 @@ export function readChatReadinessSummary(snapshot: DashboardSnapshot): Dashboard
     title: "Chat readiness",
     value: assistant?.label ?? selectedProvider?.label ?? "unknown",
     detail,
-    tone,
-    meta: [
-      {
-        label: "provider",
-        value: assistant?.mode ?? selectedProvider?.id ?? "unknown",
-        tone: assistant?.configured === false ? "warning" : "neutral"
-      },
-      {
-        label: "readiness",
-        value: readiness,
-        tone
-      }
-    ]
+    tone
   };
 }
 
@@ -801,11 +788,7 @@ export function readUserAttentionSummary(snapshot: DashboardSnapshot): Dashboard
       value: "Review pending approval",
       detail: readString(snapshot.currentTurn.command) ?? readLatestMessage(snapshot),
       tone: "warning",
-      source: "Current turn",
-      meta: [
-        { label: "turn", value: currentTurnState, tone: "warning" },
-        { label: "approval", value: approvalState || "required", tone: "warning" }
-      ]
+      source: "Current turn"
     };
   }
 
@@ -821,10 +804,7 @@ export function readUserAttentionSummary(snapshot: DashboardSnapshot): Dashboard
       value: code,
       detail: readString(runtimeSnapshotAlert.message) ?? "Runtime snapshot could not be trusted.",
       tone,
-      source: "Runtime snapshot",
-      meta: [
-        { label: "status", value: code, tone }
-      ]
+      source: "Runtime snapshot"
     };
   }
 
@@ -835,11 +815,7 @@ export function readUserAttentionSummary(snapshot: DashboardSnapshot): Dashboard
       value: nextAction.title,
       detail: nextAction.detail,
       tone: nextAction.tone,
-      source: nextAction.source,
-      meta: [
-        { label: "source", value: nextAction.source, tone: "neutral" },
-        { label: "state", value: nextAction.tone, tone: nextAction.tone }
-      ]
+      source: nextAction.source
     };
   }
 
@@ -848,15 +824,7 @@ export function readUserAttentionSummary(snapshot: DashboardSnapshot): Dashboard
     value: "No action needed",
     detail: readLatestMessage(snapshot),
     tone: "success",
-    source: "Ready",
-    meta: [
-      { label: "turn", value: currentTurnState, tone: "neutral" },
-      {
-        label: "alerts",
-        value: snapshot.alerts.length === 0 ? "none" : String(snapshot.alerts.length),
-        tone: snapshot.alerts.length === 0 ? "success" : "warning"
-      }
-    ]
+    source: "Ready"
   };
 }
 

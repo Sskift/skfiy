@@ -646,19 +646,6 @@ describe("CLI command surface", () => {
         markerObservedAt: "2026-06-20T00:00:35.000Z",
         markerAgeSeconds: 5,
         emptyReasonCode: "runtime-snapshot-missing-after-turn",
-        marker: {
-          state: "recent",
-          path: markerPath,
-          ageSeconds: 5,
-          currentTurn: {
-            state: "observing",
-            source: "runtime-turn-marker",
-            command: "capture screen redacted=[redacted]",
-            targetApp: "Finder",
-            latestMessage: "Watching the desktop.",
-            updateSource: "live-task-event"
-          }
-        },
         currentTurn: {
           state: "observing",
           source: "runtime-turn-marker",
@@ -680,6 +667,7 @@ describe("CLI command surface", () => {
         source: "runtime-turn-marker",
         command: "capture screen redacted=[redacted]"
       });
+      expect(output.runtimeSnapshot).not.toHaveProperty("marker");
       expect(textStdout.join("")).toContain(`runtime-snapshot: missing-after-turn marker-age=5s path=${snapshotPath} marker=${markerPath}`);
       expect(textStdout.join("")).toContain("current-turn: observing target=Finder source=live-task-event command=\"capture screen redacted=[redacted]\"");
       expect(`${jsonStdout.join("")}\n${textStdout.join("")}`).not.toContain("marker-secret");
@@ -736,30 +724,14 @@ describe("CLI command surface", () => {
         markerPath,
         markerAgeSeconds: 600,
         emptyReasonCode: "runtime-snapshot-stale-after-turn",
-        marker: {
-          state: "stale",
-          ageSeconds: 600,
-          currentTurn: {
-            state: "completed",
-            source: "runtime-turn-marker",
-            command: "open Chrome",
-            latestMessage: "Done."
-          }
-        },
         currentTurn: {
           state: "unknown",
           source: "runtime-turn-marker",
           emptyReasonCode: "runtime-snapshot-stale-after-turn"
-        },
-        staleEvidence: {
-          currentTurn: {
-            state: "completed",
-            source: "runtime-turn-marker",
-            command: "open Chrome",
-            latestMessage: "Done."
-          }
         }
       });
+      expect(output.runtimeSnapshot).not.toHaveProperty("marker");
+      expect(output.runtimeSnapshot).not.toHaveProperty("staleEvidence");
       expect(output.runtimeSnapshot.freshInstall).toBeUndefined();
       expect(output.runtimeSnapshot.currentTurn).toMatchObject({
         state: "unknown",

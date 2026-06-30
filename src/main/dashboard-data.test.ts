@@ -1077,20 +1077,7 @@ describe("dashboard snapshot data", () => {
       markerAgeSeconds: 30,
       snapshotAgeSeconds: 300
     });
-    expect(snapshot.runtimeHealth.runtimeSnapshot).toMatchObject({
-      staleEvidence: {
-        currentTurn: {
-          state: "executing",
-          command: "stale snapshot command",
-          source: "runtime-snapshot"
-        },
-        replay: {
-          state: "available",
-          outcome: "running",
-          source: "runtime-snapshot"
-        }
-      }
-    });
+    expect(snapshot.runtimeHealth.runtimeSnapshot).not.toHaveProperty("staleEvidence");
     expect(snapshot.alerts).toContainEqual(expect.objectContaining({
       code: "runtime-snapshot-stale-after-turn",
       severity: "warning",
@@ -1154,19 +1141,9 @@ describe("dashboard snapshot data", () => {
         state: "unknown",
         source: "runtime-snapshot",
         emptyReasonCode: "runtime-snapshot-stale-after-turn"
-      },
-      staleEvidence: {
-        currentTurn: {
-          state: "failed",
-          command: "old dashboard smoke turn",
-          latestMessage: "Previous smoke failed."
-        },
-        replay: {
-          state: "available",
-          outcome: "failed"
-        }
       }
     });
+    expect(snapshot.runtimeHealth.runtimeSnapshot).not.toHaveProperty("staleEvidence");
     expect(snapshot.currentTurn).toMatchObject({
       state: "unknown",
       source: "runtime-snapshot",

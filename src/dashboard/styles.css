@@ -1490,40 +1490,6 @@ body {
   overflow-wrap: anywhere;
 }
 
-.skfiy-dashboard-first-card-meta {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.skfiy-dashboard-first-card-meta div {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-  padding: 8px;
-  border: 1px solid rgba(148, 163, 184, 0.14);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.036);
-}
-
-.skfiy-dashboard-first-card-meta span {
-  min-width: 0;
-  color: var(--skfiy-muted-2);
-  font-size: 11px;
-  font-weight: 760;
-  line-height: 1.12;
-  text-transform: uppercase;
-}
-
-.skfiy-dashboard-first-card-meta strong {
-  min-width: 0;
-  color: var(--skfiy-text);
-  font-size: 12px;
-  font-weight: 720;
-  line-height: 1.22;
-  overflow-wrap: anywhere;
-}
-
 .skfiy-dashboard-card-header svg {
   color: var(--skfiy-teal);
 }
@@ -1769,8 +1735,7 @@ body {
 
   .skfiy-dashboard-session-recall-list li,
   .skfiy-dashboard-key-value,
-  .skfiy-dashboard-overview-meta,
-  .skfiy-dashboard-first-card-meta {
+  .skfiy-dashboard-overview-meta {
     grid-template-columns: minmax(0, 1fr);
   }
 

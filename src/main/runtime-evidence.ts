@@ -143,9 +143,7 @@ export function createRuntimeEvidence({
         snapshotAgeSeconds,
         markerPath,
         marker,
-        staleByMarker,
-        currentTurn,
-        replay
+        staleByMarker
       });
     }
 
@@ -158,7 +156,6 @@ export function createRuntimeEvidence({
         path: snapshotPath,
         observedAt,
         ageSeconds: snapshotAgeSeconds,
-        marker,
         ...markerMetadata,
         currentTurn: summarizeRuntimeCurrentTurn(currentTurn),
         replay: summarizeRuntimeReplay(replay)
@@ -203,10 +200,7 @@ function createMissingSnapshotEvidence({
           source: "runtime-turn-marker",
           reason,
           ...markerMetadata,
-          path: snapshotPath,
-          staleEvidence: {
-            currentTurn: marker.currentTurn
-          }
+          path: snapshotPath
         }
       : {
           state: readString(marker.currentTurn.state) ?? "idle",
@@ -229,7 +223,6 @@ function createMissingSnapshotEvidence({
         state,
         path: snapshotPath,
         reason,
-        marker,
         ...markerMetadata,
         currentTurn: state === "stale-after-turn"
           ? {
@@ -248,14 +241,7 @@ function createMissingSnapshotEvidence({
           source: "runtime-snapshot",
           reason,
           ...markerMetadata
-        },
-        ...(state === "stale-after-turn"
-          ? {
-              staleEvidence: {
-                currentTurn: marker.currentTurn
-              }
-            }
-          : {})
+        }
       })
     };
   }
@@ -283,9 +269,7 @@ function createStaleSnapshotEvidence({
   snapshotAgeSeconds,
   markerPath,
   marker,
-  staleByMarker,
-  currentTurn,
-  replay
+  staleByMarker
 }: {
   snapshotPath: string;
   observedAt: string;
@@ -293,8 +277,6 @@ function createStaleSnapshotEvidence({
   markerPath: string;
   marker: RuntimeTurnMarkerEvidence | undefined;
   staleByMarker: boolean;
-  currentTurn: Record<string, unknown>;
-  replay: Record<string, unknown>;
 }): RuntimeEvidence {
   const markerMetadata = {
     freshInstall: false,
@@ -337,14 +319,9 @@ function createStaleSnapshotEvidence({
       observedAt,
       ageSeconds: snapshotAgeSeconds,
       reason,
-      marker,
       ...markerMetadata,
       currentTurn: currentLiveTurn,
-      replay: replayPanel,
-      staleEvidence: {
-        currentTurn: summarizeRuntimeCurrentTurn(currentTurn),
-        replay: summarizeRuntimeReplay(replay)
-      }
+      replay: replayPanel
     })
   };
 }

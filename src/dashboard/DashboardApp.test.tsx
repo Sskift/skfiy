@@ -291,6 +291,9 @@ describe("DashboardApp", () => {
     expect(within(overview).getByRole("heading", { name: "Chat readiness" })).toBeInTheDocument();
     expect(within(overview).getByRole("heading", { name: "Browser Context" })).toBeInTheDocument();
     expect(within(overview).getByRole("heading", { name: "Waiting on you" })).toBeInTheDocument();
+    expect(within(overview).queryByText("pageControl")).not.toBeInTheDocument();
+    expect(within(overview).queryByText("host policy")).not.toBeInTheDocument();
+    expect(within(overview).queryByText("access ready")).not.toBeInTheDocument();
     expect(within(overview).queryByText(/release behind-head/i)).not.toBeInTheDocument();
 
     expect(screen.getByRole("region", { name: "Activity" })).toBeInTheDocument();
@@ -360,10 +363,12 @@ describe("DashboardApp", () => {
     expect(within(overview).getByRole("heading", { name: "Chat readiness" })).toBeInTheDocument();
     expect(within(overview).getAllByText("Codex").length).toBeGreaterThan(0);
     expect(within(overview).getByRole("heading", { name: "Browser Context" })).toBeInTheDocument();
-    expect(within(overview).getAllByText("blocked_by_chrome_host_permission").length).toBeGreaterThan(0);
+    expect(within(overview).queryByText("blocked_by_chrome_host_permission")).not.toBeInTheDocument();
     expect(within(overview).getByRole("heading", { name: "Waiting on you" })).toBeInTheDocument();
 
     expect(within(overview).getAllByText("Grant site access").length).toBeGreaterThan(0);
+    const browser = screen.getByRole("region", { name: "Browser" });
+    expect(within(browser).getAllByText("blocked_by_chrome_host_permission").length).toBeGreaterThan(0);
     const activity = screen.getByRole("region", { name: "Activity" });
     expect(within(activity).getByRole("heading", { name: "Current turn" })).toBeInTheDocument();
     expect(within(activity).getByText("turn failed")).toBeInTheDocument();

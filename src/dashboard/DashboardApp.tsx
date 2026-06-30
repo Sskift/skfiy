@@ -56,7 +56,6 @@ import {
   type DashboardChromeControlState,
   type DashboardComputerUseReadiness,
   type DashboardRecentActivity,
-  type DashboardStatusItem,
   type DashboardUserAttentionSummary,
   type Tone
 } from "./model";
@@ -704,41 +703,11 @@ function DashboardFirstScan({
   userAttention: DashboardUserAttentionSummary;
 }) {
   const browserContext = chromeControl.browserContext;
-  const browserMeta: DashboardStatusItem[] = [
-    {
-      label: "host",
-      value: chromeControl.host,
-      tone: chromeControl.host === "No active ordinary page" ? "warning" : "neutral"
-    },
-    {
-      label: "context",
-      value: browserContext.state,
-      tone: browserContext.tone
-    },
-    {
-      label: "pageControl",
-      value: chromeControl.label,
-      tone: chromeControl.tone
-    },
-    {
-      label: "host policy",
-      value: chromeControl.hostPolicy.state,
-      tone: chromeControl.hostPolicy.tone
-    },
-    {
-      label: "access",
-      value: chromeControl.browserContextAccessSteps.length === 0
-        ? "access ready"
-        : `${chromeControl.browserContextAccessSteps.length} recovery steps`,
-      tone: chromeControl.browserContextAccessSteps.length === 0 ? "success" : "warning"
-    }
-  ];
   const browserSummary = {
     title: "Browser Context",
     value: browserContext.title ?? browserContext.url ?? chromeControl.host,
     detail: browserContext.nextAction ?? browserContext.reason,
-    tone: browserContext.tone,
-    meta: browserMeta
+    tone: browserContext.tone
   };
 
   return (
@@ -788,14 +757,6 @@ function FirstScanCard({
           <StatusChip tone={summary.tone}>{summary.tone}</StatusChip>
         </div>
         <p className="skfiy-dashboard-message">{summary.detail}</p>
-        <div className="skfiy-dashboard-first-card-meta">
-          {summary.meta.map((item) => (
-            <div key={`${summary.title}-${item.label}`}>
-              <span>{item.label}</span>
-              <strong>{item.value}</strong>
-            </div>
-          ))}
-        </div>
       </Card.Content>
     </Card.Root>
   );
