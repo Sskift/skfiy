@@ -46,7 +46,6 @@ export interface ChromeReadinessSetupAction {
 
 export interface ChromeReadinessSetupGuide {
   schemaVersion: 1;
-  productPath: "dist/skfiy -> Chrome MV3 extension -> Native Messaging";
   state: ChromeReadinessState;
   extensionIds: string[];
   expectedAllowedOrigins: string[];
@@ -273,7 +272,6 @@ export function createChromeReadinessSetupGuide({
 
   return {
     schemaVersion: 1,
-    productPath: "dist/skfiy -> Chrome MV3 extension -> Native Messaging",
     state: readinessState,
     extensionIds,
     expectedAllowedOrigins: nativeHost.expectedAllowedOrigins.length > 0

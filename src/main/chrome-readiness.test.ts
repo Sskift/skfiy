@@ -134,7 +134,6 @@ describe("Chrome extension readiness diagnostics", () => {
       },
       setupGuide: {
         schemaVersion: 1,
-        productPath: "dist/skfiy -> Chrome MV3 extension -> Native Messaging",
         state: "ready",
         extensionIds,
         expectedAllowedOrigins: ["chrome-extension://abcdefghijklmnopabcdefghijklmnop/"],

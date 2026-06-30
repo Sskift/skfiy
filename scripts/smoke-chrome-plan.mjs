@@ -872,7 +872,6 @@ function hasChromeReadinessSetupGuide(guide) {
   return guide
     && typeof guide === "object"
     && guide.schemaVersion === 1
-    && guide.productPath === "dist/skfiy -> Chrome MV3 extension -> Native Messaging"
     && allowedStates.has(guide.state)
     && Array.isArray(guide.extensionIds)
     && guide.extensionIds.every((extensionId) =>

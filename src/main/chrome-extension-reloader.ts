@@ -18,8 +18,6 @@ import {
 } from "./chrome-native-host.js";
 
 export const CHROME_EXTENSION_MANAGER_BUNDLE_ID = "com.google.Chrome";
-export const CHROME_EXTENSION_RELOAD_PRODUCT_PATH =
-  "cli -> helper activate_app -> helper observe_app -> helper ocr_image -> helper click -> extension wake page -> native-host heartbeat";
 
 const DEFAULT_OPEN_SETTLE_MS = 700;
 const DEFAULT_AFTER_CLICK_SETTLE_MS = 800;
@@ -60,7 +58,6 @@ export interface ChromeExtensionReloadTarget {
 export interface ChromeExtensionReloadResult {
   schemaVersion: 1;
   result: "verified" | "clicked" | "blocked";
-  productPath: typeof CHROME_EXTENSION_RELOAD_PRODUCT_PATH;
   extensionId: string;
   managerUrl: string;
   wakeUrl: string;
@@ -117,7 +114,6 @@ export async function reloadChromeExtensionWithDesktopControl({
       return {
         schemaVersion: 1,
         result: "verified",
-        productPath: CHROME_EXTENSION_RELOAD_PRODUCT_PATH,
         extensionId: checkedExtensionId,
         managerUrl,
         wakeUrl,
@@ -149,7 +145,6 @@ export async function reloadChromeExtensionWithDesktopControl({
     return {
       schemaVersion: 1,
       result: "blocked",
-      productPath: CHROME_EXTENSION_RELOAD_PRODUCT_PATH,
       extensionId: checkedExtensionId,
       managerUrl,
       wakeUrl,
@@ -178,7 +173,6 @@ export async function reloadChromeExtensionWithDesktopControl({
     return {
       schemaVersion: 1,
       result: "blocked",
-      productPath: CHROME_EXTENSION_RELOAD_PRODUCT_PATH,
       extensionId: checkedExtensionId,
       managerUrl,
       wakeUrl,
@@ -212,7 +206,6 @@ export async function reloadChromeExtensionWithDesktopControl({
   return {
     schemaVersion: 1,
     result: verified ? "verified" : "clicked",
-    productPath: CHROME_EXTENSION_RELOAD_PRODUCT_PATH,
     extensionId: checkedExtensionId,
     managerUrl,
     wakeUrl,

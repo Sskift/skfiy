@@ -44,7 +44,6 @@ import {
   createChromeReadinessSetupGuide
 } from "./chrome-readiness.js";
 import {
-  CHROME_EXTENSION_RELOAD_PRODUCT_PATH,
   readChromeExtensionOpenerAppName,
   reloadChromeExtensionWithDesktopControl,
   type ChromeExtensionReloadInput,
@@ -772,8 +771,7 @@ export function createCliOutput(
         executesSystemMutation: true,
         result: "not-run",
         extensionId: invocation.options.extensionIds[0],
-        targetTabId: invocation.options.targetTabId,
-        productPath: CHROME_EXTENSION_RELOAD_PRODUCT_PATH
+        targetTabId: invocation.options.targetTabId
       };
     }
 
@@ -3315,7 +3313,6 @@ function createUnknownChromeSetupGuide({
 
   return {
     schemaVersion: 1,
-    productPath: "dist/skfiy -> Chrome MV3 extension -> Native Messaging",
     state: "needs_setup",
     extensionState: input.extensionState,
     nativeHostState: input.nativeHostState,
@@ -4183,7 +4180,6 @@ function createChromeExtensionInfoOutput({
     plannedMutation: false,
     executesSystemMutation: false,
     result: manifest.state === "available" ? "available" : "needs-action",
-    productPath: "chrome-extension -> Chrome unpacked extension -> Native Messaging -> dist/skfiy",
     extension: {
       state: manifest.state,
       path: extensionPath,
@@ -4574,7 +4570,6 @@ async function runChromeNativeHostCli({
         executesSystemMutation: true,
         result: "blocked",
         extensionId: invocation.options.extensionIds[0],
-        productPath: CHROME_EXTENSION_RELOAD_PRODUCT_PATH,
         reason: "reload-command-error",
         error: readErrorMessage(error),
         nextAction: "Check that Chrome is installed, Screen Recording and Accessibility are granted for skfiy, then retry."

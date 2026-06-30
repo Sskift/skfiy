@@ -3580,7 +3580,6 @@ describe("CLI command surface", () => {
       return {
         schemaVersion: 1 as const,
         result: "verified" as const,
-        productPath: "cli -> helper activate_app -> helper observe_app -> helper ocr_image -> helper click -> extension wake page -> native-host heartbeat" as const,
         extensionId: "abcdefghijklmnopabcdefghijklmnop",
         managerUrl: "chrome://extensions/",
         wakeUrl: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1",
@@ -3650,7 +3649,6 @@ describe("CLI command surface", () => {
       return {
         schemaVersion: 1 as const,
         result: "verified" as const,
-        productPath: "cli -> helper activate_app -> helper observe_app -> helper ocr_image -> helper click -> extension wake page -> native-host heartbeat" as const,
         extensionId: "abcdefghijklmnopabcdefghijklmnop",
         managerUrl: "chrome://extensions/",
         wakeUrl: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyTargetTabId=42",
@@ -3728,7 +3726,6 @@ describe("CLI command surface", () => {
     const chromeExtensionReloader = vi.fn(async () => ({
       schemaVersion: 1 as const,
       result: "blocked" as const,
-      productPath: "cli -> helper activate_app -> helper observe_app -> helper ocr_image -> helper click -> extension wake page -> native-host heartbeat" as const,
       extensionId: "abcdefghijklmnopabcdefghijklmnop",
       managerUrl: "chrome://extensions/",
       wakeUrl: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyTargetTabId=42",

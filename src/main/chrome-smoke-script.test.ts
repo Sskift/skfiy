@@ -1000,7 +1000,6 @@ function createPassingReadinessDiagnostics() {
     },
     setupGuide: {
       schemaVersion: 1,
-      productPath: "dist/skfiy -> Chrome MV3 extension -> Native Messaging",
       state: "ready",
       extensionIds: ["abcdefghijklmnopabcdefghijklmnop"],
       expectedAllowedOrigins: ["chrome-extension://abcdefghijklmnopabcdefghijklmnop/"],
