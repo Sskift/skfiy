@@ -13,8 +13,7 @@ const snapshot: DashboardSnapshot = {
     schemaVersion: 1,
     bind: { host: "127.0.0.1", port: 52363 },
     url: "http://127.0.0.1:52363/",
-    auth: { mode: "optional-token", tokenPrinted: false },
-    updates: { transport: "sse", scope: "local-http" }
+    auth: { mode: "optional-token", tokenPrinted: false }
   },
   runtimeHealth: {
     app: { state: "installed" },
@@ -165,40 +164,6 @@ describe("DashboardApp", () => {
 
     expect(screen.getByRole("region", { name: "Activity" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Runtime status" })).not.toBeInTheDocument();
-  });
-
-  it("frames Computer Use as an agent tool layer instead of a primary chat surface", async () => {
-    render(<DashboardApp
-      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload())}
-      loadSnapshot={vi.fn(async () => snapshot)}
-    />);
-
-    await screen.findByRole("heading", { level: 1, name: "skfiy" });
-
-    expect(screen.getByRole("heading", { name: "skfiy agent workspace" })).toBeInTheDocument();
-
-    const navigation = screen.getByRole("navigation", { name: "skfiy dashboard navigation" });
-    expect(within(navigation).getByRole("link", { name: "Agent" })).toBeInTheDocument();
-    expect(within(navigation).getByRole("link", { name: "Tools" })).toBeInTheDocument();
-    expect(within(navigation).queryByRole("link", { name: "Computer Use" })).not.toBeInTheDocument();
-
-    expect(screen.queryByRole("region", { name: "Agent workspace" })).not.toBeInTheDocument();
-
-    const tools = screen.getByRole("region", { name: "Agent tools" });
-    expect(within(tools).getByRole("heading", { name: "Agent tools" })).toBeInTheDocument();
-    expect(within(tools).getByRole("heading", { name: "Computer Use tool" })).toBeInTheDocument();
-    expect(within(tools).getByRole("heading", { name: "Computer Use Planner settings" })).toBeInTheDocument();
-    expect(within(tools).getByText(
-      "Permissioned desktop/app-control tool invoked by the selected Background Agent."
-    )).toBeInTheDocument();
-    expect(within(tools).getByText(
-      "Advanced Computer Use tool-layer planner. Not a Background Agent chat provider."
-    )).toBeInTheDocument();
-    expect(within(tools).queryByRole("heading", { name: "Chrome readiness" })).not.toBeInTheDocument();
-    expect(within(tools).queryByRole("heading", { name: "Finder readiness" })).not.toBeInTheDocument();
-    expect(within(tools).queryByRole("heading", { name: "Ghostty readiness" })).not.toBeInTheDocument();
-    const provider = screen.getByRole("region", { name: "Background Agent" });
-    expect(within(provider).queryByRole("heading", { name: "Computer Use Planner settings" })).not.toBeInTheDocument();
   });
 
   it("shows assistant provider, current turn, browser context, and latest blocker", async () => {

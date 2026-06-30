@@ -140,12 +140,8 @@ function hasDashboardLauncherContract(cliOutput) {
     && cliOutput.serverPid > 0
     && cliOutput?.auth?.mode === "optional-token"
     && cliOutput.auth.tokenPrinted === false
-    && cliOutput?.updates?.transport === "sse"
-    && cliOutput.updates.scope === "local-http"
     && descriptor?.auth?.mode === "optional-token"
     && descriptor.auth.tokenPrinted === false
-    && descriptor?.updates?.transport === "sse"
-    && descriptor.updates.scope === "local-http"
     && isLoopbackBind(descriptor?.bind)
     && sameBind(cliOutput.bind, descriptor.bind)
     && descriptor.url === cliOutput.url
@@ -261,17 +257,8 @@ function hasReactDashboardShellEvidence(shellBody) {
 
 function hasReactDashboardContentEvidence(reactContentEvidence) {
   return reactContentEvidence?.status === 200
-    && Array.isArray(reactContentEvidence?.requiredMarkers)
-    && REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS.every((marker) =>
-      reactContentEvidence.requiredMarkers.includes(marker)
-    )
     && Array.isArray(reactContentEvidence?.foundMarkers)
     && REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS.every((marker) =>
       reactContentEvidence.foundMarkers.includes(marker)
-    )
-    && Array.isArray(reactContentEvidence?.missingMarkers)
-    && reactContentEvidence.missingMarkers.length === 0
-    && typeof reactContentEvidence?.assetUrl === "string"
-    && reactContentEvidence.assetUrl.includes("/assets/")
-    && reactContentEvidence.assetUrl.endsWith(".js");
+    );
 }

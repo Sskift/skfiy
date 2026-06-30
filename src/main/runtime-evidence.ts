@@ -156,9 +156,7 @@ export function createRuntimeEvidence({
         path: snapshotPath,
         observedAt,
         ageSeconds: snapshotAgeSeconds,
-        ...markerMetadata,
-        currentTurn: summarizeRuntimeCurrentTurn(currentTurn),
-        replay: summarizeRuntimeReplay(replay)
+        ...markerMetadata
       })
     };
   } catch (error) {
@@ -223,25 +221,7 @@ function createMissingSnapshotEvidence({
         state,
         path: snapshotPath,
         reason,
-        ...markerMetadata,
-        currentTurn: state === "stale-after-turn"
-          ? {
-              state: "unknown",
-              source: "runtime-turn-marker",
-              reason,
-              ...markerMetadata
-            }
-          : {
-              ...marker.currentTurn,
-              reason,
-              ...markerMetadata
-            },
-        replay: {
-          state: "empty",
-          source: "runtime-snapshot",
-          reason,
-          ...markerMetadata
-        }
+        ...markerMetadata
       })
     };
   }
@@ -319,9 +299,7 @@ function createStaleSnapshotEvidence({
       observedAt,
       ageSeconds: snapshotAgeSeconds,
       reason,
-      ...markerMetadata,
-      currentTurn: currentLiveTurn,
-      replay: replayPanel
+      ...markerMetadata
     })
   };
 }

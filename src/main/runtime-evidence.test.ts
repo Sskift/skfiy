@@ -143,11 +143,7 @@ describe("runtime evidence", () => {
 
     expect(evidence.status).toMatchObject({
       state: "stale-after-turn",
-      currentTurn: {
-        state: "unknown",
-        source: "runtime-snapshot",
-        emptyReasonCode: "runtime-snapshot-stale-after-turn"
-      }
+      emptyReasonCode: "runtime-snapshot-stale-after-turn"
     });
     expect(evidence.currentTurn).toMatchObject({
       state: "unknown",

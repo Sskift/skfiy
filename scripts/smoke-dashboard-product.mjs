@@ -67,10 +67,6 @@ async function main() {
       new URL("/snapshot.json", launched.cliOutput.url).toString(),
       options.timeoutMs
     );
-    evidence.eventsResponse = await readEventStreamResponse(
-      new URL("/events", launched.cliOutput.url).toString(),
-      options.timeoutMs
-    );
     evidence.shellResponse = await readTextResponse(launched.cliOutput.url, options.timeoutMs);
     evidence.reactContentEvidence = await collectReactDashboardContentEvidence({
       dashboardUrl: launched.cliOutput.url,
@@ -82,7 +78,6 @@ async function main() {
       evidence.cliStderr,
       JSON.stringify(evidence.descriptorResponse),
       JSON.stringify(evidence.snapshotResponse),
-      JSON.stringify(evidence.eventsResponse),
       JSON.stringify(evidence.reactContentEvidence),
       evidence.shellResponse?.body ?? ""
     ]);
@@ -130,9 +125,7 @@ async function collectReactDashboardContentEvidence({
   if (!assetPath) {
     return {
       status: "skipped",
-      requiredMarkers: REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS,
       foundMarkers: [],
-      missingMarkers: REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS,
       reason: "Dashboard shell did not reference a React module asset."
     };
   }
@@ -145,13 +138,8 @@ async function collectReactDashboardContentEvidence({
   );
 
   return {
-    assetUrl,
     status: response.status,
-    requiredMarkers: REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS,
-    foundMarkers,
-    missingMarkers: REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS.filter((marker) =>
-      !foundMarkers.includes(marker)
-    )
+    foundMarkers
   };
 }
 
@@ -277,55 +265,6 @@ async function readTextResponse(url, timeoutMs, request = {}) {
       status: response.status,
       headers: Object.fromEntries(response.headers.entries()),
       body: await response.text()
-    };
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
-async function readEventStreamResponse(url, timeoutMs) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
-
-  try {
-    const response = await fetch(url, {
-      signal: controller.signal
-    });
-    const headers = Object.fromEntries(response.headers.entries());
-    let body = "";
-
-    if (!response.body) {
-      return {
-        status: response.status,
-        headers,
-        body,
-        error: "SSE response did not expose a readable body."
-      };
-    }
-
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-
-    try {
-      while (!body.includes("\n\n")) {
-        const { done, value } = await reader.read();
-
-        if (done) {
-          break;
-        }
-
-        body += decoder.decode(value, { stream: true });
-      }
-      body += decoder.decode();
-    } finally {
-      await reader.cancel().catch(() => {});
-      controller.abort();
-    }
-
-    return {
-      status: response.status,
-      headers,
-      body: body.includes("\n\n") ? body.slice(0, body.indexOf("\n\n") + 2) : body
     };
   } finally {
     clearTimeout(timeout);

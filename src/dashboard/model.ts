@@ -98,8 +98,6 @@ export interface DashboardChromeControlState {
   liveConnection: string;
   nativeHostState: string;
   tone: Tone;
-  capabilities: string[];
-  capable: boolean;
   actionable: boolean;
   actionUnavailableReason?: string;
   reason: string;
@@ -127,9 +125,6 @@ export function readChromeControlState(snapshot: DashboardSnapshot): DashboardCh
   const chromeCapturePermission = readRecord(pageControl?.chromeCapturePermission);
   const browserContext = readDashboardBrowserContextSummary(readRecord(extension?.browserContext), pageControl);
   const browserContextAccessSteps = readBrowserContextAccessSteps(pageControl);
-  const capabilityLabels = Object.entries(capabilities ?? {})
-    .filter(([, value]) => value === true || typeof value === "string")
-    .map(([key, value]) => typeof value === "string" ? `${key}: ${value}` : key);
   const state = readString(pageControl?.state) ?? "unknown";
   const capable = typeof pageControl?.capable === "boolean"
     ? pageControl.capable
@@ -182,8 +177,6 @@ export function readChromeControlState(snapshot: DashboardSnapshot): DashboardCh
       : state === "unavailable" || state === "blocked"
         ? "danger"
         : "warning",
-    capabilities: capabilityLabels,
-    capable,
     actionable,
     actionUnavailableReason,
     reason: readString(pageControl?.reason) ?? "Browser control readiness has not reported a reason.",

@@ -6,18 +6,14 @@ type MutableRecord = Record<string, any>;
 
 type DashboardSmokePlanModule = {
   classifyDashboardSmokeEvidence: (input: Record<string, unknown>) => string;
-  REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS: string[];
 };
 
 const modulePath = path.join(process.cwd(), "scripts/smoke-dashboard-plan.mjs");
 
 describe("dashboard product smoke script", () => {
   it("classifies only the dashboard product gate contract", async () => {
-    const {
-      REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS,
-      classifyDashboardSmokeEvidence
-    } = await loadDashboardSmokePlan();
-    const passedEvidence = createPassedEvidence(REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS);
+    const { classifyDashboardSmokeEvidence } = await loadDashboardSmokePlan();
+    const passedEvidence = createPassedEvidence();
 
     expect(classifyDashboardSmokeEvidence(passedEvidence)).toBe("passed");
 
@@ -37,7 +33,6 @@ describe("dashboard product smoke script", () => {
       })],
       ["missing react content marker", mutate(passedEvidence, (copy) => {
         copy.reactContentEvidence.foundMarkers = ["Chat readiness"];
-        copy.reactContentEvidence.missingMarkers = ["Browser Context"];
       })],
       ["legacy inline dashboard shell", mutate(passedEvidence, (copy) => {
         copy.shellResponse.body = "<!doctype html><html><body>legacy inline dashboard shell</body></html>";
@@ -56,7 +51,7 @@ async function loadDashboardSmokePlan(): Promise<DashboardSmokePlanModule> {
   return await import(pathToFileURL(modulePath).href) as DashboardSmokePlanModule;
 }
 
-function createPassedEvidence(requiredMarkers: string[]): MutableRecord {
+function createPassedEvidence(): MutableRecord {
   const bind = { host: "127.0.0.1", port: 51234 };
   const url = "http://127.0.0.1:51234/";
   const statePath = "/Users/tester/Library/Application Support/skfiy/dashboard-server.json";
@@ -71,7 +66,6 @@ function createPassedEvidence(requiredMarkers: string[]): MutableRecord {
     bind,
     url,
     auth: { mode: "optional-token", tokenPrinted: false },
-    updates: { transport: "sse", scope: "local-http" },
     runtime: { buildIdentity }
   };
 
@@ -107,11 +101,12 @@ function createPassedEvidence(requiredMarkers: string[]): MutableRecord {
       body: '<!doctype html><html><head><title>skfiy dashboard</title><script type="module" src="/assets/dashboard-test.js"></script></head><body><div id="dashboard-root"></div></body></html>'
     },
     reactContentEvidence: {
-      assetUrl: "http://127.0.0.1:51234/assets/dashboard-test.js",
       status: 200,
-      requiredMarkers,
-      foundMarkers: requiredMarkers,
-      missingMarkers: []
+      foundMarkers: [
+        "Chat readiness",
+        "Browser Context",
+        "Waiting on you"
+      ]
     },
     tokenLeakDetected: false
   };

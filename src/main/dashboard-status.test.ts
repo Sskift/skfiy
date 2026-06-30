@@ -18,10 +18,6 @@ describe("dashboard status descriptor", () => {
       auth: {
         mode: "optional-token",
         tokenPrinted: false
-      },
-      updates: {
-        transport: "sse",
-        scope: "local-http"
       }
     });
     expect(JSON.stringify(descriptor)).not.toContain("0.0.0.0");

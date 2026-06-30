@@ -160,8 +160,7 @@ function createSnapshot(): DashboardSnapshot {
       schemaVersion: 1,
       bind: { host: "127.0.0.1", port: 51234 },
       url: "http://127.0.0.1:51234/",
-      auth: { mode: "optional-token", tokenPrinted: false },
-      updates: { transport: "sse", scope: "local-http" }
+      auth: { mode: "optional-token", tokenPrinted: false }
     },
     runtimeHealth: {
       desktopSession: { state: "controllable" },

@@ -17,10 +17,6 @@ export interface DashboardDescriptor {
     mode: "optional-token";
     tokenPrinted: false;
   };
-  updates: {
-    transport: "sse";
-    scope: "local-http";
-  };
   runtime: {
     buildIdentity: DashboardBuildIdentity;
   };
@@ -41,10 +37,6 @@ export function createDashboardDescriptor(
     auth: {
       mode: "optional-token",
       tokenPrinted: false
-    },
-    updates: {
-      transport: "sse",
-      scope: "local-http"
     },
     runtime: {
       buildIdentity: input.buildIdentity ?? {

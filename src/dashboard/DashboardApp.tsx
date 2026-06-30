@@ -462,15 +462,6 @@ function DashboardContent({
                   </ul>
                 </div>
               ) : null}
-              <div className="skfiy-dashboard-inline-list">
-                {chromeControl.capabilities.length > 0 ? (
-                  chromeControl.capabilities.map((capability) => (
-                    <StatusChip key={capability} tone="success">{capability}</StatusChip>
-                  ))
-                ) : (
-                  <StatusChip tone="neutral">no actions</StatusChip>
-                )}
-              </div>
               <div className="skfiy-dashboard-control-panel" aria-label="Chrome host policy state">
                 <div className="skfiy-dashboard-key-value">
                   <span>Reason</span>
