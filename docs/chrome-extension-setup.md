@@ -340,22 +340,20 @@ CHROMIUM_HOST="$HOME/Library/Application Support/Chromium/NativeMessagingHosts/c
 Open a disposable `http://127.0.0.1` or `https://` test page in Chromium, grant
 the skfiy extension site access for that host, approve the skfiy host policy for
 the current turn, and click **Refresh host policy** or **Check heartbeat** in
-the extension popup. Then run the dashboard smoke with Chromium selected:
+the extension popup. Then run the Chrome smoke with Chromium selected:
 
 ```bash
-npm run smoke:dashboard -- \
+npm run smoke:chrome -- \
+  --app dist/skfiy.app \
   --extension-id plcpkkhlcacihjfohlojdknnkademlno \
   --extension-chrome-app "Chromium" \
-  --output .skfiy-smoke/dashboard-chromium-web-control.json
+  --output .skfiy-smoke/chrome-chromium-web-control.json
 ```
 
 Add `--require-passed` only after the active Chromium tab is a disposable page
 that can safely receive observe, fill, click, submit, and scroll actions. The
-smoke starts `dist/skfiy dashboard` with `SKFIY_CHROME_APP_NAME=Chromium`, then
-exercises `/api/chrome-control-action` through the installed extension id. The
-artifact should include `extensionChromeAppName: "Chromium"` and
-`dashboardChromeControlActionApi.result: "passed"` for a completed dashboard
-validation loop.
+dashboard smoke no longer performs this installed-extension action loop; it
+stays focused on the built loopback Dashboard and current snapshot shell.
 
 ## Common Blockers
 
