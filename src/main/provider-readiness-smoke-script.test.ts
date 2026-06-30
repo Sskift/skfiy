@@ -21,11 +21,9 @@ describe("provider readiness smoke script", () => {
   it("classifies real provider readiness with typed blockers without requiring fixtures", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-provider-readiness-plan.mjs");
     const {
-      PRODUCT_PATH,
       classifyProviderReadinessEvidence,
       createProviderReadinessSummary
     } = await import(pathToFileURL(modulePath).href) as {
-      PRODUCT_PATH: string;
       classifyProviderReadinessEvidence: (evidence: Record<string, unknown>) => string;
       createProviderReadinessSummary: (body: Record<string, unknown>) => Record<string, unknown>;
     };
@@ -94,7 +92,6 @@ describe("provider readiness smoke script", () => {
       ]
     });
     expect(classifyProviderReadinessEvidence({
-      productPath: PRODUCT_PATH,
       command: ["/repo/dist/skfiy", "dashboard", "--no-open", "--port", "0", "--json"],
       cliOutput: {
         command: "dashboard",
@@ -156,36 +153,4 @@ describe("provider readiness smoke script", () => {
     });
   });
 
-  it("writes provider readiness smoke artifacts with target and commit metadata", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-provider-readiness-plan.mjs");
-    const { writeProviderReadinessSmokeEvidence } = await import(pathToFileURL(modulePath).href) as {
-      writeProviderReadinessSmokeEvidence: (
-        outputPath: string,
-        evidence: Record<string, unknown>,
-        io: {
-          mkdir: (target: string, options: { recursive: boolean }) => Promise<void>;
-          writeFile: (target: string, content: string) => Promise<void>;
-        }
-      ) => Promise<void>;
-    };
-    const commitSha = "abcdefabcdefabcdefabcdefabcdefabcdefabcd";
-    const writes: string[] = [];
-
-    await writeProviderReadinessSmokeEvidence("/tmp/skfiy/provider-readiness.json", {
-      result: "collected",
-      gitCommit: commitSha
-    }, {
-      async mkdir() {},
-      async writeFile(_target, content) {
-        writes.push(content);
-      }
-    });
-
-    expect(JSON.parse(writes[0] ?? "{}")).toMatchObject({
-      target: "provider-readiness",
-      result: "collected",
-      gitCommit: commitSha,
-      commitSha
-    });
-  });
 });

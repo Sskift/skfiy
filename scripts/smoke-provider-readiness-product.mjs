@@ -5,7 +5,6 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  PRODUCT_PATH,
   classifyProviderReadinessEvidence,
   createDefaultProviderReadinessSmokeOptions,
   createProviderReadinessHelpText,
@@ -33,7 +32,6 @@ async function main() {
     timestamp: new Date().toISOString(),
     cliPath: options.cliPath,
     command: [options.cliPath, ...DASHBOARD_ARGS],
-    productPath: PRODUCT_PATH,
     runnerHasTmux: Boolean(process.env.TMUX),
     artifactPath: options.outputPath,
     realHomeDir: os.homedir(),

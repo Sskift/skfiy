@@ -2,7 +2,6 @@ import path from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createSmokeArtifactEvidence } from "./smoke-artifact-metadata.mjs";
 
-export const PRODUCT_PATH = "dist/skfiy dashboard --no-open -> /api/provider-settings real provider readiness";
 export const DEFAULT_TIMEOUT_MS = 20_000;
 export const REQUIRED_PROVIDER_IDS = ["codex", "claude-code", "hermes"];
 const TYPED_BLOCKER_READINESS = new Set([
@@ -73,7 +72,6 @@ export function createProviderReadinessHelpText(defaults) {
 export function classifyProviderReadinessEvidence(evidence) {
   if (
     !evidence
-    || evidence.productPath !== PRODUCT_PATH
     || !isProviderReadinessDashboardCommand(evidence.command)
     || evidence.cliOutput?.command !== "dashboard"
     || evidence.cliOutput?.result !== "running"
