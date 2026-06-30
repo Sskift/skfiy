@@ -216,8 +216,6 @@ function createCommandEvidence(run, result) {
     signal: result.signal ?? null,
     stdout: result.stdout,
     stderr: result.stderr,
-    stdoutJson: undefined,
-    jsonParseError: undefined,
     error: result.error,
     cleanup: result.cleanup,
     tokenLeakDetected: hasTokenLeak([result.stdout, result.stderr])
