@@ -143,8 +143,7 @@ describe("CLI command surface", () => {
       "smoke codex-plugin",
       "smoke finder",
       "smoke money-run",
-      "release check",
-      "alpha artifact"
+      "release check"
     ]);
     expect(surface.commands).toEqual(expect.arrayContaining([
       expect.objectContaining({
@@ -270,11 +269,6 @@ describe("CLI command surface", () => {
         plannedMutation: true,
         executesSystemMutation: true,
         outputShape: "chrome-host-policy"
-      }),
-      expect.objectContaining({
-        path: "alpha artifact",
-        plannedMutation: true,
-        executesSystemMutation: false
       }),
       expect.objectContaining({
         path: "smoke dashboard",
@@ -701,17 +695,14 @@ describe("CLI command surface", () => {
       url: "http://127.0.0.1:8787/",
       endpoints: {
         descriptor: "http://127.0.0.1:8787/descriptor.json",
-        snapshot: "http://127.0.0.1:8787/snapshot.json",
-        operatorEvidence: "http://127.0.0.1:8787/api/operator-evidence"
+        snapshot: "http://127.0.0.1:8787/snapshot.json"
       },
       fetch: {
         descriptor: { state: "unknown" },
-        snapshot: { state: "unknown" },
-        operatorEvidence: { state: "unknown" }
+        snapshot: { state: "unknown" }
       },
       descriptor: { state: "unknown" },
       snapshot: { state: "unknown" },
-      operatorEvidence: { state: "unknown" },
       operatorReadiness: { state: "unknown" }
     });
     expectJsonSafe(createCliOutput(status));
@@ -1108,7 +1099,7 @@ describe("CLI command surface", () => {
     });
   });
 
-  it("normalizes smoke, release, and alpha artifact paths", () => {
+  it("normalizes smoke and release paths", () => {
     const smoke = expectInvocation([
       "smoke",
       "dashboard",
@@ -1127,7 +1118,6 @@ describe("CLI command surface", () => {
       "--json-output",
       ".skfiy-release/check.json"
     ]);
-    const alpha = expectInvocation(["alpha", "artifact"]);
 
     expect(smoke).toMatchObject({
       kind: "smoke",
@@ -1161,10 +1151,6 @@ describe("CLI command surface", () => {
       kind: "release-check",
       path: "release check",
       jsonOutputPath: "/repo/.skfiy-release/check.json"
-    });
-    expect(alpha).toMatchObject({
-      kind: "alpha-artifact",
-      path: "alpha artifact"
     });
     expect(createCliOutput(smoke)).toMatchObject({
       command: "smoke dashboard",
@@ -1215,11 +1201,6 @@ describe("CLI command surface", () => {
       command: "release check",
       jsonOutputPath: "/repo/.skfiy-release/check.json",
       result: "not-run"
-    });
-    expect(createCliOutput(alpha)).toMatchObject({
-      command: "alpha artifact",
-      result: "not-run",
-      executesSystemMutation: false
     });
   });
 
@@ -6137,32 +6118,6 @@ describe("CLI command surface", () => {
         return;
       }
 
-      if (request.url === "/api/operator-evidence") {
-        response.end(JSON.stringify({
-          schemaVersion: 1,
-          generatedAt: "2026-06-20T00:00:00.000Z",
-          descriptor: {
-            url: "http://127.0.0.1:0/",
-            token: "evidence-descriptor-secret"
-          },
-          snapshot: {
-            readiness: {
-              state: "ready",
-              bearer: "Bearer evidence-secret"
-            }
-          },
-          status: {
-            state: "ready",
-            dashboardUrl: "http://127.0.0.1:0/"
-          },
-          outputPolicy: {
-            tokenFree: true,
-            source: "allowlisted-dashboard-summary"
-          }
-        }));
-        return;
-      }
-
       response.statusCode = 404;
       response.end(JSON.stringify({ error: "not found" }));
     });
@@ -6206,8 +6161,7 @@ describe("CLI command surface", () => {
         url: sanitizedUrl,
         endpoints: {
           descriptor: `${sanitizedUrl}descriptor.json`,
-          snapshot: `${sanitizedUrl}snapshot.json`,
-          operatorEvidence: `${sanitizedUrl}api/operator-evidence`
+          snapshot: `${sanitizedUrl}snapshot.json`
         },
         fetch: {
           descriptor: {
@@ -6215,10 +6169,6 @@ describe("CLI command surface", () => {
             status: 200
           },
           snapshot: {
-            state: "reachable",
-            status: 200
-          },
-          operatorEvidence: {
             state: "reachable",
             status: 200
           }
@@ -6248,18 +6198,6 @@ describe("CLI command surface", () => {
           extensionReadiness: {
             token: "[redacted]"
           }
-        },
-        operatorEvidence: {
-          schemaVersion: 1,
-          snapshot: {
-            readiness: {
-              state: "ready",
-              bearer: "redacted [redacted]"
-            }
-          },
-          outputPolicy: {
-            tokenFree: true
-          }
         }
       });
       expect(snapshotOutput).toMatchObject({
@@ -6284,7 +6222,6 @@ describe("CLI command surface", () => {
       expect(requests).toEqual([
         "/descriptor.json",
         "/snapshot.json",
-        "/api/operator-evidence",
         "/descriptor.json",
         "/snapshot.json"
       ]);
@@ -6292,8 +6229,6 @@ describe("CLI command surface", () => {
       expect(`${statusStdout.join("")}\n${snapshotStdout.join("")}`).not.toContain("descriptor-secret");
       expect(`${statusStdout.join("")}\n${snapshotStdout.join("")}`).not.toContain("snapshot-secret");
       expect(`${statusStdout.join("")}\n${snapshotStdout.join("")}`).not.toContain("operator-secret");
-      expect(`${statusStdout.join("")}\n${snapshotStdout.join("")}`).not.toContain("evidence-secret");
-      expect(`${statusStdout.join("")}\n${snapshotStdout.join("")}`).not.toContain("evidence-descriptor-secret");
       expect(`${statusStdout.join("")}\n${snapshotStdout.join("")}`).not.toContain("token=super-secret");
       expect(stderr).toEqual([]);
     } finally {

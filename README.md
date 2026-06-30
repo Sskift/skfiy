@@ -6,12 +6,12 @@ primary job is ordinary assistant conversation through a selected provider
 (Codex, Claude Code, or Hermes). When the Background Agent explicitly asks
 skfiy for desktop control, skfiy turns that bounded intent into a permissioned
 Computer Use tool request, checks app policy, permissions, risk, and approval,
-and then records replay evidence.
+and then records replay state.
 
 The final Computer Use goal is broad desktop/app control. Ghostty,
 Chromium/Chrome, Finder, and tmux are the verified routes in the current Repair
 Gate; app-agnostic desktop primitives remain internal building blocks until a
-new route has an adapter contract, policy checks, and packaged smoke evidence.
+new route has an adapter contract, policy checks, and packaged smoke output.
 Generic visible-app control remains a staged readiness gap, not a permanent
 Computer Use boundary.
 
@@ -24,7 +24,7 @@ manifest-driven and separate from the backend: skfiy first looks for a local
 then falls back to bundled original skins when no local origin art has been
 imported.
 
-## Current Local Evidence
+## Current Local Status
 
 Use the short git commit in local artifact file names. For the current machine,
 Finder Automation has passed with the compiled `skfiy.app` identity; if a future
@@ -61,18 +61,9 @@ awake first; if it reports an Automation blocker, grant the compiled
 npm run smoke:finder -- --app dist/skfiy.app --item-drag-drop --require-passed --output .skfiy-smoke/finder-<commit>.json
 ```
 
-Alpha artifact generation is intentionally separate from local smoke evidence.
-After the required smokes pass for a commit, generate release/dogfood artifacts
-with the alpha script instead of keeping stale zips around:
-
-```bash
-npm run alpha:artifact
-```
-
-Generated evidence directories are ignored by git. Keep only the current commit
-artifacts needed for active debugging and dogfood status; old alpha zips,
-historic smoke output, stale dogfood downloads, `.DS_Store`, and helper build
-caches can be deleted locally.
+Smoke outputs are local debugging artifacts, not a release proof chain. Keep
+only the current artifacts needed to debug a failing route; old
+smoke output, `.DS_Store`, and helper build caches can be deleted locally.
 
 ## Documentation Map
 
@@ -80,8 +71,6 @@ caches can be deleted locally.
   policy, and local artifact cleanup rules.
 - [docs/development-workflow.md](docs/development-workflow.md): mandatory
   product-path testing contract for user-visible work.
-- [docs/internal-alpha-build.md](docs/internal-alpha-build.md): unsigned alpha
-  artifact, GitHub pre-release, dogfood, and cohort workflow.
 - [docs/chrome-extension-setup.md](docs/chrome-extension-setup.md): canonical
   extension install, native host setup, Browser Context readiness, permission
   recovery, and bridge diagnostics.
@@ -213,7 +202,7 @@ ask skfiy to run a desktop-control intent. Computer Use is not a competing
 mode; it is the permissioned tool layer the agent calls for app control.
 
 By default the Background Agent uses Codex through `codex exec`. Configure the
-provider explicitly when dogfooding another CLI:
+provider explicitly when testing another CLI:
 
 - `SKFIY_ASSISTANT_AGENT=codex` to route pet chat through `codex exec`.
 - `SKFIY_ASSISTANT_AGENT=claude-code` to route pet chat through `claude --print`.
@@ -245,8 +234,9 @@ skfiy treats each Computer Use turn as permissioned app control, with
 target-specific risk on top. Terminal control is currently the strictest adapter
 because shell commands can mutate the whole machine.
 
-For local pet and Computer Use dogfood, skfiy defaults to bypassing the per-turn
-app policy and risk approval pause so testers do not need to approve every action.
+For local pet and Computer Use validation, skfiy defaults to bypassing the
+per-turn app policy and risk approval pause so testers do not need to approve
+every action.
 Set `SKFIY_BYPASS_APPROVAL=0`, `false`, `strict`, or `ask` before launching the
 packaged app to restore explicit approval prompts for safety validation. This
 does not bypass macOS Screen Recording or Accessibility.
@@ -268,18 +258,18 @@ helpers only.
 
 The local dashboard is an audit plane, not the primary pet UI. It binds to
 `127.0.0.1`, keeps tokens out of stdout by default, and exposes runtime health,
-permissions, current turn, replay, smoke evidence, extension state, and
+permissions, current turn, replay, smoke output, extension state, and
 long-horizon supervision. Its first screen is an operator workspace for
 Background Agent provider readiness, Browser Context, Computer Use tool status,
-permission actions, and build/smoke evidence; the graph is an auxiliary evidence
+permission actions, and build/smoke status; the graph is an auxiliary status
 view, not the homepage center. The extension state currently includes packaged CLI
-Native Messaging host manifest evidence plus the latest local extension
+Native Messaging host manifest status plus the latest local extension
 heartbeat from `chrome-extension-connection.json`. The dashboard also exposes
 `/api/chrome-host-policy` so local operator flows can show, set, and reset the
 same Chrome host policy used by the CLI and MV3 native-host bridge.
 `smoke:dashboard` seeds an isolated `runtime-snapshot.json` fixture and requires
 `/snapshot.json` to expose real `currentTurn` and `replay` fields from that
-runtime snapshot before dashboard evidence can pass. Runtime snapshots include
+runtime snapshot before dashboard status can pass. Runtime snapshots include
 bounded approval/stop state, latest action, latest verification, latest
 screenshot, timeline tail, and replay summaries so the dashboard can inspect the
 current Computer Use turn without reading raw task internals.
@@ -300,13 +290,13 @@ build identity is `stale-dashboard-build-mismatch`, not ready.
 
 Dashboard alerts now use stable blocker codes for locked `loginwindow` sessions,
 display sleep, missing TCC grants, stale Chrome extension heartbeats, stale smoke
-evidence, stale dashboard builds, release drift, Browser Context host-policy or
+output, stale dashboard builds, release drift, Browser Context host-policy or
 Chrome optional-permission blockers, Background Agent auth blockers, and
 money-run panes that need operator attention. The dashboard also reads the
 latest Finder smoke artifact so a desktop-preflight blocker such as
 `com.apple.loginwindow` is shown as `finder-automation-unproven` instead of
 being misread as a Finder Automation grant failure. The dashboard shell groups
-those alerts into Desktop session, Permissions, Chrome bridge, Smoke evidence,
+those alerts into Desktop session, Permissions, Chrome bridge, Smoke status,
 Release drift, and Runtime snapshot bands so operators see the failing domain
 before opening raw JSON.
 
@@ -314,7 +304,7 @@ Automation monitors are skfiy-owned app-process schedulers. Dashboard
 `run-now` calls are bounded, read-only one-shots and report
 `mutatesSession: false`; they do not prove that a background scheduler is still
 running. Monitor rows include scheduler state, last check, next check, last
-result, observed tmux session, and session-mutation evidence. If persisted state
+result, observed tmux session, and session-mutation status. If persisted state
 says the last result was observing but the app-process scheduler is inactive,
 the Dashboard and CLI must report the monitor as scheduler-inactive instead of
 currently observing.
@@ -347,18 +337,18 @@ file, optional host-permission model, and page-control readiness without
 requesting broader site access.
 `smoke:chrome` now also requires `nativeHostBridgeRun.result: passed` from the
 packaged `dist/skfiy -> Chrome Native Messaging heartbeat` path before Chrome
-browser-control evidence can count as passed, and installed-extension evidence
-must prove that the native host responded for the same `chrome-extension://.../`
+browser-control output can count as passed, and installed-extension output
+must show that the native host responded for the same `chrome-extension://.../`
 origin reported by the loaded adapter. It also records
 `installedExtensionRun.pageControlHealth`, `readinessSnapshot`, `blockers`, and
 `remediation`; when branded Chrome prevents automated unpacked loading, the
 artifact stays typed as `branded_chrome_load_extension_removed` and recommends
 Chrome for Testing or Chromium. The same artifact writes a top-level
-`pageControl` readiness object, including unavailable/browser-blocker evidence
+`pageControl` readiness object, including unavailable/browser-blocker status
 when the worker cannot be probed.
 The extension path is an enhanced browser-control channel, not a replacement for
 OS Accessibility or Screen Recording: Chrome can provide structured DOM,
-current-tab, screenshot, download, and host-policy evidence, while arbitrary app
+current-tab, screenshot, download, and host-policy status, while arbitrary app
 control still needs the desktop Computer Use layer for app activation, windows,
 global screenshots, pointer/keyboard actions, and non-browser UI.
 For manual extension install, Native Messaging manifest setup, heartbeat checks,
@@ -395,25 +385,25 @@ the newest `.skfiy-smoke/finder*.json` artifact, so locked/asleep desktop
 preflight blockers are separated from real Automation permission blockers.
 `status`, `doctor`, and `chrome status` also expose
 `extension.capabilities.pageSafety` plus `extension.pageSafety` /
-`preflight.chrome.pageSafety` evidence so automation can verify the Native
+`preflight.chrome.pageSafety` status so automation can verify the Native
 Messaging, ask-by-default host policy, and recent `skfiy.page.observe` heartbeat
 needed for Chrome page-safety. They now also expose structured
 `extension.pageControl` / `preflight.chrome.pageControl` readiness, including
 whether page control is ready, policy/permission blocked, or not yet probed.
-`skfiy status --json` also includes an `evidence` block for CLI-only operator
+`skfiy status --json` also includes a status block for CLI-only operator
 checks: packaged app/CLI/helper readiness, `extension.pageControl`, the current
 runtime snapshot turn summary from `runtime-snapshot.json`, and the newest
 dashboard smoke artifact summary from `.skfiy-smoke/dashboard*.json`. If the app
 has written `runtime-turn-marker.json` but `runtime-snapshot.json` is missing or
-older than the turn evidence, the CLI reports `missing-after-turn` or
-`stale-after-turn` with marker age/path evidence instead of calling the machine a
+older than the turn marker, the CLI reports `missing-after-turn` or
+`stale-after-turn` with marker age/path status instead of calling the machine a
 clean `freshInstall`. Running `skfiy status` without `--json` prints the same
 high-signal readiness fields as a stable short text summary.
 
 `plugins/skfiy/.mcp.json` points Codex at the installed `skfiy mcp serve
 --stdio` command. The Codex plugin is an adapter to the installed product, not a
 runtime replacement; desktop control still goes through skfiy's app policy,
-permission preflight, approval prompts, and replay evidence. `smoke:codex-plugin`
+permission preflight, approval prompts, and replay state. `smoke:codex-plugin`
 copies the scaffold into `.skfiy-plugin-install/` for staged marketplace proof,
 reads the installed `.mcp.json`, resolves `command: "skfiy"` through a temporary
 `PATH` to `dist/skfiy`, then runs the real Codex CLI in an isolated `CODEX_HOME`
@@ -454,77 +444,14 @@ npm run smoke:dashboard -- --output .skfiy-smoke/dashboard.json
 npm run smoke:codex-plugin -- --output .skfiy-smoke/codex-plugin.json
 npm run smoke:finder -- --item-drag-drop --output .skfiy-smoke/finder-item-drag-drop.json
 npm run smoke:money-run -- --json-output .skfiy-smoke/money-run-supervision.json
-npm run alpha:artifact -- \
-  --ui-smoke-artifact .skfiy-smoke/ui-permission-onboarding.json \
-  --smoke-artifact .skfiy-smoke/ghostty-matrix.json \
-  --chrome-smoke-artifact .skfiy-smoke/chrome-page.json \
-  --finder-smoke-artifact .skfiy-smoke/finder-item-drag-drop.json \
-  --money-run-smoke-artifact .skfiy-smoke/money-run-supervision.json
-npm run alpha:github-release -- \
-  --manifest .skfiy-alpha/skfiy-0.1.0-<commit>-macos-unsigned.json \
-  --require-current-head
-npm run dogfood:tracking-issue -- \
-  --manifest .skfiy-alpha/skfiy-0.1.0-<commit>-macos-unsigned.json \
-  --release-url https://github.com/Sskift/skfiy/releases/tag/skfiy-alpha-<commit> \
-  --tracking-issue-url https://github.com/Sskift/skfiy/issues/1 \
-  --output .skfiy-dogfood/tracking-issue-<commit>.md
-npm run dogfood:status -- \
-  --manifest .skfiy-alpha/skfiy-0.1.0-<commit>-macos-unsigned.json \
-  --tracking-issue-url https://github.com/Sskift/skfiy/issues/1 \
-  --summary .skfiy-dogfood/status-<commit>.md \
-  --json-output .skfiy-dogfood/status-<commit>.json
-npm run dogfood:assignments -- \
-  --manifest .skfiy-alpha/skfiy-0.1.0-<commit>-macos-unsigned.json \
-  --tracking-issue-url https://github.com/Sskift/skfiy/issues/1 \
-  --output .skfiy-dogfood/assignments/skfiy-alpha-<commit>.md \
-  --json-output .skfiy-dogfood/assignments/skfiy-alpha-<commit>.json
-npm run dogfood:prepare-alpha -- \
-  --release-url https://github.com/Sskift/skfiy/releases/tag/skfiy-alpha-<commit> \
-  --tester-id tester-a \
-  --tracking-issue-url https://github.com/Sskift/skfiy/issues/1 \
-  --execute
-npm run dogfood:handoff -- \
-  --manifest .skfiy-alpha/skfiy-0.1.0-<commit>-macos-unsigned.json \
-  --app <path-to-unzipped-skfiy.app> \
-  --tester-id tester-a \
-  --tracking-issue-url https://github.com/Sskift/skfiy/issues/1 \
-  --output .skfiy-dogfood/handoffs/tester-a.md
-npm run dogfood:tester -- \
-  --manifest .skfiy-alpha/skfiy-0.1.0-<commit>-macos-unsigned.json \
-  --app <path-to-unzipped-skfiy.app> \
-  --tester-id tester-a \
-  --workflows coding-terminal,screenshot-inspection \
-  --tracking-issue-url https://github.com/Sskift/skfiy/issues/1 \
-  --file-issue
-npm run dogfood:review -- \
-  --manifest .skfiy-alpha/skfiy-0.1.0-<commit>-macos-unsigned.json \
-  --issue-url https://github.com/Sskift/skfiy/issues/<filed-dogfood-issue> \
-  --tracking-issue-url https://github.com/Sskift/skfiy/issues/1 \
-  --summary .skfiy-dogfood/reviews/tester-a.md \
-  --execute
-npm run dogfood:collect -- \
-  --manifest .skfiy-alpha/skfiy-0.1.0-<commit>-macos-unsigned.json \
-  --tracking-issue-url https://github.com/Sskift/skfiy/issues/1 \
-  --reports-dir .skfiy-dogfood/reports \
-  --cohort .skfiy-dogfood/internal-alpha-cohort.json \
-  --summary .skfiy-dogfood/internal-alpha-summary.md
-npm run dogfood:cohort -- \
-  --cohort .skfiy-dogfood/internal-alpha-cohort.json \
-  --summary .skfiy-dogfood/internal-alpha-summary.md \
-  --json-output .skfiy-dogfood/internal-alpha-summary.json
-npm run dogfood:cohort -- \
-  --cohort .skfiy-dogfood/internal-alpha-cohort.json \
-  --summary .skfiy-dogfood/internal-alpha-summary-strict.md \
-  --json-output .skfiy-dogfood/internal-alpha-summary-strict.json \
-  --require-passed
 ```
 
 The UI smoke uses the compiled app bundle, drags the real desktop pet upward,
 checks the native window bounds changed, verifies the post-drag click is
-suppressed, and then clicks the pet to capture permission onboarding evidence.
+suppressed, and then clicks the pet to capture permission onboarding status.
 The dashboard smoke launches the compiled CLI dashboard with an isolated HOME,
 then runs the compiled CLI again as `skfiy status --json` without
-`--dashboard-url`; passing evidence requires status to auto-discover the
+`--dashboard-url`; passing status requires status to auto-discover the
 dashboard from `dashboard-server.json` and match the dashboard URL, PID, state
 path, readiness, and Chrome host-policy API probe.
 
@@ -536,143 +463,6 @@ analysis; `blocked` with `mainDisplayAsleep=true`, `com.apple.loginwindow`, or
 Screen Recording and Accessibility are the product blockers for Computer Use;
 other helper permission fields are diagnostic unless a future feature explicitly
 uses them.
-
-`dogfood:status` is non-mutating. Its summary includes a
-`Recommended Tester Assignments` section with copyable prepare, tester, and
-review commands for the next real tester slots and missing workflow coverage.
-Its JSON `nextActions` list also repeats the current `dogfood:prepare-alpha`
-commands when the assignment packet is current, so follow-up agents and
-dashboards can dispatch tester preparation without scraping the Markdown
-summary. When the downloaded manifest and prepared app already exist locally,
-`dogfood:status` replaces tester placeholders with the prepared paths and
-surfaces direct `dogfood:tester` next actions.
-When local smoke evidence shows `loginwindow`, display sleep, or black-screen
-desktop blockers, `dogfood:status` also prints the `smoke:desktop-session`
-preflight command to rerun after unlocking plus the passed-smoke follow-up.
-Use `--json-output` to persist the same status object as clean JSON for
-automation, dashboards, and follow-up agents without scraping npm stdout.
-After running `smoke:desktop-session`, pass
-`--desktop-session-artifact .skfiy-smoke/desktop-session-current.json` so the
-status report refreshes stale loginwindow/display-sleep blockers from the latest
-preflight instead of relying only on older product smoke artifacts.
-When a desktop blocker is present, `nextActions` includes the exact follow-up
-`dogfood:status` command with that desktop-session artifact wired in.
-When it can read GitHub comments, it also reports whether the current
-`skfiy-alpha-<commit>` assignment packet has already been posted to the tracking
-issue and adds a next action when that comment is missing.
-`dogfood:assignments` is also non-mutating. It packages those assignments into a
-copy-safe Markdown handoff for real testers without creating reports, adding
-labels, updating cohort JSON, or marking evidence accepted.
-Assignment packets include a schema marker, and `dogfood:status` treats current
-alpha packet comments without that marker as stale so maintainers know to repost
-the latest tester handoff before asking more testers to run it.
-Use `--json-output` to persist the same tester split, app bundle preflight,
-desktop session preflight, permission preflight, evidence preview gate, next
-actions, and comment command as machine-readable JSON for dashboards and
-follow-up agents.
-By default it writes the local packet and prints the GitHub issue comment command
-without running it; add `--execute` only when you want to publish that packet as
-a GitHub issue comment on the tracking issue.
-The generated assignment packet includes an `App Bundle Preflight` section, a
-`Desktop Session Preflight` section, and a `Permission Preflight` section. The
-app bundle section tells testers that `dogfood:tester` verifies the extracted
-`skfiy.app` identity, runs `codesign --verify --deep --strict`, and requires
-`designated => identifier "com.sskift.skfiy"` before product smokes, so
-permission rows are checked against the same app identity that will run. The
-desktop section surfaces locked console, `com.apple.loginwindow`, and
-display-sleep blockers from the current smoke evidence; testers should not use
-`--require-passed` until `smoke:desktop-session` passes on their machine. The
-permission section lists Screen Recording and Accessibility states and tells
-testers to use `--require-passed` only after those permissions are granted to
-the extracted `skfiy.app` and the desktop session preflight is clear.
-It also includes an `Evidence Preview Gate` section that tells testers to confirm
-`reportPreviewEligibility.eligible=true` before filing and to preserve the
-blocking checks when it is false. That gate calls out UI pet drag evidence
-explicitly, including renderer pointer events, before/after bounds, upward
-movement, and suppressed click-after-drag from the packaged app. It also calls
-out panic stop evidence from `runtimeStatus.stopTurnHotkey` plus the UI smoke
-`stopTurnBehavior`: `behaviorResult: passed`,
-`behaviorSource: renderer-escape-key-product-path`,
-`behaviorBeforeStatus: approval_required`, `behaviorAfterStatus: idle`, and
-`behaviorAfterMessage: Task stopped.`.
-The generated tester/review commands use
-`<path-to-downloaded-alpha-manifest.json>` so testers replace it with the
-manifest path produced by `dogfood:prepare-alpha` on their own machine, instead
-of copying a maintainer-local `.skfiy-alpha` path.
-It also compares the selected alpha manifest commit with the current git HEAD
-when available; a mismatch is a warning by default and a strict gate only when
-`--require-current-head` is used for pre-publication checks.
-Suggested `tester-N` ids avoid tester ids already parsed from linked reports, so
-new artifacts do not overwrite an existing tester's local evidence by accident.
-The tracking issue body includes a `Recommended Tester Assignments` section too,
-so the GitHub coordination page carries the same suggested split. Its copied
-prepare, tester, and review commands keep the same tracking issue URL, so
-workflow inference, filed-run review handoff, and accepted-report linking stay
-attached to the intended cohort.
-The tracking issue body includes a `Desktop Session Preflight` section too,
-telling testers to run `smoke:desktop-session` before `--require-passed` and to
-treat locked console, `com.apple.loginwindow`, display sleep, or black-screen
-evidence as desktop-session blockers.
-`dogfood:status` validates that the tracking issue body still includes `Desktop Session Preflight`
-and adds a refresh command when that guidance is missing.
-A stale `docs/release-evidence/latest-alpha.json` now blocks collect readiness, so
-`dogfood:status` will keep returning waiting status until the release evidence
-points at the selected alpha.
-Those GitHub commands also use the prepared-alpha manifest placeholder for
-tester/review steps, keeping the coordination issue portable across tester
-machines.
-The tracking issue and status summaries explicitly tell testers to copy
-`nextCommands.tester` and `nextCommands.review` from `dogfood:prepare-alpha`
-after the alpha is downloaded, so the app bundle path also comes from the
-prepared alpha instead of a guessed `/Applications/skfiy.app` install.
-`dogfood:prepare-alpha` can infer `--workflows` from the tracking issue body or
-the current alpha assignment packet comments when a tester id appears there, so
-copied prepare commands and generated handoffs stay aligned.
-For maintainer-only release download and app identity preflight, use a reserved
-id such as `preflight-<commit>` together with
-`--allow-synthetic-tester-id`; that local command skips assignment lookup,
-omits `--file-issue`, and cannot satisfy the real tester gate.
-Its JSON result always includes `nextCommands.tester` with the prepared manifest
-path and app bundle path filled in; real tester preparations also include
-`nextCommands.review`. Synthetic preflights stay local-only and expose no review
-command. The recommended tester command includes `--tracking-issue-url` and
-`--file-issue`, which creates only the dogfood report issue after local
-validation and writes a summary whose
-maintainer review command is already linked to the same cohort issue; maintainer
-acceptance still requires
-`dogfood:review`, whose default dry-run can be promoted with `--execute` after
-the report validates.
-`dogfood:tester` summaries include a `Smoke Results` table with each packaged
-smoke's result, product path, and permission states parsed from the smoke JSON
-stdout, so testers and maintainers can audit passed/blocked runs
-without opening every artifact by hand. When smoke artifacts include Computer
-Use event logs, the same summary now adds a `Computer Use Scorecard` with total
-runs, task success rate, manual interventions, average steps, unsafe-action
-blocks, and permission failures.
-The `dogfood:tester app bundle preflight` verifies the selected `skfiy.app` with
-`codesign --verify --deep --strict` and confirms the designated requirement
-contains `designated => identifier "com.sskift.skfiy"` before any product smoke
-runs.
-`dogfood:tester --require-passed` also runs a strict desktop-session preflight
-from the first UI smoke. If that smoke reports locked console,
-`com.apple.loginwindow`, display sleep, or black-screen evidence, the runner
-stops before Ghostty/Chrome/Finder and writes a failed `Desktop Session
-Preflight` section in the summary instead of collecting misleading product smoke
-failures.
-Workflow and passed workflow coverage in `dogfood:status` and
-`dogfood:cohort` count only verified accepted reports from real tester ids;
-`local-*`, `prepare-*`, `preflight-*`, and `synthetic-*` remain local evidence
-and cannot close required workflow coverage.
-Use `dogfood:cohort --json-output` to persist the final cohort gate result,
-blocking checks, workflow coverage, and passed workflow coverage as
-machine-readable JSON alongside the Markdown maintainer summary.
-`dogfood:status` also exposes `readiness.canRunPassedCohort` and a `Passed
-cohort gate ready` summary line, so maintainers can distinguish "ready to
-collect accepted reports" from "ready to run the final `--require-passed`
-cohort verifier". When accepted report coverage is complete but passed workflow
-coverage is still missing, its recommended tester assignment purpose becomes
-`passed-workflow-evidence`, and the generated prepare/tester commands include
-`--require-passed`.
 
 `smoke:money-run` is the first long-horizon supervision smoke for the
 post-release field task. By default it launches the compiled `dist/skfiy.app`

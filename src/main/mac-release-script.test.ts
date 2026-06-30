@@ -458,9 +458,6 @@ describe("mac release signing and notarization scripts", () => {
     const workflow = await import("node:fs").then(({ readFileSync }) =>
       readFileSync(path.join(process.cwd(), "docs", "development-workflow.md"), "utf8")
     );
-    const internalAlpha = await import("node:fs").then(({ readFileSync }) =>
-      readFileSync(path.join(process.cwd(), "docs", "internal-alpha-build.md"), "utf8")
-    );
     const activePlan = await import("node:fs").then(({ readFileSync }) =>
       readFileSync(
         path.join(
@@ -474,7 +471,7 @@ describe("mac release signing and notarization scripts", () => {
       )
     );
 
-    const combined = [workflow, internalAlpha, activePlan].join("\n");
+    const combined = [workflow, activePlan].join("\n");
 
     expect(combined).toContain("npm run release:mac:check -- --json-output .skfiy-release/mac-release-check.json");
     expect(combined).toContain("machine-readable JSON");

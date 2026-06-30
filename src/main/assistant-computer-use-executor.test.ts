@@ -196,7 +196,7 @@ describe("assistant-owned Computer Use executor", () => {
     executor.bypassApproval({
       turnId: "turn-agent-1",
       toolCallId: "turn-agent-1-tool-1",
-      reason: "Dogfood bypass enabled for this local smoke run."
+      reason: "Local validation bypass enabled for this smoke run."
     });
     const cancelled = executor.cancelToolCall({
       turnId: "turn-agent-1",
@@ -210,7 +210,7 @@ describe("assistant-owned Computer Use executor", () => {
       status: "cancelled",
       approval: {
         state: "bypassed",
-        reason: "Dogfood bypass enabled for this local smoke run."
+        reason: "Local validation bypass enabled for this smoke run."
       },
       result: {
         status: "cancelled",
@@ -246,14 +246,14 @@ describe("assistant-owned Computer Use executor", () => {
     expect(executor.bypassApproval({
       turnId: "turn-agent-1",
       toolCallId: "turn-agent-1-tool-1",
-      reason: "Default approval bypass enabled for local dogfood."
+      reason: "Default approval bypass enabled for local validation."
     })).toMatchObject({
       turnId: "turn-agent-1",
       toolCallId: "turn-agent-1-tool-1",
       status: "running",
       approval: {
         state: "bypassed",
-        reason: "Default approval bypass enabled for local dogfood."
+        reason: "Default approval bypass enabled for local validation."
       }
     });
 

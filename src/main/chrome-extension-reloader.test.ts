@@ -78,7 +78,7 @@ describe("Chrome extension reloader", () => {
     );
   });
 
-  it("can route extension wake URLs to Chromium for isolated dogfood", () => {
+  it("can route extension wake URLs to Chromium for isolated validation", () => {
     expect(readChromeExtensionOpenerAppName({ SKFIY_CHROME_APP_NAME: "Chromium" }))
       .toBe("Chromium");
     expect(readChromeExtensionOpenerAppName({ SKFIY_CHROME_APP_NAME: "  " }))

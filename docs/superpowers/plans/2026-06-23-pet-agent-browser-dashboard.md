@@ -29,11 +29,11 @@
 - Personalization hardening: unsafe manually polluted memory is still blocked from provider prompts, but Dashboard/store removal must remain able to forget the exact polluted entry so users can correct bad sediment instead of getting stuck with an invisible prompt-safe placeholder.
 - Personalization follow-up: explicit `记住:` / `remember:` and `忘记:` / `forget:` local fallback operations are required so users can directly teach or correct skfiy even when the Background Agent memory reviewer is unavailable.
 - Evidence graph follow-up: Keep the graph useful for locating memory/session/browser/tool evidence and provenance. Do not let it displace the operator workspace or regress into a read-only decorative canvas.
-- Product/UX review from 2026-06-26: the product boundary is now clear and useful for dogfood, but the default UI still reads like an engineer/operator console. The first scan should answer three questions before exposing evidence detail: can skfiy chat, can Browser Context see the current page, and is anything waiting for the user to approve or inspect.
-- Dashboard follow-up: Task 12 simplifies the first scan to Chat readiness, Browser Context, and Waiting on you. Release evidence, smoke details, radar/flow charts, and the Knowledge graph remain below the first scan as evidence/operator surfaces.
-- Pet settings follow-up: Task 12 keeps right-click settings lightweight for daily provider choice, app policy summary, and permissions. Dense replay and Computer Use Planner settings stay under the advanced disclosure; release/smoke evidence belongs in Dashboard.
+- Product/UX review from 2026-06-26: the product boundary is now clear for local validation, but the default UI still reads like an engineer/operator console. The first scan should answer three questions before exposing detail: can skfiy chat, can Browser Context see the current page, and is anything waiting for the user to approve or inspect.
+- Dashboard follow-up: Task 12 simplifies the first scan to Chat readiness, Browser Context, and Waiting on you. Smoke details, radar/flow charts, and the Knowledge graph remain below the first scan as operator surfaces.
+- Pet settings follow-up: Task 12 keeps right-click settings lightweight for daily provider choice, app policy summary, and permissions. Dense replay and Computer Use Planner settings stay under the advanced disclosure; smoke details belong in Dashboard.
 - Evidence integrity follow-up: Task 12 surfaces malformed runtime snapshots as `runtime-snapshot-invalid` Dashboard evidence and presents current-turn state as `unknown` before replay/current-turn data is trusted. CLI status reports invalid runtime snapshots as invalid with unknown current turn. CLI status/doctor readiness blockers now use the same product blocker names as smoke artifacts for locked desktop sessions (`desktop-session-blocked`), Browser Context host policy blocks (`browser-context-host-policy-blocked`), and money-run attention states (`money-run-needs-attention`).
-- Documentation hygiene: completed design specs should be folded into this active plan or canonical docs, then removed. Avoid keeping parallel `docs/superpowers/specs/*` files that can compete with the single active plan. Short API restatement notes should also be folded into canonical docs and tests; the old Dashboard evidence-summary research note has been folded into `docs/product-readiness-matrix.md`, and the old Chrome extension architecture note has been folded into `docs/chrome-extension-setup.md`, Browser Context tests, and this active plan.
+- Documentation hygiene: completed design specs should be folded into this active plan or canonical docs, then removed. Avoid keeping parallel `docs/superpowers/specs/*` files that can compete with the single active plan. Short API restatement notes should also be folded into canonical docs and tests; the old Chrome extension architecture note has been folded into `docs/chrome-extension-setup.md`, Browser Context tests, and this active plan.
 
 ## File Ownership Map
 
@@ -1851,8 +1851,6 @@ Typed blockers after this validation:
 - `auth-or-permission-blocked`: Background Agent dry-run chat failed due to auth, quota, or permission. A binary/version probe alone is only `version-ok`, not `chat-ready`.
 - `version-check-failed`: Background Agent binary exists but the provider `--version` probe failed or timed out, so neither version nor chat readiness is proven.
 - `stale-dashboard-build-mismatch`: status/doctor reached a loopback dashboard whose descriptor build identity does not match the current packaged CLI.
-- `release-artifact-older-than-head`: latest published alpha is older than current branch `HEAD`; publish a fresh alpha after product acceptance.
-
 - [x] **Step 6: Manual acceptance checklist**
 
 - [x] Pet has no diamond marker.
@@ -1892,7 +1890,7 @@ Verified commits are on branch `codex/agent-workbench-hardening`; keep this line
 
 ---
 
-## Task 12: Product Surface Simplification And Evidence Integrity
+## Task 12: Product Surface Simplification And Status Integrity
 
 **Files:**
 - Modify: `src/dashboard/DashboardApp.tsx`
@@ -1916,7 +1914,7 @@ In `src/dashboard/DashboardApp.test.tsx`, add a test named
 `keeps the default dashboard scan path focused on chat, browser context, and user action`.
 Use the existing `snapshot` fixture in that test file and assert the
 `Operator workspace` region contains these top-level headings before any
-evidence-heavy regions:
+secondary activity/status regions:
 
 ```ts
 const overview = await screen.findByRole("region", { name: "Operator workspace" });
@@ -1928,13 +1926,13 @@ expect(within(overview).queryByRole("img", { name: /agent runtime flow chart/i }
 expect(within(overview).queryByText(/release behind-head/i)).not.toBeInTheDocument();
 ```
 
-Add a second assertion that the same page still exposes the evidence-heavy
+Add a second assertion that the same page still exposes secondary status
 sections outside the first scan:
 
 ```ts
 expect(screen.getByRole("region", { name: "Activity" })).toBeInTheDocument();
 expect(screen.getByRole("region", { name: "Knowledge graph" })).toBeInTheDocument();
-expect(screen.getByRole("heading", { name: "Release gate" })).toBeInTheDocument();
+expect(screen.getByRole("heading", { name: "Runtime status" })).toBeInTheDocument();
 ```
 
 - [x] **Step 2: Run Dashboard tests and confirm they fail**
@@ -1959,10 +1957,9 @@ with three compact summary cards:
 - `Waiting on you`: approval-required turns, `money-run-needs-attention`,
   `runtime-snapshot-invalid`, or `no action needed`.
 
-Move `SignalRadarChart`, `RuntimeFlowChart`, activity bars, release evidence,
-and smoke evidence into `Activity` or a dedicated evidence subsection below the
-first scan. Keep `KnowledgeGraph` auxiliary and linked from navigation, not part
-of the ordinary first decision.
+Move `SignalRadarChart`, `RuntimeFlowChart`, activity bars, and smoke output
+into `Activity` below the first scan. Keep `KnowledgeGraph` auxiliary and linked
+from navigation, not part of the ordinary first decision.
 
 In `src/dashboard/model.ts`, add or adjust readers so the three cards do not
 duplicate parsing logic:
@@ -1987,7 +1984,7 @@ In `src/dashboard/styles.css`:
 - [x] **Step 5: Write pet settings regression tests**
 
 In `src/renderer/App.test.tsx`, add a test named
-`keeps right click settings lightweight and moves evidence detail out of the daily path`.
+`keeps right click settings lightweight and moves status detail out of the daily path`.
 Open settings and assert:
 
 ```ts
@@ -1996,7 +1993,7 @@ expect(within(settings).getByLabelText("Background Agent 设置")).toBeInTheDocu
 expect(within(settings).getByLabelText("Computer Use 设置")).toBeInTheDocument();
 expect(within(settings).getByLabelText("权限")).toBeInTheDocument();
 expect(within(settings).queryByText(/Release gate/i)).not.toBeInTheDocument();
-expect(within(settings).queryByText(/Smoke evidence/i)).not.toBeInTheDocument();
+expect(within(settings).queryByText(/Smoke status/i)).not.toBeInTheDocument();
 ```
 
 If `Computer Use Planner` remains available from the pet, keep it under the
@@ -2060,7 +2057,7 @@ Final 2026-06-27 evidence:
 - `npm run smoke:v2 -- --profile release --output .skfiy-smoke/v2/release.json --require-passed` exited 0 and recorded aggregate `result: "passed"` with three accepted scenarios: `cli-basic` (`result: "passed"`, `focusMode: "none"`, `stealsFocus: false`), `ui-product` (`result: "no-onboarding"`, `focusMode: "hidden-window"`, `stealsFocus: false`), and `dashboard-product` (`result: "passed"`, `focusMode: "hidden-window"`, `stealsFocus: false`).
 - `npm run smoke:ui -- --output .skfiy-smoke/ui-product.json` exited 0 and recorded `result: "no-onboarding"`, `launchMode: "hidden"`, `stealsFocus: false`, granted Screen Recording/Accessibility, `desktopSessionDiagnostics.state: "controllable"`, renderer screenshot `.skfiy-smoke/ui-product.png`, `petDrag.result: "passed"`, `assistantConversation.result: "passed"`, `stopTurnBehavior.result: "passed"`, and `processesAfterCleanup: []`.
 - `npm run smoke:dashboard -- --output .skfiy-smoke/dashboard-product.json` exited 0 through `dist/skfiy -> skfiy dashboard -> loopback dashboard server` with `result: "passed"`, `runtimeSnapshotCoverage.result: "passed"`, `reactContentEvidence.missingMarkers: []`, Dashboard smoke evidence reading the fresh UI artifact as `no-onboarding`, and Knowledge graph screenshot evidence at `.skfiy-smoke/dashboard-product-knowledge-graph.png`.
-- No Step 8 blocker remains. Dashboard still reports expected non-Step-8 environment alerts for optional integration/release state, including missing Chrome Native Messaging host setup, stale optional smoke evidence, and `release-artifact-older-than-head`.
+- No Step 8 blocker remains. Dashboard still reports expected non-Step-8 environment alerts for optional integration state, including missing Chrome Native Messaging host setup and stale optional smoke output.
 
 - [x] **Step 9: Commit**
 

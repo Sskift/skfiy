@@ -68,7 +68,6 @@ import {
   readChatReadinessSummary,
   readChromeControlState,
   readComputerUseReadiness,
-  readDogfoodSummary,
   readKnowledgeGraph,
   readLatestTaskSignal,
   readNextAction,
@@ -86,7 +85,6 @@ import {
   type DashboardChatReadinessSummary,
   type DashboardChromeControlState,
   type DashboardComputerUseReadiness,
-  type DashboardDogfoodSummary,
   type DashboardLatestTaskSignal,
   type DashboardNextAction,
   type DashboardReadinessSummary,
@@ -473,7 +471,6 @@ function DashboardContent({
   const activity = useMemo(() => readRecentActivity(snapshot), [snapshot]);
   const latestSignal = useMemo(() => readLatestTaskSignal(snapshot), [snapshot]);
   const runtimeEvidence = useMemo(() => readRuntimeEvidenceSummary(snapshot), [snapshot]);
-  const dogfood = useMemo(() => readDogfoodSummary(snapshot), [snapshot]);
   const nextAction = useMemo(() => readNextAction(snapshot), [snapshot]);
   const userAttention = useMemo(() => readUserAttentionSummary(snapshot), [snapshot]);
   const alerts = useMemo(() => readAlertMessages(snapshot), [snapshot]);
@@ -771,7 +768,6 @@ function DashboardContent({
           capabilities={capabilities}
           chromeControl={chromeControl}
           computerUse={computerUse}
-          dogfood={dogfood}
           knowledgeGraph={knowledgeGraph}
           nextAction={nextAction}
           readiness={readiness}
@@ -808,24 +804,6 @@ function DashboardContent({
           </Card.Root>
           <LatestSignalCard signal={latestSignal} />
           <RuntimeEvidenceCard evidence={runtimeEvidence} />
-          <Card.Root className="skfiy-dashboard-card skfiy-dashboard-card--wide" variant="secondary">
-            <Card.Header className="skfiy-dashboard-card-header">
-              <div>
-                <Card.Title>Release gate</Card.Title>
-                <Card.Description>Release drift and cohort status</Card.Description>
-              </div>
-              <Activity size={18} aria-hidden="true" />
-            </Card.Header>
-            <Card.Content className="skfiy-dashboard-card-content">
-              <p className="skfiy-dashboard-message">{dogfood.detail}</p>
-              <div className="skfiy-dashboard-inline-list">
-                <StatusChip tone={dogfood.tone}>release {dogfood.releaseDriftState}</StatusChip>
-                <StatusChip tone="neutral">dogfood {dogfood.releaseState}</StatusChip>
-                <StatusChip tone="neutral">{dogfood.cohortLabel}</StatusChip>
-                <StatusChip tone="neutral">replay {activity.replayState}</StatusChip>
-              </div>
-            </Card.Content>
-          </Card.Root>
         </div>
       </section>
 
@@ -888,7 +866,7 @@ function DashboardContent({
       >
         <div className="skfiy-dashboard-section-heading">
           <div>
-            <span>Evidence map</span>
+            <span>Knowledge map</span>
             <h2 id="knowledge-graph-title">Knowledge graph</h2>
           </div>
           <StatusChip tone="neutral">{knowledgeGraph.nodes.length} nodes</StatusChip>
@@ -1013,7 +991,6 @@ function DashboardCommandCenter({
   capabilities,
   chromeControl,
   computerUse,
-  dogfood,
   knowledgeGraph,
   nextAction,
   readiness,
@@ -1025,7 +1002,6 @@ function DashboardCommandCenter({
   capabilities: DashboardCapabilitySummary[];
   chromeControl: DashboardChromeControlState;
   computerUse: DashboardComputerUseReadiness;
-  dogfood: DashboardDogfoodSummary;
   knowledgeGraph: ReturnType<typeof readKnowledgeGraph>;
   nextAction: DashboardNextAction;
   readiness: DashboardReadinessSummary;
@@ -1036,8 +1012,7 @@ function DashboardCommandCenter({
     { label: "Readiness", score: readToneScore(readiness.tone), tone: readiness.tone },
     { label: "Desktop", score: readToneScore(computerUse.desktop.tone), tone: computerUse.desktop.tone },
     { label: "Browser", score: readToneScore(chromeControl.tone), tone: chromeControl.tone },
-    { label: "Evidence", score: readToneScore(runtimeEvidence.tone), tone: runtimeEvidence.tone },
-    { label: "Release", score: readToneScore(dogfood.tone), tone: dogfood.tone },
+    { label: "Runtime", score: readToneScore(runtimeEvidence.tone), tone: runtimeEvidence.tone },
     { label: "Alerts", score: alerts.length === 0 ? 100 : Math.max(10, 80 - alerts.length * 18), tone: alerts.length === 0 ? "success" as const : "warning" as const }
   ];
   const operationalScore = Math.round(
@@ -1048,7 +1023,7 @@ function DashboardCommandCenter({
     { label: "Memory", detail: `${knowledgeGraph.nodes.filter((node) => node.kind === "memory").length} nodes`, tone: readGraphTone(knowledgeGraph, "memory") },
     { label: "Browser", detail: chromeControl.label, tone: chromeControl.tone },
     { label: "Tool layer", detail: computerUse.desktop.value, tone: computerUse.desktop.tone },
-    { label: "Evidence", detail: runtimeEvidence.value, tone: runtimeEvidence.tone }
+    { label: "Runtime", detail: runtimeEvidence.value, tone: runtimeEvidence.tone }
   ];
   const activityBars = [
     { label: "Actions", value: activity.actionCount ?? 0, tone: "success" as const },
@@ -1106,7 +1081,7 @@ function DashboardCommandCenter({
         <section className="skfiy-dashboard-command-flow" aria-label="Runtime flow">
           <RuntimeFlowChart nodes={flowNodes} />
         </section>
-        <section className="skfiy-dashboard-command-evidence" aria-label="Evidence and activity">
+        <section className="skfiy-dashboard-command-evidence" aria-label="Status and activity">
           <div className="skfiy-dashboard-mini-chart-heading">
             <span>Activity texture</span>
             <strong>{activity.turnState}</strong>
@@ -1707,7 +1682,7 @@ function RuntimeEvidenceCard({ evidence }: { evidence: DashboardRuntimeEvidenceS
       <Card.Header className="skfiy-dashboard-card-header">
         <div>
           <Card.Title>{evidence.title}</Card.Title>
-          <Card.Description>Smoke and replay proof</Card.Description>
+          <Card.Description>Recent smoke output</Card.Description>
         </div>
         <Activity size={18} aria-hidden="true" />
       </Card.Header>

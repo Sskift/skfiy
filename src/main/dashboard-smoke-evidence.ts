@@ -272,7 +272,7 @@ function readSmokeArtifactPageSafetySummary(
   };
 
   if (runs.length === 0 && !currentPageSafety) {
-    pageSafety.reason = "Chrome smoke artifact has not reported page-level safety evidence yet.";
+    pageSafety.reason = "Chrome smoke artifact has not reported page-level safety status yet.";
   }
 
   return { pageSafety };

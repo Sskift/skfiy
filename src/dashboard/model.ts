@@ -58,14 +58,6 @@ export interface DashboardAppReadinessLane {
   tone: Tone;
 }
 
-export interface DashboardDogfoodSummary {
-  releaseState: string;
-  releaseDriftState: string;
-  cohortLabel: string;
-  detail: string;
-  tone: Tone;
-}
-
 export interface DashboardCapabilitySummary {
   id: "assistant-provider" | "computer-use" | "browser-context" | "current-turn";
   title: string;
@@ -1039,7 +1031,7 @@ export function readReadinessSummary(snapshot: DashboardSnapshot): DashboardRead
     return {
       title: "Ready for Computer Use",
       label: "ready",
-      detail: "Agent, browser, packaged runtime, and fresh evidence are aligned.",
+      detail: "Agent, browser, packaged runtime, and fresh status signals are aligned.",
       tone: "success"
     };
   }
@@ -1054,9 +1046,9 @@ export function readReadinessSummary(snapshot: DashboardSnapshot): DashboardRead
   }
 
   return {
-    title: "Needs fresh readiness evidence",
+    title: "Needs fresh readiness signal",
     label: state,
-    detail: "The runtime is present, but skfiy needs newer proof before it can be treated as ready.",
+    detail: "The runtime is present, but skfiy needs a newer smoke signal before it can be treated as ready.",
     tone: "warning"
   };
 }
@@ -1175,34 +1167,6 @@ export function readUnsupportedSmokeEvidence(snapshot: DashboardSnapshot): strin
   return unsupported.length > 0
     ? `ignored unsupported smoke: ${unsupported.join(", ")}`
     : undefined;
-}
-
-export function readDogfoodSummary(snapshot: DashboardSnapshot): DashboardDogfoodSummary {
-  const release = readRecord(snapshot.dogfoodRelease);
-  const releaseState = readString(release?.state) ?? "unknown";
-  const drift = readRecord(release?.releaseDrift);
-  const releaseDriftState = readString(drift?.state) ?? "unknown";
-  const cohort = readRecord(release?.cohort);
-  const acceptedReports = readNumber(cohort?.acceptedReportCount) ?? 0;
-  const distinctTesters = readNumber(cohort?.distinctRealTesterCount) ?? 0;
-  const ready = cohort?.ready === true;
-  const passedReady = cohort?.passedReady === true;
-
-  return {
-    releaseState,
-    releaseDriftState,
-    cohortLabel: `cohort ${acceptedReports}/${distinctTesters}`,
-    detail: ready
-      ? passedReady
-        ? "Accepted dogfood cohort has passed workflow coverage."
-        : "Accepted dogfood cohort exists, but passed workflow coverage is incomplete."
-      : "Dogfood cohort is not ready yet.",
-    tone: releaseDriftState === "behind-head"
-      ? "warning"
-      : releaseState === "cohort-ready" && passedReady
-        ? "success"
-        : "neutral"
-  };
 }
 
 export function readProviderSummaries(snapshot: DashboardSnapshot): DashboardProviderSummary[] {
@@ -1555,7 +1519,7 @@ export function readLatestTaskSignal(snapshot: DashboardSnapshot): DashboardLate
       value: evidence.value,
       detail: evidence.detail,
       tone: evidence.tone,
-      source: "Runtime evidence"
+      source: "Runtime status"
     };
   }
 
@@ -1575,13 +1539,13 @@ export function readRuntimeEvidenceSummary(snapshot: DashboardSnapshot): Dashboa
   const unsupportedTargets = readStringArray(recentSmokeEvidence?.unsupportedTargets);
   const state = readString(recentSmokeEvidence?.state) ?? "unknown";
   const detail = missingTargets.length > 0
-    ? `Missing fresh evidence: ${missingTargets.join(", ")}.`
+    ? `Missing fresh smoke output: ${missingTargets.join(", ")}.`
     : recentPassedTargets.length > 0
-      ? `Fresh evidence: ${recentPassedTargets.join(", ")}.`
-      : "No recent smoke evidence has been recorded.";
+      ? `Fresh smoke output: ${recentPassedTargets.join(", ")}.`
+      : "No recent smoke output has been recorded.";
 
   return {
-    title: "Runtime evidence",
+    title: "Runtime status",
     value: state,
     detail: unsupportedTargets.length > 0
       ? `${detail} Ignored unsupported smoke: ${unsupportedTargets.join(", ")}.`
@@ -1675,9 +1639,9 @@ export function readNextAction(snapshot: DashboardSnapshot): DashboardNextAction
   const recentSmokeEvidence = readRecord(snapshot.operatorReadiness.recentSmokeEvidence);
   const missingTargets = readStringArray(recentSmokeEvidence?.missingTargets);
   return {
-    title: readinessState === "blocked" ? "Resolve readiness blockers" : "Collect readiness evidence",
+    title: readinessState === "blocked" ? "Resolve readiness blockers" : "Collect readiness signals",
     detail: missingTargets.length > 0
-      ? `Missing fresh evidence: ${missingTargets.join(", ")}.`
+      ? `Missing fresh smoke output: ${missingTargets.join(", ")}.`
       : "Review readiness checks before starting the next turn.",
     tone: readinessState === "blocked" ? "danger" : "warning",
     source: "Readiness"
@@ -1889,10 +1853,7 @@ function readAlertActionTitle(alert: Record<string, unknown>): string {
     return "Repair Runtime State";
   }
   if (code.startsWith("smoke")) {
-    return "Refresh Smoke Evidence";
-  }
-  if (code.startsWith("release")) {
-    return "Refresh Alpha Release";
+    return "Refresh Smoke Output";
   }
 
   return "Review Dashboard Alert";

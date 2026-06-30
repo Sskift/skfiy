@@ -50,7 +50,6 @@ import {
   readNonEmptyStringValue,
   readRecord
 } from "./dashboard-record-utils.js";
-import { readWorkspaceDogfoodRelease } from "./dashboard-release-evidence.js";
 import { readLatestSmokeArtifacts } from "./dashboard-smoke-evidence.js";
 import {
   isDashboardPageControlPolicyBlocked,
@@ -79,7 +78,6 @@ export interface DashboardSnapshotInput {
   smokeEvidence?: {
     artifacts: Array<Record<string, unknown>>;
   };
-  dogfoodRelease?: Record<string, unknown>;
   longHorizon?: Record<string, unknown>;
   automation?: Record<string, unknown>;
   providerSettings?: DashboardProviderSettingsInput;
@@ -149,7 +147,6 @@ export interface DashboardSnapshot {
   smokeEvidence: {
     artifacts: Array<Record<string, unknown>>;
   };
-  dogfoodRelease: Record<string, unknown>;
   longHorizon: Record<string, unknown>;
   automation?: Record<string, unknown>;
   personalMemory?: Record<string, unknown>;
@@ -167,7 +164,6 @@ export function createDashboardSnapshot({
   currentTurn = { state: "idle" },
   replay = { state: "empty" },
   smokeEvidence = { artifacts: [] },
-  dogfoodRelease = { state: "unknown" },
   longHorizon = { state: "unknown", session: "money-run" },
   automation,
   providerSettings,
@@ -223,7 +219,6 @@ export function createDashboardSnapshot({
     smokeEvidence: {
       artifacts: smokeEvidence.artifacts.map((artifact) => cloneRecord(artifact))
     },
-    dogfoodRelease: cloneRecord(dogfoodRelease),
     longHorizon: cloneRecord(longHorizon),
     ...(automation ? { automation: cloneRecord(automation) } : {}),
     ...(personalMemory ? { personalMemory: cloneRecord(personalMemory) } : {}),
@@ -231,8 +226,7 @@ export function createDashboardSnapshot({
     alerts: createDashboardAlerts({
       permissions,
       runtimeHealth,
-      smokeEvidence,
-      dogfoodRelease
+      smokeEvidence
     })
   };
 }
@@ -316,7 +310,6 @@ export function createDashboardWorkspaceSnapshot({
     smokeEvidence: {
       artifacts: readLatestSmokeArtifacts(rootDir, snapshotGeneratedAt, io)
     },
-    dogfoodRelease: readWorkspaceDogfoodRelease(rootDir, io),
     longHorizon: readWorkspaceLongHorizon(io),
     automation: readWorkspaceAutomationMonitors(io, snapshotGeneratedAt),
     personalMemory: readWorkspacePersonalMemory(io),
@@ -1150,22 +1143,19 @@ function readDashboardFinderAutomationReason(
 function createDashboardAlerts({
   permissions,
   runtimeHealth,
-  smokeEvidence,
-  dogfoodRelease
+  smokeEvidence
 }: {
   permissions: Record<string, unknown>;
   runtimeHealth: Record<string, unknown>;
   smokeEvidence: {
     artifacts: Array<Record<string, unknown>>;
   };
-  dogfoodRelease: Record<string, unknown>;
 }): Array<Record<string, unknown>> {
   const alerts: Array<Record<string, unknown>> = [];
   const desktopSession = readRecord(runtimeHealth.desktopSession);
   const extension = readRecord(runtimeHealth.extension);
   const nativeHost = readRecord(runtimeHealth.nativeHost);
   const runtimeSnapshot = readRecord(runtimeHealth.runtimeSnapshot);
-  const releaseDrift = readRecord(dogfoodRelease.releaseDrift);
   const finderSmoke = readDashboardFinderSmokeSummary(smokeEvidence.artifacts);
   const pageControl = readDashboardPageControlEvidence(runtimeHealth, smokeEvidence.artifacts);
 
@@ -1383,7 +1373,7 @@ function createDashboardAlerts({
     alerts.push({
       code: "smoke-evidence-stale",
       severity: "warning",
-      message: `Smoke evidence is stale for: ${staleTargets.join(", ")}.`
+      message: `Smoke output is stale for: ${staleTargets.join(", ")}.`
     });
   }
 
@@ -1391,23 +1381,9 @@ function createDashboardAlerts({
     alerts.push({
       code: "smoke-evidence-unsupported",
       severity: "warning",
-      message: `Unsupported smoke evidence is ignored for product readiness: ${unsupportedTargets.join(", ")}.`,
+      message: `Unsupported smoke output is ignored for product readiness: ${unsupportedTargets.join(", ")}.`,
       unsupportedTargets,
       ...(unsupportedPassedTargets.length > 0 ? { unsupportedPassedTargets } : {})
-    });
-  }
-
-  if (releaseDrift?.state === "behind-head") {
-    alerts.push({
-      code: "release-artifact-older-than-head",
-      severity: "warning",
-      message: "Latest alpha release is older than current git HEAD.",
-      ...(typeof releaseDrift.releaseCommitSha === "string"
-        ? { releaseCommitSha: releaseDrift.releaseCommitSha }
-        : {}),
-      ...(typeof releaseDrift.currentHeadCommitSha === "string"
-        ? { currentHeadCommitSha: releaseDrift.currentHeadCommitSha }
-        : {})
     });
   }
 

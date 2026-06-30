@@ -16,7 +16,7 @@ export const REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS = [
   "Ghostty readiness",
   "Activity",
   "Latest blocker",
-  "Runtime evidence",
+  "Runtime status",
   "Assistant providers",
   "Computer Use Planner settings",
   "Knowledge graph",
@@ -189,7 +189,6 @@ export function classifyDashboardSmokeEvidence(evidence) {
     || !snapshot?.currentTurn
     || !snapshot?.replay
     || !Array.isArray(snapshot?.smokeEvidence?.artifacts)
-    || !hasDogfoodReleaseEvidence(snapshot?.dogfoodRelease)
     || !hasLongHorizonEvidence(snapshot?.longHorizon)
     || !Array.isArray(snapshot?.alerts)
   ) {
@@ -571,7 +570,7 @@ Options:
   --output <path>       Persist JSON evidence to a file.
   --extension-id <id>   Exercise /api/chrome-control-action against this installed Chrome extension id.
   --extension-chrome-app <name>
-                        Browser app for installed-extension dashboard action smoke. Use "Chromium" for dogfood.
+                        Browser app for installed-extension dashboard action smoke.
   --require-passed      Exit 2 unless the dashboard smoke result is passed.
   -h, --help            Show this help.
 `;
@@ -1391,15 +1390,6 @@ function hasChromeBlockedSmokeEvidence(artifacts, snapshot) {
   });
 }
 
-function hasDogfoodReleaseEvidence(dogfoodRelease) {
-  return typeof dogfoodRelease?.state === "string"
-    && hasLatestAlphaEvidence(dogfoodRelease.latestAlpha)
-    && hasCurrentHeadEvidence(dogfoodRelease.currentHead)
-    && hasReleaseDriftEvidence(dogfoodRelease.releaseDrift)
-    && hasManifestEvidence(dogfoodRelease.manifest)
-    && hasCohortEvidence(dogfoodRelease.cohort);
-}
-
 function hasLongHorizonEvidence(longHorizon) {
   const allowedStates = new Set([
     "observing",
@@ -1590,101 +1580,6 @@ function parseFirstServerSentEvent(body) {
   }
 }
 
-function hasLatestAlphaEvidence(latestAlpha) {
-  if (!latestAlpha || typeof latestAlpha !== "object") {
-    return false;
-  }
-
-  if (latestAlpha.state === "missing") {
-    return typeof latestAlpha.path === "string";
-  }
-
-  return (latestAlpha.state === "published" || latestAlpha.state === "present")
-    && typeof latestAlpha.tagName === "string"
-    && typeof latestAlpha.commitSha === "string"
-    && typeof latestAlpha.manifestPath === "string"
-    && typeof latestAlpha.zipPath === "string"
-    && isSha256(latestAlpha.zipSha256);
-}
-
-function hasCurrentHeadEvidence(currentHead) {
-  return currentHead?.state === "present"
-    && isCommitSha(currentHead.commitSha)
-    && typeof currentHead.shortCommit === "string"
-    && currentHead.shortCommit === currentHead.commitSha.slice(0, 7);
-}
-
-function hasReleaseDriftEvidence(releaseDrift) {
-  if (!releaseDrift || typeof releaseDrift !== "object") {
-    return false;
-  }
-
-  if (releaseDrift.state === "unknown") {
-    return typeof releaseDrift.reason === "string";
-  }
-
-  return (releaseDrift.state === "current" || releaseDrift.state === "behind-head")
-    && isCommitSha(releaseDrift.releaseCommitSha)
-    && isCommitSha(releaseDrift.currentHeadCommitSha)
-    && (
-      releaseDrift.state === "current"
-        ? releaseDrift.releaseCommitSha === releaseDrift.currentHeadCommitSha
-        : releaseDrift.releaseCommitSha !== releaseDrift.currentHeadCommitSha
-    );
-}
-
-function hasManifestEvidence(manifest) {
-  if (!manifest || typeof manifest !== "object") {
-    return false;
-  }
-
-  if (manifest.state === "missing" || manifest.state === "unknown") {
-    return typeof manifest.reason === "string" || typeof manifest.path === "string";
-  }
-
-  return manifest.state === "present"
-    && typeof manifest.path === "string"
-    && isSha256(manifest.sha256)
-    && typeof manifest.commitSha === "string"
-    && manifest.bundleIdentifier === "com.sskift.skfiy"
-    && isSha256(manifest.zipSha256);
-}
-
-function hasCohortEvidence(cohort) {
-  if (!cohort || typeof cohort !== "object") {
-    return false;
-  }
-
-  return (cohort.state === "present" || cohort.state === "missing")
-    && Number.isInteger(cohort.totalReports)
-    && cohort.totalReports >= 0
-    && Number.isInteger(cohort.acceptedReportCount)
-    && cohort.acceptedReportCount >= 0
-    && Number.isInteger(cohort.distinctRealTesterCount)
-    && cohort.distinctRealTesterCount >= 0
-    && typeof cohort.ready === "boolean"
-    && typeof cohort.passedReady === "boolean"
-    && hasWorkflowCoverage(cohort.workflowCoverage)
-    && hasWorkflowCoverage(cohort.passedWorkflowCoverage)
-    && Array.isArray(cohort.acceptedReportIssueUrls);
-}
-
-function hasWorkflowCoverage(coverage) {
-  const requiredWorkflows = [
-    "coding-terminal",
-    "screenshot-inspection",
-    "finder-file",
-    "browser-fallback"
-  ];
-
-  return coverage && typeof coverage === "object"
-    && requiredWorkflows.every((workflow) => typeof coverage[workflow] === "boolean");
-}
-
 function isSha256(value) {
   return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
-}
-
-function isCommitSha(value) {
-  return typeof value === "string" && /^[a-f0-9]{40}$/i.test(value);
 }
