@@ -101,9 +101,6 @@ export async function runDesktopSessionPreflight(options, io = defaultIo) {
     },
     artifactPath: options.outputPath,
     screenshotOutputPath: options.screenshotOutputPath,
-    permissions: undefined,
-    activeApp: undefined,
-    screenshot: undefined,
     result: "not-run"
   };
 
