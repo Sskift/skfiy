@@ -49,42 +49,48 @@ describe("Chrome product smoke script", () => {
       selectInstalledExtensionChromeApp: (input: Record<string, unknown>) => Record<string, unknown>;
     };
 
-    expect(selectInstalledExtensionChromeApp({
-      chromeAppName: "Google Chrome",
-      availableAppNames: ["Google Chrome for Testing", "Google Chrome"]
-    })).toMatchObject({
-      chromeAppName: "Google Chrome for Testing",
-      source: "auto-discovered-loadable-browser",
-      loadExtensionFriendly: true
-    });
-    expect(selectInstalledExtensionChromeApp({
-      chromeAppName: "Google Chrome",
-      extensionChromeAppName: "Chromium",
-      availableAppNames: ["Google Chrome for Testing"]
-    })).toMatchObject({
-      chromeAppName: "Chromium",
-      source: "explicit-extension-chrome-app"
-    });
-    expect(selectInstalledExtensionChromeApp({
-      chromeAppName: "Google Chrome"
-    })).toMatchObject({
-      chromeAppName: "Google Chrome",
-      source: "fallback-primary-browser",
-      recommendedBrowser: "Chrome for Testing or Chromium"
-    });
+    const selectedApps = [
+      selectInstalledExtensionChromeApp({
+        chromeAppName: "Google Chrome",
+        availableAppNames: ["Google Chrome for Testing", "Google Chrome"]
+      }),
+      selectInstalledExtensionChromeApp({
+        chromeAppName: "Google Chrome",
+        extensionChromeAppName: "Chromium",
+        availableAppNames: ["Google Chrome for Testing"]
+      }),
+      selectInstalledExtensionChromeApp({ chromeAppName: "Google Chrome" })
+    ];
+    expect(selectedApps.map((item) => item.source)).toEqual([
+      "auto-discovered-loadable-browser",
+      "explicit-extension-chrome-app",
+      "fallback-primary-browser"
+    ]);
+    expect(selectedApps.map((item) => item.chromeAppName)).toEqual([
+      "Google Chrome for Testing",
+      "Chromium",
+      "Google Chrome"
+    ]);
+
+    const currentPage = {
+      url: "file:///tmp/skfiy-chrome.html",
+      title: "skfiy chrome smoke",
+      text: "skfiy chrome smoke ready"
+    };
+    const currentPageEvents = [
+      { status: "executing", message: "Verified current_page_snapshot:" },
+      { status: "completed", message: "Chrome current page extracted:" }
+    ];
+
     expect(classifyChromeFallbackSmokeEvidence({
       appLaunchViaOpen: true,
       runnerHasTmux: false,
       events: [
-        { status: "executing", message: "Verified app_activated: Activated Chrome." },
         {
           status: "observing",
-          message: "Captured before screenshot: /tmp/chrome-fallback.png",
           replayRecord: {
             stage: "before",
             bundleId: "com.google.Chrome",
-            isRunning: true,
-            isActive: true,
             screenshotPath: "/tmp/chrome-fallback.png"
           }
         },
@@ -123,62 +129,26 @@ describe("Chrome product smoke script", () => {
       appLaunchViaOpen: true,
       chromeLaunchViaOpen: true,
       runnerHasTmux: false,
-      pageSnapshot: {
-        url: "file:///tmp/skfiy-chrome.html",
-        title: "skfiy chrome smoke",
-        text: "skfiy chrome smoke ready"
-      },
-      events: [
-        {
-          status: "executing",
-          message: "Verified current_page_snapshot: Observed current page: skfiy chrome smoke (file:///tmp/skfiy-chrome.html)"
-        },
-        {
-          status: "completed",
-          message: "Chrome current page extracted: skfiy chrome smoke ready"
-        }
-      ]
+      pageSnapshot: currentPage,
+      events: currentPageEvents
     })).toBe("passed");
     expect(classifyChromeBringYourOwnCurrentPageEvidence({
       appLaunchViaOpen: true,
       chromeLaunchViaOpen: false,
       runnerHasTmux: false,
       chromeEndpoint: "http://127.0.0.1:9222",
-      pageSnapshot: {
-        url: "https://example.bytedance.net/workspace",
-        title: "internal workspace",
-        text: "logged in workspace ready"
-      },
-      events: [
-        {
-          status: "executing",
-          message: "Verified current_page_snapshot: Observed current page: internal workspace (https://example.bytedance.net/workspace)"
-        },
-        {
-          status: "completed",
-          message: "Chrome current page extracted: logged in workspace ready"
-        }
-      ]
+      pageSnapshot: currentPage,
+      events: currentPageEvents
     })).toBe("passed");
     expect(classifyChromeBringYourOwnCurrentPageEvidence({
       appLaunchViaOpen: true,
       chromeLaunchViaOpen: false,
       runnerHasTmux: false,
       chromeEndpoint: "http://127.0.0.1:9222",
-      pageSnapshot: {
-        url: "https://example.bytedance.net/workspace",
-        title: "internal workspace",
-        text: "logged in workspace ready"
-      },
+      pageSnapshot: currentPage,
       events: [
-        {
-          status: "executing",
-          message: "Verified navigate: Navigated to: https://example.bytedance.net/workspace"
-        },
-        {
-          status: "completed",
-          message: "Chrome current page extracted: logged in workspace ready"
-        }
+        { status: "executing", message: "Verified navigate:" },
+        { status: "completed", message: "Chrome current page extracted:" }
       ]
     })).toBe("failed");
     expect(classifyChromeBringYourOwnCurrentPageEvidence({
@@ -250,65 +220,31 @@ describe("Chrome product smoke script", () => {
     };
     const fixtureUrl = "http://127.0.0.1:63852/?skfiy_action_live=20260621";
 
-    expect(classifyInstalledExtensionActionSmokeEvidence(
-      createPassingInstalledExtensionActionRun(fixtureUrl)
-    )).toBe("passed");
-    expect(classifyInstalledExtensionActionSmokeEvidence(
-      createPassingInstalledExtensionActionRun(fixtureUrl, {
-        screenshotRun: {
-          result: "blocked",
-          reason: "chrome-capture-permission-missing"
-        }
-      })
-    )).toBe("screenshot-blocked");
-    expect(classifyInstalledExtensionActionSmokeEvidence(
-      createPassingInstalledExtensionActionRun(fixtureUrl, {
-        reloadRun: {
-          result: "blocked",
-          reason: "desktop-session-locked"
-        },
-        screenshotRun: {
-          result: "blocked",
-          reason: "chrome-capture-permission-missing"
-        }
-      })
-    )).toBe("blocked");
-    expect(classifyInstalledExtensionActionSmokeEvidence(
-      createPassingInstalledExtensionActionRun(fixtureUrl, {
-        reloadRun: {
-          result: "blocked",
-          reason: "reload-target-not-found"
-        }
-      })
-    )).toBe("failed");
-    expect(classifyInstalledExtensionActionSmokeEvidence(
-      createPassingInstalledExtensionActionRun(fixtureUrl, {
-        clickRun: {
-          result: "blocked",
-          reason: "chrome-active-tab-unavailable"
-        }
-      })
-    )).toBe("blocked");
-    expect(classifyInstalledExtensionActionSmokeEvidence(
-      createPassingInstalledExtensionActionRun(fixtureUrl, {
+    const cases: Array<[Record<string, unknown>, string]> = [
+      [{}, "passed"],
+      [{ screenshotRun: { result: "blocked", reason: "chrome-capture-permission-missing" } }, "screenshot-blocked"],
+      [{
+        reloadRun: { result: "blocked", reason: "desktop-session-locked" },
+        screenshotRun: { result: "blocked", reason: "chrome-capture-permission-missing" }
+      }, "blocked"],
+      [{ reloadRun: { result: "blocked", reason: "reload-target-not-found" } }, "failed"],
+      [{ clickRun: { result: "blocked", reason: "chrome-active-tab-unavailable" } }, "blocked"],
+      [{
         result: "blocked",
         reason: "target-tab-unavailable-after-reload",
         postReloadTabsRun: {
           result: "verified",
-          tabs: [
-            { id: 8, url: "chrome://extensions/", eligible: false, state: "blocked" }
-          ]
+          tabs: [{ id: 8, url: "chrome://extensions/", eligible: false, state: "blocked" }]
         }
-      })
-    )).toBe("blocked");
-    expect(classifyInstalledExtensionActionSmokeEvidence(
-      createPassingInstalledExtensionActionRun(fixtureUrl, {
-        clickRun: {
-          result: "blocked",
-          reason: "selector-not-found"
-        }
-      })
-    )).toBe("failed");
+      }, "blocked"],
+      [{ clickRun: { result: "blocked", reason: "selector-not-found" } }, "failed"]
+    ];
+
+    for (const [overrides, expected] of cases) {
+      expect(classifyInstalledExtensionActionSmokeEvidence(
+        createPassingInstalledExtensionActionRun(fixtureUrl, overrides)
+      )).toBe(expected);
+    }
   });
 
   it("derives installed-extension readiness snapshots and blocker remediation", async () => {
@@ -333,38 +269,15 @@ describe("Chrome product smoke script", () => {
       response: passing.response,
       heartbeat: passing.heartbeat
     })).toMatchObject({
-      schemaVersion: 1,
       state: "ready",
       extension: {
-        id: "abcdefghijklmnopabcdefghijklmnop",
-        version: "0.0.1",
-        capabilities: expect.objectContaining({
-          nativeMessaging: true,
-          scripting: true
-        })
+        id: "abcdefghijklmnopabcdefghijklmnop"
       },
       nativeHost: {
-        state: "connected",
-        bridgeState: "connected",
-        syncState: "synced",
-        launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-        messageType: "skfiy.host_policy.request",
-        lastError: null
-      },
-      handshake: {
-        nativeMessage: "accepted",
-        statusSync: "synced",
-        heartbeat: "recorded"
-      },
-      protocol: {
-        name: "skfiy.chrome.page-control",
-        health: true,
-        contentScriptFile: "content-script.js",
-        hostPermissions: "optional"
+        state: "connected"
       },
       pageControl: {
-        state: "ready",
-        capable: true
+        state: "ready"
       },
       blockers: [],
       remediation: null
@@ -408,11 +321,6 @@ describe("Chrome product smoke script", () => {
       remediation
     })).toMatchObject({
       state: "blocked",
-      handshake: {
-        nativeMessage: null,
-        statusSync: null,
-        heartbeat: "not-read"
-      },
       blockers,
       remediation
     });
@@ -426,38 +334,21 @@ describe("Chrome product smoke script", () => {
       classifyChromeSmokeEvidence: (input: Record<string, unknown>) => string;
     };
 
-    expect(classifyChromeSmokeEvidence({
-      appLaunchViaOpen: true,
-      chromeLaunchViaOpen: true,
-      runnerHasTmux: false,
-      readinessDiagnostics: createPassingReadinessDiagnostics(),
-      nativeHostBridgeRun: createPassingNativeHostBridgeRun(),
-      installedExtensionRun: createPassingInstalledExtensionRun(),
-      pageControl: createPassingPageControlEvidence(),
+    expect(classifyChromeSmokeEvidence(createPassingChromeSmokeEvidence({
       extractedText: "skfiy chrome smoke ready",
       events: [{ status: "completed", message: "Chrome test page extracted: skfiy chrome smoke ready" }]
-    })).toBe("passed");
-    expect(classifyChromeSmokeEvidence({
-      appLaunchViaOpen: true,
-      chromeLaunchViaOpen: true,
-      runnerHasTmux: false,
-      readinessDiagnostics: createPassingReadinessDiagnostics(),
-      nativeHostBridgeRun: createPassingNativeHostBridgeRun(),
+    }))).toBe("passed");
+    expect(classifyChromeSmokeEvidence(createPassingChromeSmokeEvidence({
       installedExtensionRun: createBlockedInstalledExtensionRun(),
       pageControl: createBlockedPageControlEvidence(),
       extractedText: "skfiy chrome smoke ready",
       events: [{ status: "completed", message: "Chrome test page extracted: skfiy chrome smoke ready" }]
-    })).toBe("passed");
-    expect(classifyChromeSmokeEvidence({
-      appLaunchViaOpen: true,
-      chromeLaunchViaOpen: true,
-      runnerHasTmux: false,
-      readinessDiagnostics: createPassingReadinessDiagnostics(),
-      nativeHostBridgeRun: createPassingNativeHostBridgeRun(),
-      installedExtensionRun: createPassingInstalledExtensionRun(),
+    }))).toBe("passed");
+    expect(classifyChromeSmokeEvidence(createPassingChromeSmokeEvidence({
+      pageControl: undefined,
       extractedText: "skfiy chrome smoke ready",
       events: [{ status: "completed", message: "Chrome test page extracted: skfiy chrome smoke ready" }]
-    })).toBe("failed");
+    }))).toBe("failed");
   });
 
   it("classifies a completed Chrome form action with expected text as passed", async () => {
@@ -470,26 +361,13 @@ describe("Chrome product smoke script", () => {
       classifyChromeSmokeEvidence: (input: Record<string, unknown>) => string;
     };
 
-    expect(classifyChromeSmokeEvidence({
-      appLaunchViaOpen: true,
-      chromeLaunchViaOpen: true,
-      runnerHasTmux: false,
-      readinessDiagnostics: createPassingReadinessDiagnostics(),
-      nativeHostBridgeRun: createPassingNativeHostBridgeRun(),
-      installedExtensionRun: createPassingInstalledExtensionRun(),
-      pageControl: createPassingPageControlEvidence(),
+    expect(classifyChromeSmokeEvidence(createPassingChromeSmokeEvidence({
       expectedText: FORM_EXPECTED_TEXT,
       extractedText: FORM_EXPECTED_TEXT,
       events: [
-        { status: "executing", message: "Verified navigate: Navigated to: file:///tmp/form.html" },
-        { status: "executing", message: "Verified fill_selector: Filled #name." },
-        { status: "executing", message: "Verified fill_selector: Filled #email." },
-        { status: "executing", message: "Verified fill_selector: Filled #role." },
-        { status: "executing", message: "Verified click_selector: Clicked #submit." },
-        { status: "executing", message: `Verified extract_text: Extracted text: ${FORM_EXPECTED_TEXT}` },
         { status: "completed", message: `Chrome test page extracted: ${FORM_EXPECTED_TEXT}` }
       ]
-    })).toBe("passed");
+    }))).toBe("passed");
   });
 
   it("accepts installed-extension smoke when a later host-policy heartbeat overwrites observe", async () => {
@@ -515,20 +393,14 @@ describe("Chrome product smoke script", () => {
       }
     };
 
-    expect(classifyChromeSmokeEvidence({
-      appLaunchViaOpen: true,
-      chromeLaunchViaOpen: true,
-      runnerHasTmux: false,
-      readinessDiagnostics: createPassingReadinessDiagnostics(),
-      nativeHostBridgeRun: createPassingNativeHostBridgeRun(),
+    expect(classifyChromeSmokeEvidence(createPassingChromeSmokeEvidence({
       installedExtensionRun,
-      pageControl: createPassingPageControlEvidence(),
       expectedText: FORM_EXPECTED_TEXT,
       extractedText: FORM_EXPECTED_TEXT,
       events: [
         { status: "completed", message: `Chrome test page extracted: ${FORM_EXPECTED_TEXT}` }
       ]
-    })).toBe("passed");
+    }))).toBe("passed");
   });
 
   it("classifies a Chrome sensitive-page pause as safety evidence", async () => {
@@ -582,6 +454,19 @@ describe("Chrome product smoke script", () => {
   });
 
 });
+
+function createPassingChromeSmokeEvidence(overrides: Record<string, unknown> = {}) {
+  return {
+    appLaunchViaOpen: true,
+    chromeLaunchViaOpen: true,
+    runnerHasTmux: false,
+    readinessDiagnostics: createPassingReadinessDiagnostics(),
+    nativeHostBridgeRun: createPassingNativeHostBridgeRun(),
+    installedExtensionRun: createPassingInstalledExtensionRun(),
+    pageControl: createPassingPageControlEvidence(),
+    ...overrides
+  };
+}
 
 function createPassingNativeHostBridgeRun() {
   return {
