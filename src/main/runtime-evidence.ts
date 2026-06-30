@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import {
   createRuntimeSnapshotStatePath,
@@ -120,7 +119,6 @@ export function createRuntimeEvidence({
     ) {
       return createInvalidSnapshotEvidence({
         snapshotPath,
-        snapshotText,
         reason: "Runtime snapshot is not a valid skfiy snapshot."
       });
     }
@@ -128,7 +126,6 @@ export function createRuntimeEvidence({
     if (readRuntimeEvidenceSourceKind(snapshot, currentTurn, replay) === "smoke") {
       return createInvalidSnapshotEvidence({
         snapshotPath,
-        snapshotText,
         reason: "Runtime snapshot was produced by smoke automation and is not live state."
       });
     }
@@ -170,7 +167,6 @@ export function createRuntimeEvidence({
   } catch (error) {
     return createInvalidSnapshotEvidence({
       snapshotPath,
-      snapshotText,
       reason: readErrorMessage(error)
     });
   }
@@ -271,7 +267,7 @@ function createMissingSnapshotEvidence({
   };
 
   return {
-    ...createRuntimeEmptyPanels(reason, snapshotPath, undefined, missingMetadata, "idle"),
+    ...createRuntimeEmptyPanels(reason, snapshotPath, missingMetadata, "idle"),
     status: {
       state: "missing",
       path: snapshotPath,
@@ -355,32 +351,20 @@ function createStaleSnapshotEvidence({
 
 function createInvalidSnapshotEvidence({
   snapshotPath,
-  snapshotText,
   reason
 }: {
   snapshotPath: string;
-  snapshotText: string;
   reason: string;
 }): RuntimeEvidence {
-  const sha256 = createSha256(snapshotText);
-  const recovery = {
-    state: "repair-available",
-    replacementPath: snapshotPath,
-    sha256,
-    mutatesOnRead: false
-  };
-
   return {
-    ...createRuntimeEmptyPanels(reason, snapshotPath, recovery, {
+    ...createRuntimeEmptyPanels(reason, snapshotPath, {
       emptyReasonCode: "runtime-snapshot-invalid"
     }),
     status: {
       state: "invalid",
       path: snapshotPath,
-      sha256,
       reason,
       emptyReasonCode: "runtime-snapshot-invalid",
-      repairAvailable: true,
       mutatesOnRead: false
     }
   };
@@ -612,7 +596,6 @@ function summarizeNamedRuntimeRecord(
 function createRuntimeEmptyPanels(
   reason: string,
   pathValue?: string,
-  recovery?: Record<string, unknown>,
   metadata: Record<string, unknown> = {},
   currentTurnState = "unknown"
 ): Pick<RuntimeEvidence, "currentTurn" | "replay"> {
@@ -622,16 +605,14 @@ function createRuntimeEmptyPanels(
       source: "runtime-snapshot",
       reason,
       ...metadata,
-      ...(pathValue ? { path: pathValue } : {}),
-      ...(recovery ? { recovery } : {})
+      ...(pathValue ? { path: pathValue } : {})
     },
     replay: {
       state: "empty",
       source: "runtime-snapshot",
       reason,
       ...metadata,
-      ...(pathValue ? { path: pathValue } : {}),
-      ...(recovery ? { recovery } : {})
+      ...(pathValue ? { path: pathValue } : {})
     }
   };
 }
@@ -747,10 +728,6 @@ function readMtimeMs(io: RuntimeEvidenceIo, targetPath: string): number | undefi
 
 function readErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function createSha256(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
 }
 
 function createDefaultRuntimeEvidenceIo(): RuntimeEvidenceIo {

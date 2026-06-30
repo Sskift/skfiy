@@ -1276,31 +1276,23 @@ describe("dashboard snapshot data", () => {
     expect(snapshot.runtimeHealth.runtimeSnapshot).toMatchObject({
       state: "invalid",
       path: runtimePath,
-      sha256: expect.stringMatching(/^[a-f0-9]{64}$/),
       emptyReasonCode: "runtime-snapshot-invalid",
       reason: expect.stringContaining("JSON"),
-      repairAvailable: true,
       mutatesOnRead: false
     });
     expect(snapshot.currentTurn).toMatchObject({
       state: "unknown",
       source: "runtime-snapshot",
       emptyReasonCode: "runtime-snapshot-invalid",
-      path: runtimePath,
-      recovery: {
-        state: "repair-available",
-        replacementPath: runtimePath,
-        mutatesOnRead: false
-      }
+      path: runtimePath
     });
     expect(snapshot.replay).toMatchObject({
       state: "empty",
-      source: "runtime-snapshot",
-      recovery: {
-        state: "repair-available",
-        mutatesOnRead: false
-      }
+      source: "runtime-snapshot"
     });
+    expect(JSON.stringify(snapshot)).not.toContain("sha256");
+    expect(JSON.stringify(snapshot)).not.toContain("repairAvailable");
+    expect(JSON.stringify(snapshot)).not.toContain("repair-available");
     expect(snapshot.alerts).toContainEqual({
       code: "runtime-snapshot-invalid",
       severity: "warning",

@@ -388,21 +388,6 @@ function hasRuntimeSnapshotEvidence(runtimeSnapshot, currentTurn, replay) {
     return true;
   }
 
-  if (runtimeSnapshot.state === "repaired" || runtimeSnapshot.state === "isolated") {
-    return isRuntimeSnapshotPath(runtimeSnapshot.path)
-      && isRuntimeSnapshotPath(runtimeSnapshot.replacementPath)
-      && isRuntimeSnapshotIsolationPath(runtimeSnapshot.isolatedPath)
-      && isSha256(runtimeSnapshot.sha256)
-      && typeof runtimeSnapshot.observedAt === "string"
-      && typeof runtimeSnapshot.reason === "string"
-      && currentTurn.recovery?.state === runtimeSnapshot.state
-      && replay.recovery?.state === runtimeSnapshot.state
-      && currentTurn.recovery?.isolatedPath === runtimeSnapshot.isolatedPath
-      && replay.recovery?.isolatedPath === runtimeSnapshot.isolatedPath
-      && currentTurn.recovery?.replacementPath === runtimeSnapshot.replacementPath
-      && replay.recovery?.replacementPath === runtimeSnapshot.replacementPath;
-  }
-
   return false;
 }
 
@@ -429,11 +414,6 @@ function hasAvailableRuntimePanelEvidence(currentTurn, replay) {
 function isRuntimeSnapshotPath(value) {
   return typeof value === "string"
     && value.includes("Application Support/skfiy/runtime-snapshot.json");
-}
-
-function isRuntimeSnapshotIsolationPath(value) {
-  return isRuntimeSnapshotPath(value)
-    && /\.corrupt-[0-9A-Za-z]+-[a-f0-9]{12}\.json$/.test(value);
 }
 
 function hasChromeBlockedSnapshotEvidence(snapshot) {
@@ -601,8 +581,4 @@ function parseFirstServerSentEvent(body) {
   } catch {
     return undefined;
   }
-}
-
-function isSha256(value) {
-  return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 }
