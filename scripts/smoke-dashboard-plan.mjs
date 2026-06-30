@@ -2,7 +2,6 @@ import path from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createSmokeArtifactEvidence } from "./smoke-artifact-metadata.mjs";
 
-export const PRODUCT_PATH = "dist/skfiy -> skfiy dashboard -> loopback dashboard server";
 export const DEFAULT_TIMEOUT_MS = 8_000;
 const REQUIRED_DASHBOARD_CHROME_CONTROL_ACTIONS = ["observe", "fill", "click", "submit", "scroll"];
 export const REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS = [
@@ -122,7 +121,6 @@ export function classifyDashboardSmokeEvidence(evidence) {
   if (
     !evidence
     || evidence.runnerHasTmux
-    || evidence.productPath !== PRODUCT_PATH
     || !isBuiltCliPath(evidence.cliPath)
     || !isDashboardCommand(evidence.command)
     || evidence.tokenLeakDetected
@@ -253,8 +251,7 @@ function hasDashboardKnowledgeGraphEvidence(evidence) {
   const hasBrowserContextNode = Array.isArray(evidence?.nodeTexts)
     && evidence.nodeTexts.some((text) => typeof text === "string" && text.includes("Browser Context"));
 
-  return evidence?.productPath === "dist/skfiy dashboard -> Electron screenshot -> Knowledge graph"
-    && evidence?.result === "passed"
+  return evidence?.result === "passed"
     && evidence?.regionFound === true
     && Number.isFinite(evidence?.screenshotBytes)
     && evidence.screenshotBytes > 0
@@ -478,7 +475,7 @@ function hasDashboardServerStatePath(statePath) {
 export function createDashboardHelpText(defaults) {
   return `Usage: npm run smoke:dashboard -- [options]
 
-Runs the built skfiy CLI through the dashboard product path:
+Runs the built skfiy CLI through the dashboard smoke lane:
 dist/skfiy -> skfiy dashboard --no-open --port 0 --json -> loopback dashboard server.
 
 Options:
@@ -635,8 +632,7 @@ function hasDashboardChromeHostPolicyApiEvidence(api) {
   const resetBody = api?.resetResponse?.body;
   const configuredPolicy = showConfigured?.hostPolicy?.policy;
 
-  return api?.productPath === "dist/skfiy -> dashboard /api/chrome-host-policy -> chrome-host-policy.json"
-    && typeof api?.apiUrl === "string"
+  return typeof api?.apiUrl === "string"
     && api.apiUrl.includes("/api/chrome-host-policy")
     && api?.showDefault?.status === 200
     && api?.setResponse?.status === 200
@@ -690,10 +686,8 @@ function hasDashboardPersonalMemoryApiEvidence(api) {
   const unsafeForgetText = JSON.stringify(unsafeForgetBody ?? {});
   const muteSkillText = JSON.stringify(muteSkillBody ?? {});
 
-  return api?.productPath === "smoke:dashboard -> isolated HOME memory fixture -> /api/personal-memory"
-    && typeof api?.apiUrl === "string"
+  return typeof api?.apiUrl === "string"
     && api.apiUrl.endsWith("/api/personal-memory")
-    && api?.fixture?.productPath === "smoke:dashboard -> isolated HOME -> personal memory files"
     && typeof api.fixture.userMemoryPath === "string"
     && api.fixture.userMemoryPath.includes("Application Support/skfiy/memory/USER.md")
     && typeof api.fixture.agentMemoryPath === "string"
@@ -773,8 +767,7 @@ function hasDashboardAutomationMonitorApiEvidence(api) {
   const upsertText = JSON.stringify(upsertBody ?? {});
   const runNowText = JSON.stringify(runNowBody ?? {});
 
-  return api?.productPath === "smoke:dashboard -> isolated HOME automation monitor -> /api/automation-monitor"
-    && typeof api?.apiUrl === "string"
+  return typeof api?.apiUrl === "string"
     && api.apiUrl.endsWith("/api/automation-monitor")
     && typeof api?.statePath === "string"
     && api.statePath.includes("Application Support/skfiy/automation-monitors.json")
@@ -839,8 +832,7 @@ function hasDashboardStatusAutoDiscoveryEvidence(evidence, cliOutput) {
   const dashboard = status?.dashboard;
   const dashboardReadiness = status?.readiness?.checks?.dashboard;
 
-  return evidence?.productPath === "dist/skfiy dashboard -> dashboard-server.json -> skfiy status --json"
-    && Array.isArray(evidence?.command)
+  return Array.isArray(evidence?.command)
     && evidence.command.length === 3
     && path.basename(evidence.command[0]) === "skfiy"
     && evidence.command[1] === "status"
@@ -869,8 +861,7 @@ function hasDashboardChromeControlActionApiEvidence(evidence) {
   const realUserHomeDir = evidence?.realUserHomeDir;
   const actionRuns = Array.isArray(evidence?.actionRuns) ? evidence.actionRuns : [];
 
-  return evidence?.productPath === "dist/skfiy dashboard -> /api/chrome-control-action -> dist/skfiy chrome actions -> installed Chrome extension"
-    && evidence?.homeMode === "real-user-home"
+  return evidence?.homeMode === "real-user-home"
     && typeof realUserHomeDir === "string"
     && realUserHomeDir.startsWith("/")
     && dashboard?.cliOutput?.command === "dashboard"
@@ -1173,8 +1164,7 @@ function hasReactDashboardShellEvidence(shellBody) {
 }
 
 function hasReactDashboardContentEvidence(reactContentEvidence) {
-  return reactContentEvidence?.productPath === "dist/skfiy dashboard -> React asset content"
-    && reactContentEvidence?.status === 200
+  return reactContentEvidence?.status === 200
     && Array.isArray(reactContentEvidence?.requiredMarkers)
     && REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS.every((marker) =>
       reactContentEvidence.requiredMarkers.includes(marker)

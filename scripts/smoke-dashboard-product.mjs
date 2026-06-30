@@ -6,7 +6,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  PRODUCT_PATH,
   REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS,
   classifyDashboardSmokeEvidence,
   createDashboardHelpText,
@@ -19,7 +18,6 @@ import { acquireSmokeLock } from "./smoke-lock.mjs";
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(SCRIPT_DIR, "..");
 const DASHBOARD_ARGS = ["dashboard", "--no-open", "--port", "0", "--json"];
-const CHROME_CONTROL_ACTION_PRODUCT_PATH = "dist/skfiy dashboard -> /api/chrome-control-action -> dist/skfiy chrome actions -> installed Chrome extension";
 const DASHBOARD_CHROME_CONTROL_SMOKE_ACTIONS = [
   { action: "observe" },
   { action: "fill", selector: "#name", text: "skfiy-dashboard" },
@@ -58,7 +56,6 @@ async function main() {
     cliPath: options.cliPath,
     command: [options.cliPath, ...DASHBOARD_ARGS],
     extensionChromeAppName: options.extensionChromeAppName,
-    productPath: PRODUCT_PATH,
     runnerHasTmux: Boolean(process.env.TMUX),
     artifactPath: options.outputPath,
     cliOutput: undefined,
@@ -213,7 +210,6 @@ async function collectReactDashboardContentEvidence({
   const assetPath = readReactDashboardAssetPath(shellBody);
   if (!assetPath) {
     return {
-      productPath: "dist/skfiy dashboard -> React asset content",
       status: "skipped",
       requiredMarkers: REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS,
       foundMarkers: [],
@@ -230,7 +226,6 @@ async function collectReactDashboardContentEvidence({
   );
 
   return {
-    productPath: "dist/skfiy dashboard -> React asset content",
     assetUrl,
     status: response.status,
     requiredMarkers: REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS,
@@ -246,10 +241,8 @@ async function collectDashboardScreenshotEvidence({
   outputPath,
   timeoutMs
 }) {
-  const productPath = "dist/skfiy dashboard -> Electron screenshot -> Knowledge graph";
   if (!outputPath) {
     return {
-      productPath,
       dashboardUrl,
       result: "skipped",
       reason: "No output path was provided, so no screenshot path could be derived."
@@ -263,7 +256,6 @@ async function collectDashboardScreenshotEvidence({
   );
   if (!existsSync(electronPath)) {
     return {
-      productPath,
       dashboardUrl,
       screenshotPath,
       result: "skipped",
@@ -288,7 +280,6 @@ async function collectDashboardScreenshotEvidence({
     });
   } catch (error) {
     return {
-      productPath,
       dashboardUrl,
       screenshotPath,
       result: "error",
@@ -311,14 +302,12 @@ const { app, BrowserWindow } = require("electron");
 const dashboardUrl = ${JSON.stringify(dashboardUrl)};
 const screenshotPath = ${JSON.stringify(screenshotPath)};
 const timeoutMs = ${JSON.stringify(timeoutMs)};
-const productPath = "dist/skfiy dashboard -> Electron screenshot -> Knowledge graph";
 
 app.commandLine.appendSwitch("disable-gpu");
 
 async function main() {
   const timeout = setTimeout(() => {
     console.log(JSON.stringify({
-      productPath,
       dashboardUrl,
       screenshotPath,
       result: "error",
@@ -592,7 +581,6 @@ async function main() {
   if (dom?.result === "error") {
     clearTimeout(timeout);
     console.log(JSON.stringify({
-      productPath,
       dashboardUrl,
       screenshotPath,
       ...dom
@@ -706,7 +694,6 @@ async function main() {
     && !dom.fallbackTextOverlap;
   clearTimeout(timeout);
   console.log(JSON.stringify({
-    productPath,
     dashboardUrl,
     screenshotPath,
     screenshotBytes: png.length,
@@ -755,7 +742,6 @@ function formatProbeException(details) {
 
 main().catch((error) => {
   console.log(JSON.stringify({
-    productPath,
     dashboardUrl,
     screenshotPath,
     result: "error",
@@ -784,7 +770,6 @@ function runElectronDashboardScreenshotProbe({
         settled = true;
         child.kill("SIGTERM");
         resolve({
-          productPath: "dist/skfiy dashboard -> Electron screenshot -> Knowledge graph",
           probePath,
           result: "error",
           stderr,
@@ -810,7 +795,6 @@ function runElectronDashboardScreenshotProbe({
     });
     child.once("error", (error) => {
       settle({
-        productPath: "dist/skfiy dashboard -> Electron screenshot -> Knowledge graph",
         probePath,
         result: "error",
         stderr,
@@ -829,7 +813,6 @@ function runElectronDashboardScreenshotProbe({
         });
       } catch (error) {
         settle({
-          productPath: "dist/skfiy dashboard -> Electron screenshot -> Knowledge graph",
           probePath,
           result: "error",
           stdout,
@@ -860,7 +843,6 @@ async function seedRuntimeSnapshotFixture(homeDir) {
   await writeFile(snapshotPath, `${JSON.stringify(snapshot, null, 2)}\n`);
 
   return {
-    productPath: "smoke:dashboard -> isolated HOME -> runtime-snapshot.json",
     path: snapshotPath,
     snapshot
   };
@@ -970,7 +952,6 @@ async function seedPersonalMemoryFixture(homeDir) {
   }, null, 2)}\n`, "utf8");
 
   return {
-    productPath: "smoke:dashboard -> isolated HOME -> personal memory files",
     userMemoryPath,
     agentMemoryPath,
     sessionMemoryPath,
@@ -988,7 +969,6 @@ async function seedPersonalMemoryFixture(homeDir) {
 async function exercisePersonalMemoryApi({ dashboardUrl, fixture, timeoutMs }) {
   const apiUrl = new URL("/api/personal-memory", dashboardUrl).toString();
   const skillApiUrl = new URL("/api/personal-skills", dashboardUrl).toString();
-  const productPath = "smoke:dashboard -> isolated HOME memory fixture -> /api/personal-memory";
   const snapshotBefore = await readJsonResponse(
     new URL("/snapshot.json", dashboardUrl).toString(),
     timeoutMs
@@ -1081,7 +1061,6 @@ async function exercisePersonalMemoryApi({ dashboardUrl, fixture, timeoutMs }) {
     && !tokenLeakDetected;
 
   return {
-    productPath,
     apiUrl,
     fixture,
     snapshotBefore,
@@ -1108,7 +1087,6 @@ async function exercisePersonalMemoryApi({ dashboardUrl, fixture, timeoutMs }) {
 
 async function exerciseAutomationMonitorApi({ dashboardUrl, homeDir, timeoutMs }) {
   const apiUrl = new URL("/api/automation-monitor", dashboardUrl).toString();
-  const productPath = "smoke:dashboard -> isolated HOME automation monitor -> /api/automation-monitor";
   const sessionName = "dashboard-smoke-missing-session";
   const monitorId = `tmux-session:${sessionName}`;
   const statePath = createAutomationMonitorStatePath(homeDir);
@@ -1193,7 +1171,6 @@ async function exerciseAutomationMonitorApi({ dashboardUrl, homeDir, timeoutMs }
     && tokenLeakDetected === false;
 
   return {
-    productPath,
     apiUrl,
     statePath,
     sessionName,
@@ -1227,7 +1204,6 @@ async function collectDashboardStatusAutoDiscoveryEvidence(options, { homeDir, c
   });
 
   return {
-    productPath: "dist/skfiy dashboard -> dashboard-server.json -> skfiy status --json",
     command,
     homeDir,
     expectedUrl: cliOutput?.url,
@@ -1505,7 +1481,6 @@ function createDashboardSmokeEnv(options = {}, { homeDir } = {}) {
 
 async function exerciseChromeHostPolicyApi({ dashboardUrl, timeoutMs }) {
   const apiUrl = new URL("/api/chrome-host-policy", dashboardUrl).toString();
-  const productPath = "dist/skfiy -> dashboard /api/chrome-host-policy -> chrome-host-policy.json";
   const showDefault = await readJsonResponse(apiUrl, timeoutMs);
   const setResponse = await readJsonRequest(apiUrl, timeoutMs, {
     method: "POST",
@@ -1523,7 +1498,6 @@ async function exerciseChromeHostPolicyApi({ dashboardUrl, timeoutMs }) {
   });
 
   return {
-    productPath,
     apiUrl,
     showDefault,
     setResponse,
@@ -1535,7 +1509,6 @@ async function exerciseChromeHostPolicyApi({ dashboardUrl, timeoutMs }) {
 async function collectRealHomeChromeControlActionEvidence({ options, extensionId, fallbackSnapshot }) {
   const realUserHomeDir = process.env.HOME;
   const evidence = {
-    productPath: CHROME_CONTROL_ACTION_PRODUCT_PATH,
     homeMode: "real-user-home",
     realUserHomeDir,
     extensionChromeAppName: options.extensionChromeAppName,
@@ -1574,7 +1547,6 @@ async function collectRealHomeChromeControlActionEvidence({ options, extensionId
     });
 
     Object.assign(evidence, actionEvidence, {
-      productPath: CHROME_CONTROL_ACTION_PRODUCT_PATH,
       homeMode: "real-user-home",
       realUserHomeDir,
       dashboard: evidence.dashboard,
@@ -1617,7 +1589,6 @@ async function collectChromeExtensionStatusBeforeDashboardActions({ options, ext
   ];
 
   return {
-    productPath: "dist/skfiy chrome status -> Chromium extension host-policy sync",
     command,
     extensionChromeAppName: options.extensionChromeAppName,
     ...await runCliJsonCommand(command, {
@@ -1629,11 +1600,9 @@ async function collectChromeExtensionStatusBeforeDashboardActions({ options, ext
 
 async function exerciseChromeControlActionApi({ dashboardUrl, extensionId, chromeAppName, snapshot, timeoutMs }) {
   const apiUrl = new URL("/api/chrome-control-action", dashboardUrl).toString();
-  const productPath = CHROME_CONTROL_ACTION_PRODUCT_PATH;
   const targetTab = readDashboardChromeControlTarget(snapshot);
   if (!targetTab || !Number.isInteger(targetTab.tabId)) {
     return {
-      productPath,
       apiUrl,
       actionRuns: [],
       result: "blocked",
@@ -1661,7 +1630,6 @@ async function exerciseChromeControlActionApi({ dashboardUrl, extensionId, chrom
     && !tokenLeakDetected;
 
   return {
-    productPath,
     apiUrl,
     targetTab,
     actionRuns,

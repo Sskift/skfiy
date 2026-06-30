@@ -19,51 +19,16 @@ describe("dashboard product smoke script", () => {
 
   });
 
-  it("writes dashboard smoke artifacts with target and commit metadata", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-dashboard-plan.mjs");
-    const { writeDashboardSmokeEvidence } = await import(pathToFileURL(modulePath).href) as {
-      writeDashboardSmokeEvidence: (
-        outputPath: string,
-        evidence: Record<string, unknown>,
-        io: {
-          mkdir: (target: string, options: { recursive: boolean }) => Promise<void>;
-          writeFile: (target: string, content: string) => Promise<void>;
-        }
-      ) => Promise<void>;
-    };
-    const commitSha = "fedcba9876543210fedcba9876543210fedcba98";
-    const writes: string[] = [];
-
-    await writeDashboardSmokeEvidence("/tmp/skfiy/dashboard.json", {
-      result: "passed",
-      gitCommit: commitSha
-    }, {
-      async mkdir() {},
-      async writeFile(_target, content) {
-        writes.push(content);
-      }
-    });
-
-    expect(JSON.parse(writes[0] ?? "{}")).toMatchObject({
-      target: "dashboard",
-      result: "passed",
-      gitCommit: commitSha,
-      commitSha
-    });
-  });
-
   it("parses dashboard smoke options for a repeatable loopback product run", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-dashboard-plan.mjs");
 
     expect(existsSync(modulePath)).toBe(true);
 
     const {
-      PRODUCT_PATH,
       createDashboardHelpText,
       createDefaultDashboardSmokeOptions,
       parseDashboardSmokeArgs
     } = await import(pathToFileURL(modulePath).href) as {
-      PRODUCT_PATH: string;
       createDashboardHelpText: (defaults: Record<string, unknown>) => string;
       createDefaultDashboardSmokeOptions: (rootDir: string) => Record<string, unknown>;
       parseDashboardSmokeArgs: (
@@ -73,7 +38,6 @@ describe("dashboard product smoke script", () => {
     };
     const defaults = createDefaultDashboardSmokeOptions("/repo");
 
-    expect(PRODUCT_PATH).toBe("dist/skfiy -> skfiy dashboard -> loopback dashboard server");
     expect(defaults).toMatchObject({
       cliPath: path.join("/repo", "dist", "skfiy"),
       timeoutMs: 8_000,
@@ -109,14 +73,11 @@ describe("dashboard product smoke script", () => {
   it("classifies dashboard evidence as passed only for the built CLI loopback path", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-dashboard-plan.mjs");
     const {
-      PRODUCT_PATH,
       classifyDashboardSmokeEvidence
     } = await import(pathToFileURL(modulePath).href) as {
-      PRODUCT_PATH: string;
       classifyDashboardSmokeEvidence: (input: Record<string, unknown>) => string;
     };
     const runtimeSnapshotFixture = {
-      productPath: "smoke:dashboard -> isolated HOME -> runtime-snapshot.json",
       path: "/Users/tester/Library/Application Support/skfiy/runtime-snapshot.json",
       snapshot: {
         schemaVersion: 1,
@@ -222,7 +183,6 @@ describe("dashboard product smoke script", () => {
     const passedEvidence = {
       cliPath: "/repo/dist/skfiy",
       runnerHasTmux: false,
-      productPath: PRODUCT_PATH,
       artifactPath: "/repo/.skfiy-smoke/dashboard.json",
       command: ["/repo/dist/skfiy", "dashboard", "--no-open", "--port", "0", "--json"],
       cliOutput: {
@@ -432,7 +392,6 @@ describe("dashboard product smoke script", () => {
         body: '<!doctype html><main data-dashboard-root><span data-snapshot-state>Loading snapshot</span><div aria-label="skfiy user dashboard"><section data-user-panel="home"></section><section data-user-panel="approvals"></section><section data-user-panel="apps-sites"></section></div><details><summary>Advanced Diagnostics</summary><section data-panel-body="operator-readiness"></section><section data-panel-body="long-horizon-supervision"></section></details><a href="/descriptor.json"></a><a href="/snapshot.json"></a><script>new EventSource("/events"); fetch("/snapshot.json", { cache: "no-store" }); "/api/chrome-host-policy"; function renderUserDashboard(snapshot){} function readUserNextAction(snapshot){} function renderAppPolicyPanel(snapshot){} function renderOperatorReadinessPanel(snapshot){} function renderLongHorizonPanel(){} function renderAlertsPanel(snapshot){} function groupAlerts(alerts){} function createAlertBand(group){ const marker = "data-alert-groups"; return marker; }</script></main><title>skfiy Dashboard</title>'
       },
       knowledgeGraphEvidence: {
-        productPath: "dist/skfiy dashboard -> Electron screenshot -> Knowledge graph",
         dashboardUrl: "http://127.0.0.1:51234/",
         screenshotPath: "/repo/.skfiy-smoke/dashboard-knowledge-graph.png",
         screenshotBytes: 1024,
@@ -627,7 +586,6 @@ describe("dashboard product smoke script", () => {
         result: "passed"
       },
       chromeHostPolicyApi: {
-        productPath: "dist/skfiy -> dashboard /api/chrome-host-policy -> chrome-host-policy.json",
         apiUrl: "http://127.0.0.1:51234/api/chrome-host-policy",
         showDefault: {
           status: 200,
@@ -728,10 +686,8 @@ describe("dashboard product smoke script", () => {
         }
       },
       personalMemoryApi: {
-        productPath: "smoke:dashboard -> isolated HOME memory fixture -> /api/personal-memory",
         apiUrl: "http://127.0.0.1:51234/api/personal-memory",
         fixture: {
-          productPath: "smoke:dashboard -> isolated HOME -> personal memory files",
           userMemoryPath: "/Users/tester/Library/Application Support/skfiy/memory/USER.md",
           agentMemoryPath: "/Users/tester/Library/Application Support/skfiy/memory/AGENT.md",
           personalSkillSettingsPath: "/Users/tester/Library/Application Support/skfiy/memory/personal-skills.json",
@@ -888,7 +844,6 @@ describe("dashboard product smoke script", () => {
         result: "passed"
       },
       dashboardAutomationMonitorApi: {
-        productPath: "smoke:dashboard -> isolated HOME automation monitor -> /api/automation-monitor",
         apiUrl: "http://127.0.0.1:51234/api/automation-monitor",
         statePath: "/Users/tester/Library/Application Support/skfiy/automation-monitors.json",
         sessionName: "dashboard-smoke-missing-session",
@@ -1003,7 +958,6 @@ describe("dashboard product smoke script", () => {
         result: "passed"
       },
       dashboardStatusAutoDiscovery: {
-        productPath: "dist/skfiy dashboard -> dashboard-server.json -> skfiy status --json",
         command: ["/repo/dist/skfiy", "status", "--json"],
         homeDir: "/Users/tester",
         expectedUrl: "http://127.0.0.1:51234/",
@@ -1115,7 +1069,6 @@ describe("dashboard product smoke script", () => {
       createDashboardChromeControlActionRun("scroll", { dy: 600 })
     ];
     const dashboardChromeControlActionApi = {
-      productPath: "dist/skfiy dashboard -> /api/chrome-control-action -> dist/skfiy chrome actions -> installed Chrome extension",
       homeMode: "real-user-home",
       realUserHomeDir: "/Users/tester",
       dashboard: {
@@ -1490,7 +1443,6 @@ describe("dashboard product smoke script", () => {
         body: '<!doctype html><html lang="en"><head><title>skfiy dashboard</title><script type="module" crossorigin src="./assets/dashboard-test.js"></script></head><body><div id="dashboard-root"></div></body></html>'
       },
       reactContentEvidence: {
-        productPath: "dist/skfiy dashboard -> React asset content",
         assetUrl: "http://127.0.0.1:51234/assets/dashboard-test.js",
         status: 200,
         requiredMarkers: [

@@ -379,7 +379,6 @@ describe("CLI command surface", () => {
           exitCode: 0,
           stdout: `${JSON.stringify({
             result: "passed",
-            productPath: "dist/skfiy -> skfiy dashboard -> loopback dashboard server",
             runnerHasTmux: false
           }, null, 2)}\n`,
           stderr: ""
@@ -2683,7 +2682,6 @@ describe("CLI command surface", () => {
       writeFileSync(artifactPath, JSON.stringify({
         target: "finder",
         timestamp: "2026-06-20T00:00:00.000Z",
-        productPath: "renderer -> preload -> main -> helper observe_app -> fs -> Finder",
         result: "blocked",
         desktopPreflight: {
           result: "blocked",
