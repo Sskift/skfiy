@@ -172,54 +172,6 @@ beforeEach(() => {
         mode: update.mode ?? plannerProviderSettings.mode
       })),
     getTurnReplay: vi.fn<DesktopApi["getTurnReplay"]>().mockResolvedValue(null),
-    getAutomationMonitors: vi.fn<DesktopApi["getAutomationMonitors"]>().mockResolvedValue({
-      schemaVersion: 1,
-      generatedAt: new Date(0).toISOString(),
-      activeCount: 0,
-      attentionCount: 0,
-      schedulerInactiveCount: 0,
-      scheduler: {
-        state: "inactive",
-        scope: "app-process",
-        owner: "skfiy",
-        activeTimerCount: 0,
-        mutatesSession: false,
-        reason: "Open skfiy to resume interval checks."
-      },
-      monitors: []
-    }),
-    upsertTmuxMonitor: vi.fn<DesktopApi["upsertTmuxMonitor"]>().mockResolvedValue({
-      schemaVersion: 1,
-      generatedAt: new Date(0).toISOString(),
-      activeCount: 0,
-      attentionCount: 0,
-      schedulerInactiveCount: 0,
-      scheduler: {
-        state: "inactive",
-        scope: "app-process",
-        owner: "skfiy",
-        activeTimerCount: 0,
-        mutatesSession: false,
-        reason: "Open skfiy to resume interval checks."
-      },
-      monitors: []
-    }),
-    runAutomationMonitorNow: vi.fn<DesktopApi["runAutomationMonitorNow"]>().mockResolvedValue({
-      schemaVersion: 1,
-      generatedAt: new Date(0).toISOString(),
-      activeCount: 0,
-      attentionCount: 0,
-      schedulerInactiveCount: 0,
-      scheduler: {
-        state: "inactive",
-        scope: "app-process",
-        owner: "skfiy",
-        activeTimerCount: 0,
-        mutatesSession: false,
-        reason: "Open skfiy to resume interval checks."
-      },
-      monitors: []
-    }),
     getRuntimeStatus: vi.fn<DesktopApi["getRuntimeStatus"]>().mockResolvedValue({
       stopTurnHotkey: {
         accelerator: "Control+Alt+Shift+Esc",

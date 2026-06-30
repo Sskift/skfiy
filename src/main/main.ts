@@ -506,30 +506,6 @@ function readMode(value: unknown): ManualMode {
   return value === "quiet" || value === "active" ? value : "active";
 }
 
-function readTmuxMonitorInput(input: unknown): {
-  sessionName: string;
-  label?: string;
-  intervalMs: number;
-  enabled?: boolean;
-} {
-  const record = input && typeof input === "object" && !Array.isArray(input)
-    ? input as Record<string, unknown>
-    : {};
-  const sessionName = typeof record.sessionName === "string" ? record.sessionName : "";
-  const intervalMs = typeof record.intervalMs === "number" && Number.isFinite(record.intervalMs)
-    ? record.intervalMs
-    : 300_000;
-  const label = typeof record.label === "string" ? record.label : undefined;
-  const enabled = typeof record.enabled === "boolean" ? record.enabled : undefined;
-
-  return {
-    sessionName,
-    ...(label ? { label } : {}),
-    intervalMs,
-    ...(enabled === undefined ? {} : { enabled })
-  };
-}
-
 function isEnabledEnvFlag(value: string | undefined): boolean {
   return value === "1" || value === "true" || value === "on";
 }
@@ -1789,26 +1765,6 @@ ipcMain.handle("skfiy:set-assistant-agent-settings", async (_event, update: unkn
 
 ipcMain.handle("skfiy:get-turn-replay", () => {
   return turnReplayStore.getReplay();
-});
-
-ipcMain.handle("skfiy:get-automation-monitors", () => {
-  return automationMonitorManager.readSnapshot();
-});
-
-ipcMain.handle("skfiy:upsert-tmux-monitor", async (_event, input: unknown) => {
-  const monitorInput = readTmuxMonitorInput(input);
-  const definition = automationMonitorManager.upsertTmuxSessionMonitor(monitorInput);
-  await automationMonitorManager.runMonitorNow(definition.id);
-  return automationMonitorManager.readSnapshot();
-});
-
-ipcMain.handle("skfiy:run-automation-monitor-now", async (_event, id: unknown) => {
-  if (typeof id !== "string" || !id.trim()) {
-    throw new Error("Automation monitor id must be text.");
-  }
-
-  await automationMonitorManager.runMonitorNow(id.trim());
-  return automationMonitorManager.readSnapshot();
 });
 
 ipcMain.handle("skfiy:get-runtime-status", () => {

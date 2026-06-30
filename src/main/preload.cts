@@ -269,60 +269,6 @@ interface RuntimeStatus {
   };
 }
 
-type AutomationMonitorStatus =
-  | "observing"
-  | "needs_attention"
-  | "blocked"
-  | "idle"
-  | "disabled"
-  | "error"
-  | "scheduler_inactive";
-type AutomationSchedulerState = "active" | "inactive";
-type AutomationMonitorLastResult = "observing" | "needs_attention" | "blocked" | "error";
-
-interface AutomationMonitorSchedulerStatus {
-  state: AutomationSchedulerState;
-  scope: "app-process";
-  owner: "skfiy";
-  activeTimerCount: number;
-  mutatesSession: false;
-  startedAt?: string;
-  reason?: string;
-}
-
-interface AutomationMonitorRuntime {
-  id: string;
-  kind: "tmux-session";
-  label: string;
-  enabled: boolean;
-  intervalMs: number;
-  sessionName: string;
-  status: AutomationMonitorStatus;
-  checkCount: number;
-  lastCheckedAt?: string;
-  nextCheckAt?: string;
-  lastChangedAt?: string;
-  lastSummary?: string;
-  lastError?: string;
-  lastReport?: unknown;
-  lastResult?: AutomationMonitorLastResult;
-  lastResultAt?: string;
-  observedSession?: string;
-  schedulerState?: AutomationSchedulerState;
-  schedulerScope?: "app-process";
-  mutatesSession?: false;
-}
-
-interface AutomationMonitorSnapshot {
-  schemaVersion: 1;
-  generatedAt: string;
-  activeCount: number;
-  attentionCount: number;
-  schedulerInactiveCount: number;
-  scheduler: AutomationMonitorSchedulerStatus;
-  monitors: AutomationMonitorRuntime[];
-}
-
 interface PetAnimationState {
   row: number;
   frames: number;
@@ -387,11 +333,6 @@ interface DesktopApi {
     update: Partial<Pick<PlannerProviderSettings, "mode">>
   ) => Promise<PlannerProviderSettings>;
   getTurnReplay: () => Promise<TurnReplay | null>;
-  getAutomationMonitors: () => Promise<AutomationMonitorSnapshot>;
-  upsertTmuxMonitor: (
-    input: { sessionName: string; label?: string; intervalMs: number; enabled?: boolean }
-  ) => Promise<AutomationMonitorSnapshot>;
-  runAutomationMonitorNow: (id: string) => Promise<AutomationMonitorSnapshot>;
   getRuntimeStatus: () => Promise<RuntimeStatus>;
   getPetSkin: () => Promise<PetSkinManifest | null>;
   getWindowBounds: () => Promise<WindowBounds | null>;
@@ -518,34 +459,6 @@ const api: DesktopApi = {
   async getTurnReplay() {
     const payload = await ipcRenderer.invoke("skfiy:get-turn-replay");
     return isTurnReplay(payload) ? payload : null;
-  },
-  async getAutomationMonitors() {
-    const payload = await ipcRenderer.invoke("skfiy:get-automation-monitors");
-    return isAutomationMonitorSnapshot(payload)
-      ? payload
-      : createDefaultAutomationMonitorSnapshot();
-  },
-  async upsertTmuxMonitor(input) {
-    const payload = await ipcRenderer.invoke("skfiy:upsert-tmux-monitor", {
-      sessionName: typeof input.sessionName === "string" ? input.sessionName : "",
-      label: typeof input.label === "string" ? input.label : undefined,
-      intervalMs: typeof input.intervalMs === "number" && Number.isFinite(input.intervalMs)
-        ? input.intervalMs
-        : 300_000,
-      enabled: typeof input.enabled === "boolean" ? input.enabled : undefined
-    });
-    return isAutomationMonitorSnapshot(payload)
-      ? payload
-      : createDefaultAutomationMonitorSnapshot();
-  },
-  async runAutomationMonitorNow(id) {
-    const payload = await ipcRenderer.invoke(
-      "skfiy:run-automation-monitor-now",
-      typeof id === "string" ? id : ""
-    );
-    return isAutomationMonitorSnapshot(payload)
-      ? payload
-      : createDefaultAutomationMonitorSnapshot();
   },
   async getRuntimeStatus() {
     const payload = await ipcRenderer.invoke("skfiy:get-runtime-status");
@@ -1138,137 +1051,6 @@ function isRuntimeStatus(value: unknown): value is RuntimeStatus {
   );
 }
 
-function isAutomationMonitorSnapshot(value: unknown): value is AutomationMonitorSnapshot {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-
-  const snapshot = value as Partial<AutomationMonitorSnapshot>;
-  return (
-    snapshot.schemaVersion === 1
-    && typeof snapshot.generatedAt === "string"
-    && typeof snapshot.activeCount === "number"
-    && Number.isFinite(snapshot.activeCount)
-    && typeof snapshot.attentionCount === "number"
-    && Number.isFinite(snapshot.attentionCount)
-    && typeof snapshot.schedulerInactiveCount === "number"
-    && Number.isFinite(snapshot.schedulerInactiveCount)
-    && isAutomationMonitorSchedulerStatus(snapshot.scheduler)
-    && Array.isArray(snapshot.monitors)
-    && snapshot.monitors.every(isAutomationMonitorRuntime)
-  );
-}
-
-function isAutomationMonitorSchedulerStatus(value: unknown): value is AutomationMonitorSchedulerStatus {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-
-  const scheduler = value as Partial<AutomationMonitorSchedulerStatus>;
-  return (
-    (scheduler.state === "active" || scheduler.state === "inactive")
-    && scheduler.scope === "app-process"
-    && scheduler.owner === "skfiy"
-    && typeof scheduler.activeTimerCount === "number"
-    && Number.isFinite(scheduler.activeTimerCount)
-    && scheduler.mutatesSession === false
-    && (
-      scheduler.startedAt === undefined
-      || typeof scheduler.startedAt === "string"
-    )
-    && (
-      scheduler.reason === undefined
-      || typeof scheduler.reason === "string"
-    )
-  );
-}
-
-function isAutomationMonitorRuntime(value: unknown): value is AutomationMonitorRuntime {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-
-  const monitor = value as Partial<AutomationMonitorRuntime>;
-  return (
-    typeof monitor.id === "string"
-    && monitor.kind === "tmux-session"
-    && typeof monitor.label === "string"
-    && typeof monitor.enabled === "boolean"
-    && typeof monitor.intervalMs === "number"
-    && Number.isFinite(monitor.intervalMs)
-    && typeof monitor.sessionName === "string"
-    && isAutomationMonitorStatus(monitor.status)
-    && typeof monitor.checkCount === "number"
-    && Number.isFinite(monitor.checkCount)
-    && (
-      monitor.lastCheckedAt === undefined
-      || typeof monitor.lastCheckedAt === "string"
-    )
-    && (
-      monitor.nextCheckAt === undefined
-      || typeof monitor.nextCheckAt === "string"
-    )
-    && (
-      monitor.lastChangedAt === undefined
-      || typeof monitor.lastChangedAt === "string"
-    )
-    && (
-      monitor.lastSummary === undefined
-      || typeof monitor.lastSummary === "string"
-    )
-    && (
-      monitor.lastError === undefined
-      || typeof monitor.lastError === "string"
-    )
-    && (
-      monitor.lastResult === undefined
-      || isAutomationMonitorLastResult(monitor.lastResult)
-    )
-    && (
-      monitor.lastResultAt === undefined
-      || typeof monitor.lastResultAt === "string"
-    )
-    && (
-      monitor.observedSession === undefined
-      || typeof monitor.observedSession === "string"
-    )
-    && (
-      monitor.schedulerState === undefined
-      || monitor.schedulerState === "active"
-      || monitor.schedulerState === "inactive"
-    )
-    && (
-      monitor.schedulerScope === undefined
-      || monitor.schedulerScope === "app-process"
-    )
-    && (
-      monitor.mutatesSession === undefined
-      || monitor.mutatesSession === false
-    )
-  );
-}
-
-function isAutomationMonitorStatus(value: unknown): value is AutomationMonitorStatus {
-  return (
-    value === "observing"
-    || value === "needs_attention"
-    || value === "blocked"
-    || value === "idle"
-    || value === "disabled"
-    || value === "error"
-    || value === "scheduler_inactive"
-  );
-}
-
-function isAutomationMonitorLastResult(value: unknown): value is AutomationMonitorLastResult {
-  return (
-    value === "observing"
-    || value === "needs_attention"
-    || value === "blocked"
-    || value === "error"
-  );
-}
-
 function isPetSkinManifest(value: unknown): value is PetSkinManifest {
   if (!value || typeof value !== "object") {
     return false;
@@ -1385,25 +1167,6 @@ function createDefaultPlannerProviderSettings(): PlannerProviderSettings {
     externalProviderLabel: "External CUA",
     externalEndpoint: undefined,
     externalApiKeyConfigured: false
-  };
-}
-
-function createDefaultAutomationMonitorSnapshot(): AutomationMonitorSnapshot {
-  return {
-    schemaVersion: 1,
-    generatedAt: new Date(0).toISOString(),
-    activeCount: 0,
-    attentionCount: 0,
-    schedulerInactiveCount: 0,
-    scheduler: {
-      state: "inactive",
-      scope: "app-process",
-      owner: "skfiy",
-      activeTimerCount: 0,
-      mutatesSession: false,
-      reason: "Open skfiy to resume interval checks."
-    },
-    monitors: []
   };
 }
 
