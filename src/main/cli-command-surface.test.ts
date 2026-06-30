@@ -1353,29 +1353,42 @@ describe("CLI command surface", () => {
     expect([...statusRun.stderr, ...doctorRun.stderr]).toEqual([]);
   });
 
-  it("reports Chrome page-control readiness as not-probed when no extension evidence exists", async () => {
+  it("keeps historical page-control smoke output out of current readiness", async () => {
     const { output, stderr } = await runCliJson({
-      argv: ["status", "--json"],
+      argv: ["status", "--json", "--extension-id", "abcdefghijklmnopabcdefghijklmnop"],
       rootDir: "/repo",
       generatedAt: "2026-06-20T00:00:00.000Z",
       keepDashboardAlive: false,
       keepMcpServerAlive: false,
-      statusReader: createInstalledStatusReader("/repo")
+      statusReader: createInstalledStatusReader("/repo", {
+        extension: {
+          state: "connected",
+          bridge: "native-messaging",
+          liveConnection: "connected",
+          nativeHostState: "installed",
+          smoke: {
+            pageControl: {
+              state: "ready",
+              source: "old-smoke",
+              capabilities: { domActions: true }
+            }
+          }
+        },
+        nativeHost: {
+          state: "installed",
+          cliShimPath: "/repo/dist/skfiy",
+          extensionIds: ["abcdefghijklmnopabcdefghijklmnop"]
+        }
+      })
     });
 
     expect(output).toMatchObject({
       extension: {
-        pageControl: {
-          schemaVersion: 1,
-          capability: "chrome-extension-page-control",
-          state: "not-probed",
-          reason: "Chrome extension page control readiness has not been reported yet.",
-          capabilities: {},
-          source: "not-probed",
-          nextAction: "Run `skfiy chrome status --json --extension-id <extension-id>` after opening a controllable Chrome page."
-        }
+        capabilities: { pageControl: false },
+        pageControl: { state: "needs-action", source: "cli-status-derived" }
       }
     });
+    expect(JSON.stringify(output)).not.toContain("old-smoke");
     expect(stderr).toEqual([]);
   });
 

@@ -2416,6 +2416,7 @@ function createChromeExtensionStatusWithPageCapabilities(
     };
   }
 ): Record<string, unknown> {
+  const { smoke: _smoke, smokeArtifact: _smokeArtifact, ...currentExtension } = extension;
   const capabilities = readRecord(extension.capabilities) ?? {};
   const pageSafety = readRecord(extension.pageSafety)
     ?? createChromePageSafetyCapability({
@@ -2444,7 +2445,7 @@ function createChromeExtensionStatusWithPageCapabilities(
   });
 
   return {
-    ...extension,
+    ...currentExtension,
     capabilities: {
       ...capabilities,
       pageSafety: pageSafety.capable === true,
@@ -2545,21 +2546,6 @@ function readChromePageControlEvidence(
     return {
       record: sessionPageControl,
       source: readString(sessionPageControl.source) ?? "extension.session.pageControl"
-    };
-  }
-
-  const smoke = readRecord(extension.smoke) ?? readRecord(extension.smokeArtifact);
-  const smokeDiagnostics = readRecord(smoke?.diagnostics);
-  const smokeDiagnosticsCurrentTab = readRecord(smokeDiagnostics?.currentTab);
-  const smokeDiagnosticsSession = readRecord(smokeDiagnostics?.session);
-  const smokePageControl = readRecord(smoke?.pageControl)
-    ?? readRecord(smokeDiagnosticsCurrentTab?.pageControl)
-    ?? readRecord(smokeDiagnosticsSession?.pageControl);
-  const smokePageControlRecord = readRecord(smokePageControl);
-  if (smokePageControlRecord) {
-    return {
-      record: smokePageControlRecord,
-      source: readString(smokePageControlRecord.source) ?? "extension.smoke.pageControl"
     };
   }
 
