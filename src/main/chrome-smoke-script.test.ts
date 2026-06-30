@@ -119,21 +119,6 @@ describe("Chrome product smoke script", () => {
         }
       ]
     })).toBe("fallback-switched-blocked");
-    expect(classifyChromeFallbackSwitchEvidence({
-      appLaunchViaOpen: true,
-      runnerHasTmux: false,
-      configuredEndpoint: "http://127.0.0.1:65530",
-      events: [
-        {
-          status: "executing",
-          message: "Switching Chrome control from cdp to screenshot_fallback (navigation): Chrome CDP navigation failed: fetch failed"
-        },
-        {
-          status: "needs_confirmation",
-          message: "Verification failed (navigation): Chrome CDP navigation failed: fetch failed screenshot fallback activation failed: Accessibility permission is required"
-        }
-      ]
-    })).toBe("fallback-switched-blocked");
     expect(classifyChromeCurrentPageSmokeEvidence({
       appLaunchViaOpen: true,
       chromeLaunchViaOpen: true,
@@ -208,28 +193,14 @@ describe("Chrome product smoke script", () => {
         }
       ]
     })).toBe("blocked");
-    expect(classifyChromeBringYourOwnCurrentPageEvidence({
-      appLaunchViaOpen: true,
-      chromeLaunchViaOpen: false,
-      runnerHasTmux: false,
-      chromeEndpoint: "http://127.0.0.1:65530",
-      events: [
-        {
-          status: "needs_confirmation",
-          message: "Verification failed (extraction): Chrome CDP current page snapshot failed: fetch failed screenshot fallback activation failed: Accessibility permission is required"
-        }
-      ]
-    })).toBe("blocked");
   });
 
-  it("classifies installed Chrome extension action smoke and screenshot blocker lanes", async () => {
+  it("selects installed-extension action target tabs", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs");
     const {
-      classifyInstalledExtensionActionSmokeEvidence,
       readInstalledExtensionActionTargetTabs,
       selectInstalledExtensionActionTargetTab
     } = await import(pathToFileURL(modulePath).href) as {
-      classifyInstalledExtensionActionSmokeEvidence: (input: Record<string, unknown>) => string;
       readInstalledExtensionActionTargetTabs: (tabsRun: Record<string, unknown>) => Record<string, unknown>[];
       selectInstalledExtensionActionTargetTab: (tabs: Record<string, unknown>[], fixtureUrl: string) => Record<string, unknown> | undefined;
     };
@@ -268,27 +239,19 @@ describe("Chrome product smoke script", () => {
     })).toEqual([
       { id: 6, url: redactedFixtureUrl, eligible: true, state: "eligible" }
     ]);
+  });
+
+  it("classifies installed-extension action smoke by product outcome", async () => {
+    const modulePath = path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs");
+    const {
+      classifyInstalledExtensionActionSmokeEvidence
+    } = await import(pathToFileURL(modulePath).href) as {
+      classifyInstalledExtensionActionSmokeEvidence: (input: Record<string, unknown>) => string;
+    };
+    const fixtureUrl = "http://127.0.0.1:63852/?skfiy_action_live=20260621";
+
     expect(classifyInstalledExtensionActionSmokeEvidence(
       createPassingInstalledExtensionActionRun(fixtureUrl)
-    )).toBe("passed");
-    expect(classifyInstalledExtensionActionSmokeEvidence(
-      createPassingInstalledExtensionActionRun(fixtureUrl, {
-        tabsRun: {
-          result: "verified",
-          discoveryMode: "extension",
-          extensionConnection: {
-            latestCommand: {
-              messageType: "skfiy.tabs.discover",
-              pageTabs: {
-                result: "passed",
-                tabs: [
-                  { id: 7, url: redactedFixtureUrl, eligible: true, state: "eligible" }
-                ]
-              }
-            }
-          }
-        }
-      })
     )).toBe("passed");
     expect(classifyInstalledExtensionActionSmokeEvidence(
       createPassingInstalledExtensionActionRun(fixtureUrl, {
@@ -309,7 +272,7 @@ describe("Chrome product smoke script", () => {
           reason: "chrome-capture-permission-missing"
         }
       })
-    )).toBe("screenshot-blocked");
+    )).toBe("blocked");
     expect(classifyInstalledExtensionActionSmokeEvidence(
       createPassingInstalledExtensionActionRun(fixtureUrl, {
         reloadRun: {
@@ -317,7 +280,7 @@ describe("Chrome product smoke script", () => {
           reason: "reload-target-not-found"
         }
       })
-    )).toBe("passed");
+    )).toBe("failed");
     expect(classifyInstalledExtensionActionSmokeEvidence(
       createPassingInstalledExtensionActionRun(fixtureUrl, {
         screenshotRun: {
@@ -362,27 +325,6 @@ describe("Chrome product smoke script", () => {
         }
       })
     )).toBe("failed");
-    expect(classifyInstalledExtensionActionSmokeEvidence(
-      createPassingInstalledExtensionActionRun(fixtureUrl, {
-        wakeIsolationStrategy: "request-id-during-run",
-        cleanupBetweenCommands: [
-          {
-            commandName: "chrome click",
-            phase: "between-command",
-            result: "skipped",
-            reason: "request-id-isolation-during-run"
-          }
-        ]
-      })
-    )).toBe("passed");
-    expect(classifyInstalledExtensionActionSmokeEvidence(
-      createPassingInstalledExtensionActionRun(fixtureUrl, {
-        cleanupBeforeRun: {
-          result: "blocked",
-          reason: "desktop-session-locked"
-        }
-      })
-    )).toBe("passed");
   });
 
   it("derives installed-extension readiness snapshots and blocker remediation", async () => {

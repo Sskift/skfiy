@@ -1226,14 +1226,7 @@ function isVerifiedChromeCliRun(run) {
 function isAcceptableInstalledExtensionReloadRun(run) {
   const record = readRecord(run);
 
-  return record?.result === "verified"
-    || (
-      record?.result === "blocked"
-      && (
-        record.reason === "desktop-session-locked"
-        || record.reason === "reload-target-not-found"
-      )
-    );
+  return record?.result === "verified";
 }
 
 function hasVerifiedChromeScreenshotRun(run) {
@@ -1288,18 +1281,4 @@ function isKnownInstalledExtensionActionBlocker(reason) {
     "target-tab-unavailable-after-reload",
     "sensitive-paused"
   ].includes(String(reason ?? ""));
-}
-
-function hasBlockedInstalledExtensionActionCleanup(record) {
-  const cleanupRuns = [
-    readRecord(record?.cleanupBeforeRun),
-    ...(Array.isArray(record?.cleanupBetweenCommands)
-      ? record.cleanupBetweenCommands.map(readRecord)
-      : []),
-    readRecord(record?.cleanupAfterRun)
-  ].filter(Boolean);
-
-  return cleanupRuns.some((cleanup) =>
-    cleanup.result === "blocked" || cleanup.result === "error"
-  );
 }
