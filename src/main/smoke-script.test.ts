@@ -1,20 +1,22 @@
-import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
+async function loadGhosttySmokePlan() {
+  return import(pathToFileURL(path.join(process.cwd(), "scripts/smoke-ghostty-plan.mjs")).href);
+}
+
+async function loadDesktopPreflightPlan() {
+  return import(pathToFileURL(path.join(process.cwd(), "scripts/smoke-desktop-preflight.mjs")).href);
+}
+
 describe("Ghostty product smoke script", () => {
   it("can set planner provider mode through the product preload API", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-ghostty-plan.mjs");
     const {
       createDefaultSmokeOptions,
       formatLaunchCommand,
       parseSmokeArgs
-    } = await import(pathToFileURL(modulePath).href) as {
-      formatLaunchCommand: (options: Record<string, unknown>) => string;
-      createDefaultSmokeOptions: (rootDir: string) => Record<string, unknown>;
-      parseSmokeArgs: (argv: string[], defaults: Record<string, unknown>) => Record<string, unknown>;
-    };
+    } = await loadGhosttySmokePlan();
     const defaults = createDefaultSmokeOptions(process.cwd());
 
     expect(parseSmokeArgs(
@@ -28,16 +30,11 @@ describe("Ghostty product smoke script", () => {
   });
 
   it("requires an explicit focus-steal opt-in before running Ghostty product smoke", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-ghostty-plan.mjs");
     const {
       assertGhosttyFocusStealAllowed,
       createDefaultSmokeOptions,
       parseSmokeArgs
-    } = await import(pathToFileURL(modulePath).href) as {
-      assertGhosttyFocusStealAllowed: (options: Record<string, unknown>) => void;
-      createDefaultSmokeOptions: (rootDir: string) => Record<string, unknown>;
-      parseSmokeArgs: (argv: string[], defaults: Record<string, unknown>) => Record<string, unknown>;
-    };
+    } = await loadGhosttySmokePlan();
     const defaults = createDefaultSmokeOptions("/repo");
 
     expect(defaults).toMatchObject({ allowFocusSteal: false });
@@ -52,14 +49,9 @@ describe("Ghostty product smoke script", () => {
   });
 
   it("classifies required Computer Use permission failures as blocked", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-ghostty-plan.mjs");
     const {
       classifySmokeResult
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifySmokeResult: (
-        events: Array<{ status: string; message?: string }>
-      ) => string;
-    };
+    } = await loadGhosttySmokePlan();
 
     expect(classifySmokeResult([
       {
@@ -76,14 +68,9 @@ describe("Ghostty product smoke script", () => {
   });
 
   it("classifies a denial event as denied even if a later idle event is emitted", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-ghostty-plan.mjs");
     const {
       classifySmokeResult
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifySmokeResult: (
-        events: Array<{ status: string; message?: string }>
-      ) => string;
-    };
+    } = await loadGhosttySmokePlan();
 
     expect(classifySmokeResult([
       {
@@ -102,14 +89,9 @@ describe("Ghostty product smoke script", () => {
   });
 
   it("classifies destructive route-policy blocks as denial evidence even if idle follows", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-ghostty-plan.mjs");
     const {
       classifySmokeResult
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifySmokeResult: (
-        events: Array<{ status: string; message?: string }>
-      ) => string;
-    };
+    } = await loadGhosttySmokePlan();
 
     expect(classifySmokeResult([
       {
@@ -124,14 +106,9 @@ describe("Ghostty product smoke script", () => {
   });
 
   it("classifies locked or unavailable desktop sessions as blocked", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-ghostty-plan.mjs");
     const {
       classifySmokeResult
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifySmokeResult: (
-        events: Array<{ status: string; message?: string }>
-      ) => string;
-    };
+    } = await loadGhosttySmokePlan();
 
     expect(classifySmokeResult([
       {
@@ -142,26 +119,14 @@ describe("Ghostty product smoke script", () => {
   });
 
   it("collects blocked desktop preflight evidence before launching target apps", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-desktop-preflight.mjs");
-
-    expect(existsSync(modulePath)).toBe(true);
-
     const {
       createDesktopSessionPreflightEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      createDesktopSessionPreflightEvidence: (options: {
-        appPath: string;
-        runner: (
-          file: string,
-          args: readonly string[]
-        ) => Promise<{ stdout: string; stderr: string }>;
-      }) => Promise<Record<string, unknown>>;
-    };
+    } = await loadDesktopPreflightPlan();
     const calls: Array<{ file: string; args: readonly string[] }> = [];
 
     await expect(createDesktopSessionPreflightEvidence({
       appPath: "/Applications/skfiy.app",
-      async runner(file, args) {
+      async runner(file: string, args: readonly string[]) {
         calls.push({ file, args });
         return {
           stdout: JSON.stringify({
@@ -200,12 +165,9 @@ describe("Ghostty product smoke script", () => {
   });
 
   it("lets desktop preflight block Ghostty smoke classification", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-ghostty-plan.mjs");
     const {
       classifySmokeRunEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifySmokeRunEvidence: (input: Record<string, unknown>) => string;
-    };
+    } = await loadGhosttySmokePlan();
 
     expect(classifySmokeRunEvidence({
       desktopPreflight: {
@@ -217,17 +179,9 @@ describe("Ghostty product smoke script", () => {
   });
 
   it("requires screenshot and action verification evidence before classifying a completed run as passed", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-ghostty-plan.mjs");
     const {
       classifySmokeRunEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifySmokeRunEvidence: (input: {
-        events: Array<{ status: string; message?: string }>;
-        screenshots?: Array<{ stage: string; exists: boolean; nonEmpty: boolean; bytes?: number }>;
-        runnerHasTmux?: boolean;
-        appLaunchViaOpen?: boolean;
-      }) => string;
-    };
+    } = await loadGhosttySmokePlan();
     const completedEvents = [{ status: "completed", message: "Command submitted to Ghostty." }];
     const verifiedEvents = [
       { status: "executing", message: "Verified type_text: type_text helper result accepted." },
@@ -271,15 +225,9 @@ describe("Ghostty product smoke script", () => {
   });
 
   it("classifies completed non-Computer-Use route guards without requiring screenshots", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-ghostty-plan.mjs");
     const {
       classifySmokeRunEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifySmokeRunEvidence: (input: {
-        events: Array<{ status: string; message?: string }>;
-        requiresComputerUseEvidence?: boolean;
-      }) => string;
-    };
+    } = await loadGhosttySmokePlan();
 
     expect(classifySmokeRunEvidence({
       requiresComputerUseEvidence: false,
