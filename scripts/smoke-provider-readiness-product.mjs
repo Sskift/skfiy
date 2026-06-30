@@ -37,11 +37,8 @@ async function main() {
     realHomeDir: os.homedir(),
     stealsFocus: false,
     requiresFocusSteal: false,
-    cliOutput: undefined,
     cliStdout: "",
     cliStderr: "",
-    providerSettingsResponse: undefined,
-    providerReadiness: undefined,
     result: "not-run"
   };
   let smokeLock;
