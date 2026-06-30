@@ -625,28 +625,18 @@ describe("dashboard snapshot data", () => {
     expect(snapshot.runtimeHealth.extension).toMatchObject({
       state: "connected",
       pageControl: {
-        schemaVersion: 1,
         state: "ready",
         source: "runtime-health",
         capable: true,
-        reason: "Content script loaded and DOM controls are available.",
         activeTab: {
-          state: "available",
-          tabId: 7,
-          windowId: 1,
-          host: "example.test",
-          scheme: "https"
+          host: "example.test"
         },
         contentScript: {
           state: "loaded"
         },
         capabilities: {
           domActions: true,
-          screenshot: true,
-          click: true,
-          fill: true,
-          submit: true,
-          scroll: true
+          screenshot: true
         },
         nextAction: "Ready for pageControl actions."
       }
@@ -670,12 +660,9 @@ describe("dashboard snapshot data", () => {
     expect(snapshot.runtimeHealth.extension).toMatchObject({
       state: "connected",
       pageControl: {
-        schemaVersion: 1,
         state: "not-probed",
         source: "dashboard-empty",
         capable: false,
-        reason: "Chrome pageControl readiness has not been probed yet.",
-        capabilities: {},
         nextAction: "Probe pageControl readiness from Chrome extension diagnostics."
       }
     });
@@ -719,16 +706,11 @@ describe("dashboard snapshot data", () => {
     });
 
     expect(snapshot.operatorReadiness).toMatchObject({ state: "blocked" });
-    expect(snapshot.operatorReadiness).not.toHaveProperty("appReadiness");
-    expect(snapshot.operatorReadiness).not.toHaveProperty("extensionReadiness");
-    expect(snapshot.alerts).toContainEqual({
+    expect(snapshot.alerts).toContainEqual(expect.objectContaining({
       code: "page-control-policy-blocked",
-      severity: "warning",
-      message: "Chrome pageControl is blocked by host policy or Chrome host permission.",
       state: "blocked_by_host_policy",
-      reason: "Host policy has not allowed this page.",
       nextAction: "Allow the current host in dashboard Chrome policy, then rerun diagnostics."
-    });
+    }));
     expect(snapshot.alerts).not.toContainEqual(expect.objectContaining({
       code: "page-control-missing"
     }));

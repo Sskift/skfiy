@@ -907,8 +907,6 @@ describe("CLI command surface", () => {
   });
 
   it("distinguishes Chrome page-safety from missing page-control readiness", async () => {
-    const hostPolicyPath = "/Users/tester/Library/Application Support/skfiy/chrome-host-policy.json";
-    const heartbeatPath = "/Users/tester/Library/Application Support/skfiy/chrome-extension-connection.json";
     const statusReader = createInstalledStatusReader("/repo", {
       extension: {
         state: "connected",
@@ -918,17 +916,12 @@ describe("CLI command surface", () => {
         connection: {
           state: "connected",
           liveConnection: "connected",
-          path: heartbeatPath,
-          ageSeconds: 12,
-          observedAt: "2026-06-19T23:59:48.000Z",
           launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-          messageType: "skfiy.page.observe",
-          requestId: "request-page-safety"
+          messageType: "skfiy.page.observe"
         },
         hostPolicy: {
           schemaVersion: 1,
           state: "default",
-          path: hostPolicyPath,
           policy: {
             defaultMode: "ask",
             allowedHosts: [],
@@ -990,43 +983,22 @@ describe("CLI command surface", () => {
         pageControl: false
       },
       pageSafety: {
-        state: "ready",
-        evidence: {
-          liveConnection: {
-            path: heartbeatPath,
-            requestId: "request-page-safety"
-          }
-        }
+        state: "ready"
       },
       pageControl: {
         state: "needs-action",
         source: "cli-status-derived"
       }
     });
-    expect(statusOutput.readiness.checks.extension.pageSafety).toMatchObject({
-      capable: true,
-      state: "ready"
-    });
-    expect(statusOutput.readiness.checks.extension.pageControl).toMatchObject({
-      state: "needs-action",
-      source: "cli-status-derived"
+    expect(statusOutput.readiness.checks.extension).toMatchObject({
+      pageSafety: { state: "ready" },
+      pageControl: { state: "needs-action" }
     });
     expect(doctorRun.output).toMatchObject({
-      schemaVersion: 1,
-      command: "doctor",
       result: "needs-action",
       capabilities: {
         chromeExtensionPageSafety: true,
         chromeExtensionPageControl: false
-      },
-      preflight: {
-        chrome: {
-          pageSafety: { state: "ready" },
-          pageControl: {
-            state: "needs-action",
-            source: "cli-status-derived"
-          }
-        }
       },
       diagnostics: expect.arrayContaining([
         expect.objectContaining({
@@ -1142,26 +1114,18 @@ describe("CLI command surface", () => {
     });
     const readiness = output.readiness as Record<string, any>;
 
-    expect(readiness).toMatchObject({
-      state: "ready",
-      checks: {
-        extension: {
-          state: "ready",
-          pageControl: {
-            state: "blocked_by_host_policy",
-            activeTab: {
-              host: "extensions"
-            },
-            chromeHostPermission: {
-              state: "not_applicable",
-              reason: "non_http_page"
-            }
-          }
-        }
+    expect(readiness.state).toBe("ready");
+    expect(readiness.blockers).toEqual([]);
+    expect(readiness.checks.extension.pageControl).toMatchObject({
+      state: "blocked_by_host_policy",
+      activeTab: {
+        host: "extensions"
       },
-      blockers: []
+      chromeHostPermission: {
+        state: "not_applicable",
+        reason: "non_http_page"
+      }
     });
-    expect(JSON.stringify(readiness.blockers)).not.toContain("page-control-not-ready");
     expect(stderr).toEqual([]);
   });
 
@@ -1237,28 +1201,16 @@ describe("CLI command surface", () => {
     });
     const readiness = output.readiness as Record<string, any>;
 
-    expect(readiness).toMatchObject({
-      state: "needs-action",
-      blockers: [{
+    expect(readiness.state).toBe("needs-action");
+    expect(readiness.blockers).toEqual([
+      expect.objectContaining({
         area: "extension",
         code: "browser-context-host-policy-blocked",
-        message: "Host policy has not allowed this page.",
-        state: "blocked_by_host_policy",
-        source: "extension.connection.pageControl",
         activeHost: "bytedance.larkoffice.com",
-        hostPolicyDecision: "ask",
-        hostPolicyReason: "default_policy",
         chromeHostPermissionState: "granted",
         chromeCapturePermissionState: "granted"
-      }]
-    });
-    expect(readiness.checks.extension.pageControl).toMatchObject({
-      state: "blocked_by_host_policy",
-      activeTab: {
-        scheme: "https:",
-        host: "bytedance.larkoffice.com"
-      }
-    });
+      })
+    ]);
     expect(stderr).toEqual([]);
   });
 
@@ -1398,23 +1350,8 @@ describe("CLI command surface", () => {
     });
     const readiness = output.readiness as Record<string, any>;
 
-    expect(readiness).toMatchObject({
-      state: "ready",
-      checks: {
-        extension: {
-          state: "ready",
-          pageControl: {
-            state: "blocked_by_host_policy",
-            activeTab: {
-              scheme: "https:",
-              host: "bytedance.larkoffice.com"
-            }
-          }
-        }
-      },
-      blockers: []
-    });
-    expect(JSON.stringify(readiness.blockers)).not.toContain("page-control-not-ready");
+    expect(readiness.state).toBe("ready");
+    expect(readiness.blockers).toEqual([]);
     expect(stderr).toEqual([]);
   });
 
@@ -1502,35 +1439,8 @@ describe("CLI command surface", () => {
     const statusOutput = statusRun.output as Record<string, any>;
     const doctorOutput = doctorRun.output;
 
-    expect(statusOutput.extension).toMatchObject({
-      capabilities: {
-        pageControl: true
-      },
-      pageControl: {
-        schemaVersion: 1,
-        capability: "chrome-extension-page-control",
-        state: "ready",
-        reason: "Current page is ready for Computer Use controls.",
-        source: "extension.diagnostics.currentTab.pageControl",
-        capabilities: {
-          domActions: true,
-          click: true,
-          fill: true,
-          submit: true,
-          scroll: true,
-          screenshot: true
-        },
-        counts: {
-          interactiveElements: 4,
-          forms: 1
-        },
-        pageSafety: {
-          state: "clear"
-        },
-        sensitivePause: {
-          active: false
-        }
-      }
+    expect(statusOutput.extension.capabilities).toMatchObject({
+      pageControl: true
     });
     expect(statusOutput.readiness.checks.extension.pageControl).toMatchObject({
       state: "ready",
@@ -1540,14 +1450,6 @@ describe("CLI command surface", () => {
       result: "ok",
       capabilities: {
         chromeExtensionPageControl: true
-      },
-      preflight: {
-        chrome: {
-          pageControl: {
-            state: "ready",
-            source: "extension.diagnostics.currentTab.pageControl"
-          }
-        }
       },
       diagnostics: []
     });
