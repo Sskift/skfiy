@@ -759,13 +759,7 @@ export function createCliOutput(
         plannedMutation: true,
         executesSystemMutation: true,
         result: "not-run",
-        extensionId: invocation.options.extensionIds[0],
-        actionPlan: [
-          "open the skfiy extension wake page with skfiyWakeAction=tabs",
-          "ask the extension background worker for bounded tab metadata",
-          "record the bounded tab discovery result through Chrome Native Messaging",
-          "poll the Native Messaging heartbeat for fresh tab discovery evidence"
-        ]
+        extensionId: invocation.options.extensionIds[0]
       };
     }
 
@@ -779,17 +773,7 @@ export function createCliOutput(
         result: "not-run",
         extensionId: invocation.options.extensionIds[0],
         targetTabId: invocation.options.targetTabId,
-        productPath: CHROME_EXTENSION_RELOAD_PRODUCT_PATH,
-        actionPlan: [
-          "open chrome://extensions/",
-          "activate Google Chrome",
-          "observe the extension list or detail page and OCR labels",
-          "click the extension reload control",
-          invocation.options.targetTabId
-            ? "open the extension wake page with skfiyTargetTabId"
-            : "open the extension wake page",
-          "poll the Native Messaging heartbeat"
-        ]
+        productPath: CHROME_EXTENSION_RELOAD_PRODUCT_PATH
       };
     }
 
@@ -806,13 +790,7 @@ export function createCliOutput(
         targetTabId: invocation.options.targetTabId,
         ...(invocation.options.selector ? { selector: invocation.options.selector } : {}),
         ...(invocation.options.text !== undefined ? { text: invocation.options.text } : {}),
-        ...(invocation.options.dy !== undefined ? { dy: invocation.options.dy } : {}),
-        actionPlan: [
-          `open the skfiy extension wake page with skfiyWakeAction=${invocation.subcommand}`,
-          "route the page-control request to the requested target tab",
-          "record the bounded page-control result through Chrome Native Messaging",
-          "poll the Native Messaging heartbeat for matching page-control evidence"
-        ]
+        ...(invocation.options.dy !== undefined ? { dy: invocation.options.dy } : {})
       };
     }
 
@@ -869,12 +847,7 @@ export function createCliOutput(
         displayName: invocation.options.displayName,
         licenseSource: invocation.options.licenseSource,
         redistribution: "local-only"
-      },
-      actionPlan: [
-        "copy the local origin asset into the user's skfiy skin directory",
-        "write skin.pet.json with local-only redistribution metadata",
-        "let the packaged app load the local manifest before bundled fallback skins"
-      ]
+      }
     };
   }
 
@@ -1007,21 +980,7 @@ function createPermissionSettingsOpenOutput({
       label: targetDetails.label,
       anchor: targetDetails.anchor,
       url
-    },
-    actionPlan: [
-      {
-        step: "open-system-settings",
-        executor: "skfiy-cli",
-        command: "open",
-        args: [url]
-      },
-      {
-        step: "grant-permission",
-        executor: "user",
-        target: invocation.target,
-        guidance: targetDetails.guidance
-      }
-    ]
+    }
   };
 }
 
@@ -4241,37 +4200,6 @@ function createChromeExtensionInfoOutput({
       loadUnpackedPath: extensionPath,
       automationBoundary: "skfiy CLI does not mutate Chrome extension manager settings."
     },
-    actionPlan: [
-      {
-        step: "open-extension-manager",
-        owner: "user",
-        target: "chrome://extensions/"
-      },
-      {
-        step: "enable-developer-mode",
-        owner: "user"
-      },
-      {
-        step: "load-unpacked-extension",
-        owner: "user",
-        path: extensionPath
-      },
-      {
-        step: "copy-extension-id",
-        owner: "user",
-        result: "<extension-id>"
-      },
-      {
-        step: "install-native-host",
-        owner: "skfiy",
-        command: installHostCommand
-      },
-      {
-        step: "verify-extension-bridge",
-        owner: "skfiy",
-        command: verifyStatusCommand
-      }
-    ],
     installHostCommand,
     verifyStatusCommand,
     smokeCommand,

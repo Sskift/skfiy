@@ -52,22 +52,18 @@ export const CHROME_PAGE_OBSERVE_MESSAGE_TYPE = "skfiy.page.observe";
 export const PERMISSION_SETTINGS_TARGET_DETAILS: Record<PermissionSettingsTarget, {
   label: string;
   anchor: string;
-  guidance: string;
 }> = {
   "screen-recording": {
     label: "Screen Recording",
-    anchor: "Privacy_ScreenCapture",
-    guidance: "Grant skfiy Screen Recording access."
+    anchor: "Privacy_ScreenCapture"
   },
   accessibility: {
     label: "Accessibility",
-    anchor: "Privacy_Accessibility",
-    guidance: "Grant skfiy Accessibility access."
+    anchor: "Privacy_Accessibility"
   },
   "automation-finder": {
     label: "Automation",
-    anchor: "Privacy_Automation",
-    guidance: "Grant skfiy permission to control Finder in Automation."
+    anchor: "Privacy_Automation"
   }
 };
 

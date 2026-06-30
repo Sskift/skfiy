@@ -4282,28 +4282,14 @@ describe("CLI command surface", () => {
         label: "Screen Recording",
         anchor: "Privacy_ScreenCapture",
         url
-      },
-      actionPlan: [
-        {
-          step: "open-system-settings",
-          executor: "skfiy-cli",
-          command: "open",
-          args: [url]
-        },
-        {
-          step: "grant-permission",
-          executor: "user",
-          target: "screen-recording",
-          guidance: "Grant skfiy Screen Recording access."
-        }
-      ]
+      }
     });
     expect(JSON.stringify(output)).not.toContain("token=");
     expect(JSON.stringify(output)).not.toContain("tmux");
     expect(stderr).toEqual([]);
   });
 
-  it("returns the permission settings action plan when opening System Settings fails", async () => {
+  it("returns the permission settings target when opening System Settings fails", async () => {
     const stdout: string[] = [];
     const stderr: string[] = [];
 
@@ -4333,14 +4319,6 @@ describe("CLI command surface", () => {
         url: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation"
       }
     });
-    expect(output.actionPlan).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        step: "grant-permission",
-        executor: "user",
-        target: "automation-finder",
-        guidance: "Grant skfiy permission to control Finder in Automation."
-      })
-    ]));
     expect(stderr).toEqual(["open exited with code 1.\n"]);
   });
 
