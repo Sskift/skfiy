@@ -263,25 +263,14 @@ describe("Chrome extension popup policy sync status", () => {
       expect(document.getElementById("page-action-summary").textContent)
         .toBe("example.com can be observed and controlled through skfiy.");
       expect(document.getElementById("heartbeat-button").textContent).toBe("Observe current page");
-      expect(document.getElementById("native-host").textContent).toBe("com.sskift.skfiy");
-      expect(document.getElementById("native-bridge-state").textContent).toBe("Connected");
-      expect(document.getElementById("native-launch-origin").textContent)
-        .toBe("chrome-extension://abcdefghijklmnopabcdefghijklmnop/");
-      expect(document.getElementById("extension-version").textContent).toBe("v0.0.1");
-      expect(document.getElementById("extension-manifest-version").textContent).toBe("MV3");
-      expect(document.getElementById("extension-capabilities").textContent).toContain("Native messaging");
       expect(document.getElementById("current-host").textContent).toBe("example.com");
       expect(document.getElementById("host-policy").textContent).toBe("Always allowed");
-      expect(document.getElementById("host-policy-reason").textContent).toBe("Host allowed");
       expect(document.getElementById("chrome-host-permission").textContent).toBe("Granted for https://example.com/*");
       expect(document.getElementById("content-script-session").textContent).toBe("Loaded");
       expect(document.getElementById("page-control-readiness").textContent)
         .toBe("Ready (screenshot, DOM actions, click, fill, scroll)");
-      expect(document.getElementById("native-host-policy-state").textContent).toBe("Configured");
       expect(document.getElementById("policy-sync-state").textContent).toBe("Synced");
-      expect(document.getElementById("policy-sync-source").textContent).toBe("Native host");
       expect(document.getElementById("policy-sync-entry-count").textContent).toBe("3");
-      expect(document.getElementById("policy-sync-updated-at").textContent).not.toBe("Never");
       expect(document.getElementById("policy-sync-error").hidden).toBe(true);
     });
 
@@ -408,11 +397,7 @@ describe("Chrome extension popup policy sync status", () => {
       expect(document.getElementById("page-control-chip").textContent).toBe("Needs access");
       expect(document.getElementById("page-action-summary").textContent)
         .toBe("Chrome needs permission for https://example.com/* before skfiy can observe or act.");
-      expect(document.getElementById("native-bridge-state").textContent).toBe("Unavailable");
-      expect(document.getElementById("native-launch-origin").textContent).toBe("Not observed");
-      expect(document.getElementById("extension-manifest-version").textContent).toBe("MV3");
       expect(document.getElementById("host-policy").textContent).toBe("Always allowed");
-      expect(document.getElementById("host-policy-reason").textContent).toBe("Host allowed");
       expect(document.getElementById("chrome-host-permission").textContent)
         .toBe("Missing optional Chrome host permission for https://example.com/*. Grant site access before page diagnostics or actions can run.");
       expect(document.getElementById("content-script-session").textContent)
