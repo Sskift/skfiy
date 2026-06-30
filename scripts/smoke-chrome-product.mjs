@@ -1790,7 +1790,6 @@ async function findSkfiyExtensionWorker(port, timeoutMs) {
   }
 
   return {
-    worker: undefined,
     targets: summarizeChromeTargets(lastTargets),
     extensions: lastExtensions,
     chromeVersion,
