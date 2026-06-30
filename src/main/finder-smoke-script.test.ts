@@ -681,133 +681,65 @@ describe("Finder product smoke script", () => {
     })).toBe("passed");
   });
 
-  it("classifies a permission-blocked Finder item drag/drop as blocked", async () => {
+  it("classifies Finder permission blockers from any observation lane as blocked", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
     const {
       classifyFinderSmokeEvidence
     } = await import(pathToFileURL(modulePath).href) as {
       classifyFinderSmokeEvidence: (input: Record<string, unknown>) => string;
     };
-
-    expect(classifyFinderSmokeEvidence({
-      appLaunchViaOpen: true,
-      runnerHasTmux: false,
-      targetMode: "item-drag-drop",
-      fixtureRoot: "/tmp/skfiy-finder-smoke",
-      finderObservation: {
-        result: "passed",
-        screenshotPath: "/tmp/skfiy/finder-before.png",
-        frontmostBundleId: "com.apple.finder",
-        windowCount: 1
-      },
-      finderSemanticObservation: {
-        result: "passed",
-        source: "finder-applescript",
-        frontmostBundleId: "com.apple.finder",
-        selectedCount: 0
-      },
-      finderItemDragDrop: {
-        result: "blocked",
-        reason: "Verification failed (drag): Accessibility permission is required for skfiy."
-      },
-      events: [
-        {
-          status: "needs_confirmation",
-          message: "Verification failed (drag): Accessibility permission is required for skfiy."
-        },
-        { status: "completed", message: "Finder test folder organized." }
-      ],
-      afterTree: [
-        "Code/script.ts",
-        "Documents/notes.pdf",
-        "Images/photo.png"
-      ]
-    })).toBe("blocked");
-  });
-
-  it("classifies an Accessibility-blocked Finder drag probe as blocked", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
-    const {
-      classifyFinderSmokeEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifyFinderSmokeEvidence: (input: Record<string, unknown>) => string;
-    };
-
-    expect(classifyFinderSmokeEvidence({
-      appLaunchViaOpen: true,
-      runnerHasTmux: false,
-      targetMode: "drag-probe",
-      finderObservation: {
-        result: "passed",
-        screenshotPath: "/tmp/skfiy/finder-before.png",
-        frontmostBundleId: "com.apple.finder",
-        windowCount: 1
-      },
-      finderSemanticObservation: {
-        result: "passed",
-        source: "finder-applescript",
-        frontmostBundleId: "com.apple.finder",
-        selectedCount: 0
-      },
-      finderDragProbe: {
-        result: "blocked",
-        reason: "Verification failed (drag): Accessibility permission is required for skfiy."
-      },
-      events: [
-        {
-          status: "needs_confirmation",
-          message: "Verification failed (drag): Accessibility permission is required for skfiy."
-        },
-        { status: "completed", message: "Finder test folder organized." }
-      ],
-      afterTree: [
-        "Code/script.ts",
-        "Documents/notes.pdf",
-        "Images/photo.png"
-      ]
-    })).toBe("blocked");
-  });
-
-  it("classifies a permission-blocked current Finder folder observation as blocked", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
-    const {
-      classifyFinderSmokeEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifyFinderSmokeEvidence: (input: Record<string, unknown>) => string;
-    };
-
-    expect(classifyFinderSmokeEvidence({
-      appLaunchViaOpen: true,
-      runnerHasTmux: false,
-      targetMode: "current-finder-folder",
-      fixtureRoot: "/tmp/skfiy-finder-smoke",
-      finderObservation: {
-        result: "blocked",
-        reason: "Accessibility permission is required for skfiy."
-      },
-      events: [
-        {
-          status: "needs_confirmation",
-          message: "Verification failed (activate): Accessibility permission is required for skfiy."
+    const blockedCases = [
+      {
+        finderObservation: {
+          result: "blocked",
+          reason: "Screen Recording permission is required for skfiy."
         }
-      ],
-      afterTree: [
-        "notes.pdf",
-        "photo.png",
-        "script.ts"
-      ]
-    })).toBe("blocked");
+      },
+      {
+        finderSemanticObservation: {
+          result: "blocked",
+          reason: "Automation permission is required to read Finder selection."
+        }
+      },
+      {
+        targetMode: "drag-probe",
+        finderDragProbe: {
+          result: "blocked",
+          reason: "Verification failed (drag): Accessibility permission is required for skfiy."
+        }
+      },
+      {
+        targetMode: "item-drag-drop",
+        finderItemDragDrop: {
+          result: "blocked",
+          reason: "Verification failed (drag): Accessibility permission is required for skfiy."
+        }
+      }
+    ];
+
+    for (const blockedCase of blockedCases) {
+      expect(classifyFinderSmokeEvidence({
+        appLaunchViaOpen: true,
+        runnerHasTmux: false,
+        events: [{ status: "completed", message: "Finder test folder organized." }],
+        afterTree: [
+          "Code/script.ts",
+          "Documents/notes.pdf",
+          "Images/photo.png"
+        ],
+        ...blockedCase
+      })).toBe("blocked");
+    }
   });
 
-  it("classifies a completed Finder organization without observe_app evidence as failed", async () => {
+  it("fails completed Finder organization when required observation evidence is missing", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
     const {
       classifyFinderSmokeEvidence
     } = await import(pathToFileURL(modulePath).href) as {
       classifyFinderSmokeEvidence: (input: Record<string, unknown>) => string;
     };
-
-    expect(classifyFinderSmokeEvidence({
+    const completedBase = {
       appLaunchViaOpen: true,
       runnerHasTmux: false,
       events: [{ status: "completed", message: "Finder test folder organized." }],
@@ -816,31 +748,16 @@ describe("Finder product smoke script", () => {
         "Documents/notes.pdf",
         "Images/photo.png"
       ]
-    })).toBe("failed");
-  });
-
-  it("classifies a completed Finder organization without semantic selection evidence as failed", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
-    const {
-      classifyFinderSmokeEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifyFinderSmokeEvidence: (input: Record<string, unknown>) => string;
     };
 
+    expect(classifyFinderSmokeEvidence(completedBase)).toBe("failed");
     expect(classifyFinderSmokeEvidence({
-      appLaunchViaOpen: true,
-      runnerHasTmux: false,
+      ...completedBase,
       finderObservation: {
         result: "passed",
         screenshotPath: "/tmp/skfiy/finder-before.png",
         frontmostBundleId: "com.apple.finder"
-      },
-      events: [{ status: "completed", message: "Finder test folder organized." }],
-      afterTree: [
-        "Code/script.ts",
-        "Documents/notes.pdf",
-        "Images/photo.png"
-      ]
+      }
     })).toBe("failed");
   });
 
@@ -907,56 +824,4 @@ describe("Finder product smoke script", () => {
     })).toBe("passed");
   });
 
-  it("classifies a completed Finder organization with permission-blocked observation as blocked", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
-    const {
-      classifyFinderSmokeEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifyFinderSmokeEvidence: (input: Record<string, unknown>) => string;
-    };
-
-    expect(classifyFinderSmokeEvidence({
-      appLaunchViaOpen: true,
-      runnerHasTmux: false,
-      finderObservation: {
-        result: "blocked",
-        reason: "Screen Recording permission is required for skfiy."
-      },
-      events: [{ status: "completed", message: "Finder test folder organized." }],
-      afterTree: [
-        "Code/script.ts",
-        "Documents/notes.pdf",
-        "Images/photo.png"
-      ]
-    })).toBe("blocked");
-  });
-
-  it("classifies a completed Finder organization with Automation-blocked semantic observation as blocked", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
-    const {
-      classifyFinderSmokeEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifyFinderSmokeEvidence: (input: Record<string, unknown>) => string;
-    };
-
-    expect(classifyFinderSmokeEvidence({
-      appLaunchViaOpen: true,
-      runnerHasTmux: false,
-      finderObservation: {
-        result: "passed",
-        screenshotPath: "/tmp/skfiy/finder-before.png",
-        frontmostBundleId: "com.apple.finder"
-      },
-      finderSemanticObservation: {
-        result: "blocked",
-        reason: "Automation permission is required to read Finder selection."
-      },
-      events: [{ status: "completed", message: "Finder test folder organized." }],
-      afterTree: [
-        "Code/script.ts",
-        "Documents/notes.pdf",
-        "Images/photo.png"
-      ]
-    })).toBe("blocked");
-  });
 });
