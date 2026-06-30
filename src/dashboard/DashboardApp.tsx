@@ -30,13 +30,6 @@ import {
   postPersonalSkillAction,
   postPlannerProviderSettings
 } from "./api";
-import {
-  ActivityBarChart,
-  ProgressMeter,
-  RuntimeFlowChart,
-  SignalRadarChart,
-  readToneScore
-} from "./DashboardCharts";
 import type {
   DashboardAutomationMonitorActionRequest,
   DashboardAutomationMonitorActionResponse,
@@ -729,14 +722,8 @@ function DashboardContent({
           </div>
         </div>
         <DashboardCommandCenter
-          activity={activity}
-          alerts={alerts}
-          capabilities={capabilities}
-          chromeControl={chromeControl}
-          computerUse={computerUse}
           nextAction={nextAction}
           readiness={readiness}
-          stateItems={stateItems}
         />
         <div className="skfiy-dashboard-grid skfiy-dashboard-grid--two">
           <Card.Root className="skfiy-dashboard-card skfiy-dashboard-card--wide" variant="secondary">
@@ -936,64 +923,12 @@ function FirstScanCard({
 }
 
 function DashboardCommandCenter({
-  activity,
-  alerts,
-  capabilities,
-  chromeControl,
-  computerUse,
   nextAction,
-  readiness,
-  stateItems
+  readiness
 }: {
-  activity: DashboardRecentActivity;
-  alerts: string[];
-  capabilities: DashboardCapabilitySummary[];
-  chromeControl: DashboardChromeControlState;
-  computerUse: DashboardComputerUseReadiness;
   nextAction: DashboardNextAction;
   readiness: DashboardReadinessSummary;
-  stateItems: DashboardStatusItem[];
 }) {
-  const radarMetrics = [
-    { label: "Readiness", score: readToneScore(readiness.tone), tone: readiness.tone },
-    { label: "Desktop", score: readToneScore(computerUse.desktop.tone), tone: computerUse.desktop.tone },
-    { label: "Browser", score: readToneScore(chromeControl.tone), tone: chromeControl.tone },
-    { label: "Alerts", score: alerts.length === 0 ? 100 : Math.max(10, 80 - alerts.length * 18), tone: alerts.length === 0 ? "success" as const : "warning" as const }
-  ];
-  const operationalScore = Math.round(
-    radarMetrics.reduce((sum, metric) => sum + metric.score, 0) / Math.max(1, radarMetrics.length)
-  );
-  const flowNodes = [
-    { label: "Agent", detail: capabilities[0]?.value ?? "provider", tone: capabilities[0]?.tone ?? "neutral" },
-    { label: "Browser", detail: chromeControl.label, tone: chromeControl.tone },
-    { label: "Tool layer", detail: computerUse.desktop.value, tone: computerUse.desktop.tone }
-  ];
-  const activityBars = [
-    { label: "Actions", value: activity.actionCount ?? 0, tone: "success" as const },
-    { label: "Screenshots", value: activity.screenshotCount ?? 0, tone: "neutral" as const },
-    { label: "Checks", value: activity.verificationCount ?? 0, tone: "warning" as const }
-  ];
-  const progressItems = [
-    ...stateItems.map((item) => ({
-      label: item.label,
-      value: item.value,
-      score: readToneScore(item.tone),
-      tone: item.tone
-    })),
-    {
-      label: "Browser context",
-      value: chromeControl.browserContext.state,
-      score: readToneScore(chromeControl.browserContext.tone),
-      tone: chromeControl.browserContext.tone
-    },
-    {
-      label: "Next action",
-      value: nextAction.title,
-      score: readToneScore(nextAction.tone),
-      tone: nextAction.tone
-    }
-  ];
-
   return (
     <Card.Root
       aria-label="Agent workspace"
@@ -1010,36 +945,6 @@ function DashboardCommandCenter({
             <span>Next</span>
             <strong>{nextAction.title}</strong>
             <p>{nextAction.detail}</p>
-          </div>
-          <ProgressMeter
-            label="Operational confidence"
-            score={operationalScore}
-            tone={readiness.tone}
-            valueLabel={`${operationalScore}%`}
-          />
-        </section>
-        <section className="skfiy-dashboard-command-chart" aria-label="Readiness radar">
-          <SignalRadarChart metrics={radarMetrics} score={operationalScore} />
-        </section>
-        <section className="skfiy-dashboard-command-flow" aria-label="Runtime flow">
-          <RuntimeFlowChart nodes={flowNodes} />
-        </section>
-        <section className="skfiy-dashboard-command-evidence" aria-label="Status and activity">
-          <div className="skfiy-dashboard-mini-chart-heading">
-            <span>Activity texture</span>
-            <strong>{activity.turnState}</strong>
-          </div>
-          <ActivityBarChart items={activityBars} />
-          <div className="skfiy-dashboard-progress-stack">
-            {progressItems.map((item) => (
-              <ProgressMeter
-                key={`${item.label}-${item.value}`}
-                label={item.label}
-                score={item.score}
-                tone={item.tone}
-                valueLabel={item.value}
-              />
-            ))}
           </div>
         </section>
       </Card.Content>

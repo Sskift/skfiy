@@ -122,8 +122,8 @@ Acceptance for that package:
   summary, and permissions. Dense replay and Computer Use Planner settings are
   hidden under the existing advanced disclosure; smoke output stays command-line
   debugging data instead of Dashboard product state.
-- Radar/flow charts remain secondary operator detail, but the removed Knowledge
-  graph is no longer a Dashboard surface or readiness requirement.
+- Radar, flow, and graph views are no longer Dashboard surfaces or readiness
+  requirements.
 - Malformed runtime snapshot state is surfaced as
   `runtime-snapshot-invalid` in Dashboard while current-turn data falls
   back to `unknown` before UI presents replay/current-turn data as trustworthy.

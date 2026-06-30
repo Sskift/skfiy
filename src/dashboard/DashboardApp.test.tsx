@@ -377,9 +377,6 @@ describe("DashboardApp", () => {
     }
 
     expect(within(commandCenter).getByText("Background Agent workspace")).toBeInTheDocument();
-    expect(within(commandCenter).getByRole("img", { name: "Readiness radar chart" })).toBeInTheDocument();
-    expect(within(commandCenter).getByRole("img", { name: "Agent runtime flow chart" })).toBeInTheDocument();
-    expect(within(commandCenter).getByRole("img", { name: "Activity bar chart" })).toBeInTheDocument();
     expect(overview.compareDocumentPosition(commandCenter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     expect(screen.getByLabelText("Dashboard connection: connected")).toBeInTheDocument();
@@ -400,8 +397,6 @@ describe("DashboardApp", () => {
     expect(within(overview).getByRole("heading", { name: "Chat readiness" })).toBeInTheDocument();
     expect(within(overview).getByRole("heading", { name: "Browser Context" })).toBeInTheDocument();
     expect(within(overview).getByRole("heading", { name: "Waiting on you" })).toBeInTheDocument();
-    expect(within(overview).queryByRole("img", { name: /readiness radar chart/i })).not.toBeInTheDocument();
-    expect(within(overview).queryByRole("img", { name: /agent runtime flow chart/i })).not.toBeInTheDocument();
     expect(within(overview).queryByText(/release behind-head/i)).not.toBeInTheDocument();
 
     expect(screen.getByRole("region", { name: "Activity" })).toBeInTheDocument();
@@ -431,7 +426,6 @@ describe("DashboardApp", () => {
 
     const commandCenter = screen.getByRole("region", { name: "Agent workspace" });
     expect(within(commandCenter).getByText("Background Agent workspace")).toBeInTheDocument();
-    expect(within(commandCenter).getByText("Tool layer")).toBeInTheDocument();
     expect(within(commandCenter).queryByText("Computer Use")).not.toBeInTheDocument();
 
     const tools = screen.getByRole("region", { name: "Agent tools" });
