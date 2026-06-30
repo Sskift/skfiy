@@ -339,8 +339,7 @@ describe("CLI command surface", () => {
           stdout: `${JSON.stringify({
             result: "passed",
             runnerHasTmux: false
-          }, null, 2)}\n`,
-          stderr: ""
+          }, null, 2)}\n`
         };
       }
     });

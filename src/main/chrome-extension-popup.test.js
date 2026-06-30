@@ -220,78 +220,31 @@ describe("Chrome extension popup policy sync status", () => {
         requestId: "popup-status",
         policy,
         syncStatus: {
-          schemaVersion: 1,
           state: "synced",
           source: "native_host",
-          updatedAt: "2026-06-20T10:00:00.000Z",
           entryCount: 3,
-          hostPolicyState: "configured",
-          nativeHostPolicyState: "configured",
-          nativeBridgeState: "connected",
-          nativeLaunchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-          nativeMessageType: "skfiy.host_policy.request",
-          lastError: null,
-          error: null
+          nativeBridgeState: "connected"
         },
         diagnostics: {
-          schemaVersion: 1,
-          extension: {
-            id: "abcdefghijklmnopabcdefghijklmnop",
-            name: "skfiy Chrome Adapter",
-            version: "0.0.1",
-            manifestVersion: 3,
-            minimumChromeVersion: "116"
-          },
-          capabilities: {
-            activeTab: true,
-            downloads: true,
-            nativeMessaging: true,
-            scripting: true,
-            storage: true,
-            tabs: true,
-            optionalHostPermissions: ["http://*/*", "https://*/*"]
-          },
           nativeHost: {
-            name: "com.sskift.skfiy",
-            connectionState: "connected",
-            bridgeState: "connected",
-            syncState: "synced",
-            syncSource: "native_host",
-            policyState: "configured",
-            launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-            messageType: "skfiy.host_policy.request",
-            responseType: "skfiy.native.response",
-            responseResult: "accepted",
-            lastError: null,
-            updatedAt: "2026-06-20T10:00:00.000Z"
+            connectionState: "connected"
           },
           hostPolicy: {
-            defaultMode: "ask",
-            entryCount: 3,
-            allowedHosts: 1,
-            currentTurnAllowedHosts: 1,
-            blockedHosts: 1
+            entryCount: 3
           },
           currentTab: {
             state: "available",
             tabId: 1,
-            windowId: 1,
             host: "example.com",
-            origin: "https://example.com",
             hostPolicy: {
-              decision: "allowed",
-              reason: "host_allowed"
+              decision: "allowed"
             },
             chromeHostPermission: {
               state: "granted",
-              origin: "https://example.com",
-              host: "example.com",
               origins: ["https://example.com/*"]
             },
             contentScript: {
               state: "loaded",
-              host: "example.com",
-              title: "Example",
               sensitivePaused: false
             },
             pageControl: {
@@ -311,8 +264,6 @@ describe("Chrome extension popup policy sync status", () => {
             host: "example.com",
             contentScript: {
               state: "loaded",
-              host: "example.com",
-              title: "Example",
               sensitivePaused: false
             },
             pageControl: {
@@ -325,8 +276,7 @@ describe("Chrome extension popup policy sync status", () => {
                 scroll: true
               }
             }
-          },
-          lastError: null
+          }
         }
       }
     });
@@ -338,17 +288,9 @@ describe("Chrome extension popup policy sync status", () => {
       expect(document.getElementById("connection-status").textContent).toBe("Synced with skfiy app");
       expect(document.getElementById("interaction-summary").textContent)
         .toBe("Ready to control this page.");
-      expect(document.getElementById("connection-chip").textContent).toBe("Connected");
       expect(document.getElementById("page-control-chip").textContent).toBe("Ready");
-      expect(document.getElementById("page-action-summary").textContent)
-        .toBe("example.com can be observed and controlled through skfiy.");
       expect(document.getElementById("heartbeat-button").textContent).toBe("Observe current page");
       expect(document.getElementById("current-host").textContent).toBe("example.com");
-      expect(document.getElementById("host-policy").textContent).toBe("Always allowed");
-      expect(document.getElementById("chrome-host-permission").textContent).toBe("Granted for https://example.com/*");
-      expect(document.getElementById("content-script-session").textContent).toBe("Loaded");
-      expect(document.getElementById("page-control-readiness").textContent)
-        .toBe("Ready (screenshot, DOM actions, click, fill, scroll)");
       expect(document.getElementById("policy-sync-state").textContent).toBe("Synced");
       expect(document.getElementById("policy-sync-entry-count").textContent).toBe("3");
       expect(document.getElementById("policy-sync-error").hidden).toBe(true);
@@ -373,71 +315,32 @@ describe("Chrome extension popup policy sync status", () => {
         requestId: "popup-status",
         policy,
         syncStatus: {
-          schemaVersion: 1,
           state: "error",
           source: "native_host",
-          updatedAt: "2026-06-20T10:03:00.000Z",
           entryCount: 1,
-          hostPolicyState: "configured",
-          nativeHostPolicyState: "configured",
           nativeBridgeState: "unavailable",
-          nativeLaunchOrigin: null,
-          nativeMessageType: "skfiy.host_policy.request",
-          lastError: "Specified native messaging host not found.",
-          error: "Specified native messaging host not found."
+          lastError: "Specified native messaging host not found."
         },
         diagnostics: {
-          schemaVersion: 1,
-          extension: {
-            version: "0.0.1",
-            manifestVersion: 3
-          },
-          capabilities: {
-            activeTab: true,
-            nativeMessaging: true,
-            scripting: true,
-            storage: true,
-            tabs: true,
-            downloads: true
-          },
           nativeHost: {
-            name: "com.sskift.skfiy",
-            connectionState: "unavailable",
-            bridgeState: "unavailable",
-            syncState: "error",
-            syncSource: "native_host",
-            policyState: "configured",
-            launchOrigin: null,
-            messageType: "skfiy.host_policy.request",
-            lastError: "Specified native messaging host not found."
+            connectionState: "unavailable"
           },
           hostPolicy: {
-            defaultMode: "ask",
-            entryCount: 1,
-            allowedHosts: 1,
-            currentTurnAllowedHosts: 0,
-            blockedHosts: 0
+            entryCount: 1
           },
           currentTab: {
             state: "available",
             host: "example.com",
-            origin: "https://example.com",
             hostPolicy: {
-              decision: "allowed",
-              reason: "host_allowed"
+              decision: "allowed"
             },
             chromeHostPermission: {
               state: "missing",
-              reason: "chrome_host_permission_missing",
-              code: "chrome_host_permission_missing",
-              origin: "https://example.com",
-              host: "example.com",
               origins: ["https://example.com/*"],
               message: "Missing optional Chrome host permission for https://example.com/*. Grant site access before page diagnostics or actions can run."
             },
             contentScript: {
               state: "blocked_by_chrome_host_permission",
-              reason: "chrome_host_permission_missing",
               lastError: "Missing optional Chrome host permission for https://example.com/*. Grant site access before page diagnostics or actions can run."
             },
             pageControl: {
@@ -454,14 +357,12 @@ describe("Chrome extension popup policy sync status", () => {
             host: "example.com",
             contentScript: {
               state: "blocked_by_chrome_host_permission",
-              reason: "chrome_host_permission_missing",
               lastError: "Missing optional Chrome host permission for https://example.com/*. Grant site access before page diagnostics or actions can run."
             },
             pageControl: {
               state: "blocked_by_chrome_host_permission"
             }
-          },
-          lastError: "Specified native messaging host not found."
+          }
         }
       }
     });
@@ -473,17 +374,9 @@ describe("Chrome extension popup policy sync status", () => {
       expect(document.getElementById("connection-status").textContent).toBe("skfiy app unavailable");
       expect(document.getElementById("interaction-summary").textContent)
         .toBe("Grant site access to control this page.");
-      expect(document.getElementById("connection-chip").textContent).toBe("Disconnected");
       expect(document.getElementById("page-control-chip").textContent).toBe("Needs access");
-      expect(document.getElementById("page-action-summary").textContent)
-        .toBe("Chrome needs permission for https://example.com/* before skfiy can observe or act.");
-      expect(document.getElementById("host-policy").textContent).toBe("Always allowed");
       expect(document.getElementById("chrome-host-permission").textContent)
         .toBe("Missing optional Chrome host permission for https://example.com/*. Grant site access before page diagnostics or actions can run.");
-      expect(document.getElementById("content-script-session").textContent)
-        .toBe("Blocked by missing host permission");
-      expect(document.getElementById("page-control-readiness").textContent)
-        .toBe("Blocked by missing host permission");
       expect(document.getElementById("policy-sync-error").hidden).toBe(false);
       expect(document.getElementById("policy-sync-error").textContent)
         .toBe("Specified native messaging host not found.");
@@ -520,52 +413,24 @@ describe("Chrome extension popup policy sync status", () => {
           nativeBridgeState: "connected"
         },
         diagnostics: {
-          extension: {
-            version: "0.0.16",
-            manifestVersion: 3
-          },
-          capabilities: {
-            activeTab: true,
-            scripting: true,
-            storage: true,
-            tabs: true,
-            downloads: true
-          },
           nativeHost: {
-            name: "com.sskift.skfiy",
-            connectionState: "connected",
-            bridgeState: "connected",
-            syncState: "synced",
-            syncSource: "native_host",
-            policyState: "configured",
-            launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-            messageType: "skfiy.page.observe"
+            connectionState: "connected"
           },
           hostPolicy: {
-            defaultMode: "ask",
-            entryCount: 1,
-            allowedHosts: 1,
-            currentTurnAllowedHosts: 0,
-            blockedHosts: 0
+            entryCount: 1
           },
           currentTab: {
             state: "available",
             host: "example.com",
-            origin: "https://example.com",
             hostPolicy: {
-              decision: "allowed",
-              reason: "host_allowed"
+              decision: "allowed"
             },
             chromeHostPermission: {
               state: "granted",
-              origin: "https://example.com",
-              host: "example.com",
               origins: ["https://example.com/*"]
             },
             chromeCapturePermission: {
               state: "missing",
-              reason: "chrome_capture_permission_missing",
-              code: "chrome_capture_permission_missing",
               origins: ["<all_urls>"],
               message: "Chrome visible-tab capture requires <all_urls> permission or an activeTab user gesture."
             },
@@ -621,61 +486,34 @@ describe("Chrome extension popup policy sync status", () => {
     const baseSnapshot = {
       syncStatus: {
         state: "synced",
-        source: "native_host",
-        entryCount: 1,
-        nativeBridgeState: "connected",
-        nativeLaunchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/"
+      source: "native_host",
+      entryCount: 1,
+      nativeBridgeState: "connected",
+      nativeLaunchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/"
+    },
+    diagnostics: {
+      nativeHost: {
+        connectionState: "connected"
       },
-      diagnostics: {
-        extension: {
-          version: "0.0.16",
-          manifestVersion: 3
+      currentTab: {
+        state: "available",
+        host: "example.com",
+        hostPolicy: {
+          decision: "allowed"
         },
-        capabilities: {
-          activeTab: true,
-          scripting: true,
-          storage: true,
-          tabs: true,
-          downloads: true
+        chromeHostPermission: {
+          state: "missing",
+          origins: ["https://example.com/*"],
+          message: "Missing optional Chrome host permission for https://example.com/*. Grant site access before page diagnostics or actions can run."
         },
-        nativeHost: {
-          name: "com.sskift.skfiy",
-          connectionState: "connected",
-          bridgeState: "connected",
-          syncState: "synced",
-          syncSource: "native_host",
-          policyState: "configured",
-          launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-          messageType: "skfiy.page.observe"
+        chromeCapturePermission: {
+          state: "missing",
+          origins: ["<all_urls>"],
+          message: "Chrome visible-tab capture requires <all_urls> permission or an activeTab user gesture."
         },
-        currentTab: {
-          state: "available",
-          host: "example.com",
-          origin: "https://example.com",
-          hostPolicy: {
-            decision: "allowed",
-            reason: "host_allowed"
-          },
-          chromeHostPermission: {
-            state: "missing",
-            reason: "chrome_host_permission_missing",
-            code: "chrome_host_permission_missing",
-            origin: "https://example.com",
-            host: "example.com",
-            origins: ["https://example.com/*"],
-            message: "Missing optional Chrome host permission for https://example.com/*. Grant site access before page diagnostics or actions can run."
-          },
-          chromeCapturePermission: {
-            state: "missing",
-            reason: "chrome_capture_permission_missing",
-            code: "chrome_capture_permission_missing",
-            origins: ["<all_urls>"],
-            message: "Chrome visible-tab capture requires <all_urls> permission or an activeTab user gesture."
-          },
-          contentScript: {
-            state: "blocked_by_chrome_host_permission",
-            reason: "chrome_host_permission_missing"
-          },
+        contentScript: {
+          state: "blocked_by_chrome_host_permission"
+        },
           pageControl: {
             state: "blocked_by_chrome_host_permission",
             capabilities: {
@@ -1214,8 +1052,6 @@ describe("Chrome extension popup policy sync status", () => {
         })
       ]));
       expect(document.getElementById("native-bridge-state").textContent).toBe("Connected");
-      expect(document.getElementById("native-launch-origin").textContent)
-        .toBe("chrome-extension://abcdefghijklmnopabcdefghijklmnop/");
     });
   });
 

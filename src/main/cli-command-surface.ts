@@ -264,7 +264,6 @@ interface SmokeRunnerInput {
 interface SmokeRunnerResult {
   exitCode: number;
   stdout: string;
-  stderr: string;
 }
 
 interface StatusReaderInput {
@@ -3621,18 +3620,13 @@ async function runSmokeCli({
     : smokeResult.exitCode === 0 ? "completed" : "failed";
   const artifactPath = readString(smoke?.artifactPath) ?? invocation.outputPath;
   const reason = readString(smoke?.reason);
-  const stealsFocus = readBoolean(smoke?.stealsFocus);
-  const requiresFocusSteal = readBoolean(smoke?.requiresFocusSteal);
 
   stdout.write(`${JSON.stringify({
     ...createCliOutput(invocation, { generatedAt }),
     result,
     exitCode: smokeResult.exitCode,
     ...(artifactPath ? { artifactPath } : {}),
-    ...(reason ? { reason } : {}),
-    ...(stealsFocus !== undefined ? { stealsFocus } : {}),
-    ...(requiresFocusSteal !== undefined ? { requiresFocusSteal } : {}),
-    ...(smokeResult.stderr ? { smokeStderr: smokeResult.stderr } : {})
+    ...(reason ? { reason } : {})
   }, null, 2)}\n`);
 
   return smokeResult.exitCode;
@@ -3645,25 +3639,19 @@ function runSmokeScript(input: SmokeRunnerInput): Promise<SmokeRunnerResult> {
       ...input.args
     ], {
       cwd: input.cwd,
-      stdio: ["ignore", "pipe", "pipe"]
+      stdio: ["ignore", "pipe", "ignore"]
     });
     let stdout = "";
-    let stderr = "";
 
     child.stdout?.setEncoding("utf8");
-    child.stderr?.setEncoding("utf8");
     child.stdout?.on("data", (chunk) => {
       stdout += chunk;
-    });
-    child.stderr?.on("data", (chunk) => {
-      stderr += chunk;
     });
     child.once("error", reject);
     child.once("exit", (code) => {
       resolve({
         exitCode: code ?? 1,
-        stdout,
-        stderr
+        stdout
       });
     });
   });
