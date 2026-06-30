@@ -381,9 +381,9 @@ stays focused on the built loopback Dashboard and current snapshot shell.
 - Missing Chrome host permission: grant site access for the current site in the
   extension details page.
 - Missing Chrome capture permission: screenshot capture can be blocked even when
-  DOM actions are ready. Grant the extension a capture-capable permission path or
-  run the packaged desktop screenshot fallback after the Mac is unlocked and
-  Screen Recording is granted to `dist/skfiy.app`.
+  DOM actions are ready. Grant the extension a capture-capable permission path;
+  desktop screenshot fallback is a lower-level Computer Use recovery path and is
+  not a separate `smoke:chrome` product lane.
 - Login or sensitive form visible: skfiy should pause rather than fill
   passwords, one-time codes, tokens, API keys, or payment fields.
 - Screen locked, display asleep, or `loginwindow` active: unlock the Mac and

@@ -11,8 +11,6 @@ import {
   CURRENT_PAGE_COMMAND,
   classifyChromeBringYourOwnCurrentPageEvidence,
   classifyChromeCurrentPageSmokeEvidence,
-  classifyChromeFallbackSwitchEvidence,
-  classifyChromeFallbackSmokeEvidence,
   classifyChromeSmokeEvidence,
   classifyInstalledExtensionActionSmokeEvidence,
   createDefaultChromeSmokeOptions,
@@ -78,7 +76,6 @@ async function main() {
     requiresFocusSteal: options.allowFocusSteal === true,
     stealsFocus: options.allowFocusSteal === true,
     launch: formatLaunchCommand(options, chromeEndpoint),
-    fallbackLaunch: formatFallbackLaunchCommand(options),
     chromeLaunch: options.currentPageEndpoint
       ? `provided Chrome CDP endpoint: ${options.currentPageEndpoint}`
       : formatChromeLaunchCommand(options),
@@ -236,58 +233,6 @@ async function main() {
 
       markChromeSmokeFailedWhen(evidence, evidence.sensitiveFormRun.result !== "sensitive-paused");
 
-      if (options.allowFocusSteal === true) {
-        const fallback = await runChromeFallbackProductCommand(
-          options,
-          evidence.command
-        );
-        evidence.fallbackRun = createFocusLaneRunEvidence({
-          command: evidence.command,
-          result: classifyChromeFallbackSmokeEvidence({
-            events: fallback.events,
-            appLaunchViaOpen: true,
-            runnerHasTmux: Boolean(process.env.TMUX)
-          }),
-          run: fallback
-        });
-
-        markChromeSmokeFailedWhen(
-          evidence,
-          !["fallback-observed", "fallback-blocked"].includes(evidence.fallbackRun.result)
-        );
-
-        const fallbackSwitch = await runChromeFallbackSwitchProductCommand(
-          options,
-          evidence.command
-        );
-        evidence.fallbackSwitchRun = createFocusLaneRunEvidence({
-          command: evidence.command,
-          result: classifyChromeFallbackSwitchEvidence({
-            events: fallbackSwitch.events,
-            appLaunchViaOpen: true,
-            runnerHasTmux: Boolean(process.env.TMUX),
-            configuredEndpoint: fallbackSwitch.configuredEndpoint
-          }),
-          run: fallbackSwitch
-        });
-
-        markChromeSmokeFailedWhen(
-          evidence,
-          !["fallback-switched-observed", "fallback-switched-blocked"].includes(
-            evidence.fallbackSwitchRun.result
-          )
-        );
-      } else {
-        evidence.fallbackRun = createFocusStealingLaneSkippedRun({
-          command: evidence.command
-        });
-        evidence.fallbackSwitchRun = createFocusStealingLaneSkippedRun({
-          command: evidence.command,
-          configuredEndpoint: readBrokenChromeEndpoint(options),
-          launch: formatFallbackSwitchLaunchCommand(options, readBrokenChromeEndpoint(options))
-        });
-      }
-
       markChromeSmokeFailedWhen(
         evidence,
         !isInstalledExtensionActionSmokeAcceptable(evidence.installedExtensionActionRun)
@@ -346,48 +291,6 @@ function assertChromeSmokeReady(options) {
   if (CURRENT_PAGE_COMMAND !== EXPECTED_CURRENT_PAGE_COMMAND) {
     throw new Error("Chrome current-page smoke command changed without updating product evidence.");
   }
-}
-
-function createFocusStealingLaneSkippedRun({
-  command,
-  configuredEndpoint,
-  launch
-}) {
-  return {
-    command,
-    ...(configuredEndpoint ? { configuredEndpoint } : {}),
-    ...(launch ? { launch } : {}),
-    result: "skipped",
-    requiresFocusSteal: true,
-    stealsFocus: false,
-    cleanup: {
-      attempted: false,
-      result: "not-needed"
-    },
-    reason: "quiet-background-mode",
-    nextAction: "Re-run with --allow-focus-steal to exercise the screenshot fallback lane."
-  };
-}
-
-function createFocusLaneRunEvidence({
-  command,
-  run,
-  result
-}) {
-  return {
-    command,
-    ...(run.configuredEndpoint ? { configuredEndpoint: run.configuredEndpoint } : {}),
-    ...(run.launch ? { launch: run.launch } : {}),
-    requiresFocusSteal: true,
-    stealsFocus: true,
-    appLaunchViaOpen: true,
-    runnerHasTmux: Boolean(process.env.TMUX),
-    cleanup: run.cleanup,
-    events: run.events,
-    processesAfterLaunch: run.processesAfterLaunch,
-    processesAfterCleanup: run.processesAfterCleanup,
-    result
-  };
 }
 
 function markChromeSmokeFailedWhen(evidence, condition) {
@@ -2006,14 +1909,6 @@ function formatLaunchCommand(options, chromeEndpoint) {
   return `open -n${formatBackgroundOpenFlag(options)} -a ${options.appPath}${formatOpenEnvFlags()} --args --remote-debugging-port=${options.port} --skfiy-chrome-cdp-endpoint=${chromeEndpoint}`;
 }
 
-function formatFallbackLaunchCommand(options) {
-  return `open -n${formatBackgroundOpenFlag(options)} -a ${options.appPath}${formatOpenEnvFlags()} --args --remote-debugging-port=${options.port}`;
-}
-
-function formatFallbackSwitchLaunchCommand(options, configuredEndpoint) {
-  return `open -n${formatBackgroundOpenFlag(options)} -a ${options.appPath}${formatOpenEnvFlags()} --args --remote-debugging-port=${options.port} --skfiy-chrome-cdp-endpoint=${configuredEndpoint}`;
-}
-
 function formatChromeLaunchCommand(options) {
   return `open -n${formatBackgroundOpenFlag(options)} -a ${options.chromeAppName} --args --remote-debugging-port=${options.chromePort}`;
 }
@@ -2118,83 +2013,6 @@ async function launchSkfiy(options, chromeEndpoint) {
   ]);
 }
 
-async function launchSkfiyWithoutChromeEndpoint(options) {
-  await execFileAsync("open", [
-    "-n",
-    ...createBackgroundOpenArgs(options),
-    "-a",
-    options.appPath,
-    ...createOpenEnvArgs(),
-    "--args",
-    `--remote-debugging-port=${options.port}`
-  ]);
-}
-
-async function runChromeFallbackProductCommand(options, command) {
-  return runChromeFocusLaneCommand(options, command, async () => {
-    await launchSkfiyWithoutChromeEndpoint(options);
-    return {};
-  });
-}
-
-async function runChromeFallbackSwitchProductCommand(options, command) {
-  const configuredEndpoint = readBrokenChromeEndpoint(options);
-  const launch = formatFallbackSwitchLaunchCommand(options, configuredEndpoint);
-
-  return runChromeFocusLaneCommand(options, command, async () => {
-    await launchSkfiy(options, configuredEndpoint);
-    return {
-      configuredEndpoint,
-      launch
-    };
-  });
-}
-
-async function runChromeFocusLaneCommand(options, command, launch) {
-  await quitSkfiy();
-  await sleep(500);
-  const metadata = await launch();
-  const processesAfterLaunch = await readSkfiyProcesses();
-  const page = await waitForRendererPage(options.port, options.timeoutMs);
-  const cdp = await createCdpClient(page.webSocketDebuggerUrl);
-  let events = [];
-
-  try {
-    await cdp.send("Runtime.enable");
-    await cdp.send("Runtime.addBinding", { name: "skfiyChromeSmokeEvent" });
-    await cdp.send("Runtime.evaluate", {
-      expression: installEventSinkExpression(),
-      awaitPromise: true,
-      returnByValue: true
-    });
-
-    events = await runChromeProductCommand(cdp, command, options);
-  } finally {
-    cdp.close();
-  }
-
-  return {
-    ...metadata,
-    events,
-    processesAfterLaunch,
-    ...await cleanupSkfiyFocusLane()
-  };
-}
-
-async function cleanupSkfiyFocusLane() {
-  await quitSkfiy();
-  await sleep(500);
-  const processesAfterCleanup = await readSkfiyProcesses();
-
-  return {
-    cleanup: {
-      attempted: true,
-      result: processesAfterCleanup.length === 0 ? "passed" : "processes-still-running"
-    },
-    processesAfterCleanup
-  };
-}
-
 async function runChromeBringYourOwnCurrentPageCommand(cdp, options, evidence) {
   const run = await runChromeCurrentPageCommand(cdp, CURRENT_PAGE_COMMAND, options);
 
@@ -2275,10 +2093,6 @@ async function readRendererEvidence(cdp, evidence) {
     });
     evidence[field] = result.result?.value;
   }
-}
-
-function readBrokenChromeEndpoint(options) {
-  return `http://127.0.0.1:${options.chromePort + 1000}`;
 }
 
 async function waitForChromeEndpoint(port, timeoutMs) {

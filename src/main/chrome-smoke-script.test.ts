@@ -31,21 +31,17 @@ describe("Chrome product smoke script", () => {
     );
   });
 
-  it("classifies Chrome fallback and current-page smoke lanes", async () => {
+  it("classifies current-page smoke lanes", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs");
     const planModule = await import(pathToFileURL(modulePath).href) as Record<string, unknown>;
 
     const {
       classifyChromeBringYourOwnCurrentPageEvidence,
       classifyChromeCurrentPageSmokeEvidence,
-      classifyChromeFallbackSmokeEvidence,
-      classifyChromeFallbackSwitchEvidence,
       selectInstalledExtensionChromeApp
     } = planModule as {
       classifyChromeBringYourOwnCurrentPageEvidence: (input: Record<string, unknown>) => string;
       classifyChromeCurrentPageSmokeEvidence: (input: Record<string, unknown>) => string;
-      classifyChromeFallbackSmokeEvidence: (input: Record<string, unknown>) => string;
-      classifyChromeFallbackSwitchEvidence: (input: Record<string, unknown>) => string;
       selectInstalledExtensionChromeApp: (input: Record<string, unknown>) => Record<string, unknown>;
     };
 
@@ -82,49 +78,6 @@ describe("Chrome product smoke script", () => {
       { status: "completed", message: "Chrome current page extracted:" }
     ];
 
-    expect(classifyChromeFallbackSmokeEvidence({
-      appLaunchViaOpen: true,
-      runnerHasTmux: false,
-      events: [
-        {
-          status: "observing",
-          replayRecord: {
-            stage: "before",
-            bundleId: "com.google.Chrome",
-            screenshotPath: "/tmp/chrome-fallback.png"
-          }
-        },
-        {
-          status: "needs_confirmation",
-          message: "Verification failed (connection): Chrome CDP endpoint is not configured; screenshot fallback observation captured: /tmp/chrome-fallback.png"
-        }
-      ]
-    })).toBe("fallback-observed");
-    expect(classifyChromeFallbackSmokeEvidence({
-      appLaunchViaOpen: true,
-      runnerHasTmux: false,
-      events: [
-        {
-          status: "needs_confirmation",
-          message: "Verification failed (connection): Chrome CDP endpoint is not configured; screenshot fallback failed: Screen Recording permission is required"
-        }
-      ]
-    })).toBe("fallback-blocked");
-    expect(classifyChromeFallbackSwitchEvidence({
-      appLaunchViaOpen: true,
-      runnerHasTmux: false,
-      configuredEndpoint: "http://127.0.0.1:65530",
-      events: [
-        {
-          status: "executing",
-          message: "Switching Chrome control from CDP to screenshot_fallback (navigation): Chrome CDP navigation failed: fetch failed"
-        },
-        {
-          status: "needs_confirmation",
-          message: "Verification failed (navigation): Chrome CDP navigation failed: fetch failed screenshot fallback failed: Screen Recording permission is required"
-        }
-      ]
-    })).toBe("fallback-switched-blocked");
     expect(classifyChromeCurrentPageSmokeEvidence({
       appLaunchViaOpen: true,
       chromeLaunchViaOpen: true,
