@@ -58,16 +58,9 @@ async function main() {
     runnerHasTmux: Boolean(process.env.TMUX),
     approvalBypassEnv: STRICT_APPROVAL_ENV,
     artifactPath: options.outputPath,
-    desktopPreflight: undefined,
     events: [],
-    permissions: undefined,
-    runtimeStatus: undefined,
-    startupWarnings: undefined,
-    plannerProviderSettings: undefined,
-    appPolicySettings: undefined,
     replayRecords: [],
     screenshots: [],
-    cleanup: undefined,
     result: "not-run"
   };
   let smokeLock;
