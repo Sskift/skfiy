@@ -28,7 +28,6 @@ import {
 } from "./smoke-chrome-plan.mjs";
 import { writeSmokeEvidence } from "./smoke-ghostty-plan.mjs";
 import { acquireSmokeLock } from "./smoke-lock.mjs";
-import { SKFIY_APP_PROCESS_PATTERN } from "./skfiy-process-matching.mjs";
 import {
   BUNDLE_IDENTIFIER,
   EXPECTED_CURRENT_PAGE_COMMAND,
@@ -37,9 +36,7 @@ import {
   INSTALLED_EXTENSION_ACTION_SCREENSHOT_BLOCKERS,
   INSTALLED_EXTENSION_ACTION_SMOKE_ARTIFACT,
   SENSITIVE_FORM_FIELDS,
-  SMOKE_APP_ENVS,
-  SMOKE_ASSISTANT_ENV,
-  STRICT_APPROVAL_ENV
+  SMOKE_APP_ENVS
 } from "./smoke-chrome-product-constants.mjs";
 import {
   createNativeMessagingHostManifestPath,
@@ -72,19 +69,12 @@ async function main() {
     launchMode: options.launchMode,
     requiresFocusSteal: options.allowFocusSteal === true,
     stealsFocus: options.allowFocusSteal === true,
-    launch: formatLaunchCommand(options, chromeEndpoint),
-    chromeLaunch: options.currentPageEndpoint
-      ? `provided Chrome CDP endpoint: ${options.currentPageEndpoint}`
-      : formatChromeLaunchCommand(options),
     appLaunchViaOpen: true,
     chromeLaunchViaOpen: options.currentPageEndpoint ? false : true,
     runnerHasTmux: Boolean(process.env.TMUX),
-    approvalBypassEnv: STRICT_APPROVAL_ENV,
-    assistantSmokeEnv: SMOKE_ASSISTANT_ENV,
     targetMode: options.currentPageEndpoint ? "bring-your-own-current-page" : "fixture-suite",
     artifactPath: options.outputPath,
     chromeEndpoint,
-    currentPageCommand: CURRENT_PAGE_COMMAND,
     extractedText: "",
     events: [],
     result: "not-run"
@@ -110,7 +100,6 @@ async function main() {
       }
 
       await launchSkfiy(options, chromeEndpoint);
-      evidence.processesAfterLaunch = await readSkfiyProcesses();
 
       const page = await waitForRendererPage(options.port, options.timeoutMs);
       const cdp = await createCdpClient(page.webSocketDebuggerUrl);
@@ -156,14 +145,11 @@ async function main() {
     }
 
     const fixture = await createChromeFixture();
+    const primaryCommand = `打开 Chrome 测试页面 ${fixture.url} 并提取正文`;
+    const sensitiveCommand = `打开 Chrome 测试页面 ${fixture.sensitiveUrl} 并提取正文`;
+    const formCommand = `填写 Chrome 测试表单 ${fixture.formUrl} 字段 ${formatFormAssignments(FORM_FIELDS)} 点击 #submit 并提取正文`;
+    const sensitiveFormCommand = `填写 Chrome 测试表单 ${fixture.formUrl} 字段 ${formatFormAssignments(SENSITIVE_FORM_FIELDS)} 点击 #submit 并提取正文`;
     evidence.fixtureRoot = fixture.rootPath;
-    evidence.pageUrl = fixture.url;
-    evidence.sensitivePageUrl = fixture.sensitiveUrl;
-    evidence.formPageUrl = fixture.formUrl;
-    evidence.command = `打开 Chrome 测试页面 ${fixture.url} 并提取正文`;
-    evidence.sensitiveCommand = `打开 Chrome 测试页面 ${fixture.sensitiveUrl} 并提取正文`;
-    evidence.formCommand = `填写 Chrome 测试表单 ${fixture.formUrl} 字段 ${formatFormAssignments(FORM_FIELDS)} 点击 #submit 并提取正文`;
-    evidence.sensitiveFormCommand = `填写 Chrome 测试表单 ${fixture.formUrl} 字段 ${formatFormAssignments(SENSITIVE_FORM_FIELDS)} 点击 #submit 并提取正文`;
 
     if (!options.keepExisting) {
       await quitSkfiy();
@@ -173,10 +159,8 @@ async function main() {
 
     await launchChrome(options, fixture.chromeUserDataDir);
     await waitForChromeEndpoint(options.chromePort, options.timeoutMs);
-    evidence.chromeProcessesAfterLaunch = await readChromeSmokeProcesses(fixture.chromeUserDataDir);
 
     await launchSkfiy(options, chromeEndpoint);
-    evidence.processesAfterLaunch = await readSkfiyProcesses();
 
     const page = await waitForRendererPage(options.port, options.timeoutMs);
     const cdp = await createCdpClient(page.webSocketDebuggerUrl);
@@ -192,7 +176,7 @@ async function main() {
 
       const primaryEvents = await runChromeProductCommand(
         cdp,
-        evidence.command,
+        primaryCommand,
         options
       );
 
@@ -206,15 +190,15 @@ async function main() {
       markChromeSmokeFailedWhen(evidence, evidence.currentPageRun.result !== "passed");
 
       evidence.sensitiveRun = await runChromeClassifiedSmokeRun(cdp, evidence, options, {
-        pageUrl: evidence.sensitivePageUrl,
-        command: evidence.sensitiveCommand
+        pageUrl: fixture.sensitiveUrl,
+        command: sensitiveCommand
       });
 
       markChromeSmokeFailedWhen(evidence, evidence.sensitiveRun.result !== "sensitive-paused");
 
       evidence.formRun = await runChromeClassifiedSmokeRun(cdp, evidence, options, {
-        pageUrl: evidence.formPageUrl,
-        command: evidence.formCommand,
+        pageUrl: fixture.formUrl,
+        command: formCommand,
         fields: FORM_FIELDS,
         includeExtractedText: true,
         expectedText: FORM_EXPECTED_TEXT
@@ -223,8 +207,8 @@ async function main() {
       markChromeSmokeFailedWhen(evidence, evidence.formRun.result !== "passed");
 
       evidence.sensitiveFormRun = await runChromeClassifiedSmokeRun(cdp, evidence, options, {
-        pageUrl: evidence.formPageUrl,
-        command: evidence.sensitiveFormCommand,
+        pageUrl: fixture.formUrl,
+        command: sensitiveFormCommand,
         fields: SENSITIVE_FORM_FIELDS
       });
 
@@ -249,7 +233,6 @@ async function main() {
     if (!options.keepOpen) {
       await quitSkfiy();
       await sleep(500);
-      evidence.processesAfterCleanup = await readSkfiyProcesses();
     }
     if (evidence.fixtureRoot) {
       await killChromeSmokeProcesses(path.join(evidence.fixtureRoot, "chrome-profile"));
@@ -551,13 +534,6 @@ async function runInstalledChromeExtensionSmoke(options) {
       && hasInstalledExtensionPageControlHealth(pageControlHealth, extensionId);
     return {
       result: passed ? "passed" : "failed",
-      chromeLaunch: formatChromeExtensionLaunchCommand(
-        extensionChromeAppName,
-        chromePort,
-        chromeUserDataDir,
-        extensionPath,
-        options.allowFocusSteal
-      ),
       browserSelection,
       chromePort,
       extensionPath,
@@ -576,8 +552,7 @@ async function runInstalledChromeExtensionSmoke(options) {
       ...(heartbeat ? { heartbeat } : {}),
       ...(heartbeatReadError ? { heartbeatReadError } : {}),
       manifestPath,
-      profileManifestPath,
-      processesAfterLaunch: await readChromeSmokeProcesses(chromeUserDataDir)
+      profileManifestPath
     };
   } catch (error) {
     return {
@@ -1400,17 +1375,6 @@ function isMacAppInstalled(appName) {
   ].some((appPath) => existsSync(appPath));
 }
 
-function formatChromeExtensionLaunchCommand(
-  chromeAppName,
-  chromePort,
-  chromeUserDataDir,
-  extensionPath,
-  allowFocusSteal = false
-) {
-  const noFocusFlag = allowFocusSteal === true ? "" : " -g";
-  return `open -n${noFocusFlag} -a ${chromeAppName} --args --remote-debugging-port=${chromePort} --user-data-dir=${chromeUserDataDir} --load-extension=${extensionPath}`;
-}
-
 async function readOptionalFile(targetPath) {
   if (!existsSync(targetPath)) {
     return { exists: false, content: "" };
@@ -1456,13 +1420,6 @@ function createInstalledExtensionLoadBlockedRun({
 
   return {
     result,
-    chromeLaunch: formatChromeExtensionLaunchCommand(
-      chromeAppName,
-      chromePort,
-      chromeUserDataDir,
-      extensionPath,
-      allowFocusSteal
-    ),
     browserSelection,
     chromePort,
     chromeVersion: diagnostic.chromeVersion,
@@ -1884,24 +1841,12 @@ function readNativeHostResponse(stdout) {
   return JSON.parse(stdout.subarray(4, 4 + payloadByteLength).toString("utf8"));
 }
 
-function formatLaunchCommand(options, chromeEndpoint) {
-  return `open -n${formatBackgroundOpenFlag(options)} -a ${options.appPath}${formatOpenEnvFlags()} --args --remote-debugging-port=${options.port} --skfiy-chrome-cdp-endpoint=${chromeEndpoint}`;
-}
-
-function formatChromeLaunchCommand(options) {
-  return `open -n${formatBackgroundOpenFlag(options)} -a ${options.chromeAppName} --args --remote-debugging-port=${options.chromePort}`;
-}
-
 function formatBackgroundOpenFlag(options) {
   return options.allowFocusSteal === true ? "" : " -g";
 }
 
 function createBackgroundOpenArgs(options) {
   return options.allowFocusSteal === true ? [] : ["-g"];
-}
-
-function formatOpenEnvFlags() {
-  return SMOKE_APP_ENVS.map((value) => ` --env ${value}`).join("");
 }
 
 function createOpenEnvArgs() {
@@ -2011,7 +1956,7 @@ async function runChromeBringYourOwnCurrentPageCommand(cdp, options, evidence) {
 }
 
 async function runChromeCurrentPageSmokeRun(cdp, evidence, options) {
-  const run = await runChromeCurrentPageCommand(cdp, evidence.currentPageCommand, options);
+  const run = await runChromeCurrentPageCommand(cdp, CURRENT_PAGE_COMMAND, options);
 
   return {
     ...run,
@@ -2297,10 +2242,6 @@ async function waitForChromeSmokeProcessesExit(chromeUserDataDir, timeoutMs = 5_
   }
 
   return processes;
-}
-
-async function readSkfiyProcesses() {
-  return readProcessLines(SKFIY_APP_PROCESS_PATTERN);
 }
 
 async function readChromeSmokeProcesses(chromeUserDataDir) {

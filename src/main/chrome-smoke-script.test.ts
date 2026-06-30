@@ -432,39 +432,6 @@ function createPassingReadinessDiagnostics() {
       state: "connected",
       liveConnection: "connected",
       path: "/Users/tester/Library/Application Support/skfiy/chrome-extension-connection.json"
-    },
-    setupGuide: {
-      schemaVersion: 1,
-      state: "ready",
-      extensionIds: ["abcdefghijklmnopabcdefghijklmnop"],
-      expectedAllowedOrigins: ["chrome-extension://abcdefghijklmnopabcdefghijklmnop/"],
-      nativeHostManifestPath: "/Users/tester/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json",
-      cliShimPath: "/repo/dist/skfiy",
-      connectionHeartbeatPath: "/Users/tester/Library/Application Support/skfiy/chrome-extension-connection.json",
-      hostPolicyPath: "/Users/tester/Library/Application Support/skfiy/chrome-host-policy.json",
-      recommendedBrowsers: [
-        "Google Chrome for Testing",
-        "Chromium"
-      ],
-      installHostCommand: [
-        "skfiy",
-        "install-host"
-      ],
-      verifyStatusCommand: [
-        "skfiy",
-        "status"
-      ],
-      smokeCommand: [
-        "skfiy",
-        "chrome"
-      ],
-      nextActions: [
-        {
-          id: "verify-live-connection",
-          state: "done",
-          title: "Chrome extension has recently connected to the native host."
-        }
-      ]
     }
   };
 }
