@@ -3,6 +3,11 @@ import type {
   DashboardProviderSummary,
   DashboardSnapshot
 } from "./contracts";
+import {
+  isChromePageControlUnsupportedPage,
+  readChromePageControlBlockerCodes,
+  readChromePageControlPermissionOriginHost
+} from "../shared/chrome-page-control";
 
 export type Tone = "success" | "warning" | "danger" | "neutral";
 
@@ -259,7 +264,7 @@ function readBrowserContextAccessSteps(
   const chromeCapturePermission = readRecord(pageControl?.chromeCapturePermission);
   const host = readString(activeTab?.host)
     ?? readString(chromeHostPermission?.host)
-    ?? readHostFromPermissionOrigin(readString(chromeHostPermission?.origin));
+    ?? readChromePageControlPermissionOriginHost(chromeHostPermission?.origin);
   const hostOrigins = readStringArray(chromeHostPermission?.origins);
   const captureOrigins = readStringArray(chromeCapturePermission?.origins);
   const chromePopupGrantOrigins = [
@@ -318,18 +323,6 @@ function readBrowserContextAccessSteps(
   }
 
   return steps;
-}
-
-function readHostFromPermissionOrigin(origin: string | undefined): string | undefined {
-  if (!origin) {
-    return undefined;
-  }
-
-  try {
-    return new URL(origin).host;
-  } catch {
-    return undefined;
-  }
 }
 
 function readDashboardBrowserContextSummary(
@@ -416,7 +409,7 @@ function readChromeScreenshotLane(
   if (screenshot === true) {
     return "ready";
   }
-  if (isChromeInternalPage(pageControl)) {
+  if (isChromePageControlUnsupportedPage(pageControl)) {
     return "blocked";
   }
 
@@ -542,7 +535,7 @@ function isChromeControlActionable({
   pageControl: Record<string, unknown> | undefined;
 }): boolean {
   const state = readString(pageControl?.state) ?? "";
-  const blockerCodes = readChromeBlockerCodes(pageControl);
+  const blockerCodes = readChromePageControlBlockerCodes(pageControl);
   if (
     (nativeHostState !== "installed" || liveConnection !== "connected" || readString(extension?.state) === "stale")
     && isDesktopLockedForChromeRefresh(desktopSession)
@@ -552,7 +545,7 @@ function isChromeControlActionable({
   if (nativeHostState !== "installed" || liveConnection !== "connected" || readString(extension?.state) === "stale") {
     return false;
   }
-  if (isChromeInternalPage(pageControl)) {
+  if (isChromePageControlUnsupportedPage(pageControl)) {
     return false;
   }
   if (
@@ -588,25 +581,6 @@ function readChromeActionUnavailableReason({
   }
 
   return undefined;
-}
-
-function isChromeInternalPage(pageControl: Record<string, unknown> | undefined): boolean {
-  const activeTab = readRecord(pageControl?.activeTab);
-  const blockerCodes = readChromeBlockerCodes(pageControl);
-  const scheme = readString(activeTab?.scheme) ?? "";
-  const host = readString(activeTab?.host) ?? "";
-  return scheme === "chrome"
-    || scheme === "chrome-extension"
-    || host.startsWith("chrome://")
-    || host.startsWith("chrome-extension://")
-    || blockerCodes.includes("internal_chrome_page")
-    || blockerCodes.includes("chrome_extension_page");
-}
-
-function readChromeBlockerCodes(pageControl: Record<string, unknown> | undefined): string[] {
-  return readRecordArray(pageControl?.blockers)
-    .map((blocker) => readString(blocker.code))
-    .filter((code): code is string => Boolean(code));
 }
 
 function isDesktopLockedForChromeRefresh(
@@ -776,19 +750,14 @@ export function readChatReadinessSummary(snapshot: DashboardSnapshot): Dashboard
 }
 
 export function readUserAttentionSummary(snapshot: DashboardSnapshot): DashboardUserAttentionSummary {
-  const currentTurnState = readString(snapshot.currentTurn.state) ?? "idle";
-  const approvalState = readString(snapshot.currentTurn.approvalState) ?? "";
-  if (
-    currentTurnState.includes("approval")
-    || approvalState === "pending"
-    || snapshot.currentTurn.approvalRequired === true
-  ) {
+  const pendingApproval = readPendingApprovalAction(snapshot);
+  if (pendingApproval) {
     return {
       title: "Waiting on you",
-      value: "Review pending approval",
-      detail: readString(snapshot.currentTurn.command) ?? readLatestMessage(snapshot),
-      tone: "warning",
-      source: "Current turn"
+      value: pendingApproval.title,
+      detail: pendingApproval.detail,
+      tone: pendingApproval.tone,
+      source: pendingApproval.source
     };
   }
 
@@ -917,20 +886,9 @@ export function readRecentActivity(snapshot: DashboardSnapshot): DashboardRecent
 }
 
 export function readNextAction(snapshot: DashboardSnapshot): DashboardNextAction {
-  const currentTurnState = readString(snapshot.currentTurn.state) ?? "";
-  const approvalState = readString(snapshot.currentTurn.approvalState) ?? "";
-  if (
-    currentTurnState.includes("approval")
-    || approvalState === "pending"
-    || snapshot.currentTurn.approvalRequired === true
-  ) {
-    return {
-      title: "Review pending approval",
-      detail: readString(snapshot.currentTurn.command)
-        ?? readLatestMessage(snapshot),
-      tone: "warning",
-      source: "Current turn"
-    };
+  const pendingApproval = readPendingApprovalAction(snapshot);
+  if (pendingApproval) {
+    return pendingApproval;
   }
 
   const alertWithNextAction = snapshot.alerts.find((alert) => readString(alert.nextAction));
@@ -990,6 +948,26 @@ export function readNextAction(snapshot: DashboardSnapshot): DashboardNextAction
     tone: readinessState === "blocked" ? "danger" : "warning",
     source: "Readiness"
   };
+}
+
+function readPendingApprovalAction(snapshot: DashboardSnapshot): DashboardNextAction | undefined {
+  const currentTurnState = readString(snapshot.currentTurn.state) ?? "";
+  const approvalState = readString(snapshot.currentTurn.approvalState) ?? "";
+  if (
+    currentTurnState.includes("approval")
+    || approvalState === "pending"
+    || snapshot.currentTurn.approvalRequired === true
+  ) {
+    return {
+      title: "Review pending approval",
+      detail: readString(snapshot.currentTurn.command)
+        ?? readLatestMessage(snapshot),
+      tone: "warning",
+      source: "Current turn"
+    };
+  }
+
+  return undefined;
 }
 
 function createPermissionStatus(label: string, value: unknown): DashboardStatusItem {

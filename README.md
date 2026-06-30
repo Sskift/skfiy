@@ -26,23 +26,16 @@ imported.
 
 ## Current Local Status
 
-Local smoke output is debugging data, not a release proof chain. When a route
-blocks, classify the live blocker by domain instead of treating every failure as
-the same readiness problem. Provider readiness must come from real binary/version
-and dry-run probes, or from typed auth/quota/permission blockers.
+Local smoke output is debugging data, not release status. Live status
+comes from current runtime, permission, provider, dashboard, and extension state.
+Provider readiness must come from real binary/version and dry-run probes, or from
+typed auth/quota/permission blockers.
 
 Finder desktop-session blockers are separate from Screen Recording,
-Accessibility, and Finder Automation. If the artifact reports
-`com.apple.loginwindow` or display sleep, unlock the Mac and keep the display
-awake first; if it reports an Automation blocker, grant the compiled
-`skfiy.app` permission to control Finder and rerun:
-
-```bash
-npm run smoke:finder -- --app dist/skfiy.app --item-drag-drop --require-passed --output .skfiy-smoke/finder-<commit>.json
-```
-
-Keep only the current local smoke output needed to debug a failing route; old
-smoke output, `.DS_Store`, and helper build caches can be deleted locally.
+Accessibility, and Finder Automation. Unlock the Mac for `loginwindow` or display
+sleep blockers; grant the compiled `skfiy.app` Finder Automation permission only
+for Automation blockers. Keep only the newest local smoke output needed to debug
+a failing route.
 
 ## Documentation Map
 
@@ -236,22 +229,12 @@ operator command shipped beside it. Source-tree launchers are development
 helpers only.
 
 The local dashboard is an audit plane, not the primary pet UI. It binds to
-`127.0.0.1`, keeps tokens out of stdout by default, and exposes runtime health,
-permissions, current turn, replay, smoke output, extension state, and
-long-horizon supervision. Its first screen is an operator workspace for
-Background Agent provider readiness, Browser Context, Computer Use tool status,
-permission actions, and build/smoke status; the graph is an auxiliary status
-view, not the homepage center. The extension state currently includes packaged CLI
-Native Messaging host manifest status plus the latest local extension
-heartbeat from `chrome-extension-connection.json`. The dashboard also exposes
+`127.0.0.1`, keeps tokens out of stdout by default, and its first screen answers
+three questions: can skfiy chat, can it see the current browser page, and is
+anything waiting on the user. Advanced runtime, replay, Browser Context, and
+host-policy details live below that first scan. The dashboard also exposes
 `/api/chrome-host-policy` so local operator flows can show, set, and reset the
 same Chrome host policy used by the CLI and MV3 native-host bridge.
-`smoke:dashboard` seeds an isolated `runtime-snapshot.json` fixture and requires
-`/snapshot.json` to expose real `currentTurn` and `replay` fields from that
-runtime snapshot before Dashboard readiness can pass. Runtime snapshots include
-bounded approval/stop state, latest action, latest verification, latest
-screenshot, timeline tail, and replay summaries so the dashboard can inspect the
-current Computer Use turn without reading raw task internals.
 
 `skfiy status --json` includes a top-level `readiness` summary for runtime,
 dashboard, extension, and `money-run`. It also performs a read-only tmux probe of
@@ -271,56 +254,22 @@ Dashboard alerts use stable blocker codes for locked `loginwindow` sessions,
 display sleep, missing TCC grants, stale Chrome extension heartbeats, stale
 dashboard builds, Browser Context host-policy or Chrome optional-permission
 blockers, and Background Agent auth blockers. Dashboard current status comes
-from live runtime, permission, and extension state; old smoke artifacts are
-retained only as historical output.
+from live runtime, permission, and extension state; historical smoke JSON is
+ignored by current status.
 
 money-run supervision is a diagnostic Computer Use route backed by read-only
 tmux probes and explicit product smoke. It is not a default Dashboard control
 surface, and diagnostic money-run probe state must not decide the Dashboard
 first-scan "Waiting on you" answer.
 
-The Chrome smoke now also records `installedExtensionRun`; on this machine it is
-a known blocker because branded `Google Chrome` 146 no longer honors automated
-`--load-extension` unpacked extension loading, so `smoke:chrome` now auto-prefers
-Google Chrome for Testing or Chromium for the installed-extension proof when
-either app is available. Use `--extension-chrome-app <name>` to force that
-browser; otherwise the live extension path remains a clear environment blocker
-on machines with only branded Chrome. The MV3 extension status response exposes
-extension version, capabilities, Native Messaging policy sync state, host-policy
-entry counts, native bridge state, native launch origin, message type, and the
-latest native-host error for popup and smoke diagnostics. The native-host status
-also reports expected vs installed `allowed_origins`, missing extension ids, and
-manifest mismatch fields so a stale Chrome extension id is diagnosable without
-opening the manifest by hand. When skfiy host policy allows a Chrome host, the
-MV3 adapter still checks Chrome's optional host permission before injecting the
-content script; missing permission returns a typed
-`chrome_host_permission_missing` blocker instead of silently requesting
-permission.
-The extension diagnostics now include `pageControl` readiness from both the
-content script and background service worker: active tab state, host policy,
-Chrome host permission, content-script loaded state, screenshot availability,
-DOM action availability, click/fill/submit/scroll capabilities, page safety, and
-sensitive pause.
-The MV3 worker also exposes a read-only `skfiy.page_control.health` protocol so
-`smoke:chrome` can prove the extension's manifest permissions, content-script
-file, optional host-permission model, and page-control readiness without
-requesting broader site access.
-`smoke:chrome` now also requires `nativeHostBridgeRun.result: passed` from the
-packaged `dist/skfiy -> Chrome Native Messaging heartbeat` path before Chrome
-browser-control output can count as passed, and installed-extension output
-must show that the native host responded for the same `chrome-extension://.../`
-origin reported by the loaded adapter. It also records
-`installedExtensionRun.pageControlHealth`, `readinessSnapshot`, `blockers`, and
-`remediation`; when branded Chrome prevents automated unpacked loading, the
-artifact stays typed as `branded_chrome_load_extension_removed` and recommends
-Chrome for Testing or Chromium. The same artifact writes a top-level
-`pageControl` readiness object, including unavailable/browser-blocker status
-when the worker cannot be probed.
-The extension path is an enhanced browser-control channel, not a replacement for
-OS Accessibility or Screen Recording: Chrome can provide structured DOM,
-current-tab, screenshot, download, and host-policy status, while arbitrary app
-control still needs the desktop Computer Use layer for app activation, windows,
-global screenshots, pointer/keyboard actions, and non-browser UI.
+The Chrome extension path is an enhanced Browser Context and browser-control
+channel, not a replacement for OS Accessibility or Screen Recording. Chrome can
+provide structured DOM, current-tab, screenshot, download, and host-policy
+status, while arbitrary app control still needs the desktop Computer Use layer
+for app activation, windows, global screenshots, pointer/keyboard actions, and
+non-browser UI. The MV3 adapter separates host policy, Chrome optional site
+permission, content-script state, and capture permission; missing permission is a
+typed blocker, not an implicit permission request.
 For manual extension install, Native Messaging manifest setup, heartbeat checks,
 current-tab readiness, and blocker triage, see
 [docs/chrome-extension-setup.md](docs/chrome-extension-setup.md).

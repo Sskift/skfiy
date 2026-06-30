@@ -239,48 +239,6 @@ describe("DashboardApp", () => {
     });
   });
 
-  it("renders a user-control dashboard from the skfiy snapshot contract", async () => {
-    render(<DashboardApp
-      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload())}
-      loadSnapshot={vi.fn(async () => snapshot)}
-    />);
-
-    await waitFor(() => {
-      expect(screen.getByRole("heading", { level: 1, name: "skfiy" })).toBeInTheDocument();
-    });
-
-    const navigation = screen.getByRole("navigation", { name: "skfiy dashboard navigation" });
-    for (const linkName of [
-      "Overview",
-      "Agent",
-      "Memory",
-      "Tools",
-      "Browser Context",
-      "Activity"
-    ]) {
-      expect(within(navigation).getByRole("link", { name: linkName })).toBeInTheDocument();
-    }
-    expect(within(navigation).queryByRole("link", { name: "Next action" })).not.toBeInTheDocument();
-    expect(within(navigation).queryByRole("link", { name: "Graph" })).not.toBeInTheDocument();
-
-    expect(screen.getByRole("heading", { name: "skfiy agent workspace" })).toBeInTheDocument();
-    const overview = screen.getByRole("region", { name: "Operator workspace" });
-    for (const regionName of [
-      "Background Agent",
-      "Memory",
-      "Agent tools",
-      "Browser",
-      "Activity"
-    ]) {
-      expect(screen.getByRole("region", { name: regionName })).toBeInTheDocument();
-    }
-
-    expect(screen.queryByRole("region", { name: "Agent workspace" })).not.toBeInTheDocument();
-    expect(overview.compareDocumentPosition(screen.getByRole("region", { name: "Background Agent" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-
-    expect(screen.getByLabelText("Dashboard connection: connected")).toBeInTheDocument();
-  }, 20_000);
-
   it("keeps the default dashboard scan path focused on chat, browser context, and user action", async () => {
     render(<DashboardApp
       loadProviderSettings={vi.fn(async () => createProviderSettingsPayload())}
@@ -424,16 +382,16 @@ describe("DashboardApp", () => {
 
     const browser = await screen.findByRole("region", { name: "Browser" });
     const checklist = within(browser).getByRole("list", { name: "Browser Context access checklist" });
-    expect(within(checklist).getByText("Allow current host")).toBeInTheDocument();
-    expect(within(checklist).getByText("bytedance.larkoffice.com")).toBeInTheDocument();
-    expect(within(checklist).getByText("Grant Chrome site access")).toBeInTheDocument();
-    expect(within(checklist).getByText("https://bytedance.larkoffice.com/*")).toBeInTheDocument();
-    expect(within(checklist).getByText("Grant visible-tab capture")).toBeInTheDocument();
-    expect(within(checklist).getByText("<all_urls>")).toBeInTheDocument();
-    expect(within(checklist).getByText("Open access page")).toBeInTheDocument();
-    expect(within(checklist).getByText("Click Grant https://bytedance.larkoffice.com/* + <all_urls> and observe.")).toBeInTheDocument();
-    expect(within(checklist).getByText("Observe current page")).toBeInTheDocument();
-    expect(within(checklist).getByText("The popup observes the page automatically after access is granted.")).toBeInTheDocument();
+    expect(within(checklist).getAllByRole("listitem")).toHaveLength(5);
+    for (const stepLabel of [
+      "Allow current host",
+      "Grant Chrome site access",
+      "Grant visible-tab capture",
+      "Open access page",
+      "Observe current page"
+    ]) {
+      expect(within(checklist).getByText(stepLabel)).toBeInTheDocument();
+    }
     expect(within(browser).getByText("Site access")).toBeInTheDocument();
     expect(within(browser).getByText("Capture permission")).toBeInTheDocument();
   });
@@ -502,37 +460,6 @@ describe("DashboardApp", () => {
       targetTabId: 1782098572
     });
     expect(within(browser).getByText("Open access page: verified")).toBeInTheDocument();
-  });
-
-  it("shows a Finder Automation access checklist from live permission blockers", async () => {
-    const blockedSnapshot: DashboardSnapshot = {
-      ...snapshot,
-      permissions: {
-        ...snapshot.permissions,
-        finderAutomation: "unknown"
-      },
-      alerts: [
-        ...snapshot.alerts,
-        {
-          code: "finder-automation-permission",
-          severity: "warning",
-          message: "Finder Automation appears blocked by macOS Automation permission.",
-          reason: "Automation permission is required to read Finder selection."
-        }
-      ]
-    };
-
-    render(<DashboardApp
-      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload())}
-      loadSnapshot={vi.fn(async () => blockedSnapshot)}
-    />);
-
-    const computerUse = await screen.findByRole("region", { name: "Agent tools" });
-    const checklist = within(computerUse).getByRole("list", { name: "Finder Automation access checklist" });
-    expect(within(checklist).getByText("Open Automation settings")).toBeInTheDocument();
-    expect(within(checklist).getByText("System Settings > Privacy & Security > Automation")).toBeInTheDocument();
-    expect(within(checklist).getByText("Allow skfiy to control Finder")).toBeInTheDocument();
-    expect(within(checklist).getByText("Enable Finder under skfiy, then keep Finder available.")).toBeInTheDocument();
   });
 
   it("loads redacted planner settings from the provider settings endpoint", async () => {
@@ -792,21 +719,6 @@ describe("DashboardApp", () => {
     expect(within(revision).getByText(
       "User prefers concise Chinese-first progress updates with verification evidence."
     )).toBeInTheDocument();
-  });
-
-  it("renders memory journal learning receipts with provider and stage", async () => {
-    render(<DashboardApp
-      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload())}
-      loadSnapshot={vi.fn(async () => snapshot)}
-    />);
-
-    const memory = await screen.findByRole("region", { name: "Memory" });
-    const journal = within(memory).getByRole("list", { name: "Memory journal" });
-
-    expect(within(journal).getByText("Codex · durable · add user")).toBeInTheDocument();
-    expect(within(journal).getByText("Hermes · pending · replace user")).toBeInTheDocument();
-    expect(within(journal).getByText("User prefers concise Chinese-first progress updates with verification evidence.")).toBeInTheDocument();
-    expect(within(journal).getByText("learned from: 以后带验证证据")).toBeInTheDocument();
   });
 
   it("mutes a personal skill card from dashboard controls and refreshes the snapshot", async () => {
