@@ -715,21 +715,16 @@ function createOperatorReadiness({
   runtimeHealth: Record<string, unknown>;
   permissions: Record<string, unknown>;
 }): Record<string, unknown> {
-  const commandSurface = createCommandSurfaceReadiness(readRecord(runtimeHealth.cli));
-  const extensionReadiness = createExtensionReadiness(
-    readRecord(runtimeHealth.extension),
-    readRecord(runtimeHealth.nativeHost)
-  );
   const packagedBinary = createPackagedBinaryReadiness(runtimeHealth);
   const appReadiness = createAppReadiness({
     runtimeHealth,
     permissions
   });
+  const chromeReadiness = readRecord(appReadiness.chrome);
   const checks = [
-    commandSurface,
-    extensionReadiness,
+    chromeReadiness,
     packagedBinary
-  ];
+  ].filter((check): check is Record<string, unknown> => Boolean(check));
   const state = checks.every((check) => check.state === "ready")
     ? "ready"
     : checks.some((check) => check.state === "blocked")
@@ -738,68 +733,8 @@ function createOperatorReadiness({
 
   return {
     state,
-    commandSurface,
-    extensionReadiness,
     packagedBinary,
     appReadiness
-  };
-}
-
-function createCommandSurfaceReadiness(
-  cli: Record<string, unknown> | undefined
-): Record<string, unknown> {
-  if (cli?.state === "installed") {
-    return {
-      state: "ready",
-      ...(typeof cli.path === "string" ? { path: cli.path } : {}),
-      reason: "Packaged CLI command surface is available."
-    };
-  }
-
-  return {
-    state: "blocked",
-    ...(typeof cli?.path === "string" ? { path: cli.path } : {}),
-    reason: "Packaged CLI command surface is missing."
-  };
-}
-
-function createExtensionReadiness(
-  extension: Record<string, unknown> | undefined,
-  nativeHost: Record<string, unknown> | undefined
-): Record<string, unknown> {
-  if (extension?.state === "connected") {
-    return {
-      state: "ready",
-      ...(typeof extension.bridge === "string" ? { bridge: extension.bridge } : {}),
-      ...(typeof extension.liveConnection === "string" ? { liveConnection: extension.liveConnection } : {}),
-      ...(typeof extension.nativeHostState === "string" ? { nativeHostState: extension.nativeHostState } : {})
-    };
-  }
-
-  if (nativeHost?.state === "installed" || extension?.state === "native-host-installed") {
-    return {
-      state: "needs-evidence",
-      ...(typeof extension?.bridge === "string" ? { bridge: extension.bridge } : {}),
-      ...(typeof extension?.liveConnection === "string" ? { liveConnection: extension.liveConnection } : {}),
-      ...(typeof nativeHost?.state === "string"
-        ? { nativeHostState: nativeHost.state }
-        : typeof extension?.nativeHostState === "string"
-          ? { nativeHostState: extension.nativeHostState }
-          : {}),
-      reason: "Native host is installed, but a live extension heartbeat is not connected."
-    };
-  }
-
-  return {
-    state: "blocked",
-    ...(typeof extension?.bridge === "string" ? { bridge: extension.bridge } : {}),
-    ...(typeof extension?.liveConnection === "string" ? { liveConnection: extension.liveConnection } : {}),
-    ...(typeof nativeHost?.state === "string"
-      ? { nativeHostState: nativeHost.state }
-      : typeof extension?.nativeHostState === "string"
-        ? { nativeHostState: extension.nativeHostState }
-        : {}),
-    reason: "Chrome extension native messaging path is not ready."
   };
 }
 

@@ -612,10 +612,6 @@ describe("dashboard loopback HTTP response helper", () => {
       }
     });
     expect(snapshot.operatorReadiness).toMatchObject({
-      commandSurface: {
-        state: "ready",
-        path: "/repo/dist/skfiy"
-      },
       appReadiness: {
         chrome: {
           source: "runtime"
@@ -628,6 +624,7 @@ describe("dashboard loopback HTTP response helper", () => {
         }
       }
     });
+    expect(snapshot.operatorReadiness).not.toHaveProperty("commandSurface");
   });
 
   it("keeps the response helper read-only and minimal for unsupported routes", () => {

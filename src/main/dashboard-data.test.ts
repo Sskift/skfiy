@@ -688,6 +688,7 @@ describe("dashboard snapshot data", () => {
     });
 
     expect(snapshot.operatorReadiness).toMatchObject({
+      state: "blocked",
       appReadiness: {
         chrome: {
           app: "Chrome",
@@ -853,6 +854,7 @@ describe("dashboard snapshot data", () => {
         }
       }
     });
+    expect(snapshot.operatorReadiness).not.toHaveProperty("extensionReadiness");
     expect(snapshot.alerts).toContainEqual({
       code: "page-control-policy-blocked",
       severity: "warning",
