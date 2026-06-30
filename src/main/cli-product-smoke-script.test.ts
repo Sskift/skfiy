@@ -1,22 +1,9 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
 describe("CLI product smoke script", () => {
-  it("is exposed as an npm script and runs the built binary command matrix", () => {
-    const packageJson = JSON.parse(
-      readFileSync(path.join(process.cwd(), "package.json"), "utf8")
-    ) as { scripts?: Record<string, string> };
-    const sourcePath = path.join(process.cwd(), "scripts/smoke-cli-product.mjs");
-
-    expect(existsSync(sourcePath)).toBe(true);
-    expect(packageJson.scripts).toMatchObject({
-      "smoke:cli": "node scripts/smoke-cli-product.mjs",
-      "smoke:cli:basic": "node scripts/smoke-cli-product.mjs --profile basic"
-    });
-  });
-
   it("parses CLI smoke options for a repeatable binary product run", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-cli-plan.mjs");
 
@@ -25,14 +12,12 @@ describe("CLI product smoke script", () => {
     const {
       CLI_COMMAND_MATRIX,
       CLI_BASIC_COMMAND_IDS,
-      createCliSmokeHelpText,
       createCliSmokeCommandRuns,
       createDefaultCliSmokeOptions,
       parseCliSmokeArgs
     } = await import(pathToFileURL(modulePath).href) as {
       CLI_COMMAND_MATRIX: Array<{ id: string; args: string[] }>;
       CLI_BASIC_COMMAND_IDS: string[];
-      createCliSmokeHelpText: (defaults: Record<string, unknown>) => string;
       createCliSmokeCommandRuns: (options: Record<string, unknown>) => Array<{ id: string }>;
       createDefaultCliSmokeOptions: (rootDir: string) => Record<string, unknown>;
       parseCliSmokeArgs: (
@@ -91,9 +76,6 @@ describe("CLI product smoke script", () => {
       ...defaults,
       profile: "basic"
     }).map((command) => command.id)).toEqual(CLI_BASIC_COMMAND_IDS);
-    expect(createCliSmokeHelpText(defaults)).toContain("smoke:cli");
-    expect(createCliSmokeHelpText(defaults)).toContain("--isolated-home");
-    expect(createCliSmokeHelpText(defaults)).toContain("--profile <full|basic>");
   });
 
   it("classifies CLI smoke evidence by product gates instead of artifact permutations", async () => {

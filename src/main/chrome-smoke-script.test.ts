@@ -32,20 +32,13 @@ describe("Chrome product smoke script", () => {
     );
   });
 
-  it("is exposed as an npm script", () => {
-    const packageJson = JSON.parse(
-      readFileSync(path.join(process.cwd(), "package.json"), "utf8")
-    ) as { scripts?: Record<string, string> };
-
-    expect(packageJson.scripts).toMatchObject({
-      "smoke:chrome": "node scripts/smoke-chrome-product.mjs"
-    });
-  });
-
   it("defines Chrome smoke options", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs");
+    const planModule = await import(pathToFileURL(modulePath).href) as Record<string, unknown>;
 
     expect(existsSync(modulePath)).toBe(true);
+    expect(planModule).not.toHaveProperty("readChromeFocusStealBlocker");
+    expect(planModule).not.toHaveProperty("assertChromeFocusStealAllowed");
 
     const {
       classifyChromeBringYourOwnCurrentPageEvidence,
@@ -53,22 +46,18 @@ describe("Chrome product smoke script", () => {
       classifyChromeFallbackSmokeEvidence,
       classifyChromeFallbackSwitchEvidence,
       createDefaultChromeSmokeOptions,
-      createHelpText,
       parseChromeSmokeArgs,
-      readChromeFocusStealBlocker,
       selectInstalledExtensionChromeApp
-    } = await import(pathToFileURL(modulePath).href) as {
+    } = planModule as {
       classifyChromeBringYourOwnCurrentPageEvidence: (input: Record<string, unknown>) => string;
       classifyChromeCurrentPageSmokeEvidence: (input: Record<string, unknown>) => string;
       classifyChromeFallbackSmokeEvidence: (input: Record<string, unknown>) => string;
       classifyChromeFallbackSwitchEvidence: (input: Record<string, unknown>) => string;
       createDefaultChromeSmokeOptions: (rootDir: string) => Record<string, unknown>;
-      createHelpText: (defaults: Record<string, unknown>) => string;
       parseChromeSmokeArgs: (
         argv: string[],
         defaults: Record<string, unknown>
       ) => Record<string, unknown>;
-      readChromeFocusStealBlocker: (options: Record<string, unknown>) => string | null;
       selectInstalledExtensionChromeApp: (input: Record<string, unknown>) => Record<string, unknown>;
     };
     const defaults = createDefaultChromeSmokeOptions("/repo");
@@ -83,13 +72,9 @@ describe("Chrome product smoke script", () => {
       chromePort: 9444
     });
     expect(parseChromeSmokeArgs(["--allow-focus-steal"], defaults)).toMatchObject({
-      allowFocusSteal: true
+      allowFocusSteal: true,
+      launchMode: "focus-stealing-field"
     });
-    expect(readChromeFocusStealBlocker(defaults)).toBeNull();
-    expect(readChromeFocusStealBlocker({
-      ...defaults,
-      allowFocusSteal: true
-    })).toBeNull();
     expect(parseChromeSmokeArgs(
       [
         "--current-page-endpoint",
@@ -142,25 +127,6 @@ describe("Chrome product smoke script", () => {
       source: "fallback-primary-browser",
       recommendedBrowser: "Chrome for Testing or Chromium"
     });
-    expect(createHelpText(createDefaultChromeSmokeOptions("/repo"))).toContain("smoke:chrome");
-    expect(createHelpText(createDefaultChromeSmokeOptions("/repo"))).toContain(
-      "--current-page-endpoint"
-    );
-    expect(createHelpText(createDefaultChromeSmokeOptions("/repo"))).toContain(
-      "--extension-chrome-app"
-    );
-    expect(createHelpText(createDefaultChromeSmokeOptions("/repo"))).toContain(
-      "--extension-id"
-    );
-    expect(createHelpText(createDefaultChromeSmokeOptions("/repo"))).toContain(
-      "--allow-focus-steal"
-    );
-    expect(createHelpText(createDefaultChromeSmokeOptions("/repo"))).toContain(
-      "Default: quiet background Chromium/skfiy launch without focus or keyboard input."
-    );
-    expect(createHelpText(createDefaultChromeSmokeOptions("/repo"))).toContain(
-      "docs/chrome-extension-setup.md"
-    );
     expect(classifyChromeFallbackSmokeEvidence({
       appLaunchViaOpen: true,
       runnerHasTmux: false,

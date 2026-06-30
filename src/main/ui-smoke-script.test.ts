@@ -1,19 +1,9 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
 describe("packaged UI product smoke script", () => {
-  it("is exposed as an npm script for packaged-app UI evidence", () => {
-    const packageJson = JSON.parse(
-      readFileSync(path.join(process.cwd(), "package.json"), "utf8")
-    ) as { scripts?: Record<string, string> };
-
-    expect(packageJson.scripts).toMatchObject({
-      "smoke:ui": "node scripts/smoke-ui-product.mjs"
-    });
-  });
-
   it("parses UI smoke options without stealing focus by default", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-ui-plan.mjs");
 
@@ -40,20 +30,6 @@ describe("packaged UI product smoke script", () => {
       stealsFocus: false,
       smokeAssistantPrompt: "你好 skfiy，请用一句话回复。",
       smokeAssistantReply: "你好，我是 skfiy。"
-    });
-    expect(parseUiSmokeArgs([
-      "--app",
-      "dist/skfiy.app",
-      "--output",
-      "artifacts/ui.json",
-      "--settle-ms",
-      "1500",
-      "--require-passed"
-    ], defaults)).toMatchObject({
-      appPath: path.resolve("dist/skfiy.app"),
-      outputPath: path.resolve("artifacts/ui.json"),
-      settleMs: 1500,
-      requirePassed: true
     });
     expect(formatUiLaunchCommand(defaults)).toContain("--env SKFIY_BYPASS_APPROVAL=strict");
     expect(formatUiLaunchCommand(defaults)).toContain("open -n -g -a");

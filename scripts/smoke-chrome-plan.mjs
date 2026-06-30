@@ -134,19 +134,6 @@ export function parseChromeSmokeArgs(argv, defaults) {
   return options;
 }
 
-export function assertChromeFocusStealAllowed(options) {
-  const blocker = readChromeFocusStealBlocker(options);
-  if (!blocker) {
-    return;
-  }
-
-  throw new Error(blocker);
-}
-
-export function readChromeFocusStealBlocker(options) {
-  return null;
-}
-
 export function createHelpText(defaults) {
   return `Usage: npm run smoke:chrome -- [options]
 

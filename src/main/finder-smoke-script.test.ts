@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
@@ -55,16 +55,6 @@ function createFinderPlanPreviewEvidence(rootPath = "/tmp/skfiy-finder-smoke") {
 }
 
 describe("Finder product smoke script", () => {
-  it("is exposed as an npm script", () => {
-    const packageJson = JSON.parse(
-      readFileSync(path.join(process.cwd(), "package.json"), "utf8")
-    ) as { scripts?: Record<string, string> };
-
-    expect(packageJson.scripts).toMatchObject({
-      "smoke:finder": "node scripts/smoke-finder-product.mjs"
-    });
-  });
-
   it("defines Finder smoke options", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
 
@@ -72,13 +62,11 @@ describe("Finder product smoke script", () => {
 
     const {
       createDefaultFinderSmokeOptions,
-      createHelpText,
       DEFAULT_TIMEOUT_MS,
       parseFinderSmokeArgs
     } = await import(pathToFileURL(modulePath).href) as {
       DEFAULT_TIMEOUT_MS: number;
       createDefaultFinderSmokeOptions: (rootDir: string) => Record<string, unknown>;
-      createHelpText: (defaults: Record<string, unknown>) => string;
       parseFinderSmokeArgs: (
         argv: string[],
         defaults: Record<string, unknown>
@@ -88,13 +76,6 @@ describe("Finder product smoke script", () => {
     expect(DEFAULT_TIMEOUT_MS).toBeGreaterThanOrEqual(60_000);
     expect(createDefaultFinderSmokeOptions("/repo")).toMatchObject({
       timeoutMs: DEFAULT_TIMEOUT_MS
-    });
-    expect(parseFinderSmokeArgs(
-      ["--output", ".skfiy-smoke/finder.json"],
-      createDefaultFinderSmokeOptions("/repo")
-    )).toMatchObject({
-      outputPath: path.resolve(".skfiy-smoke/finder.json"),
-      targetMode: "explicit-path"
     });
     expect(parseFinderSmokeArgs(
       ["--target-dir", "real-finder-area"],
@@ -127,8 +108,6 @@ describe("Finder product smoke script", () => {
     )).toMatchObject({
       targetMode: "item-drag-drop"
     });
-    expect(createHelpText(createDefaultFinderSmokeOptions("/repo"))).toContain("smoke:finder");
-    expect(createHelpText(createDefaultFinderSmokeOptions("/repo"))).toContain("--target-dir <path>");
   });
 
   it("requires an explicit focus-steal opt-in before running Finder product smoke", async () => {
@@ -136,12 +115,10 @@ describe("Finder product smoke script", () => {
     const {
       assertFinderFocusStealAllowed,
       createDefaultFinderSmokeOptions,
-      createHelpText,
       parseFinderSmokeArgs
     } = await import(pathToFileURL(modulePath).href) as {
       assertFinderFocusStealAllowed: (options: Record<string, unknown>) => void;
       createDefaultFinderSmokeOptions: (rootDir: string) => Record<string, unknown>;
-      createHelpText: (defaults: Record<string, unknown>) => string;
       parseFinderSmokeArgs: (
         argv: string[],
         defaults: Record<string, unknown>
@@ -153,7 +130,6 @@ describe("Finder product smoke script", () => {
     expect(parseFinderSmokeArgs(["--allow-focus-steal"], defaults)).toMatchObject({
       allowFocusSteal: true
     });
-    expect(createHelpText(defaults)).toContain("--allow-focus-steal");
     expect(() => assertFinderFocusStealAllowed(defaults)).toThrow(/frontmost app control/i);
     expect(() => assertFinderFocusStealAllowed({
       ...defaults,

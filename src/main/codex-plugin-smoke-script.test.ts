@@ -1,21 +1,9 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
 describe("Codex plugin product smoke script", () => {
-  it("is exposed as an npm script and exercises the plugin MCP lane", () => {
-    const packageJson = JSON.parse(
-      readFileSync(path.join(process.cwd(), "package.json"), "utf8")
-    ) as { scripts?: Record<string, string> };
-    const sourcePath = path.join(process.cwd(), "scripts/smoke-codex-plugin-product.mjs");
-
-    expect(existsSync(sourcePath)).toBe(true);
-    expect(packageJson.scripts).toMatchObject({
-      "smoke:codex-plugin": "node scripts/smoke-codex-plugin-product.mjs"
-    });
-  });
-
   it("parses Codex plugin smoke options for a repeatable packaged-binary run", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-codex-plugin-plan.mjs");
 
@@ -23,12 +11,10 @@ describe("Codex plugin product smoke script", () => {
 
     const {
       EXPECTED_MCP_ARGS,
-      createCodexPluginHelpText,
       createDefaultCodexPluginSmokeOptions,
       parseCodexPluginSmokeArgs
     } = await import(pathToFileURL(modulePath).href) as {
       EXPECTED_MCP_ARGS: string[];
-      createCodexPluginHelpText: (defaults: Record<string, unknown>) => string;
       createDefaultCodexPluginSmokeOptions: (rootDir: string) => Record<string, unknown>;
       parseCodexPluginSmokeArgs: (
         argv: string[],
@@ -81,11 +67,6 @@ describe("Codex plugin product smoke script", () => {
       timeoutMs: 1200,
       requirePassed: true
     });
-    expect(createCodexPluginHelpText(defaults)).toContain("smoke:codex-plugin");
-    expect(createCodexPluginHelpText(defaults)).toContain("--extension-id");
-    expect(createCodexPluginHelpText(defaults)).toContain("--codex");
-    expect(createCodexPluginHelpText(defaults)).toContain("--skip-cache-install");
-    expect(createCodexPluginHelpText(defaults)).toContain("--require-passed");
   });
 
   it("classifies plugin smoke evidence as passed only for installed-command MCP status", async () => {

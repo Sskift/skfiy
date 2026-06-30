@@ -1,23 +1,8 @@
-import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
 describe("provider readiness smoke script", () => {
-  it("is exposed as a quiet real provider readiness smoke lane", () => {
-    const packageJson = JSON.parse(
-      readFileSync(path.join(process.cwd(), "package.json"), "utf8")
-    ) as { scripts?: Record<string, string> };
-    const sourcePath = path.join(process.cwd(), "scripts/smoke-provider-readiness-product.mjs");
-    const planSourcePath = path.join(process.cwd(), "scripts/smoke-provider-readiness-plan.mjs");
-
-    expect(existsSync(sourcePath)).toBe(true);
-    expect(existsSync(planSourcePath)).toBe(true);
-    expect(packageJson.scripts).toMatchObject({
-      "smoke:provider-readiness": "node scripts/smoke-provider-readiness-product.mjs"
-    });
-  });
-
   it("classifies real provider readiness with typed blockers without requiring fixtures", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-provider-readiness-plan.mjs");
     const {

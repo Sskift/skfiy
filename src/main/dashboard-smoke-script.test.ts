@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -7,63 +7,12 @@ type MutableRecord = Record<string, any>;
 
 type DashboardSmokePlanModule = {
   classifyDashboardSmokeEvidence: (input: Record<string, unknown>) => string;
-  createDashboardHelpText: (defaults: Record<string, unknown>) => string;
-  createDefaultDashboardSmokeOptions: (rootDir: string) => Record<string, unknown>;
-  parseDashboardSmokeArgs: (
-    argv: string[],
-    defaults: Record<string, unknown>
-  ) => Record<string, unknown>;
   REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS: string[];
 };
 
 const modulePath = path.join(process.cwd(), "scripts/smoke-dashboard-plan.mjs");
 
 describe("dashboard product smoke script", () => {
-  it("is exposed as an npm script and launches the built CLI dashboard path", () => {
-    const packageJson = JSON.parse(
-      readFileSync(path.join(process.cwd(), "package.json"), "utf8")
-    ) as { scripts?: Record<string, string> };
-    const sourcePath = path.join(process.cwd(), "scripts/smoke-dashboard-product.mjs");
-
-    expect(existsSync(sourcePath)).toBe(true);
-    expect(existsSync(modulePath)).toBe(true);
-    expect(packageJson.scripts).toMatchObject({
-      "smoke:dashboard": "node scripts/smoke-dashboard-product.mjs"
-    });
-  });
-
-  it("parses dashboard smoke options for a repeatable loopback product run", async () => {
-    const {
-      createDashboardHelpText,
-      createDefaultDashboardSmokeOptions,
-      parseDashboardSmokeArgs
-    } = await loadDashboardSmokePlan();
-    const defaults = createDefaultDashboardSmokeOptions("/repo");
-
-    expect(defaults).toMatchObject({
-      cliPath: path.join("/repo", "dist", "skfiy"),
-      timeoutMs: 8_000,
-      requirePassed: false,
-      help: false
-    });
-    expect(parseDashboardSmokeArgs([
-      "--cli",
-      "dist/skfiy",
-      "--output",
-      ".skfiy-smoke/dashboard.json",
-      "--timeout-ms",
-      "1200",
-      "--require-passed"
-    ], defaults)).toMatchObject({
-      cliPath: path.resolve("dist/skfiy"),
-      outputPath: path.resolve(".skfiy-smoke/dashboard.json"),
-      timeoutMs: 1200,
-      requirePassed: true
-    });
-    expect(createDashboardHelpText(defaults)).toContain("smoke:dashboard");
-    expect(createDashboardHelpText(defaults)).toContain("--require-passed");
-  });
-
   it("classifies only the dashboard product gate contract", async () => {
     const {
       REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS,

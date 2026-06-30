@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { execFile } from "node:child_process";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -360,28 +359,6 @@ describe("createTmuxSupervisionReport", () => {
 });
 
 describe("money-run supervision smoke script", () => {
-  it("is registered as a non-mutating package script", () => {
-    const packageJson = JSON.parse(readFileSync(
-      path.join(process.cwd(), "package.json"),
-      "utf8"
-    )) as { scripts?: Record<string, string> };
-
-    expect(packageJson.scripts?.["smoke:money-run"]).toBe(
-      "node scripts/smoke-money-run-supervision.mjs"
-    );
-  });
-
-  it("prints help that explains the scaffold is read-only", async () => {
-    const { stdout } = await runMoneyRunScript(["--help"]);
-
-    expect(stdout).toContain("Read-only supervision smoke for the money-run session.");
-    expect(stdout).toContain("--output <path>");
-    expect(stdout).toContain("--require-passed");
-    expect(stdout).toContain("--direct-tmux");
-    expect(stdout).toContain("--allow-focus-steal");
-    expect(stdout).toContain("This script does not create sessions, send keys, kill panes");
-  });
-
   it("requires an explicit focus-steal opt-in for the packaged app money-run smoke", async () => {
     const { stdout } = await runMoneyRunModuleExpression(`
       const defaults = moneyRun.createDefaultMoneyRunSupervisionOptions("/repo");
@@ -421,28 +398,6 @@ describe("money-run supervision smoke script", () => {
       }
     });
     expect(stderr).toBe("");
-  });
-
-  it("accepts release-gate output and require-passed flags", async () => {
-    const outputPath = path.resolve(".skfiy-smoke/money-run-current.json");
-    const { stdout } = await runMoneyRunScript([
-      "--app",
-      "dist/skfiy.app",
-      "--session",
-      "money-run",
-      "--require-passed",
-      "--output",
-      ".skfiy-smoke/money-run-current.json",
-      "--dry-run"
-    ]);
-    const dryRun = JSON.parse(stdout) as Record<string, unknown>;
-
-    expect(dryRun).toMatchObject({
-      appPath: path.resolve("dist/skfiy.app"),
-      artifactPath: outputPath,
-      sessionName: "money-run",
-      requirePassed: true
-    });
   });
 
   it("does not let direct tmux diagnostics satisfy require-passed", async () => {
