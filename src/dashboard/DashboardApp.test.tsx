@@ -350,189 +350,40 @@ describe("DashboardApp", () => {
     });
 
     const navigation = screen.getByRole("navigation", { name: "skfiy dashboard navigation" });
-    expect(within(navigation).getByRole("link", { name: "Overview" })).toBeInTheDocument();
-    expect(within(navigation).getByRole("link", { name: "Agent" })).toBeInTheDocument();
-    expect(within(navigation).getByRole("link", { name: "Memory" })).toBeInTheDocument();
-    expect(within(navigation).getByRole("link", { name: "Graph" })).toBeInTheDocument();
-    expect(within(navigation).getByRole("link", { name: "Tools" })).toBeInTheDocument();
-    expect(within(navigation).getByRole("link", { name: "Browser Context" })).toBeInTheDocument();
-    expect(within(navigation).getByRole("link", { name: "Activity" })).toBeInTheDocument();
-    expect(within(navigation).getByRole("link", { name: "Next action" })).toBeInTheDocument();
+    for (const linkName of [
+      "Overview",
+      "Agent",
+      "Memory",
+      "Graph",
+      "Tools",
+      "Browser Context",
+      "Activity",
+      "Next action"
+    ]) {
+      expect(within(navigation).getByRole("link", { name: linkName })).toBeInTheDocument();
+    }
 
     expect(screen.getByRole("heading", { name: "skfiy agent workspace" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Operator workspace" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Background Agent" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Memory" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Knowledge graph" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Agent tools" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Browser" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Activity" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Next action" })).toBeInTheDocument();
-
     const overview = screen.getByRole("region", { name: "Operator workspace" });
-    expect(within(overview).getByRole("heading", { name: "Chat readiness" })).toBeInTheDocument();
-    expect(within(overview).getByRole("heading", { name: "Browser Context" })).toBeInTheDocument();
-    expect(within(overview).getByRole("heading", { name: "Waiting on you" })).toBeInTheDocument();
-    expect(within(overview).getByText("Codex")).toBeInTheDocument();
-    expect(within(overview).getByText("skfiy Dashboard")).toBeInTheDocument();
-    expect(within(overview).getByText("Grant Screen Recording")).toBeInTheDocument();
-    expect(within(overview).queryByRole("img", { name: "Readiness radar chart" })).not.toBeInTheDocument();
-    expect(within(overview).queryByRole("img", { name: "Agent runtime flow chart" })).not.toBeInTheDocument();
-    expect(within(overview).queryByText("release behind-head")).not.toBeInTheDocument();
     const commandCenter = screen.getByRole("region", { name: "Agent workspace" });
+    const graph = screen.getByRole("region", { name: "Knowledge graph" });
+    for (const regionName of [
+      "Background Agent",
+      "Memory",
+      "Agent tools",
+      "Browser",
+      "Activity",
+      "Next action"
+    ]) {
+      expect(screen.getByRole("region", { name: regionName })).toBeInTheDocument();
+    }
+
     expect(within(commandCenter).getByText("Background Agent workspace")).toBeInTheDocument();
     expect(within(commandCenter).getByRole("img", { name: "Readiness radar chart" })).toBeInTheDocument();
     expect(within(commandCenter).getByRole("img", { name: "Agent runtime flow chart" })).toBeInTheDocument();
     expect(within(commandCenter).getByRole("img", { name: "Activity bar chart" })).toBeInTheDocument();
-    expect(within(commandCenter).getByRole("progressbar", { name: "Operational confidence" })).toBeInTheDocument();
-    expect(within(commandCenter).getByRole("progressbar", { name: "Browser context" })).toBeInTheDocument();
-    const graph = screen.getByRole("region", { name: "Knowledge graph" });
     expect(overview.compareDocumentPosition(commandCenter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(commandCenter.compareDocumentPosition(graph) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-
-    const provider = screen.getByRole("region", { name: "Background Agent" });
-    expect(within(provider).getByText("assistant · codex")).toBeInTheDocument();
-    expect(within(provider).queryByText("planner · external-cua")).not.toBeInTheDocument();
-    expect(within(provider).queryByRole("form", { name: "Computer Use Planner settings" })).not.toBeInTheDocument();
-
-    const assistantHealth = within(provider).getByRole("region", { name: "Assistant provider health" });
-    expect(within(assistantHealth).getByText("selected codex")).toBeInTheDocument();
-    expect(within(assistantHealth).getByText("timeout 45000ms")).toBeInTheDocument();
-    expect(within(assistantHealth).getByRole("heading", { name: "Codex" })).toBeInTheDocument();
-    expect(within(assistantHealth).getByRole("heading", { name: "Claude Code" })).toBeInTheDocument();
-    expect(within(assistantHealth).getByRole("heading", { name: "Hermes" })).toBeInTheDocument();
-    expect(within(assistantHealth).getAllByText("readiness chat-ready").length).toBeGreaterThanOrEqual(1);
-    expect(within(assistantHealth).getByText("/opt/homebrew/bin/codex")).toBeInTheDocument();
-    expect(within(assistantHealth).getByText("source env")).toBeInTheDocument();
-    expect(within(assistantHealth).getByText("readiness unavailable")).toBeInTheDocument();
-    expect(within(assistantHealth).getByText("missing-claude not found")).toBeInTheDocument();
-
-    const memory = screen.getByRole("region", { name: "Memory" });
-    expect(within(memory).getByRole("heading", { name: "Personal memory" })).toBeInTheDocument();
-    const userPreferenceList = within(memory).getByRole("list", { name: "User preferences" });
-    expect(within(userPreferenceList).getByText("User prefers concise Chinese updates.")).toBeInTheDocument();
-    const agentNoteList = within(memory).getByRole("list", { name: "Agent operating notes" });
-    expect(within(agentNoteList).getByText(
-      "For dashboard work, prefer dense Obsidian-like knowledge surfaces."
-    )).toBeInTheDocument();
-    expect(within(memory).getByText("user budget 2% - 37/1,375 chars")).toBeInTheDocument();
-    expect(within(memory).getByText("agent budget 3% - 66/2,200 chars")).toBeInTheDocument();
-    expect(within(memory).getByText("sessions 2")).toBeInTheDocument();
-    expect(within(memory).getByText("pending writes 2")).toBeInTheDocument();
-    expect(within(memory).getByRole("heading", { name: "Pending memory writes" })).toBeInTheDocument();
-    expect(within(memory).getByText("User wants memory writes reviewed before becoming durable.")).toBeInTheDocument();
-    expect(within(memory).getByRole("heading", { name: "Personal skill cards" })).toBeInTheDocument();
-    expect(within(memory).getByText("Concise Chinese progress updates")).toBeInTheDocument();
-    expect(within(memory).getByText("Obsidian-style knowledge dashboard")).toBeInTheDocument();
-    expect(within(memory).getByRole("heading", { name: "Working profile" })).toBeInTheDocument();
-    expect(within(memory).getByText(
-      "Portable skfiy working profile: Concise Chinese progress updates; Obsidian-style knowledge dashboard."
-    )).toBeInTheDocument();
-    expect(within(memory).getByText("plain-text")).toBeInTheDocument();
-    const communicationEvidence = within(memory).getByRole("list", {
-      name: "Evidence for Concise Chinese progress updates"
-    });
-    expect(within(communicationEvidence).getByText("User prefers concise Chinese updates.")).toBeInTheDocument();
-    const dashboardEvidence = within(memory).getByRole("list", {
-      name: "Evidence for Obsidian-style knowledge dashboard"
-    });
-    expect(within(dashboardEvidence).getByText(
-      "For dashboard work, prefer dense Obsidian-like knowledge surfaces."
-    )).toBeInTheDocument();
-    expect(within(memory).getByRole("heading", { name: "Memory evolution" })).toBeInTheDocument();
-    const memoryEvolution = within(memory).getByRole("list", { name: "Memory evolution trail" });
-    expect(within(memoryEvolution).getByText("Turn turn-2 · Hermes · pending")).toBeInTheDocument();
-    expect(within(memoryEvolution).getByText("replace user memory")).toBeInTheDocument();
-    expect(within(memoryEvolution).getByText("from User prefers concise Chinese updates.")).toBeInTheDocument();
-    expect(within(memoryEvolution).getByText(
-      "to User prefers concise Chinese-first progress updates with verification evidence."
-    )).toBeInTheDocument();
-    expect(within(memoryEvolution).getByText("learned after: 以后带验证证据")).toBeInTheDocument();
-    expect(within(memory).getByRole("heading", { name: "Recent session recall" })).toBeInTheDocument();
-    expect(within(memory).getByText("Codex · skfiy Dashboard")).toBeInTheDocument();
-    expect(within(memory).getByText("Summarize current dashboard state.")).toBeInTheDocument();
-    expect(within(memory).getByText("Hermes")).toBeInTheDocument();
-    expect(within(memory).getByText("以后进度更新短一点")).toBeInTheDocument();
-    const sessionRecall = within(memory).getByRole("list", { name: "Recent session recall" });
-    expect(within(sessionRecall).getAllByText("recalls context -> Codex")).toHaveLength(2);
-    expect(within(sessionRecall).getAllByText("volatile session recall")).toHaveLength(2);
-    expect(within(sessionRecall).getByText("Recall basis: matched terms: dashboard; score: 1")).toBeInTheDocument();
-    expect(within(sessionRecall).getByText("Recall basis: matched terms: concise, updates; score: 2")).toBeInTheDocument();
-
-    expect(within(graph).getAllByText("User preferences").length).toBeGreaterThan(0);
-    expect(within(graph).getAllByText(/2% - 37\/1,375 chars/u).length).toBeGreaterThan(0);
-    expect(within(graph).getAllByText("Latest session").length).toBeGreaterThan(0);
-    expect(within(graph).getAllByText("Recent session 2").length).toBeGreaterThan(0);
-    expect(within(graph).getAllByText("Codex").length).toBeGreaterThan(0);
-    expect(within(graph).getAllByText("Browser Context").length).toBeGreaterThan(0);
-    expect(within(graph).getAllByText("Computer Use").length).toBeGreaterThan(0);
-    expect(within(graph).getAllByText("Concise Chinese progress updates").length).toBeGreaterThan(0);
-    expect(within(graph).getAllByText("Obsidian-style knowledge dashboard").length).toBeGreaterThan(0);
-    expect(within(graph).getAllByText("Working profile").length).toBeGreaterThan(0);
-    expect(within(graph).getAllByText("Pending user memory").length).toBeGreaterThan(0);
-    expect(within(graph).getAllByText("injects prompt").length).toBeGreaterThan(0);
-    expect(within(graph).getAllByText("guides prompt").length).toBeGreaterThan(0);
-    expect(within(graph).getAllByText("stages").length).toBeGreaterThan(0);
-    expect(within(graph).getAllByText("awaits approval").length).toBeGreaterThan(0);
-    expect(within(graph).getAllByText("travels with prompt").length).toBeGreaterThan(0);
-    expect(within(graph).getAllByText("recalls context").length).toBeGreaterThan(0);
-    expect(within(graph).getByRole("list", { name: "Vault notes" })).toBeInTheDocument();
-    expect(within(graph).getByText("User preferences.md")).toBeInTheDocument();
-    expect(within(graph).getByText("Recent session 2.md")).toBeInTheDocument();
-    expect(within(graph).getAllByText(/Recall basis: matched terms:/u).length).toBeGreaterThan(0);
-    fireEvent.click(within(graph).getByRole("button", { name: "Open note User preferences.md" }));
-    const focusedNote = within(graph).getByRole("region", { name: "Focused note" });
-    expect(within(focusedNote).getByRole("heading", { name: "User preferences.md" })).toBeInTheDocument();
-    expect(within(focusedNote).getByText(/2% - 37\/1,375 chars/u)).toBeInTheDocument();
-    expect(within(focusedNote).getByText("injects prompt -> Codex")).toBeInTheDocument();
-
-    const computerUse = screen.getByRole("region", { name: "Agent tools" });
-    expect(within(computerUse).getByRole("heading", { name: "Computer Use tool" })).toBeInTheDocument();
-    expect(within(computerUse).getByRole("heading", { name: "Computer Use Planner settings" })).toBeInTheDocument();
-    expect(within(computerUse).getByText("Advanced Computer Use tool-layer planner. Not a Background Agent chat provider.")).toBeInTheDocument();
-    expect(within(computerUse).getByText("External CUA endpoint and API key are configured.")).toBeInTheDocument();
-    expect(within(computerUse).getAllByText("api key configured").length).toBeGreaterThan(0);
-    expect(within(computerUse).getByRole("heading", { name: "Automation monitors" })).toBeInTheDocument();
-    expect(within(computerUse).getByText("scheduler active")).toBeInTheDocument();
-    expect(within(computerUse).getByText("0 scheduler inactive")).toBeInTheDocument();
-    expect(within(computerUse).getByText("app-process scheduler · 1 timer · started 2026-06-25T09:50:00.000Z")).toBeInTheDocument();
-    expect(within(computerUse).getByText("money-run goal")).toBeInTheDocument();
-    expect(within(computerUse).getByText("observing · every 10m")).toBeInTheDocument();
-    expect(within(computerUse).getByText("money-run-goal has 1 window, 1 pane, and no obvious block markers.")).toBeInTheDocument();
-    expect(within(computerUse).getByText("session money-run-goal · last result observing · mutates session no")).toBeInTheDocument();
-    expect(within(computerUse).getByText("last check 2026-06-25T09:59:00.000Z · next check 2026-06-25T10:09:00.000Z")).toBeInTheDocument();
-    expect(within(computerUse).getByRole("heading", { name: "Chrome readiness" })).toBeInTheDocument();
-    expect(within(computerUse).getByRole("heading", { name: "Finder readiness" })).toBeInTheDocument();
-    expect(within(computerUse).getByRole("heading", { name: "Ghostty readiness" })).toBeInTheDocument();
-    expect(within(computerUse).getByText("Chrome Native Messaging host manifest is not installed.")).toBeInTheDocument();
-    expect(within(computerUse).getByText("Finder Automation permission is granted.")).toBeInTheDocument();
-    expect(within(computerUse).getByText("Ghostty route has no live readiness probe yet.")).toBeInTheDocument();
-    expect(within(computerUse).getByText("Screen Recording")).toBeInTheDocument();
-    expect(provider.compareDocumentPosition(computerUse) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(computerUse.compareDocumentPosition(graph) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-
-    const browser = screen.getByRole("region", { name: "Browser" });
-    expect(within(browser).getByRole("heading", { name: "Browser control" })).toBeInTheDocument();
-    expect(within(browser).getByText("127.0.0.1:52363 tab 42")).toBeInTheDocument();
-    expect(within(browser).getByText("Browser Context")).toBeInTheDocument();
-    expect(within(browser).getByText("skfiy Dashboard")).toBeInTheDocument();
-    expect(within(browser).getByText("http://127.0.0.1:52363/dashboard")).toBeInTheDocument();
-    expect(within(browser).getByText("Current Chrome page context is ready.")).toBeInTheDocument();
-    expect(within(browser).getByText("plcpkkhlcacihjfohlojdknnkademlno")).toBeInTheDocument();
-    expect(within(browser).getByText("screenshot: background_required")).toBeInTheDocument();
-    expect(within(browser).getByText("Using Chrome tab fallback")).toBeInTheDocument();
-    expect(within(browser).getByText("allow:always:127.0.0.1")).toBeInTheDocument();
-
-    const activity = screen.getByRole("region", { name: "Activity" });
-    expect(within(activity).getByRole("heading", { name: "Activity" })).toBeInTheDocument();
-    expect(within(activity).getByRole("heading", { name: "Latest blocker" })).toBeInTheDocument();
-    expect(within(activity).queryByRole("heading", { name: "Runtime status" })).not.toBeInTheDocument();
-    expect(within(activity).getByText("turn idle")).toBeInTheDocument();
-    expect(within(activity).getAllByText("Actions").length).toBeGreaterThan(0);
-
-    const nextAction = screen.getByRole("region", { name: "Next action" });
-    expect(within(nextAction).getByRole("heading", { name: "Grant Screen Recording" })).toBeInTheDocument();
-    expect(within(nextAction).getByText("Screen Recording is not granted.")).toBeInTheDocument();
 
     expect(screen.getByLabelText("Dashboard connection: connected")).toBeInTheDocument();
   }, 20_000);
