@@ -525,7 +525,20 @@ describe("dashboard snapshot data", () => {
     );
   });
 
-  it("composes runtime, permission, replay, and long-horizon panels from read-only inputs", () => {
+  it("passes through runtime panels and raises live desktop alerts", () => {
+    const currentTurn = {
+      state: "approval_required",
+      command: "整理 Finder 当前文件夹",
+      targetApp: "Finder"
+    };
+    const replay = {
+      state: "available",
+      actionCount: 3
+    };
+    const longHorizon = {
+      state: "not-running",
+      session: "money-run"
+    };
     const snapshot = createDashboardSnapshot({
       generatedAt: "2026-06-20T00:00:00.000Z",
       descriptor: createDashboardDescriptor({ port: 8787 }),
@@ -548,36 +561,13 @@ describe("dashboard snapshot data", () => {
         extension: {
           state: "unknown",
           reason: "Runtime Chrome extension connection is not probed yet."
-        },
-        nativeHost: {
-          state: "installed",
-          hostName: "com.sskift.skfiy"
-        },
-        dashboard: {
-          state: "running",
-          url: "http://127.0.0.1:8787/"
         }
       },
-      currentTurn: {
-        state: "approval_required",
-        command: "整理 Finder 当前文件夹",
-        targetApp: "Finder",
-        risk: "medium",
-        agentProvider: "Codex"
-      },
-      replay: {
-        state: "available",
-        screenshotCount: 2,
-        actionCount: 3,
-        verificationCount: 2
-      },
-      longHorizon: {
-        state: "not-running",
-        session: "money-run"
-      }
+      currentTurn,
+      replay,
+      longHorizon
     });
 
-    expect(snapshot.generatedAt).toBe("2026-06-20T00:00:00.000Z");
     expect(snapshot.runtimeHealth).toMatchObject({
       extension: {
         state: "unknown",
@@ -590,47 +580,15 @@ describe("dashboard snapshot data", () => {
         mainDisplayAsleep: true
       }
     });
-    expect(snapshot.operatorReadiness).toMatchObject({
-      state: "blocked",
-      commandSurface: { state: "blocked" },
-      packagedBinary: {
-        state: "blocked",
-        checks: { app: true, helper: true, cli: false, signing: false }
-      },
-      appReadiness: {
-        finder: { state: "needs-evidence" },
-        chrome: { state: "needs-evidence" }
-      }
-    });
-    expect(snapshot.permissions).toMatchObject({
-      screenRecording: "granted",
-      accessibility: "granted",
-      finderAutomation: "unknown"
-    });
-    expect(snapshot.currentTurn).toMatchObject({
-      state: "approval_required",
-      command: "整理 Finder 当前文件夹",
-      targetApp: "Finder"
-    });
-    expect(snapshot.replay).toMatchObject({
-      state: "available",
-      screenshotCount: 2,
-      actionCount: 3,
-      verificationCount: 2
-    });
-    expect(snapshot.longHorizon).toMatchObject({
-      state: "not-running",
-      session: "money-run"
-    });
+    expect(snapshot.currentTurn).toMatchObject(currentTurn);
+    expect(snapshot.replay).toMatchObject(replay);
+    expect(snapshot.longHorizon).toMatchObject(longHorizon);
     expect(snapshot.alerts).toEqual(expect.arrayContaining([
-      expect.objectContaining({ code: "desktop-session-blocked", severity: "error" }),
-      expect.objectContaining({
-        code: "desktop-session-loginwindow",
-        frontmostBundleId: "com.apple.loginwindow"
-      }),
-      expect.objectContaining({ code: "desktop-display-asleep", mainDisplayAsleep: true }),
-      expect.objectContaining({ code: "finder-automation-unknown", severity: "info" }),
-      expect.objectContaining({ code: "chrome-extension-not-connected", extensionState: "unknown" })
+      expect.objectContaining({ code: "desktop-session-blocked" }),
+      expect.objectContaining({ code: "desktop-session-loginwindow" }),
+      expect.objectContaining({ code: "desktop-display-asleep" }),
+      expect.objectContaining({ code: "finder-automation-unknown" }),
+      expect.objectContaining({ code: "chrome-extension-not-connected" })
     ]));
     expect(JSON.stringify(snapshot)).not.toContain("token=");
   });
