@@ -222,9 +222,9 @@ desktop-session authorization and product design gaps.
   `smoke:chrome`; dashboard smoke stays focused on the operator recovery path
   and CLI status alignment.
 - Real Computer Use: pet drag/click/stop, Ghostty recovery, Chrome CDP/native
-  host paths, Finder Automation, and automation-monitor observation have real
-  evidence. Frontmost or other-app routing remains future adapter work and is
-  not yet a readiness signal.
+  host paths, Finder Automation, and money-run read-only supervision have real
+  route evidence. Frontmost or other-app routing remains future adapter work and
+  is not yet a readiness signal.
 
 | Priority | Workstream | Finding | First implementation package | Focused acceptance |
 | --- | --- | --- | --- | --- |
