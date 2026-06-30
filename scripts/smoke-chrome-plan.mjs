@@ -695,7 +695,7 @@ function readRecord(value) {
   return value && typeof value === "object" && !Array.isArray(value) ? value : undefined;
 }
 
-function hasInstalledExtensionStatusDiagnostics(status, extensionId) {
+export function hasInstalledExtensionStatusDiagnostics(status, extensionId) {
   return status
     && typeof status === "object"
     && status.type === "skfiy.host_policy.response"
@@ -730,7 +730,7 @@ function hasInstalledExtensionStatusDiagnostics(status, extensionId) {
     && Number.isInteger(status.diagnostics?.hostPolicy?.entryCount);
 }
 
-function hasInstalledExtensionPageControlHealth(health, extensionId) {
+export function hasInstalledExtensionPageControlHealth(health, extensionId) {
   const protocol = readRecord(health?.protocol);
   const pageControl = readRecord(health?.pageControl) ?? readRecord(health?.readiness);
 
@@ -760,7 +760,7 @@ function hasInstalledExtensionPageControlHealth(health, extensionId) {
     && health.diagnostics?.nativeHost?.name === "com.sskift.skfiy";
 }
 
-function hasNativeHostBridgeDiagnostics(diagnostics) {
+export function hasNativeHostBridgeDiagnostics(diagnostics) {
   return diagnostics
     && typeof diagnostics === "object"
     && diagnostics.nativeHost?.name === "com.sskift.skfiy"

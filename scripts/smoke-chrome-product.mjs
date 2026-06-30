@@ -23,6 +23,9 @@ import {
   EXPECTED_TEXT,
   FORM_EXPECTED_TEXT,
   hasChromePageControlEvidence,
+  hasInstalledExtensionPageControlHealth,
+  hasInstalledExtensionStatusDiagnostics,
+  hasNativeHostBridgeDiagnostics,
   parseChromeSmokeArgs,
   readInstalledExtensionActionTargetTabs,
   selectInstalledExtensionActionTargetTab,
@@ -2133,92 +2136,6 @@ function createNativeHostBridgeDiagnostics({
         : 0
     }
   };
-}
-
-function hasInstalledExtensionStatusDiagnostics(status, extensionId) {
-  return status
-    && typeof status === "object"
-    && status.type === "skfiy.host_policy.response"
-    && status.requestId === "chrome-smoke-extension-status"
-    && status.syncStatus?.state === "synced"
-    && status.syncStatus?.source === "native_host"
-    && status.syncStatus?.lastError === null
-    && status.syncStatus?.nativeBridgeState === "connected"
-    && status.syncStatus?.nativeLaunchOrigin === `chrome-extension://${extensionId}/`
-    && status.syncStatus?.nativeMessageType === "skfiy.host_policy.request"
-    && (
-      status.syncStatus?.hostPolicyState === "default"
-      || status.syncStatus?.hostPolicyState === "configured"
-      || status.syncStatus?.hostPolicyState === "invalid"
-    )
-    && status.diagnostics?.extension?.id === extensionId
-    && typeof status.diagnostics?.extension?.version === "string"
-    && status.diagnostics.extension.version.length > 0
-    && status.diagnostics?.capabilities?.nativeMessaging === true
-    && status.diagnostics?.capabilities?.scripting === true
-    && status.diagnostics?.nativeHost?.name === "com.sskift.skfiy"
-    && status.diagnostics?.nativeHost?.bridgeState === "connected"
-    && status.diagnostics?.nativeHost?.launchOrigin === `chrome-extension://${extensionId}/`
-    && status.diagnostics?.nativeHost?.messageType === "skfiy.host_policy.request"
-    && status.diagnostics?.nativeHost?.lastError === null
-    && (
-      status.diagnostics?.nativeHost?.policyState === "default"
-      || status.diagnostics?.nativeHost?.policyState === "configured"
-      || status.diagnostics?.nativeHost?.policyState === "invalid"
-    )
-    && status.diagnostics?.hostPolicy?.defaultMode === "ask"
-    && Number.isInteger(status.diagnostics?.hostPolicy?.entryCount);
-}
-
-function hasInstalledExtensionPageControlHealth(health, extensionId) {
-  const protocol = readRecord(health?.protocol);
-  const pageControl = readRecord(health?.pageControl) ?? readRecord(health?.readiness);
-
-  return health
-    && typeof health === "object"
-    && health.type === "skfiy.page_control.health_result"
-    && health.schemaVersion === 1
-    && health.requestId === "chrome-smoke-page-control-health"
-    && protocol?.name === "skfiy.chrome.page-control"
-    && protocol?.extensionId === extensionId
-    && protocol?.nativeHostName === "com.sskift.skfiy"
-    && protocol?.contentScriptFile === "content-script.js"
-    && protocol?.messageTypes?.health === "skfiy.page_control.health"
-    && protocol?.messageTypes?.diagnostics === "skfiy.page.diagnostics"
-    && protocol?.messageTypes?.observe === "skfiy.page.observe"
-    && protocol?.messageTypes?.action === "skfiy.page.action"
-    && protocol?.messageTypes?.screenshot === "skfiy.page.screenshot"
-    && protocol?.permissionModel?.hostPermissions === "optional"
-    && Array.isArray(protocol?.permissionModel?.optionalHostPermissions)
-    && protocol.permissionModel.optionalHostPermissions.includes("http://*/*")
-    && protocol.permissionModel.optionalHostPermissions.includes("https://*/*")
-    && pageControl
-    && pageControl.schemaVersion === 1
-    && typeof pageControl.state === "string"
-    && typeof pageControl.capable === "boolean"
-    && health.diagnostics?.extension?.id === extensionId
-    && health.diagnostics?.nativeHost?.name === "com.sskift.skfiy";
-}
-
-function hasNativeHostBridgeDiagnostics(diagnostics) {
-  return diagnostics
-    && typeof diagnostics === "object"
-    && diagnostics.nativeHost?.name === "com.sskift.skfiy"
-    && diagnostics.nativeHost?.heartbeatState === "recorded"
-    && typeof diagnostics.nativeHost?.launchOrigin === "string"
-    && diagnostics.nativeHost.launchOrigin.startsWith("chrome-extension://")
-    && diagnostics.nativeHost?.messageType === "skfiy.page.observe"
-    && diagnostics.nativeHost?.lastError === null
-    && (
-      diagnostics.nativeHost?.policyState === "default"
-      || diagnostics.nativeHost?.policyState === "configured"
-      || diagnostics.nativeHost?.policyState === "invalid"
-    )
-    && diagnostics.capabilities?.nativeMessaging === true
-    && diagnostics.capabilities?.hostPolicySync === true
-    && diagnostics.capabilities?.connectionHeartbeat === true
-    && diagnostics.hostPolicy?.defaultMode === "ask"
-    && Number.isInteger(diagnostics.hostPolicy?.entryCount);
 }
 
 function countChromeHostPolicyEntries(policy) {
