@@ -2,14 +2,15 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
+async function loadCodexPluginSmokePlan() {
+  return import(pathToFileURL(path.join(process.cwd(), "scripts/smoke-codex-plugin-plan.mjs")).href);
+}
+
 describe("Codex plugin product smoke script", () => {
   it("classifies plugin smoke evidence as passed only for installed-command MCP status", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-codex-plugin-plan.mjs");
     const {
       classifyCodexPluginSmokeEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifyCodexPluginSmokeEvidence: (input: Record<string, unknown>) => string;
-    };
+    } = await loadCodexPluginSmokePlan();
     const passedEvidence = {
       runnerHasTmux: false,
       sourcePluginRoot: "/repo/plugins/skfiy",

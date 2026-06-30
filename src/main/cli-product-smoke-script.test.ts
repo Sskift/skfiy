@@ -2,9 +2,12 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
+async function loadCliSmokePlan() {
+  return import(pathToFileURL(path.join(process.cwd(), "scripts/smoke-cli-plan.mjs")).href);
+}
+
 describe("CLI product smoke script", () => {
   it("classifies CLI smoke evidence by product gates instead of artifact permutations", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-cli-plan.mjs");
     const {
       CLI_COMMAND_MATRIX,
       classifyCliSmokeEvidence,
@@ -12,21 +15,15 @@ describe("CLI product smoke script", () => {
       createCliSmokeHelpText,
       createDefaultCliSmokeOptions,
       parseCliSmokeArgs
-    } = await import(pathToFileURL(modulePath).href) as {
-      CLI_COMMAND_MATRIX: Array<{ id: string; args: string[] }>;
-      classifyCliSmokeEvidence: (input: Record<string, unknown>) => string;
-      createCliSmokeCommandRuns: (options: Record<string, unknown>) => Array<{ id: string }>;
-      createCliSmokeHelpText: (defaults: Record<string, unknown>) => string;
-      createDefaultCliSmokeOptions: (rootDir: string) => Record<string, unknown>;
-      parseCliSmokeArgs: (argv: string[], defaults: Record<string, unknown>) => Record<string, unknown>;
-    };
+    } = await loadCliSmokePlan();
     const defaults = createDefaultCliSmokeOptions("/repo");
-    const matrixIds = CLI_COMMAND_MATRIX.map((command) => command.id);
+    const commandMatrix = CLI_COMMAND_MATRIX as Array<{ id: string; args: string[] }>;
+    const matrixIds = commandMatrix.map((command) => command.id);
 
     expect(matrixIds).not.toContain("commands-json");
     expect(matrixIds).not.toContain("smoke-dashboard-json");
-    expect(CLI_COMMAND_MATRIX.some((command) => "nestedProductSmoke" in command)).toBe(false);
-    expect(createCliSmokeCommandRuns(defaults).map((run) => run.id)).toEqual(matrixIds);
+    expect(commandMatrix.some((command) => "nestedProductSmoke" in command)).toBe(false);
+    expect((createCliSmokeCommandRuns(defaults) as Array<{ id: string }>).map((run) => run.id)).toEqual(matrixIds);
     expect(createCliSmokeHelpText(defaults)).not.toContain("--profile");
     expect(() => parseCliSmokeArgs(["--profile", "basic"], defaults)).toThrow(
       "Unknown CLI smoke option: --profile"
@@ -36,7 +33,7 @@ describe("CLI product smoke script", () => {
       cliPath: "/repo/dist/skfiy",
       isolatedHomeDir: "/repo/.skfiy-cli-smoke/home",
       runnerHasTmux: false,
-      commands: CLI_COMMAND_MATRIX.map((command) => createPassingCommandEvidence(command)),
+      commands: commandMatrix.map((command) => createPassingCommandEvidence(command)),
       result: "passed"
     });
     const passedEvidence = createPassedEvidence();
@@ -44,7 +41,7 @@ describe("CLI product smoke script", () => {
     expect(classifyCliSmokeEvidence(passedEvidence)).toBe("passed");
     expect(classifyCliSmokeEvidence({
       ...passedEvidence,
-      commands: [...passedEvidence.commands, createPassingCommandEvidence(CLI_COMMAND_MATRIX[0])]
+      commands: [...passedEvidence.commands, createPassingCommandEvidence(commandMatrix[0])]
     })).toBe("failed");
 
     expect(classifyCliSmokeEvidence({

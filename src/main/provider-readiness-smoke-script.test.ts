@@ -2,16 +2,16 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
+async function loadProviderReadinessPlan() {
+  return import(pathToFileURL(path.join(process.cwd(), "scripts/smoke-provider-readiness-plan.mjs")).href);
+}
+
 describe("provider readiness smoke script", () => {
   it("classifies real provider readiness with typed blockers without requiring fixtures", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-provider-readiness-plan.mjs");
     const {
       classifyProviderReadinessEvidence,
       createProviderReadinessSummary
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifyProviderReadinessEvidence: (evidence: Record<string, unknown>) => string;
-      createProviderReadinessSummary: (body: Record<string, unknown>) => Record<string, unknown>;
-    };
+    } = await loadProviderReadinessPlan();
     const providerSettingsBody = {
       providers: {
         assistant: {

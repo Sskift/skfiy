@@ -1,26 +1,18 @@
-import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
+async function loadUiSmokePlan() {
+  return import(pathToFileURL(path.join(process.cwd(), "scripts/smoke-ui-plan.mjs")).href);
+}
+
 describe("packaged UI product smoke script", () => {
   it("parses UI smoke options without stealing focus by default", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-ui-plan.mjs");
-
-    expect(existsSync(modulePath)).toBe(true);
-
     const {
       createDefaultUiSmokeOptions,
       formatUiLaunchCommand,
       parseUiSmokeArgs
-    } = await import(pathToFileURL(modulePath).href) as {
-      createDefaultUiSmokeOptions: (rootDir: string) => Record<string, unknown>;
-      formatUiLaunchCommand: (options: Record<string, unknown>) => string;
-      parseUiSmokeArgs: (
-        argv: string[],
-        defaults: Record<string, unknown>
-      ) => Record<string, unknown>;
-    };
+    } = await loadUiSmokePlan();
     const defaults = createDefaultUiSmokeOptions("/repo");
 
     expect(defaults).toMatchObject({
@@ -46,12 +38,9 @@ describe("packaged UI product smoke script", () => {
   });
 
   it("classifies a real permission onboarding click by behavior", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-ui-plan.mjs");
     const {
       classifyUiSmokeEvidence
-    } = await import(pathToFileURL(modulePath).href) as {
-      classifyUiSmokeEvidence: (input: Record<string, unknown>) => string;
-    };
+    } = await loadUiSmokePlan();
     const passedEvidence = {
       appLaunchViaOpen: true,
       runnerHasTmux: false,

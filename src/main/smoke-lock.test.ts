@@ -4,15 +4,13 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
+async function loadSmokeLock() {
+  return import(pathToFileURL(path.join(process.cwd(), "scripts", "smoke-lock.mjs")).href);
+}
+
 describe("product smoke lock", () => {
   it("prevents concurrent packaged-app smoke runs and releases cleanly", async () => {
-    const modulePath = path.join(process.cwd(), "scripts", "smoke-lock.mjs");
-    const { acquireSmokeLock } = await import(pathToFileURL(modulePath).href) as {
-      acquireSmokeLock: (input: {
-        rootDir: string;
-        scriptName: string;
-      }) => Promise<{ lockPath: string; release: () => Promise<void> }>;
-    };
+    const { acquireSmokeLock } = await loadSmokeLock();
     const rootDir = await mkdtemp(path.join(os.tmpdir(), "skfiy-smoke-lock-"));
 
     try {
@@ -34,14 +32,7 @@ describe("product smoke lock", () => {
   });
 
   it("reclaims a stale lock when the recorded owner process is no longer running", async () => {
-    const modulePath = path.join(process.cwd(), "scripts", "smoke-lock.mjs");
-    const { acquireSmokeLock } = await import(pathToFileURL(modulePath).href) as {
-      acquireSmokeLock: (input: {
-        rootDir: string;
-        scriptName: string;
-        isPidRunning?: (pid: number) => boolean;
-      }) => Promise<{ lockPath: string; release: () => Promise<void> }>;
-    };
+    const { acquireSmokeLock } = await loadSmokeLock();
     const rootDir = await mkdtemp(path.join(os.tmpdir(), "skfiy-smoke-lock-"));
     const lockPath = path.join(rootDir, ".skfiy-smoke", "product-smoke.lock");
 
