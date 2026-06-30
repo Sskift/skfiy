@@ -58,13 +58,6 @@ export interface DashboardRecentActivity {
   verificationCount?: number;
 }
 
-export interface DashboardNextAction {
-  title: string;
-  detail: string;
-  tone: Tone;
-  source: string;
-}
-
 export interface DashboardChromeHostPolicySummary {
   state: string;
   reason?: string;
@@ -698,15 +691,9 @@ export function readChatReadinessSummary(snapshot: DashboardSnapshot): Dashboard
 }
 
 export function readUserAttentionSummary(snapshot: DashboardSnapshot): DashboardUserAttentionSummary {
-  const pendingApproval = readPendingApprovalAction(snapshot);
+  const pendingApproval = readPendingApprovalSummary(snapshot);
   if (pendingApproval) {
-    return {
-      title: "Waiting on you",
-      value: pendingApproval.title,
-      detail: pendingApproval.detail,
-      tone: pendingApproval.tone,
-      source: pendingApproval.source
-    };
+    return pendingApproval;
   }
 
   const runtimeSnapshotAlert = snapshot.alerts.find((alert) => {
@@ -725,14 +712,52 @@ export function readUserAttentionSummary(snapshot: DashboardSnapshot): Dashboard
     };
   }
 
-  const nextAction = readNextAction(snapshot);
-  if (nextAction.tone !== "success") {
+  const chromeControl = readChromeControlState(snapshot);
+  if (chromeControl.browserContext.tone !== "success" && chromeControl.browserContext.nextAction) {
     return {
       title: "Waiting on you",
-      value: nextAction.title,
-      detail: nextAction.detail,
-      tone: nextAction.tone,
-      source: nextAction.source
+      value: "Prepare Browser Context",
+      detail: chromeControl.browserContext.nextAction,
+      tone: chromeControl.browserContext.tone,
+      source: "Browser Context"
+    };
+  }
+
+  if (chromeControl.tone !== "success" && chromeControl.nextAction) {
+    return {
+      title: "Waiting on you",
+      value: "Prepare browser control",
+      detail: chromeControl.nextAction,
+      tone: chromeControl.tone,
+      source: "Browser"
+    };
+  }
+
+  const visibleAlert = snapshot.alerts.find((alert) => readString(alert.severity) === "error")
+    ?? snapshot.alerts.find((alert) => readString(alert.severity) === "warning")
+    ?? snapshot.alerts[0];
+  if (visibleAlert) {
+    const alertDetail = readString(visibleAlert.nextAction)
+      ?? readString(visibleAlert.message)
+      ?? "Review dashboard alert.";
+
+    return {
+      title: "Waiting on you",
+      value: readString(visibleAlert.code) ?? "Dashboard alert",
+      detail: alertDetail,
+      tone: readAlertTone(visibleAlert),
+      source: "Dashboard alert"
+    };
+  }
+
+  const readinessState = readString(snapshot.operatorReadiness.state) ?? "unknown";
+  if (readinessState !== "ready") {
+    return {
+      title: "Waiting on you",
+      value: readinessState === "blocked" ? "Resolve readiness blockers" : "Review readiness actions",
+      detail: "Review readiness checks before starting the next turn.",
+      tone: readinessState === "blocked" ? "danger" : "warning",
+      source: "Readiness"
     };
   }
 
@@ -805,72 +830,7 @@ export function readRecentActivity(snapshot: DashboardSnapshot): DashboardRecent
   };
 }
 
-export function readNextAction(snapshot: DashboardSnapshot): DashboardNextAction {
-  const pendingApproval = readPendingApprovalAction(snapshot);
-  if (pendingApproval) {
-    return pendingApproval;
-  }
-
-  const alertWithNextAction = snapshot.alerts.find((alert) => readString(alert.nextAction));
-  if (alertWithNextAction) {
-    return {
-      title: readAlertActionTitle(alertWithNextAction),
-      detail: readString(alertWithNextAction.nextAction) ?? readString(alertWithNextAction.message) ?? "Review dashboard alert.",
-      tone: readAlertTone(alertWithNextAction),
-      source: "Dashboard alert"
-    };
-  }
-
-  const visibleAlert = snapshot.alerts.find((alert) => readString(alert.severity) === "error")
-    ?? snapshot.alerts.find((alert) => readString(alert.severity) === "warning")
-    ?? snapshot.alerts[0];
-  if (visibleAlert) {
-    return {
-      title: readAlertActionTitle(visibleAlert),
-      detail: readString(visibleAlert.message) ?? "Review dashboard alert.",
-      tone: readAlertTone(visibleAlert),
-      source: "Dashboard alert"
-    };
-  }
-
-  const chromeControl = readChromeControlState(snapshot);
-  if (chromeControl.browserContext.tone !== "success" && chromeControl.browserContext.nextAction) {
-    return {
-      title: "Prepare Browser Context",
-      detail: chromeControl.browserContext.nextAction,
-      tone: chromeControl.browserContext.tone,
-      source: "Browser Context"
-    };
-  }
-
-  if (chromeControl.tone !== "success" && chromeControl.nextAction) {
-    return {
-      title: "Prepare browser control",
-      detail: chromeControl.nextAction,
-      tone: chromeControl.tone,
-      source: "Browser"
-    };
-  }
-
-  const readinessState = readString(snapshot.operatorReadiness.state) ?? "unknown";
-  if (readinessState === "ready") {
-    return {
-      title: "Start a Computer Use turn",
-      detail: readLatestMessage(snapshot),
-      tone: "success",
-      source: "Ready"
-    };
-  }
-
-  return {
-    title: readinessState === "blocked" ? "Resolve readiness blockers" : "Review readiness actions",
-    detail: "Review readiness checks before starting the next turn.",
-    tone: readinessState === "blocked" ? "danger" : "warning",
-    source: "Readiness"
-  };
-}
-
-function readPendingApprovalAction(snapshot: DashboardSnapshot): DashboardNextAction | undefined {
+function readPendingApprovalSummary(snapshot: DashboardSnapshot): DashboardUserAttentionSummary | undefined {
   const currentTurnState = readString(snapshot.currentTurn.state) ?? "";
   const approvalState = readString(snapshot.currentTurn.approvalState) ?? "";
   if (
@@ -879,7 +839,8 @@ function readPendingApprovalAction(snapshot: DashboardSnapshot): DashboardNextAc
     || snapshot.currentTurn.approvalRequired === true
   ) {
     return {
-      title: "Review pending approval",
+      title: "Waiting on you",
+      value: "Review pending approval",
       detail: readString(snapshot.currentTurn.command)
         ?? readLatestMessage(snapshot),
       tone: "warning",
@@ -910,33 +871,6 @@ function readAlertTone(alert: Record<string, unknown>): Tone {
   }
 
   return "neutral";
-}
-
-function readAlertActionTitle(alert: Record<string, unknown>): string {
-  const code = readString(alert.code) ?? "";
-  if (code.endsWith("-missing")) {
-    return `Grant ${titleize(code.replace(/-missing$/, ""))}`;
-  }
-  if (code.startsWith("page-control")) {
-    return "Prepare Browser Control";
-  }
-  if (code.startsWith("chrome-extension")) {
-    return "Connect Chrome Extension";
-  }
-  if (code.startsWith("chrome-native-host")) {
-    return "Repair Chrome Native Host";
-  }
-  if (code.startsWith("desktop")) {
-    return "Unlock Desktop Session";
-  }
-  if (code.startsWith("finder")) {
-    return "Grant Finder Automation";
-  }
-  if (code.startsWith("runtime-snapshot")) {
-    return "Repair Runtime State";
-  }
-
-  return "Review Dashboard Alert";
 }
 
 function titleize(value: string): string {

@@ -125,6 +125,38 @@ describe("readUserAttentionSummary", () => {
     });
   });
 
+  it("uses the Browser Context recovery path before generic dashboard alerts", () => {
+    const snapshot = createSnapshot();
+    const extension = snapshot.runtimeHealth.extension as Record<string, unknown>;
+    const summary = readUserAttentionSummary({
+      ...snapshot,
+      currentTurn: {
+        state: "failed",
+        latestMessage: "Chrome host permission missing."
+      },
+      runtimeHealth: {
+        ...snapshot.runtimeHealth,
+        extension: {
+          ...extension,
+          browserContext: {
+            state: "blocked_by_chrome_host_permission",
+            source: "runtime-health",
+            reason: "Chrome host permission missing.",
+            nextAction: "Grant site access"
+          }
+        }
+      }
+    });
+
+    expect(summary).toMatchObject({
+      title: "Waiting on you",
+      value: "Prepare Browser Context",
+      detail: "Grant site access",
+      tone: "danger",
+      source: "Browser Context"
+    });
+  });
+
 });
 
 function createSnapshot(): DashboardSnapshot {
