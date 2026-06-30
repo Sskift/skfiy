@@ -14,6 +14,7 @@ import {
 } from "./dashboard-data.js";
 import {
   applyChromeHostPolicyAction,
+  createChromeHostPolicyActionGrantMetadata,
   createDefaultChromeHostPolicy,
   decideChromeHostPolicy,
   readChromeHostPolicyState,
@@ -1299,26 +1300,6 @@ function normalizeDashboardChromePolicyAction(
   }
 
   return undefined;
-}
-
-function createChromeHostPolicyActionGrantMetadata(
-  action: ChromeHostPolicyAction,
-  createdAt: string,
-  source: string
-): Record<string, string> {
-  if (action !== "allow_current_turn") {
-    return {};
-  }
-
-  const createdAtMs = Date.parse(createdAt);
-  const safeCreatedAt = Number.isFinite(createdAtMs) ? createdAt : new Date().toISOString();
-  const safeCreatedAtMs = Date.parse(safeCreatedAt);
-
-  return {
-    turnId: `${source}:${safeCreatedAt}`,
-    createdAt: safeCreatedAt,
-    expiresAt: new Date(safeCreatedAtMs + 5 * 60 * 1000).toISOString()
-  };
 }
 
 function normalizeDashboardChromePolicyHost(value: unknown): string | undefined {

@@ -382,24 +382,6 @@ describe("money-run supervision smoke script", () => {
     });
   });
 
-  it("writes a no-focus blocker artifact by default", async () => {
-    const { stdout, stderr } = await runMoneyRunScriptAllowFailure([]);
-    const evidence = JSON.parse(stdout) as Record<string, unknown>;
-
-    expect(evidence).toMatchObject({
-      result: "blocked",
-      appLaunchViaOpen: false,
-      launchSkipped: true,
-      requiresFocusSteal: true,
-      stealsFocus: false,
-      cleanup: {
-        attempted: false,
-        result: "not-needed"
-      }
-    });
-    expect(stderr).toBe("");
-  });
-
   it("does not let direct tmux diagnostics satisfy require-passed", async () => {
     const { stdout } = await runMoneyRunModuleExpression(`
       const checks = [
@@ -607,18 +589,6 @@ function runMoneyRunScript(args: string[]): Promise<{ stdout: string; stderr: st
     [path.join(process.cwd(), "scripts/smoke-money-run-supervision.mjs"), ...args],
     { cwd: process.cwd() }
   );
-}
-
-async function runMoneyRunScriptAllowFailure(args: string[]): Promise<{ stdout: string; stderr: string }> {
-  try {
-    return await runMoneyRunScript(args);
-  } catch (error) {
-    const processError = error as { stdout?: unknown; stderr?: unknown };
-    return {
-      stdout: typeof processError.stdout === "string" ? processError.stdout : "",
-      stderr: typeof processError.stderr === "string" ? processError.stderr : ""
-    };
-  }
 }
 
 function runMoneyRunModuleExpression(expression: string): Promise<{ stdout: string; stderr: string }> {

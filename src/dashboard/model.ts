@@ -788,10 +788,6 @@ export function readChatReadinessSummary(snapshot: DashboardSnapshot): Dashboard
   };
 }
 
-export function readBrowserContextSummary(snapshot: DashboardSnapshot): DashboardBrowserContextSummary {
-  return readChromeControlState(snapshot).browserContext;
-}
-
 export function readUserAttentionSummary(snapshot: DashboardSnapshot): DashboardUserAttentionSummary {
   const currentTurnState = readString(snapshot.currentTurn.state) ?? "idle";
   const approvalState = readString(snapshot.currentTurn.approvalState) ?? "";

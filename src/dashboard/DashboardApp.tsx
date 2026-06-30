@@ -44,7 +44,6 @@ import type {
 import {
   readAlertMessages,
   readAppReadinessLanes,
-  readBrowserContextSummary,
   readChatReadinessSummary,
   readChromeControlState,
   readComputerUseReadiness,
@@ -53,7 +52,6 @@ import {
   readRecentActivity,
   readUserAttentionSummary,
   type DashboardAppReadinessLane,
-  type DashboardBrowserContextSummary,
   type DashboardChatReadinessSummary,
   type DashboardChromeControlState,
   type DashboardComputerUseReadiness,
@@ -360,7 +358,6 @@ function DashboardContent({
 }) {
   const readiness = useMemo(() => readReadinessSummary(snapshot), [snapshot]);
   const chromeControl = useMemo(() => readChromeControlState(snapshot), [snapshot]);
-  const browserContext = useMemo(() => readBrowserContextSummary(snapshot), [snapshot]);
   const chatReadiness = useMemo(() => readChatReadinessSummary(snapshot), [snapshot]);
   const computerUse = useMemo(() => readComputerUseReadiness(snapshot), [snapshot]);
   const appReadiness = useMemo(() => readAppReadinessLanes(snapshot), [snapshot]);
@@ -407,7 +404,6 @@ function DashboardContent({
           </div>
         </div>
         <DashboardFirstScan
-          browserContext={browserContext}
           chatReadiness={chatReadiness}
           chromeControl={chromeControl}
           userAttention={userAttention}
@@ -699,16 +695,15 @@ function DashboardContent({
 }
 
 function DashboardFirstScan({
-  browserContext,
   chatReadiness,
   chromeControl,
   userAttention
 }: {
-  browserContext: DashboardBrowserContextSummary;
   chatReadiness: DashboardChatReadinessSummary;
   chromeControl: DashboardChromeControlState;
   userAttention: DashboardUserAttentionSummary;
 }) {
+  const browserContext = chromeControl.browserContext;
   const browserMeta: DashboardStatusItem[] = [
     {
       label: "host",

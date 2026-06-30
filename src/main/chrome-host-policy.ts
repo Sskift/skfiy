@@ -362,6 +362,26 @@ export function applyChromeHostPolicyAction(
   };
 }
 
+export function createChromeHostPolicyActionGrantMetadata(
+  action: ChromeHostPolicyAction,
+  createdAt: string,
+  source: string
+): Pick<ChromeHostPolicyActionInput, "turnId" | "createdAt" | "expiresAt"> {
+  if (action !== "allow_current_turn") {
+    return {};
+  }
+
+  const createdAtMs = Date.parse(createdAt);
+  const safeCreatedAt = Number.isFinite(createdAtMs) ? createdAt : new Date().toISOString();
+  const safeCreatedAtMs = Date.parse(safeCreatedAt);
+
+  return {
+    turnId: `${source}:${safeCreatedAt}`,
+    createdAt: safeCreatedAt,
+    expiresAt: new Date(safeCreatedAtMs + 5 * 60 * 1000).toISOString()
+  };
+}
+
 export function decideChromeBrowserDataExposure({
   exposure,
   confirmed
