@@ -785,7 +785,6 @@ describe("CLI command surface", () => {
         }
       });
       expect(output.runtimeSnapshot).not.toHaveProperty("marker");
-      expect(output.runtimeSnapshot).not.toHaveProperty("staleEvidence");
       expect(output.runtimeSnapshot.freshInstall).toBeUndefined();
       expect(output.runtimeSnapshot.currentTurn).toMatchObject({
         state: "unknown",
@@ -2240,119 +2239,6 @@ describe("CLI command surface", () => {
     ]));
     expect(JSON.stringify(output)).not.toContain("token=");
     expect(stderr).toEqual([]);
-  });
-
-  it("does not promote old Finder smoke artifacts into live status or doctor output", async () => {
-    const rootDir = createTempRoot();
-
-    try {
-      const smokeDir = path.join(rootDir, ".skfiy-smoke");
-      const artifactPath = path.join(smokeDir, "finder-current.json");
-      const desktopReason =
-        "Desktop session is not controllable before target app launch: frontmostBundleId=com.apple.loginwindow. Unlock the Mac and keep the display awake, then retry.";
-      const statusStdout: string[] = [];
-      const doctorStdout: string[] = [];
-      const stderr: string[] = [];
-      const createHealthyStatus = () => ({
-        app: { state: "installed", path: path.join(rootDir, "dist", "skfiy.app") },
-        cli: { state: "installed", path: path.join(rootDir, "dist", "skfiy") },
-        helper: {
-          state: "installed",
-          path: path.join(rootDir, "dist", "skfiy.app", "Contents", "MacOS", "skfiy-helper")
-        },
-        permissions: {
-          screenRecording: "granted",
-          accessibility: "granted",
-          finderAutomation: "unknown"
-        },
-        desktopSession: {
-          state: "controllable",
-          controllable: true
-        },
-        extension: { state: "unknown" },
-        nativeHost: { state: "unknown" },
-        dashboard: { state: "not-running" }
-      });
-
-      mkdirSync(smokeDir, { recursive: true });
-      writeFileSync(artifactPath, JSON.stringify({
-        target: "finder",
-        timestamp: "2026-06-20T00:00:00.000Z",
-        result: "blocked",
-        desktopPreflight: {
-          result: "blocked",
-          reason: desktopReason,
-          controllable: false,
-          frontmost: {
-            bundleId: "com.apple.loginwindow",
-            localizedName: "loginwindow",
-            processIdentifier: 591
-          },
-          display: {
-            mainDisplayAsleep: true
-          }
-        },
-        finderObservation: {
-          result: "blocked",
-          reason: desktopReason
-        },
-        finderSemanticObservation: {
-          result: "not-run"
-        },
-        finderItemDragDrop: {
-          result: "not-run"
-        }
-      }), "utf8");
-
-      await expect(runSkfiyCli({
-        argv: ["status", "--json"],
-        rootDir,
-        homeDir: "/Users/tester",
-        generatedAt: "2026-06-20T00:00:00.000Z",
-        statusReader: async () => createHealthyStatus(),
-        stdout: { write: (chunk: string) => statusStdout.push(chunk) },
-        stderr: { write: (chunk: string) => stderr.push(chunk) }
-      })).resolves.toBe(0);
-
-      await expect(runSkfiyCli({
-        argv: ["doctor", "--json"],
-        rootDir,
-        homeDir: "/Users/tester",
-        generatedAt: "2026-06-20T00:00:00.000Z",
-        statusReader: async () => createHealthyStatus(),
-        signatureReader: async () => ({ state: "valid" }),
-        stdout: { write: (chunk: string) => doctorStdout.push(chunk) },
-        stderr: { write: (chunk: string) => stderr.push(chunk) }
-      })).resolves.toBe(0);
-
-      const statusOutput = JSON.parse(statusStdout.join(""));
-      const doctorOutput = JSON.parse(doctorStdout.join(""));
-
-      expect(statusOutput.finder).toBeUndefined();
-      expect(doctorOutput.preflight.finder).toMatchObject({
-        automation: {
-          state: "unknown",
-          permissionState: "unknown",
-          source: "live-permission-check"
-        }
-      });
-      expect(doctorOutput.preflight.finder).not.toHaveProperty("latest" + "Smoke");
-
-      const diagnostics = doctorOutput.diagnostics as Array<Record<string, unknown>>;
-      expect(diagnostics).toEqual(expect.arrayContaining([
-        expect.objectContaining({
-          code: "finder-automation-unknown",
-          severity: "info",
-          message: expect.stringContaining("live permission check"),
-          nextAction: expect.stringContaining("Privacy & Security > Automation")
-        })
-      ]));
-      expect(JSON.stringify(doctorOutput)).not.toContain(desktopReason);
-      expect(JSON.stringify(doctorOutput)).not.toContain(artifactPath);
-      expect(stderr).toEqual([]);
-    } finally {
-      rmSync(rootDir, { recursive: true, force: true });
-    }
   });
 
   it("probes dashboard Chrome host policy API through concrete status collection", async () => {

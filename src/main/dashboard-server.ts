@@ -17,6 +17,7 @@ import {
   createChromeHostPolicyActionGrantMetadata,
   createDefaultChromeHostPolicy,
   decideChromeHostPolicy,
+  normalizeChromeHostPolicyAction,
   readChromeHostPolicyState,
   resetChromeHostPolicyState,
   writeChromeHostPolicyState,
@@ -639,19 +640,7 @@ function createDashboardPersonalSkillsErrorResponse({
   code: string;
   message: string;
 }, status = 400): DashboardHttpResponse {
-  return jsonResponse({
-    schemaVersion: 1,
-    command: "dashboard personal skills",
-    generatedAt,
-    source: "dashboard",
-    plannedMutation: false,
-    executesSystemMutation: false,
-    result: "error",
-    error: {
-      code,
-      message
-    }
-  }, undefined, status);
+  return createDashboardErrorResponse("dashboard personal skills", "error", { generatedAt, code, message }, status);
 }
 
 function normalizeDashboardPersonalMemoryAction(
@@ -694,19 +683,7 @@ function createDashboardPersonalMemoryErrorResponse({
   code: string;
   message: string;
 }, status = 400): DashboardHttpResponse {
-  return jsonResponse({
-    schemaVersion: 1,
-    command: "dashboard personal memory",
-    generatedAt,
-    source: "dashboard",
-    plannedMutation: false,
-    executesSystemMutation: false,
-    result: "error",
-    error: {
-      code,
-      message
-    }
-  }, undefined, status);
+  return createDashboardErrorResponse("dashboard personal memory", "error", { generatedAt, code, message }, status);
 }
 
 export async function createDashboardChromeHostPolicyResponse(
@@ -1237,19 +1214,7 @@ function createDashboardChromePolicyErrorResponse({
   code: string;
   message: string;
 }): DashboardHttpResponse {
-  return jsonResponse({
-    schemaVersion: 1,
-    command: "dashboard chrome policy",
-    generatedAt,
-    source: "dashboard",
-    plannedMutation: false,
-    executesSystemMutation: false,
-    result: "error",
-    error: {
-      code,
-      message
-    }
-  }, undefined, 400);
+  return createDashboardErrorResponse("dashboard chrome policy", "error", { generatedAt, code, message });
 }
 
 function createDashboardChromeAccessRecoveryErrorResponse({
@@ -1261,45 +1226,50 @@ function createDashboardChromeAccessRecoveryErrorResponse({
   code: string;
   message: string;
 }): DashboardHttpResponse {
+  return createDashboardErrorResponse(
+    "dashboard chrome access recovery",
+    "blocked",
+    { generatedAt, code, message }
+  );
+}
+
+function createDashboardErrorResponse(
+  command: string,
+  result: "error" | "blocked",
+  {
+    generatedAt,
+    code,
+    message
+  }: {
+    generatedAt: string;
+    code: string;
+    message: string;
+  },
+  status = 400
+): DashboardHttpResponse {
   return jsonResponse({
     schemaVersion: 1,
-    command: "dashboard chrome access recovery",
+    command,
     generatedAt,
     source: "dashboard",
     plannedMutation: false,
     executesSystemMutation: false,
-    result: "blocked",
+    result,
     error: {
       code,
       message
     }
-  }, undefined, 400);
+  }, undefined, status);
 }
 
 function normalizeDashboardChromePolicyAction(
   value: unknown
 ): ChromeHostPolicyAction | "reset" | undefined {
-  if (value === "always-allow" || value === "always_allow") {
-    return "always_allow";
-  }
-  if (
-    value === "allow-current-turn"
-    || value === "allow_current_turn"
-    || value === "current-turn"
-  ) {
-    return "allow_current_turn";
-  }
-  if (value === "block" || value === "block-host" || value === "block_host") {
-    return "block_host";
-  }
-  if (value === "ask" || value === "ask-host" || value === "ask_host") {
-    return "ask_host";
-  }
   if (value === "reset") {
     return "reset";
   }
 
-  return undefined;
+  return normalizeChromeHostPolicyAction(value);
 }
 
 function normalizeDashboardChromePolicyHost(value: unknown): string | undefined {

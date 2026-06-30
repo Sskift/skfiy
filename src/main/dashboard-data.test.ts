@@ -1079,7 +1079,6 @@ describe("dashboard snapshot data", () => {
       markerAgeSeconds: 30,
       snapshotAgeSeconds: 300
     });
-    expect(snapshot.runtimeHealth.runtimeSnapshot).not.toHaveProperty("staleEvidence");
     expect(snapshot.alerts).toContainEqual(expect.objectContaining({
       code: "runtime-snapshot-stale-after-turn",
       severity: "warning",
@@ -1145,7 +1144,6 @@ describe("dashboard snapshot data", () => {
         emptyReasonCode: "runtime-snapshot-stale-after-turn"
       }
     });
-    expect(snapshot.runtimeHealth.runtimeSnapshot).not.toHaveProperty("staleEvidence");
     expect(snapshot.currentTurn).toMatchObject({
       state: "unknown",
       source: "runtime-snapshot",

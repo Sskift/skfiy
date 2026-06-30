@@ -35,6 +35,7 @@ import {
   createDefaultChromeHostPolicy,
   createChromeHostPolicyStatePath,
   decideChromeHostPolicy,
+  normalizeChromeHostPolicyAction,
   readChromeHostPolicyState,
   resetChromeHostPolicyState,
   writeChromeHostPolicyState,
@@ -428,7 +429,7 @@ export function normalizeCliCommand(
       if (policySubcommand === "set") {
         const host = readOptionValue(argv, "--host");
         const actionValue = readOptionValue(argv, "--action");
-        const action = normalizeChromePolicySetAction(actionValue);
+        const action = normalizeChromeHostPolicyAction(actionValue);
 
         if (!host || host.startsWith("--")) {
           return error(
@@ -2617,7 +2618,7 @@ function createChromePageControlCapability({
     ?? (hasChromePageControlProbeEvidence({ extensionState, nativeHostState, liveConnection, extensionIds })
       ? "needs-action"
       : "not-probed");
-  const normalizedState = normalizeChromePageControlState(state);
+  const normalizedState = state;
   const reason = readString(reported?.reason)
     ?? createChromePageControlReason({
       state: normalizedState,
@@ -2646,10 +2647,6 @@ function createChromePageControlCapability({
   };
 
   return pageControl;
-}
-
-function normalizeChromePageControlState(state: string): string {
-  return state;
 }
 
 function hasChromePageControlProbeEvidence({
@@ -4708,27 +4705,6 @@ function isChromePolicySubcommand(value: string | undefined): value is ChromePol
 
 function isSkinSubcommand(value: string | undefined): value is SkinSubcommand {
   return value === "import";
-}
-
-function normalizeChromePolicySetAction(value: string | undefined): ChromeHostPolicyAction | undefined {
-  if (value === "always-allow" || value === "always_allow") {
-    return "always_allow";
-  }
-  if (
-    value === "allow-current-turn"
-    || value === "allow_current_turn"
-    || value === "current-turn"
-  ) {
-    return "allow_current_turn";
-  }
-  if (value === "block" || value === "block-host" || value === "block_host") {
-    return "block_host";
-  }
-  if (value === "ask" || value === "ask-host" || value === "ask_host") {
-    return "ask_host";
-  }
-
-  return undefined;
 }
 
 function normalizeChromePolicyHostForCli(value: string | undefined): string | undefined {

@@ -5,6 +5,7 @@ import {
   createDefaultChromeHostPolicy,
   decideChromeBrowserDataExposure,
   decideChromeHostPolicy,
+  normalizeChromeHostPolicyAction,
   normalizeChromeHostPolicy,
   readChromeHostPolicyState,
   resetChromeHostPolicyState,
@@ -121,6 +122,16 @@ describe("Chrome host policy", () => {
       host: "example.com",
       reason: "blocked_host"
     });
+  });
+
+  it("normalizes dashboard and CLI policy action aliases", () => {
+    expect(normalizeChromeHostPolicyAction("always-allow")).toBe("always_allow");
+    expect(normalizeChromeHostPolicyAction("always_allow")).toBe("always_allow");
+    expect(normalizeChromeHostPolicyAction("allow-current-turn")).toBe("allow_current_turn");
+    expect(normalizeChromeHostPolicyAction("current-turn")).toBe("allow_current_turn");
+    expect(normalizeChromeHostPolicyAction("block-host")).toBe("block_host");
+    expect(normalizeChromeHostPolicyAction("ask")).toBe("ask_host");
+    expect(normalizeChromeHostPolicyAction("reset")).toBeUndefined();
   });
 
   it("reads and writes the user-level Chrome host policy state", async () => {

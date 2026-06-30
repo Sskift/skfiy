@@ -111,6 +111,27 @@ export function createChromeHostPolicyStatePath(homeDir: string): string {
   );
 }
 
+export function normalizeChromeHostPolicyAction(value: unknown): ChromeHostPolicyAction | undefined {
+  if (value === "always-allow" || value === "always_allow") {
+    return "always_allow";
+  }
+  if (
+    value === "allow-current-turn"
+    || value === "allow_current_turn"
+    || value === "current-turn"
+  ) {
+    return "allow_current_turn";
+  }
+  if (value === "block" || value === "block-host" || value === "block_host") {
+    return "block_host";
+  }
+  if (value === "ask" || value === "ask-host" || value === "ask_host") {
+    return "ask_host";
+  }
+
+  return undefined;
+}
+
 export async function readChromeHostPolicyState({
   homeDir,
   io = createDefaultChromeHostPolicyIo()
