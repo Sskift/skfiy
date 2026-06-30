@@ -372,13 +372,7 @@ async function runMoneyRunProductSmoke(options) {
     mutatesSession: false,
     probePlan: createTmuxProbePlan(options),
     events: [],
-    tmuxSupervisionReport: undefined,
     approvalMode: "unknown",
-    permissions: undefined,
-    runtimeStatus: undefined,
-    startupWarnings: undefined,
-    turnReplay: undefined,
-    cleanup: undefined,
     result: "not-run"
   };
   const focusStealBlocker = readMoneyRunFocusStealBlocker(options);
