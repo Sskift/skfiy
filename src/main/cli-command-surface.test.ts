@@ -1440,9 +1440,6 @@ describe("CLI command surface", () => {
     expect(statusOutput.extension.pageControl.nextAction).toContain(
       "Open Dashboard > Browser and click Open access page"
     );
-    expect(statusOutput.extension.pageControl.nextAction).not.toContain("Grant Chrome visible-tab capture access");
-    expect(statusOutput.extension.pageControl.nextAction).not.toContain("Refresh the skfiy Chrome extension");
-    expect(statusOutput.extension.pageControl.nextAction).not.toBe("allow_host");
     expect(doctorOutput.diagnostics).toEqual(expect.arrayContaining([
       expect.objectContaining({
         code: "chrome-page-control-readiness",

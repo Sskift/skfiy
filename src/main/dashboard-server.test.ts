@@ -203,9 +203,6 @@ describe("dashboard loopback HTTP response helper", () => {
     expect(response.body).toContain("skfiy Dashboard");
     expect(response.body).toContain("Run <code>npm run build</code>");
     expect(response.body).toContain("data-dashboard-root");
-    expect(response.body).not.toContain("renderUserDashboard(snapshot)");
-    expect(response.body).not.toContain("renderSmokeEvidencePanel(snapshot)");
-    expect(response.body).not.toContain("Advanced Diagnostics");
     expect(response.body).not.toContain("token=");
   });
 
@@ -228,7 +225,6 @@ describe("dashboard loopback HTTP response helper", () => {
         expect(shell.headers["content-type"]).toBe("text/html; charset=utf-8");
         expect(shell.body).toContain('id="dashboard-root"');
         expect(shell.body).toContain("dashboard-test.js");
-        expect(shell.body).not.toContain("Advanced Diagnostics");
 
         const asset = await readUrl(`${server.url}assets/dashboard-test.js`);
         expect(asset.status).toBe(200);

@@ -532,38 +532,8 @@ function hasOperatorReadinessBlockedByChromeEvidence(operatorReadiness) {
 }
 
 function hasDashboardShellEvidence(shellBody, reactContentEvidence) {
-  return hasLegacyDashboardShellEvidence(shellBody)
-    || (
-      hasReactDashboardShellEvidence(shellBody)
-      && hasReactDashboardContentEvidence(reactContentEvidence)
-    );
-}
-
-function hasLegacyDashboardShellEvidence(shellBody) {
-  return shellBody.includes("skfiy Dashboard")
-    && shellBody.includes("/descriptor.json")
-    && shellBody.includes("/snapshot.json")
-    && shellBody.includes('new EventSource("/events")')
-    && shellBody.includes("data-dashboard-root")
-    && shellBody.includes('aria-label="skfiy user dashboard"')
-    && shellBody.includes('data-user-panel="home"')
-    && shellBody.includes('data-user-panel="approvals"')
-    && shellBody.includes('data-user-panel="apps-sites"')
-    && shellBody.includes("renderUserDashboard(snapshot)")
-    && shellBody.includes("readUserNextAction(snapshot)")
-    && shellBody.includes("Advanced Diagnostics")
-    && shellBody.includes("data-snapshot-state")
-    && shellBody.includes('data-panel-body="operator-readiness"')
-    && shellBody.includes('data-panel-body="long-horizon-supervision"')
-    && shellBody.includes("/api/chrome-host-policy")
-    && shellBody.includes('fetch("/snapshot.json", { cache: "no-store" })')
-    && shellBody.includes("renderAppPolicyPanel(snapshot)")
-    && shellBody.includes("renderOperatorReadinessPanel(snapshot)")
-    && shellBody.includes("renderLongHorizonPanel")
-    && shellBody.includes("renderAlertsPanel(snapshot)")
-    && shellBody.includes("groupAlerts(alerts)")
-    && shellBody.includes("createAlertBand(group)")
-    && shellBody.includes("data-alert-groups");
+  return hasReactDashboardShellEvidence(shellBody)
+    && hasReactDashboardContentEvidence(reactContentEvidence);
 }
 
 function hasReactDashboardShellEvidence(shellBody) {

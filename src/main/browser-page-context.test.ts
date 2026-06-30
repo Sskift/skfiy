@@ -69,8 +69,6 @@ describe("browser page context", () => {
     expect(context.nextAction).toContain(
       "Open Dashboard > Browser and click Open access page"
     );
-    expect(context.nextAction).not.toContain("Grant Chrome visible-tab capture access");
-    expect(context.nextAction).not.toContain("Refresh the skfiy Chrome extension and rerun diagnostics");
     expect(promptBlock).not.toContain("allow_host");
   });
 

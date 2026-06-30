@@ -10,6 +10,12 @@ type DashboardSmokePlanModule = {
 };
 
 const modulePath = path.join(process.cwd(), "scripts/smoke-dashboard-plan.mjs");
+const LEGACY_INLINE_DASHBOARD_SHELL = [
+  'skfiy Dashboard /descriptor.json /snapshot.json new EventSource("/events") data-dashboard-root aria-label="skfiy user dashboard"',
+  'data-user-panel="home" data-user-panel="approvals" data-user-panel="apps-sites" renderUserDashboard(snapshot) readUserNextAction(snapshot) Advanced Diagnostics data-snapshot-state',
+  'data-panel-body="operator-readiness" data-panel-body="long-horizon-supervision" /api/chrome-host-policy fetch("/snapshot.json", { cache: "no-store" })',
+  "renderAppPolicyPanel(snapshot) renderOperatorReadinessPanel(snapshot) renderLongHorizonPanel renderAlertsPanel(snapshot) groupAlerts(alerts) createAlertBand(group) data-alert-groups"
+].join("\n");
 
 describe("dashboard product smoke script", () => {
   it("classifies only the dashboard product gate contract", async () => {
@@ -38,6 +44,10 @@ describe("dashboard product smoke script", () => {
       ["missing react content marker", mutate(passedEvidence, (copy) => {
         copy.reactContentEvidence.foundMarkers = ["Chat readiness"];
         copy.reactContentEvidence.missingMarkers = ["Browser Context"];
+      })],
+      ["legacy inline dashboard shell", mutate(passedEvidence, (copy) => {
+        copy.shellResponse.body = LEGACY_INLINE_DASHBOARD_SHELL;
+        delete copy.reactContentEvidence;
       })],
       ["token leak", mutate(passedEvidence, (copy) => {
         copy.tokenLeakDetected = true;

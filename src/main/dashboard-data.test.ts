@@ -582,9 +582,6 @@ describe("dashboard snapshot data", () => {
     expect(pageControl.nextAction).toContain(
       "Open Dashboard > Browser and click Open access page"
     );
-    expect(pageControl.nextAction).not.toContain("Grant Chrome visible-tab capture access");
-    expect(pageControl.nextAction).not.toContain("Refresh the skfiy Chrome extension and rerun diagnostics");
-    expect(pageControl.nextAction).not.toBe("allow_host");
   });
 
   it("composes runtime, permission, replay, and long-horizon panels from read-only inputs", () => {
@@ -813,7 +810,6 @@ describe("dashboard snapshot data", () => {
         }
       }
     });
-    expect(snapshot.operatorReadiness).not.toHaveProperty("recent" + "SmokeEvidence");
   });
 
   it("normalizes connected Chrome pageControl readiness from runtime health", () => {
