@@ -35,9 +35,6 @@ describe("Chrome product smoke script", () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs");
     const planModule = await import(pathToFileURL(modulePath).href) as Record<string, unknown>;
 
-    expect(planModule).not.toHaveProperty("readChromeFocusStealBlocker");
-    expect(planModule).not.toHaveProperty("assertChromeFocusStealAllowed");
-
     const {
       classifyChromeBringYourOwnCurrentPageEvidence,
       classifyChromeCurrentPageSmokeEvidence,

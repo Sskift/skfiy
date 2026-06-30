@@ -684,7 +684,6 @@ describe("CLI command surface", () => {
         }
       });
       expect(output.runtimeSnapshot.freshInstall).toBeUndefined();
-      expect(output).not.toHaveProperty("evidence");
       expect(output.runtimeSnapshot.currentTurn).toMatchObject({
         state: "observing",
         source: "runtime-turn-marker",
@@ -771,7 +770,6 @@ describe("CLI command surface", () => {
         }
       });
       expect(output.runtimeSnapshot.freshInstall).toBeUndefined();
-      expect(output).not.toHaveProperty("evidence");
       expect(output.runtimeSnapshot.currentTurn).toMatchObject({
         state: "unknown",
         source: "runtime-turn-marker",

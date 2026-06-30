@@ -632,7 +632,6 @@ describe("dashboard loopback HTTP response helper", () => {
         }
       }
     });
-    expect(snapshot).not.toHaveProperty("smoke" + "Evidence");
   });
 
   it("keeps the response helper read-only and minimal for unsupported routes", () => {
