@@ -25,7 +25,6 @@ describe("CLI product smoke script", () => {
     const {
       CLI_COMMAND_MATRIX,
       CLI_BASIC_COMMAND_IDS,
-      PRODUCT_PATH,
       createCliSmokeHelpText,
       createCliSmokeCommandRuns,
       createDefaultCliSmokeOptions,
@@ -33,7 +32,6 @@ describe("CLI product smoke script", () => {
     } = await import(pathToFileURL(modulePath).href) as {
       CLI_COMMAND_MATRIX: Array<{ id: string; args: string[] }>;
       CLI_BASIC_COMMAND_IDS: string[];
-      PRODUCT_PATH: string;
       createCliSmokeHelpText: (defaults: Record<string, unknown>) => string;
       createCliSmokeCommandRuns: (options: Record<string, unknown>) => Array<{ id: string }>;
       createDefaultCliSmokeOptions: (rootDir: string) => Record<string, unknown>;
@@ -44,7 +42,6 @@ describe("CLI product smoke script", () => {
     };
     const defaults = createDefaultCliSmokeOptions("/repo");
 
-    expect(PRODUCT_PATH).toBe("dist/skfiy -> skfiy CLI command matrix");
     expect(defaults).toMatchObject({
       cliPath: path.join("/repo", "dist", "skfiy"),
       isolatedHomeDir: path.join("/repo", ".skfiy-cli-smoke", "home"),
@@ -103,18 +100,15 @@ describe("CLI product smoke script", () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-cli-plan.mjs");
     const {
       CLI_COMMAND_MATRIX,
-      PRODUCT_PATH,
       classifyCliSmokeEvidence
     } = await import(pathToFileURL(modulePath).href) as {
       CLI_COMMAND_MATRIX: Array<{ id: string; args: string[] }>;
-      PRODUCT_PATH: string;
       classifyCliSmokeEvidence: (input: Record<string, unknown>) => string;
     };
     const passedEvidence = {
       cliPath: "/repo/dist/skfiy",
       isolatedHomeDir: "/repo/.skfiy-cli-smoke/home",
       runnerHasTmux: false,
-      productPath: PRODUCT_PATH,
       profile: "full",
       commands: CLI_COMMAND_MATRIX.map((command) => createPassingCommandEvidence(command)),
       providerPromptContract: createPassingProviderPromptContract(),
@@ -603,7 +597,6 @@ function createPassingCommandEvidence(command: { id: string; args: string[] }) {
 
 function createPassingProviderPromptContract() {
   return {
-    productPath: "dist/main/assistant-agent.js -> buildAssistantAgentInvocation -> provider prompt contract",
     result: "passed",
     tokenLeakDetected: false,
     providers: [
@@ -686,7 +679,6 @@ function createPassingProviderPromptContract() {
 
 function createPassingRealTurnIdentityContract() {
   return {
-    productPath: "dist/main/assistant-agent.js -> runAssistantAgentTurn -> real provider identity contract",
     result: "passed",
     tokenLeakDetected: false,
     providers: [
@@ -741,7 +733,6 @@ function createPassingRealTurnIdentityContract() {
 
 function createPassingRealBrowserContextContract() {
   return {
-    productPath: "dist/main/browser-page-context.js -> dist/main/assistant-agent.js -> real Browser Context prompt contract",
     result: "passed",
     tokenLeakDetected: false,
     providerLabel: "Codex",
@@ -760,7 +751,6 @@ function createPassingRealBrowserContextContract() {
 
 function createPassingRepeatedConversationLearningContract() {
   return {
-    productPath: "dist/main/assistant-agent.js + dist/main/personalization-learning-loop.js -> repeated conversation learning contract",
     result: "passed",
     tokenLeakDetected: false,
     firstTurn: {
@@ -792,7 +782,6 @@ function createPassingRepeatedConversationLearningContract() {
 
 function createPassingPersonalMemoryFallbackContract() {
   return {
-    productPath: "dist/main/personal-memory-review.js -> createFallbackPersonalMemoryOperations -> local memory fallback contract",
     result: "passed",
     tokenLeakDetected: false,
     explicitPreference: {
@@ -834,7 +823,6 @@ function createPassingPersonalMemoryFallbackContract() {
 
 function createPassingPersonalMemoryPromptSanitizationContract() {
   return {
-    productPath: "dist/main/personal-memory.js -> createPersonalMemoryPromptBlock -> prompt sanitization contract",
     result: "passed",
     tokenLeakDetected: false,
     rawSnapshotKeepsUnsafeEntry: true,
@@ -847,7 +835,6 @@ function createPassingPersonalMemoryPromptSanitizationContract() {
 
 function createPassingPersonalMemoryAtomicBatchContract() {
   return {
-    productPath: "dist/main/personal-memory.js -> createPersonalMemoryStore -> atomic batch contract",
     result: "passed",
     tokenLeakDetected: false,
     overBudgetBatch: {
@@ -872,7 +859,6 @@ function createPassingPersonalMemoryAtomicBatchContract() {
 
 function createPassingPostTurnPersonalizationContract() {
   return {
-    productPath: "dist/main/personalization-learning-loop.js -> recordCompletedAssistantTurnForPersonalization -> post-turn learning contract",
     result: "passed",
     tokenLeakDetected: false,
     durableReviewWrite: {

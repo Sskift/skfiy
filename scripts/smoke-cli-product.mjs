@@ -6,7 +6,6 @@ import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
-  PRODUCT_PATH,
   classifyCliSmokeEvidence,
   createCliSmokeCommandRuns,
   createCliSmokeHelpText,
@@ -33,7 +32,6 @@ async function main() {
     cliPath: options.cliPath,
     isolatedHomeDir: options.isolatedHomeDir,
     scratchDir: options.scratchDir,
-    productPath: PRODUCT_PATH,
     profile: options.profile,
     runnerHasTmux: Boolean(process.env.TMUX),
     artifactPath: options.outputPath,
@@ -106,7 +104,6 @@ async function main() {
 async function collectProviderPromptContract() {
   const modulePath = path.join(ROOT_DIR, "dist", "main", "assistant-agent.js");
   const sessionModulePath = path.join(ROOT_DIR, "dist", "main", "session-memory.js");
-  const productPath = "dist/main/assistant-agent.js -> buildAssistantAgentInvocation -> provider prompt contract";
   const { buildAssistantAgentInvocation } = await import(pathToFileURL(modulePath).href);
   const { searchSessionMemory } = await import(pathToFileURL(sessionModulePath).href);
   const browserPageContext = {
@@ -195,7 +192,6 @@ async function collectProviderPromptContract() {
     && !tokenLeakDetected;
 
   return {
-    productPath,
     modulePath,
     providers,
     tokenLeakDetected,
@@ -205,7 +201,6 @@ async function collectProviderPromptContract() {
 
 async function collectRealTurnIdentityContract() {
   const modulePath = path.join(ROOT_DIR, "dist", "main", "assistant-agent.js");
-  const productPath = "dist/main/assistant-agent.js -> runAssistantAgentTurn -> real provider identity contract";
   const { runAssistantAgentTurn } = await import(pathToFileURL(modulePath).href);
   const providers = await Promise.all([
     collectRealTurnIdentityProviderContract(runAssistantAgentTurn, {
@@ -272,7 +267,6 @@ async function collectRealTurnIdentityContract() {
     && !tokenLeakDetected;
 
   return {
-    productPath,
     modulePath,
     providers,
     tokenLeakDetected,
@@ -342,7 +336,6 @@ async function collectRealTurnIdentityProviderContract(runAssistantAgentTurn, se
 async function collectRealBrowserContextContract() {
   const assistantModulePath = path.join(ROOT_DIR, "dist", "main", "assistant-agent.js");
   const browserContextModulePath = path.join(ROOT_DIR, "dist", "main", "browser-page-context.js");
-  const productPath = "dist/main/browser-page-context.js -> dist/main/assistant-agent.js -> real Browser Context prompt contract";
   const [
     { runAssistantAgentTurn },
     { createBrowserPageContextFromConnection }
@@ -419,7 +412,6 @@ async function collectRealBrowserContextContract() {
     : "failed";
 
   return {
-    productPath,
     assistantModulePath,
     browserContextModulePath,
     providerLabel: turn.providerLabel,
@@ -440,7 +432,6 @@ async function collectRealBrowserContextContract() {
 }
 
 async function collectRepeatedConversationLearningContract() {
-  const productPath = "dist/main/assistant-agent.js + dist/main/personalization-learning-loop.js -> repeated conversation learning contract";
   const [
     { runAssistantAgentTurn },
     { recordCompletedAssistantTurnForPersonalization },
@@ -573,7 +564,6 @@ async function collectRepeatedConversationLearningContract() {
     && !tokenLeakDetected;
 
   return {
-    productPath,
     firstTurn: firstTurnEvidence,
     secondTurn: secondTurnEvidence,
     tokenLeakDetected,
@@ -583,7 +573,6 @@ async function collectRepeatedConversationLearningContract() {
 
 async function collectPersonalMemoryFallbackContract() {
   const modulePath = path.join(ROOT_DIR, "dist", "main", "personal-memory-review.js");
-  const productPath = "dist/main/personal-memory-review.js -> createFallbackPersonalMemoryOperations -> local memory fallback contract";
   const { createFallbackPersonalMemoryOperations } = await import(pathToFileURL(modulePath).href);
   const expectedContent = "User prefers concise Chinese progress updates.";
   const explicitRememberContent = "User explicitly asked skfiy to remember: 以后回答我时先给结论，再给验证证据.";
@@ -667,7 +656,6 @@ async function collectPersonalMemoryFallbackContract() {
     && !tokenLeakDetected;
 
   return {
-    productPath,
     modulePath,
     explicitPreference,
     dashboardStylePreference,
@@ -694,7 +682,6 @@ function summarizeMemoryFallbackOperations(operations) {
 
 async function collectPersonalMemoryPromptSanitizationContract() {
   const modulePath = path.join(ROOT_DIR, "dist", "main", "personal-memory.js");
-  const productPath = "dist/main/personal-memory.js -> createPersonalMemoryPromptBlock -> prompt sanitization contract";
   const { createPersonalMemoryPromptBlock, readPersonalMemorySnapshot } = await import(pathToFileURL(modulePath).href);
   const baseDir = "/tmp/skfiy-cli-memory-prompt-sanitization-contract";
   const safeEntry = "User prefers dense dashboards.";
@@ -726,7 +713,6 @@ async function collectPersonalMemoryPromptSanitizationContract() {
     && !tokenLeakDetected;
 
   return {
-    productPath,
     modulePath,
     rawSnapshotKeepsUnsafeEntry,
     safeMemoryStillInjected,
@@ -740,7 +726,6 @@ async function collectPersonalMemoryPromptSanitizationContract() {
 
 async function collectPersonalMemoryAtomicBatchContract() {
   const modulePath = path.join(ROOT_DIR, "dist", "main", "personal-memory.js");
-  const productPath = "dist/main/personal-memory.js -> createPersonalMemoryStore -> atomic batch contract";
   const { createPersonalMemoryStore } = await import(pathToFileURL(modulePath).href);
   const files = new Map();
   const memoryStore = createPersonalMemoryStore({
@@ -814,7 +799,6 @@ async function collectPersonalMemoryAtomicBatchContract() {
     && !tokenLeakDetected;
 
   return {
-    productPath,
     modulePath,
     overBudgetBatch,
     removeThenAddBatch,
@@ -826,7 +810,6 @@ async function collectPersonalMemoryAtomicBatchContract() {
 
 async function collectPostTurnPersonalizationContract() {
   const modulePath = path.join(ROOT_DIR, "dist", "main", "personalization-learning-loop.js");
-  const productPath = "dist/main/personalization-learning-loop.js -> recordCompletedAssistantTurnForPersonalization -> post-turn learning contract";
   const [
     { recordCompletedAssistantTurnForPersonalization },
     { createPersonalMemoryStore },
@@ -888,7 +871,6 @@ async function collectPostTurnPersonalizationContract() {
     && !tokenLeakDetected;
 
   return {
-    productPath,
     modulePath,
     durableReviewWrite,
     fallbackWrite,

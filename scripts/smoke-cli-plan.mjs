@@ -1,7 +1,6 @@
 import path from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
 
-export const PRODUCT_PATH = "dist/skfiy -> skfiy CLI command matrix";
 export const DEFAULT_TIMEOUT_MS = 30_000;
 export const FIXTURE_EXTENSION_ID = "abcdefghijklmnopabcdefghijklmnop";
 export const CLI_SMOKE_PROFILE_NAMES = ["full", "basic"];
@@ -127,7 +126,6 @@ export function classifyCliSmokeEvidence(evidence) {
   if (
     !evidence
     || evidence.runnerHasTmux
-    || evidence.productPath !== PRODUCT_PATH
     || !isBuiltCliPath(evidence.cliPath)
     || !isIsolatedHomeDir(evidence.isolatedHomeDir)
     || !Array.isArray(evidence.commands)
@@ -406,8 +404,7 @@ function hasChromeExtensionConnectionEvidence(connection) {
 
 function hasProviderPromptContractEvidence(contract) {
   if (
-    contract?.productPath !== "dist/main/assistant-agent.js -> buildAssistantAgentInvocation -> provider prompt contract"
-    || contract?.result !== "passed"
+    contract?.result !== "passed"
     || contract?.tokenLeakDetected !== false
     || !Array.isArray(contract?.providers)
     || contract.providers.length !== 3
@@ -464,8 +461,7 @@ function hasProviderContract(providers, expected) {
 
 function hasRealTurnIdentityContractEvidence(contract) {
   if (
-    contract?.productPath !== "dist/main/assistant-agent.js -> runAssistantAgentTurn -> real provider identity contract"
-    || contract?.result !== "passed"
+    contract?.result !== "passed"
     || contract?.tokenLeakDetected !== false
     || !Array.isArray(contract?.providers)
   ) {
@@ -517,8 +513,7 @@ function hasRealTurnProviderContract(providers, expected) {
 }
 
 function hasRealBrowserContextContractEvidence(contract) {
-  return contract?.productPath === "dist/main/browser-page-context.js -> dist/main/assistant-agent.js -> real Browser Context prompt contract"
-    && contract?.result === "passed"
+  return contract?.result === "passed"
     && contract?.tokenLeakDetected === false
     && contract?.providerLabel === "Codex"
     && contract?.responseMessage === "我看到当前 Chrome 页面。"
@@ -534,8 +529,7 @@ function hasRealBrowserContextContractEvidence(contract) {
 }
 
 function hasRepeatedConversationLearningContractEvidence(contract) {
-  return contract?.productPath === "dist/main/assistant-agent.js + dist/main/personalization-learning-loop.js -> repeated conversation learning contract"
-    && contract?.result === "passed"
+  return contract?.result === "passed"
     && contract?.tokenLeakDetected === false
     && contract?.firstTurn?.providerLabel === "Codex"
     && contract?.firstTurn?.status === "completed"
@@ -565,8 +559,7 @@ function hasPersonalMemoryFallbackContractEvidence(contract) {
   const explicitForgetOperations = contract?.explicitForget?.operations;
   const explicitRememberContent = "User explicitly asked skfiy to remember: 以后回答我时先给结论，再给验证证据.";
 
-  return contract?.productPath === "dist/main/personal-memory-review.js -> createFallbackPersonalMemoryOperations -> local memory fallback contract"
-    && contract?.result === "passed"
+  return contract?.result === "passed"
     && contract?.tokenLeakDetected === false
     && contract?.explicitPreference?.operationCount === 1
     && Array.isArray(explicitOperations)
@@ -604,8 +597,7 @@ function hasPersonalMemoryFallbackContractEvidence(contract) {
 }
 
 function hasPersonalMemoryPromptSanitizationContractEvidence(contract) {
-  return contract?.productPath === "dist/main/personal-memory.js -> createPersonalMemoryPromptBlock -> prompt sanitization contract"
-    && contract?.result === "passed"
+  return contract?.result === "passed"
     && contract?.tokenLeakDetected === false
     && contract?.rawSnapshotKeepsUnsafeEntry === true
     && contract?.safeMemoryStillInjected === true
@@ -615,8 +607,7 @@ function hasPersonalMemoryPromptSanitizationContractEvidence(contract) {
 }
 
 function hasPersonalMemoryAtomicBatchContractEvidence(contract) {
-  return contract?.productPath === "dist/main/personal-memory.js -> createPersonalMemoryStore -> atomic batch contract"
-    && contract?.result === "passed"
+  return contract?.result === "passed"
     && contract?.tokenLeakDetected === false
     && contract?.overBudgetBatch?.applied === 0
     && contract?.overBudgetBatch?.blockedCount === 1
@@ -632,8 +623,7 @@ function hasPersonalMemoryAtomicBatchContractEvidence(contract) {
 }
 
 function hasPostTurnPersonalizationContractEvidence(contract) {
-  return contract?.productPath === "dist/main/personalization-learning-loop.js -> recordCompletedAssistantTurnForPersonalization -> post-turn learning contract"
-    && contract?.result === "passed"
+  return contract?.result === "passed"
     && contract?.tokenLeakDetected === false
     && contract?.durableReviewWrite?.sessionCount === 1
     && Array.isArray(contract?.durableReviewWrite?.durableUserEntries)
