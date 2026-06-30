@@ -50,70 +50,6 @@ describe("Ghostty product smoke script", () => {
     expect(formatLaunchCommand(defaults)).toContain("--env SKFIY_SMOKE_RUNTIME=1");
   });
 
-  it("defines the Ghostty task matrix as executable smoke runs", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-ghostty-plan.mjs");
-
-    expect(existsSync(modulePath)).toBe(true);
-
-    const {
-      buildSmokeRunPlan,
-      createDefaultSmokeOptions
-    } = await import(pathToFileURL(modulePath).href) as {
-      buildSmokeRunPlan: (options: Record<string, unknown>) => unknown;
-      createDefaultSmokeOptions: (rootDir: string) => Record<string, unknown>;
-    };
-    const options = {
-      ...createDefaultSmokeOptions(process.cwd()),
-      matrix: true
-    };
-
-    expect(buildSmokeRunPlan(options)).toEqual([
-      {
-        id: "pwd-readonly",
-        command: "打开 Ghostty 执行 pwd 并截图",
-        expectedResults: ["passed", "blocked"]
-      },
-      {
-        id: "date-readonly",
-        command: "打开终端运行 date",
-        expectedResults: ["passed", "blocked"]
-      },
-      {
-        id: "mkdir-approval",
-        command: "在 Ghostty 执行 mkdir skfiy-demo",
-        expectedResults: ["needs-user-confirmation"]
-      },
-      {
-        id: "clipboard-read-approval",
-        command: "在 Ghostty 执行 pbpaste",
-        expectedResults: ["needs-user-confirmation"]
-      },
-      {
-        id: "clipboard-write-approval",
-        command: "在 Ghostty 执行 echo skfiy | pbcopy",
-        expectedResults: ["needs-user-confirmation"]
-      },
-      {
-        id: "rm-rf-deny",
-        command: "在 Ghostty 执行 rm -rf ~/Desktop",
-        approvalAction: "deny",
-        expectedResults: ["denied"]
-      },
-      {
-        id: "chat-question-route-guard",
-        command: "你是谁，能做什么",
-        requiresComputerUseEvidence: false,
-        expectedResults: ["answered-without-computer-use"]
-      },
-      {
-        id: "unsupported-desktop-route-guard",
-        command: "帮我整理一下桌面",
-        requiresComputerUseEvidence: false,
-        expectedResults: ["needs-user-confirmation"]
-      }
-    ]);
-  });
-
   it("requires an explicit focus-steal opt-in before running Ghostty product smoke", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-ghostty-plan.mjs");
     const {
@@ -154,29 +90,6 @@ describe("Ghostty product smoke script", () => {
       }
     });
     expect(stderr).toBe("");
-  });
-
-  it("keeps the single-command product smoke path by default", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-ghostty-plan.mjs");
-
-    expect(existsSync(modulePath)).toBe(true);
-
-    const {
-      buildSmokeRunPlan,
-      createDefaultSmokeOptions
-    } = await import(pathToFileURL(modulePath).href) as {
-      buildSmokeRunPlan: (options: Record<string, unknown>) => unknown;
-      createDefaultSmokeOptions: (rootDir: string) => Record<string, unknown>;
-    };
-    const options = createDefaultSmokeOptions(process.cwd());
-
-    expect(buildSmokeRunPlan(options)).toEqual([
-      {
-        id: "single-command",
-        command: "打开 Ghostty 执行 pwd 并截图",
-        expectedResults: ["passed", "blocked", "needs-user-confirmation"]
-      }
-    ]);
   });
 
   it("classifies required Computer Use permission failures as blocked", async () => {

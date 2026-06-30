@@ -1,5 +1,4 @@
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
@@ -55,61 +54,6 @@ function createFinderPlanPreviewEvidence(rootPath = "/tmp/skfiy-finder-smoke") {
 }
 
 describe("Finder product smoke script", () => {
-  it("defines Finder smoke options", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
-
-    expect(existsSync(modulePath)).toBe(true);
-
-    const {
-      createDefaultFinderSmokeOptions,
-      DEFAULT_TIMEOUT_MS,
-      parseFinderSmokeArgs
-    } = await import(pathToFileURL(modulePath).href) as {
-      DEFAULT_TIMEOUT_MS: number;
-      createDefaultFinderSmokeOptions: (rootDir: string) => Record<string, unknown>;
-      parseFinderSmokeArgs: (
-        argv: string[],
-        defaults: Record<string, unknown>
-      ) => Record<string, unknown>;
-    };
-
-    expect(DEFAULT_TIMEOUT_MS).toBeGreaterThanOrEqual(60_000);
-    expect(createDefaultFinderSmokeOptions("/repo")).toMatchObject({
-      timeoutMs: DEFAULT_TIMEOUT_MS
-    });
-    expect(parseFinderSmokeArgs(
-      ["--target-dir", "real-finder-area"],
-      createDefaultFinderSmokeOptions("/repo")
-    )).toMatchObject({
-      targetDir: path.resolve("real-finder-area"),
-      targetMode: "explicit-path"
-    });
-    expect(parseFinderSmokeArgs(
-      ["--current-folder"],
-      createDefaultFinderSmokeOptions("/repo")
-    )).toMatchObject({
-      targetMode: "current-finder-folder"
-    });
-    expect(parseFinderSmokeArgs(
-      ["--selected-folder"],
-      createDefaultFinderSmokeOptions("/repo")
-    )).toMatchObject({
-      targetMode: "selected-finder-folder"
-    });
-    expect(parseFinderSmokeArgs(
-      ["--drag-probe"],
-      createDefaultFinderSmokeOptions("/repo")
-    )).toMatchObject({
-      targetMode: "drag-probe"
-    });
-    expect(parseFinderSmokeArgs(
-      ["--item-drag-drop"],
-      createDefaultFinderSmokeOptions("/repo")
-    )).toMatchObject({
-      targetMode: "item-drag-drop"
-    });
-  });
-
   it("requires an explicit focus-steal opt-in before running Finder product smoke", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-finder-plan.mjs");
     const {

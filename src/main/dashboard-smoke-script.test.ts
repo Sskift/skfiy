@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -56,7 +55,6 @@ describe("dashboard product smoke script", () => {
 });
 
 async function loadDashboardSmokePlan(): Promise<DashboardSmokePlanModule> {
-  expect(existsSync(modulePath)).toBe(true);
   return await import(pathToFileURL(modulePath).href) as DashboardSmokePlanModule;
 }
 

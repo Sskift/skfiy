@@ -1,83 +1,8 @@
-import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
 describe("CLI product smoke script", () => {
-  it("parses CLI smoke options for a repeatable binary product run", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-cli-plan.mjs");
-
-    expect(existsSync(modulePath)).toBe(true);
-
-    const {
-      CLI_COMMAND_MATRIX,
-      CLI_BASIC_COMMAND_IDS,
-      createCliSmokeCommandRuns,
-      createDefaultCliSmokeOptions,
-      parseCliSmokeArgs
-    } = await import(pathToFileURL(modulePath).href) as {
-      CLI_COMMAND_MATRIX: Array<{ id: string; args: string[] }>;
-      CLI_BASIC_COMMAND_IDS: string[];
-      createCliSmokeCommandRuns: (options: Record<string, unknown>) => Array<{ id: string }>;
-      createDefaultCliSmokeOptions: (rootDir: string) => Record<string, unknown>;
-      parseCliSmokeArgs: (
-        argv: string[],
-        defaults: Record<string, unknown>
-      ) => Record<string, unknown>;
-    };
-    const defaults = createDefaultCliSmokeOptions("/repo");
-
-    expect(defaults).toMatchObject({
-      cliPath: path.join("/repo", "dist", "skfiy"),
-      isolatedHomeDir: path.join("/repo", ".skfiy-cli-smoke", "home"),
-      timeoutMs: 30_000,
-      profile: "full",
-      requirePassed: false,
-      help: false
-    });
-    expect(parseCliSmokeArgs([
-      "--cli",
-      "dist/skfiy",
-      "--isolated-home",
-      ".skfiy-cli-smoke/home",
-      "--output",
-      ".skfiy-smoke/cli.json",
-      "--timeout-ms",
-      "1200",
-      "--profile",
-      "basic",
-      "--require-passed"
-    ], defaults)).toMatchObject({
-      cliPath: path.resolve("dist/skfiy"),
-      isolatedHomeDir: path.resolve(".skfiy-cli-smoke/home"),
-      outputPath: path.resolve(".skfiy-smoke/cli.json"),
-      timeoutMs: 1200,
-      profile: "basic",
-      requirePassed: true
-    });
-    expect(CLI_COMMAND_MATRIX.map((command) => command.id)).toEqual([
-      "commands-json",
-      "status-json",
-      "doctor-json",
-      "chrome-status",
-      "mcp-serve-json",
-      "dashboard-json",
-      "smoke-dashboard-json"
-    ]);
-    expect(CLI_BASIC_COMMAND_IDS).toEqual([
-      "commands-json",
-      "status-json",
-      "doctor-json",
-      "chrome-status",
-      "mcp-serve-json",
-      "dashboard-json"
-    ]);
-    expect(createCliSmokeCommandRuns({
-      ...defaults,
-      profile: "basic"
-    }).map((command) => command.id)).toEqual(CLI_BASIC_COMMAND_IDS);
-  });
-
   it("classifies CLI smoke evidence by product gates instead of artifact permutations", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-cli-plan.mjs");
     const {

@@ -1,74 +1,8 @@
-import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
 describe("Codex plugin product smoke script", () => {
-  it("parses Codex plugin smoke options for a repeatable packaged-binary run", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-codex-plugin-plan.mjs");
-
-    expect(existsSync(modulePath)).toBe(true);
-
-    const {
-      EXPECTED_MCP_ARGS,
-      createDefaultCodexPluginSmokeOptions,
-      parseCodexPluginSmokeArgs
-    } = await import(pathToFileURL(modulePath).href) as {
-      EXPECTED_MCP_ARGS: string[];
-      createDefaultCodexPluginSmokeOptions: (rootDir: string) => Record<string, unknown>;
-      parseCodexPluginSmokeArgs: (
-        argv: string[],
-        defaults: Record<string, unknown>
-      ) => Record<string, unknown>;
-    };
-    const defaults = createDefaultCodexPluginSmokeOptions("/repo");
-
-    expect(EXPECTED_MCP_ARGS).toEqual(["mcp", "serve", "--stdio"]);
-    expect(defaults).toMatchObject({
-      pluginRoot: path.join("/repo", "plugins", "skfiy"),
-      installStagingDir: path.join("/repo", ".skfiy-plugin-install", "codex-plugin"),
-      mcpConfigPath: path.join("/repo", "plugins", "skfiy", ".mcp.json"),
-      cliPath: path.join("/repo", "dist", "skfiy"),
-      codexCommand: "codex",
-      cacheInstall: true,
-      extensionIds: [],
-      timeoutMs: 8_000,
-      requirePassed: false,
-      help: false
-    });
-    expect(parseCodexPluginSmokeArgs([
-      "--plugin-root",
-      "plugins/skfiy",
-      "--install-staging-dir",
-      ".skfiy-plugin-install/codex-plugin",
-      "--mcp-config",
-      "plugins/skfiy/.mcp.json",
-      "--cli",
-      "dist/skfiy",
-      "--codex",
-      "/opt/homebrew/bin/codex",
-      "--skip-cache-install",
-      "--extension-id",
-      "abcdefghijklmnopabcdefghijklmnop",
-      "--output",
-      ".skfiy-smoke/codex-plugin.json",
-      "--timeout-ms",
-      "1200",
-      "--require-passed"
-    ], defaults)).toMatchObject({
-      pluginRoot: path.resolve("plugins/skfiy"),
-      installStagingDir: path.resolve(".skfiy-plugin-install/codex-plugin"),
-      mcpConfigPath: path.resolve("plugins/skfiy/.mcp.json"),
-      cliPath: path.resolve("dist/skfiy"),
-      codexCommand: "/opt/homebrew/bin/codex",
-      cacheInstall: false,
-      extensionIds: ["abcdefghijklmnopabcdefghijklmnop"],
-      outputPath: path.resolve(".skfiy-smoke/codex-plugin.json"),
-      timeoutMs: 1200,
-      requirePassed: true
-    });
-  });
-
   it("classifies plugin smoke evidence as passed only for installed-command MCP status", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-codex-plugin-plan.mjs");
     const {

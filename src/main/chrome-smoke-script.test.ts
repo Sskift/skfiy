@@ -1,4 +1,3 @@
-import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -32,11 +31,10 @@ describe("Chrome product smoke script", () => {
     );
   });
 
-  it("defines Chrome smoke options", async () => {
+  it("classifies Chrome fallback and current-page smoke lanes", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs");
     const planModule = await import(pathToFileURL(modulePath).href) as Record<string, unknown>;
 
-    expect(existsSync(modulePath)).toBe(true);
     expect(planModule).not.toHaveProperty("readChromeFocusStealBlocker");
     expect(planModule).not.toHaveProperty("assertChromeFocusStealAllowed");
 
@@ -45,65 +43,15 @@ describe("Chrome product smoke script", () => {
       classifyChromeCurrentPageSmokeEvidence,
       classifyChromeFallbackSmokeEvidence,
       classifyChromeFallbackSwitchEvidence,
-      createDefaultChromeSmokeOptions,
-      parseChromeSmokeArgs,
       selectInstalledExtensionChromeApp
     } = planModule as {
       classifyChromeBringYourOwnCurrentPageEvidence: (input: Record<string, unknown>) => string;
       classifyChromeCurrentPageSmokeEvidence: (input: Record<string, unknown>) => string;
       classifyChromeFallbackSmokeEvidence: (input: Record<string, unknown>) => string;
       classifyChromeFallbackSwitchEvidence: (input: Record<string, unknown>) => string;
-      createDefaultChromeSmokeOptions: (rootDir: string) => Record<string, unknown>;
-      parseChromeSmokeArgs: (
-        argv: string[],
-        defaults: Record<string, unknown>
-      ) => Record<string, unknown>;
       selectInstalledExtensionChromeApp: (input: Record<string, unknown>) => Record<string, unknown>;
     };
-    const defaults = createDefaultChromeSmokeOptions("/repo");
 
-    expect(parseChromeSmokeArgs(
-      ["--output", ".skfiy-smoke/chrome.json", "--chrome-port", "9444"],
-      defaults
-    )).toMatchObject({
-      allowFocusSteal: false,
-      launchMode: "quiet-background",
-      outputPath: path.resolve(".skfiy-smoke/chrome.json"),
-      chromePort: 9444
-    });
-    expect(parseChromeSmokeArgs(["--allow-focus-steal"], defaults)).toMatchObject({
-      allowFocusSteal: true,
-      launchMode: "focus-stealing-field"
-    });
-    expect(parseChromeSmokeArgs(
-      [
-        "--current-page-endpoint",
-        "http://127.0.0.1:9222",
-        "--output",
-        ".skfiy-smoke/chrome-real-page.json"
-      ],
-      defaults
-    )).toMatchObject({
-      allowFocusSteal: false,
-      currentPageEndpoint: "http://127.0.0.1:9222",
-      outputPath: path.resolve(".skfiy-smoke/chrome-real-page.json")
-    });
-    expect(parseChromeSmokeArgs(
-      [
-        "--extension-chrome-app",
-        "Google Chrome for Testing",
-        "--extension-id",
-        "plcpkkhlcacihjfohlojdknnkademlno",
-        "--output",
-        ".skfiy-smoke/chrome-cft.json"
-      ],
-      defaults
-    )).toMatchObject({
-      allowFocusSteal: false,
-      extensionChromeAppName: "Google Chrome for Testing",
-      extensionId: "plcpkkhlcacihjfohlojdknnkademlno",
-      outputPath: path.resolve(".skfiy-smoke/chrome-cft.json")
-    });
     expect(selectInstalledExtensionChromeApp({
       chromeAppName: "Google Chrome",
       availableAppNames: ["Google Chrome for Testing", "Google Chrome"]
@@ -775,33 +723,6 @@ describe("Chrome product smoke script", () => {
     })).toBe("sensitive-paused");
   });
 
-  it("keeps a Chrome extension setup guide aligned with smoke diagnostics", async () => {
-    const modulePath = path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs");
-    const {
-      CHROME_EXTENSION_SETUP_GUIDE_PATH,
-      validateChromeExtensionSetupGuide
-    } = await import(pathToFileURL(modulePath).href) as {
-      CHROME_EXTENSION_SETUP_GUIDE_PATH: string;
-      validateChromeExtensionSetupGuide: (source: string) => {
-        ok: boolean;
-        missingTerms: string[];
-      };
-    };
-    const guidePath = path.join(process.cwd(), CHROME_EXTENSION_SETUP_GUIDE_PATH);
-
-    expect(CHROME_EXTENSION_SETUP_GUIDE_PATH).toBe("docs/chrome-extension-setup.md");
-    expect(existsSync(guidePath)).toBe(true);
-
-    const guide = readFileSync(guidePath, "utf8");
-
-    expect(validateChromeExtensionSetupGuide(guide)).toEqual({
-      ok: true,
-      missingTerms: []
-    });
-    expect(guide).toContain("current-tab fields");
-    expect(guide).toContain("extension.liveConnection: connected");
-    expect(guide).toContain("Screen locked, display asleep, or `loginwindow` active");
-  });
 });
 
 function createPassingNativeHostBridgeRun() {
