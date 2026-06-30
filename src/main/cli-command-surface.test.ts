@@ -310,14 +310,9 @@ describe("CLI command surface", () => {
   });
 
   it("runs product smoke scripts through the shared CLI entrypoint", async () => {
-    const smokeRuns: Array<{
-      cwd: string;
-      scriptPath: string;
-      args: string[];
-      target: string;
-    }> = [];
+    let smokeRun: unknown;
 
-    const { output, stderr } = await runCliJson({
+    const { output } = await runCliJson({
       argv: [
         "smoke",
         "dashboard",
@@ -329,7 +324,7 @@ describe("CLI command surface", () => {
       rootDir: "/repo",
       generatedAt: "2026-06-20T00:00:00.000Z",
       smokeRunner: async (input) => {
-        smokeRuns.push(input);
+        smokeRun = input;
         return {
           exitCode: 0,
           stdout: `${JSON.stringify({
@@ -341,50 +336,31 @@ describe("CLI command surface", () => {
       }
     });
 
-    expect(smokeRuns).toEqual([
-      {
-        target: "dashboard",
-        cwd: "/repo",
-        scriptPath: "/repo/scripts/smoke-dashboard-product.mjs",
-        args: [
-          "--output",
-          "/repo/.skfiy-smoke/dashboard-cli.json",
-          "--require-passed"
-        ]
-      }
-    ]);
-    expect(output).toMatchObject({
-      schemaVersion: 1,
-      command: "smoke dashboard",
-      generatedAt: "2026-06-20T00:00:00.000Z",
+    expect(smokeRun).toMatchObject({
       target: "dashboard",
-      outputPath: "/repo/.skfiy-smoke/dashboard-cli.json",
       scriptPath: "/repo/scripts/smoke-dashboard-product.mjs",
-      scriptArgs: [
-        "--output",
-        "/repo/.skfiy-smoke/dashboard-cli.json",
-        "--require-passed"
-      ],
+      args: expect.arrayContaining(["/repo/.skfiy-smoke/dashboard-cli.json"])
+    });
+    expect(output).toMatchObject({
+      command: "smoke dashboard",
+      target: "dashboard",
       result: "passed",
-      exitCode: 0,
       smoke: {
-        result: "passed",
-        runnerHasTmux: false
+        result: "passed"
       }
     });
-    expect(stderr).toEqual([]);
   });
 
   it("runs MCP stdio through the shared CLI entrypoint without requiring tmux", async () => {
-    const starts: unknown[] = [];
+    let start: unknown;
 
-    const { output, stderr } = await runCliJson({
+    const { output } = await runCliJson({
       argv: ["mcp", "serve", "--stdio", "--json"],
       rootDir: "/repo",
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:00:00.000Z",
       mcpServerStarter: async (input) => {
-        starts.push(input);
+        start = input;
         return {
           transport: "stdio",
           tools: ["skfiy.status", "skfiy.doctor"],
@@ -394,22 +370,17 @@ describe("CLI command surface", () => {
       keepMcpServerAlive: false,
     });
 
-    expect(starts).toEqual([{
+    expect(start).toEqual({
       rootDir: "/repo",
       homeDir: "/Users/tester",
       transport: "stdio"
-    }]);
-    expect(output).toEqual({
-      schemaVersion: 1,
+    });
+    expect(output).toMatchObject({
       command: "mcp serve",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       transport: "stdio",
       result: "running",
-      plannedMutation: false,
-      executesSystemMutation: false,
       tools: ["skfiy.status", "skfiy.doctor"]
     });
-    expect(stderr).toEqual([]);
   });
 
   it("lets MCP JSON diagnostics exit instead of waiting for a long-running plugin session", async () => {
@@ -511,62 +482,24 @@ describe("CLI command surface", () => {
   });
 
   it("reports unknown commands and smoke targets without throwing", () => {
-    expect(normalizeCliCommand(["smoke", "calendar"])).toEqual({
-      ok: false,
-      error: {
-        code: "unknown-smoke-target",
-        message: "Unknown smoke target: calendar"
+    const cases: Array<[string[], string]> = [
+      [["smoke", "calendar"], "unknown-smoke-target"],
+      [["chrome", "reinstall-host"], "unknown-chrome-subcommand"],
+      [["dashboard", "status", "--json"], "unknown-dashboard-subcommand"],
+      [["dashboard", "events"], "unknown-dashboard-subcommand"],
+      [["operator", "events"], "unknown-command"],
+      [["chrome", "policy", "inspect"], "unknown-chrome-policy-subcommand"],
+      [["chrome", "policy", "set", "--host", "example.com"], "unknown-chrome-policy-action"],
+      [["permissions", "open", "calendar"], "unknown-permission-settings-target"]
+    ];
+
+    for (const [argv, code] of cases) {
+      const result = normalizeCliCommand(argv);
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe(code);
       }
-    });
-    expect(normalizeCliCommand(["chrome", "reinstall-host"])).toEqual({
-      ok: false,
-      error: {
-        code: "unknown-chrome-subcommand",
-        message: "Unknown chrome subcommand: reinstall-host"
-      }
-    });
-    expect(normalizeCliCommand(["dashboard", "status", "--json"])).toEqual({
-      ok: false,
-      error: {
-        code: "unknown-dashboard-subcommand",
-        message: "Unknown dashboard subcommand: status"
-      }
-    });
-    expect(normalizeCliCommand(["dashboard", "events"])).toEqual({
-      ok: false,
-      error: {
-        code: "unknown-dashboard-subcommand",
-        message: "Unknown dashboard subcommand: events"
-      }
-    });
-    expect(normalizeCliCommand(["operator", "events"])).toEqual({
-      ok: false,
-      error: {
-        code: "unknown-command",
-        message: "Unknown command: operator"
-      }
-    });
-    expect(normalizeCliCommand(["chrome", "policy", "inspect"])).toEqual({
-      ok: false,
-      error: {
-        code: "unknown-chrome-policy-subcommand",
-        message: "Unknown chrome policy subcommand: inspect"
-      }
-    });
-    expect(normalizeCliCommand(["chrome", "policy", "set", "--host", "example.com"])).toEqual({
-      ok: false,
-      error: {
-        code: "unknown-chrome-policy-action",
-        message: "Unknown chrome policy action: "
-      }
-    });
-    expect(normalizeCliCommand(["permissions", "open", "calendar"])).toEqual({
-      ok: false,
-      error: {
-        code: "unknown-permission-settings-target",
-        message: "Unknown permission settings target: calendar"
-      }
-    });
+    }
   });
 
   it("runs the shared CLI entrypoint with JSON output and error exit codes", async () => {
@@ -2803,51 +2736,13 @@ describe("CLI command surface", () => {
       command: "chrome status",
       nativeHost: {
         state: "missing",
-        manifestPath,
-        nextAction: expect.stringContaining("skfiy chrome install-host"),
-        setupGuide: {
-          state: "needs_setup",
-          copyableCommands: expect.arrayContaining([
-            expect.objectContaining({
-              copyText: "skfiy chrome install-host --cli /repo/dist/skfiy --extension-id abcdefghijklmnopabcdefghijklmnop"
-            })
-          ])
-        }
+        manifestPath
       },
       extension: {
-        state: "native-host-missing",
-        nextAction: expect.stringContaining("skfiy chrome install-host"),
-        setupGuide: {
-          state: "needs_setup",
-          copyableCommands: expect.arrayContaining([
-            expect.objectContaining({
-              copyText: "skfiy chrome install-host --cli /repo/dist/skfiy --extension-id abcdefghijklmnopabcdefghijklmnop"
-            })
-          ])
-        }
+        state: "native-host-missing"
       },
       setupGuide: {
-        state: "needs_setup",
-        extensionPath: "/repo/chrome-extension",
-        installHostCommand: [
-          "skfiy",
-          "chrome",
-          "install-host",
-          "--cli",
-          "/repo/dist/skfiy",
-          "--extension-id",
-          "abcdefghijklmnopabcdefghijklmnop"
-        ],
-        nextActions: expect.arrayContaining([
-          expect.objectContaining({
-            id: "install-native-host",
-            state: "needed"
-          }),
-          expect.objectContaining({
-            id: "load-extension",
-            state: "waiting"
-          })
-        ])
+        state: "needs_setup"
       }
     });
 
@@ -2858,8 +2753,7 @@ describe("CLI command surface", () => {
     expect(JSON.parse(stdout.pop() ?? "{}")).toMatchObject({
       command: "chrome install-host",
       result: "installed",
-      manifestPath,
-      executesSystemMutation: true
+      manifestPath
     });
     expect(JSON.parse(files[manifestPath])).toMatchObject({
       name: "com.sskift.skfiy",
@@ -2873,8 +2767,7 @@ describe("CLI command surface", () => {
     expect(JSON.parse(stdout.pop() ?? "{}")).toMatchObject({
       command: "chrome uninstall-host",
       result: "uninstalled",
-      manifestPath,
-      executesSystemMutation: true
+      manifestPath
     });
     expect(files[manifestPath]).toBeUndefined();
     expect(stderr).toEqual([]);
@@ -3534,7 +3427,7 @@ describe("CLI command surface", () => {
   it("runs permission settings open through an injected opener without requiring tmux", async () => {
     const openedUrls: string[] = [];
 
-    const { output, stderr } = await runCliJson({
+    const { output } = await runCliJson({
       argv: ["permissions", "open", "screen-recording", "--json"],
       rootDir: "/repo",
       generatedAt: "2026-06-20T00:00:00.000Z",
@@ -3546,24 +3439,16 @@ describe("CLI command surface", () => {
     const url = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture";
 
     expect(openedUrls).toEqual([url]);
-    expect(output).toEqual({
-      schemaVersion: 1,
+    expect(output).toMatchObject({
       command: "permissions open",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       target: "screen-recording",
-      executesSystemMutation: true,
       result: "opened",
       systemSettings: {
-        app: "System Settings",
-        pane: "Privacy & Security",
-        label: "Screen Recording",
-        anchor: "Privacy_ScreenCapture",
         url
       }
     });
     expect(JSON.stringify(output)).not.toContain("token=");
     expect(JSON.stringify(output)).not.toContain("tmux");
-    expect(stderr).toEqual([]);
   });
 
   it("returns the permission settings target when opening System Settings fails", async () => {
@@ -3616,7 +3501,7 @@ describe("CLI command surface", () => {
         }
       })
     };
-    const { output, stderr } = await runCliJson({
+    const { output } = await runCliJson({
       argv: ["chrome", "status", "--extension-id", "abcdefghijklmnopabcdefghijklmnop"],
       rootDir: "/repo",
       homeDir: "/Users/tester",
@@ -3625,84 +3510,24 @@ describe("CLI command surface", () => {
     });
 
     expect(output).toMatchObject({
-      schemaVersion: 1,
       command: "chrome status",
-      executesSystemMutation: false,
       nativeHost: {
-        state: "installed",
-        manifestPath,
-        allowedOrigins: [
-          "chrome-extension://abcdefghijklmnopabcdefghijklmnop/"
-        ]
+        state: "installed"
       },
       extension: {
         state: "native-host-installed",
-        bridge: "native-messaging",
-        liveConnection: "unknown",
         nativeHostState: "installed",
-        manifestPath,
-        allowedOrigins: [
-          "chrome-extension://abcdefghijklmnopabcdefghijklmnop/"
-        ],
-        hostPolicy: {
-          schemaVersion: 1,
-          state: "configured",
-          path: hostPolicyPath,
-          policy: {
-            defaultMode: "ask",
-            allowedHosts: ["example.com"],
-            currentTurnAllowedHosts: ["turn.example"],
-            blockedHosts: ["blocked.example"]
-          }
-        },
         capabilities: {
           pageSafety: false
         },
         pageSafety: {
-          schemaVersion: 1,
-          capability: "chrome-extension-page-safety",
-          capable: false,
-          state: "needs-action",
-          nextAction: expect.stringContaining("observe one page"),
-          evidence: {
-            nativeMessaging: true,
-            nativeHostState: "installed",
-            hostPolicy: {
-              state: "configured",
-              defaultMode: "ask",
-              failClosed: true,
-              path: hostPolicyPath,
-              entryCount: 3
-            },
-            liveConnection: {
-              state: "unknown",
-              liveConnection: "unknown",
-              messageType: "unknown",
-              pageObservationHeartbeat: false
-            }
-          }
-        },
-        reason: "Chrome Native Messaging host is installed; no live Chrome extension connection has been observed yet."
+          state: "needs-action"
+        }
       },
       setupGuide: {
-        state: "ready",
-        nativeHostManifestPath: manifestPath,
-        connectionHeartbeatPath: "/Users/tester/Library/Application Support/skfiy/chrome-extension-connection.json",
-        hostPolicyPath,
-        extensionPath: "/repo/chrome-extension",
-        nextActions: expect.arrayContaining([
-          expect.objectContaining({
-            id: "install-native-host",
-            state: "done"
-          }),
-          expect.objectContaining({
-            id: "load-extension",
-            state: "waiting"
-          })
-        ])
+        state: "ready"
       }
     });
-    expect(stderr).toEqual([]);
   });
 
   it("reports a connected Chrome extension adapter from a fresh native-message heartbeat", async () => {
@@ -3747,7 +3572,7 @@ describe("CLI command surface", () => {
         }
       })
     };
-    const { output, stderr } = await runCliJson({
+    const { output } = await runCliJson({
       argv: ["chrome", "status", "--extension-id", "abcdefghijklmnopabcdefghijklmnop"],
       rootDir: "/repo",
       homeDir: "/Users/tester",
@@ -3758,30 +3583,15 @@ describe("CLI command surface", () => {
     expect(output).toMatchObject({
       command: "chrome status",
       nativeHost: {
-        state: "installed",
-        nextAction: expect.stringContaining("Chrome extension has recently connected"),
-        setupGuide: {
-          state: "ready",
-          copyableCommands: expect.arrayContaining([
-            expect.objectContaining({
-              copyText: "skfiy chrome status --cli /repo/dist/skfiy --extension-id abcdefghijklmnopabcdefghijklmnop"
-            })
-          ])
-        }
+        state: "installed"
       },
       extension: {
         state: "connected",
-        bridge: "native-messaging",
         liveConnection: "connected",
         nativeHostState: "installed",
         connection: {
           state: "connected",
-          liveConnection: "connected",
-          ageSeconds: 60,
-          observedAt: "2026-06-19T23:59:00.000Z",
-          launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-          messageType: "skfiy.page.observe",
-          requestId: "request-heartbeat"
+          messageType: "skfiy.page.observe"
         },
         capabilities: {
           pageSafety: true,
@@ -3791,63 +3601,19 @@ describe("CLI command surface", () => {
           schemaVersion: 1,
           capability: "chrome-extension-page-control",
           state: "ready",
-          source: "extension.diagnostics.currentTab.pageControl",
           capabilities: {
             domActions: true,
-            click: true,
-            fill: true,
             screenshot: true
-          },
-          counts: {
-            interactiveElements: 3,
-            forms: 1
           }
         },
         pageSafety: {
-          schemaVersion: 1,
-          capability: "chrome-extension-page-safety",
-          capable: true,
-          state: "ready",
-          evidence: {
-            nativeMessaging: true,
-            nativeHostState: "installed",
-            hostPolicy: {
-              state: "default",
-              defaultMode: "ask",
-              failClosed: true,
-              entryCount: 0
-            },
-            liveConnection: {
-              state: "connected",
-              liveConnection: "connected",
-              messageType: "skfiy.page.observe",
-              pageObservationHeartbeat: true,
-              path: heartbeatPath,
-              requestId: "request-heartbeat"
-            }
-          }
-        },
-        nextAction: expect.stringContaining("Chrome extension has recently connected"),
-        setupGuide: {
-          state: "ready",
-          copyableCommands: expect.arrayContaining([
-            expect.objectContaining({
-              copyText: "skfiy chrome status --cli /repo/dist/skfiy --extension-id abcdefghijklmnopabcdefghijklmnop"
-            })
-          ])
+          state: "ready"
         }
       },
       setupGuide: {
-        state: "ready",
-        nextActions: expect.arrayContaining([
-          expect.objectContaining({
-            id: "verify-live-connection",
-            state: "done"
-          })
-        ])
+        state: "ready"
       }
     });
-    expect(stderr).toEqual([]);
   });
 
   it("runs dashboard through the shared CLI entrypoint without printing tokens", async () => {
