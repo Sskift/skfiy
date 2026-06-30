@@ -2060,17 +2060,16 @@ async function readCliStatus(input: StatusReaderInput): Promise<Record<string, u
     state: helperExists ? "installed" : "missing",
     path: input.helperPath
   };
+  const extensionConnection = await readChromeExtensionConnectionForStatus(input);
+  const effectiveInput = createStatusReaderInputWithInferredChromeExtensionIds(input, extensionConnection);
+  const nativeHost = await readNativeHostStatusForStatus(effectiveInput);
+  const hostPolicy = await readChromeHostPolicyForStatus(effectiveInput);
+  const [dashboard, moneyRun] = await Promise.all([
+    readDashboardStatus(input.dashboardUrl, input.homeDir, input.rootDir),
+    readMoneyRunStatusForStatus()
+  ]);
 
   if (!helperExists) {
-    const extensionConnection = await readChromeExtensionConnectionForStatus(input);
-    const effectiveInput = createStatusReaderInputWithInferredChromeExtensionIds(input, extensionConnection);
-    const nativeHost = await readNativeHostStatusForStatus(effectiveInput);
-    const hostPolicy = await readChromeHostPolicyForStatus(effectiveInput);
-    const [dashboard, moneyRun] = await Promise.all([
-      readDashboardStatus(input.dashboardUrl, input.homeDir, input.rootDir),
-      readMoneyRunStatusForStatus()
-    ]);
-
     return {
       app,
       cli,
@@ -2090,16 +2089,9 @@ async function readCliStatus(input: StatusReaderInput): Promise<Record<string, u
   const desktopHelper = new DesktopHelperClient({
     helperPath: input.helperPath
   });
-
-  const extensionConnection = await readChromeExtensionConnectionForStatus(input);
-  const effectiveInput = createStatusReaderInputWithInferredChromeExtensionIds(input, extensionConnection);
-  const nativeHost = await readNativeHostStatusForStatus(effectiveInput);
-  const hostPolicy = await readChromeHostPolicyForStatus(effectiveInput);
-  const [permissions, desktopSession, dashboard, moneyRun] = await Promise.all([
+  const [permissions, desktopSession] = await Promise.all([
     readPermissionStatesForStatus(desktopHelper),
-    readDesktopSessionForStatus(desktopHelper),
-    readDashboardStatus(input.dashboardUrl, input.homeDir, input.rootDir),
-    readMoneyRunStatusForStatus()
+    readDesktopSessionForStatus(desktopHelper)
   ]);
 
   return {
