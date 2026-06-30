@@ -173,8 +173,7 @@ describe("CLI command surface", () => {
       argv: ["commands", "--json"],
       rootDir: "/repo",
       generatedAt: "2026-06-20T00:00:00.000Z",
-      keepDashboardAlive: false,
-      keepMcpServerAlive: false
+      keepDashboardAlive: false
     });
 
     expect(stderr).toEqual([]);
@@ -367,7 +366,6 @@ describe("CLI command surface", () => {
           close: async () => undefined
         };
       },
-      keepMcpServerAlive: false,
     });
 
     expect(start).toEqual({
@@ -1272,7 +1270,6 @@ describe("CLI command surface", () => {
       rootDir: "/repo",
       generatedAt: "2026-06-20T00:00:00.000Z",
       keepDashboardAlive: false,
-      keepMcpServerAlive: false,
       statusReader: createInstalledStatusReader("/repo", {
         extension: {
           state: "connected",

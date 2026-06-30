@@ -324,7 +324,6 @@ interface RunSkfiyCliInput {
   dashboardOpener?: (url: string) => Promise<void>;
   permissionSettingsOpener?: (url: string) => Promise<void>;
   keepDashboardAlive?: boolean;
-  keepMcpServerAlive?: boolean;
   stdout: SkfiyCliIo;
   stderr: SkfiyCliIo;
 }
@@ -678,162 +677,6 @@ function createCliOutput(
     };
   }
 
-  if (invocation.kind === "dashboard") {
-    const descriptor = createDashboardDescriptor({ port: invocation.options.port });
-
-    return {
-      schemaVersion: 1,
-      command: "dashboard",
-      generatedAt,
-      bind: descriptor.bind,
-      url: descriptor.url,
-      shouldOpen: !invocation.options.noOpen,
-      tokenPrinted: false,
-      result: "not-started",
-      descriptor
-    };
-  }
-
-  if (invocation.kind === "permissions-open") {
-    return createPermissionSettingsOpenOutput({
-      invocation,
-      generatedAt,
-      result: "not-run"
-    });
-  }
-
-  if (invocation.kind === "chrome") {
-    if (invocation.subcommand === "extension-info") {
-      return createChromeExtensionInfoOutput({
-        invocation,
-        generatedAt,
-        rootDir: inferRootDirFromCliShimPath(invocation.options.cliShimPath)
-      });
-    }
-
-    if (invocation.subcommand === "status") {
-      return {
-        schemaVersion: 1,
-        command: "chrome status",
-        generatedAt,
-        executesSystemMutation: false,
-        extension: createChromeExtensionStatusWithPageCapabilities({
-          state: "unknown"
-        }, {
-          nativeHost: {
-            state: "unknown",
-            cliShimPath: invocation.options.cliShimPath,
-            extensionIds: invocation.options.extensionIds
-          },
-          context: invocation.options
-        }),
-        nativeHost: {
-          state: "unknown",
-          cliShimPath: invocation.options.cliShimPath,
-          extensionIds: invocation.options.extensionIds
-        }
-      };
-    }
-
-    if (invocation.subcommand === "tabs") {
-      return {
-        schemaVersion: 1,
-        command: "chrome tabs",
-        generatedAt,
-        plannedMutation: true,
-        executesSystemMutation: true,
-        result: "not-run",
-        extensionId: invocation.options.extensionIds[0]
-      };
-    }
-
-    if (invocation.subcommand === "reload-extension") {
-      return {
-        schemaVersion: 1,
-        command: invocation.path,
-        generatedAt,
-        plannedMutation: true,
-        executesSystemMutation: true,
-        result: "not-run",
-        extensionId: invocation.options.extensionIds[0],
-        targetTabId: invocation.options.targetTabId
-      };
-    }
-
-    if (isChromePageControlSubcommand(invocation.subcommand)) {
-      return {
-        schemaVersion: 1,
-        command: invocation.path,
-        generatedAt,
-        plannedMutation: true,
-        executesSystemMutation: true,
-        result: "not-run",
-        action: invocation.subcommand,
-        extensionId: invocation.options.extensionIds[0],
-        targetTabId: invocation.options.targetTabId,
-        ...(invocation.options.selector ? { selector: invocation.options.selector } : {}),
-        ...(invocation.options.text !== undefined ? { text: invocation.options.text } : {}),
-        ...(invocation.options.dy !== undefined ? { dy: invocation.options.dy } : {})
-      };
-    }
-
-    return {
-      schemaVersion: 1,
-      command: invocation.path,
-      generatedAt,
-      plannedMutation: true,
-      executesSystemMutation: true,
-      result: "not-run",
-      nativeHostManifest: {
-        state: "not-mutated",
-        cliShimPath: invocation.options.cliShimPath,
-        extensionIds: invocation.options.extensionIds
-      }
-    };
-  }
-
-  if (invocation.kind === "chrome-policy") {
-    if (invocation.subcommand === "show") {
-      return {
-        schemaVersion: 1,
-        command: "chrome policy show",
-        generatedAt,
-        executesSystemMutation: false,
-        hostPolicy: { state: "unknown" }
-      };
-    }
-
-    return {
-      schemaVersion: 1,
-      command: invocation.path,
-      generatedAt,
-      plannedMutation: true,
-      executesSystemMutation: true,
-      result: "not-run",
-      ...(invocation.options.host ? { host: invocation.options.host } : {}),
-      ...(invocation.options.action ? { action: invocation.options.action } : {}),
-      hostPolicy: { state: "not-mutated" }
-    };
-  }
-
-  if (invocation.kind === "skin-import") {
-    return {
-      schemaVersion: 1,
-      command: invocation.path,
-      generatedAt,
-      result: "not-run",
-      plannedMutation: true,
-      executesSystemMutation: true,
-      sourcePath: invocation.options.sourcePath,
-      skin: {
-        slug: invocation.options.slug,
-        displayName: invocation.options.displayName,
-        licenseSource: invocation.options.licenseSource,
-        redistribution: "local-only"
-      }
-    };
-  }
-
   if (invocation.kind === "mcp-serve") {
     return {
       schemaVersion: 1,
@@ -985,7 +828,6 @@ export async function runSkfiyCli({
   dashboardOpener = openDashboardUrl,
   permissionSettingsOpener = openPermissionSettingsUrl,
   keepDashboardAlive = true,
-  keepMcpServerAlive = true,
   stdout,
   stderr
 }: RunSkfiyCliInput): Promise<number> {
@@ -1122,7 +964,6 @@ export async function runSkfiyCli({
       mcpStdin,
       statusReader,
       signatureReader,
-      keepMcpServerAlive,
       stdout,
       stderr
     });
@@ -3598,7 +3439,6 @@ async function runMcpServeCli({
   mcpStdin,
   statusReader,
   signatureReader,
-  keepMcpServerAlive,
   stdout,
   stderr
 }: {
@@ -3610,7 +3450,6 @@ async function runMcpServeCli({
   mcpStdin: AsyncIterable<Buffer | Uint8Array | string> | Iterable<Buffer | Uint8Array | string>;
   statusReader: StatusReader;
   signatureReader: SignatureReader;
-  keepMcpServerAlive: boolean;
   stdout: SkfiyCliIo;
   stderr: SkfiyCliIo;
 }): Promise<number> {
@@ -3647,21 +3486,14 @@ async function runMcpServeCli({
     return 1;
   }
 
-  if (invocation.json) {
-    stdout.write(`${JSON.stringify({
-      ...createCliOutput(invocation, { generatedAt }),
-      result: "running",
-      transport: server.transport,
-      tools: server.tools
-    }, null, 2)}\n`);
-  }
+  stdout.write(`${JSON.stringify({
+    ...createCliOutput(invocation, { generatedAt }),
+    result: "running",
+    transport: server.transport,
+    tools: server.tools
+  }, null, 2)}\n`);
 
-  if (!keepMcpServerAlive || invocation.json) {
-    await server.close();
-    return 0;
-  }
-
-  await waitForMcpShutdown(server);
+  await server.close();
   return 0;
 }
 
@@ -3876,19 +3708,6 @@ async function waitForDashboardShutdown(dashboard: DashboardServer): Promise<voi
       process.off("SIGINT", shutdown);
       process.off("SIGTERM", shutdown);
       void dashboard.close().finally(resolve);
-    };
-
-    process.once("SIGINT", shutdown);
-    process.once("SIGTERM", shutdown);
-  });
-}
-
-async function waitForMcpShutdown(server: SkfiyMcpServer): Promise<void> {
-  await new Promise<void>((resolve) => {
-    const shutdown = () => {
-      process.off("SIGINT", shutdown);
-      process.off("SIGTERM", shutdown);
-      void server.close().finally(resolve);
     };
 
     process.once("SIGINT", shutdown);
