@@ -230,22 +230,23 @@ function persistRuntimeSnapshot(
   replay: TurnReplay | null,
   currentTurn?: RuntimeSnapshotCurrentTurnInput
 ): void {
+  if (isSmokeRuntimeEvidenceProcess()) {
+    return;
+  }
+
   const homeDir = os.homedir();
-  const sourceKind = isSmokeRuntimeEvidenceProcess() ? "smoke" : "live";
 
   void (async () => {
     await writeRuntimeSnapshot({
       homeDir,
       replay,
-      currentTurn,
-      sourceKind
+      currentTurn
     });
 
     if (currentTurn) {
       await writeRuntimeTurnMarker({
         homeDir,
-        currentTurn,
-        sourceKind
+        currentTurn
       });
     }
   })().catch(() => {
