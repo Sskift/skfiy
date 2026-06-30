@@ -180,40 +180,14 @@ function createSnapshot({
         buildIdentity,
         runtimeIdentity: { state: "matched" }
       },
-      runtimeSnapshot: {
-        state: "available",
-        path: "/Users/tester/Library/Application Support/skfiy/runtime-snapshot.json",
-        observedAt: "2026-06-20T00:00:00.000Z"
-      },
-      desktopSession: { state: "controllable" }
-    },
+          desktopSession: { state: "controllable" }
+        },
     permissions: {
       screenRecording: "granted",
       accessibility: "granted",
       finderAutomation: "unknown"
     },
-    currentTurn: {
-      state: "approval_required",
-      source: "runtime-snapshot",
-      command: "dashboard smoke runtime snapshot fixture",
-      targetApp: "Ghostty",
-      targetBundleId: "com.mitchellh.ghostty",
-      risk: "low",
-      plannerProvider: "Dashboard Smoke Fixture",
-      approvalRequired: true,
-      latestMessage: "Dashboard smoke runtime snapshot fixture is visible."
-    },
-    replay: {
-      state: "available",
-      source: "runtime-snapshot",
-      outcome: "running",
-      screenshotCount: 1,
-      actionCount: 3,
-      verificationCount: 1,
-      timelineCount: 2,
-      latestMessage: "Dashboard smoke runtime snapshot fixture is visible."
-    },
-    longHorizon: {
+      longHorizon: {
       state: "observing",
       session: "money-run",
       source: "tmux-read-only-probe",

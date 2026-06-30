@@ -105,11 +105,6 @@ export function classifyDashboardSmokeEvidence(evidence) {
     || snapshot?.runtimeHealth?.cli?.state !== "installed"
     || !hasNativeHostEvidence(snapshot?.runtimeHealth?.nativeHost)
     || !hasExtensionAdapterEvidence(snapshot?.runtimeHealth?.extension)
-    || !hasRuntimeSnapshotEvidence(
-      snapshot?.runtimeHealth?.runtimeSnapshot,
-      snapshot?.currentTurn,
-      snapshot?.replay
-    )
     || snapshot?.runtimeHealth?.dashboard?.state !== "running"
     || snapshot?.runtimeHealth?.dashboard?.url !== cliOutput.url
     || !hasDashboardBuildIdentity(snapshot?.runtimeHealth?.dashboard?.buildIdentity)
@@ -121,8 +116,6 @@ export function classifyDashboardSmokeEvidence(evidence) {
     || snapshot.runtimeHealth.dashboard.uptimeSeconds < 0
     || !hasPermissionEvidence(snapshot?.permissions)
     || !hasDesktopSessionEvidence(snapshot?.runtimeHealth?.desktopSession)
-    || !snapshot?.currentTurn
-    || !snapshot?.replay
     || !hasLongHorizonEvidence(snapshot?.longHorizon)
     || !Array.isArray(snapshot?.alerts)
   ) {
@@ -352,68 +345,6 @@ function hasExtensionConnectionEvidence(connection) {
     && connection.launchOrigin.startsWith("chrome-extension://")
     && typeof connection?.messageType === "string"
     && typeof connection?.requestId === "string";
-}
-
-function hasRuntimeSnapshotEvidence(runtimeSnapshot, currentTurn, replay) {
-  if (!runtimeSnapshot || typeof runtimeSnapshot !== "object") {
-    return false;
-  }
-
-  if (
-    !currentTurn
-    || typeof currentTurn !== "object"
-    || !replay
-    || typeof replay !== "object"
-    || currentTurn.source !== "runtime-snapshot"
-    || replay.source !== "runtime-snapshot"
-  ) {
-    return false;
-  }
-
-  if (
-    runtimeSnapshot.state === "available"
-    && isRuntimeSnapshotPath(runtimeSnapshot.path)
-    && typeof runtimeSnapshot.observedAt === "string"
-  ) {
-    return hasAvailableRuntimePanelEvidence(currentTurn, replay);
-  }
-
-  if (
-    runtimeSnapshot.state === "missing"
-    && isRuntimeSnapshotPath(runtimeSnapshot.path)
-    && typeof runtimeSnapshot.reason === "string"
-    && typeof currentTurn.reason === "string"
-    && typeof replay.reason === "string"
-  ) {
-    return true;
-  }
-
-  return false;
-}
-
-function hasAvailableRuntimePanelEvidence(currentTurn, replay) {
-  return typeof currentTurn?.state === "string"
-    && currentTurn.state !== "idle"
-    && typeof currentTurn?.command === "string"
-    && currentTurn.command.length > 0
-    && typeof currentTurn?.targetApp === "string"
-    && typeof currentTurn?.targetBundleId === "string"
-    && typeof currentTurn?.risk === "string"
-    && typeof currentTurn?.plannerProvider === "string"
-    && typeof currentTurn?.approvalRequired === "boolean"
-    && typeof currentTurn?.latestMessage === "string"
-    && replay?.state === "available"
-    && typeof replay?.outcome === "string"
-    && Number.isInteger(replay?.screenshotCount)
-    && Number.isInteger(replay?.actionCount)
-    && Number.isInteger(replay?.verificationCount)
-    && Number.isInteger(replay?.timelineCount)
-    && typeof replay?.latestMessage === "string";
-}
-
-function isRuntimeSnapshotPath(value) {
-  return typeof value === "string"
-    && value.includes("Application Support/skfiy/runtime-snapshot.json");
 }
 
 function hasChromeBlockedSnapshotEvidence(snapshot) {

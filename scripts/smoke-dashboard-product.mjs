@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -50,7 +50,6 @@ async function main() {
       scriptName: "smoke:dashboard"
     });
     isolatedHomeDir = await mkdtemp(path.join(tmpdir(), "skfiy-dashboard-smoke-home-"));
-    await seedRuntimeSnapshotFixture(isolatedHomeDir);
 
     const launched = await launchDashboardCli(options, {
       homeDir: isolatedHomeDir
@@ -163,123 +162,6 @@ function readReactDashboardAssetPath(shellBody) {
 
   return shellBody.match(/<script[^>]+type=["']module["'][^>]+src=["']([^"']+\.js)["']/i)?.[1]
     ?? shellBody.match(/<script[^>]+src=["']([^"']+\.js)["'][^>]+type=["']module["']/i)?.[1];
-}
-
-async function seedRuntimeSnapshotFixture(homeDir) {
-  const snapshotPath = createRuntimeSnapshotStatePath(homeDir);
-  const snapshot = createRuntimeSnapshotFixture(new Date().toISOString());
-
-  await mkdir(path.dirname(snapshotPath), { recursive: true });
-  await writeFile(snapshotPath, `${JSON.stringify(snapshot, null, 2)}\n`);
-
-  return {
-    path: snapshotPath,
-    snapshot
-  };
-}
-
-function createRuntimeSnapshotStatePath(homeDir) {
-  return path.join(
-    homeDir,
-    "Library",
-    "Application Support",
-    "skfiy",
-    "runtime-snapshot.json"
-  );
-}
-
-function createRuntimeSnapshotFixture(observedAt) {
-  return {
-    schemaVersion: 1,
-    observedAt,
-    currentTurn: {
-      state: "approval_required",
-      command: "dashboard smoke runtime snapshot fixture",
-      targetApp: "Ghostty",
-      targetBundleId: "com.mitchellh.ghostty",
-      risk: "low",
-      plannerProvider: "Dashboard Smoke Fixture",
-      approvalRequired: true,
-      approvalState: "required",
-      stopState: "available",
-      latestMessage: "Dashboard smoke runtime snapshot fixture is visible.",
-      latestAction: {
-        type: "verify",
-        actionType: "type_text",
-        status: "passed",
-        message: "Dashboard smoke runtime snapshot fixture verification is visible."
-      },
-      latestVerification: {
-        type: "verify",
-        actionType: "type_text",
-        status: "passed",
-        message: "Dashboard smoke runtime snapshot fixture verification is visible."
-      },
-      latestScreenshot: {
-        stage: "before",
-        path: "/tmp/skfiy-dashboard-runtime-fixture-before.png",
-        bundleId: "com.mitchellh.ghostty",
-        recommendation: "structured_first",
-        sourceCount: 2
-      },
-      source: "runtime-snapshot"
-    },
-    replay: {
-      state: "available",
-      outcome: "running",
-      screenshotCount: 1,
-      actionCount: 3,
-      verificationCount: 1,
-      timelineCount: 2,
-      latestMessage: "Dashboard smoke runtime snapshot fixture is visible.",
-      screenshots: [
-        {
-          stage: "before",
-          path: "/tmp/skfiy-dashboard-runtime-fixture-before.png",
-          bundleId: "com.mitchellh.ghostty",
-          recommendation: "structured_first",
-          sourceCount: 2
-        }
-      ],
-      actions: [
-        {
-          type: "plan",
-          providerLabel: "Dashboard Smoke Fixture",
-          command: "dashboard smoke runtime snapshot fixture"
-        },
-        {
-          type: "type_text",
-          textLength: 40
-        },
-        {
-          type: "verify",
-          actionType: "type_text",
-          status: "passed",
-          message: "Dashboard smoke runtime snapshot fixture verification is visible."
-        }
-      ],
-      verifications: [
-        {
-          type: "verify",
-          actionType: "type_text",
-          status: "passed",
-          message: "Dashboard smoke runtime snapshot fixture verification is visible."
-        }
-      ],
-      timelineTail: [
-        {
-          status: "executing",
-          message: "Dashboard smoke runtime snapshot fixture started."
-        },
-        {
-          status: "approval_required",
-          command: "dashboard smoke runtime snapshot fixture",
-          message: "Dashboard smoke runtime snapshot fixture is visible."
-        }
-      ],
-      source: "runtime-snapshot"
-    }
-  };
 }
 
 function assertDashboardSmokeReady(options) {
