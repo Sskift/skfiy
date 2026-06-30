@@ -113,6 +113,60 @@ function readCliReadinessCheck(output: Record<string, unknown>, check: string): 
   return (output.readiness as { checks?: Record<string, unknown> } | undefined)?.checks?.[check];
 }
 
+async function startDashboardProbeServer(
+  buildIdentity: unknown
+): Promise<{
+  dashboardUrl: string;
+  port: number;
+  close: () => Promise<void>;
+}> {
+  const server = http.createServer((request, response) => {
+    response.setHeader("content-type", "application/json");
+
+    if (request.url === "/descriptor.json") {
+      response.end(JSON.stringify({
+        schemaVersion: 1,
+        name: "skfiy-dashboard",
+        bind: { host: "127.0.0.1", port: 0 },
+        runtime: { buildIdentity }
+      }));
+      return;
+    }
+
+    if (request.url === "/api/chrome-host-policy") {
+      response.end(JSON.stringify({
+        schemaVersion: 1,
+        source: "dashboard",
+        hostPolicy: { state: "default" }
+      }));
+      return;
+    }
+
+    response.statusCode = 404;
+    response.end(JSON.stringify({ error: "not found" }));
+  });
+
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+
+  const address = server.address() as AddressInfo;
+
+  return {
+    dashboardUrl: `http://127.0.0.1:${address.port}/`,
+    port: address.port,
+    close: () => new Promise<void>((resolve, reject) => {
+      server.close((error) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+        resolve();
+      });
+    })
+  };
+}
+
 describe("CLI command surface", () => {
   it("prints explicit command safety metadata as a read-only command surface", async () => {
     const { output, stderr } = await runCliJson({
@@ -2378,51 +2432,19 @@ describe("CLI command surface", () => {
   it("auto-discovers a running dashboard from the local server state file", async () => {
     const homeDir = createTempRoot();
     const dashboardBuildIdentity = createDashboardBuildIdentity({ rootDir: "/repo" });
-    const server = http.createServer((request, response) => {
-      response.setHeader("content-type", "application/json");
-
-      if (request.url === "/descriptor.json") {
-        response.end(JSON.stringify({
-          schemaVersion: 1,
-          name: "skfiy-dashboard",
-          bind: { host: "127.0.0.1", port: 0 },
-          runtime: { buildIdentity: dashboardBuildIdentity }
-        }));
-        return;
-      }
-
-      if (request.url === "/api/chrome-host-policy") {
-        response.end(JSON.stringify({
-          schemaVersion: 1,
-          source: "dashboard",
-          hostPolicy: {
-            state: "default"
-          }
-        }));
-        return;
-      }
-
-      response.statusCode = 404;
-      response.end(JSON.stringify({ error: "not found" }));
-    });
-
-    await new Promise<void>((resolve) => {
-      server.listen(0, "127.0.0.1", resolve);
-    });
+    const server = await startDashboardProbeServer(dashboardBuildIdentity);
 
     try {
-      const address = server.address() as AddressInfo;
-      const dashboardUrl = `http://127.0.0.1:${address.port}/`;
       const startedAt = "2026-06-20T00:00:00.000Z";
       const statePath = createDashboardServerStatePath(homeDir);
 
       mkdirSync(path.dirname(statePath), { recursive: true });
       writeFileSync(statePath, `${JSON.stringify(createDashboardServerState({
         pid: process.pid,
-        url: dashboardUrl,
+        url: server.dashboardUrl,
         bind: {
           host: "127.0.0.1",
-          port: address.port
+          port: server.port
         },
         startedAt,
         rootDir: "/repo",
@@ -2443,13 +2465,13 @@ describe("CLI command surface", () => {
           state: "running",
           source: "dashboard-server-state",
           statePath,
-          url: dashboardUrl,
+          url: server.dashboardUrl,
           pid: process.pid,
           startedAt,
           api: {
             chromeHostPolicy: {
               state: "reachable",
-              url: `${dashboardUrl}api/chrome-host-policy`,
+              url: `${server.dashboardUrl}api/chrome-host-policy`,
               status: 200
             }
           }
@@ -2460,7 +2482,7 @@ describe("CLI command surface", () => {
               ready: true,
               state: "ready",
               dashboardState: "running",
-              url: dashboardUrl
+              url: server.dashboardUrl
             }
           }
         }
@@ -2468,15 +2490,7 @@ describe("CLI command surface", () => {
       expect(stderr).toEqual([]);
     } finally {
       rmSync(homeDir, { recursive: true, force: true });
-      await new Promise<void>((resolve, reject) => {
-        server.close((error) => {
-          if (error) {
-            reject(error);
-            return;
-          }
-          resolve();
-        });
-      });
+      await server.close();
     }
   });
 
@@ -2570,49 +2584,19 @@ describe("CLI command surface", () => {
   it("keeps stale dashboard server state separate when the descriptor is reachable", async () => {
     const homeDir = createTempRoot();
     const dashboardBuildIdentity = createDashboardBuildIdentity({ rootDir: "/repo" });
-    const server = http.createServer((request, response) => {
-      response.setHeader("content-type", "application/json");
-
-      if (request.url === "/descriptor.json") {
-        response.end(JSON.stringify({
-          schemaVersion: 1,
-          name: "skfiy-dashboard",
-          bind: { host: "127.0.0.1", port: 0 },
-          runtime: { buildIdentity: dashboardBuildIdentity }
-        }));
-        return;
-      }
-
-      if (request.url === "/api/chrome-host-policy") {
-        response.end(JSON.stringify({
-          schemaVersion: 1,
-          source: "dashboard",
-          hostPolicy: { state: "default" }
-        }));
-        return;
-      }
-
-      response.statusCode = 404;
-      response.end(JSON.stringify({ error: "not found" }));
-    });
-
-    await new Promise<void>((resolve) => {
-      server.listen(0, "127.0.0.1", resolve);
-    });
+    const server = await startDashboardProbeServer(dashboardBuildIdentity);
 
     try {
-      const address = server.address() as AddressInfo;
-      const dashboardUrl = `http://127.0.0.1:${address.port}/`;
       const statePath = createDashboardServerStatePath(homeDir);
       const startedAt = "2026-06-20T00:00:00.000Z";
 
       mkdirSync(path.dirname(statePath), { recursive: true });
       writeFileSync(statePath, `${JSON.stringify(createDashboardServerState({
         pid: 99_999_999,
-        url: dashboardUrl,
+        url: server.dashboardUrl,
         bind: {
           host: "127.0.0.1",
-          port: address.port
+          port: server.port
         },
         startedAt,
         rootDir: "/repo"
@@ -2631,7 +2615,7 @@ describe("CLI command surface", () => {
         dashboard: {
           state: "running",
           source: "dashboard-probe",
-          url: dashboardUrl,
+          url: server.dashboardUrl,
           descriptor: {
             schemaVersion: 1,
             name: "skfiy-dashboard"
@@ -2640,7 +2624,7 @@ describe("CLI command surface", () => {
             state: "not-running",
             source: "dashboard-server-state",
             statePath,
-            url: dashboardUrl,
+            url: server.dashboardUrl,
             pid: 99_999_999,
             startedAt,
             reason: "Recorded dashboard process is no longer running."
@@ -2651,15 +2635,7 @@ describe("CLI command surface", () => {
       expect(stderr).toEqual([]);
     } finally {
       rmSync(homeDir, { recursive: true, force: true });
-      await new Promise<void>((resolve, reject) => {
-        server.close((error) => {
-          if (error) {
-            reject(error);
-            return;
-          }
-          resolve();
-        });
-      });
+      await server.close();
     }
   });
 
@@ -2725,66 +2701,29 @@ describe("CLI command surface", () => {
 
   it("does not treat a reachable dashboard from an older build as ready", async () => {
     const homeDir = createTempRoot();
-    const server = http.createServer((request, response) => {
-      response.setHeader("content-type", "application/json");
-
-      if (request.url === "/descriptor.json") {
-        response.end(JSON.stringify({
-          schemaVersion: 1,
-          name: "skfiy-dashboard",
-          bind: { host: "127.0.0.1", port: 0 },
-          url: "http://127.0.0.1:8787/",
-          runtime: {
-            buildIdentity: {
-              schemaVersion: 1,
-              rootDir: "/repo",
-              packageVersion: "0.1.0",
-              fingerprint: "old-dashboard-build"
-            }
-          }
-        }));
-        return;
-      }
-
-      if (request.url === "/api/chrome-host-policy") {
-        response.end(JSON.stringify({
-          schemaVersion: 1,
-          source: "dashboard",
-          hostPolicy: { state: "default" }
-        }));
-        return;
-      }
-
-      response.statusCode = 404;
-      response.end(JSON.stringify({ error: "not found" }));
-    });
-
-    await new Promise<void>((resolve) => {
-      server.listen(0, "127.0.0.1", resolve);
-    });
+    const oldBuildIdentity = {
+      schemaVersion: 1,
+      rootDir: "/repo",
+      packageVersion: "0.1.0",
+      fingerprint: "old-dashboard-build"
+    } as const;
+    const server = await startDashboardProbeServer(oldBuildIdentity);
 
     try {
-      const address = server.address() as AddressInfo;
-      const dashboardUrl = `http://127.0.0.1:${address.port}/`;
       const statePath = createDashboardServerStatePath(homeDir);
       const startedAt = "2026-06-20T00:00:00.000Z";
 
       mkdirSync(path.dirname(statePath), { recursive: true });
       writeFileSync(statePath, `${JSON.stringify(createDashboardServerState({
         pid: process.pid,
-        url: dashboardUrl,
+        url: server.dashboardUrl,
         bind: {
           host: "127.0.0.1",
-          port: address.port
+          port: server.port
         },
         startedAt,
         rootDir: "/repo",
-        buildIdentity: {
-          schemaVersion: 1,
-          rootDir: "/repo",
-          packageVersion: "0.1.0",
-          fingerprint: "old-dashboard-build"
-        }
+        buildIdentity: oldBuildIdentity
       }), null, 2)}\n`);
 
       const { output, stderr } = await runCliJson({
@@ -2801,7 +2740,7 @@ describe("CLI command surface", () => {
           state: "stale",
           source: "dashboard-server-state",
           statePath,
-          url: dashboardUrl,
+          url: server.dashboardUrl,
           pid: process.pid,
           stale: true,
           blocker: {
@@ -2826,15 +2765,7 @@ describe("CLI command surface", () => {
       expect(stderr).toEqual([]);
     } finally {
       rmSync(homeDir, { recursive: true, force: true });
-      await new Promise<void>((resolve, reject) => {
-        server.close((error) => {
-          if (error) {
-            reject(error);
-            return;
-          }
-          resolve();
-        });
-      });
+      await server.close();
     }
   });
 
