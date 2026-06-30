@@ -31,7 +31,6 @@ async function main() {
     appPath: options.appPath,
     helperPath: options.helperPath,
     runnerHasTmux: Boolean(process.env.TMUX),
-    productPath: "packaged helper -> permissions-status/desktop-session-status/screenshot",
     artifactPath: options.outputPath,
     screenshotOutputPath: options.screenshotOutputPath,
     result: "not-run"

@@ -14,15 +14,6 @@ const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(SCRIPT_DIR, "..");
 const BUNDLE_IDENTIFIER = "com.sskift.skfiy";
 const DEFAULT_PORT = 9257;
-const PRODUCT_PATH = [
-  "LaunchServices",
-  "renderer preload",
-  "main automation monitor manager",
-  "tmux read-only probes",
-  "persisted automation-monitors.json",
-  "Dashboard snapshot"
-].join(" -> ");
-
 const DEFAULT_OPTIONS = {
   appPath: path.join(ROOT_DIR, "dist", "skfiy.app"),
   sessionName: "money-run-goal",
@@ -116,7 +107,6 @@ async function runAutomationMonitorSmoke(options) {
     timestamp: new Date().toISOString(),
     appPath: options.appPath,
     artifactPath: options.outputPath,
-    productPath: PRODUCT_PATH,
     appLaunchViaOpen: true,
     launch: formatLaunchCommand(options),
     sessionName: options.sessionName,

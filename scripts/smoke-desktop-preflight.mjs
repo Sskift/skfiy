@@ -47,7 +47,6 @@ export async function createDesktopSessionPreflightEvidence({
     timestamp: new Date().toISOString(),
     appPath,
     helperPath,
-    productPath: "packaged helper -> desktop-session-status",
     frontmost,
     display,
     controllable: data.controllable === true,

@@ -94,7 +94,6 @@ export async function runDesktopSessionPreflight(options, io = defaultIo) {
     appPath: options.appPath,
     helperPath: options.helperPath,
     runnerHasTmux: Boolean(process.env.TMUX),
-    productPath: "packaged helper -> permissions-status/desktop-session-status/screenshot",
     permissionProbe: {
       scope: "direct-helper",
       computerUseRequiredPermissions: COMPUTER_USE_REQUIRED_PERMISSIONS,
