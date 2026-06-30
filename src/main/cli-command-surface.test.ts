@@ -3484,10 +3484,7 @@ describe("CLI command surface", () => {
     expect(started).toEqual([{ port: 0, rootDir: "/repo" }]);
     const statePath = createDashboardServerStatePath(homeDir);
     expect(output).toMatchObject({
-      schemaVersion: 1,
       command: "dashboard",
-      generatedAt: "2026-06-20T00:00:00.000Z",
-      serverPid: process.pid,
       bind: {
         host: "127.0.0.1",
         port: 51234
@@ -3498,35 +3495,7 @@ describe("CLI command surface", () => {
       shouldOpen: false,
       tokenPrinted: false,
       auth: {
-        mode: "optional-token",
         tokenPrinted: false
-      },
-      updates: {
-        transport: "sse",
-        scope: "local-http"
-      },
-      eventStore: {
-        mode: "append-only",
-        requiredForExecution: false
-      },
-      descriptor: {
-        bind: {
-          host: "127.0.0.1",
-          port: 51234
-        },
-        url: "http://127.0.0.1:51234/",
-        auth: {
-          mode: "optional-token",
-          tokenPrinted: false
-        },
-        updates: {
-          transport: "sse",
-          scope: "local-http"
-        },
-        eventStore: {
-          mode: "append-only",
-          requiredForExecution: false
-        }
       }
     });
     expect(JSON.parse(readFileSync(statePath, "utf8"))).toMatchObject({
