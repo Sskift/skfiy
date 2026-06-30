@@ -41,8 +41,6 @@ export function createDefaultChromeSmokeOptions(rootDir) {
     appPath: path.join(rootDir, "dist", "skfiy.app"),
     cliPath: path.join(rootDir, "dist", "skfiy"),
     chromeAppName: "Google Chrome",
-    extensionChromeAppName: undefined,
-    extensionId: undefined,
     port: DEFAULT_PORT,
     chromePort: DEFAULT_CHROME_PORT,
     timeoutMs: DEFAULT_TIMEOUT_MS,
@@ -52,8 +50,6 @@ export function createDefaultChromeSmokeOptions(rootDir) {
     allowFocusSteal: false,
     launchMode: CHROME_QUIET_LAUNCH_MODE,
     requirePassed: false,
-    currentPageEndpoint: undefined,
-    outputPath: undefined,
     help: false
   };
 }
