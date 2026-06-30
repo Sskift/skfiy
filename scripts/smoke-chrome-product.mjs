@@ -1294,75 +1294,44 @@ function isInstalledExtensionActionFixtureUrl(value, fixtureUrl) {
 }
 
 async function closeInstalledExtensionActionFixtureTabs(options, url) {
-  const chromeAppName = options.chromeAppName;
   const fixtureUrlPrefix = String(url);
-  const script = `
-(() => {
-const chromeAppName = ${JSON.stringify(chromeAppName)};
-const fixtureUrlPrefix = ${JSON.stringify(fixtureUrlPrefix)};
-const chrome = Application(chromeAppName);
-let closedCount = 0;
 
-if (!chrome.running()) {
-  return JSON.stringify({ chromeRunning: false, closedCount, fixtureUrlPrefix });
-}
-
-for (const window of chrome.windows()) {
-  const tabs = window.tabs();
-  for (let index = tabs.length - 1; index >= 0; index -= 1) {
-    const tab = tabs[index];
-    const url = String(tab.url() || "");
-    if (url.startsWith(fixtureUrlPrefix)) {
-      tab.close();
-      closedCount += 1;
-    }
-  }
-}
-return JSON.stringify({ chromeRunning: true, closedCount, fixtureUrlPrefix });
-})();
-`;
-  const command = ["osascript", "-l", "JavaScript", "-e", script];
-
-  try {
-    const { stdout, stderr } = await execFileAsync(command[0], command.slice(1));
-    const parsed = JSON.parse(stdout.trim() || "{}");
-
-    return {
-      command,
-      result: "passed",
-      chromeAppName,
-      fixtureUrlPrefix,
-      chromeRunning: parsed.chromeRunning === true,
-      closedCount: Number.isInteger(parsed.closedCount) ? parsed.closedCount : 0,
-      stdout: stdout.trim(),
-      stderr: stderr.trim()
-    };
-  } catch (error) {
-    return {
-      command,
-      result: "blocked",
-      chromeAppName,
-      fixtureUrlPrefix,
-      exitCode: typeof error.code === "number" ? error.code : 1,
-      stdout: typeof error.stdout === "string" ? error.stdout.trim() : "",
-      stderr: typeof error.stderr === "string" ? error.stderr.trim() : "",
-      error: error instanceof Error ? error.message : String(error)
-    };
-  }
+  return closeInstalledExtensionTabsByPrefix(options, {
+    prefix: fixtureUrlPrefix,
+    prefixField: "fixtureUrlPrefix"
+  });
 }
 
 async function closeInstalledExtensionWakeTabs(options, extensionId) {
-  const chromeAppName = options.chromeAppName;
   const wakeUrlPrefix = `chrome-extension://${extensionId}/popup.html?skfiyWake=`;
+
+  return closeInstalledExtensionTabsByPrefix(options, {
+    prefix: wakeUrlPrefix,
+    prefixField: "wakeUrlPrefix",
+    fields: { extensionId },
+    errorFields: {
+      closedCount: 0,
+      reason: "wake-tab-cleanup-failed"
+    }
+  });
+}
+
+async function closeInstalledExtensionTabsByPrefix(options, {
+  prefix,
+  prefixField,
+  fields = {},
+  errorFields = {}
+}) {
+  const chromeAppName = options.chromeAppName;
   const script = `
 (() => {
 const chromeAppName = ${JSON.stringify(chromeAppName)};
-const wakeUrlPrefix = ${JSON.stringify(wakeUrlPrefix)};
+const urlPrefix = ${JSON.stringify(prefix)};
 const chrome = Application(chromeAppName);
 let closedCount = 0;
 
 if (!chrome.running()) {
-  return JSON.stringify({ chromeRunning: false, closedCount, wakeUrlPrefix });
+  return JSON.stringify({ chromeRunning: false, closedCount });
 }
 
 for (const window of chrome.windows()) {
@@ -1370,13 +1339,13 @@ for (const window of chrome.windows()) {
   for (let index = tabs.length - 1; index >= 0; index -= 1) {
     const tab = tabs[index];
     const url = String(tab.url() || "");
-    if (url.startsWith(wakeUrlPrefix)) {
+    if (url.startsWith(urlPrefix)) {
       tab.close();
       closedCount += 1;
     }
   }
 }
-return JSON.stringify({ chromeRunning: true, closedCount, wakeUrlPrefix });
+return JSON.stringify({ chromeRunning: true, closedCount });
 })();
 `;
   const command = ["osascript", "-l", "JavaScript", "-e", script];
@@ -1389,8 +1358,8 @@ return JSON.stringify({ chromeRunning: true, closedCount, wakeUrlPrefix });
       command,
       result: "passed",
       chromeAppName,
-      extensionId,
-      wakeUrlPrefix,
+      ...fields,
+      [prefixField]: prefix,
       chromeRunning: parsed.chromeRunning === true,
       closedCount: Number.isInteger(parsed.closedCount) ? parsed.closedCount : 0,
       stdout: stdout.trim(),
@@ -1401,10 +1370,9 @@ return JSON.stringify({ chromeRunning: true, closedCount, wakeUrlPrefix });
       command,
       result: "blocked",
       chromeAppName,
-      extensionId,
-      wakeUrlPrefix,
-      closedCount: 0,
-      reason: "wake-tab-cleanup-failed",
+      ...fields,
+      [prefixField]: prefix,
+      ...errorFields,
       exitCode: typeof error.code === "number" ? error.code : 1,
       stdout: typeof error.stdout === "string" ? error.stdout.trim() : "",
       stderr: typeof error.stderr === "string" ? error.stderr.trim() : "",
