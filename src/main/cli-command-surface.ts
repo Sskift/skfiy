@@ -101,31 +101,9 @@ import type {
 } from "./computer-use/types.js";
 
 type ChromePageControlSubcommand = ChromeExtensionPageControlInput["action"];
-export type ChromeExtensionReloader = (
+type ChromeExtensionReloader = (
   input: ChromeExtensionReloadInput
 ) => Promise<ChromeExtensionReloadResult>;
-export type {
-  ChromeExtensionPageControlInput,
-  ChromeExtensionPageControlInvoker,
-  ChromeExtensionPageControlResult,
-  ChromeExtensionTabDiscoveryInput,
-  ChromeExtensionTabDiscoveryInvoker,
-  ChromeExtensionTabDiscoveryResult
-};
-export {
-  PERMISSION_SETTINGS_TARGETS,
-  SMOKE_TARGETS,
-  createCliCommandSurface
-} from "./cli-command-definitions.js";
-export type {
-  ChromePolicySubcommand,
-  ChromeSubcommand,
-  CliCommandSurface,
-  McpTransport,
-  PermissionSettingsTarget,
-  SkinSubcommand,
-  SmokeTarget
-} from "./cli-command-definitions.js";
 
 const DEFAULT_DASHBOARD_URL = "http://127.0.0.1:8787/";
 
@@ -146,11 +124,11 @@ type ChromeExtensionRegistrationStatus = {
   reason?: string;
 };
 
-export interface NormalizeCliCommandOptions {
+interface NormalizeCliCommandOptions {
   rootDir?: string;
 }
 
-export type CliCommandInvocation =
+type CliCommandInvocation =
   | {
       kind: "commands";
       path: "commands" | "help";
@@ -249,7 +227,7 @@ export type CliCommandInvocation =
       };
     };
 
-export type NormalizeCliCommandResult =
+type NormalizeCliCommandResult =
   | {
       ok: true;
       invocation: CliCommandInvocation;
@@ -262,28 +240,28 @@ export type NormalizeCliCommandResult =
       };
     };
 
-export interface CreateCliOutputOptions {
+interface CreateCliOutputOptions {
   generatedAt?: string;
 }
 
-export interface SkfiyCliIo {
+interface SkfiyCliIo {
   write: (chunk: string) => unknown;
 }
 
-export interface SmokeRunnerInput {
+interface SmokeRunnerInput {
   target: SmokeTarget;
   cwd: string;
   scriptPath: string;
   args: string[];
 }
 
-export interface SmokeRunnerResult {
+interface SmokeRunnerResult {
   exitCode: number;
   stdout: string;
   stderr: string;
 }
 
-export interface StatusReaderInput {
+interface StatusReaderInput {
   rootDir: string;
   homeDir: string;
   appPath: string;
@@ -293,36 +271,36 @@ export interface StatusReaderInput {
   dashboardUrl?: string;
 }
 
-export type StatusReader = (input: StatusReaderInput) => Promise<Record<string, unknown>>;
+type StatusReader = (input: StatusReaderInput) => Promise<Record<string, unknown>>;
 
-export interface SignatureReaderInput {
+interface SignatureReaderInput {
   appPath: string;
 }
 
-export interface SignatureStatus {
+interface SignatureStatus {
   state: "valid" | "invalid" | "unknown";
   reason?: string;
 }
 
-export type SignatureReader = (input: SignatureReaderInput) => Promise<SignatureStatus>;
+type SignatureReader = (input: SignatureReaderInput) => Promise<SignatureStatus>;
 
-export interface SkfiyMcpServer {
+interface SkfiyMcpServer {
   transport: McpTransport;
   tools: string[];
   close: () => Promise<void>;
 }
 
-export interface SkfiyMcpServerStarterInput {
+interface SkfiyMcpServerStarterInput {
   rootDir: string;
   homeDir: string;
   transport: McpTransport;
 }
 
-export type SkfiyMcpServerStarter = (
+type SkfiyMcpServerStarter = (
   input: SkfiyMcpServerStarterInput
 ) => Promise<SkfiyMcpServer>;
 
-export interface RunSkfiyCliInput {
+interface RunSkfiyCliInput {
   argv: string[];
   rootDir?: string;
   homeDir?: string;

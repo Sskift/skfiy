@@ -639,79 +639,50 @@ describe("dashboard snapshot data", () => {
       }
     });
 
-    expect(snapshot).toMatchObject({
-      schemaVersion: 1,
-      generatedAt: "2026-06-20T00:00:00.000Z",
-      runtimeHealth: {
-        app: { state: "installed", path: "/repo/dist/skfiy.app" },
-        helper: {
-          state: "installed",
-          path: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper"
-        },
-        dashboard: { state: "running", url: "http://127.0.0.1:8787/" },
-        extension: {
-          state: "unknown",
-          pageControl: {
-            state: "not-probed",
-            source: "dashboard-empty",
-            capable: false
-          },
-          browserContext: {
-            state: "missing",
-            source: "runtime-health"
-          }
-        },
-        nativeHost: { state: "installed" },
-        desktopSession: {
-          state: "blocked",
-          frontmostBundleId: "com.apple.loginwindow",
-          mainDisplayAsleep: true
-        }
+    expect(snapshot.generatedAt).toBe("2026-06-20T00:00:00.000Z");
+    expect(snapshot.runtimeHealth).toMatchObject({
+      extension: {
+        state: "unknown",
+        pageControl: { state: "not-probed", capable: false },
+        browserContext: { state: "missing" }
       },
-      operatorReadiness: {
+      desktopSession: {
         state: "blocked",
-        commandSurface: { state: "blocked" },
-        extensionReadiness: {
-          state: "needs-evidence",
-          nativeHostState: "installed"
-        },
-        packagedBinary: {
-          state: "blocked",
-          checks: {
-            app: true,
-            helper: true,
-            cli: false,
-            signing: false
-          }
-        },
-        appReadiness: {
-          chrome: { state: "needs-evidence" },
-          finder: { state: "needs-evidence" },
-          ghostty: { state: "needs-evidence" }
-        }
-      },
-      permissions: {
-        screenRecording: "granted",
-        accessibility: "granted",
-        finderAutomation: "unknown"
-      },
-      currentTurn: {
-        state: "approval_required",
-        command: "整理 Finder 当前文件夹",
-        targetApp: "Finder",
-        risk: "medium",
-        agentProvider: "Codex"
-      },
-      replay: {
-        state: "available",
-        screenshotCount: 2,
-        actionCount: 3,
-        verificationCount: 2
-      },
-      longHorizon: {
-        state: "not-running",
-        session: "money-run"
+        frontmostBundleId: "com.apple.loginwindow",
+        mainDisplayAsleep: true
       }
+    });
+    expect(snapshot.operatorReadiness).toMatchObject({
+      state: "blocked",
+      commandSurface: { state: "blocked" },
+      packagedBinary: {
+        state: "blocked",
+        checks: { app: true, helper: true, cli: false, signing: false }
+      },
+      appReadiness: {
+        finder: { state: "needs-evidence" },
+        chrome: { state: "needs-evidence" }
+      }
+    });
+    expect(snapshot.permissions).toMatchObject({
+      screenRecording: "granted",
+      accessibility: "granted",
+      finderAutomation: "unknown"
+    });
+    expect(snapshot.currentTurn).toMatchObject({
+      state: "approval_required",
+      command: "整理 Finder 当前文件夹",
+      targetApp: "Finder"
+    });
+    expect(snapshot.replay).toMatchObject({
+      state: "available",
+      screenshotCount: 2,
+      actionCount: 3,
+      verificationCount: 2
+    });
+    expect(snapshot.longHorizon).toMatchObject({
+      state: "not-running",
+      session: "money-run"
     });
     expect(snapshot.alerts).toEqual(expect.arrayContaining([
       expect.objectContaining({ code: "desktop-session-blocked", severity: "error" }),

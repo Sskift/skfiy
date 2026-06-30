@@ -142,23 +142,11 @@ const snapshot: DashboardSnapshot = {
   },
   personalMemory: {
     userEntryCount: 1,
-    agentEntryCount: 1,
-    sessionCount: 2,
+    agentEntryCount: 0,
+    sessionCount: 0,
     latestUpdatedAt: "2026-06-23T10:00:00.000Z",
-    usage: {
-      user: {
-        usedChars: 37,
-        limitChars: 1_375,
-        percent: 2
-      },
-      agent: {
-        usedChars: 66,
-        limitChars: 2_200,
-        percent: 3
-      }
-    },
     recentUserEntries: ["User prefers concise Chinese updates."],
-    recentAgentEntries: ["For dashboard work, prefer compact operator surfaces."],
+    recentAgentEntries: [],
     pendingWriteCount: 2,
     pendingWrites: [
       {
@@ -180,15 +168,6 @@ const snapshot: DashboardSnapshot = {
     ],
     personalSkills: [
       {
-        id: "communication-style",
-        kind: "communication",
-        label: "Concise Chinese progress updates",
-        description: "User prefers short Chinese progress updates.",
-        promptHint: "Use concise Chinese progress updates.",
-        evidenceCount: 2,
-        evidence: ["User prefers concise Chinese updates."]
-      },
-      {
         id: "dashboard-density",
         kind: "dashboard",
         label: "Dense dashboard surfaces",
@@ -196,38 +175,6 @@ const snapshot: DashboardSnapshot = {
         promptHint: "Keep Dashboard views compact, scannable, and focused on operational state.",
         evidenceCount: 2,
         evidence: ["For dashboard work, prefer compact operator surfaces."]
-      }
-    ],
-    workingProfile: {
-      label: "Working profile",
-      source: "derived-local-memory",
-      portability: "plain-text",
-      summary: "Portable skfiy working profile: Concise Chinese progress updates; Dense dashboard surfaces.",
-      habits: [
-        "Use concise Chinese progress updates.",
-        "Keep Dashboard views compact, scannable, and focused on operational state."
-      ],
-      evidence: [
-        "User prefers concise Chinese updates.",
-        "For dashboard work, prefer compact operator surfaces."
-      ],
-      memoryEntryCount: 2,
-      sessionCount: 2,
-      skillCount: 2
-    },
-    recentSessions: [
-      {
-        createdAt: "2026-06-23T10:00:00.000Z",
-        providerLabel: "Codex",
-        userInput: "Summarize current dashboard state.",
-        recallBasis: "matched terms: dashboard; score: 1",
-        browserTitle: "skfiy Dashboard"
-      },
-      {
-        createdAt: "2026-06-23T09:55:00.000Z",
-        providerLabel: "Hermes",
-        userInput: "以后进度更新短一点",
-        recallBasis: "matched terms: concise, updates; score: 2"
       }
     ],
     memoryJournal: [

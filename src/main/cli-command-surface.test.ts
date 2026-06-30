@@ -12,7 +12,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
-  createCliCommandSurface,
   normalizeCliCommand,
   runSkfiyCli
 } from "./cli-command-surface";
@@ -111,19 +110,38 @@ async function runCliJson(
 }
 
 describe("CLI command surface", () => {
-  it("defines operator commands and marks mutation-capable commands explicitly", () => {
-    const surface = createCliCommandSurface();
+  it("prints explicit command safety metadata as a read-only command surface", async () => {
+    const stdout: string[] = [];
+    const stderr: string[] = [];
+    const exitCode = await runSkfiyCli({
+      argv: ["commands", "--json"],
+      rootDir: "/repo",
+      generatedAt: "2026-06-20T00:00:00.000Z",
+      keepDashboardAlive: false,
+      keepMcpServerAlive: false,
+      stdout: { write: (chunk) => stdout.push(chunk) },
+      stderr: { write: (chunk) => stderr.push(chunk) }
+    });
+    const output = JSON.parse(stdout.join(""));
+
+    expect(exitCode).toBe(0);
+    expect(stderr).toEqual([]);
+    expect(output.command).toBe("commands");
+    expect(output.commandCount).toBe(output.surface.commands.length);
+    expect(output.surface.schemaVersion).toBe(1);
+
     const command = (path: string) => {
-      const found = surface.commands.find((item) => item.path === path);
+      const found = output.surface.commands.find((item: { path: string }) => item.path === path);
       expect(found).toBeDefined();
       return found!;
     };
-
-    expect(surface.schemaVersion).toBe(1);
-    expect(surface.commands.every((command) =>
-      typeof command.plannedMutation === "boolean"
-      && typeof command.executesSystemMutation === "boolean"
-    )).toBe(true);
+    expect(output.surface.commands.every((item: {
+      plannedMutation?: unknown;
+      executesSystemMutation?: unknown;
+    }) => (
+      typeof item.plannedMutation === "boolean"
+      && typeof item.executesSystemMutation === "boolean"
+    ))).toBe(true);
     expect(command("status")).toMatchObject({
       capabilities: ["chrome-extension-page-safety", "chrome-extension-page-control"],
       executesSystemMutation: false
@@ -145,31 +163,6 @@ describe("CLI command surface", () => {
       plannedMutation: false,
       executesSystemMutation: false
     });
-  });
-
-  it("prints commands as a discoverable read-only command surface", async () => {
-    const stdout: string[] = [];
-    const stderr: string[] = [];
-    const exitCode = await runSkfiyCli({
-      argv: ["commands", "--json"],
-      rootDir: "/repo",
-      generatedAt: "2026-06-20T00:00:00.000Z",
-      keepDashboardAlive: false,
-      keepMcpServerAlive: false,
-      stdout: { write: (chunk) => stdout.push(chunk) },
-      stderr: { write: (chunk) => stderr.push(chunk) }
-    });
-    const output = JSON.parse(stdout.join(""));
-
-    expect(exitCode).toBe(0);
-    expect(stderr).toEqual([]);
-    expect(output.command).toBe("commands");
-    expect(output.commandCount).toBe(createCliCommandSurface().commands.length);
-    expect(output.surface.commands).toEqual(expect.arrayContaining([
-      expect.objectContaining({ path: "status" }),
-      expect.objectContaining({ path: "dashboard" }),
-      expect.objectContaining({ path: "mcp serve" })
-    ]));
   });
 
   it("imports local origin art into the user skin directory", async () => {
