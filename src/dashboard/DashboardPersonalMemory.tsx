@@ -97,7 +97,6 @@ export function PersonalMemoryPanel({
           skills={personalSkills}
         />
         <WorkingProfilePanel profile={memory?.workingProfile} />
-        <MemoryEvolutionTrail entries={memoryJournal} />
         <MemoryJournalList entries={memoryJournal} />
         <RecentSessionRecallList
           sessions={memory?.recentSessions ?? []}
@@ -144,57 +143,8 @@ function WorkingProfilePanel({
           ))}
         </ul>
       ) : null}
-      {profile.evidence.length > 0 ? (
-        <div
-          aria-label="Working profile evidence"
-          className="skfiy-dashboard-personal-skill-evidence"
-          role="list"
-        >
-          {profile.evidence.map((evidence) => (
-            <span key={evidence} role="listitem">{evidence}</span>
-          ))}
-        </div>
-      ) : null}
     </div>
   );
-}
-
-function MemoryEvolutionTrail({
-  entries
-}: {
-  entries: NonNullable<DashboardPersonalMemorySummary["memoryJournal"]>;
-}) {
-  return (
-    <div className="skfiy-dashboard-key-value-list skfiy-dashboard-memory-evolution">
-      <h3>Memory evolution</h3>
-      {entries.length > 0 ? (
-        <ol aria-label="Memory evolution trail">
-          {entries.map((entry) => (
-            <li data-stage={entry.stage} key={`evolution-${entry.id}`}>
-              <span>Turn {entry.turnId} · {entry.providerLabel} · {entry.stage}</span>
-              <strong>{formatMemoryEvolutionAction(entry)}</strong>
-              {entry.previousContent ? <em>from {entry.previousContent}</em> : null}
-              <em>to {entry.content}</em>
-              <small>learned after: {entry.userInput}</small>
-            </li>
-          ))}
-        </ol>
-      ) : (
-        <p className="skfiy-dashboard-empty">No memory evolution has been recorded yet.</p>
-      )}
-    </div>
-  );
-}
-
-function formatMemoryEvolutionAction(
-  entry: NonNullable<DashboardPersonalMemorySummary["memoryJournal"]>[number]
-): string {
-  const action = entry.action === "replace"
-    ? "replace"
-    : entry.action === "remove"
-      ? "remove"
-      : "add";
-  return `${action} ${entry.target} memory`;
 }
 
 function MemoryJournalList({
@@ -251,20 +201,9 @@ function PersonalSkillCardList({
         <ul aria-label="Personal skill cards">
           {skills.map((skill) => (
             <li key={skill.id}>
-              <span>{skill.kind} · evidence {skill.evidenceCount}</span>
+              <span>{skill.kind} · memories {skill.memoryCount}</span>
               <strong>{skill.label}</strong>
               <small>{skill.promptHint}</small>
-              <div
-                aria-label={`Evidence for ${skill.label}`}
-                className="skfiy-dashboard-personal-skill-evidence"
-                role="list"
-              >
-                {skill.evidence.length > 0 ? skill.evidence.map((evidence) => (
-                  <span key={evidence} role="listitem">{evidence}</span>
-                )) : (
-                  <span role="listitem">No retained evidence text.</span>
-                )}
-              </div>
               <button
                 aria-label={`Mute personal skill: ${skill.label}`}
                 className="skfiy-dashboard-icon-button"

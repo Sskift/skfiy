@@ -153,8 +153,7 @@ const snapshot: DashboardSnapshot = {
         label: "Dense dashboard surfaces",
         description: "User wants dashboard work to feel like a linked local knowledge surface.",
         promptHint: "Keep Dashboard views compact, scannable, and focused on operational state.",
-        evidenceCount: 2,
-        evidence: ["For dashboard work, prefer compact operator surfaces."]
+        memoryCount: 2
       }
     ],
     memoryJournal: [

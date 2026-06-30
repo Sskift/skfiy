@@ -629,8 +629,7 @@ function createDashboardPersonalSkillSummary(card: ReturnType<typeof createPerso
     label: sanitizeDashboardMemoryEntry(card.label),
     description: sanitizeDashboardMemoryEntry(card.description),
     promptHint: sanitizeDashboardMemoryEntry(card.promptHint),
-    evidenceCount: card.evidenceCount,
-    evidence: card.evidence.map(sanitizeDashboardMemoryEntry)
+    memoryCount: card.evidenceCount
   };
 }
 
@@ -641,7 +640,6 @@ function createDashboardWorkingProfileSummary(profile: NonNullable<ReturnType<ty
     portability: profile.portability,
     summary: sanitizeDashboardMemoryEntry(profile.summary),
     habits: profile.habits.map(sanitizeDashboardMemoryEntry),
-    evidence: profile.evidence.map(sanitizeDashboardMemoryEntry),
     memoryEntryCount: profile.memoryEntryCount,
     sessionCount: profile.sessionCount,
     skillCount: profile.skillCount

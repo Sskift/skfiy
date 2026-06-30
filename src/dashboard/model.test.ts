@@ -193,8 +193,7 @@ function createSnapshot(): DashboardSnapshot {
           label: "Concise Chinese progress updates",
           description: "User prefers short Chinese progress updates.",
           promptHint: "Use concise Chinese progress updates.",
-          evidenceCount: 2,
-          evidence: ["User prefers concise Chinese updates."]
+          memoryCount: 2
         },
         {
           id: "dashboard-density",
@@ -202,8 +201,7 @@ function createSnapshot(): DashboardSnapshot {
           label: "Dense dashboard surfaces",
           description: "User wants dashboard work to feel like a linked local knowledge surface.",
           promptHint: "Keep Dashboard views compact, scannable, and focused on operational state.",
-          evidenceCount: 2,
-          evidence: ["Prefer compact dashboard surfaces."]
+          memoryCount: 2
         }
       ],
       workingProfile: {
@@ -214,10 +212,6 @@ function createSnapshot(): DashboardSnapshot {
         habits: [
           "Use concise Chinese progress updates.",
           "Keep Dashboard views compact, scannable, and focused on operational state."
-        ],
-        evidence: [
-          "User prefers concise Chinese updates.",
-          "Prefer compact dashboard surfaces."
         ],
         memoryEntryCount: 2,
         sessionCount: 3,

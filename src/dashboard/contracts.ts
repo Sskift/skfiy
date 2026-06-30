@@ -129,7 +129,6 @@ export interface DashboardWorkingProfile {
   portability: "plain-text" | string;
   summary: string;
   habits: string[];
-  evidence: string[];
   memoryEntryCount: number;
   sessionCount: number;
   skillCount: number;
@@ -165,8 +164,7 @@ export interface DashboardPersonalSkillCard {
   label: string;
   description: string;
   promptHint: string;
-  evidenceCount: number;
-  evidence: string[];
+  memoryCount: number;
 }
 
 export interface DashboardPersonalMemoryUsage {
