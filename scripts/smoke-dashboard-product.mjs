@@ -367,7 +367,6 @@ function summarizeSnapshotResponse(response) {
     jsonParseError: response?.jsonParseError,
     body: snapshot ? {
       schemaVersion: snapshot.schemaVersion,
-      generatedAt: snapshot.generatedAt,
       runtimeHealth: {
         package: snapshot.runtimeHealth?.package,
         app: {
@@ -382,21 +381,17 @@ function summarizeSnapshotResponse(response) {
         dashboard: dashboard ? {
           state: dashboard.state,
           url: dashboard.url,
-          pid: dashboard.pid,
-          uptimeSeconds: dashboard.uptimeSeconds,
           buildIdentity: dashboard.buildIdentity,
           runtimeIdentity: dashboard.runtimeIdentity
         } : undefined
-      },
-      alertCount: Array.isArray(snapshot.alerts) ? snapshot.alerts.length : undefined
+      }
     } : undefined
   });
 }
 
 function summarizeShellResponse(response) {
   return compactRecord({
-    status: response?.status,
-    bodyBytes: typeof response?.body === "string" ? Buffer.byteLength(response.body) : undefined
+    status: response?.status
   });
 }
 
