@@ -12,8 +12,8 @@ async function loadChromeSmokePlan() {
   return import(pathToFileURL(path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs")).href);
 }
 
-async function loadUiSmokePlan() {
-  return import(pathToFileURL(path.join(process.cwd(), "scripts/smoke-ui-plan.mjs")).href);
+async function loadUiSmokeProduct() {
+  return import(pathToFileURL(path.join(process.cwd(), "scripts/smoke-ui-product.mjs")).href);
 }
 
 async function loadSmokeLock() {
@@ -76,7 +76,7 @@ describe("product smoke scripts", () => {
       createDefaultUiSmokeOptions,
       formatUiLaunchCommand,
       parseUiSmokeArgs
-    } = await loadUiSmokePlan();
+    } = await loadUiSmokeProduct();
     const defaults = createDefaultUiSmokeOptions("/repo");
 
     expect(defaults).toMatchObject({
@@ -97,7 +97,7 @@ describe("product smoke scripts", () => {
   it("accepts visible pet edge checks when renderer display and usable bounds use different global origins", async () => {
     const {
       isVisibleEdgeAligned
-    } = await loadUiSmokePlan();
+    } = await loadUiSmokeProduct();
     const snapshot = {
       visiblePet: {
         top: 2359,
