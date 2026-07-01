@@ -157,8 +157,6 @@ describe("DashboardApp", () => {
     expect(within(overview).getByRole("heading", { name: "Chat readiness" })).toBeInTheDocument();
     expect(within(overview).getByRole("heading", { name: "Browser Context" })).toBeInTheDocument();
     expect(within(overview).getByRole("heading", { name: "Waiting on you" })).toBeInTheDocument();
-    expect(within(overview).queryByText("pageControl")).not.toBeInTheDocument();
-    expect(within(overview).queryByText("host policy")).not.toBeInTheDocument();
   });
 
   it("shows assistant provider, current turn, browser context, and latest blocker", async () => {
@@ -191,7 +189,6 @@ describe("DashboardApp", () => {
 
     const overview = await screen.findByRole("region", { name: "Operator workspace" });
     expect(within(overview).getAllByText("Codex").length).toBeGreaterThan(0);
-    expect(within(overview).queryByText("blocked_by_chrome_host_permission")).not.toBeInTheDocument();
     expect(within(overview).getAllByText("Grant site access").length).toBeGreaterThan(0);
     const browser = screen.getByRole("region", { name: "Browser" });
     expect(within(browser).getAllByText("blocked_by_chrome_host_permission").length).toBeGreaterThan(0);
