@@ -27,7 +27,6 @@ import {
   selectInstalledExtensionChromeApp,
   trimChromeSmokeEvidence
 } from "./smoke-chrome-plan.mjs";
-import { writeSmokeOutput } from "./smoke-field-blocker.mjs";
 import { acquireSmokeLock } from "./smoke-lock.mjs";
 import {
   BUNDLE_IDENTIFIER,
@@ -232,15 +231,6 @@ async function main() {
     }
     await smokeLock?.release();
     trimChromeSmokeEvidence(evidence);
-
-    if (options.outputPath) {
-      try {
-        await writeSmokeOutput(options.outputPath, evidence);
-      } catch (error) {
-        evidence.outputError = error instanceof Error ? error.message : String(error);
-        process.exitCode = process.exitCode ?? 1;
-      }
-    }
 
     process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
   }

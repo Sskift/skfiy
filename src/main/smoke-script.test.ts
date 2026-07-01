@@ -160,8 +160,8 @@ describe("product smoke scripts", () => {
       parseProcessIds
     } = await loadProcessMatching();
     const skfiyLines = [
-      "80605 npm run smoke:ui -- --app /repo/dist/skfiy.app --output ui.json",
-      "80673 node scripts/smoke-ui-product.mjs --app /repo/dist/skfiy.app --output ui.json",
+      "80605 npm run smoke:ui -- --app /repo/dist/skfiy.app",
+      "80673 node scripts/smoke-ui-product.mjs --app /repo/dist/skfiy.app",
       "80749 /repo/dist/skfiy.app/Contents/MacOS/skfiy --remote-debugging-port=9310",
       "80750 /repo/dist/skfiy.app/Contents/Frameworks/Electron Helper (GPU).app/Contents/MacOS/Electron Helper (GPU)"
     ];

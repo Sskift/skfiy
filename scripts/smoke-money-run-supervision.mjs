@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import { execFile } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
@@ -19,7 +18,6 @@ export function createDefaultMoneyRunSupervisionOptions(rootDir = DEFAULT_ROOT_D
     appPath: path.join(rootDir, "dist", "skfiy.app"),
     sessionName: "money-run",
     tailLines: 120,
-    jsonOutputPath: undefined,
     modulePath: path.join(rootDir, "dist/main/computer-use/tmux-supervisor.js"),
     requirePassed: false,
     directTmux: false,
@@ -45,11 +43,6 @@ export function parseMoneyRunSupervisionArgs(argv, defaults) {
         break;
       case "--tail-lines":
         options.tailLines = readPositiveInteger(readValue(argv, index, arg), arg);
-        index += 1;
-        break;
-      case "--json-output":
-      case "--output":
-        options.jsonOutputPath = path.resolve(readValue(argv, index, arg));
         index += 1;
         break;
       case "--require-passed":
@@ -124,7 +117,7 @@ export function createTmuxProbePlan(options) {
 
 export function createMoneyRunSupervisionHelpText(defaults) {
   return [
-    "Usage: npm run smoke:money-run -- [--session <name>] [--app <path>] [--tail-lines <count>] [--output <path>] [--require-passed] [--direct-tmux] [--dry-run]",
+    "Usage: npm run smoke:money-run -- [--session <name>] [--app <path>] [--tail-lines <count>] [--require-passed] [--direct-tmux] [--dry-run]",
     "",
     "Read-only supervision smoke for the money-run session.",
     "By default the packaged app lane reports a quiet Repair Gate blocker.",
@@ -134,8 +127,6 @@ export function createMoneyRunSupervisionHelpText(defaults) {
     `  --app <path>           Packaged app bundle. Default: ${defaults.appPath}`,
     `  --session <name>       tmux session to supervise (default: ${defaults.sessionName})`,
     `  --tail-lines <count>   recent lines captured per pane (default: ${defaults.tailLines})`,
-    "  --output <path>        write the report JSON to a file instead of stdout only",
-    "  --json-output <path>   compatibility alias for --output",
     "  --require-passed       exit non-zero unless the selected lane result is passed",
     `  --module <path>        compiled supervisor module (default: ${defaults.modulePath})`,
     "  --direct-tmux          run the read-only tmux diagnostic path without launching skfiy.app",
@@ -312,11 +303,6 @@ function readExitCode(error) {
   return 1;
 }
 
-async function writeJsonOutput(outputPath, report) {
-  await mkdir(path.dirname(outputPath), { recursive: true });
-  await writeFile(outputPath, `${JSON.stringify(report, null, 2)}\n`);
-}
-
 async function runMoneyRunProductSmoke(options) {
   return {
     timestamp: new Date().toISOString(),
@@ -376,10 +362,6 @@ async function main() {
     : await runMoneyRunProductSmoke(options);
 
   console.log(JSON.stringify(report, null, 2));
-
-  if (typeof options.jsonOutputPath === "string") {
-    await writeJsonOutput(options.jsonOutputPath, report);
-  }
 
   process.exitCode = readMoneyRunProcessExitCode(report, options);
 }

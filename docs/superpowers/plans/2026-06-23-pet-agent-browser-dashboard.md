@@ -34,7 +34,6 @@ product state.
 - current live state: runtime snapshot, current turn, permissions, desktop
   session, Chrome extension/native host/page-control state, dashboard process
   identity;
-- optional smoke JSON, useful for manual debugging only;
 - stale state: saved PID, stale dashboard build identity, stale runtime
   snapshot, or stale Chrome heartbeat.
 

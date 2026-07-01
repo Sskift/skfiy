@@ -88,10 +88,6 @@ export function parseChromeSmokeArgs(argv, defaults) {
         options.currentPageEndpoint = normalizeEndpoint(readValue(argv, index, arg), arg);
         index += 1;
         break;
-      case "--output":
-        options.outputPath = path.resolve(readValue(argv, index, arg));
-        index += 1;
-        break;
       case "--help":
       case "-h":
         options.help = true;
@@ -122,7 +118,6 @@ Options:
   --chrome-port <num>   Chrome DevTools Protocol port. Default: ${defaults.chromePort}
   --timeout-ms <number> Renderer and Chrome wait timeout. Default: ${defaults.timeoutMs}
   --settle-ms <number>  Delay after renderer actions. Default: ${defaults.settleMs}
-  --output <path>       Persist smoke output JSON.
   --require-passed      Exit non-zero unless the smoke result is passed.
   --current-page-endpoint <url>
                         Attach to an existing Chrome CDP endpoint and observe the current page only.

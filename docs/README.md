@@ -25,7 +25,5 @@ canonical docs, or tests, then delete them.
 
 ## Local Generated Files
 
-Generated directories such as `.skfiy-smoke/`, `dist/`, and
-`macos-helper/.build/` are ignored by git. Preserve current smoke output only
-while it is useful for debugging the active change. Stale local smoke copies,
-`.DS_Store`, and helper build caches can be deleted locally.
+Generated directories such as `dist/` and `macos-helper/.build/` are ignored by
+git. `.DS_Store` and helper build caches can be deleted locally.

@@ -5,7 +5,6 @@ import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { writeSmokeOutput } from "./smoke-field-blocker.mjs";
 import { acquireSmokeLock } from "./smoke-lock.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -22,7 +21,6 @@ function createDefaultDashboardSmokeOptions(rootDir) {
   return {
     cliPath: path.join(rootDir, "dist", "skfiy"),
     timeoutMs: DEFAULT_TIMEOUT_MS,
-    outputPath: undefined,
     requirePassed: false,
     help: false
   };
@@ -41,10 +39,6 @@ function parseDashboardSmokeArgs(argv, defaults) {
         break;
       case "--timeout-ms":
         options.timeoutMs = readPositiveInteger(readRequiredValue(argv, index, arg), arg);
-        index += 1;
-        break;
-      case "--output":
-        options.outputPath = path.resolve(readRequiredValue(argv, index, arg));
         index += 1;
         break;
       case "--require-passed":
@@ -71,7 +65,6 @@ dist/skfiy -> skfiy dashboard --no-open --port 0 --json -> loopback dashboard se
 Options:
   --cli <path>          Built CLI path. Default: ${defaults.cliPath}
   --timeout-ms <ms>     Wait time for CLI output and dashboard fetches. Default: ${defaults.timeoutMs}
-  --output <path>       Persist JSON output to a file.
   --require-passed      Exit 2 unless the dashboard smoke result is passed.
   -h, --help            Show this help.
 `;
@@ -255,15 +248,6 @@ async function main() {
     }
     await smokeLock?.release();
     trimDashboardSmokeEvidence(evidence);
-
-    if (options.outputPath) {
-      try {
-        await writeSmokeOutput(options.outputPath, evidence);
-      } catch (error) {
-        evidence.outputError = error instanceof Error ? error.message : String(error);
-        process.exitCode = process.exitCode ?? 1;
-      }
-    }
 
     process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
   }

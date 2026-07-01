@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -15,7 +14,6 @@ export function createDefaultFieldBlockerOptions(rootDir) {
     appPath: path.join(rootDir, "dist", "skfiy.app"),
     command: DEFAULT_GHOSTTY_COMMAND,
     requirePassed: false,
-    outputPath: undefined,
     help: false
   };
 }
@@ -41,10 +39,6 @@ export function parseFieldBlockerArgs(argv, defaults) {
         break;
       case "--require-passed":
         options.requirePassed = true;
-        break;
-      case "--output":
-        options.outputPath = path.resolve(readValue(argv, index, arg));
-        index += 1;
         break;
       case "--help":
       case "-h":
@@ -76,7 +70,6 @@ Options:
   --app <path>             App bundle path. Default: ${defaults.appPath}
   --command <text>         Ghostty command text. Default: ${DEFAULT_GHOSTTY_COMMAND}
   --require-passed         Exit non-zero unless the lane is passed.
-  --output <path>          Write the blocker JSON to this file.
   -h, --help               Show this help.
 `;
 }
@@ -96,13 +89,6 @@ export function createFieldBlockerOutput(options, generatedAt = new Date().toISO
 
 export function readFieldLaneBlocker(lane) {
   return `smoke:${lane} field lane requires manual desktop control and is disabled in the quiet Repair Gate.`;
-}
-
-export async function writeSmokeOutput(outputPath, output, io = { mkdir, writeFile }) {
-  const resolvedPath = path.resolve(outputPath);
-
-  await io.mkdir(path.dirname(resolvedPath), { recursive: true });
-  await io.writeFile(resolvedPath, `${JSON.stringify(output, null, 2)}\n`);
 }
 
 function isFieldBlockerTarget(value) {
@@ -128,10 +114,6 @@ async function main() {
   }
 
   const output = createFieldBlockerOutput(options);
-
-  if (options.outputPath) {
-    await writeSmokeOutput(options.outputPath, output);
-  }
 
   process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
   if (options.requirePassed) {

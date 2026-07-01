@@ -26,8 +26,8 @@ imported.
 
 ## Current Local Status
 
-Local smoke output is optional debugging data, not release status. Live status
-comes from current runtime, permission, provider, dashboard, and extension state.
+Smoke commands are local checks, not release status. Live status comes from
+current runtime, permission, provider, dashboard, and extension state.
 Provider readiness must come from real binary/version and dry-run probes, or from
 typed auth/quota/permission blockers.
 
@@ -309,9 +309,9 @@ whether page control is ready, policy/permission blocked, or not yet probed.
 `skfiy status --json` also includes a status block for CLI-only operator
 checks: packaged app/CLI/helper readiness, `extension.pageControl`, the current
 runtime snapshot turn summary from `runtime-snapshot.json`, and dashboard server
-identity when a live loopback Dashboard is reachable. Historical smoke JSON
-files under `.skfiy-smoke` are not loaded into status or Dashboard current
-state. If the app has written `runtime-turn-marker.json` but
+identity when a live loopback Dashboard is reachable. Historical smoke output is
+not loaded into status or Dashboard current state. If the app has written
+`runtime-turn-marker.json` but
 `runtime-snapshot.json` is missing or older than the turn marker, the CLI reports
 `missing-after-turn` or
 `stale-after-turn` with marker age/path status instead of calling the machine a

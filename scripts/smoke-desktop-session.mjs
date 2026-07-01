@@ -2,7 +2,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { acquireSmokeLock } from "./smoke-lock.mjs";
-import { writeSmokeOutput } from "./smoke-field-blocker.mjs";
 import {
   createDefaultDesktopSessionPreflightOptions,
   createDesktopSessionPreflightHelpText,
@@ -54,15 +53,6 @@ async function main() {
     process.exitCode = 1;
   } finally {
     await smokeLock?.release();
-
-    if (options.outputPath) {
-      try {
-        await writeSmokeOutput(options.outputPath, evidence);
-      } catch (error) {
-        evidence.outputError = error instanceof Error ? error.message : String(error);
-        process.exitCode = process.exitCode ?? 1;
-      }
-    }
 
     process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
   }

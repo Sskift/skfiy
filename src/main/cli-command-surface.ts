@@ -223,7 +223,6 @@ type CliCommandInvocation =
       path: `smoke ${SmokeTarget}`;
       target: SmokeTarget;
       json: boolean;
-      outputPath: string;
       options: {
         requirePassed: boolean;
         scriptPath: string;
@@ -579,7 +578,6 @@ export function normalizeCliCommand(
       path: `smoke ${target}`,
       target,
       json: argv.includes("--json"),
-      outputPath: resolveOptionPath(smokeArgv, "--output", rootDir, ""),
       options: {
         requirePassed: smokeArgv.includes("--require-passed"),
         scriptPath: createSmokeScriptPath(target, rootDir),
@@ -689,7 +687,6 @@ function createCliOutput(
       command: invocation.path,
       generatedAt,
       target: invocation.target,
-      outputPath: invocation.outputPath,
       scriptPath: invocation.options.scriptPath,
       scriptArgs: invocation.options.scriptArgs,
       result: "not-run",
@@ -4252,18 +4249,6 @@ function createSmokeScriptArgs(target: SmokeTarget, argv: string[], rootDir: str
     const arg = argv[index];
 
     if (arg === "--json") {
-      continue;
-    }
-
-    if (arg === "--output") {
-      const value = argv[index + 1];
-
-      if (value === undefined || value.startsWith("--")) {
-        args.push("--output");
-      } else {
-        args.push("--output", path.isAbsolute(value) ? value : path.resolve(rootDir, value));
-        index += 1;
-      }
       continue;
     }
 

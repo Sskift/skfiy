@@ -536,7 +536,6 @@ describe("CLI command surface", () => {
       target: "dashboard",
       result: "passed"
     });
-    expect(output).toHaveProperty("outputPath", "");
     expect(output).not.toHaveProperty("smoke");
   });
 

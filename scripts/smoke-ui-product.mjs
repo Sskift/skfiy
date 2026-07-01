@@ -1,11 +1,9 @@
 #!/usr/bin/env node
 import { existsSync } from "node:fs";
-import fs from "node:fs/promises";
 import { execFile } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { writeSmokeOutput } from "./smoke-field-blocker.mjs";
 import { acquireSmokeLock } from "./smoke-lock.mjs";
 import {
   readProcessLines,
@@ -40,7 +38,6 @@ const REQUIRED_VISIBLE_PET_EDGE_CHECKS = ["top", "bottom", "left", "right"];
 export function createDefaultUiSmokeOptions(rootDir) {
   return {
     appPath: path.join(rootDir, "dist", "skfiy.app"),
-    outputPath: undefined,
     port: 9310,
     timeoutMs: 10_000,
     settleMs: 1_200,
@@ -64,9 +61,6 @@ export function parseUiSmokeArgs(argv, defaults) {
     switch (arg) {
       case "--app":
         options.appPath = path.resolve(readRequiredValue(argv, ++index, arg));
-        break;
-      case "--output":
-        options.outputPath = path.resolve(readRequiredValue(argv, ++index, arg));
         break;
       case "--port":
         options.port = readPositiveInteger(readRequiredValue(argv, ++index, arg), arg);
@@ -169,7 +163,6 @@ Runs the packaged skfiy app through the real desktop UI smoke lane:
 
 Options:
   --app <path>          App bundle path. Default: ${defaults.appPath}
-  --output <path>       Persist JSON output to a file.
   --port <number>       Electron remote debugging port. Default: ${defaults.port}
   --timeout-ms <ms>     Wait time for the renderer CDP page. Default: ${defaults.timeoutMs}
   --settle-ms <ms>      Wait after clicking the pet. Default: ${defaults.settleMs}
@@ -407,7 +400,6 @@ async function main() {
         cdp,
         createInspectSettingsLayoutExpression(options.settleMs)
       );
-      evidence.rendererScreenshot = await captureRendererScreenshot(cdp, options);
       evidence.result = classifyUiSmokeEvidence(evidence);
     } finally {
       cdp.close();
@@ -434,15 +426,6 @@ async function main() {
       skfiyProcesses: processesAfterCleanup
     });
     await smokeLock?.release();
-
-    if (options.outputPath) {
-      try {
-        await writeSmokeOutput(options.outputPath, evidence);
-      } catch (error) {
-        evidence.outputError = error instanceof Error ? error.message : String(error);
-        process.exitCode = process.exitCode ?? 1;
-      }
-    }
 
     process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
   }
@@ -602,39 +585,6 @@ function createInspectSettingsLayoutExpression(settleMs) {
     `return inspectSettingsLayoutExpression(${JSON.stringify(settleMs)});`,
     "})()"
   ].join("\n");
-}
-
-async function captureRendererScreenshot(cdp, options) {
-  if (!options.outputPath) {
-    return {
-      source: "cdp Page.captureScreenshot",
-      path: null,
-      exists: false,
-      bytes: 0
-    };
-  }
-
-  const outputPath = replaceOutputExtension(options.outputPath, ".png");
-  const response = await cdp.send("Page.captureScreenshot", {
-    format: "png",
-    fromSurface: true
-  });
-  const bytes = Buffer.from(String(response.data ?? ""), "base64");
-
-  await fs.mkdir(path.dirname(outputPath), { recursive: true });
-  await fs.writeFile(outputPath, bytes);
-
-  return {
-    source: "cdp Page.captureScreenshot",
-    path: outputPath,
-    exists: true,
-    bytes: bytes.length
-  };
-}
-
-function replaceOutputExtension(outputPath, extension) {
-  const parsed = path.parse(outputPath);
-  return path.join(parsed.dir, `${parsed.name}${extension}`);
 }
 
 function formatRuntimeExceptionDetails(exceptionDetails) {

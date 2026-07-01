@@ -96,5 +96,5 @@ Before final handoff, report:
 
 - commits created,
 - verification commands run,
-- smoke output produced only when explicitly requested,
+- smoke commands run,
 - remaining blockers with exact typed reason.

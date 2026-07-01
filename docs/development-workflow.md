@@ -41,8 +41,6 @@ Repair Gate checks.
 
 1. Build and package `dist/skfiy.app` plus `dist/skfiy`.
 2. Run only the packaged smoke lane for the surface that changed.
-3. Add `--output <path>` only when debugging a failure locally.
-4. Do not promote local smoke output into release, cohort, or tester status.
 
 ## Dashboard
 

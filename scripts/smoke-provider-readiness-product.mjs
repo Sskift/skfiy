@@ -3,7 +3,6 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { writeSmokeOutput } from "./smoke-field-blocker.mjs";
 import { acquireSmokeLock } from "./smoke-lock.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -22,7 +21,6 @@ function createDefaultProviderReadinessSmokeOptions(rootDir) {
   return {
     cliPath: path.join(rootDir, "dist", "skfiy"),
     timeoutMs: DEFAULT_TIMEOUT_MS,
-    outputPath: undefined,
     requireCollected: false,
     help: false
   };
@@ -41,10 +39,6 @@ function parseProviderReadinessSmokeArgs(argv, defaults) {
         break;
       case "--timeout-ms":
         options.timeoutMs = readPositiveInteger(readRequiredValue(argv, index, arg), arg);
-        index += 1;
-        break;
-      case "--output":
-        options.outputPath = path.resolve(readRequiredValue(argv, index, arg));
         index += 1;
         break;
       case "--require-collected":
@@ -69,7 +63,6 @@ function createProviderReadinessHelpText(defaults) {
     "Options:",
     `  --cli <path>          Built skfiy CLI path (default: ${defaults.cliPath})`,
     `  --timeout-ms <ms>     Timeout for dashboard launch and API calls (default: ${defaults.timeoutMs})`,
-    "  --output <path>       Write provider readiness smoke output JSON",
     "  --require-collected   Exit 2 unless provider readiness was collected",
     "  -h, --help            Show this help",
     ""
@@ -235,15 +228,6 @@ async function main() {
     }
     await smokeLock?.release();
     trimProviderReadinessSmokeEvidence(evidence);
-
-    if (options.outputPath) {
-      try {
-        await writeSmokeOutput(options.outputPath, evidence);
-      } catch (error) {
-        evidence.outputError = error instanceof Error ? error.message : String(error);
-        process.exitCode = process.exitCode ?? 1;
-      }
-    }
 
     process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
   }

@@ -13,7 +13,6 @@ describe("desktop session preflight script", () => {
     const evidence = await runDesktopSessionPreflight({
       appPath: "/repo/dist/skfiy.app",
       helperPath: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper",
-      outputPath: "/tmp/skfiy-session.json",
       screenshotOutputPath: screenshotPath
     }, {
       exists() {
@@ -268,7 +267,6 @@ async function importPreflightScript() {
     runDesktopSessionPreflight: (options: {
       appPath: string;
       helperPath: string;
-      outputPath?: string;
       screenshotOutputPath: string;
     }, io: {
       mkdir: (path: string, options: { recursive: boolean }) => Promise<void>;

@@ -18,7 +18,6 @@ export function createDefaultDesktopSessionPreflightOptions(rootDir) {
   return {
     appPath,
     helperPath: path.join(appPath, "Contents", "MacOS", "skfiy-helper"),
-    outputPath: undefined,
     screenshotOutputPath: path.join(
       os.tmpdir(),
       "skfiy",
@@ -49,10 +48,6 @@ export function parseDesktopSessionPreflightArgs(argv, defaults) {
         options.screenshotOutputPath = readValue(argv, index, arg);
         index += 1;
         break;
-      case "--output":
-        options.outputPath = readValue(argv, index, arg);
-        index += 1;
-        break;
       case "--require-passed":
         options.requirePassed = true;
         break;
@@ -80,7 +75,6 @@ export function createDesktopSessionPreflightHelpText(defaults) {
     `  --app <path>                 Packaged app bundle. Default: ${defaults.appPath}`,
     "  --helper <path>              Override helper path.",
     "  --screenshot-output <path>   Screenshot path for the probe.",
-    "  --output <path>              JSON output path.",
     "  --require-passed             Exit 2 unless the desktop session preflight passes.",
     "  --help                       Show this help."
   ].join("\n");
