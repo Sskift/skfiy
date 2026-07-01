@@ -1839,10 +1839,6 @@ function readNativeHostResponse(stdout) {
   return JSON.parse(stdout.subarray(4, 4 + payloadByteLength).toString("utf8"));
 }
 
-function formatBackgroundOpenFlag(options) {
-  return options.allowFocusSteal === true ? "" : " -g";
-}
-
 function createBackgroundOpenArgs(options) {
   return options.allowFocusSteal === true ? [] : ["-g"];
 }
