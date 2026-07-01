@@ -104,7 +104,7 @@ async function main() {
       try {
         await writeDashboardSmokeEvidence(options.outputPath, evidence);
       } catch (error) {
-        evidence.artifactError = error instanceof Error ? error.message : String(error);
+        evidence.outputError = error instanceof Error ? error.message : String(error);
         process.exitCode = process.exitCode ?? 1;
       }
     }

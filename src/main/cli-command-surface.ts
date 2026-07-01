@@ -2223,7 +2223,6 @@ function sanitizeChromeExtensionStatusForOutput(
 ): Record<string, unknown> {
   const {
     smoke: _smoke,
-    smokeArtifact: _smokeArtifact,
     pageObservation: _pageObservation,
     pageActionResult: _pageActionResult,
     pageScreenshot: _pageScreenshot,
@@ -3586,9 +3585,7 @@ function createChromeExtensionInfoOutput({
   const smokeCommand = [
     "skfiy",
     "smoke",
-    "chrome",
-    "--output",
-    ".skfiy-smoke/chrome.json"
+    "chrome"
   ];
   const copyableCommands = createCopyableCommandsFromSetupGuide({
     installHostCommand,

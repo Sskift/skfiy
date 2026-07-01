@@ -489,14 +489,7 @@ describe("CLI command surface", () => {
     const smokeRuns: unknown[] = [];
 
     const { output } = await runCliJson({
-      argv: [
-        "smoke",
-        "dashboard",
-        "--output",
-        ".skfiy-smoke/dashboard-cli.json",
-        "--require-passed",
-        "--json"
-      ],
+      argv: ["smoke", "dashboard", "--require-passed", "--json"],
       rootDir: "/repo",
       generatedAt: "2026-06-20T00:00:00.000Z",
       smokeRunner: async (input) => {
@@ -513,8 +506,6 @@ describe("CLI command surface", () => {
       argv: [
         "smoke",
         "ghostty",
-        "--output",
-        ".skfiy-smoke/ghostty-cli.json",
         "--json"
       ],
       rootDir: "/repo",
@@ -533,23 +524,19 @@ describe("CLI command surface", () => {
     expect(smokeRuns[0]).toMatchObject({
       target: "dashboard",
       scriptPath: "/repo/scripts/smoke-dashboard-product.mjs",
-      args: expect.arrayContaining(["/repo/.skfiy-smoke/dashboard-cli.json"])
+      args: ["--require-passed"]
     });
     expect(smokeRuns[1]).toMatchObject({
       target: "ghostty",
       scriptPath: "/repo/scripts/smoke-field-blocker.mjs",
-      args: expect.arrayContaining([
-        "--lane",
-        "ghostty",
-        "/repo/.skfiy-smoke/ghostty-cli.json"
-      ])
+      args: ["--lane", "ghostty"]
     });
     expect(output).toMatchObject({
       command: "smoke dashboard",
       target: "dashboard",
       result: "passed"
     });
-    expect(output).not.toHaveProperty("artifactPath");
+    expect(output).toHaveProperty("outputPath", "");
     expect(output).not.toHaveProperty("smoke");
   });
 
@@ -918,7 +905,7 @@ describe("CLI command surface", () => {
     const homeDir = path.join(rootDir, "home");
     const runtimeSnapshotPath = createRuntimeSnapshotStatePath(homeDir);
     const smokeDir = path.join(rootDir, ".skfiy-smoke");
-    const dashboardArtifactPath = path.join(smokeDir, "dashboard-current.json");
+    const oldSmokeOutputPath = path.join(smokeDir, "dashboard-current.json");
     const jsonStdout: string[] = [];
     const stderr: string[] = [];
     const statusReader = createInstalledStatusReader(rootDir);
@@ -959,7 +946,7 @@ describe("CLI command surface", () => {
       }
     }, null, 2)}\n`);
     mkdirSync(smokeDir, { recursive: true });
-    writeFileSync(dashboardArtifactPath, `${JSON.stringify({
+    writeFileSync(oldSmokeOutputPath, `${JSON.stringify({
       timestamp: "2026-06-20T00:00:01.000Z",
       result: "passed",
       target: "dashboard",

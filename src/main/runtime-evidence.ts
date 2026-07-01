@@ -360,7 +360,7 @@ function readRuntimeTurnMarkerEvidence(
     const mtimeMs = readMtimeMs(io, markerPath);
     const ageSeconds =
       readObservedAgeSeconds(observedAt, generatedAt)
-      ?? readArtifactAgeSeconds(mtimeMs, generatedAt);
+      ?? readFileAgeSeconds(mtimeMs, generatedAt);
     const recent = ageSeconds !== undefined && ageSeconds <= RUNTIME_EVIDENCE_RECENT_SECONDS;
     const marker: RuntimeTurnMarkerEvidence = {
       state: recent ? "recent" : "stale",
@@ -482,7 +482,7 @@ function readObservedAgeSeconds(observedAt: string | undefined, generatedAt: str
     : undefined;
 }
 
-function readArtifactAgeSeconds(mtimeMs: number | undefined, generatedAt: string): number | undefined {
+function readFileAgeSeconds(mtimeMs: number | undefined, generatedAt: string): number | undefined {
   const generatedAtMs = Date.parse(generatedAt);
   if (!Number.isFinite(generatedAtMs) || !Number.isFinite(mtimeMs)) {
     return undefined;

@@ -35,7 +35,6 @@ import {
   FIXTURE_EXTENSION_ID,
   FORM_FIELDS,
   INSTALLED_EXTENSION_ACTION_SCREENSHOT_BLOCKERS,
-  INSTALLED_EXTENSION_ACTION_SMOKE_ARTIFACT,
   SENSITIVE_FORM_FIELDS,
   SMOKE_APP_ENVS
 } from "./smoke-chrome-product-constants.mjs";
@@ -238,7 +237,7 @@ async function main() {
       try {
         await writeSmokeOutput(options.outputPath, evidence);
       } catch (error) {
-        evidence.artifactError = error instanceof Error ? error.message : String(error);
+        evidence.outputError = error instanceof Error ? error.message : String(error);
         process.exitCode = process.exitCode ?? 1;
       }
     }
@@ -609,7 +608,7 @@ async function runInstalledChromeExtensionActionSmoke(options) {
       result: "skipped",
       reason: "extension-id-not-supplied",
       screenshotBlockers: INSTALLED_EXTENSION_ACTION_SCREENSHOT_BLOCKERS,
-      nextAction: `Pass --extension-id <id> to run the installed-extension action smoke. Default artifact: ${INSTALLED_EXTENSION_ACTION_SMOKE_ARTIFACT}`
+      nextAction: "Pass --extension-id <id> to run the installed-extension action smoke."
     };
   }
 

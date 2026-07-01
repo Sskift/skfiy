@@ -242,7 +242,6 @@ export function trimChromeSmokeEvidence(evidence) {
   for (const field of [
     "appLaunchViaOpen",
     "chromeLaunchViaOpen",
-    "artifactPath",
     "runtimeStatus",
     "startupWarnings",
     "appPolicySettings"

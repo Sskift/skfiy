@@ -34,8 +34,7 @@ product state.
 - current live state: runtime snapshot, current turn, permissions, desktop
   session, Chrome extension/native host/page-control state, dashboard process
   identity;
-- historical smoke output: JSON files under `.skfiy-smoke`, useful for manual
-  debugging only;
+- optional smoke JSON, useful for manual debugging only;
 - stale state: saved PID, stale dashboard build identity, stale runtime
   snapshot, or stale Chrome heartbeat.
 
@@ -100,9 +99,9 @@ npm run build
 For product-facing UI or macOS behavior, run the relevant packaged smoke lane:
 
 ```bash
-npm run smoke:ui -- --output .skfiy-smoke/ui-<commit>.json
-npm run smoke:dashboard -- --output .skfiy-smoke/dashboard-<commit>.json
-npm run smoke:chrome -- --app dist/skfiy.app --chrome-app Chromium --extension-chrome-app Chromium --output .skfiy-smoke/chrome-<commit>.json
+npm run smoke:ui
+npm run smoke:dashboard
+npm run smoke:chrome -- --app dist/skfiy.app --chrome-app Chromium --extension-chrome-app Chromium
 ```
 
 Only move to broader Computer Use adapter work after the Repair Gate is green.

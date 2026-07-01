@@ -170,10 +170,10 @@ export async function writeDashboardSmokeEvidence(
   evidence,
   io = { mkdir, writeFile }
 ) {
-  const artifactPath = path.resolve(outputPath);
+  const resolvedOutputPath = path.resolve(outputPath);
 
-  await io.mkdir(path.dirname(artifactPath), { recursive: true });
-  await io.writeFile(artifactPath, `${JSON.stringify(evidence, null, 2)}\n`);
+  await io.mkdir(path.dirname(resolvedOutputPath), { recursive: true });
+  await io.writeFile(resolvedOutputPath, `${JSON.stringify(evidence, null, 2)}\n`);
 }
 
 function readRequiredValue(argv, index, name) {

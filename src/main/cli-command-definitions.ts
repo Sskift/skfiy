@@ -139,7 +139,7 @@ const COMMANDS: CliCommandDefinition[] = [
   command("skin import", "Import local licensed pet art into the user skin directory.", "pet-skin-import", mutation),
   command("mcp serve", "Serve skfiy status and Computer Use tools over MCP stdio for Codex plugins.", "mcp-server"),
   ...SMOKE_TARGETS.map((target) =>
-    command(`smoke ${target}`, `Run the ${target} smoke target and output artifact.`, "smoke", mutation)
+    command(`smoke ${target}`, `Run the ${target} smoke target.`, "smoke", mutation)
   )
 ];
 

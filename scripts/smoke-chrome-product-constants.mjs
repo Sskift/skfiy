@@ -13,7 +13,6 @@ export const SENSITIVE_FORM_FIELDS = [
   { selector: "#password", value: "skfiy-test-secret" }
 ];
 export const EXPECTED_CURRENT_PAGE_COMMAND = "观察 Chrome 当前页面并提取正文";
-export const INSTALLED_EXTENSION_ACTION_SMOKE_ARTIFACT = ".skfiy-smoke/chrome-extension-actions.json";
 export const INSTALLED_EXTENSION_ACTION_SCREENSHOT_BLOCKERS = [
   "chrome-capture-permission-missing",
   "chrome-capture-blocked"

@@ -61,7 +61,7 @@ async function main() {
             .then(() => writeFile(options.outputPath, `${JSON.stringify(evidence, null, 2)}\n`))
         );
       } catch (error) {
-        evidence.artifactError = error instanceof Error ? error.message : String(error);
+        evidence.outputError = error instanceof Error ? error.message : String(error);
         process.exitCode = process.exitCode ?? 1;
       }
     }

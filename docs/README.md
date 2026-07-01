@@ -23,7 +23,7 @@ Keep exactly one active plan unless the project owner explicitly asks for a
 temporary split. Fold temporary specs and research notes into the active plan,
 canonical docs, or tests, then delete them.
 
-## Local Artifact Hygiene
+## Local Generated Files
 
 Generated directories such as `.skfiy-smoke/`, `dist/`, and
 `macos-helper/.build/` are ignored by git. Preserve current smoke output only

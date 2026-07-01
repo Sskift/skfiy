@@ -305,7 +305,7 @@ installed and the extension heartbeat is connected.
 For the product smoke check, run:
 
 ```bash
-npm run smoke:chrome -- --extension-chrome-app "Chromium" --output .skfiy-smoke/chrome-extension.json
+npm run smoke:chrome -- --extension-chrome-app "Chromium"
 ```
 
 The smoke records `readinessDiagnostics`, `nativeHostBridgeRun`, and
@@ -344,8 +344,7 @@ the extension popup. Then run the Chrome smoke with Chromium selected:
 npm run smoke:chrome -- \
   --app dist/skfiy.app \
   --extension-id plcpkkhlcacihjfohlojdknnkademlno \
-  --extension-chrome-app "Chromium" \
-  --output .skfiy-smoke/chrome-chromium-web-control.json
+  --extension-chrome-app "Chromium"
 ```
 
 Add `--require-passed` only after the active Chromium tab is a disposable page

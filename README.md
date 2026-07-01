@@ -11,7 +11,7 @@ and then records replay state.
 The final Computer Use goal is broad desktop/app control. Ghostty,
 Chromium/Chrome, Finder, and tmux are the verified routes in the current Repair
 Gate; app-agnostic desktop primitives remain internal building blocks until a
-new route has an adapter contract, policy checks, and packaged smoke output.
+new route has an adapter contract, policy checks, and quiet validation.
 Generic visible-app control remains a staged readiness gap, not a permanent
 Computer Use boundary.
 
@@ -26,7 +26,7 @@ imported.
 
 ## Current Local Status
 
-Local smoke output is debugging data, not release status. Live status
+Local smoke output is optional debugging data, not release status. Live status
 comes from current runtime, permission, provider, dashboard, and extension state.
 Provider readiness must come from real binary/version and dry-run probes, or from
 typed auth/quota/permission blockers.
@@ -34,13 +34,12 @@ typed auth/quota/permission blockers.
 Finder desktop-session blockers are separate from Screen Recording,
 Accessibility, and Finder Automation. Unlock the Mac for `loginwindow` or display
 sleep blockers; grant the compiled `skfiy.app` Finder Automation permission only
-for Automation blockers. Keep only the newest local smoke output needed to debug
-a failing route.
+for Automation blockers.
 
 ## Documentation Map
 
 - [docs/README.md](docs/README.md): repository documentation index, archive
-  policy, and local artifact cleanup rules.
+  policy, and local generated-file cleanup rules.
 - [docs/development-workflow.md](docs/development-workflow.md): mandatory
   product-path testing contract for user-visible work.
 - [docs/chrome-extension-setup.md](docs/chrome-extension-setup.md): canonical
@@ -138,7 +137,7 @@ and outside public release assets.
 
 For the Luo Xiaohei direction, use only official or otherwise licensed images in
 private/local skin packs; do not commit those assets to this public repository
-or include them in release artifacts without permission. The best crop target is
+or include them in a release bundle without permission. The best crop target is
 the cat-form, avatar/sticker-like pose: full ears visible, tail included when it
 does not make the figure too wide, alpha/flat background preferred, bottom
 center aligned, and padded by roughly 12-16% after trimming transparent or flat
@@ -290,7 +289,7 @@ that Chrome permission prompt still requires an explicit user approval.
 ./dist/skfiy dashboard --no-open --port 0 --json
 ./dist/skfiy chrome extension-info --json
 ./dist/skfiy mcp serve --stdio
-./dist/skfiy smoke money-run --output .skfiy-smoke/money-run.json --json
+./dist/skfiy smoke money-run --json
 ```
 
 Use `./dist/skfiy doctor --json --extension-id <id>` before real desktop tests;
@@ -299,8 +298,7 @@ local dashboard. The doctor output includes a `preflight` block with
 the packaged app/helper/CLI paths, code-signature state, dashboard descriptor
 and Chrome host-policy API reachability, Chrome extension/native-host state, and
 the user-level Chrome host policy file path. Finder readiness comes from the
-current macOS permission check rather than the newest `.skfiy-smoke/finder*.json`
-artifact.
+current macOS permission check rather than local smoke output.
 `status`, `doctor`, and `chrome status` also expose
 `extension.capabilities.pageSafety` plus `extension.pageSafety` /
 `preflight.chrome.pageSafety` status so automation can verify the Native
@@ -342,11 +340,11 @@ npm run build
 ./dist/skfiy commands --json
 ./dist/skfiy status --json
 ./dist/skfiy doctor --json
-npm run smoke:desktop-session -- --output .skfiy-smoke/desktop-session.json
-npm run smoke:ui -- --output .skfiy-smoke/ui-permission-onboarding.json
-npm run smoke:chrome -- --output .skfiy-smoke/chrome-page.json
-npm run smoke:dashboard -- --output .skfiy-smoke/dashboard.json
-npm run smoke:money-run -- --direct-tmux --json-output .skfiy-smoke/money-run-supervision.json
+npm run smoke:desktop-session
+npm run smoke:ui
+npm run smoke:chrome
+npm run smoke:dashboard
+npm run smoke:money-run -- --direct-tmux
 ```
 
 The UI smoke uses the compiled app bundle, drags the real desktop pet upward,

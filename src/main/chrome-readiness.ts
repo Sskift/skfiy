@@ -255,9 +255,7 @@ export function createChromeReadinessSetupGuide({
   const smokeCommand = [
     "skfiy",
     "smoke",
-    "chrome",
-    "--output",
-    ".skfiy-smoke/chrome.json"
+    "chrome"
   ];
   const nextActions = createChromeReadinessSetupActions({
     nativeHostState: nativeHost.state,

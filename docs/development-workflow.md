@@ -27,11 +27,11 @@ must be quiet: they should not steal mouse or keyboard focus. A lane that needs
 manual desktop control should report a typed blocker instead of becoming an
 automated gate.
 
-- `npm run smoke:ui -- --output .skfiy-smoke/ui-current.json`
-- `npm run smoke:dashboard -- --output .skfiy-smoke/dashboard-current.json`
-- `npm run smoke:desktop-session -- --output .skfiy-smoke/desktop-session-current.json`
-- `npm run smoke:chrome -- --output .skfiy-smoke/chrome-current.json`
-- `npm run smoke:money-run -- --direct-tmux --output .skfiy-smoke/money-run-current.json`
+- `npm run smoke:ui`
+- `npm run smoke:dashboard`
+- `npm run smoke:desktop-session`
+- `npm run smoke:chrome`
+- `npm run smoke:money-run -- --direct-tmux`
 
 Ghostty, Finder, and packaged-app money-run field lanes currently return typed
 blockers when they would need manual desktop control. They are not required
@@ -40,9 +40,8 @@ Repair Gate checks.
 ## Local Verification Flow
 
 1. Build and package `dist/skfiy.app` plus `dist/skfiy`.
-2. Run UI, Dashboard, Chrome, and quiet money-run diagnostics when those
-   surfaces changed.
-3. Keep smoke JSON only while it is useful for debugging the current change.
+2. Run only the packaged smoke lane for the surface that changed.
+3. Add `--output <path>` only when debugging a failure locally.
 4. Do not promote local smoke output into release, cohort, or tester status.
 
 ## Dashboard

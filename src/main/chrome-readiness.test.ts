@@ -152,9 +152,7 @@ describe("Chrome extension readiness diagnostics", () => {
         smokeCommand: [
           "skfiy",
           "smoke",
-          "chrome",
-          "--output",
-          ".skfiy-smoke/chrome.json"
+          "chrome"
         ],
         nextActions: [
           {
