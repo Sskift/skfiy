@@ -1146,75 +1146,89 @@ describe("CLI command surface", () => {
     expect([...statusRun.stderr, ...doctorRun.stderr]).toEqual([]);
   });
 
-  it("does not treat Chrome internal pages as actionable Browser Context readiness blockers", async () => {
-    const statusReader = createInstalledChromeStatusReader({
-      pageControl: createHostPolicyBlockedPageControl({
-        host: "extensions",
-        chromeHostPermission: {
+  it.each([
+    {
+      name: "does not treat Chrome internal pages as actionable Browser Context readiness blockers",
+      input: {
+        pageControl: createHostPolicyBlockedPageControl({
+          host: "extensions",
+          chromeHostPermission: {
             state: "not_applicable",
             reason: "non_http_page",
             origins: []
-        }
-      })
-    });
-
-    const { output, stderr } = await runCliJson({
-      argv: ["status", "--json", "--extension-id", CHROME_EXTENSION_ID],
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:00:00.000Z",
-      statusReader
-    });
-    const readiness = output.readiness as Record<string, any>;
-
-    expect(readiness.state).toBe("ready");
-    expect(readiness.blockers).toEqual([]);
-    expect(readiness.checks.extension.pageControl).toMatchObject({
-      state: "blocked_by_host_policy",
-      activeTab: {
-        host: "extensions"
+          }
+        })
       },
-      chromeHostPermission: {
-        state: "not_applicable",
-        reason: "non_http_page"
+      expectedState: "ready",
+      expectedBlockers: [],
+      expectedPageControl: {
+        state: "blocked_by_host_policy",
+        activeTab: { host: "extensions" },
+        chromeHostPermission: {
+          state: "not_applicable",
+          reason: "non_http_page"
+        }
       }
-    });
-    expect(stderr).toEqual([]);
-  });
-
-  it("keeps Browser Context readiness blockers for ordinary HTTPS pages", async () => {
-    const statusReader = createInstalledChromeStatusReader({
-      pageControl: createHostPolicyBlockedPageControl({
-        host: "bytedance.larkoffice.com",
-        scheme: "https:"
-      }),
-      moneyRun: {
-        state: "observing",
-        session: "money-run",
-        source: "tmux-read-only-probe",
-        mutatesSession: false
-      }
-    });
-
+    },
+    {
+      name: "keeps Browser Context readiness blockers for ordinary HTTPS pages",
+      input: {
+        pageControl: createHostPolicyBlockedPageControl({
+          host: "bytedance.larkoffice.com",
+          scheme: "https:"
+        }),
+        moneyRun: {
+          state: "observing",
+          session: "money-run",
+          source: "tmux-read-only-probe",
+          mutatesSession: false
+        }
+      },
+      expectedState: "needs-action",
+      expectedBlockers: [
+        expect.objectContaining({
+          area: "extension",
+          code: "browser-context-host-policy-blocked",
+          activeHost: "bytedance.larkoffice.com",
+          chromeHostPermissionState: "granted",
+          chromeCapturePermissionState: "granted"
+        })
+      ]
+    },
+    {
+      name: "does not keep a stale Browser Context host-policy blocker after the active host is allowed",
+      input: {
+        hostPolicy: createChromeHostPolicy({
+          currentTurnAllowedHosts: ["bytedance.larkoffice.com"]
+        }),
+        pageControl: createHostPolicyBlockedPageControl({
+          host: "bytedance.larkoffice.com",
+          scheme: "https:"
+        })
+      },
+      expectedState: "ready",
+      expectedBlockers: []
+    }
+  ])("$name", async ({
+    expectedBlockers,
+    expectedPageControl,
+    expectedState,
+    input
+  }) => {
     const { output, stderr } = await runCliJson({
       argv: ["status", "--json", "--extension-id", CHROME_EXTENSION_ID],
       rootDir: "/repo",
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:00:00.000Z",
-      statusReader
+      statusReader: createInstalledChromeStatusReader(input)
     });
     const readiness = output.readiness as Record<string, any>;
 
-    expect(readiness.state).toBe("needs-action");
-    expect(readiness.blockers).toEqual([
-      expect.objectContaining({
-        area: "extension",
-        code: "browser-context-host-policy-blocked",
-        activeHost: "bytedance.larkoffice.com",
-        chromeHostPermissionState: "granted",
-        chromeCapturePermissionState: "granted"
-      })
-    ]);
+    expect(readiness.state).toBe(expectedState);
+    expect(readiness.blockers).toEqual(expectedBlockers);
+    if (expectedPageControl) {
+      expect(readiness.checks.extension.pageControl).toMatchObject(expectedPageControl);
+    }
     expect(stderr).toEqual([]);
   });
 
@@ -1276,31 +1290,6 @@ describe("CLI command surface", () => {
         }
       ]
     });
-  });
-
-  it("does not keep a stale Browser Context host-policy blocker after the active host is allowed", async () => {
-    const statusReader = createInstalledChromeStatusReader({
-      hostPolicy: createChromeHostPolicy({
-        currentTurnAllowedHosts: ["bytedance.larkoffice.com"]
-      }),
-      pageControl: createHostPolicyBlockedPageControl({
-        host: "bytedance.larkoffice.com",
-        scheme: "https:"
-      })
-    });
-
-    const { output, stderr } = await runCliJson({
-      argv: ["status", "--json", "--extension-id", CHROME_EXTENSION_ID],
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:00:00.000Z",
-      statusReader
-    });
-    const readiness = output.readiness as Record<string, any>;
-
-    expect(readiness.state).toBe("ready");
-    expect(readiness.blockers).toEqual([]);
-    expect(stderr).toEqual([]);
   });
 
   it("passes through Chrome page-control readiness from extension diagnostics into status and doctor", async () => {
