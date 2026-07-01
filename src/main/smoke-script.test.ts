@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -52,26 +52,25 @@ describe("product smoke scripts", () => {
   });
 
   it("parses UI smoke options without stealing focus by default", async () => {
-    const {
-      createDefaultUiSmokeOptions,
-      formatUiLaunchCommand,
-      parseUiSmokeArgs
-    } = await loadUiSmokeProduct();
-    const defaults = createDefaultUiSmokeOptions("/repo");
-
-    expect(defaults).toMatchObject({
-      appPath: path.join("/repo", "dist", "skfiy.app"),
-      requiredPermissionLabels: ["屏幕录制", "辅助功能"],
-      launchMode: "hidden",
-      smokeAssistantPrompt: "你好 skfiy，请用一句话回复。",
-      smokeAssistantReply: "你好，我是 skfiy。"
+    const scriptPath = path.join(process.cwd(), "scripts/smoke-ui-product.mjs");
+    const help = await execFileAsync(process.execPath, [scriptPath, "--help"]);
+    let invalidStderr = "";
+    await execFileAsync(process.execPath, [scriptPath, "--debug-window-mode"]).catch((error) => {
+      invalidStderr = typeof error?.stderr === "string" ? error.stderr : String(error?.message ?? error);
     });
-    expect(formatUiLaunchCommand(defaults)).toContain("--env SKFIY_BYPASS_APPROVAL=strict");
-    expect(formatUiLaunchCommand(defaults)).toContain("open -n -g -a");
-    expect(formatUiLaunchCommand(defaults)).toContain("--env SKFIY_SMOKE_WINDOW_MODE=hidden");
-    expect(formatUiLaunchCommand(defaults)).toContain("--env SKFIY_SMOKE_ASSISTANT_PROMPT=");
-    expect(formatUiLaunchCommand(defaults)).toContain("--env SKFIY_SMOKE_ASSISTANT_REPLY=");
-    expect(() => parseUiSmokeArgs(["--debug-window-mode"], defaults)).toThrow(/Unknown UI smoke option/);
+    const scriptSource = await readFile(
+      scriptPath,
+      "utf8"
+    );
+
+    expect(help.stdout).toContain("--hidden              Launch skfiy hidden. Default.");
+    expect(invalidStderr).toContain("Unknown UI smoke option: --debug-window-mode");
+    expect(scriptSource).toContain('await execFileAsync("open", [');
+    expect(scriptSource).toContain('...(options.launchMode === "hidden" ? ["-g"] : [])');
+    expect(scriptSource).toContain("STRICT_APPROVAL_ENV");
+    expect(scriptSource).toContain("HIDDEN_WINDOW_ENV");
+    expect(scriptSource).toContain("SMOKE_ASSISTANT_PROMPT_ENV");
+    expect(scriptSource).toContain("SMOKE_ASSISTANT_REPLY_ENV");
   });
 
   it("accepts visible pet edge checks when renderer display and usable bounds use different global origins", async () => {

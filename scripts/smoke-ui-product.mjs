@@ -30,7 +30,7 @@ const REQUIRED_PERMISSION_SETTING_TARGETS = [
 ];
 const REQUIRED_VISIBLE_PET_EDGE_CHECKS = ["top", "bottom", "left", "right"];
 
-export function createDefaultUiSmokeOptions(rootDir) {
+function createDefaultUiSmokeOptions(rootDir) {
   return {
     appPath: path.join(rootDir, "dist", "skfiy.app"),
     port: 9310,
@@ -47,7 +47,7 @@ export function createDefaultUiSmokeOptions(rootDir) {
   };
 }
 
-export function parseUiSmokeArgs(argv, defaults) {
+function parseUiSmokeArgs(argv, defaults) {
   const options = { ...defaults };
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -131,18 +131,6 @@ function classifyUiSmokeEvidence(evidence, requiredLabels = REQUIRED_PERMISSION_
     : "missing-permission-settings";
 }
 
-export function formatUiLaunchCommand(options) {
-  const noFocusFlag = options.launchMode === "hidden" ? " -g" : "";
-  const hiddenEnv = options.launchMode === "hidden" ? ` --env ${HIDDEN_WINDOW_ENV}` : "";
-  const smokeAssistantPromptEnv = options.smokeAssistantPrompt
-    ? ` --env ${SMOKE_ASSISTANT_PROMPT_ENV}=${shellEscapeEnvValue(options.smokeAssistantPrompt)}`
-    : "";
-  const smokeAssistantEnv = options.smokeAssistantReply
-    ? ` --env ${SMOKE_ASSISTANT_REPLY_ENV}=${shellEscapeEnvValue(options.smokeAssistantReply)}`
-    : "";
-  return `open -n${noFocusFlag} -a ${options.appPath} --env ${STRICT_APPROVAL_ENV} --env ${SMOKE_ASSISTANT_COMPUTER_USE_ENV} --env ${SMOKE_RUNTIME_ENV}${hiddenEnv}${smokeAssistantPromptEnv}${smokeAssistantEnv} --args --remote-debugging-port=${options.port}`;
-}
-
 function createUiHelpText(defaults) {
   return `Usage: npm run smoke:ui -- [options]
 
@@ -212,10 +200,6 @@ function readPositiveInteger(value, flag) {
   }
 
   return parsed;
-}
-
-function shellEscapeEnvValue(value) {
-  return `'${String(value).replaceAll("'", "'\\''")}'`;
 }
 
 function hasAllRequiredPermissionsGranted(permissions) {
