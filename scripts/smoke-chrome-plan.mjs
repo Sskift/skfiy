@@ -122,7 +122,7 @@ Options:
   --chrome-port <num>   Chrome DevTools Protocol port. Default: ${defaults.chromePort}
   --timeout-ms <number> Renderer and Chrome wait timeout. Default: ${defaults.timeoutMs}
   --settle-ms <number>  Delay after renderer actions. Default: ${defaults.settleMs}
-  --output <path>       Persist smoke evidence JSON.
+  --output <path>       Persist smoke output JSON.
   --require-passed      Exit non-zero unless the smoke result is passed.
   --current-page-endpoint <url>
                         Attach to an existing Chrome CDP endpoint and observe the current page only.

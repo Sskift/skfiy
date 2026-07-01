@@ -7,7 +7,7 @@ async function loadCliSmokePlan() {
 }
 
 describe("CLI product smoke script", () => {
-  it("classifies CLI smoke evidence by product gates instead of artifact permutations", async () => {
+  it("classifies CLI smoke output by product gates", async () => {
     const {
       CLI_COMMAND_MATRIX,
       classifyCliSmokeEvidence,

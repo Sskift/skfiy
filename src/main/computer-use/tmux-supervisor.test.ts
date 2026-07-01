@@ -359,22 +359,22 @@ describe("createTmuxSupervisionReport", () => {
 });
 
 describe("money-run supervision smoke script", () => {
-  it("blocks packaged app money-run smoke quietly instead of offering a focus-steal lane", async () => {
+  it("blocks packaged app money-run smoke quietly", async () => {
     const { stdout } = await runMoneyRunModuleExpression(`
       const defaults = moneyRun.createDefaultMoneyRunSupervisionOptions("/repo");
       const checks = {
-        hasFocusKey: Object.keys(defaults).some((key) => /focus/i.test(key)),
-        helpMentionsFocus: /focus|foreground/i.test(moneyRun.createMoneyRunSupervisionHelpText(defaults)),
-        directTmuxAllowed: moneyRun.readMoneyRunFocusStealBlocker({ ...defaults, directTmux: true }),
-        dryRunAllowed: moneyRun.readMoneyRunFocusStealBlocker({ ...defaults, dryRun: true }),
-        productBlocked: moneyRun.readMoneyRunFocusStealBlocker(defaults),
+        hasDeadAppRuntimeKey: Object.keys(defaults).some((key) => /focus|port|timeout|settle|command/i.test(key)),
+        helpMentionsDeadAppRuntime: /focus|foreground|remote debugging|timeout|settle/i.test(moneyRun.createMoneyRunSupervisionHelpText(defaults)),
+        directTmuxAllowed: moneyRun.readMoneyRunPackagedAppBlocker({ ...defaults, directTmux: true }),
+        dryRunAllowed: moneyRun.readMoneyRunPackagedAppBlocker({ ...defaults, dryRun: true }),
+        productBlocked: moneyRun.readMoneyRunPackagedAppBlocker(defaults),
       };
       console.log(JSON.stringify(checks));
     `);
 
     expect(JSON.parse(stdout)).toEqual({
-      hasFocusKey: false,
-      helpMentionsFocus: false,
+      hasDeadAppRuntimeKey: false,
+      helpMentionsDeadAppRuntime: false,
       directTmuxAllowed: null,
       dryRunAllowed: null,
       productBlocked: "smoke:money-run packaged app lane requires manual desktop control and is disabled in the quiet Repair Gate."
@@ -395,47 +395,6 @@ describe("money-run supervision smoke script", () => {
     expect(JSON.parse(stdout)).toEqual([0, 0, 2, 2]);
   });
 
-  it("accepts default approval bypass when the packaged app reaches tmux supervision", async () => {
-    const { stdout } = await runMoneyRunModuleExpression(`
-      const events = [
-        { status: "executing", message: "Risk medium: tmux supervision reads recent pane output but does not mutate the session." },
-        { status: "observing", message: "Reading tmux session money-run with read-only probes." },
-        {
-          status: "completed",
-          message: "money-run supervision: observing. money-run has 1 window, 1 pane, and no obvious block markers.",
-          tmuxSupervisionReport: { sessionName: "money-run", status: "observing", mutatesSession: true }
-        }
-      ];
-      const turnReplay = {
-        transcript: {
-          actions: [
-            {
-              type: "approval_decision",
-              route: "tmux_supervision",
-              decision: "bypassed"
-            }
-          ]
-        }
-      };
-      console.log(JSON.stringify(moneyRun.createMoneyRunProductTaskEvidence({
-        events,
-        permissions: { screenRecording: "granted", accessibility: "granted" },
-        turnReplay
-      })));
-    `);
-
-    expect(JSON.parse(stdout)).toEqual({
-      approvalMode: "bypassed",
-      permissions: { screenRecording: "granted", accessibility: "granted" },
-      result: "passed",
-      tmuxSupervisionReport: {
-        sessionName: "money-run",
-        status: "observing",
-        mutatesSession: false
-      }
-    });
-  });
-
   it("describes the packaged app probe plan for dry runs", async () => {
     const { stdout } = await runMoneyRunScript([
       "--session",
@@ -448,7 +407,6 @@ describe("money-run supervision smoke script", () => {
 
     expect(dryRun).toMatchObject({
       sessionName: "money-run",
-      command: "监督 tmux money-run 这个 session",
       appLaunchViaOpen: false,
       launchSkipped: true,
       approvalRequired: true,

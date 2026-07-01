@@ -87,7 +87,7 @@ describe("desktop session preflight script", () => {
     });
   });
 
-  it("creates generic desktop app capability readiness for smoke evidence", async () => {
+  it("creates generic desktop app capability readiness", async () => {
     const {
       createGenericDesktopCapabilityReadiness
     } = await importSmokePreflightScript();

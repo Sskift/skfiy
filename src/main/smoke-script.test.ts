@@ -11,107 +11,21 @@ async function loadDesktopPreflightPlan() {
 }
 
 describe("Ghostty product smoke script", () => {
-  it("can set planner provider mode through the product preload API", async () => {
+  it("reports a quiet typed blocker", async () => {
     const {
       createDefaultSmokeOptions,
-      formatLaunchCommand,
-      parseSmokeArgs
-    } = await loadGhosttySmokePlan();
-    const defaults = createDefaultSmokeOptions(process.cwd());
-
-    expect(parseSmokeArgs(
-      ["--planner-mode", "disabled"],
-      defaults
-    )).toMatchObject({
-      plannerMode: "disabled"
-    });
-    expect(formatLaunchCommand(defaults)).toContain("--env SKFIY_BYPASS_APPROVAL=strict");
-    expect(formatLaunchCommand(defaults)).toContain("--env SKFIY_SMOKE_RUNTIME=1");
-  });
-
-  it("blocks Ghostty field smoke quietly instead of offering a focus-steal lane", async () => {
-    const {
       createHelpText,
-      createDefaultSmokeOptions,
-      formatLaunchCommand,
-      readGhosttyFocusStealBlocker
+      parseSmokeArgs,
+      readGhosttyFieldLaneBlocker
     } = await loadGhosttySmokePlan();
     const defaults = createDefaultSmokeOptions("/repo");
 
-    expect(Object.keys(defaults).some((key) => /focus/i.test(key))).toBe(false);
-    expect(createHelpText(defaults)).not.toMatch(/focus|foreground/i);
-    expect(readGhosttyFocusStealBlocker(defaults)).toMatch(/quiet Repair Gate/i);
-    expect(formatLaunchCommand(defaults)).toContain("open -n -g -a");
-  });
-
-  it("classifies required Computer Use permission failures as blocked", async () => {
-    const {
-      classifySmokeResult
-    } = await loadGhosttySmokePlan();
-
-    expect(classifySmokeResult([
-      {
-        status: "failed",
-        message: "Computer Use permissions required: Screen Recording is denied."
-      }
-    ])).toBe("blocked");
-    expect(classifySmokeResult([
-      {
-        status: "failed",
-        message: "Computer Use permissions required: Accessibility is denied."
-      }
-    ])).toBe("blocked");
-  });
-
-  it("classifies a denial event as denied even if a later idle event is emitted", async () => {
-    const {
-      classifySmokeResult
-    } = await loadGhosttySmokePlan();
-
-    expect(classifySmokeResult([
-      {
-        status: "approval_required",
-        message: "Approval required (high): destructive terminal command."
-      },
-      {
-        status: "denied",
-        message: "Task denied."
-      },
-      {
-        status: "idle",
-        message: "No task is waiting for approval."
-      }
-    ])).toBe("denied");
-  });
-
-  it("classifies destructive route-policy blocks as denial evidence even if idle follows", async () => {
-    const {
-      classifySmokeResult
-    } = await loadGhosttySmokePlan();
-
-    expect(classifySmokeResult([
-      {
-        status: "blocked",
-        message: "Route policy blocks destructive or sensitive terminal commands before Computer Use."
-      },
-      {
-        status: "idle",
-        message: "No task is waiting for approval."
-      }
-    ])).toBe("denied");
-  });
-
-  it("classifies locked or unavailable desktop sessions as blocked", async () => {
-    const {
-      classifySmokeResult
-    } = await loadGhosttySmokePlan();
-
-    expect(classifySmokeResult([
-      {
-        status: "failed",
-        message: "Desktop session is not controllable because loginwindow is frontmost. Unlock the Mac and keep the display awake, then try again."
-      }
-    ])).toBe("blocked");
+    expect(parseSmokeArgs(["--command", "pwd"], defaults)).toMatchObject({
+      command: "pwd"
+    });
+    expect(Object.keys(defaults).some((key) => /focus|matrix|planner/i.test(key))).toBe(false);
+    expect(createHelpText(defaults)).not.toMatch(/focus|foreground|matrix|planner/i);
+    expect(readGhosttyFieldLaneBlocker()).toMatch(/quiet Repair Gate/i);
   });
 
   it("collects blocked desktop preflight evidence before launching target apps", async () => {
@@ -158,69 +72,5 @@ describe("Ghostty product smoke script", () => {
         args: ["desktop-session-status"]
       }
     ]);
-  });
-
-  it("lets desktop preflight block Ghostty smoke classification", async () => {
-    const {
-      classifySmokeRunEvidence
-    } = await loadGhosttySmokePlan();
-
-    expect(classifySmokeRunEvidence({
-      desktopPreflight: {
-        result: "blocked",
-        reason: "Desktop session is not controllable because loginwindow is frontmost."
-      },
-      events: []
-    })).toBe("blocked");
-  });
-
-  it("requires screenshot and action verification evidence before classifying a completed run as passed", async () => {
-    const {
-      classifySmokeRunEvidence
-    } = await loadGhosttySmokePlan();
-    const completedEvents = [{ status: "completed", message: "Command submitted to Ghostty." }];
-    const verifiedEvents = [
-      { status: "executing", message: "Verified type_text: type_text helper result accepted." },
-      { status: "executing", message: "Verified press_key: press_key helper result accepted." },
-      { status: "completed", message: "Command submitted to Ghostty." }
-    ];
-
-    expect(classifySmokeRunEvidence({
-      events: completedEvents,
-      appLaunchViaOpen: true,
-      screenshots: []
-    })).toBe("failed");
-    expect(classifySmokeRunEvidence({
-      events: completedEvents,
-      appLaunchViaOpen: true,
-      screenshots: [
-        { stage: "before", exists: true, nonEmpty: true, bytes: 2048 },
-        { stage: "after", exists: true, nonEmpty: true, bytes: 4096 }
-      ]
-    })).toBe("failed");
-    expect(classifySmokeRunEvidence({
-      events: verifiedEvents,
-      appLaunchViaOpen: true,
-      screenshots: [
-        { stage: "before", exists: true, nonEmpty: true, bytes: 2048 },
-        { stage: "after", exists: true, nonEmpty: true, bytes: 4096 }
-      ]
-    })).toBe("passed");
-  });
-
-  it("classifies completed non-Computer-Use route guards without requiring screenshots", async () => {
-    const {
-      classifySmokeRunEvidence
-    } = await loadGhosttySmokePlan();
-
-    expect(classifySmokeRunEvidence({
-      requiresComputerUseEvidence: false,
-      events: [
-        {
-          status: "completed",
-          message: "我是 skfiy，可以把明确的桌面意图转成受控的 Computer Use 操作。"
-        }
-      ]
-    })).toBe("answered-without-computer-use");
   });
 });

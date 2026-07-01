@@ -8,10 +8,9 @@ import { promisify } from "node:util";
 const execFileAsync = promisify(execFile);
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT_DIR = path.resolve(SCRIPT_DIR, "..");
-const DEFAULT_CDP_PORT = 9250;
 const WINDOW_FORMAT = "#{window_id}\t#{window_index}\t#{window_name}\t#{window_active}\t#{window_panes}";
 const PANE_FORMAT = "#{session_name}\t#{window_id}\t#{window_index}\t#{window_name}\t#{pane_id}\t#{pane_index}\t#{pane_active}\t#{pane_dead}\t#{pane_current_command}\t#{pane_title}";
-const MONEY_RUN_FOCUS_STEAL_MESSAGE =
+const MONEY_RUN_PACKAGED_APP_BLOCKER =
   "smoke:money-run packaged app lane requires manual desktop control and is disabled in the quiet Repair Gate.";
 
 export function createDefaultMoneyRunSupervisionOptions(rootDir = DEFAULT_ROOT_DIR) {
@@ -19,10 +18,6 @@ export function createDefaultMoneyRunSupervisionOptions(rootDir = DEFAULT_ROOT_D
     rootDir,
     appPath: path.join(rootDir, "dist", "skfiy.app"),
     sessionName: "money-run",
-    command: "监督 tmux money-run 这个 session",
-    port: DEFAULT_CDP_PORT,
-    timeoutMs: 12_000,
-    settleMs: 500,
     tailLines: 120,
     jsonOutputPath: undefined,
     modulePath: path.join(rootDir, "dist/main/computer-use/tmux-supervisor.js"),
@@ -42,23 +37,10 @@ export function parseMoneyRunSupervisionArgs(argv, defaults) {
     switch (arg) {
       case "--session":
         options.sessionName = readValue(argv, index, arg);
-        options.command = `监督 tmux ${options.sessionName} 这个 session`;
         index += 1;
         break;
       case "--app":
         options.appPath = path.resolve(readValue(argv, index, arg));
-        index += 1;
-        break;
-      case "--port":
-        options.port = readPositiveInteger(readValue(argv, index, arg), arg);
-        index += 1;
-        break;
-      case "--timeout-ms":
-        options.timeoutMs = readPositiveInteger(readValue(argv, index, arg), arg);
-        index += 1;
-        break;
-      case "--settle-ms":
-        options.settleMs = readPositiveInteger(readValue(argv, index, arg), arg);
         index += 1;
         break;
       case "--tail-lines":
@@ -151,9 +133,6 @@ export function createMoneyRunSupervisionHelpText(defaults) {
     "Options:",
     `  --app <path>           Packaged app bundle. Default: ${defaults.appPath}`,
     `  --session <name>       tmux session to supervise (default: ${defaults.sessionName})`,
-    `  --port <count>         remote debugging port for skfiy.app (default: ${defaults.port})`,
-    `  --timeout-ms <count>   timeout waiting for app/task events (default: ${defaults.timeoutMs})`,
-    `  --settle-ms <count>    settle delay after renderer calls (default: ${defaults.settleMs})`,
     `  --tail-lines <count>   recent lines captured per pane (default: ${defaults.tailLines})`,
     "  --output <path>        write the report JSON to a file instead of stdout only",
     "  --json-output <path>   compatibility alias for --output",
@@ -170,7 +149,6 @@ export function createMoneyRunSupervisionHelpText(defaults) {
 export function createMoneyRunProductDryRun(options) {
   return {
     sessionName: readSessionName(options),
-    command: options.command,
     appPath: options.appPath,
     appLaunchViaOpen: false,
     launchSkipped: true,
@@ -179,7 +157,7 @@ export function createMoneyRunProductDryRun(options) {
     mutatesSession: false,
     probePlan: createTmuxProbePlan(options),
     result: "blocked",
-    reason: readMoneyRunFocusStealBlocker({
+    reason: readMoneyRunPackagedAppBlocker({
       ...options,
       directTmux: false,
       dryRun: false
@@ -239,12 +217,12 @@ export async function runMoneyRunSupervision(options, io = createDefaultIo()) {
   });
 }
 
-export function readMoneyRunFocusStealBlocker(options) {
+export function readMoneyRunPackagedAppBlocker(options) {
   if (options.directTmux === true || options.dryRun === true) {
     return null;
   }
 
-  return MONEY_RUN_FOCUS_STEAL_MESSAGE;
+  return MONEY_RUN_PACKAGED_APP_BLOCKER;
 }
 
 function createDefaultIo() {
@@ -343,7 +321,6 @@ async function runMoneyRunProductSmoke(options) {
   return {
     timestamp: new Date().toISOString(),
     appPath: options.appPath,
-    command: options.command,
     sessionName: readSessionName(options),
     appLaunchViaOpen: false,
     launchSkipped: true,
@@ -353,93 +330,12 @@ async function runMoneyRunProductSmoke(options) {
     probePlan: createTmuxProbePlan(options),
     approvalMode: "unknown",
     result: "blocked",
-    reason: readMoneyRunFocusStealBlocker(options),
+    reason: readMoneyRunPackagedAppBlocker(options),
     cleanup: {
       attempted: false,
       result: "not-needed"
     }
   };
-}
-
-function readFinalTmuxSupervisionReport(events) {
-  return [...events]
-    .reverse()
-    .find((event) => event.status === "completed" && event.tmuxSupervisionReport)
-    ?.tmuxSupervisionReport;
-}
-
-export function createMoneyRunProductTaskEvidence({
-  events = [],
-  permissions,
-  turnReplay
-} = {}) {
-  const approvalMode = readMoneyRunApprovalMode(events, turnReplay);
-  const tmuxSupervisionReport = readFinalTmuxSupervisionReport(events);
-
-  return {
-    ...(permissions ? { permissions } : {}),
-    ...(tmuxSupervisionReport
-      ? { tmuxSupervisionReport: { ...tmuxSupervisionReport, mutatesSession: false } }
-      : {}),
-    approvalMode,
-    result: classifyMoneyRunProductEvidence({
-      approvalMode,
-      events
-    })
-  };
-}
-
-export function readMoneyRunApprovalMode(events, turnReplay) {
-  if (events.some((event) => event.status === "approval_required")) {
-    return "manual";
-  }
-
-  const approvalDecisions = Array.isArray(turnReplay?.transcript?.actions)
-    ? turnReplay.transcript.actions
-    : [];
-  if (approvalDecisions.some((action) => (
-    action?.type === "approval_decision"
-    && action.route === "tmux_supervision"
-    && action.decision === "bypassed"
-  ))) {
-    return "bypassed";
-  }
-
-  return "unknown";
-}
-
-export function classifyMoneyRunProductEvidence(input) {
-  const events = Array.isArray(input?.events) ? input.events : [];
-  const approvalMode = input?.approvalMode ?? readMoneyRunApprovalMode(events, input?.turnReplay);
-
-  if (approvalMode === "unknown") {
-    return "blocked";
-  }
-
-  if (!events.some((event) => event.status === "observing" && String(event.message).includes("Reading tmux session"))) {
-    return "blocked";
-  }
-
-  const finalEvent = events.at(-1);
-  if (finalEvent?.status === "completed") {
-    const message = String(finalEvent.message ?? "");
-    if (message.includes("supervision: observing.")) {
-      return "passed";
-    }
-    if (message.includes("supervision: needs_attention.")) {
-      return "needs_attention";
-    }
-    if (message.includes("supervision: blocked.")) {
-      return "blocked";
-    }
-    return "completed";
-  }
-
-  if (finalEvent?.status === "failed") {
-    return "blocked";
-  }
-
-  return "blocked";
 }
 
 export function readMoneyRunProcessExitCode(report, options = {}) {

@@ -356,13 +356,11 @@ npm run build
 ./dist/skfiy doctor --json
 npm run smoke:desktop-session -- --output .skfiy-smoke/desktop-session.json
 npm run smoke:ui -- --output .skfiy-smoke/ui-permission-onboarding.json
-npm run smoke:ghostty -- --matrix --output .skfiy-smoke/ghostty-matrix.json
 npm run smoke:chrome -- --output .skfiy-smoke/chrome-page.json
 npm run smoke:cli -- --output .skfiy-smoke/cli-command-matrix.json
 npm run smoke:dashboard -- --output .skfiy-smoke/dashboard.json
 npm run smoke:codex-plugin -- --output .skfiy-smoke/codex-plugin.json
-npm run smoke:finder -- --item-drag-drop --output .skfiy-smoke/finder-item-drag-drop.json
-npm run smoke:money-run -- --json-output .skfiy-smoke/money-run-supervision.json
+npm run smoke:money-run -- --direct-tmux --json-output .skfiy-smoke/money-run-supervision.json
 ```
 
 The UI smoke uses the compiled app bundle, drags the real desktop pet upward,
@@ -383,14 +381,10 @@ Screen Recording and Accessibility are the product blockers for Computer Use;
 other helper permission fields are diagnostic unless a future feature explicitly
 uses them.
 
-`smoke:money-run` is the first long-horizon supervision smoke for the
-post-release field task. By default it launches the compiled `dist/skfiy.app`
-with LaunchServices, sends the money-run supervision command through the
-renderer/preload/main IPC path, approves the read-only tmux probe, and records
-the task events plus the final `tmuxSupervisionReport`. The probes remain
-non-mutating: `tmux has-session`, `list-windows`, `list-panes`, and
-`capture-pane -p`. Use `--direct-tmux` only for parser diagnostics when you
-explicitly want to bypass the app product path.
+`smoke:money-run -- --direct-tmux` is a quiet read-only diagnostic for the
+long-horizon supervision path. It does not create sessions, send keys, attach,
+detach, or mutate panes; it only runs `tmux has-session`, `list-windows`,
+`list-panes`, and `capture-pane -p`.
 
 For renderer iteration, run `npm run dev:renderer`, then launch the built main
 process in another terminal with `npm run dev:electron`.

@@ -5,7 +5,7 @@ import {
   createDefaultFinderSmokeOptions,
   createHelpText,
   parseFinderSmokeArgs,
-  readFinderFocusStealBlocker
+  readFinderFieldLaneBlocker
 } from "./smoke-finder-plan.mjs";
 import { writeSmokeEvidence } from "./smoke-ghostty-plan.mjs";
 
@@ -26,10 +26,8 @@ async function main() {
     appPath: options.appPath,
     appLaunchViaOpen: false,
     launchSkipped: true,
-    targetMode: options.targetMode,
-    targetDir: options.targetDir,
     result: "blocked",
-    reason: readFinderFocusStealBlocker()
+    reason: readFinderFieldLaneBlocker()
   };
 
   if (options.outputPath) {
