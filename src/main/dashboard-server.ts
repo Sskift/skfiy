@@ -141,13 +141,6 @@ export function createDashboardHttpResponse(
     return jsonResponse(snapshot, body);
   }
 
-  if (url.pathname === "/events") {
-    const descriptor = createDescriptorFromOptions(options);
-    const snapshot = createSnapshotFromOptions(options, descriptor);
-
-    return eventStreamResponse(formatServerSentEvent("snapshot", snapshot), body);
-  }
-
   if (url.pathname === "/" || url.pathname === "/index.html") {
     return htmlResponse(renderDashboardHtml(), body);
   }
@@ -331,7 +324,7 @@ function createDescriptorFromOptions(
   });
 }
 
-export async function createDashboardChromeHostPolicyResponse(
+async function createDashboardChromeHostPolicyResponse(
   request: DashboardHttpRequest,
   options: DashboardHttpResponseOptions = {}
 ): Promise<DashboardHttpResponse> {
@@ -448,7 +441,7 @@ export async function createDashboardChromeHostPolicyResponse(
   });
 }
 
-export async function createDashboardChromeAccessRecoveryResponse(
+async function createDashboardChromeAccessRecoveryResponse(
   request: DashboardHttpRequest,
   options: DashboardHttpResponseOptions = {}
 ): Promise<DashboardHttpResponse> {
@@ -606,14 +599,6 @@ function jsonResponse(
       "cache-control": "no-store"
     },
     body: bodyOverride ?? `${JSON.stringify(value)}\n`
-  };
-}
-
-function eventStreamResponse(body: string, bodyOverride?: string): DashboardHttpResponse {
-  return {
-    status: 200,
-    headers: createEventStreamHeaders(),
-    body: bodyOverride ?? body
   };
 }
 
