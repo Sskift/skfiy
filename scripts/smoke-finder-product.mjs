@@ -21,7 +21,6 @@ import {
 } from "./smoke-finder-plan.mjs";
 import { writeSmokeEvidence } from "./smoke-ghostty-plan.mjs";
 import {
-  createDesktopSessionBlockedEvent,
   createDesktopSessionPreflightEvidence,
   isDesktopSessionPreflightBlocked
 } from "./smoke-desktop-preflight.mjs";
@@ -55,13 +54,14 @@ async function main() {
     stealsFocus: options.allowFocusSteal === true,
     targetMode: options.targetMode,
     targetDir: options.targetDir,
-    beforeTree: [],
-    afterTree: [],
-    events: [],
     result: "not-run"
   };
   let smokeLock;
   let launchedSkfiy = false;
+  let fixtureRoot;
+  let command;
+  let resolvedTargetDir;
+  let processesAfterCleanup;
 
   try {
     const focusStealBlocker = readFinderFocusStealBlocker(options);
@@ -84,7 +84,6 @@ async function main() {
       appPath: options.appPath
     });
     if (isDesktopSessionPreflightBlocked(evidence.desktopPreflight)) {
-      evidence.events = [createDesktopSessionBlockedEvent(evidence.desktopPreflight)];
       evidence.finderObservation = {
         result: "blocked",
         reason: evidence.desktopPreflight.reason
@@ -93,29 +92,29 @@ async function main() {
       return;
     }
 
-    evidence.resolvedTargetDir = options.targetDir
+    resolvedTargetDir = options.targetDir
       ? readFinderTargetDirectory(options.targetDir)
       : undefined;
-    evidence.fixtureRoot = await createFinderFixture(evidence.resolvedTargetDir ?? os.tmpdir());
-    evidence.targetDirSafety = createFinderTargetDirSafetyEvidence({
-      targetDir: evidence.resolvedTargetDir,
-      fixtureRoot: evidence.fixtureRoot
+    fixtureRoot = await createFinderFixture(resolvedTargetDir ?? os.tmpdir());
+    const targetDirSafety = createFinderTargetDirSafetyEvidence({
+      targetDir: resolvedTargetDir,
+      fixtureRoot
     });
-    assertFinderTargetDirSafety(evidence.targetDirSafety, options);
-    evidence.command = readFinderSmokeCommand(options.targetMode, evidence.fixtureRoot);
-    evidence.beforeTree = await readDirectoryTree(evidence.fixtureRoot);
+    evidence.targetDirSafety = summarizeFinderTargetDirSafety(targetDirSafety);
+    assertFinderTargetDirSafety(targetDirSafety, options);
+    command = readFinderSmokeCommand(options.targetMode, fixtureRoot);
 
     if (
       options.targetMode === "current-finder-folder"
       || options.targetMode === "drag-probe"
       || options.targetMode === "item-drag-drop"
     ) {
-      await openFinderFolder(evidence.fixtureRoot);
+      await openFinderFolder(fixtureRoot);
       await sleep(700);
     }
 
     if (options.targetMode === "selected-finder-folder") {
-      await selectFinderFolder(evidence.fixtureRoot);
+      await selectFinderFolder(fixtureRoot);
       await sleep(700);
     }
 
@@ -126,10 +125,9 @@ async function main() {
 
     await launchSkfiy(options);
     launchedSkfiy = true;
-    evidence.processesAfterLaunch = await readSkfiyProcesses();
 
     const page = await waitForRendererPage(options.port, options.timeoutMs);
-    await prepareFinderTargetForMode(options.targetMode, evidence.fixtureRoot);
+    await prepareFinderTargetForMode(options.targetMode, fixtureRoot);
     const cdp = await createCdpClient(page.webSocketDebuggerUrl);
     const sendCdp = (method, params, label) => withSmokeTimeout(
       cdp.send(method, params),
@@ -152,7 +150,7 @@ async function main() {
 
       await sendCdp("Runtime.evaluate", {
         expression:
-          `window.skfiy.runCommand(${JSON.stringify(evidence.command)}, { mode: "active" })`,
+          `window.skfiy.runCommand(${JSON.stringify(command)}, { mode: "active" })`,
         awaitPromise: true,
         returnByValue: true
       }, "Finder runCommand");
@@ -165,59 +163,48 @@ async function main() {
         awaitPromise: true,
         returnByValue: true
       }, "Finder getPermissions");
-      const runtimeStatus = await sendCdp("Runtime.evaluate", {
-        expression: "window.skfiy.getRuntimeStatus()",
-        awaitPromise: true,
-        returnByValue: true
-      }, "Finder getRuntimeStatus");
-      const startupWarnings = await sendCdp("Runtime.evaluate", {
-        expression: "window.skfiy.getStartupWarnings()",
-        awaitPromise: true,
-        returnByValue: true
-      }, "Finder getStartupWarnings");
-      const appPolicySettings = await sendCdp("Runtime.evaluate", {
-        expression: "window.skfiy.getAppPolicySettings()",
-        awaitPromise: true,
-        returnByValue: true
-      }, "Finder getAppPolicySettings");
+      const events = cdp.events;
 
       evidence.permissions = permissions.result?.value;
-      evidence.runtimeStatus = runtimeStatus.result?.value;
-      evidence.startupWarnings = startupWarnings.result?.value;
-      evidence.appPolicySettings = appPolicySettings.result?.value;
-      evidence.events = cdp.events;
-      evidence.finderObservation = readFinderObservation(cdp.events);
+      evidence.finderObservation = readFinderObservation(events);
       Object.assign(evidence, readFinderSmokeEventEvidence({
-        events: cdp.events,
+        events,
         finderObservation: evidence.finderObservation,
         targetMode: options.targetMode,
-        fixtureRoot: evidence.fixtureRoot
+        fixtureRoot
       }));
-      evidence.finderDragProbe = readFinderDragProbe(cdp.events, evidence.finderObservation);
+      evidence.finderDragProbe = readFinderDragProbe(events, evidence.finderObservation);
       evidence.finderItemDragDrop = readFinderItemDragDrop(
-        cdp.events,
+        events,
         evidence.finderObservation,
-        evidence.fixtureRoot
+        fixtureRoot
       );
-      applyPermissionBlockedFinderEvidence(evidence);
-      evidence.afterTree = await readDirectoryTree(evidence.fixtureRoot);
-      evidence.result = classifyFinderSmokeEvidence(evidence);
+      applyPermissionBlockedFinderEvidence(evidence, events);
+      const afterTree = await readDirectoryTree(fixtureRoot);
+      evidence.result = classifyFinderSmokeEvidence({
+        ...evidence,
+        events,
+        afterTree,
+        targetDir: resolvedTargetDir,
+        targetDirSafety,
+        fixtureRoot
+      });
     } catch (error) {
-      evidence.events = cdp.events;
-      evidence.finderObservation = readFinderObservation(cdp.events);
+      const events = cdp.events;
+      evidence.finderObservation = readFinderObservation(events);
       Object.assign(evidence, readFinderSmokeEventEvidence({
-        events: cdp.events,
+        events,
         finderObservation: evidence.finderObservation,
         targetMode: options.targetMode,
-        fixtureRoot: evidence.fixtureRoot
+        fixtureRoot
       }));
-      evidence.finderDragProbe = readFinderDragProbe(cdp.events, evidence.finderObservation);
+      evidence.finderDragProbe = readFinderDragProbe(events, evidence.finderObservation);
       evidence.finderItemDragDrop = readFinderItemDragDrop(
-        cdp.events,
+        events,
         evidence.finderObservation,
-        evidence.fixtureRoot
+        fixtureRoot
       );
-      applyPermissionBlockedFinderEvidence(evidence);
+      applyPermissionBlockedFinderEvidence(evidence, events);
       throw error;
     } finally {
       cdp.close();
@@ -237,10 +224,10 @@ async function main() {
       cleanupAttempted = true;
       await quitSkfiy();
       await sleep(700);
-      evidence.processesAfterCleanup = await readSkfiyProcesses();
+      processesAfterCleanup = await readSkfiyProcesses();
     }
-    if (evidence.fixtureRoot) {
-      await rm(evidence.fixtureRoot, { recursive: true, force: true });
+    if (fixtureRoot) {
+      await rm(fixtureRoot, { recursive: true, force: true });
       cleanupAttempted = true;
       fixtureRemoved = true;
     }
@@ -249,7 +236,7 @@ async function main() {
       cleanupAttempted,
       launchedSkfiy,
       fixtureRemoved,
-      skfiyProcesses: evidence.processesAfterCleanup
+      skfiyProcesses: processesAfterCleanup
     });
     await smokeLock?.release();
 
@@ -309,6 +296,17 @@ function assertFinderTargetDirSafety(targetDirSafety, options) {
   ) {
     throw new Error("--target-dir safety check failed: fixture root must be an isolated child directory.");
   }
+}
+
+function summarizeFinderTargetDirSafety(targetDirSafety) {
+  if (!targetDirSafety) {
+    return undefined;
+  }
+
+  return {
+    result: targetDirSafety.result,
+    fixtureInsideTargetDir: targetDirSafety.fixtureInsideTargetDir
+  };
 }
 
 async function createFinderFixture(parentDir) {
@@ -630,98 +628,6 @@ function readFinderObservation(events) {
   };
 }
 
-function readFinderSemanticObservation(events, finderObservation) {
-  const selectionEvent = events.find((event) => event?.finderSelection)?.finderSelection;
-
-  if (selectionEvent) {
-    return {
-      result: "passed",
-      source: selectionEvent.source,
-      frontmostBundleId: selectionEvent.frontmostBundleId,
-      targetPath: selectionEvent.targetPath,
-      selectedCount: Array.isArray(selectionEvent.selection)
-        ? selectionEvent.selection.length
-        : undefined,
-      selectedItems: Array.isArray(selectionEvent.selection)
-        ? selectionEvent.selection.map((item) => ({
-          path: item.path,
-          name: item.name,
-          kind: item.kind
-        }))
-        : []
-    };
-  }
-
-  const blockedEvent = events.find((event) => (
-    typeof event?.message === "string"
-    && event.message.includes("Verification failed (selection):")
-    && isPermissionBlockedMessage(event.message)
-  ));
-
-  if (blockedEvent) {
-    return {
-      result: "blocked",
-      reason: blockedEvent.message
-    };
-  }
-
-  if (finderObservation?.result === "blocked") {
-    return {
-      result: "blocked",
-      reason: `Skipped Finder semantic selection because Finder observe_app was blocked: ${finderObservation.reason}`
-    };
-  }
-
-  return {
-    result: "missing"
-  };
-}
-
-function readFinderPlanPreview(events) {
-  const preview = events.find((event) => event?.finderPlanPreview)?.finderPlanPreview;
-
-  if (preview) {
-    return {
-      result: "passed",
-      rootPath: preview.rootPath,
-      operationCount: preview.operationCount,
-      destructiveOperationCount: preview.destructiveOperationCount,
-      createFolders: Array.isArray(preview.createFolders) ? preview.createFolders : [],
-      moveFiles: Array.isArray(preview.moveFiles) ? preview.moveFiles : []
-    };
-  }
-
-  return {
-    result: "missing"
-  };
-}
-
-function readFinderPlanConfirmation(events) {
-  const confirmationIndex = events.findIndex((event) => (
-    event?.status === "approval_required"
-    && typeof event.message === "string"
-    && event.message.includes("Finder plan confirmation required")
-  ));
-
-  if (confirmationIndex === -1) {
-    return {
-      result: "missing"
-    };
-  }
-
-  const previewIndex = events.findIndex((event) => event?.finderPlanPreview);
-  const confirmationEvent = events[confirmationIndex];
-  const continuedAfterConfirmation = events.slice(confirmationIndex + 1).some((event) =>
-    event?.status !== "approval_required"
-  );
-
-  return {
-    result: continuedAfterConfirmation ? "passed" : "waiting",
-    reason: confirmationEvent.message.replace(/^.*Finder plan confirmation required:\s*/, ""),
-    confirmedAfterPreview: previewIndex !== -1 && previewIndex < confirmationIndex && continuedAfterConfirmation
-  };
-}
-
 function readFinderDragProbe(events, finderObservation) {
   const passedEvent = events.find((event) => (
     typeof event?.message === "string"
@@ -809,9 +715,9 @@ function readFinderItemDragDrop(events, finderObservation, fixtureRoot) {
   };
 }
 
-function applyPermissionBlockedFinderEvidence(evidence) {
+function applyPermissionBlockedFinderEvidence(evidence, events) {
   const permissionBlock = createPermissionBlockedFinderEvidence(evidence.permissions)
-    ?? createBlockedEnvironmentFinderEvidence(evidence.events);
+    ?? createBlockedEnvironmentFinderEvidence(events);
   if (!permissionBlock) {
     return;
   }

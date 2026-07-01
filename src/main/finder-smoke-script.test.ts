@@ -1,5 +1,6 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 interface FinderSmokePlanModule {
@@ -169,6 +170,20 @@ describe("Finder product smoke script", () => {
       ...defaults,
       allowFocusSteal: true
     })).not.toThrow();
+  });
+
+  it("keeps Finder scratch fields out of product smoke evidence", () => {
+    const source = readFileSync("scripts/smoke-finder-product.mjs", "utf8");
+
+    expect(source).not.toContain("evidence.fixtureRoot");
+    expect(source).not.toContain("evidence.events");
+    expect(source).not.toContain("evidence.beforeTree");
+    expect(source).not.toContain("evidence.afterTree");
+    expect(source).not.toContain("evidence.runtimeStatus");
+    expect(source).not.toContain("evidence.startupWarnings");
+    expect(source).not.toContain("evidence.appPolicySettings");
+    expect(source).not.toContain("evidence.processesAfterLaunch");
+    expect(source).not.toContain("evidence.processesAfterCleanup");
   });
 
   it("requires target-dir Finder evidence to use an isolated fixture inside the requested directory", async () => {
