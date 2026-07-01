@@ -368,7 +368,6 @@ async function runMoneyRunProductSmoke(options) {
     requirePassed: options.requirePassed === true,
     mutatesSession: false,
     probePlan: createTmuxProbePlan(options),
-    events: [],
     approvalMode: "unknown",
     result: "not-run"
   };
@@ -397,7 +396,6 @@ async function runMoneyRunProductSmoke(options) {
     await sleep(700);
     await launchSkfiy(options);
     launchedSkfiy = true;
-    evidence.processesAfterLaunch = await readSkfiyProcesses();
 
     const page = await waitForRendererPage(options.port, options.timeoutMs);
     const cdp = await createCdpClient(page.webSocketDebuggerUrl);
@@ -428,19 +426,12 @@ async function runMoneyRunProductSmoke(options) {
           await waitForTerminalTaskEvent(cdp, options.timeoutMs);
         }
 
-        evidence.events = cdp.events.slice(startIndex);
-        const tmuxSupervisionReport = readFinalTmuxSupervisionReport(evidence.events);
-        evidence.tmuxSupervisionReport = tmuxSupervisionReport
-          ? { ...tmuxSupervisionReport, mutatesSession: false }
-          : undefined;
-        evidence.permissions = await evaluateValue(cdp, "window.skfiy.getPermissions()");
-        evidence.runtimeStatus = await evaluateValue(cdp, "window.skfiy.getRuntimeStatus()");
-        evidence.startupWarnings = await evaluateValue(cdp, "window.skfiy.getStartupWarnings()");
-        evidence.turnReplay = await evaluateValue(cdp, "window.skfiy.getTurnReplay()");
-        evidence.approvalMode = readMoneyRunApprovalMode(evidence.events, evidence.turnReplay);
-        evidence.result = classifyMoneyRunProductEvidence(evidence);
+        Object.assign(evidence, createMoneyRunProductTaskEvidence({
+          events: cdp.events.slice(startIndex),
+          permissions: await evaluateValue(cdp, "window.skfiy.getPermissions()"),
+          turnReplay: await evaluateValue(cdp, "window.skfiy.getTurnReplay()")
+        }));
       } catch (error) {
-        evidence.events = cdp.events.slice(startIndex);
         throw error;
       }
     } finally {
@@ -455,11 +446,11 @@ async function runMoneyRunProductSmoke(options) {
       cleanupAttempted = true;
       await quitSkfiy();
       await sleep(700);
-      evidence.processesAfterCleanup = await readSkfiyProcesses();
     }
+    const processesAfterCleanup = cleanupAttempted ? await readSkfiyProcesses() : undefined;
     evidence.cleanup = createCleanupEvidence({
       cleanupAttempted,
-      skfiyProcesses: evidence.processesAfterCleanup
+      skfiyProcesses: processesAfterCleanup
     });
     await smokeLock?.release();
   }
@@ -472,6 +463,27 @@ function readFinalTmuxSupervisionReport(events) {
     .reverse()
     .find((event) => event.status === "completed" && event.tmuxSupervisionReport)
     ?.tmuxSupervisionReport;
+}
+
+export function createMoneyRunProductTaskEvidence({
+  events = [],
+  permissions,
+  turnReplay
+} = {}) {
+  const approvalMode = readMoneyRunApprovalMode(events, turnReplay);
+  const tmuxSupervisionReport = readFinalTmuxSupervisionReport(events);
+
+  return {
+    ...(permissions ? { permissions } : {}),
+    ...(tmuxSupervisionReport
+      ? { tmuxSupervisionReport: { ...tmuxSupervisionReport, mutatesSession: false } }
+      : {}),
+    approvalMode,
+    result: classifyMoneyRunProductEvidence({
+      approvalMode,
+      events
+    })
+  };
 }
 
 function assertMoneyRunProductSmokeReady(options) {
@@ -683,21 +695,19 @@ export function readMoneyRunApprovalMode(events, turnReplay) {
   return "unknown";
 }
 
-export function classifyMoneyRunProductEvidence(evidence) {
-  const approvalMode = evidence.approvalMode ?? readMoneyRunApprovalMode(
-    Array.isArray(evidence.events) ? evidence.events : [],
-    evidence.turnReplay
-  );
+export function classifyMoneyRunProductEvidence(input) {
+  const events = Array.isArray(input?.events) ? input.events : [];
+  const approvalMode = input?.approvalMode ?? readMoneyRunApprovalMode(events, input?.turnReplay);
 
   if (approvalMode === "unknown") {
     return "blocked";
   }
 
-  if (!evidence.events.some((event) => event.status === "observing" && String(event.message).includes("Reading tmux session"))) {
+  if (!events.some((event) => event.status === "observing" && String(event.message).includes("Reading tmux session"))) {
     return "blocked";
   }
 
-  const finalEvent = evidence.events.at(-1);
+  const finalEvent = events.at(-1);
   if (finalEvent?.status === "completed") {
     const message = String(finalEvent.message ?? "");
     if (message.includes("supervision: observing.")) {

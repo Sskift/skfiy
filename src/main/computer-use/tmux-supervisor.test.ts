@@ -405,7 +405,7 @@ describe("money-run supervision smoke script", () => {
         {
           status: "completed",
           message: "money-run supervision: observing. money-run has 1 window, 1 pane, and no obvious block markers.",
-          tmuxSupervisionReport: { sessionName: "money-run", mutatesSession: false }
+          tmuxSupervisionReport: { sessionName: "money-run", status: "observing", mutatesSession: true }
         }
       ];
       const turnReplay = {
@@ -419,18 +419,22 @@ describe("money-run supervision smoke script", () => {
           ]
         }
       };
-      console.log(JSON.stringify({
-        mode: moneyRun.readMoneyRunApprovalMode(events, turnReplay),
-        result: moneyRun.classifyMoneyRunProductEvidence({
-          approvalMode: moneyRun.readMoneyRunApprovalMode(events, turnReplay),
-          events
-        })
-      }));
+      console.log(JSON.stringify(moneyRun.createMoneyRunProductTaskEvidence({
+        events,
+        permissions: { screenRecording: "granted", accessibility: "granted" },
+        turnReplay
+      })));
     `);
 
     expect(JSON.parse(stdout)).toEqual({
-      mode: "bypassed",
-      result: "passed"
+      approvalMode: "bypassed",
+      permissions: { screenRecording: "granted", accessibility: "granted" },
+      result: "passed",
+      tmuxSupervisionReport: {
+        sessionName: "money-run",
+        status: "observing",
+        mutatesSession: false
+      }
     });
   });
 
