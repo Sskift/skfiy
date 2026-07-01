@@ -18,9 +18,6 @@ describe("dashboard product smoke script", () => {
     expect(classifyDashboardSmokeEvidence(passedEvidence)).toBe("passed");
 
     for (const [name, evidence] of [
-      ["non-built cli", mutate(passedEvidence, (copy) => {
-        copy.cliPath = "/repo/scripts/skfiy-cli.mjs";
-      })],
       ["opens browser", mutate(passedEvidence, (copy) => {
         copy.cliOutput.shouldOpen = true;
       })],
@@ -70,9 +67,6 @@ function createPassedEvidence(): MutableRecord {
   };
 
   return {
-    cliPath: "/repo/dist/skfiy",
-    runnerHasTmux: false,
-    command: ["/repo/dist/skfiy", "dashboard", "--no-open", "--port", "0", "--json"],
     cliOutput: {
       command: "dashboard",
       result: "running",

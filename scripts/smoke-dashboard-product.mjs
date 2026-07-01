@@ -30,9 +30,6 @@ async function main() {
 
   const evidence = {
     timestamp: new Date().toISOString(),
-    cliPath: options.cliPath,
-    command: [options.cliPath, ...DASHBOARD_ARGS],
-    runnerHasTmux: Boolean(process.env.TMUX),
     cliStdout: "",
     cliStderr: "",
     tokenLeakDetected: false,

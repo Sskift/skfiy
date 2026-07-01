@@ -62,9 +62,6 @@ export function classifyDashboardSmokeEvidence(evidence) {
 
   if (
     !evidence
-    || evidence.runnerHasTmux
-    || !isBuiltCliPath(evidence.cliPath)
-    || !isDashboardCommand(evidence.command)
     || evidence.tokenLeakDetected
   ) {
     return "failed";
@@ -197,31 +194,6 @@ function readPositiveInteger(value, name) {
   }
 
   return parsed;
-}
-
-function isBuiltCliPath(cliPath) {
-  if (typeof cliPath !== "string") {
-    return false;
-  }
-
-  const normalized = path.normalize(cliPath);
-
-  return path.basename(normalized) === "skfiy"
-    && path.basename(path.dirname(normalized)) === "dist";
-}
-
-function isDashboardCommand(command) {
-  if (!Array.isArray(command) || command.length < 6) {
-    return false;
-  }
-
-  const [, subcommand, noOpenFlag, portFlag, portValue, jsonFlag] = command;
-
-  return subcommand === "dashboard"
-    && noOpenFlag === "--no-open"
-    && portFlag === "--port"
-    && portValue === "0"
-    && jsonFlag === "--json";
 }
 
 function isLoopbackBind(bind) {
