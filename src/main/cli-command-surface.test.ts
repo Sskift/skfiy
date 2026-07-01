@@ -1049,12 +1049,12 @@ describe("CLI command surface", () => {
 
     expect(output.extension).toMatchObject({
       state: "connected",
+      pageControl: {
+        state: "ready"
+      },
       connection: {
         state: "connected",
-        messageType: "skfiy.page.observe",
-        pageControl: {
-          state: "ready"
-        }
+        messageType: "skfiy.page.observe"
       }
     });
     const extension = output.extension as Record<string, any>;
@@ -1064,6 +1064,7 @@ describe("CLI command surface", () => {
     expect(extension.connection).not.toHaveProperty("latestCommand");
     expect(extension.connection).not.toHaveProperty("pageTabs");
     expect(extension.connection).not.toHaveProperty("pageObservation");
+    expect(extension.connection).not.toHaveProperty("pageControl");
     expect(stdout).not.toContain("old-secret");
     expect(stdout).not.toContain("old private tab");
     expect(stdout).not.toContain("stale.example.test");

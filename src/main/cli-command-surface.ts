@@ -1798,23 +1798,8 @@ function createExtensionReadiness(
   const extensionIds = context.extensionIds.length > 0
     ? context.extensionIds
     : readStringArray(nativeHost?.extensionIds);
-  const connection = readRecord(extension?.connection);
-  const setupGuideFields = createChromeSetupGuideFields({
-    extensionState,
-    nativeHostState,
-    liveConnection,
-    extensionIds,
-    cliShimPath: context.cliShimPath,
-    manifestPath: readString(nativeHost?.manifestPath),
-    allowedOrigins: readStringArray(extension?.allowedOrigins).length > 0
-      ? readStringArray(extension?.allowedOrigins)
-      : readStringArray(nativeHost?.allowedOrigins),
-    expectedAllowedOrigins: readStringArray(nativeHost?.expectedAllowedOrigins),
-    nativeHostReason: readString(nativeHost?.reason) ?? readString(extension?.reason),
-    hostPolicy,
-    connectionPath: readString(connection?.path),
-    connectionState: readString(connection?.state),
-    connectionReason: readString(connection?.reason)
+  const recoveryFields = compactRecord({
+    nextAction: readString(extension?.nextAction)
   });
   const observed = extensionIds.length > 0
     || extensionState !== "unknown"
@@ -1831,7 +1816,7 @@ function createExtensionReadiness(
       ...(pageSafety ? { pageSafety } : {}),
       ...(pageControl ? { pageControl } : {}),
       blockers: [],
-      ...setupGuideFields
+      ...recoveryFields
     };
   }
 
@@ -1878,7 +1863,7 @@ function createExtensionReadiness(
     ...(readString(nativeHost?.manifestPath) ? { manifestPath: readString(nativeHost?.manifestPath) } : {}),
     ...(context.cliShimPath ? { cliShimPath: context.cliShimPath } : {}),
     blockers,
-    ...setupGuideFields
+    ...recoveryFields
   };
 }
 
@@ -2193,6 +2178,7 @@ function sanitizeChromeExtensionConnectionForOutput(
     pageScreenshot: _pageScreenshot,
     pageTabs: _pageTabs,
     latestCommand: _latestCommand,
+    pageControl: _pageControl,
     ...safeConnection
   } = connection;
 
@@ -2226,13 +2212,13 @@ function createChromeExtensionStatusWithPageCapabilities(
       extensionIds: input.context.extensionIds.length > 0
         ? input.context.extensionIds
         : readStringArray(input.nativeHost?.extensionIds),
-      connection: readRecord(extension.connection) ?? input.connection,
+      connection: input.connection ?? readRecord(extension.connection),
       hostPolicy: readRecord(extension.hostPolicy) ?? input.hostPolicy
     });
   const pageControl = normalizeChromePageControlCapability({
     extension,
     nativeHost: input.nativeHost,
-    connection: readRecord(extension.connection) ?? input.connection,
+    connection: input.connection ?? readRecord(extension.connection),
     context: input.context
   });
 
@@ -2624,8 +2610,7 @@ function createChromeSetupGuideFields(input: ChromeSetupGuideInput): Record<stri
 
   return {
     nextAction: setupGuide.nextAction,
-    setupGuide,
-    copyableCommands: setupGuide.copyableCommands
+    setupGuide
   };
 }
 
@@ -3722,10 +3707,7 @@ async function runChromeNativeHostCli({
         ...extension,
         ...setupGuideFields
       },
-      nativeHost: {
-        ...nativeHost,
-        ...setupGuideFields
-      },
+      nativeHost,
       setupGuide: setupGuideFields.setupGuide
     }, null, 2)}\n`);
     return 0;
