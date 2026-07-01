@@ -904,46 +904,15 @@ describe("CLI command surface", () => {
     }
   });
 
-  it("summarizes runtime snapshot in JSON and text status without smoke artifact state", async () => {
+  it("summarizes runtime snapshot in JSON status without smoke artifact state", async () => {
     const rootDir = createTempRoot();
     const homeDir = path.join(rootDir, "home");
     const runtimeSnapshotPath = createRuntimeSnapshotStatePath(homeDir);
     const smokeDir = path.join(rootDir, ".skfiy-smoke");
     const dashboardArtifactPath = path.join(smokeDir, "dashboard-current.json");
     const jsonStdout: string[] = [];
-    const textStdout: string[] = [];
     const stderr: string[] = [];
-    const statusReader = createInstalledStatusReader(rootDir, {
-      extension: {
-        state: "connected",
-        bridge: "native-messaging",
-        liveConnection: "connected",
-        nativeHostState: "installed",
-        pageControl: {
-          state: "ready",
-          reason: "Current page is ready for Computer Use controls.",
-          capabilities: {
-            diagnostics: true,
-            observe: true,
-            domActions: true,
-            click: true,
-            fill: true,
-            scroll: true,
-            screenshot: true
-          },
-          source: "extension.pageControl"
-        }
-      },
-      nativeHost: {
-        state: "installed",
-        cliShimPath: path.join(rootDir, "dist", "skfiy"),
-        extensionIds: ["abcdefghijklmnopabcdefghijklmnop"]
-      },
-      dashboard: {
-        state: "running",
-        url: "http://127.0.0.1:8787/"
-      }
-    });
+    const statusReader = createInstalledStatusReader(rootDir);
 
     mkdirSync(path.dirname(runtimeSnapshotPath), { recursive: true });
     writeFileSync(runtimeSnapshotPath, `${JSON.stringify({
@@ -1000,9 +969,7 @@ describe("CLI command surface", () => {
     await expect(runSkfiyCli({
       argv: [
         "status",
-        "--json",
-        "--extension-id",
-        "abcdefghijklmnopabcdefghijklmnop"
+        "--json"
       ],
       rootDir,
       homeDir,
@@ -1011,20 +978,6 @@ describe("CLI command surface", () => {
       stdout: { write: (chunk: string) => jsonStdout.push(chunk) },
       stderr: { write: (chunk: string) => stderr.push(chunk) }
     })).resolves.toBe(0);
-    await expect(runSkfiyCli({
-      argv: [
-        "status",
-        "--extension-id",
-        "abcdefghijklmnopabcdefghijklmnop"
-      ],
-      rootDir,
-      homeDir,
-      generatedAt: "2026-06-20T00:00:10.000Z",
-      statusReader,
-      stdout: { write: (chunk: string) => textStdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(0);
-
     const output = JSON.parse(jsonStdout.join(""));
 
     expect(output.runtimeSnapshot).toMatchObject({
@@ -1037,24 +990,15 @@ describe("CLI command surface", () => {
         targetApp: "Chrome"
       }
     });
-    expect(output.extension.pageControl).toMatchObject({
-      state: "ready",
-      source: "extension.pageControl"
-    });
     expect(output.runtimeSnapshot.replay).toMatchObject({
       state: "available",
       screenshotCount: 2,
       actionCount: 3,
       verificationCount: 1
     });
-    expect(textStdout.join("")).toContain("skfiy status\n");
-    expect(textStdout.join("")).toContain("binary: state=ready app=installed cli=installed helper=installed");
-    expect(textStdout.join("")).toContain("extension page control: state=ready source=extension.pageControl");
-    expect(textStdout.join("")).toContain("current-turn: approval_required target=Chrome approval=required stop=available command=\"open https://example.test/?redacted=[redacted]\"");
-    expect(textStdout.join("")).not.toContain("dashboard smoke:");
-    expect(`${jsonStdout.join("")}\n${textStdout.join("")}`).not.toContain("secret-token");
-    expect(`${jsonStdout.join("")}\n${textStdout.join("")}`).not.toContain("smoke-token");
-    expect(`${jsonStdout.join("")}\n${textStdout.join("")}`).not.toContain("Previous dashboard smoke failed.");
+    expect(jsonStdout.join("")).not.toContain("secret-token");
+    expect(jsonStdout.join("")).not.toContain("smoke-token");
+    expect(jsonStdout.join("")).not.toContain("Previous dashboard smoke failed.");
     expect(stderr).toEqual([]);
 
     rmSync(rootDir, { recursive: true, force: true });

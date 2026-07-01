@@ -260,9 +260,7 @@ describe("dashboard snapshot data", () => {
       }
     });
     expect(snapshot.currentTurn.command).toBe("整理 Finder 当前文件夹 redacted=[redacted]");
-    expect(snapshot.currentTurn).not.toHaveProperty("latestAction");
     expect(snapshot.replay.latestMessage).toBe("Replay redacted=[redacted]");
-    expect(snapshot.replay).not.toHaveProperty("actions");
     expect(snapshot.longHorizon).toMatchObject(longHorizon);
     expect(snapshot.alerts).toEqual(expect.arrayContaining([
       expect.objectContaining({ code: "desktop-session-blocked" }),

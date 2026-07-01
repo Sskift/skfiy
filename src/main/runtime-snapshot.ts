@@ -13,11 +13,6 @@ export interface RuntimeSnapshotIo {
   rename?: (oldPath: string, newPath: string) => Promise<void>;
 }
 
-export interface RuntimeSnapshotReadIo {
-  exists: (targetPath: string) => boolean;
-  readFile: (targetPath: string) => string;
-}
-
 export interface RuntimeSnapshotInput {
   replay: TurnReplay | null;
   currentTurn?: RuntimeSnapshotCurrentTurnInput;
@@ -37,11 +32,6 @@ export interface RuntimeTurnMarkerInput {
 export interface RuntimeTurnMarkerWriteInput extends RuntimeTurnMarkerInput {
   homeDir: string;
   io?: RuntimeSnapshotIo;
-}
-
-export interface RuntimeSnapshotReadInput {
-  homeDir?: string;
-  io: RuntimeSnapshotReadIo;
 }
 
 export interface RuntimeSnapshot {
@@ -216,67 +206,6 @@ export async function writeRuntimeTurnMarker({
   }
 
   return marker;
-}
-
-export function readRuntimeSnapshotPanels({
-  homeDir,
-  io
-}: RuntimeSnapshotReadInput): {
-  currentTurn: Record<string, unknown>;
-  replay: Record<string, unknown>;
-} {
-  if (!homeDir) {
-    return createMissingRuntimePanels("Home directory is required to locate the runtime snapshot.");
-  }
-
-  const snapshotPath = createRuntimeSnapshotStatePath(homeDir);
-  if (!io.exists(snapshotPath)) {
-    return createMissingRuntimePanels("Runtime snapshot has not been recorded yet.", snapshotPath);
-  }
-
-  try {
-    const parsed = JSON.parse(io.readFile(snapshotPath)) as unknown;
-    const snapshot = readRecord(parsed);
-    const currentTurn = readRecord(snapshot?.currentTurn);
-    const replay = readRecord(snapshot?.replay);
-
-    if (snapshot?.schemaVersion !== RUNTIME_SNAPSHOT_SCHEMA_VERSION || !currentTurn || !replay) {
-      return createMissingRuntimePanels("Runtime snapshot is not a valid skfiy snapshot.", snapshotPath);
-    }
-
-    return {
-      currentTurn: { ...currentTurn },
-      replay: { ...replay }
-    };
-  } catch (error) {
-    return createMissingRuntimePanels(
-      error instanceof Error ? error.message : String(error),
-      snapshotPath
-    );
-  }
-}
-
-function createMissingRuntimePanels(
-  reason: string,
-  pathValue?: string
-): {
-  currentTurn: Record<string, unknown>;
-  replay: Record<string, unknown>;
-} {
-  return {
-    currentTurn: {
-      state: "idle",
-      source: "runtime-snapshot",
-      reason,
-      ...(pathValue ? { path: pathValue } : {})
-    },
-    replay: {
-      state: "empty",
-      source: "runtime-snapshot",
-      reason,
-      ...(pathValue ? { path: pathValue } : {})
-    }
-  };
 }
 
 function readTurnStateFromOutcome(outcome: string): string {

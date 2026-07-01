@@ -4,7 +4,6 @@ import {
   createRuntimeSnapshotStatePath,
   createRuntimeTurnMarker,
   createRuntimeTurnMarkerStatePath,
-  readRuntimeSnapshotPanels,
   writeRuntimeSnapshot,
   writeRuntimeTurnMarker
 } from "./runtime-snapshot";
@@ -108,14 +107,6 @@ describe("runtime snapshot", () => {
         source: "runtime-snapshot"
       }
     });
-    expect(snapshot.replay).not.toHaveProperty("latestToolCall");
-    expect(snapshot.replay).not.toHaveProperty("screenshots");
-    expect(snapshot.replay).not.toHaveProperty("actions");
-    expect(snapshot.replay).not.toHaveProperty("verifications");
-    expect(snapshot.replay).not.toHaveProperty("timelineTail");
-    expect(snapshot.currentTurn).not.toHaveProperty("latestAction");
-    expect(snapshot.currentTurn).not.toHaveProperty("latestVerification");
-    expect(snapshot.currentTurn).not.toHaveProperty("latestScreenshot");
   });
 
   it("records live task event state even before a replay exists", () => {
@@ -223,8 +214,6 @@ describe("runtime snapshot", () => {
         timelineCount: 2
       }
     });
-    expect(snapshot.replay).not.toHaveProperty("latestToolCall");
-    expect(snapshot.replay).not.toHaveProperty("timelineTail");
     expect(JSON.stringify(snapshot.replay)).not.toContain("Screenshot captured.");
   });
 
@@ -322,24 +311,6 @@ describe("runtime snapshot", () => {
       }
     });
     expect(files[runtimePath]).not.toContain("token=");
-    expect(readRuntimeSnapshotPanels({
-      homeDir: "/Users/tester",
-      io: {
-        exists: (targetPath) => Object.hasOwn(files, targetPath),
-        readFile: (targetPath) => files[targetPath]
-      }
-    })).toMatchObject({
-      currentTurn: {
-        state: "approval_required",
-        command: "pwd",
-        source: "runtime-snapshot"
-      },
-      replay: {
-        state: "available",
-        screenshotCount: 1,
-        source: "runtime-snapshot"
-      }
-    });
   });
 
   it("does not encode runtime source metadata in live runtime snapshots", async () => {

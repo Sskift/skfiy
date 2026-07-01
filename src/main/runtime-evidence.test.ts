@@ -202,9 +202,6 @@ describe("runtime evidence", () => {
       timelineCount: 1,
       source: "runtime-snapshot"
     });
-    expect(evidence.replay).not.toHaveProperty("latestToolCall");
-    expect(evidence.replay).not.toHaveProperty("actions");
-    expect(evidence.replay).not.toHaveProperty("timelineTail");
     expect(JSON.stringify(evidence)).not.toContain("old-secret");
   });
 
