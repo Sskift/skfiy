@@ -5,24 +5,9 @@ import {
   readChromeApprovalPolicyHost
 } from "./chrome-approval-policy";
 import type { CommandRoute } from "./task-routing";
+import { createMemoryChromeIo } from "../test/chrome-memory-io";
 
 describe("Chrome approval host policy", () => {
-  function createMemoryChromeHostPolicyIo(files: Record<string, string> = {}) {
-    const store = { ...files };
-
-    return {
-      files: store,
-      exists: async (targetPath: string) => Object.hasOwn(store, targetPath),
-      mkdir: async (targetPath: string) => {
-        store[targetPath] = store[targetPath] ?? "__dir__";
-      },
-      readFile: async (targetPath: string) => store[targetPath],
-      writeFile: async (targetPath: string, content: string) => {
-        store[targetPath] = content;
-      }
-    };
-  }
-
   const chromeRoute: CommandRoute = {
     kind: "chrome",
     bundleId: "com.google.Chrome"
@@ -42,7 +27,7 @@ describe("Chrome approval host policy", () => {
 
   it("writes approved Chrome hosts as current-turn allow entries", async () => {
     const statePath = createChromeHostPolicyStatePath("/Users/tester");
-    const io = createMemoryChromeHostPolicyIo();
+    const io = createMemoryChromeIo();
 
     await expect(applyApprovedChromeTaskHostPolicy({
       command: "打开 Chrome 测试页面 https://Example.com/docs 并提取正文",
@@ -90,7 +75,7 @@ describe("Chrome approval host policy", () => {
 
   it("does not downgrade an already always-allowed Chrome host", async () => {
     const statePath = createChromeHostPolicyStatePath("/Users/tester");
-    const io = createMemoryChromeHostPolicyIo({
+    const io = createMemoryChromeIo({
       [statePath]: JSON.stringify({
         schemaVersion: 1,
         policy: {
@@ -121,7 +106,7 @@ describe("Chrome approval host policy", () => {
 
   it("does not let approval bypass blocked Chrome hosts", async () => {
     const statePath = createChromeHostPolicyStatePath("/Users/tester");
-    const io = createMemoryChromeHostPolicyIo({
+    const io = createMemoryChromeIo({
       [statePath]: JSON.stringify({
         schemaVersion: 1,
         policy: {
@@ -147,7 +132,7 @@ describe("Chrome approval host policy", () => {
 
   it("fails closed when the stored Chrome host policy is invalid", async () => {
     const statePath = createChromeHostPolicyStatePath("/Users/tester");
-    const io = createMemoryChromeHostPolicyIo({
+    const io = createMemoryChromeIo({
       [statePath]: "{"
     });
 
@@ -165,7 +150,7 @@ describe("Chrome approval host policy", () => {
   });
 
   it("skips non-Chrome routes and Chrome commands without an HTTP host", async () => {
-    const io = createMemoryChromeHostPolicyIo();
+    const io = createMemoryChromeIo();
 
     await expect(applyApprovedChromeTaskHostPolicy({
       command: "打开 Ghostty 执行 pwd 并截图",

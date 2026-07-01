@@ -8,25 +8,7 @@ import {
   createChromeReadinessConnectionPath,
   createChromeReadinessDiagnostics
 } from "./chrome-readiness";
-
-function createMemoryChromeReadinessIo(files: Record<string, string> = {}) {
-  const store = { ...files };
-
-  return {
-    files: store,
-    exists: async (targetPath: string) => Object.hasOwn(store, targetPath),
-    mkdir: async (targetPath: string) => {
-      store[targetPath] = store[targetPath] ?? "__dir__";
-    },
-    readFile: async (targetPath: string) => store[targetPath],
-    writeFile: async (targetPath: string, content: string) => {
-      store[targetPath] = content;
-    },
-    rm: async (targetPath: string) => {
-      delete store[targetPath];
-    }
-  };
-}
+import { createMemoryChromeIo } from "../test/chrome-memory-io";
 
 describe("Chrome extension readiness diagnostics", () => {
   const homeDir = "/Users/tester";
@@ -60,7 +42,7 @@ describe("Chrome extension readiness diagnostics", () => {
       cliShimPath,
       extensionIds
     });
-    const io = createMemoryChromeReadinessIo({
+    const io = createMemoryChromeIo({
       [cliShimPath]: "#!/usr/bin/env node\n",
       [manifestPath]: JSON.stringify(manifest),
       [hostPolicyPath]: JSON.stringify({
@@ -187,7 +169,7 @@ describe("Chrome extension readiness diagnostics", () => {
   });
 
   it("reports needs_setup when the packaged native host manifest is missing", async () => {
-    const io = createMemoryChromeReadinessIo({
+    const io = createMemoryChromeIo({
       [cliShimPath]: "#!/usr/bin/env node\n"
     });
 
@@ -249,7 +231,7 @@ describe("Chrome extension readiness diagnostics", () => {
       cliShimPath,
       extensionIds
     });
-    const io = createMemoryChromeReadinessIo({
+    const io = createMemoryChromeIo({
       [cliShimPath]: "#!/usr/bin/env node\n",
       [manifestPath]: JSON.stringify(manifest),
       [hostPolicyPath]: "{"

@@ -11,27 +11,9 @@ import {
   resetChromeHostPolicyState,
   writeChromeHostPolicyState
 } from "./chrome-host-policy";
+import { createMemoryChromeIo } from "../test/chrome-memory-io";
 
 describe("Chrome host policy", () => {
-  function createMemoryChromeHostPolicyIo(files: Record<string, string> = {}) {
-    const store = { ...files };
-
-    return {
-      files: store,
-      exists: async (targetPath: string) => Object.hasOwn(store, targetPath),
-      mkdir: async (targetPath: string) => {
-        store[targetPath] = store[targetPath] ?? "__dir__";
-      },
-      readFile: async (targetPath: string) => store[targetPath],
-      writeFile: async (targetPath: string, content: string) => {
-        store[targetPath] = content;
-      },
-      rm: async (targetPath: string) => {
-        delete store[targetPath];
-      }
-    };
-  }
-
   it("starts from ask-by-default and asks for hosts without an allow/block entry", () => {
     const policy = createDefaultChromeHostPolicy();
 
@@ -136,7 +118,7 @@ describe("Chrome host policy", () => {
 
   it("reads and writes the user-level Chrome host policy state", async () => {
     const statePath = createChromeHostPolicyStatePath("/Users/tester");
-    const io = createMemoryChromeHostPolicyIo();
+    const io = createMemoryChromeIo();
 
     await expect(readChromeHostPolicyState({
       homeDir: "/Users/tester",
@@ -199,7 +181,7 @@ describe("Chrome host policy", () => {
 
   it("resets the user-level Chrome host policy state back to the default file absence", async () => {
     const statePath = createChromeHostPolicyStatePath("/Users/tester");
-    const io = createMemoryChromeHostPolicyIo({
+    const io = createMemoryChromeIo({
       [statePath]: JSON.stringify({
         schemaVersion: 1,
         policy: {
@@ -226,7 +208,7 @@ describe("Chrome host policy", () => {
 
   it("fails closed to ask-by-default when the host policy file is invalid", async () => {
     const statePath = createChromeHostPolicyStatePath("/Users/tester");
-    const io = createMemoryChromeHostPolicyIo({
+    const io = createMemoryChromeIo({
       [statePath]: "{"
     });
 

@@ -16,28 +16,10 @@ import {
   uninstallChromeNativeHost,
   writeChromeExtensionConnectionHeartbeat
 } from "./chrome-native-host";
+import { createMemoryChromeIo } from "../test/chrome-memory-io";
 
 const EXTENSION_ID = "abcdefghijklmnopabcdefghijklmnop";
 const EXTENSION_ORIGIN = `chrome-extension://${EXTENSION_ID}/`;
-
-function createMemoryChromeHostIo(files: Record<string, string> = {}) {
-  const store = { ...files };
-
-  return {
-    files: store,
-    exists: async (targetPath: string) => Object.hasOwn(store, targetPath),
-    mkdir: async (targetPath: string) => {
-      store[targetPath] = store[targetPath] ?? "__dir__";
-    },
-    readFile: async (targetPath: string) => store[targetPath],
-    writeFile: async (targetPath: string, content: string) => {
-      store[targetPath] = content;
-    },
-    rm: async (targetPath: string) => {
-      delete store[targetPath];
-    }
-  };
-}
 
 async function runFramedNativeHost(
   chunks: Buffer[],
@@ -116,7 +98,7 @@ describe("Chrome Native Messaging host plan", () => {
   });
 
   it("installs the user-level manifest with a built CLI shim path", async () => {
-    const io = createMemoryChromeHostIo({
+    const io = createMemoryChromeIo({
       "/repo/dist/skfiy": "#!/usr/bin/env node\n"
     });
 
@@ -152,7 +134,7 @@ describe("Chrome Native Messaging host plan", () => {
       homeDir: "/Users/tester",
       cliShimPath: "/repo/dist/skfiy",
       extensionIds: [EXTENSION_ID],
-      io: createMemoryChromeHostIo({
+      io: createMemoryChromeIo({
         "/repo/dist/skfiy": "#!/usr/bin/env node\n",
         [manifestPath]: JSON.stringify(manifest)
       })
@@ -188,7 +170,7 @@ describe("Chrome Native Messaging host plan", () => {
       homeDir: "/Users/tester",
       cliShimPath: "/repo/dist/skfiy",
       extensionIds: [EXTENSION_ID],
-      io: createMemoryChromeHostIo({
+      io: createMemoryChromeIo({
         "/repo/dist/skfiy": "#!/usr/bin/env node\n"
       })
     })).resolves.toMatchObject({
@@ -200,7 +182,7 @@ describe("Chrome Native Messaging host plan", () => {
       homeDir: "/Users/tester",
       cliShimPath: "/repo/dist/skfiy",
       extensionIds: [EXTENSION_ID],
-      io: createMemoryChromeHostIo({
+      io: createMemoryChromeIo({
         "/repo/dist/skfiy": "#!/usr/bin/env node\n",
         [manifestPath]: JSON.stringify({
           ...manifest,
@@ -232,7 +214,7 @@ describe("Chrome Native Messaging host plan", () => {
       homeDir: "/Users/tester",
       cliShimPath: "/repo/dist/skfiy",
       extensionIds: ["abcdefghijklmnopabcdefghijklmnop", "bcdefghijklmnopabcdefghijklmnopa"],
-      io: createMemoryChromeHostIo({
+      io: createMemoryChromeIo({
         "/repo/dist/skfiy": "#!/usr/bin/env node\n",
         [manifestPath]: JSON.stringify({
           ...manifest,
@@ -277,7 +259,7 @@ describe("Chrome Native Messaging host plan", () => {
 
   it("uninstalls the user-level manifest without touching the CLI shim", async () => {
     const manifestPath = "/Users/tester/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json";
-    const io = createMemoryChromeHostIo({
+    const io = createMemoryChromeIo({
       "/repo/dist/skfiy": "#!/usr/bin/env node\n",
       [manifestPath]: "{}"
     });
@@ -297,7 +279,7 @@ describe("Chrome Native Messaging host plan", () => {
   });
 
   it("records and classifies Chrome extension native-message heartbeat state", async () => {
-    const io = createMemoryChromeHostIo();
+    const io = createMemoryChromeIo();
     const statePath = createChromeExtensionConnectionStatePath("/Users/tester");
 
     await expect(readChromeExtensionConnectionStatus({
@@ -357,7 +339,7 @@ describe("Chrome Native Messaging host plan", () => {
   });
 
   it("preserves the latest page-control command when readiness health follows it", async () => {
-    const io = createMemoryChromeHostIo();
+    const io = createMemoryChromeIo();
     const statePath = createChromeExtensionConnectionStatePath("/Users/tester");
 
     await writeChromeExtensionConnectionHeartbeat({
@@ -424,7 +406,7 @@ describe("Chrome Native Messaging host plan", () => {
   });
 
   it("preserves latest tab discovery payload when readiness health follows it", async () => {
-    const io = createMemoryChromeHostIo();
+    const io = createMemoryChromeIo();
     const statePath = createChromeExtensionConnectionStatePath("/Users/tester");
 
     await writeChromeExtensionConnectionHeartbeat({
@@ -522,7 +504,7 @@ describe("Chrome Native Messaging host plan", () => {
   });
 
   it("writes Chrome extension heartbeat state through an atomic temp-file rename when available", async () => {
-    const io = createMemoryChromeHostIo();
+    const io = createMemoryChromeIo();
     const renames: Array<{ sourcePath: string; targetPath: string }> = [];
     const atomicIo = {
       ...io,
@@ -797,7 +779,7 @@ describe("Chrome Native Messaging bridge runtime", () => {
 
   it("returns configured host policy over the native host policy request path", async () => {
     const statePath = "/Users/tester/Library/Application Support/skfiy/chrome-host-policy.json";
-    const io = createMemoryChromeHostIo({
+    const io = createMemoryChromeIo({
       [statePath]: JSON.stringify({
         schemaVersion: 1,
         policy: {
