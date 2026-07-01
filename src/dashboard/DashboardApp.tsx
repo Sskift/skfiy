@@ -19,14 +19,12 @@ import {
   fetchDashboardSnapshot,
   fetchProviderSettings,
   postChromeAccessRecovery,
-  postChromeHostPolicyAction,
-  postPlannerProviderSettings
+  postChromeHostPolicyAction
 } from "./api";
 import type {
   DashboardChromeAccessRecoveryRequest,
   DashboardChromeHostPolicyActionRequest,
   DashboardChromeHostPolicyResponse,
-  DashboardPlannerProviderSettingsUpdate,
   DashboardProviderSettingsResponse,
   DashboardSnapshot
 } from "./contracts";
@@ -46,7 +44,7 @@ import {
 } from "./model";
 import {
   AssistantProviderSettingsPanel,
-  PlannerProviderSettingsForm,
+  PlannerProviderStatusCard,
   ProviderCard
 } from "./DashboardProviderSettings";
 import { StatusChip } from "./DashboardStatusChip";
@@ -62,9 +60,6 @@ export interface DashboardAppProps {
   saveChromeHostPolicyAction?: (
     request: DashboardChromeHostPolicyActionRequest
   ) => Promise<DashboardChromeHostPolicyResponse>;
-  savePlannerProviderSettings?: (
-    update: DashboardPlannerProviderSettingsUpdate
-  ) => Promise<DashboardProviderSettingsResponse>;
 }
 
 const NAV_ITEMS = [
@@ -80,16 +75,13 @@ export function DashboardApp({
   loadSnapshot = fetchDashboardSnapshot,
   loadProviderSettings = fetchProviderSettings,
   runChromeAccessRecovery = postChromeAccessRecovery,
-  saveChromeHostPolicyAction = postChromeHostPolicyAction,
-  savePlannerProviderSettings = postPlannerProviderSettings
+  saveChromeHostPolicyAction = postChromeHostPolicyAction
 }: DashboardAppProps) {
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null);
   const [providerSettings, setProviderSettings] = useState<DashboardProviderSettingsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [providerSettingsError, setProviderSettingsError] = useState<string | null>(null);
-  const [providerSettingsNotice, setProviderSettingsNotice] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [isSavingProviderSettings, setIsSavingProviderSettings] = useState(false);
 
   const refresh = useCallback(async () => {
     setIsRefreshing(true);
@@ -114,26 +106,8 @@ export function DashboardApp({
 
     await Promise.all([snapshotPromise, providerSettingsPromise]);
 
-    setProviderSettingsNotice(null);
     setIsRefreshing(false);
   }, [loadProviderSettings, loadSnapshot]);
-
-  const submitPlannerProviderSettings = useCallback(async (
-    update: DashboardPlannerProviderSettingsUpdate
-  ) => {
-    setIsSavingProviderSettings(true);
-    setProviderSettingsError(null);
-    setProviderSettingsNotice(null);
-    try {
-      await savePlannerProviderSettings(update);
-      setProviderSettings(await loadProviderSettings());
-      setProviderSettingsNotice("Planner settings saved");
-    } catch (submitError) {
-      setProviderSettingsError(readErrorMessage(submitError));
-    } finally {
-      setIsSavingProviderSettings(false);
-    }
-  }, [loadProviderSettings, savePlannerProviderSettings]);
 
   useEffect(() => {
     void refresh();
@@ -199,14 +173,11 @@ export function DashboardApp({
             snapshot={snapshot}
             providerSettings={providerSettings}
             providerSettingsError={providerSettingsError}
-            providerSettingsNotice={providerSettingsNotice}
             isProviderSettingsLoading={isRefreshing && !providerSettings}
-            isProviderSettingsSaving={isSavingProviderSettings}
             onLoadChromeHostPolicy={loadChromeHostPolicy}
             onRefresh={refresh}
             onRunChromeAccessRecovery={runChromeAccessRecovery}
             onSaveChromeHostPolicyAction={saveChromeHostPolicyAction}
-            onSubmitPlannerProviderSettings={submitPlannerProviderSettings}
           />
         ) : (
           <DashboardLoading />
@@ -220,21 +191,16 @@ function DashboardContent({
   snapshot,
   providerSettings,
   providerSettingsError,
-  providerSettingsNotice,
   isProviderSettingsLoading,
-  isProviderSettingsSaving,
   onLoadChromeHostPolicy,
   onRefresh,
   onRunChromeAccessRecovery,
-  onSaveChromeHostPolicyAction,
-  onSubmitPlannerProviderSettings
+  onSaveChromeHostPolicyAction
 }: {
   snapshot: DashboardSnapshot;
   providerSettings: DashboardProviderSettingsResponse | null;
   providerSettingsError: string | null;
-  providerSettingsNotice: string | null;
   isProviderSettingsLoading: boolean;
-  isProviderSettingsSaving: boolean;
   onLoadChromeHostPolicy: () => Promise<DashboardChromeHostPolicyResponse>;
   onRefresh: () => Promise<void>;
   onRunChromeAccessRecovery: (
@@ -243,9 +209,6 @@ function DashboardContent({
   onSaveChromeHostPolicyAction: (
     request: DashboardChromeHostPolicyActionRequest
   ) => Promise<DashboardChromeHostPolicyResponse>;
-  onSubmitPlannerProviderSettings: (
-    update: DashboardPlannerProviderSettingsUpdate
-  ) => Promise<void>;
 }) {
   const chromeControl = useMemo(() => readChromeControlState(snapshot), [snapshot]);
   const chatReadiness = useMemo(() => readChatReadinessSummary(snapshot), [snapshot]);
@@ -357,13 +320,10 @@ function DashboardContent({
               ) : null}
             </Card.Content>
           </Card.Root>
-          <PlannerProviderSettingsForm
+          <PlannerProviderStatusCard
             settings={providerSettings}
             error={providerSettingsError}
-            notice={providerSettingsNotice}
             isLoading={isProviderSettingsLoading}
-            isSaving={isProviderSettingsSaving}
-            onSubmit={onSubmitPlannerProviderSettings}
           />
         </div>
       </section>

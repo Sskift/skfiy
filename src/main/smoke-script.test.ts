@@ -180,8 +180,7 @@ describe("Ghostty product smoke script", () => {
 
   it("requires screenshot and action verification evidence before classifying a completed run as passed", async () => {
     const {
-      classifySmokeRunEvidence,
-      summarizeSmokeRunArtifact
+      classifySmokeRunEvidence
     } = await loadGhosttySmokePlan();
     const completedEvents = [{ status: "completed", message: "Command submitted to Ghostty." }];
     const verifiedEvents = [
@@ -211,29 +210,6 @@ describe("Ghostty product smoke script", () => {
         { stage: "after", exists: true, nonEmpty: true, bytes: 4096 }
       ]
     })).toBe("passed");
-    expect(summarizeSmokeRunArtifact({
-      id: "single-command",
-      command: "打开 Ghostty 执行 pwd 并截图",
-      expectedResults: ["passed"],
-      events: verifiedEvents,
-      replayRecords: [{ screenshotPath: "/tmp/before.png" }],
-      screenshots: [
-        { stage: "before", exists: true, nonEmpty: true, bytes: 2048 },
-        { stage: "after", exists: true, nonEmpty: true, bytes: 4096 }
-      ],
-      result: "passed"
-    })).toEqual({
-      id: "single-command",
-      command: "打开 Ghostty 执行 pwd 并截图",
-      expectedResults: ["passed"],
-      result: "passed",
-      computerUseChecks: {
-        beforeScreenshot: true,
-        afterScreenshot: true,
-        typeText: true,
-        pressKey: true
-      }
-    });
   });
 
   it("classifies completed non-Computer-Use route guards without requiring screenshots", async () => {

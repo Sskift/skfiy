@@ -10,10 +10,8 @@ import {
   createPlannerProviderSettingsStore,
   readInitialPlannerProviderSettings,
   summarizePlannerProviderSettings,
-  type PlannerProviderSettings,
-  type PlannerProviderSettingsUpdate
+  type PlannerProviderSettings
 } from "./planner-provider-settings.js";
-import { parseJsonObject } from "./dashboard-server-utils.js";
 
 export interface DashboardProviderSettingsHttpRequest {
   method?: string;
@@ -29,7 +27,6 @@ export interface DashboardProviderSettingsHttpResponse {
 
 export interface DashboardProviderSettingsStore {
   get: () => PlannerProviderSettings;
-  set: (update: PlannerProviderSettingsUpdate) => PlannerProviderSettings;
 }
 
 export interface DashboardProviderSettingsResponseOptions {
@@ -47,46 +44,30 @@ export async function createDashboardProviderSettingsResponse(
   const method = (request.method ?? "GET").toUpperCase();
   const generatedAt = new Date().toISOString();
 
-  if (method !== "GET" && method !== "HEAD" && method !== "POST") {
+  if (method !== "GET" && method !== "HEAD") {
     return textResponse(405, "Method Not Allowed\n", {
-      allow: "GET, HEAD, POST"
+      allow: "GET, HEAD"
     });
   }
 
   const assistantSettings = options.assistantAgentSettings
     ?? readInitialAssistantAgentSettings(process.env, { cwd: options.rootDir });
+  const plannerStore = options.plannerProviderSettingsStore
+    ?? createPlannerProviderSettingsStore(readInitialPlannerProviderSettings(process.env));
   const assistantProviderStates = await readAssistantAgentProviderStates(assistantSettings, {
     resolveExecutable: options.assistantExecutableResolver,
     runReadinessProbe: options.assistantReadinessProbeRunner,
     proveChatReadiness: true
   });
-  const plannerStore = options.plannerProviderSettingsStore
-    ?? createPlannerProviderSettingsStore(readInitialPlannerProviderSettings(process.env));
-
-  if (method === "POST") {
-    const body = parseJsonObject(request.body ?? "");
-    if (!body.ok) {
-      return createDashboardProviderSettingsErrorResponse({
-        generatedAt,
-        code: "invalid-json",
-        message: body.error
-      });
-    }
-
-    const plannerUpdate = readDashboardPlannerProviderUpdate(body.value.planner);
-    if (plannerUpdate) {
-      plannerStore.set(plannerUpdate);
-    }
-  }
 
   return jsonResponse({
     schemaVersion: 1,
     command: "dashboard provider settings",
     generatedAt,
     source: "dashboard",
-    plannedMutation: method === "POST",
+    plannedMutation: false,
     executesSystemMutation: false,
-    result: method === "POST" ? "configured" : "ok",
+    result: "ok",
     providers: {
       assistant: summarizeAssistantAgentSettings({
         generatedAt,
@@ -96,21 +77,6 @@ export async function createDashboardProviderSettingsResponse(
       planner: summarizeDashboardPlannerProviderSettings(plannerStore.get())
     }
   }, method === "HEAD" ? "" : undefined);
-}
-
-function readDashboardPlannerProviderUpdate(
-  value: unknown
-): PlannerProviderSettingsUpdate | undefined {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return undefined;
-  }
-
-  const update = value as Record<string, unknown>;
-  return {
-    mode: update.mode,
-    externalProviderLabel: update.externalProviderLabel,
-    externalEndpoint: update.externalEndpoint
-  };
 }
 
 function summarizeAssistantAgentSettings({
@@ -205,30 +171,6 @@ function summarizeDashboardPlannerProviderSettings(
     externalEndpoint: summary.externalEndpoint,
     externalApiKeyConfigured: summary.externalApiKeyConfigured
   };
-}
-
-function createDashboardProviderSettingsErrorResponse({
-  generatedAt,
-  code,
-  message
-}: {
-  generatedAt: string;
-  code: string;
-  message: string;
-}): DashboardProviderSettingsHttpResponse {
-  return jsonResponse({
-    schemaVersion: 1,
-    command: "dashboard provider settings",
-    generatedAt,
-    source: "dashboard",
-    plannedMutation: false,
-    executesSystemMutation: false,
-    result: "error",
-    error: {
-      code,
-      message
-    }
-  }, undefined, 400);
 }
 
 function jsonResponse(

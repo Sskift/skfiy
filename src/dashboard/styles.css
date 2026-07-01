@@ -344,17 +344,6 @@ a:focus-visible {
   overflow-wrap: anywhere;
 }
 
-.skfiy-dashboard-provider-form {
-  display: grid;
-  gap: 12px;
-}
-
-.skfiy-dashboard-provider-form-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
 .skfiy-dashboard-field {
   display: grid;
   gap: 5px;
@@ -390,11 +379,6 @@ a:focus-visible {
 .skfiy-dashboard-field select:disabled {
   color: #71717a;
   background: #f4f4f5;
-}
-
-.skfiy-dashboard-provider-form-actions {
-  display: flex;
-  justify-content: flex-end;
 }
 
 .skfiy-dashboard-assistant-provider-card {
@@ -512,7 +496,7 @@ a:focus-visible {
   color: #b91c1c;
 }
 
-.skfiy-dashboard-provider-form-message {
+.skfiy-dashboard-provider-message {
   min-height: 0;
   padding: 9px 10px;
   font-size: 13px;
@@ -1205,7 +1189,6 @@ body {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .skfiy-dashboard-provider-form-grid,
   .skfiy-dashboard-control-fields,
   .skfiy-dashboard-control-actions {
     grid-template-columns: minmax(0, 1fr);

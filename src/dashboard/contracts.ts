@@ -154,12 +154,6 @@ export interface DashboardProviderSettingsResponse {
   };
 }
 
-export interface DashboardPlannerProviderSettingsUpdate {
-  mode?: DashboardPlannerProviderMode;
-  externalProviderLabel?: string;
-  externalEndpoint?: string;
-}
-
 export interface DashboardAssistantAgentSettingsUpdate {
   mode?: DashboardAssistantAgentMode;
 }

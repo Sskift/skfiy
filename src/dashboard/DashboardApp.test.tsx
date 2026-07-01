@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DashboardApp } from "./DashboardApp";
 import type {
@@ -37,7 +37,7 @@ describe("DashboardApp", () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText("Computer Use Planner settings")).toBeInTheDocument();
+      expect(screen.getByText("Computer Use Planner")).toBeInTheDocument();
     });
   });
 
@@ -53,9 +53,8 @@ describe("DashboardApp", () => {
     expect(within(overview).getByRole("heading", { name: "Waiting on you" })).toBeInTheDocument();
   });
 
-  it("submits planner settings, refreshes status, and does not send API keys", async () => {
-    const submittedBodies: unknown[] = [];
-    let currentProviderSettings = createProviderSettingsPayload({
+  it("shows planner status without a fake dashboard write form", async () => {
+    const currentProviderSettings = createProviderSettingsPayload({
       mode: "local-deterministic",
       externalApiKeyConfigured: false
     });
@@ -63,14 +62,6 @@ describe("DashboardApp", () => {
       const url = String(input);
       if (url === "/snapshot.json") {
         return createJsonResponse(snapshot);
-      }
-      if (url === "/api/provider-settings" && init?.method === "POST") {
-        submittedBodies.push(JSON.parse(String(init.body)));
-        currentProviderSettings = createProviderSettingsPayload();
-        return createJsonResponse({
-          ...currentProviderSettings,
-          result: "configured"
-        });
       }
       if (url === "/api/provider-settings") {
         return createJsonResponse(currentProviderSettings);
@@ -80,45 +71,18 @@ describe("DashboardApp", () => {
 
     render(<DashboardApp />);
 
-    const form = await screen.findByRole("form", { name: "Computer Use Planner settings" });
+    const planner = await screen.findByRole("region", { name: "Computer Use Planner" });
     await waitFor(() => {
-      expect(within(form).getByLabelText("Mode")).toHaveValue("local-deterministic");
-      expect(within(form).getByRole("button", { name: "Save planner settings" })).toBeEnabled();
+      expect(within(planner).getByText("local-deterministic")).toBeInTheDocument();
     });
-    const modeInput = within(form).getByLabelText("Mode");
-    fireEvent.change(modeInput, {
-      target: { value: "external-cua" }
-    });
-    expect(modeInput).toHaveValue("external-cua");
-    fireEvent.change(within(form).getByLabelText("External provider label"), {
-      target: { value: "OpenAI CUA" }
-    });
-    fireEvent.change(within(form).getByLabelText("Endpoint"), {
-      target: { value: "https://cua.example.test/plan" }
-    });
-    fireEvent.click(within(form).getByRole("button", { name: "Save planner settings" }));
+    expect(within(planner).getByText("api key missing")).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Computer Use Planner settings" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save planner settings" })).not.toBeInTheDocument();
 
-    await waitFor(() => {
-      expect(submittedBodies).toEqual([
-        {
-          planner: {
-            mode: "external-cua",
-            externalProviderLabel: "OpenAI CUA",
-            externalEndpoint: "https://cua.example.test/plan"
-          }
-        }
-      ]);
-    });
-
-    await waitFor(() => {
-      expect(within(form).getByText("api key missing")).toBeInTheDocument();
-    });
-    expect(screen.getByText("Planner settings saved")).toBeInTheDocument();
-
-    const providerSettingsReads = fetchMock.mock.calls.filter(([input, init]) => (
-      String(input) === "/api/provider-settings" && init?.method !== "POST"
+    const providerSettingsCalls = fetchMock.mock.calls.filter(([input]) => (
+      String(input) === "/api/provider-settings"
     ));
-    expect(providerSettingsReads).toHaveLength(2);
+    expect(providerSettingsCalls.every(([, init]) => init?.method !== "POST")).toBe(true);
   });
 
 });

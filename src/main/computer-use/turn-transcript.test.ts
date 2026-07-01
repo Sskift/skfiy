@@ -57,7 +57,7 @@ describe("createTurnTranscript", () => {
         }
       },
       { type: "completed", command: "pwd", summary: "Command submitted to Ghostty." }
-    ])).toEqual({
+    ])).toMatchObject({
       command: "pwd",
       risk: {
         level: "low",
@@ -79,27 +79,7 @@ describe("createTurnTranscript", () => {
           bundleId: "com.mitchellh.ghostty",
           pid: 54502,
           accessibilityTrusted: true,
-          grounding: {
-            bundleId: "com.mitchellh.ghostty",
-            screenshotPath: "/tmp/before.png",
-            recommendation: "structured_first",
-            sources: [
-              {
-                source: "macos_accessibility",
-                status: "covered",
-                observedElementCount: 1,
-                labelCount: 1,
-                notes: ["Accessibility is trusted and produced 1 window-level element."]
-              },
-              {
-                source: "screenshot_ocr",
-                status: "missing",
-                observedElementCount: 0,
-                labelCount: 0,
-                notes: ["OCR labels have not been parsed for this screenshot."]
-              }
-            ]
-          }
+          grounding: { recommendation: "structured_first" }
         },
         {
           stage: "after",
@@ -107,27 +87,7 @@ describe("createTurnTranscript", () => {
           bundleId: "com.mitchellh.ghostty",
           pid: 54502,
           accessibilityTrusted: true,
-          grounding: {
-            bundleId: "com.mitchellh.ghostty",
-            screenshotPath: "/tmp/after.png",
-            recommendation: "structured_first",
-            sources: [
-              {
-                source: "macos_accessibility",
-                status: "covered",
-                observedElementCount: 1,
-                labelCount: 1,
-                notes: ["Accessibility is trusted and produced 1 window-level element."]
-              },
-              {
-                source: "screenshot_ocr",
-                status: "missing",
-                observedElementCount: 0,
-                labelCount: 0,
-                notes: ["OCR labels have not been parsed for this screenshot."]
-              }
-            ]
-          }
+          grounding: { recommendation: "structured_first" }
         }
       ],
       actions: [

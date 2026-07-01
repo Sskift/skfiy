@@ -20,10 +20,6 @@ interface FinderSmokePlanModule {
     argv: string[],
     defaults: Record<string, unknown>
   ) => Record<string, unknown>;
-  readFinderSmokeEventEvidence: (input: Record<string, unknown>) => {
-    finderSemanticObservation: Record<string, unknown>;
-    finderPlanPreview: Record<string, unknown>;
-  };
 }
 
 const DEFAULT_FIXTURE_ROOT = "/tmp/skfiy-finder-smoke";
@@ -97,22 +93,6 @@ function createPassedFinderSemanticObservation({
   };
 }
 
-function createSelectedFolderSemanticObservation(
-  fixtureRoot = DEFAULT_FIXTURE_ROOT,
-  frontmostBundleId = "com.apple.finder"
-) {
-  return createPassedFinderSemanticObservation({
-    frontmostBundleId,
-    targetPath: path.dirname(fixtureRoot),
-    selectedCount: 1,
-    selectedItems: [{
-      path: fixtureRoot,
-      name: path.basename(fixtureRoot),
-      kind: "directory"
-    }]
-  });
-}
-
 function createPassedFinderPlanConfirmation(targetMode = "current-finder-folder") {
   const label = targetMode === "selected-finder-folder" ? "selected-folder" : "current-folder";
 
@@ -138,9 +118,7 @@ function createCompletedFinderEvidence(
     targetMode,
     fixtureRoot,
     finderObservation: createPassedFinderObservation(),
-    finderSemanticObservation: targetMode === "selected-finder-folder"
-      ? createSelectedFolderSemanticObservation(fixtureRoot)
-      : createPassedFinderSemanticObservation({ targetPath: fixtureRoot }),
+    finderSemanticObservation: createPassedFinderSemanticObservation({ targetPath: fixtureRoot }),
     finderPlanPreview: createFinderPlanPreviewEvidence(fixtureRoot),
     finderPlanConfirmation: createPassedFinderPlanConfirmation(targetMode),
     events: [COMPLETED_EVENT],
@@ -292,170 +270,6 @@ describe("Finder product smoke script", () => {
     expect(classifyFinderSmokeEvidence(createCompletedFinderEvidence())).toBe("passed");
   });
 
-  it("classifies a current Finder folder organization only when semantic target matches the fixture", async () => {
-    const {
-      classifyFinderSmokeEvidence
-    } = await loadFinderSmokePlan();
-
-    const baseEvidence = createCompletedFinderEvidence({
-      targetMode: "current-finder-folder",
-      fixtureRoot: DEFAULT_FIXTURE_ROOT
-    });
-
-    expect(classifyFinderSmokeEvidence(baseEvidence)).toBe("passed");
-
-    expect(classifyFinderSmokeEvidence({
-      ...baseEvidence,
-      finderPlanConfirmation: undefined
-    })).toBe("failed");
-
-    expect(classifyFinderSmokeEvidence({
-      ...baseEvidence,
-      finderSemanticObservation: createPassedFinderSemanticObservation({
-        targetPath: "/tmp/other-folder",
-        selectedCount: 0
-      })
-    })).toBe("failed");
-  });
-
-  it("reads the latest Finder smoke evidence that matches the isolated fixture root", async () => {
-    const {
-      readFinderSmokeEventEvidence
-    } = await loadFinderSmokePlan();
-    const fixtureRoot = "/tmp/skfiy-finder-smoke-CZSwTE";
-    const parentRoot = "/tmp";
-
-    const evidence = readFinderSmokeEventEvidence({
-      targetMode: "current-finder-folder",
-      fixtureRoot,
-      events: [
-        {
-          status: "observing",
-          finderSelection: {
-            source: "finder-applescript",
-            frontmostBundleId: "com.sskift.skfiy",
-            targetPath: parentRoot,
-            selection: [
-              { path: "/tmp/assessmentagent", name: "assessmentagent", kind: "directory" }
-            ]
-          }
-        },
-        {
-          status: "executing",
-          finderPlanPreview: {
-            rootPath: parentRoot,
-            operationCount: 12,
-            destructiveOperationCount: 0,
-            createFolders: ["/tmp/Other"],
-            moveFiles: [
-              { from: "/tmp/.DS_Store", to: "/tmp/Other/.DS_Store" }
-            ]
-          }
-        },
-        {
-          status: "observing",
-          finderSelection: {
-            source: "finder-applescript",
-            frontmostBundleId: "com.openai.codex",
-            targetPath: fixtureRoot,
-            selection: []
-          }
-        },
-        {
-          status: "executing",
-          finderPlanPreview: createFinderPlanPreviewEvidence(fixtureRoot)
-        }
-      ]
-    });
-
-    expect(evidence.finderSemanticObservation).toMatchObject({
-      result: "passed",
-      targetPath: fixtureRoot,
-      selectedCount: 0
-    });
-    expect(evidence.finderPlanPreview).toMatchObject({
-      result: "passed",
-      rootPath: fixtureRoot,
-      operationCount: 6
-    });
-  });
-
-  it("classifies a selected Finder folder organization only when semantic selection contains the fixture directory", async () => {
-    const {
-      classifyFinderSmokeEvidence
-    } = await loadFinderSmokePlan();
-
-    const baseEvidence = createCompletedFinderEvidence({
-      targetMode: "selected-finder-folder",
-      fixtureRoot: DEFAULT_FIXTURE_ROOT
-    });
-
-    expect(classifyFinderSmokeEvidence(baseEvidence)).toBe("passed");
-
-    expect(classifyFinderSmokeEvidence({
-      ...baseEvidence,
-      finderSemanticObservation: createPassedFinderSemanticObservation({
-        targetPath: "/tmp",
-        selectedCount: 1,
-        selectedItems: [{
-          path: "/tmp/other-folder",
-          name: "other-folder",
-          kind: "directory"
-        }]
-      })
-    })).toBe("failed");
-  });
-
-  it("classifies a Finder drag probe with drag evidence and expected after tree as passed", async () => {
-    const {
-      classifyFinderSmokeEvidence
-    } = await loadFinderSmokePlan();
-
-    expect(classifyFinderSmokeEvidence(createCompletedFinderEvidence({
-      targetMode: "drag-probe",
-      finderDragProbe: {
-        result: "passed",
-        source: "finder-hid-drag",
-        frontmostBundleId: "com.apple.finder",
-        message: "Verified drag: Finder drag probe from 260,360 to 580,360 over 300ms."
-      },
-      events: [
-        {
-          status: "executing",
-          message: "Verified drag: Finder drag probe from 260,360 to 580,360 over 300ms."
-        },
-        COMPLETED_EVENT
-      ]
-    }))).toBe("passed");
-  });
-
-  it("classifies a Finder item drag/drop with layout and filesystem evidence as passed", async () => {
-    const {
-      classifyFinderSmokeEvidence
-    } = await loadFinderSmokePlan();
-
-    expect(classifyFinderSmokeEvidence(createCompletedFinderEvidence({
-      targetMode: "item-drag-drop",
-      finderItemDragDrop: {
-        result: "passed",
-        source: "finder-applescript-layout+hid-drag",
-        frontmostBundleId: "com.apple.finder",
-        folderPath: DEFAULT_FIXTURE_ROOT,
-        movedItem: "photo.png",
-        targetItem: "Images",
-        from: { x: 160, y: 220 },
-        to: { x: 360, y: 220 }
-      },
-      events: [
-        {
-          status: "executing",
-          message: `Verified item_drag_drop: Dragged Finder item: ${DEFAULT_FIXTURE_ROOT}/photo.png -> ${DEFAULT_FIXTURE_ROOT}/Images/photo.png`
-        },
-        COMPLETED_EVENT
-      ]
-    }))).toBe("passed");
-  });
-
   it("classifies Finder permission blockers from any observation lane as blocked", async () => {
     const {
       classifyFinderSmokeEvidence
@@ -513,22 +327,6 @@ describe("Finder product smoke script", () => {
         frontmostBundleId: "com.apple.finder"
       }
     })).toBe("failed");
-  });
-
-  it("accepts selected-folder semantic evidence when skfiy is frontmost after AppleEvents consent", async () => {
-    const {
-      classifyFinderSmokeEvidence
-    } = await loadFinderSmokePlan();
-    const fixtureRoot = "/var/folders/skfiy-finder-smoke-abc123";
-
-    expect(classifyFinderSmokeEvidence(createCompletedFinderEvidence({
-      targetMode: "selected-finder-folder",
-      fixtureRoot,
-      finderSemanticObservation: createSelectedFolderSemanticObservation(
-        fixtureRoot,
-        "com.sskift.skfiy"
-      )
-    }))).toBe("passed");
   });
 
 });

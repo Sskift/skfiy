@@ -1,10 +1,7 @@
 import { Card } from "@heroui/react";
-import { Bot, Save, TriangleAlert } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { Bot, TriangleAlert } from "lucide-react";
 import type {
   DashboardAssistantProviderStatus,
-  DashboardPlannerProviderMode,
-  DashboardPlannerProviderSettingsUpdate,
   DashboardProviderSettingsAssistant,
   DashboardProviderSettingsPlanner,
   DashboardProviderSettingsResponse,
@@ -61,7 +58,7 @@ export function AssistantProviderSettingsPanel({
           </div>
         )}
         {error && !assistant ? (
-          <div className="skfiy-dashboard-error skfiy-dashboard-provider-form-message" role="alert">
+          <div className="skfiy-dashboard-error skfiy-dashboard-provider-message" role="alert">
             <TriangleAlert size={16} aria-hidden="true" />
             {error}
           </div>
@@ -71,56 +68,30 @@ export function AssistantProviderSettingsPanel({
   );
 }
 
-export function PlannerProviderSettingsForm({
+export function PlannerProviderStatusCard({
   error,
   isLoading,
-  isSaving,
-  notice,
-  onSubmit,
   settings
 }: {
   error: string | null;
   isLoading: boolean;
-  isSaving: boolean;
-  notice: string | null;
-  onSubmit: (update: DashboardPlannerProviderSettingsUpdate) => Promise<void>;
   settings: DashboardProviderSettingsResponse | null;
 }) {
   const planner = settings?.providers.planner;
-  const [mode, setMode] = useState<DashboardPlannerProviderMode>("local-deterministic");
-  const [externalProviderLabel, setExternalProviderLabel] = useState("External CUA");
-  const [externalEndpoint, setExternalEndpoint] = useState("");
-
-  useEffect(() => {
-    if (!planner) {
-      return;
-    }
-
-    setMode(readPlannerProviderMode(planner.mode));
-    setExternalProviderLabel(planner.externalProviderLabel || planner.label || "External CUA");
-    setExternalEndpoint(readPlannerProviderEndpoint(planner));
-  }, [planner]);
-
-  const controlsDisabled = isLoading || isSaving || !planner;
   const apiKeyConfigured = planner?.externalApiKeyConfigured;
   const plannerDetail = planner ? readPlannerProviderSettingsDetail(planner) : undefined;
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-
-    void onSubmit({
-      mode,
-      externalProviderLabel: externalProviderLabel.trim(),
-      externalEndpoint: externalEndpoint.trim()
-    });
-  };
-
   return (
-    <Card.Root className="skfiy-dashboard-card skfiy-dashboard-provider-settings-card" variant="secondary">
+    <Card.Root
+      aria-label="Computer Use Planner"
+      className="skfiy-dashboard-card skfiy-dashboard-provider-settings-card"
+      role="region"
+      variant="secondary"
+    >
       <Card.Header className="skfiy-dashboard-card-header">
         <div>
           <Card.Description>Computer Use advanced</Card.Description>
-          <Card.Title>Computer Use Planner settings</Card.Title>
+          <Card.Title>Computer Use Planner</Card.Title>
         </div>
         <Bot size={18} aria-hidden="true" />
       </Card.Header>
@@ -131,78 +102,27 @@ export function PlannerProviderSettingsForm({
         {plannerDetail ? (
           <p className="skfiy-dashboard-muted-message">{plannerDetail}</p>
         ) : null}
-        <form
-          aria-label="Computer Use Planner settings"
-          className="skfiy-dashboard-provider-form"
-          onSubmit={handleSubmit}
-        >
-          <div className="skfiy-dashboard-inline-list" aria-label="Computer Use Planner settings status">
-            <StatusChip tone={readHealthTone(planner?.health ?? "unknown")}>
-              {planner?.health ?? (isLoading ? "loading settings" : "unknown")}
-            </StatusChip>
-            <StatusChip tone={apiKeyConfigured ? "success" : apiKeyConfigured === false ? "warning" : "neutral"}>
-              {apiKeyConfigured ? "api key configured" : apiKeyConfigured === false ? "api key missing" : "api key unknown"}
-            </StatusChip>
+        <div className="skfiy-dashboard-inline-list" aria-label="Computer Use Planner status">
+          <StatusChip tone={readHealthTone(planner?.health ?? "unknown")}>
+            {planner?.health ?? (isLoading ? "loading settings" : "unknown")}
+          </StatusChip>
+          <StatusChip tone="neutral">{planner?.mode ?? "unknown"}</StatusChip>
+          <StatusChip tone={apiKeyConfigured ? "success" : apiKeyConfigured === false ? "warning" : "neutral"}>
+            {apiKeyConfigured ? "api key configured" : apiKeyConfigured === false ? "api key missing" : "api key unknown"}
+          </StatusChip>
+        </div>
+        <div className="skfiy-dashboard-key-value">
+          <span>Provider</span>
+          <strong>{planner?.externalProviderLabel ?? planner?.label ?? "unknown"}</strong>
+          <span>Endpoint</span>
+          <strong>{planner?.externalEndpoint ?? planner?.endpoint ?? "not configured"}</strong>
+        </div>
+        {error && !planner ? (
+          <div className="skfiy-dashboard-error skfiy-dashboard-provider-message" role="alert">
+            <TriangleAlert size={16} aria-hidden="true" />
+            {error}
           </div>
-          <div className="skfiy-dashboard-provider-form-grid">
-            <div className="skfiy-dashboard-field">
-              <label htmlFor="planner-provider-mode">Mode</label>
-              <select
-                id="planner-provider-mode"
-                disabled={controlsDisabled}
-                onChange={(event) => setMode(readPlannerProviderMode(event.target.value))}
-                value={mode}
-              >
-                <option value="local-deterministic">local-deterministic</option>
-                <option value="external-cua">external-cua</option>
-                <option value="disabled">disabled</option>
-              </select>
-            </div>
-            <div className="skfiy-dashboard-field">
-              <label htmlFor="planner-provider-label">External provider label</label>
-              <input
-                id="planner-provider-label"
-                disabled={controlsDisabled}
-                onChange={(event) => setExternalProviderLabel(event.target.value)}
-                required
-                type="text"
-                value={externalProviderLabel}
-              />
-            </div>
-            <div className="skfiy-dashboard-field skfiy-dashboard-field--wide">
-              <label htmlFor="planner-provider-endpoint">Endpoint</label>
-              <input
-                id="planner-provider-endpoint"
-                disabled={controlsDisabled}
-                onChange={(event) => setExternalEndpoint(event.target.value)}
-                placeholder="https://"
-                type="url"
-                value={externalEndpoint}
-              />
-            </div>
-          </div>
-          {error ? (
-            <div className="skfiy-dashboard-error skfiy-dashboard-provider-form-message" role="alert">
-              <TriangleAlert size={16} aria-hidden="true" />
-              {error}
-            </div>
-          ) : null}
-          {notice ? (
-            <div className="skfiy-dashboard-empty skfiy-dashboard-provider-form-message" aria-live="polite">
-              {notice}
-            </div>
-          ) : null}
-          <div className="skfiy-dashboard-provider-form-actions">
-            <button
-              className="skfiy-dashboard-button button"
-              disabled={controlsDisabled}
-              type="submit"
-            >
-              <Save size={15} aria-hidden="true" />
-              {isSaving ? "Saving planner settings" : "Save planner settings"}
-            </button>
-          </div>
-        </form>
+        ) : null}
       </Card.Content>
     </Card.Root>
   );
@@ -349,16 +269,6 @@ function readAssistantReadinessTone(readiness: string): Tone {
   }
 
   return "warning";
-}
-
-function readPlannerProviderMode(value: unknown): DashboardPlannerProviderMode {
-  return value === "external-cua" || value === "disabled"
-    ? value
-    : "local-deterministic";
-}
-
-function readPlannerProviderEndpoint(planner: DashboardProviderSettingsPlanner): string {
-  return planner.externalEndpoint ?? planner.endpoint ?? "";
 }
 
 function formatGeneratedAt(value: string): string {

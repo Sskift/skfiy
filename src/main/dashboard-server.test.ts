@@ -248,7 +248,7 @@ describe("dashboard loopback HTTP response helper", () => {
       });
       expect(initialPayload.providers.planner.mode).toBe("local-deterministic");
 
-      const configured = await requestUrl(`${server.url}api/provider-settings`, {
+      const writeAttempt = await requestUrl(`${server.url}api/provider-settings`, {
         method: "POST",
         body: JSON.stringify({
           planner: {
@@ -259,36 +259,14 @@ describe("dashboard loopback HTTP response helper", () => {
         })
       });
 
-      expect(configured.status).toBe(200);
-      const configuredPayload = JSON.parse(configured.body);
-      expect(configuredPayload.result).toBe("configured");
-      expect(configuredPayload.providers.planner).toMatchObject({
-        mode: "external-cua",
-        label: "OpenAI CUA",
-        endpoint: "https://cua.example.test/plan",
-        externalApiKeyConfigured: false
-      });
+      expect(writeAttempt.status).toBe(405);
+      expect(writeAttempt.body).toBe("Method Not Allowed\n");
 
-      const configuredSnapshot = await readUrl(`${server.url}snapshot.json`);
-      expect(configuredSnapshot.status).toBe(200);
-      const configuredSnapshotPayload = JSON.parse(configuredSnapshot.body);
-      expect(configuredSnapshotPayload.providers.planner).toMatchObject({
-        mode: "external-cua",
-        label: "OpenAI CUA",
-        externalApiKeyConfigured: false
-      });
-
-      const afterInvalidEndpoint = await requestUrl(`${server.url}api/provider-settings`, {
-        method: "POST",
-        body: JSON.stringify({
-          planner: {
-            externalEndpoint: "not a url"
-          }
-        })
-      });
-      const afterInvalidPayload = JSON.parse(afterInvalidEndpoint.body);
-      expect(afterInvalidPayload.providers.planner).toMatchObject({
-        endpoint: "https://cua.example.test/plan",
+      const snapshotAfterWriteAttempt = await readUrl(`${server.url}snapshot.json`);
+      expect(snapshotAfterWriteAttempt.status).toBe(200);
+      const snapshotAfterWriteAttemptPayload = JSON.parse(snapshotAfterWriteAttempt.body);
+      expect(snapshotAfterWriteAttemptPayload.providers.planner).toMatchObject({
+        mode: "local-deterministic",
         externalApiKeyConfigured: false
       });
     } finally {
@@ -366,6 +344,46 @@ describe("dashboard loopback HTTP response helper", () => {
         && call.args.includes("--toolsets")
         && call.args.includes("safe")
       ))).toBe(true);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("rejects planner settings writes without probing Background Agent readiness", async () => {
+    const probeCalls: Array<{ command: string; args: string[] }> = [];
+    const server = await startDashboardServer({
+      rootDir: process.cwd(),
+      assistantAgentSettings: {
+        mode: "codex",
+        codexBinary: "codex",
+        codexBinarySource: "default",
+        claudeCodeBinary: "claude",
+        claudeCodeBinarySource: "default",
+        hermesBinary: "hermes",
+        hermesBinarySource: "default",
+        cwd: "/repo",
+        timeoutMs: 12_000
+      },
+      assistantExecutableResolver: async (command) => `/resolved/${command}`,
+      assistantReadinessProbeRunner: async (command, args) => {
+        probeCalls.push({ command, args });
+        return { stdout: "skfiy-ready", stderr: "" };
+      }
+    });
+
+    try {
+      const response = await requestUrl(`${server.url}api/provider-settings`, {
+        method: "POST",
+        body: JSON.stringify({
+          planner: {
+            mode: "disabled"
+          }
+        })
+      });
+
+      expect(response.status).toBe(405);
+      expect(response.body).toBe("Method Not Allowed\n");
+      expect(probeCalls).toEqual([]);
     } finally {
       await server.close();
     }

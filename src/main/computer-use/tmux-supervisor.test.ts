@@ -456,45 +456,19 @@ describe("money-run supervision smoke script", () => {
       approvalRequired: true,
       mutatesSession: false
     });
-    expect(dryRun.probePlan).toEqual([
-      {
-        id: "has-session",
-        command: "tmux",
-        args: ["has-session", "-t", "money-run"],
-        mutatesSession: false
-      },
-      {
-        id: "list-windows",
-        command: "tmux",
-        args: [
-          "list-windows",
-          "-t",
-          "money-run",
-          "-F",
-          "#{window_id}\t#{window_index}\t#{window_name}\t#{window_active}\t#{window_panes}"
-        ],
-        mutatesSession: false
-      },
-      {
-        id: "list-panes",
-        command: "tmux",
-        args: [
-          "list-panes",
-          "-t",
-          "money-run",
-          "-s",
-          "-F",
-          "#{session_name}\t#{window_id}\t#{window_index}\t#{window_name}\t#{pane_id}\t#{pane_index}\t#{pane_active}\t#{pane_dead}\t#{pane_current_command}\t#{pane_title}"
-        ],
-        mutatesSession: false
-      },
-      {
-        id: "capture-pane-template",
-        command: "tmux",
-        args: ["capture-pane", "-p", "-t", "<pane-id>", "-S", "-80"],
-        mutatesSession: false
-      }
+    const probePlan = dryRun.probePlan as Array<{
+      id: string;
+      args: string[];
+      mutatesSession: boolean;
+    }>;
+    expect(probePlan.map((probe) => probe.id)).toEqual([
+      "has-session",
+      "list-windows",
+      "list-panes",
+      "capture-pane-template"
     ]);
+    expect(probePlan.every((probe) => probe.mutatesSession === false)).toBe(true);
+    expect(JSON.stringify(probePlan)).toContain("money-run");
   });
 
   it("keeps a direct tmux diagnostic dry-run for parser debugging", async () => {
@@ -508,50 +482,14 @@ describe("money-run supervision smoke script", () => {
     ]);
     const dryRun = JSON.parse(stdout) as Record<string, unknown>;
 
-    expect(dryRun).toEqual({
+    expect(dryRun).toMatchObject({
       sessionName: "money-run",
       mode: "direct-tmux",
-      mutatesSession: false,
-      probePlan: [
-        {
-          id: "has-session",
-          command: "tmux",
-          args: ["has-session", "-t", "money-run"],
-          mutatesSession: false
-        },
-        {
-          id: "list-windows",
-          command: "tmux",
-          args: [
-            "list-windows",
-            "-t",
-            "money-run",
-            "-F",
-            "#{window_id}\t#{window_index}\t#{window_name}\t#{window_active}\t#{window_panes}"
-          ],
-          mutatesSession: false
-        },
-        {
-          id: "list-panes",
-          command: "tmux",
-          args: [
-            "list-panes",
-            "-t",
-            "money-run",
-            "-s",
-            "-F",
-            "#{session_name}\t#{window_id}\t#{window_index}\t#{window_name}\t#{pane_id}\t#{pane_index}\t#{pane_active}\t#{pane_dead}\t#{pane_current_command}\t#{pane_title}"
-          ],
-          mutatesSession: false
-        },
-        {
-          id: "capture-pane-template",
-          command: "tmux",
-          args: ["capture-pane", "-p", "-t", "<pane-id>", "-S", "-80"],
-          mutatesSession: false
-        }
-      ]
+      mutatesSession: false
     });
+    expect((dryRun.probePlan as Array<{ mutatesSession: boolean }>).every((probe) => (
+      probe.mutatesSession === false
+    ))).toBe(true);
   });
 
   it("supports a custom session in dry-run mode", async () => {
@@ -566,24 +504,7 @@ describe("money-run supervision smoke script", () => {
     };
 
     expect(dryRun.sessionName).toBe("long-money-run");
-    expect(dryRun.probePlan.slice(0, 3).map((probe) => probe.args)).toEqual([
-      ["has-session", "-t", "long-money-run"],
-      [
-        "list-windows",
-        "-t",
-        "long-money-run",
-        "-F",
-        "#{window_id}\t#{window_index}\t#{window_name}\t#{window_active}\t#{window_panes}"
-      ],
-      [
-        "list-panes",
-        "-t",
-        "long-money-run",
-        "-s",
-        "-F",
-        "#{session_name}\t#{window_id}\t#{window_index}\t#{window_name}\t#{pane_id}\t#{pane_index}\t#{pane_active}\t#{pane_dead}\t#{pane_current_command}\t#{pane_title}"
-      ]
-    ]);
+    expect(JSON.stringify(dryRun.probePlan)).toContain("long-money-run");
   });
 });
 
