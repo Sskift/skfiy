@@ -73,79 +73,12 @@ At startup, the packaged app asks the main process for the local
 or invalid, the renderer falls back to the bundled original `skfiy-black-cat`
 skin.
 
-Import a local origin image exported from an authorized source:
-
-```bash
-./dist/skfiy skin import \
-  --source ~/Downloads/luoxiaohei-origin.png \
-  --slug luoxiaohei-local \
-  --display-name "Luo Xiaohei local" \
-  --license-source canva-local \
-  --json
-```
-
-This copies the image into:
-
-```text
-~/Library/Application Support/skfiy/skins/luoxiaohei-local/
-```
-
-and writes `skin.pet.json` with `redistribution: "local-only"` metadata. The
-importer supports PNG, GIF, WebP, SVG, and JPEG. GIF/WebP sources can stay as
-native animated raster skins; sprite atlases remain available for frame-mapped
-skins.
-
-A skin is a `.pet.json` manifest plus an atlas image:
-
-```json
-{
-  "displayName": "licensed local cat",
-  "slug": "licensed-local-cat",
-  "asset": "file:///Users/me/Library/Application%20Support/skfiy/skins/cat/atlas.png",
-  "frameWidth": 192,
-  "frameHeight": 208,
-  "columns": 8,
-  "rows": 9,
-  "rendering": {
-    "mode": "sprite-atlas",
-    "ambientMotion": true,
-    "failureShake": true
-  },
-  "layout": {
-    "hitboxWidth": 166,
-    "hitboxHeight": 184,
-    "visualScale": 0.82
-  },
-  "states": {
-    "idle": { "row": 0, "frames": 6, "frameMs": 170 }
-  }
-}
-```
-
-Every skin must define all renderer states: `idle`, `running-right`,
-`running-left`, `waving`, `jumping`, `failed`, `waiting`, `running`, and
-`review`. `rendering.ambientMotion` and `rendering.failureShake` control the
-extra CSS bob/shake layer; animated source art can disable both so only the
-image's own frames move. `layout.hitboxWidth` and `layout.hitboxHeight` should
-match the visible cropped bounds, not the original transparent square canvas,
-so click and drag feel attached to the pet. During local prototype work, a
-custom manifest can also be stored in
-`localStorage` under `skfiy.petSkin.customManifest`, with
-`skfiy.petSkin.selectedId` set to the same slug. The packaged-product path is
-the `skin import` command above, because it keeps user-provided art outside git
-and outside public release assets.
-
-For the Luo Xiaohei direction, use only official or otherwise licensed images in
-private/local skin packs; do not commit those assets to this public repository
-or include them in a release bundle without permission. The best crop target is
-the cat-form, avatar/sticker-like pose: full ears visible, tail included when it
-does not make the figure too wide, alpha/flat background preferred, bottom
-center aligned, and padded by roughly 12-16% after trimming transparent or flat
-background bounds. For animated raster skins, crop the exported GIF/WebP to the
-union of visible alpha across all frames and set the manifest hitbox to that
-cropped size. For atlas skins, export a consistent 8-by-9 atlas at 192x208 per
-frame so the existing animation mapping can drive idle, run, wave, jump,
-failed, waiting, running, and review states.
+Use `./dist/skfiy skin import --source <image> --slug <slug> --json` to install
+a local-only skin under `~/Library/Application Support/skfiy/skins/`. Keep
+user-provided or licensed origin art out of git and out of public release
+bundles unless redistribution is explicitly allowed. A skin manifest must define
+the renderer states `idle`, `running-right`, `running-left`, `waving`,
+`jumping`, `failed`, `waiting`, `running`, and `review`.
 
 ## macOS Permissions
 
@@ -230,58 +163,21 @@ helpers only.
 The local dashboard is an audit plane, not the primary pet UI. It binds to
 `127.0.0.1`, keeps tokens out of stdout by default, and its first screen answers
 three questions: can skfiy chat, can it see the current browser page, and is
-anything waiting on the user. Advanced runtime, replay, Browser Context, and
-host-policy details live below that first scan. The dashboard also exposes
-`/api/chrome-host-policy` so local operator flows can show, set, and reset the
-same Chrome host policy used by the CLI and MV3 native-host bridge.
+anything waiting on the user. Detailed runtime, replay, Browser Context, Chrome
+host-policy, and raw status data live below that first scan.
 
-`skfiy status --json` includes a top-level `readiness` summary for runtime,
-dashboard, extension, and `money-run`. It also performs a read-only tmux probe of
-`money-run` and reports `mutatesSession: false`, so dashboards and MCP clients
-can show long-horizon readiness without controlling the session.
-`skfiy dashboard --json` returns the loopback URL, server PID, auth/update
-metadata, event-store contract, and matching descriptor in one token-free
-launcher response. It also writes
-`~/Library/Application Support/skfiy/dashboard-server.json`, so
-`skfiy status --json` and `skfiy doctor --json` can auto-discover the current
-dashboard, verify the recorded PID, and probe the descriptor plus
-`/api/chrome-host-policy` without requiring `--dashboard-url`. The descriptor
-also records a build identity. A reachable loopback dashboard with a mismatched
-build identity is `stale-dashboard-build-mismatch`, not ready.
-
-Dashboard alerts use stable blocker codes for locked `loginwindow` sessions,
-display sleep, missing TCC grants, stale Chrome extension heartbeats, stale
-dashboard builds, Browser Context host-policy or Chrome optional-permission
-blockers, and Background Agent auth blockers. Dashboard current status comes
-from live runtime, permission, and extension state; historical smoke JSON is
-ignored by current status.
-
-money-run supervision is a diagnostic Computer Use route backed by read-only
-tmux probes and explicit product smoke. It is not a default Dashboard control
-surface, and diagnostic money-run probe state must not decide the Dashboard
-first-scan "Waiting on you" answer.
+`skfiy status`, `skfiy doctor`, and Dashboard current state are based on live
+runtime, permission, provider, dashboard, extension, and read-only tmux probe
+state. Historical smoke JSON is not loaded into current readiness. Stale
+dashboard PID/build identity, stale runtime snapshots, stale Chrome heartbeats,
+locked sessions, missing TCC grants, Browser Context permission blockers, and
+provider auth blockers stay typed rather than becoming generic failures.
 
 The Chrome extension path is an enhanced Browser Context and browser-control
-channel, not a replacement for OS Accessibility or Screen Recording. Chrome can
-provide structured DOM, current-tab, screenshot, download, and host-policy
-status, while arbitrary app control still needs the desktop Computer Use layer
-for app activation, windows, global screenshots, pointer/keyboard actions, and
-non-browser UI. The MV3 adapter separates host policy, Chrome optional site
-permission, content-script state, and capture permission; missing permission is a
-typed blocker, not an implicit permission request.
-For manual extension install, Native Messaging manifest setup, heartbeat checks,
-current-tab readiness, and blocker triage, see
+channel, not a replacement for OS Accessibility or Screen Recording. The MV3
+adapter separates host policy, Chrome optional site permission, content-script
+state, and capture permission. For install and recovery details, see
 [docs/chrome-extension-setup.md](docs/chrome-extension-setup.md).
-`./dist/skfiy chrome extension-info --json` prints the local unpacked extension
-path, manifest summary, Chrome Extension Manager handoff steps, and copyable
-`chrome install-host` / `chrome status` commands for the extension id Chrome
-shows after loading.
-`./dist/skfiy chrome reload-extension --extension-id <id> --target-tab-id <tab>`
-clicks the unpacked-extension reload control through desktop Computer Use, then
-opens the extension wake page with `skfiyTargetTabId` so the popup heartbeat
-observes that real Chrome tab instead of the popup itself. If Chrome reports
-`chrome_host_permission_missing`, the extension popup shows **Grant site access**;
-that Chrome permission prompt still requires an explicit user approval.
 
 ```bash
 ./dist/skfiy status --json
@@ -293,30 +189,9 @@ npm run smoke:money-run -- --direct-tmux
 ```
 
 Use `./dist/skfiy doctor --json --extension-id <id>` before real desktop tests;
-add `--dashboard-url <url>` only when you want to override the auto-discovered
-local dashboard. The doctor output includes a `preflight` block with
-the packaged app/helper/CLI paths, code-signature state, dashboard descriptor
-and Chrome host-policy API reachability, Chrome extension/native-host state, and
-the user-level Chrome host policy file path. Finder readiness comes from the
-current macOS permission check rather than local smoke output.
-`status`, `doctor`, and `chrome status` also expose
-`extension.capabilities.pageSafety` plus `extension.pageSafety` /
-`preflight.chrome.pageSafety` status so automation can verify the Native
-Messaging, ask-by-default host policy, and recent `skfiy.page.observe` heartbeat
-needed for Chrome page-safety. They now also expose structured
-`extension.pageControl` / `preflight.chrome.pageControl` readiness, including
-whether page control is ready, policy/permission blocked, or not yet probed.
-`skfiy status --json` also includes a status block for CLI-only operator
-checks: packaged app/CLI/helper readiness, `extension.pageControl`, the current
-runtime snapshot turn summary from `runtime-snapshot.json`, and dashboard server
-identity when a live loopback Dashboard is reachable. Historical smoke output is
-not loaded into status or Dashboard current state. If the app has written
-`runtime-turn-marker.json` but
-`runtime-snapshot.json` is missing or older than the turn marker, the CLI reports
-`missing-after-turn` or
-`stale-after-turn` with marker age/path status instead of calling the machine a
-clean `freshInstall`. Running `skfiy status` without `--json` prints the same
-high-signal readiness fields as a stable short text summary.
+add `--dashboard-url <url>` only when overriding dashboard auto-discovery.
+Finder readiness comes from the current macOS permission check rather than
+local smoke output.
 
 ## Development
 

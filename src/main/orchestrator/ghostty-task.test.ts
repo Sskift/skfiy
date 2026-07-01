@@ -108,16 +108,17 @@ function createScreenshotPath(stage: "before" | "after"): string {
   return stage === "before" ? "/tmp/before.png" : "/tmp/after.png";
 }
 
-function readLatestCompletionMarker(calls: unknown[][]): string | undefined {
-  const typedTexts = calls
+function readTypedTexts(calls: unknown[][]): string[] {
+  return calls
     .map(([action]) => action as DesktopExecutableAction | undefined)
     .filter((action): action is Extract<DesktopExecutableAction, { type: "type_text" }> =>
       action?.type === "type_text"
     )
-    .map((action) => action.text)
-    .reverse();
+    .map((action) => action.text);
+}
 
-  for (const text of typedTexts) {
+function readLatestCompletionMarker(calls: unknown[][]): string | undefined {
+  for (const text of readTypedTexts(calls).reverse()) {
     const match = text.match(/SKFIY DONE %s STATUS %s\\nSKFIY DONE %s STATUS %s\\n' '([A-Z]+)'/);
     if (match) {
       return `SKFIY_DONE_${match[1]}`;
@@ -347,17 +348,33 @@ describe("runGhosttyCommandTask", () => {
     expect(userTypeIndex).toBeGreaterThan(beforeObserveIndex);
   });
 
-  it("does not type the user command until the Ghostty shell ready marker is visible", async () => {
+  it.each([
+    [
+      "without a ready marker",
+      (client: ReturnType<typeof createDesktopClient>) => {
+        client.ocrImage.mockResolvedValue({ labels: [] });
+      }
+    ],
+    [
+      "when OCR only sees an unsubmitted initialization command",
+      (client: ReturnType<typeof createDesktopClient>) => {
+        client.ocrImage.mockImplementation(async (inputPath: string) => ({
+          labels: inputPath.includes("before")
+            ? [{
+                text: "printf ' InSKFIY_READYIn'",
+                confidence: 0.5,
+                bounds: { x: 737, y: 80, width: 187, height: 13 }
+              }]
+            : []
+        }));
+      }
+    ]
+  ])("does not type the user command %s", async (_label, configureClient) => {
     const client = createDesktopClient();
-    client.ocrImage.mockResolvedValue({ labels: [] });
+    configureClient(client);
 
     const events = await collectEvents(runGhosttyCommandTask(client, "pwd", { createScreenshotPath }));
-    const typedTexts = client.executeAction.mock.calls
-      .map(([action]) => action as DesktopExecutableAction)
-      .filter((action): action is Extract<DesktopExecutableAction, { type: "type_text" }> =>
-        action.type === "type_text"
-      )
-      .map((action) => action.text);
+    const typedTexts = readTypedTexts(client.executeAction.mock.calls);
 
     expect(typedTexts).toContainEqual(expect.stringContaining("SKFIY_SESSION=1"));
     expect(typedTexts).not.toContainEqual(expect.stringMatching(/^pwd; __skfiy_status=/));
@@ -367,35 +384,6 @@ describe("runGhosttyCommandTask", () => {
       reason: "Ghostty shell ready marker was not observed."
     });
     expect(events.some((event) => event.type === "session_initialized")).toBe(false);
-  }, 10000);
-
-  it("does not treat an unsubmitted initialization command as the shell ready marker", async () => {
-    const client = createDesktopClient();
-    client.ocrImage.mockImplementation(async (inputPath: string) => ({
-      labels: inputPath.includes("before")
-        ? [{
-            text: "printf ' InSKFIY_READYIn'",
-            confidence: 0.5,
-            bounds: { x: 737, y: 80, width: 187, height: 13 }
-          }]
-        : []
-    }));
-
-    const events = await collectEvents(runGhosttyCommandTask(client, "pwd", { createScreenshotPath }));
-    const typedTexts = client.executeAction.mock.calls
-      .map(([action]) => action as DesktopExecutableAction)
-      .filter((action): action is Extract<DesktopExecutableAction, { type: "type_text" }> =>
-        action.type === "type_text"
-      )
-      .map((action) => action.text);
-
-    expect(typedTexts).toContainEqual(expect.stringContaining("SKFIY_SESSION=1"));
-    expect(typedTexts).not.toContainEqual(expect.stringMatching(/^pwd; __skfiy_status=/));
-    expect(events.at(-1)).toMatchObject({
-      type: "verification_failed",
-      stage: "initialize",
-      reason: "Ghostty shell ready marker was not observed."
-    });
   }, 10000);
 
   it("reinitializes the skfiy shell once when the ready marker is missing after launch", async () => {
@@ -428,12 +416,7 @@ describe("runGhosttyCommandTask", () => {
     });
 
     const events = await collectEvents(runGhosttyCommandTask(client, "pwd", { createScreenshotPath }));
-    const typedTexts = client.executeAction.mock.calls
-      .map(([action]) => action as DesktopExecutableAction)
-      .filter((action): action is Extract<DesktopExecutableAction, { type: "type_text" }> =>
-        action.type === "type_text"
-      )
-      .map((action) => action.text);
+    const typedTexts = readTypedTexts(client.executeAction.mock.calls);
 
     expect(events.at(-1)).toMatchObject({
       type: "completed",

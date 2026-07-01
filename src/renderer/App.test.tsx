@@ -11,6 +11,7 @@ import App, {
 import type { PetAtlasManifest } from "./pet-atlas";
 
 let emitTaskEvent: (event: TaskEvent) => void;
+const PET_LABEL = /skfiy codex-style pet/i;
 
 const LOCAL_LUOXIAOHEI_SKIN = {
   displayName: "Luo Xiaohei local",
@@ -208,11 +209,28 @@ async function renderAppAndFlushStartup() {
   return result;
 }
 
+function getPet() {
+  return screen.getByLabelText(PET_LABEL);
+}
+
+async function openSettingsPanel() {
+  await act(async () => {
+    fireEvent.contextMenu(getPet());
+  });
+
+  return screen.findByLabelText(/skfiy settings/i);
+}
+
+async function renderSettingsPanel() {
+  await renderAppAndFlushStartup();
+  return openSettingsPanel();
+}
+
 describe("App", () => {
   it("starts as a Codex-style pet overlay with controls tucked away", async () => {
     await renderAppAndFlushStartup();
 
-    const pet = screen.getByLabelText(/skfiy codex-style pet/i);
+    const pet = getPet();
     expect(pet).toBeInTheDocument();
     expect(pet).toHaveAttribute("data-pet-skin", "skfiy-black-cat");
     expect(pet).toHaveAttribute("data-atlas-state", "idle");
@@ -231,12 +249,12 @@ describe("App", () => {
     await renderAppAndFlushStartup();
 
     await waitFor(() => {
-      expect(screen.getByLabelText(/skfiy codex-style pet/i)).toHaveAttribute(
+      expect(getPet()).toHaveAttribute(
         "data-pet-skin",
         "luoxiaohei-local"
       );
     });
-    expect(screen.getByLabelText(/skfiy codex-style pet/i).getAttribute("style")).toContain(
+    expect(getPet().getAttribute("style")).toContain(
       "source.png"
     );
   });
@@ -244,7 +262,7 @@ describe("App", () => {
   it("opens the agent panel from a plain left click on the pet", async () => {
     await renderAppAndFlushStartup();
 
-    const pet = screen.getByLabelText(/skfiy codex-style pet/i);
+    const pet = getPet();
     fireEvent.click(pet);
 
     expect(pet).toHaveAttribute("data-drag-mode", "manual");
@@ -260,7 +278,7 @@ describe("App", () => {
 
     await renderAppAndFlushStartup();
 
-    fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
+    fireEvent.click(getPet());
 
     expect(screen.getByLabelText(/skfiy agent status/i)).toBeInTheDocument();
     expect(screen.queryByLabelText("权限引导")).not.toBeInTheDocument();
@@ -268,23 +286,13 @@ describe("App", () => {
   });
 
   it("opens settings details from a right click on the pet", async () => {
-    await renderAppAndFlushStartup();
-
-    await act(async () => {
-      fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
-    });
+    await renderSettingsPanel();
 
     expect(screen.getByLabelText(/skfiy settings/i)).toBeInTheDocument();
   });
 
   it("renders right-click settings as clear user sections before advanced diagnostics", async () => {
-    await renderAppAndFlushStartup();
-
-    await act(async () => {
-      fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
-    });
-
-    const settings = await screen.findByLabelText(/skfiy settings/i);
+    const settings = await renderSettingsPanel();
     expect(within(settings).getByText("日常设置")).toBeInTheDocument();
     expect(within(settings).getByLabelText("Background Agent 设置")).toBeInTheDocument();
     expect(within(settings).getByLabelText("Computer Use 设置")).toBeInTheDocument();
@@ -292,13 +300,7 @@ describe("App", () => {
   });
 
   it("keeps the daily right-click settings lightweight until advanced is opened", async () => {
-    await renderAppAndFlushStartup();
-
-    await act(async () => {
-      fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
-    });
-
-    const settings = await screen.findByLabelText(/skfiy settings/i);
+    const settings = await renderSettingsPanel();
     expect(within(settings).getByText("日常设置")).toBeInTheDocument();
     expect(within(settings).queryByText("Computer Use Planner")).not.toBeInTheDocument();
 
@@ -308,9 +310,7 @@ describe("App", () => {
   });
 
   it("shows a user-mode dashboard summary before advanced diagnostics", async () => {
-    await renderAppAndFlushStartup();
-
-    fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
+    await renderSettingsPanel();
 
     const dashboard = await screen.findByLabelText("用户态 dashboard");
     expect(within(dashboard).getByText("助手状态")).toBeInTheDocument();
@@ -358,9 +358,7 @@ describe("App", () => {
     });
     api.openPermissionSettings = vi.fn().mockResolvedValue(undefined);
 
-    await renderAppAndFlushStartup();
-
-    fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
+    await renderSettingsPanel();
 
     await waitFor(() => {
       expect(screen.getByText("权限")).toBeInTheDocument();
@@ -400,9 +398,7 @@ describe("App", () => {
         reason: "Desktop session is locked by loginwindow (pid 591). Unlock the Mac and keep the display awake, then retry."
       });
 
-    await renderAppAndFlushStartup();
-
-    fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
+    await renderSettingsPanel();
 
     await waitFor(() => {
       expect(screen.getByText("桌面会话")).toBeInTheDocument();
@@ -415,9 +411,7 @@ describe("App", () => {
 
   it("shows app policy choices and updates app allowlist decisions from settings", async () => {
     const api = window.skfiy as DesktopApi;
-    await renderAppAndFlushStartup();
-
-    fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
+    await renderSettingsPanel();
 
     await waitFor(() => {
       expect(screen.getByText("应用策略")).toBeInTheDocument();
@@ -447,9 +441,7 @@ describe("App", () => {
 
   it("shows planner provider choices and updates Computer Use planner mode from settings", async () => {
     const api = window.skfiy as DesktopApi;
-    await renderAppAndFlushStartup();
-
-    fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
+    await renderSettingsPanel();
     fireEvent.click(screen.getByText("诊断/高级"));
 
     await waitFor(() => {
@@ -479,9 +471,7 @@ describe("App", () => {
       .fn<DesktopApi["getAssistantAgentSettings"]>()
       .mockResolvedValue(createAssistantAgentFixture("codex"));
 
-    await renderAppAndFlushStartup();
-
-    fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
+    await renderSettingsPanel();
 
     expect(await screen.findByText("Background Agent")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "选择 Codex background agent" })).toBeInTheDocument();
@@ -497,9 +487,8 @@ describe("App", () => {
     api.getAssistantAgentSettings = vi
       .fn<DesktopApi["getAssistantAgentSettings"]>()
       .mockResolvedValue(createAssistantAgentFixture("hermes"));
-    await renderAppAndFlushStartup();
 
-    fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
+    await renderSettingsPanel();
     fireEvent.click(await screen.findByRole("button", { name: "选择 Hermes background agent" }));
 
     await waitFor(() => {
@@ -520,9 +509,8 @@ describe("App", () => {
         externalEndpoint: "https://cua.example.test/plan",
         externalApiKeyConfigured: true
       });
-    await renderAppAndFlushStartup();
 
-    fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
+    await renderSettingsPanel();
     fireEvent.click(screen.getByText("诊断/高级"));
 
     const planner = await screen.findByLabelText("Computer Use Planner");
@@ -540,15 +528,13 @@ describe("App", () => {
   it("switches from the agent panel to settings on right click", async () => {
     await renderAppAndFlushStartup();
 
-    const pet = screen.getByLabelText(/skfiy codex-style pet/i);
+    const pet = getPet();
     await act(async () => {
       fireEvent.click(pet);
     });
     expect(screen.getByLabelText(/skfiy agent status/i)).toBeInTheDocument();
 
-    await act(async () => {
-      fireEvent.contextMenu(pet);
-    });
+    await openSettingsPanel();
 
     expect(screen.getByLabelText(/skfiy settings/i)).toBeInTheDocument();
   });

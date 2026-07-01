@@ -28,16 +28,35 @@ async function createFixture() {
   return rootPath;
 }
 
+async function expectOrganizedFixture(rootPath: string) {
+  for (const [folder, fileName, content] of [
+    ["Images", "photo.png", "image"],
+    ["Documents", "notes.pdf", "document"],
+    ["Code", "script.ts", "code"]
+  ]) {
+    await expect(readFile(path.join(rootPath, folder, fileName), "utf8")).resolves.toBe(content);
+  }
+}
+
+async function expectOriginalFilesRemoved(rootPath: string, fileNames = ["photo.png", "notes.pdf", "script.ts"]) {
+  for (const fileName of fileNames) {
+    await expect(stat(path.join(rootPath, fileName))).rejects.toThrow();
+  }
+}
+
 describe("runFinderOrganizationTask", () => {
-  it("requires approval before reading the selected Finder folder", async () => {
+  it.each([
+    ["selected", "整理 Finder 选中文件夹", "Finder selected folder"],
+    ["current", "整理 Finder 当前文件夹", "Finder current folder"]
+  ])("requires approval before reading the %s Finder folder", async (_label, input, command) => {
     const events = await collectEvents(
-      runFinderOrganizationTask("整理 Finder 选中文件夹")
+      runFinderOrganizationTask(input)
     );
 
     expect(events).toEqual([
       {
         type: "started",
-        command: "Finder selected folder",
+        command,
         risk: expect.objectContaining({
           level: "medium",
           requiresApproval: true
@@ -45,32 +64,7 @@ describe("runFinderOrganizationTask", () => {
       },
       {
         type: "approval_required",
-        command: "Finder selected folder",
-        risk: expect.objectContaining({
-          level: "medium",
-          requiresApproval: true
-        })
-      }
-    ]);
-  });
-
-  it("requires approval before reading the current Finder folder", async () => {
-    const events = await collectEvents(
-      runFinderOrganizationTask("整理 Finder 当前文件夹")
-    );
-
-    expect(events).toEqual([
-      {
-        type: "started",
-        command: "Finder current folder",
-        risk: expect.objectContaining({
-          level: "medium",
-          requiresApproval: true
-        })
-      },
-      {
-        type: "approval_required",
-        command: "Finder current folder",
+        command,
         risk: expect.objectContaining({
           level: "medium",
           requiresApproval: true
@@ -231,15 +225,8 @@ describe("runFinderOrganizationTask", () => {
         "action_verified",
         "completed"
       ]);
-      await expect(readFile(path.join(rootPath, "Images", "photo.png"), "utf8"))
-        .resolves.toBe("image");
-      await expect(readFile(path.join(rootPath, "Documents", "notes.pdf"), "utf8"))
-        .resolves.toBe("document");
-      await expect(readFile(path.join(rootPath, "Code", "script.ts"), "utf8"))
-        .resolves.toBe("code");
-      await expect(stat(path.join(rootPath, "photo.png"))).rejects.toThrow();
-      await expect(stat(path.join(rootPath, "notes.pdf"))).rejects.toThrow();
-      await expect(stat(path.join(rootPath, "script.ts"))).rejects.toThrow();
+      await expectOrganizedFixture(rootPath);
+      await expectOriginalFilesRemoved(rootPath);
     } finally {
       await rm(rootPath, { recursive: true, force: true });
     }
@@ -366,12 +353,7 @@ describe("runFinderOrganizationTask", () => {
           ]
         }
       });
-      await expect(readFile(path.join(rootPath, "Images", "photo.png"), "utf8"))
-        .resolves.toBe("image");
-      await expect(readFile(path.join(rootPath, "Documents", "notes.pdf"), "utf8"))
-        .resolves.toBe("document");
-      await expect(readFile(path.join(rootPath, "Code", "script.ts"), "utf8"))
-        .resolves.toBe("code");
+      await expectOrganizedFixture(rootPath);
     } finally {
       await rm(rootPath, { recursive: true, force: true });
     }
@@ -514,12 +496,7 @@ describe("runFinderOrganizationTask", () => {
           selection: []
         }
       });
-      await expect(readFile(path.join(rootPath, "Images", "photo.png"), "utf8"))
-        .resolves.toBe("image");
-      await expect(readFile(path.join(rootPath, "Documents", "notes.pdf"), "utf8"))
-        .resolves.toBe("document");
-      await expect(readFile(path.join(rootPath, "Code", "script.ts"), "utf8"))
-        .resolves.toBe("code");
+      await expectOrganizedFixture(rootPath);
     } finally {
       await rm(rootPath, { recursive: true, force: true });
     }
@@ -915,13 +892,8 @@ describe("runFinderOrganizationTask", () => {
         status: "passed",
         message: `Dragged Finder item: ${path.join(rootPath, "photo.png")} -> ${path.join(rootPath, "Images", "photo.png")}`
       });
-      await expect(readFile(path.join(rootPath, "Images", "photo.png"), "utf8"))
-        .resolves.toBe("image");
-      await expect(readFile(path.join(rootPath, "Documents", "notes.pdf"), "utf8"))
-        .resolves.toBe("document");
-      await expect(readFile(path.join(rootPath, "Code", "script.ts"), "utf8"))
-        .resolves.toBe("code");
-      await expect(stat(path.join(rootPath, "photo.png"))).rejects.toThrow();
+      await expectOrganizedFixture(rootPath);
+      await expectOriginalFilesRemoved(rootPath, ["photo.png"]);
     } finally {
       await rm(rootPath, { recursive: true, force: true });
     }
