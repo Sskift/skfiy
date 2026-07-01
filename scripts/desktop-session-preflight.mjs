@@ -84,7 +84,6 @@ export async function runDesktopSessionPreflight(options, io = defaultIo) {
   assertDesktopSessionPreflightReady(options, io);
 
   const report = {
-    timestamp: new Date().toISOString(),
     appPath: options.appPath,
     helperPath: options.helperPath,
     permissionProbe: {

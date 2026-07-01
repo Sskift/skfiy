@@ -25,7 +25,6 @@ async function main() {
 
   let smokeLock;
   let report = {
-    timestamp: new Date().toISOString(),
     appPath: options.appPath,
     helperPath: options.helperPath,
     screenshotOutputPath: options.screenshotOutputPath,

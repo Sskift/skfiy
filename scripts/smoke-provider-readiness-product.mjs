@@ -192,7 +192,6 @@ async function main() {
   }
 
   const evidence = {
-    timestamp: new Date().toISOString(),
     result: "not-run"
   };
   let smokeLock;

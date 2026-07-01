@@ -186,8 +186,6 @@ async function main() {
   }
 
   const evidence = {
-    timestamp: new Date().toISOString(),
-    tokenLeakDetected: false,
     result: "not-run"
   };
   let smokeLock;
@@ -233,7 +231,7 @@ async function main() {
       JSON.stringify(evidence.snapshotResponse),
       JSON.stringify(evidence.reactContentEvidence),
       evidence.shellResponse?.body ?? ""
-    ]);
+    ]) || undefined;
     evidence.result = classifyDashboardSmokeEvidence(evidence);
 
     if (options.requirePassed && evidence.result !== "passed") {

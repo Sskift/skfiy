@@ -343,7 +343,6 @@ async function main() {
   }
 
   const evidence = {
-    timestamp: new Date().toISOString(),
     appPath: options.appPath,
     launch: formatUiLaunchCommand(options),
     launchMode: options.launchMode,

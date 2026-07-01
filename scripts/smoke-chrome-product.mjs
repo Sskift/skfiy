@@ -63,7 +63,6 @@ async function main() {
 
   const chromeEndpoint = options.currentPageEndpoint ?? `http://127.0.0.1:${options.chromePort}`;
   const evidence = {
-    timestamp: new Date().toISOString(),
     appLaunchViaOpen: true,
     chromeLaunchViaOpen: options.currentPageEndpoint ? false : true,
     result: "not-run"
