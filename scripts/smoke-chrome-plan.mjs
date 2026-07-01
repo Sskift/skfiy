@@ -247,14 +247,9 @@ export function trimChromeSmokeEvidence(evidence) {
   }
 
   for (const field of [
-    "appPath",
-    "chromeAppName",
-    "launchMode",
     "appLaunchViaOpen",
     "chromeLaunchViaOpen",
-    "targetMode",
     "artifactPath",
-    "chromeEndpoint",
     "fixtureRoot",
     "events",
     "extractedText",

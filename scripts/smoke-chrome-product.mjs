@@ -66,15 +66,10 @@ async function main() {
   const chromeEndpoint = options.currentPageEndpoint ?? `http://127.0.0.1:${options.chromePort}`;
   const evidence = {
     timestamp: new Date().toISOString(),
-    appPath: options.appPath,
-    chromeAppName: options.chromeAppName,
-    launchMode: options.launchMode,
     requiresFocusSteal: options.allowFocusSteal === true,
     stealsFocus: options.allowFocusSteal === true,
     appLaunchViaOpen: true,
     chromeLaunchViaOpen: options.currentPageEndpoint ? false : true,
-    targetMode: options.currentPageEndpoint ? "bring-your-own-current-page" : "fixture-suite",
-    chromeEndpoint,
     extractedText: "",
     events: [],
     result: "not-run"
