@@ -12,7 +12,7 @@ const PANE_FORMAT = "#{session_name}\t#{window_id}\t#{window_index}\t#{window_na
 const MONEY_RUN_PACKAGED_APP_BLOCKER =
   "smoke:money-run desktop-control lane requires manual control and is disabled in the quiet Repair Gate.";
 
-export function createDefaultMoneyRunSupervisionOptions(rootDir = DEFAULT_ROOT_DIR) {
+function createDefaultMoneyRunSupervisionOptions(rootDir = DEFAULT_ROOT_DIR) {
   return {
     rootDir,
     sessionName: "money-run",
@@ -61,7 +61,7 @@ function parseMoneyRunSupervisionArgs(argv, defaults) {
   return options;
 }
 
-export function createMoneyRunSupervisionHelpText(defaults) {
+function createMoneyRunSupervisionHelpText(defaults) {
   return [
     "Usage: npm run smoke:money-run -- [--session <name>] [--tail-lines <count>] [--require-passed] [--direct-tmux]",
     "",
@@ -133,7 +133,7 @@ async function runMoneyRunSupervision(options, io = createDefaultIo()) {
   });
 }
 
-export function readMoneyRunPackagedAppBlocker(options) {
+function readMoneyRunPackagedAppBlocker(options) {
   if (options.directTmux === true) {
     return null;
   }

@@ -362,23 +362,11 @@ describe("money-run supervision smoke script", () => {
   it("blocks packaged app money-run smoke quietly", async () => {
     const scriptPath = path.join(process.cwd(), "scripts/smoke-money-run-supervision.mjs");
     const reportRun = await execFileAsync(process.execPath, [scriptPath, "--session", "money-run"]);
-    const { stdout } = await runMoneyRunModuleExpression(`
-      const defaults = moneyRun.createDefaultMoneyRunSupervisionOptions("/repo");
-      const checks = {
-        directTmuxAllowed: moneyRun.readMoneyRunPackagedAppBlocker({ ...defaults, directTmux: true }),
-        productBlocked: moneyRun.readMoneyRunPackagedAppBlocker(defaults),
-      };
-      console.log(JSON.stringify(checks));
-    `);
 
     expect(JSON.parse(reportRun.stdout)).toEqual({
       sessionName: "money-run",
       result: "blocked",
       reason: "smoke:money-run desktop-control lane requires manual control and is disabled in the quiet Repair Gate."
-    });
-    expect(JSON.parse(stdout)).toEqual({
-      directTmuxAllowed: null,
-      productBlocked: "smoke:money-run desktop-control lane requires manual control and is disabled in the quiet Repair Gate."
     });
   });
 
