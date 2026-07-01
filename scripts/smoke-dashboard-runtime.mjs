@@ -152,6 +152,20 @@ export function compactRecord(record) {
   );
 }
 
+export function summarizeDashboardCliOutput(cliOutput) {
+  if (!cliOutput || typeof cliOutput !== "object") {
+    return cliOutput;
+  }
+
+  return compactRecord({
+    command: cliOutput.command,
+    result: cliOutput.result,
+    url: cliOutput.url,
+    shouldOpen: cliOutput.shouldOpen,
+    tokenPrinted: cliOutput.tokenPrinted
+  });
+}
+
 export function readRequiredValue(argv, index, name) {
   const value = argv[index + 1];
 

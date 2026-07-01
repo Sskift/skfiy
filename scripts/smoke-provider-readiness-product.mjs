@@ -9,6 +9,7 @@ import {
   readJsonResponse,
   readPositiveInteger,
   readRequiredValue,
+  summarizeDashboardCliOutput,
   terminateDashboardProcess
 } from "./smoke-dashboard-runtime.mjs";
 
@@ -83,7 +84,7 @@ function classifyProviderReadinessEvidence(evidence) {
     || evidence.cliOutput?.shouldOpen !== false
     || evidence.cliOutput?.tokenPrinted !== false
     || typeof evidence.cliOutput?.url !== "string"
-    || evidence.providerSettingsResponse?.status !== 200
+    || evidence.providerSettingsStatus !== 200
     || evidence.providerReadiness?.result !== "collected"
   ) {
     return "failed";
@@ -175,17 +176,18 @@ async function main() {
       }
     });
     dashboardProcess = launched.child;
-    evidence.cliOutput = launched.cliOutput;
+    const cliOutput = launched.cliOutput;
     const providerSettingsResponse = await readJsonResponse(
       new URL("/api/provider-settings", launched.cliOutput.url).toString(),
       options.timeoutMs
     );
-    evidence.providerSettingsResponse = compactRecord({
-      status: providerSettingsResponse?.status,
-      jsonParseError: providerSettingsResponse?.jsonParseError
-    });
     evidence.providerReadiness = createProviderReadinessSummary(providerSettingsResponse?.body);
-    evidence.result = classifyProviderReadinessEvidence(evidence);
+    evidence.cliOutput = summarizeDashboardCliOutput(cliOutput);
+    evidence.result = classifyProviderReadinessEvidence({
+      cliOutput,
+      providerSettingsStatus: providerSettingsResponse?.status,
+      providerReadiness: evidence.providerReadiness
+    });
 
     if (options.requireCollected && evidence.result !== "collected") {
       process.exitCode = 2;
@@ -199,7 +201,6 @@ async function main() {
       await terminateDashboardProcess(dashboardProcess);
     }
     await smokeLock?.release();
-    trimProviderReadinessSmokeEvidence(evidence);
 
     process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
   }
@@ -209,25 +210,6 @@ function assertProviderReadinessSmokeReady(options) {
   if (!existsSync(options.cliPath)) {
     throw new Error(`Built skfiy CLI not found at ${options.cliPath}. Run npm run build first.`);
   }
-}
-
-function trimProviderReadinessSmokeEvidence(evidence) {
-  evidence.cliOutput = summarizeDashboardCliOutput(evidence.cliOutput);
-  delete evidence.providerSettingsResponse;
-}
-
-function summarizeDashboardCliOutput(cliOutput) {
-  if (!cliOutput || typeof cliOutput !== "object") {
-    return cliOutput;
-  }
-
-  return compactRecord({
-    command: cliOutput.command,
-    result: cliOutput.result,
-    url: cliOutput.url,
-    shouldOpen: cliOutput.shouldOpen,
-    tokenPrinted: cliOutput.tokenPrinted
-  });
 }
 
 function readString(value) {

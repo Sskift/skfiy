@@ -6,13 +6,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { acquireSmokeLock } from "./smoke-lock.mjs";
 import {
-  compactRecord,
   launchDashboardCli,
   readJsonResponse,
   readPositiveInteger,
   readTextResponse,
   readRequiredValue,
   sleep,
+  summarizeDashboardCliOutput,
   terminateDashboardProcess
 } from "./smoke-dashboard-runtime.mjs";
 
@@ -208,30 +208,38 @@ async function main() {
       includeOutput: true
     });
     dashboardProcess = launched.child;
-    evidence.cliOutput = launched.cliOutput;
-    evidence.descriptorResponse = await readJsonResponse(
+    const cliOutput = launched.cliOutput;
+    const descriptorResponse = await readJsonResponse(
       new URL("/descriptor.json", launched.cliOutput.url).toString(),
       options.timeoutMs
     );
-    evidence.snapshotResponse = await readJsonResponse(
+    const snapshotResponse = await readJsonResponse(
       new URL("/snapshot.json", launched.cliOutput.url).toString(),
       options.timeoutMs
     );
-    evidence.shellResponse = await readTextResponse(launched.cliOutput.url, options.timeoutMs);
-    evidence.reactContentEvidence = await collectReactDashboardContentEvidence({
+    const shellResponse = await readTextResponse(launched.cliOutput.url, options.timeoutMs);
+    const reactContentEvidence = await collectReactDashboardContentEvidence({
       dashboardUrl: launched.cliOutput.url,
-      shellBody: evidence.shellResponse?.body,
+      shellBody: shellResponse?.body,
       timeoutMs: options.timeoutMs
     });
-    evidence.tokenLeakDetected = hasTokenLeak([
+    const tokenLeakDetected = hasTokenLeak([
       launched.stdout,
       launched.stderr,
-      JSON.stringify(evidence.descriptorResponse),
-      JSON.stringify(evidence.snapshotResponse),
-      JSON.stringify(evidence.reactContentEvidence),
-      evidence.shellResponse?.body ?? ""
-    ]) || undefined;
-    evidence.result = classifyDashboardSmokeEvidence(evidence);
+      JSON.stringify(descriptorResponse),
+      JSON.stringify(snapshotResponse),
+      JSON.stringify(reactContentEvidence),
+      shellResponse?.body ?? ""
+    ]);
+    evidence.cliOutput = summarizeDashboardCliOutput(cliOutput);
+    evidence.result = classifyDashboardSmokeEvidence({
+      cliOutput,
+      descriptorResponse,
+      snapshotResponse,
+      shellResponse,
+      reactContentEvidence,
+      tokenLeakDetected
+    });
 
     if (options.requirePassed && evidence.result !== "passed") {
       process.exitCode = 2;
@@ -252,7 +260,6 @@ async function main() {
       }
     }
     await smokeLock?.release();
-    trimDashboardSmokeEvidence(evidence);
 
     process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
   }
@@ -312,28 +319,6 @@ function hasTokenLeak(parts) {
       || /"tokenPrinted"\s*:\s*true/i.test(part)
       || /"token"\s*:\s*"[^"]+"/i.test(part)
     );
-}
-
-function trimDashboardSmokeEvidence(evidence) {
-  evidence.cliOutput = summarizeDashboardCliOutput(evidence.cliOutput);
-  delete evidence.descriptorResponse;
-  delete evidence.snapshotResponse;
-  delete evidence.shellResponse;
-  delete evidence.reactContentEvidence;
-}
-
-function summarizeDashboardCliOutput(cliOutput) {
-  if (!cliOutput || typeof cliOutput !== "object") {
-    return cliOutput;
-  }
-
-  return compactRecord({
-    command: cliOutput.command,
-    result: cliOutput.result,
-    url: cliOutput.url,
-    shouldOpen: cliOutput.shouldOpen,
-    tokenPrinted: cliOutput.tokenPrinted
-  });
 }
 
 function isLoopbackBind(bind) {
