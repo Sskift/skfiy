@@ -32,13 +32,12 @@ describe("product smoke scripts", () => {
       parseFieldBlockerArgs,
       readFieldLaneBlocker
     } = await loadFieldBlockerSmoke();
-    const defaults = createDefaultFieldBlockerOptions("/repo");
-    const ghostty = parseFieldBlockerArgs(["--lane", "ghostty", "--command", "pwd"], defaults);
+    const defaults = createDefaultFieldBlockerOptions();
+    const ghostty = parseFieldBlockerArgs(["--lane", "ghostty"], defaults);
     const finder = parseFieldBlockerArgs(["--lane", "finder", "--require-passed"], defaults);
 
     expect(ghostty).toMatchObject({
-      lane: "ghostty",
-      command: "pwd"
+      lane: "ghostty"
     });
     expect(finder).toMatchObject({
       lane: "finder",
@@ -48,12 +47,15 @@ describe("product smoke scripts", () => {
     expect(createFieldBlockerHelpText(defaults)).not.toMatch(/focus|foreground|matrix|planner|drag|folder/i);
     expect(readFieldLaneBlocker("ghostty")).toMatch(/quiet Repair Gate/i);
     expect(readFieldLaneBlocker("finder")).toMatch(/quiet Repair Gate/i);
-    expect(createFieldBlockerOutput(ghostty, "2026-07-01T00:00:00.000Z")).toMatchObject({
+    const ghosttyOutput = createFieldBlockerOutput(ghostty, "2026-07-01T00:00:00.000Z");
+
+    expect(ghosttyOutput).toMatchObject({
       lane: "ghostty",
-      command: "pwd",
       launchSkipped: true,
       result: "blocked"
     });
+    expect(ghosttyOutput).not.toHaveProperty("command");
+    expect(ghosttyOutput).not.toHaveProperty("appPath");
     expect(createFieldBlockerOutput(finder, "2026-07-01T00:00:00.000Z")).not.toHaveProperty("command");
   });
 

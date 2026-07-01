@@ -377,7 +377,7 @@ describe("money-run supervision smoke script", () => {
       helpMentionsDeadAppRuntime: false,
       directTmuxAllowed: null,
       dryRunAllowed: null,
-      productBlocked: "smoke:money-run packaged app lane requires manual desktop control and is disabled in the quiet Repair Gate."
+      productBlocked: "smoke:money-run desktop-control lane requires manual control and is disabled in the quiet Repair Gate."
     });
   });
 
@@ -412,7 +412,7 @@ describe("money-run supervision smoke script", () => {
       approvalRequired: true,
       mutatesSession: false,
       result: "blocked",
-      reason: "smoke:money-run packaged app lane requires manual desktop control and is disabled in the quiet Repair Gate."
+      reason: "smoke:money-run desktop-control lane requires manual control and is disabled in the quiet Repair Gate."
     });
     const probePlan = dryRun.probePlan as Array<{
       id: string;

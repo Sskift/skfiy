@@ -10,12 +10,11 @@ const DEFAULT_ROOT_DIR = path.resolve(SCRIPT_DIR, "..");
 const WINDOW_FORMAT = "#{window_id}\t#{window_index}\t#{window_name}\t#{window_active}\t#{window_panes}";
 const PANE_FORMAT = "#{session_name}\t#{window_id}\t#{window_index}\t#{window_name}\t#{pane_id}\t#{pane_index}\t#{pane_active}\t#{pane_dead}\t#{pane_current_command}\t#{pane_title}";
 const MONEY_RUN_PACKAGED_APP_BLOCKER =
-  "smoke:money-run packaged app lane requires manual desktop control and is disabled in the quiet Repair Gate.";
+  "smoke:money-run desktop-control lane requires manual control and is disabled in the quiet Repair Gate.";
 
 export function createDefaultMoneyRunSupervisionOptions(rootDir = DEFAULT_ROOT_DIR) {
   return {
     rootDir,
-    appPath: path.join(rootDir, "dist", "skfiy.app"),
     sessionName: "money-run",
     tailLines: 120,
     modulePath: path.join(rootDir, "dist/main/computer-use/tmux-supervisor.js"),
@@ -35,10 +34,6 @@ export function parseMoneyRunSupervisionArgs(argv, defaults) {
     switch (arg) {
       case "--session":
         options.sessionName = readValue(argv, index, arg);
-        index += 1;
-        break;
-      case "--app":
-        options.appPath = path.resolve(readValue(argv, index, arg));
         index += 1;
         break;
       case "--tail-lines":
@@ -117,14 +112,13 @@ export function createTmuxProbePlan(options) {
 
 export function createMoneyRunSupervisionHelpText(defaults) {
   return [
-    "Usage: npm run smoke:money-run -- [--session <name>] [--app <path>] [--tail-lines <count>] [--require-passed] [--direct-tmux] [--dry-run]",
+    "Usage: npm run smoke:money-run -- [--session <name>] [--tail-lines <count>] [--require-passed] [--direct-tmux] [--dry-run]",
     "",
     "Read-only supervision smoke for the money-run session.",
-    "By default the packaged app lane reports a quiet Repair Gate blocker.",
+    "By default the desktop-control lane reports a quiet Repair Gate blocker.",
     "Use --direct-tmux for the read-only tmux diagnostic path without launching skfiy.app.",
     "",
     "Options:",
-    `  --app <path>           Packaged app bundle. Default: ${defaults.appPath}`,
     `  --session <name>       tmux session to supervise (default: ${defaults.sessionName})`,
     `  --tail-lines <count>   recent lines captured per pane (default: ${defaults.tailLines})`,
     "  --require-passed       exit non-zero unless the selected lane result is passed",
@@ -140,7 +134,6 @@ export function createMoneyRunSupervisionHelpText(defaults) {
 export function createMoneyRunProductDryRun(options) {
   return {
     sessionName: readSessionName(options),
-    appPath: options.appPath,
     appLaunchViaOpen: false,
     launchSkipped: true,
     approvalRequired: true,
@@ -306,7 +299,6 @@ function readExitCode(error) {
 async function runMoneyRunProductSmoke(options) {
   return {
     timestamp: new Date().toISOString(),
-    appPath: options.appPath,
     sessionName: readSessionName(options),
     appLaunchViaOpen: false,
     launchSkipped: true,

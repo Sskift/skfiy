@@ -1,18 +1,11 @@
 #!/usr/bin/env node
-import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 
 export const FIELD_BLOCKER_TARGETS = ["ghostty", "finder"];
-export const DEFAULT_GHOSTTY_COMMAND = "打开 Ghostty 执行 pwd 并截图";
 
-const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const ROOT_DIR = path.resolve(SCRIPT_DIR, "..");
-
-export function createDefaultFieldBlockerOptions(rootDir) {
+export function createDefaultFieldBlockerOptions() {
   return {
     lane: undefined,
-    appPath: path.join(rootDir, "dist", "skfiy.app"),
-    command: DEFAULT_GHOSTTY_COMMAND,
     requirePassed: false,
     help: false
   };
@@ -27,14 +20,6 @@ export function parseFieldBlockerArgs(argv, defaults) {
     switch (arg) {
       case "--lane":
         options.lane = readValue(argv, index, arg);
-        index += 1;
-        break;
-      case "--app":
-        options.appPath = path.resolve(readValue(argv, index, arg));
-        index += 1;
-        break;
-      case "--command":
-        options.command = readValue(argv, index, arg);
         index += 1;
         break;
       case "--require-passed":
@@ -67,8 +52,6 @@ Reports the selected field lane as a typed Repair Gate blocker.
 
 Options:
   --lane <ghostty|finder>  Field lane. Default: ${defaults.lane ?? "(required)"}
-  --app <path>             App bundle path. Default: ${defaults.appPath}
-  --command <text>         Ghostty command text. Default: ${DEFAULT_GHOSTTY_COMMAND}
   --require-passed         Exit non-zero unless the lane is passed.
   -h, --help               Show this help.
 `;
@@ -78,8 +61,6 @@ export function createFieldBlockerOutput(options, generatedAt = new Date().toISO
   return {
     timestamp: generatedAt,
     lane: options.lane,
-    appPath: options.appPath,
-    ...(options.lane === "ghostty" ? { command: options.command } : {}),
     appLaunchViaOpen: false,
     launchSkipped: true,
     result: "blocked",
@@ -105,7 +86,7 @@ function readValue(argv, index, name) {
 }
 
 async function main() {
-  const defaults = createDefaultFieldBlockerOptions(ROOT_DIR);
+  const defaults = createDefaultFieldBlockerOptions();
   const options = parseFieldBlockerArgs(process.argv.slice(2), defaults);
 
   if (options.help) {
