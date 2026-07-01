@@ -180,7 +180,10 @@ async function main() {
       new URL("/api/provider-settings", launched.cliOutput.url).toString(),
       options.timeoutMs
     );
-    evidence.providerSettingsResponse = summarizeProviderSettingsResponse(providerSettingsResponse);
+    evidence.providerSettingsResponse = compactRecord({
+      status: providerSettingsResponse?.status,
+      jsonParseError: providerSettingsResponse?.jsonParseError
+    });
     evidence.providerReadiness = createProviderReadinessSummary(providerSettingsResponse?.body);
     evidence.result = classifyProviderReadinessEvidence(evidence);
 
@@ -210,7 +213,7 @@ function assertProviderReadinessSmokeReady(options) {
 
 function trimProviderReadinessSmokeEvidence(evidence) {
   evidence.cliOutput = summarizeDashboardCliOutput(evidence.cliOutput);
-  evidence.providerSettingsResponse = summarizeProviderSettingsResponse(evidence.providerSettingsResponse);
+  delete evidence.providerSettingsResponse;
 }
 
 function summarizeDashboardCliOutput(cliOutput) {
@@ -224,13 +227,6 @@ function summarizeDashboardCliOutput(cliOutput) {
     url: cliOutput.url,
     shouldOpen: cliOutput.shouldOpen,
     tokenPrinted: cliOutput.tokenPrinted
-  });
-}
-
-function summarizeProviderSettingsResponse(response) {
-  return compactRecord({
-    status: response?.status,
-    jsonParseError: response?.jsonParseError
   });
 }
 

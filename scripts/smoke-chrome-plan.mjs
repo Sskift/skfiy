@@ -247,8 +247,6 @@ export function trimChromeSmokeEvidence(evidence) {
   record.pageControl = summarizeChromeSmokePageControl(record.pageControl);
 }
 
-const CHROME_SMOKE_TAB_FIELDS = ["state", "tabId", "windowId", "host", "scheme", "eligible", "blocker"];
-
 function summarizeChromeSmokeRun(run) {
   const record = readRecord(run);
   return record ? compactRecord({
@@ -277,30 +275,10 @@ function summarizeChromeSmokePageControl(pageControl) {
       "reason",
       "nextAction"
     ]),
-    activeTab: pickRecordFields(record.activeTab, CHROME_SMOKE_TAB_FIELDS),
-    hostPolicy: pickRecordFields(record.hostPolicy, ["decision", "reason", "state"]),
-    chromeHostPermission: summarizeChromeSmokePermission(record.chromeHostPermission),
-    chromeCapturePermission: summarizeChromeSmokePermission(record.chromeCapturePermission),
-    contentScript: pickRecordFields(record.contentScript, ["state", "reason"]),
-    capabilities: summarizeBooleanRecord(record.capabilities),
     blockers: Array.isArray(record.blockers)
       ? record.blockers.map((blocker) => pickRecordFields(blocker, ["code", "reason", "message"])).filter(Boolean)
       : undefined
   });
-}
-
-function summarizeChromeSmokePermission(permission) {
-  const record = readRecord(permission);
-  return record ? compactRecord({
-    ...pickFields(record, ["state", "reason", "origin"])
-  }) : undefined;
-}
-
-function summarizeBooleanRecord(value) {
-  const record = readRecord(value);
-  return record ? compactRecord(Object.fromEntries(
-    Object.entries(record).filter(([, entry]) => typeof entry === "boolean")
-  )) : undefined;
 }
 
 function pickRecordFields(value, fields) {

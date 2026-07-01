@@ -316,10 +316,10 @@ function hasTokenLeak(parts) {
 
 function trimDashboardSmokeEvidence(evidence) {
   evidence.cliOutput = summarizeDashboardCliOutput(evidence.cliOutput);
-  evidence.descriptorResponse = summarizeResponse(evidence.descriptorResponse);
-  evidence.snapshotResponse = summarizeResponse(evidence.snapshotResponse);
-  evidence.shellResponse = summarizeResponse(evidence.shellResponse);
-  evidence.reactContentEvidence = summarizeResponse(evidence.reactContentEvidence);
+  delete evidence.descriptorResponse;
+  delete evidence.snapshotResponse;
+  delete evidence.shellResponse;
+  delete evidence.reactContentEvidence;
 }
 
 function summarizeDashboardCliOutput(cliOutput) {
@@ -333,17 +333,6 @@ function summarizeDashboardCliOutput(cliOutput) {
     url: cliOutput.url,
     shouldOpen: cliOutput.shouldOpen,
     tokenPrinted: cliOutput.tokenPrinted
-  });
-}
-
-function summarizeResponse(response) {
-  if (!response || typeof response !== "object") {
-    return response;
-  }
-
-  return compactRecord({
-    status: response.status,
-    jsonParseError: response.jsonParseError
   });
 }
 
