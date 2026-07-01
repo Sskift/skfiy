@@ -1,8 +1,8 @@
 import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
-import { runFinderOrganizationTask } from "./finder-task";
+import { describe, expect, it } from "vitest";
+import { runFinderOrganizationTask, type FinderDesktopClient } from "./finder-task";
 import type {
   DesktopActionResult,
   DesktopExecutableAction,
@@ -42,6 +42,75 @@ async function expectOriginalFilesRemoved(rootPath: string, fileNames = ["photo.
   for (const fileName of fileNames) {
     await expect(stat(path.join(rootPath, fileName))).rejects.toThrow();
   }
+}
+
+function createFinderScreenshotPath(): string {
+  return "/tmp/skfiy-finder-before.png";
+}
+
+function createFinderDesktopClient({
+  rootPath,
+  targetPath,
+  selection,
+  windowTitle = rootPath ? path.basename(rootPath) : "skfiy-finder-smoke",
+  windowBounds = { x: 10, y: 20, width: 640, height: 480 },
+  windows,
+  actions,
+  getDesktopSessionStatus,
+  getFinderItemLayout,
+  onExecuteAction
+}: {
+  rootPath?: string;
+  targetPath?: string;
+  selection?: Array<{ path: string; name: string; kind: "file" | "directory" }>;
+  windowTitle?: string;
+  windowBounds?: { x: number; y: number; width: number; height: number };
+  windows?: Array<{ title: string; layer: number; bounds: { x: number; y: number; width: number; height: number } }>;
+  actions?: DesktopExecutableAction[];
+  getDesktopSessionStatus?: () => Promise<DesktopSessionStatus>;
+  getFinderItemLayout?: FinderDesktopClient["getFinderItemLayout"];
+  onExecuteAction?: (action: DesktopExecutableAction) => Promise<DesktopActionResult | undefined>;
+}): FinderDesktopClient {
+  return {
+    async executeAction(action: DesktopExecutableAction): Promise<DesktopActionResult> {
+      actions?.push(action);
+      const overrideResult = await onExecuteAction?.(action);
+      if (overrideResult) {
+        return overrideResult;
+      }
+      if (action.type === "observe_app") {
+        return {
+          bundleId: "com.apple.finder",
+          isRunning: true,
+          isActive: true,
+          screenshotPath: action.screenshotOutputPath,
+          frontmostBundleId: "com.apple.finder",
+          accessibilityTrusted: true,
+          windows: windows ?? [{
+            title: windowTitle,
+            layer: 0,
+            bounds: windowBounds
+          }]
+        };
+      }
+
+      return { ok: true };
+    },
+    ...(targetPath !== undefined || selection !== undefined
+      ? {
+          async getFinderSelection() {
+            return {
+              source: "finder-applescript" as const,
+              frontmostBundleId: "com.apple.finder",
+              ...(targetPath !== undefined ? { targetPath } : {}),
+              selection: selection ?? []
+            };
+          }
+        }
+      : {}),
+    ...(getDesktopSessionStatus ? { getDesktopSessionStatus } : {}),
+    ...(getFinderItemLayout ? { getFinderItemLayout } : {})
+  };
 }
 
 describe("runFinderOrganizationTask", () => {
@@ -144,44 +213,14 @@ describe("runFinderOrganizationTask", () => {
 
   it("requires a second confirmation after preview before changing the current Finder folder", async () => {
     const rootPath = await createFixture();
-    const desktopClient = {
-      async executeAction(action: DesktopExecutableAction): Promise<DesktopActionResult> {
-        if (action.type === "observe_app") {
-          return {
-            bundleId: "com.apple.finder",
-            isRunning: true,
-            isActive: true,
-            screenshotPath: action.screenshotOutputPath,
-            frontmostBundleId: "com.apple.finder",
-            accessibilityTrusted: true,
-            windows: [
-              {
-                title: path.basename(rootPath),
-                layer: 0,
-                bounds: { x: 10, y: 20, width: 640, height: 480 }
-              }
-            ]
-          };
-        }
-
-        return { ok: true };
-      },
-      async getFinderSelection() {
-        return {
-          source: "finder-applescript" as const,
-          frontmostBundleId: "com.apple.finder",
-          targetPath: rootPath,
-          selection: []
-        };
-      }
-    };
+    const desktopClient = createFinderDesktopClient({ rootPath, targetPath: rootPath });
 
     try {
       const events = await collectEvents(
         runFinderOrganizationTask("整理 Finder 当前文件夹", {
           approved: true,
           desktopClient,
-          createScreenshotPath: () => "/tmp/skfiy-finder-before.png"
+          createScreenshotPath: createFinderScreenshotPath
         })
       );
 
@@ -234,26 +273,24 @@ describe("runFinderOrganizationTask", () => {
 
   it("blocks before activating Finder when the desktop session is locked", async () => {
     const rootPath = await createFixture();
-    const executeAction = vi.fn(async (_action: DesktopExecutableAction): Promise<DesktopActionResult> => ({
-      ok: true
-    }));
-    const getDesktopSessionStatus = vi.fn(async (): Promise<DesktopSessionStatus> => ({
-      controllable: false,
-      frontmostBundleId: "com.apple.loginwindow",
-      frontmostLocalizedName: "loginwindow",
-      frontmostProcessIdentifier: 591,
-      mainDisplayAsleep: true
-    }));
+    const actions: DesktopExecutableAction[] = [];
+    const desktopClient = createFinderDesktopClient({
+      actions,
+      getDesktopSessionStatus: async (): Promise<DesktopSessionStatus> => ({
+        controllable: false,
+        frontmostBundleId: "com.apple.loginwindow",
+        frontmostLocalizedName: "loginwindow",
+        frontmostProcessIdentifier: 591,
+        mainDisplayAsleep: true
+      })
+    });
 
     try {
       const events = await collectEvents(
         runFinderOrganizationTask(`整理 Finder 测试文件夹 ${rootPath}`, {
           approved: true,
-          desktopClient: {
-            executeAction,
-            getDesktopSessionStatus
-          },
-          createScreenshotPath: () => "/tmp/skfiy-finder-before.png"
+          desktopClient,
+          createScreenshotPath: createFinderScreenshotPath
         })
       );
 
@@ -268,7 +305,7 @@ describe("runFinderOrganizationTask", () => {
         stage: "desktop_session",
         reason: "Main display is asleep and desktop session is locked by loginwindow (pid 591). Wake and unlock the Mac, then retry."
       });
-      expect(executeAction).not.toHaveBeenCalled();
+      expect(actions).toEqual([]);
       expect(await readdir(rootPath)).toEqual(["notes.pdf", "photo.png", "script.ts"]);
     } finally {
       await rm(rootPath, { recursive: true, force: true });
@@ -278,43 +315,16 @@ describe("runFinderOrganizationTask", () => {
   it("organizes one selected Finder folder from semantic selection", async () => {
     const rootPath = await createFixture();
     const parentPath = path.dirname(rootPath);
-    const desktopClient = {
-      async executeAction(action: DesktopExecutableAction): Promise<DesktopActionResult> {
-        if (action.type === "observe_app") {
-          return {
-            bundleId: "com.apple.finder",
-            isRunning: true,
-            isActive: true,
-            screenshotPath: action.screenshotOutputPath,
-            frontmostBundleId: "com.apple.finder",
-            accessibilityTrusted: true,
-            windows: [
-              {
-                title: path.basename(parentPath),
-                layer: 0,
-                bounds: { x: 10, y: 20, width: 640, height: 480 }
-              }
-            ]
-          };
-        }
-
-        return { ok: true };
-      },
-      async getFinderSelection() {
-        return {
-          source: "finder-applescript" as const,
-          frontmostBundleId: "com.apple.finder",
-          targetPath: parentPath,
-          selection: [
-            {
-              path: rootPath,
-              name: path.basename(rootPath),
-              kind: "directory" as const
-            }
-          ]
-        };
-      }
-    };
+    const desktopClient = createFinderDesktopClient({
+      rootPath,
+      targetPath: parentPath,
+      windowTitle: path.basename(parentPath),
+      selection: [{
+        path: rootPath,
+        name: path.basename(rootPath),
+        kind: "directory"
+      }]
+    });
 
     try {
       const events = await collectEvents(
@@ -322,7 +332,7 @@ describe("runFinderOrganizationTask", () => {
           approved: true,
           planApproved: true,
           desktopClient,
-          createScreenshotPath: () => "/tmp/skfiy-finder-before.png"
+          createScreenshotPath: createFinderScreenshotPath
         })
       );
 
@@ -362,42 +372,22 @@ describe("runFinderOrganizationTask", () => {
   it("fails closed when selected Finder folder grounding has zero or multiple folders", async () => {
     const rootPath = await createFixture();
     const otherPath = await mkdtemp(path.join(os.tmpdir(), "skfiy-finder-other-"));
-    const desktopClient = {
-      async executeAction(action: DesktopExecutableAction): Promise<DesktopActionResult> {
-        if (action.type === "observe_app") {
-          return {
-            bundleId: "com.apple.finder",
-            isRunning: true,
-            isActive: true,
-            screenshotPath: action.screenshotOutputPath,
-            frontmostBundleId: "com.apple.finder",
-            accessibilityTrusted: true,
-            windows: []
-          };
+    const desktopClient = createFinderDesktopClient({
+      targetPath: path.dirname(rootPath),
+      windows: [],
+      selection: [
+        {
+          path: rootPath,
+          name: path.basename(rootPath),
+          kind: "directory"
+        },
+        {
+          path: otherPath,
+          name: path.basename(otherPath),
+          kind: "directory"
         }
-
-        return { ok: true };
-      },
-      async getFinderSelection() {
-        return {
-          source: "finder-applescript" as const,
-          frontmostBundleId: "com.apple.finder",
-          targetPath: path.dirname(rootPath),
-          selection: [
-            {
-              path: rootPath,
-              name: path.basename(rootPath),
-              kind: "directory" as const
-            },
-            {
-              path: otherPath,
-              name: path.basename(otherPath),
-              kind: "directory" as const
-            }
-          ]
-        };
-      }
-    };
+      ]
+    });
 
     try {
       const events = await collectEvents(
@@ -422,39 +412,7 @@ describe("runFinderOrganizationTask", () => {
   it("organizes the current Finder folder from semantic Finder context", async () => {
     const rootPath = await createFixture();
     const actions: DesktopExecutableAction[] = [];
-    const desktopClient = {
-      async executeAction(action: DesktopExecutableAction): Promise<DesktopActionResult> {
-        actions.push(action);
-
-        if (action.type === "observe_app") {
-          return {
-            bundleId: "com.apple.finder",
-            isRunning: true,
-            isActive: true,
-            screenshotPath: action.screenshotOutputPath,
-            frontmostBundleId: "com.apple.finder",
-            accessibilityTrusted: true,
-            windows: [
-              {
-                title: path.basename(rootPath),
-                layer: 0,
-                bounds: { x: 10, y: 20, width: 640, height: 480 }
-              }
-            ]
-          };
-        }
-
-        return { ok: true };
-      },
-      async getFinderSelection() {
-        return {
-          source: "finder-applescript" as const,
-          frontmostBundleId: "com.apple.finder",
-          targetPath: rootPath,
-          selection: []
-        };
-      }
-    };
+    const desktopClient = createFinderDesktopClient({ rootPath, targetPath: rootPath, actions });
 
     try {
       const events = await collectEvents(
@@ -462,7 +420,7 @@ describe("runFinderOrganizationTask", () => {
           approved: true,
           planApproved: true,
           desktopClient,
-          createScreenshotPath: () => "/tmp/skfiy-finder-before.png"
+          createScreenshotPath: createFinderScreenshotPath
         })
       );
 
@@ -505,37 +463,10 @@ describe("runFinderOrganizationTask", () => {
   it("does not execute a current-folder plan when the approved preview root changes before resume", async () => {
     const approvedRoot = await createFixture();
     const shiftedRoot = await createFixture();
-    const desktopClient = {
-      async executeAction(action: DesktopExecutableAction): Promise<DesktopActionResult> {
-        if (action.type === "observe_app") {
-          return {
-            bundleId: "com.apple.finder",
-            isRunning: true,
-            isActive: true,
-            screenshotPath: action.screenshotOutputPath,
-            frontmostBundleId: "com.apple.finder",
-            accessibilityTrusted: true,
-            windows: [
-              {
-                title: path.basename(shiftedRoot),
-                layer: 0,
-                bounds: { x: 10, y: 20, width: 640, height: 480 }
-              }
-            ]
-          };
-        }
-
-        return { ok: true };
-      },
-      async getFinderSelection() {
-        return {
-          source: "finder-applescript" as const,
-          frontmostBundleId: "com.apple.finder",
-          targetPath: shiftedRoot,
-          selection: []
-        };
-      }
-    };
+    const desktopClient = createFinderDesktopClient({
+      rootPath: shiftedRoot,
+      targetPath: shiftedRoot
+    });
 
     try {
       const events = await collectEvents(
@@ -586,30 +517,7 @@ describe("runFinderOrganizationTask", () => {
 
   it("fails closed when the current Finder folder cannot be grounded semantically", async () => {
     const rootPath = await createFixture();
-    const desktopClient = {
-      async executeAction(action: DesktopExecutableAction): Promise<DesktopActionResult> {
-        if (action.type === "observe_app") {
-          return {
-            bundleId: "com.apple.finder",
-            isRunning: true,
-            isActive: true,
-            screenshotPath: action.screenshotOutputPath,
-            frontmostBundleId: "com.apple.finder",
-            accessibilityTrusted: true,
-            windows: []
-          };
-        }
-
-        return { ok: true };
-      },
-      async getFinderSelection() {
-        return {
-          source: "finder-applescript" as const,
-          frontmostBundleId: "com.apple.finder",
-          selection: []
-        };
-      }
-    };
+    const desktopClient = createFinderDesktopClient({ selection: [], windows: [] });
 
     try {
       const events = await collectEvents(
@@ -633,38 +541,14 @@ describe("runFinderOrganizationTask", () => {
   it("activates and observes Finder before moving files when a desktop client is available", async () => {
     const rootPath = await createFixture();
     const actions: DesktopExecutableAction[] = [];
-    const desktopClient = {
-      async executeAction(action: DesktopExecutableAction): Promise<DesktopActionResult> {
-        actions.push(action);
-
-        if (action.type === "observe_app") {
-          return {
-            bundleId: "com.apple.finder",
-            isRunning: true,
-            isActive: true,
-            screenshotPath: action.screenshotOutputPath,
-            frontmostBundleId: "com.apple.finder",
-            accessibilityTrusted: true,
-            windows: [
-              {
-                title: "skfiy-finder-smoke",
-                layer: 0,
-                bounds: { x: 10, y: 20, width: 640, height: 480 }
-              }
-            ]
-          };
-        }
-
-        return { ok: true };
-      }
-    };
+    const desktopClient = createFinderDesktopClient({ actions });
 
     try {
       const events = await collectEvents(
         runFinderOrganizationTask(`整理 Finder 测试文件夹 ${rootPath}`, {
           approved: true,
           desktopClient,
-          createScreenshotPath: () => "/tmp/skfiy-finder-before.png"
+          createScreenshotPath: createFinderScreenshotPath
         })
       );
 
@@ -707,46 +591,19 @@ describe("runFinderOrganizationTask", () => {
   it("performs a Finder drag probe through the desktop client before filesystem organization", async () => {
     const rootPath = await createFixture();
     const actions: DesktopExecutableAction[] = [];
-    const desktopClient = {
-      async executeAction(action: DesktopExecutableAction): Promise<DesktopActionResult> {
-        actions.push(action);
-
-        if (action.type === "observe_app") {
-          return {
-            bundleId: "com.apple.finder",
-            isRunning: true,
-            isActive: true,
-            screenshotPath: action.screenshotOutputPath,
-            frontmostBundleId: "com.apple.finder",
-            accessibilityTrusted: true,
-            windows: [
-              {
-                title: path.basename(rootPath),
-                layer: 0,
-                bounds: { x: 100, y: 120, width: 640, height: 480 }
-              }
-            ]
-          };
-        }
-
-        return { ok: true };
-      },
-      async getFinderSelection() {
-        return {
-          source: "finder-applescript" as const,
-          frontmostBundleId: "com.apple.finder",
-          targetPath: rootPath,
-          selection: []
-        };
-      }
-    };
+    const desktopClient = createFinderDesktopClient({
+      rootPath,
+      targetPath: rootPath,
+      actions,
+      windowBounds: { x: 100, y: 120, width: 640, height: 480 }
+    });
 
     try {
       const events = await collectEvents(
         runFinderOrganizationTask(`探测 Finder 拖拽测试文件夹 ${rootPath}`, {
           approved: true,
           desktopClient,
-          createScreenshotPath: () => "/tmp/skfiy-finder-before.png"
+          createScreenshotPath: createFinderScreenshotPath
         })
       );
 
@@ -801,42 +658,17 @@ describe("runFinderOrganizationTask", () => {
     const rootPath = await createFixture();
     const actions: DesktopExecutableAction[] = [];
     const layoutRequests: Array<{ folderPath: string; itemNames: readonly string[] }> = [];
-    const desktopClient = {
-      async executeAction(action: DesktopExecutableAction): Promise<DesktopActionResult> {
-        actions.push(action);
-
-        if (action.type === "observe_app") {
-          return {
-            bundleId: "com.apple.finder",
-            isRunning: true,
-            isActive: true,
-            screenshotPath: action.screenshotOutputPath,
-            frontmostBundleId: "com.apple.finder",
-            accessibilityTrusted: true,
-            windows: [
-              {
-                title: path.basename(rootPath),
-                layer: 0,
-                bounds: { x: 100, y: 120, width: 640, height: 480 }
-              }
-            ]
-          };
+    const desktopClient = createFinderDesktopClient({
+      rootPath,
+      targetPath: rootPath,
+      actions,
+      windowBounds: { x: 100, y: 120, width: 640, height: 480 },
+      onExecuteAction: async (action) => {
+        if (action.type !== "drag") {
+          return undefined;
         }
-
-        if (action.type === "drag") {
-          await rename(path.join(rootPath, "photo.png"), path.join(rootPath, "Images", "photo.png"));
-          return { ok: true };
-        }
-
+        await rename(path.join(rootPath, "photo.png"), path.join(rootPath, "Images", "photo.png"));
         return { ok: true };
-      },
-      async getFinderSelection() {
-        return {
-          source: "finder-applescript" as const,
-          frontmostBundleId: "com.apple.finder",
-          targetPath: rootPath,
-          selection: []
-        };
       },
       async getFinderItemLayout(folderPath: string, itemNames: readonly string[]) {
         layoutRequests.push({ folderPath, itemNames: [...itemNames] });
@@ -866,14 +698,14 @@ describe("runFinderOrganizationTask", () => {
           ]
         };
       }
-    };
+    });
 
     try {
       const events = await collectEvents(
         runFinderOrganizationTask(`拖放 Finder 测试文件夹 ${rootPath}`, {
           approved: true,
           desktopClient,
-          createScreenshotPath: () => "/tmp/skfiy-finder-before.png"
+          createScreenshotPath: createFinderScreenshotPath
         })
       );
 
@@ -901,47 +733,21 @@ describe("runFinderOrganizationTask", () => {
 
   it("fails closed without organizing files when Finder item layout is blocked", async () => {
     const rootPath = await createFixture();
-    const desktopClient = {
-      async executeAction(action: DesktopExecutableAction): Promise<DesktopActionResult> {
-        if (action.type === "observe_app") {
-          return {
-            bundleId: "com.apple.finder",
-            isRunning: true,
-            isActive: true,
-            screenshotPath: action.screenshotOutputPath,
-            frontmostBundleId: "com.apple.finder",
-            accessibilityTrusted: true,
-            windows: [
-              {
-                title: path.basename(rootPath),
-                layer: 0,
-                bounds: { x: 100, y: 120, width: 640, height: 480 }
-              }
-            ]
-          };
-        }
-
-        return { ok: true };
-      },
-      async getFinderSelection() {
-        return {
-          source: "finder-applescript" as const,
-          frontmostBundleId: "com.apple.finder",
-          targetPath: rootPath,
-          selection: []
-        };
-      },
+    const desktopClient = createFinderDesktopClient({
+      rootPath,
+      targetPath: rootPath,
+      windowBounds: { x: 100, y: 120, width: 640, height: 480 },
       async getFinderItemLayout() {
         throw new Error("Automation permission is required to read Finder item layout.");
       }
-    };
+    });
 
     try {
       const events = await collectEvents(
         runFinderOrganizationTask(`拖放 Finder 测试文件夹 ${rootPath}`, {
           approved: true,
           desktopClient,
-          createScreenshotPath: () => "/tmp/skfiy-finder-before.png"
+          createScreenshotPath: createFinderScreenshotPath
         })
       );
 
@@ -963,41 +769,16 @@ describe("runFinderOrganizationTask", () => {
 
   it("records a permission-blocked Finder drag probe without skipping safe organization", async () => {
     const rootPath = await createFixture();
-    const desktopClient = {
-      async executeAction(action: DesktopExecutableAction): Promise<DesktopActionResult> {
-        if (action.type === "observe_app") {
-          return {
-            bundleId: "com.apple.finder",
-            isRunning: true,
-            isActive: true,
-            screenshotPath: action.screenshotOutputPath,
-            frontmostBundleId: "com.apple.finder",
-            accessibilityTrusted: true,
-            windows: [
-              {
-                title: path.basename(rootPath),
-                layer: 0,
-                bounds: { x: 100, y: 120, width: 640, height: 480 }
-              }
-            ]
-          };
-        }
-
-        if (action.type === "drag") {
-          return { ok: false, message: "Accessibility permission is required for skfiy." };
-        }
-
-        return { ok: true };
-      },
-      async getFinderSelection() {
-        return {
-          source: "finder-applescript" as const,
-          frontmostBundleId: "com.apple.finder",
-          targetPath: rootPath,
-          selection: []
-        };
-      }
-    };
+    const desktopClient = createFinderDesktopClient({
+      rootPath,
+      targetPath: rootPath,
+      windowBounds: { x: 100, y: 120, width: 640, height: 480 },
+      onExecuteAction: async (action) => (
+        action.type === "drag"
+          ? { ok: false, message: "Accessibility permission is required for skfiy." }
+          : undefined
+      )
+    });
 
     try {
       const events = await collectEvents(
@@ -1025,50 +806,21 @@ describe("runFinderOrganizationTask", () => {
 
   it("emits Finder semantic selection context when the desktop client can read it", async () => {
     const rootPath = await createFixture();
-    const desktopClient = {
-      async executeAction(action: DesktopExecutableAction): Promise<DesktopActionResult> {
-        if (action.type === "observe_app") {
-          return {
-            bundleId: "com.apple.finder",
-            isRunning: true,
-            isActive: true,
-            screenshotPath: action.screenshotOutputPath,
-            frontmostBundleId: "com.apple.finder",
-            accessibilityTrusted: true,
-            windows: [
-              {
-                title: "skfiy-finder-smoke",
-                layer: 0,
-                bounds: { x: 10, y: 20, width: 640, height: 480 }
-              }
-            ]
-          };
-        }
-
-        return { ok: true };
-      },
-      async getFinderSelection() {
-        return {
-          source: "finder-applescript" as const,
-          frontmostBundleId: "com.apple.finder",
-          targetPath: rootPath,
-          selection: [
-            {
-              path: path.join(rootPath, "photo.png"),
-              name: "photo.png",
-              kind: "file" as const
-            }
-          ]
-        };
-      }
-    };
+    const desktopClient = createFinderDesktopClient({
+      targetPath: rootPath,
+      selection: [{
+        path: path.join(rootPath, "photo.png"),
+        name: "photo.png",
+        kind: "file"
+      }]
+    });
 
     try {
       const events = await collectEvents(
         runFinderOrganizationTask(`整理 Finder 测试文件夹 ${rootPath}`, {
           approved: true,
           desktopClient,
-          createScreenshotPath: () => "/tmp/skfiy-finder-before.png"
+          createScreenshotPath: createFinderScreenshotPath
         })
       );
 

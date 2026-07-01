@@ -1,11 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
 import type {
+  DesktopAppState,
   DesktopActionResult,
   DesktopExecutableAction,
   DesktopSessionStatus,
+  DesktopWindowBounds,
+  DesktopWindowInfo,
+  OpenGhosttySessionResult,
   PermissionSummary
 } from "../computer-use/types";
 import { runGhosttyCommandTask, type DesktopClient } from "./ghostty-task";
+
+const GHOSTTY_BUNDLE_ID = "com.mitchellh.ghostty";
+const SHELL_TITLE = "skfiy-shell";
+const SHELL_PID = 54502;
+const GHOSTTY_WINDOW_BOUNDS: DesktopWindowBounds = { x: 10, y: 20, width: 640, height: 480 };
 
 async function collectEvents(
   task: AsyncGenerator<{ type: string }>
@@ -17,6 +26,42 @@ async function collectEvents(
   }
 
   return events;
+}
+
+function createOpenGhosttySessionResult(pid = SHELL_PID): OpenGhosttySessionResult {
+  return {
+    bundleId: GHOSTTY_BUNDLE_ID,
+    title: SHELL_TITLE,
+    pid,
+    opened: true
+  };
+}
+
+function createGhosttyWindow({
+  title = SHELL_TITLE,
+  bounds = GHOSTTY_WINDOW_BOUNDS
+}: {
+  title?: string;
+  bounds?: DesktopWindowBounds;
+} = {}): DesktopWindowInfo {
+  return { title, layer: 0, bounds };
+}
+
+function createGhosttyObservation(
+  action: Extract<DesktopExecutableAction, { type: "observe_app" }>,
+  overrides: Partial<DesktopAppState> = {}
+): DesktopAppState {
+  return {
+    bundleId: action.bundleId,
+    pid: action.pid,
+    isRunning: true,
+    isActive: true,
+    screenshotPath: action.screenshotOutputPath,
+    frontmostBundleId: GHOSTTY_BUNDLE_ID,
+    accessibilityTrusted: true,
+    windows: [createGhosttyWindow()],
+    ...overrides
+  };
 }
 
 function createDesktopClient(): DesktopClient & {
@@ -32,7 +77,7 @@ function createDesktopClient(): DesktopClient & {
     ocrImage: ReturnType<typeof vi.fn>;
   } = {
     listApps: vi.fn(async () => [
-      { name: "Ghostty", bundleId: "com.mitchellh.ghostty" }
+      { name: "Ghostty", bundleId: GHOSTTY_BUNDLE_ID }
     ]),
     getPermissions: vi.fn(async () => ({
       screenRecording: { state: "granted" },
@@ -40,9 +85,9 @@ function createDesktopClient(): DesktopClient & {
     })),
     getDesktopSessionStatus: vi.fn(async () => ({
       controllable: true,
-      frontmostBundleId: "com.mitchellh.ghostty",
+      frontmostBundleId: GHOSTTY_BUNDLE_ID,
       frontmostLocalizedName: "Ghostty",
-      frontmostProcessIdentifier: 54502,
+      frontmostProcessIdentifier: SHELL_PID,
       mainDisplayAsleep: false
     })),
     ocrImage: vi.fn(async (inputPath: string) => ({
@@ -63,12 +108,7 @@ function createDesktopClient(): DesktopClient & {
     executeAction: vi.fn(async (action: DesktopExecutableAction): Promise<DesktopActionResult> => {
       switch (action.type) {
         case "open_ghostty_session":
-          return {
-            bundleId: "com.mitchellh.ghostty",
-            title: "skfiy-shell",
-            pid: 54502,
-            opened: true
-          };
+          return createOpenGhosttySessionResult();
         case "activate_app":
         case "type_text":
         case "press_key":
@@ -77,22 +117,7 @@ function createDesktopClient(): DesktopClient & {
         case "drag":
           return { ok: true };
         case "observe_app":
-          return {
-            bundleId: action.bundleId,
-            pid: action.pid,
-            isRunning: true,
-            isActive: true,
-            screenshotPath: action.screenshotOutputPath,
-            frontmostBundleId: "com.mitchellh.ghostty",
-            accessibilityTrusted: true,
-            windows: [
-              {
-                title: "skfiy-shell",
-                layer: 0,
-                bounds: { x: 10, y: 20, width: 640, height: 480 }
-              }
-            ]
-          };
+          return createGhosttyObservation(action);
         case "screenshot":
           return { outputPath: action.outputPath };
         case "click":
@@ -154,7 +179,7 @@ describe("runGhosttyCommandTask", () => {
     ]);
     expect(events.find((event) => event.type === "session_initialized")).toMatchObject({
       type: "session_initialized",
-      title: "skfiy-shell",
+      title: SHELL_TITLE,
       marker: "skfiy"
     });
     expect(events.find((event) => event.type === "screenshot_before")).toMatchObject({
@@ -162,16 +187,10 @@ describe("runGhosttyCommandTask", () => {
       path: "/tmp/before.png",
       observation: {
         screenshotPath: "/tmp/before.png",
-        pid: 54502,
-        frontmostBundleId: "com.mitchellh.ghostty",
+        pid: SHELL_PID,
+        frontmostBundleId: GHOSTTY_BUNDLE_ID,
         accessibilityTrusted: true,
-        windows: [
-          {
-            title: "skfiy-shell",
-            layer: 0,
-            bounds: { x: 10, y: 20, width: 640, height: 480 }
-          }
-        ]
+        windows: [createGhosttyWindow()]
       }
     });
     expect(events.find((event) => event.type === "screenshot_after")).toMatchObject({
@@ -185,12 +204,12 @@ describe("runGhosttyCommandTask", () => {
     expect(client.listApps).not.toHaveBeenCalled();
     expect(client.executeAction).toHaveBeenNthCalledWith(1, {
       type: "open_ghostty_session",
-      title: "skfiy-shell"
+      title: SHELL_TITLE
     });
     expect(client.executeAction).toHaveBeenNthCalledWith(2, {
       type: "activate_app",
-      bundleId: "com.mitchellh.ghostty",
-      pid: 54502
+      bundleId: GHOSTTY_BUNDLE_ID,
+      pid: SHELL_PID
     });
     expect(client.executeAction).toHaveBeenNthCalledWith(3, {
       type: "type_text",
@@ -202,8 +221,8 @@ describe("runGhosttyCommandTask", () => {
     });
     expect(client.executeAction).toHaveBeenNthCalledWith(5, {
       type: "observe_app",
-      bundleId: "com.mitchellh.ghostty",
-      pid: 54502,
+      bundleId: GHOSTTY_BUNDLE_ID,
+      pid: SHELL_PID,
       screenshotOutputPath: "/tmp/before.png"
     });
     expect(client.executeAction).toHaveBeenNthCalledWith(6, {
@@ -432,12 +451,7 @@ describe("runGhosttyCommandTask", () => {
     client.executeAction.mockImplementation(async (action: DesktopExecutableAction) => {
       if (action.type === "open_ghostty_session") {
         openCount += 1;
-        return {
-          bundleId: "com.mitchellh.ghostty",
-          title: "skfiy-shell",
-          pid: openCount === 1 ? 54502 : 54599,
-          opened: true
-        };
+        return createOpenGhosttySessionResult(openCount === 1 ? SHELL_PID : 54599);
       }
 
       if (action.type === "observe_app") {
@@ -450,34 +464,15 @@ describe("runGhosttyCommandTask", () => {
 
         if (openCount === 1 && initTypeCount >= 2 && !brokenReadyObservationSeen) {
           brokenReadyObservationSeen = true;
-          return {
-            bundleId: action.bundleId,
-            pid: action.pid,
+          return createGhosttyObservation(action, {
             isRunning: false,
             isActive: false,
-            screenshotPath: action.screenshotOutputPath,
             frontmostBundleId: "com.apple.finder",
-            accessibilityTrusted: true,
             windows: []
-          };
+          });
         }
 
-        return {
-          bundleId: action.bundleId,
-          pid: action.pid,
-          isRunning: true,
-          isActive: true,
-          screenshotPath: action.screenshotOutputPath,
-          frontmostBundleId: "com.mitchellh.ghostty",
-          accessibilityTrusted: true,
-          windows: [
-            {
-              title: "skfiy-shell",
-              layer: 0,
-              bounds: { x: 10, y: 20, width: 640, height: 480 }
-            }
-          ]
-        };
+        return createGhosttyObservation(action);
       }
 
       return { ok: true };
@@ -711,32 +706,15 @@ describe("runGhosttyCommandTask", () => {
     let observeCount = 0;
     client.executeAction.mockImplementation(async (action: DesktopExecutableAction): Promise<DesktopActionResult> => {
       if (action.type === "open_ghostty_session") {
-        return {
-          bundleId: "com.mitchellh.ghostty",
-          title: "skfiy-shell",
-          pid: 54502,
-          opened: true
-        };
+        return createOpenGhosttySessionResult();
       }
 
       if (action.type === "observe_app") {
         observeCount += 1;
-        return {
-          bundleId: action.bundleId,
-          pid: action.pid,
-          isRunning: true,
+        return createGhosttyObservation(action, {
           isActive: observeCount > 1,
-          screenshotPath: action.screenshotOutputPath,
           frontmostBundleId: observeCount > 1 ? "com.mitchellh.ghostty" : "com.apple.finder",
-          accessibilityTrusted: true,
-          windows: [
-            {
-              title: "skfiy-shell",
-              layer: 0,
-              bounds: { x: 10, y: 20, width: 640, height: 480 }
-            }
-          ]
-        };
+        });
       }
 
       return { ok: true };
@@ -863,12 +841,7 @@ describe("runGhosttyCommandTask", () => {
     const controller = new AbortController();
     client.executeAction.mockImplementation(async (action: DesktopExecutableAction) => {
       if (action.type === "open_ghostty_session") {
-        return {
-          bundleId: "com.mitchellh.ghostty",
-          title: "skfiy-shell",
-          pid: 54502,
-          opened: true
-        };
+        return createOpenGhosttySessionResult();
       }
 
       if (action.type === "observe_app") {
@@ -907,31 +880,13 @@ describe("runGhosttyCommandTask", () => {
     const client = createDesktopClient();
     client.executeAction.mockImplementation(async (action: DesktopExecutableAction) => {
       if (action.type === "open_ghostty_session") {
-        return {
-          bundleId: "com.mitchellh.ghostty",
-          title: "skfiy-shell",
-          pid: 54502,
-          opened: true
-        };
+        return createOpenGhosttySessionResult();
       }
 
       if (action.type === "observe_app") {
-        return {
-          bundleId: action.bundleId,
-          pid: action.pid,
-          isRunning: true,
-          isActive: true,
-          screenshotPath: action.screenshotOutputPath,
-          frontmostBundleId: "com.mitchellh.ghostty",
-          accessibilityTrusted: true,
-          windows: [
-            {
-              title: "Codex",
-              layer: 0,
-              bounds: { x: 10, y: 20, width: 640, height: 480 }
-            }
-          ]
-        };
+        return createGhosttyObservation(action, {
+          windows: [createGhosttyWindow({ title: "Codex" })]
+        });
       }
 
       return { ok: true };
@@ -962,10 +917,8 @@ describe("runGhosttyCommandTask", () => {
   it("fails closed when the opened session is not the exact Ghostty bundle id", async () => {
     const client = createDesktopClient();
     client.executeAction.mockResolvedValueOnce({
+      ...createOpenGhosttySessionResult(),
       bundleId: "com.example.fakeghostty",
-      title: "skfiy-shell",
-      pid: 54502,
-      opened: true
     });
 
     await expect(collectEvents(runGhosttyCommandTask(client, "pwd"))).rejects.toThrow(
@@ -981,12 +934,7 @@ describe("runGhosttyCommandTask", () => {
   it("asks for confirmation when Ghostty cannot become the focused app", async () => {
     const client = createDesktopClient();
     client.executeAction
-      .mockResolvedValueOnce({
-        bundleId: "com.mitchellh.ghostty",
-        title: "skfiy-shell",
-        pid: 54502,
-        opened: true
-      })
+      .mockResolvedValueOnce(createOpenGhosttySessionResult())
       .mockResolvedValueOnce({
         ok: false,
         message: "Ghostty did not become frontmost."
@@ -1013,32 +961,15 @@ describe("runGhosttyCommandTask", () => {
     let observeCount = 0;
     client.executeAction.mockImplementation(async (action: DesktopExecutableAction) => {
       if (action.type === "open_ghostty_session") {
-        return {
-          bundleId: "com.mitchellh.ghostty",
-          title: "skfiy-shell",
-          pid: 54502,
-          opened: true
-        };
+        return createOpenGhosttySessionResult();
       }
 
       if (action.type === "observe_app") {
         observeCount += 1;
-        return {
-          bundleId: action.bundleId,
-          pid: action.pid,
-          isRunning: true,
+        return createGhosttyObservation(action, {
           isActive: observeCount > 1,
-          screenshotPath: action.screenshotOutputPath,
           frontmostBundleId: observeCount === 1 ? "com.apple.finder" : "com.mitchellh.ghostty",
-          accessibilityTrusted: true,
-          windows: [
-            {
-              title: "skfiy-shell",
-              layer: 0,
-              bounds: { x: 10, y: 20, width: 640, height: 480 }
-            }
-          ]
-        };
+        });
       }
 
       return { ok: true };
@@ -1085,32 +1016,15 @@ describe("runGhosttyCommandTask", () => {
 
     client.executeAction.mockImplementation(async (action: DesktopExecutableAction) => {
       if (action.type === "open_ghostty_session") {
-        return {
-          bundleId: "com.mitchellh.ghostty",
-          title: "skfiy-shell",
-          pid: 54502,
-          opened: true
-        };
+        return createOpenGhosttySessionResult();
       }
 
       if (action.type === "observe_app") {
         observeCount += 1;
-        return {
-          bundleId: action.bundleId,
-          pid: action.pid,
-          isRunning: true,
+        return createGhosttyObservation(action, {
           isActive: observeCount !== 2,
-          screenshotPath: action.screenshotOutputPath,
           frontmostBundleId: observeCount === 2 ? "com.openai.codex" : "com.mitchellh.ghostty",
-          accessibilityTrusted: true,
-          windows: [
-            {
-              title: "skfiy-shell",
-              layer: 0,
-              bounds: { x: 10, y: 20, width: 640, height: 480 }
-            }
-          ]
-        };
+        });
       }
 
       return { ok: true };
@@ -1194,45 +1108,21 @@ describe("runGhosttyCommandTask", () => {
     client.executeAction.mockImplementation(async (action: DesktopExecutableAction) => {
       if (action.type === "open_ghostty_session") {
         openCount += 1;
-        return {
-          bundleId: "com.mitchellh.ghostty",
-          title: "skfiy-shell",
-          pid: openCount === 1 ? 54502 : 54599,
-          opened: true
-        };
+        return createOpenGhosttySessionResult(openCount === 1 ? SHELL_PID : 54599);
       }
 
       if (action.type === "observe_app") {
         observeCount += 1;
         if (observeCount === 1) {
-          return {
-            bundleId: action.bundleId,
-            pid: action.pid,
+          return createGhosttyObservation(action, {
             isRunning: false,
             isActive: false,
-            screenshotPath: action.screenshotOutputPath,
             frontmostBundleId: "com.apple.finder",
-            accessibilityTrusted: true,
             windows: []
-          };
+          });
         }
 
-        return {
-          bundleId: action.bundleId,
-          pid: action.pid,
-          isRunning: true,
-          isActive: true,
-          screenshotPath: action.screenshotOutputPath,
-          frontmostBundleId: "com.mitchellh.ghostty",
-          accessibilityTrusted: true,
-          windows: [
-            {
-              title: "skfiy-shell",
-              layer: 0,
-              bounds: { x: 10, y: 20, width: 640, height: 480 }
-            }
-          ]
-        };
+        return createGhosttyObservation(action);
       }
 
       return { ok: true };
@@ -1277,7 +1167,7 @@ describe("runGhosttyCommandTask", () => {
     ]);
     expect(client.executeAction).toHaveBeenNthCalledWith(6, {
       type: "open_ghostty_session",
-      title: "skfiy-shell"
+      title: SHELL_TITLE
     });
     expect(client.executeAction).toHaveBeenCalledWith({
       type: "type_text",
@@ -1285,13 +1175,13 @@ describe("runGhosttyCommandTask", () => {
     });
     expect(client.executeAction).not.toHaveBeenCalledWith({
       type: "observe_app",
-      bundleId: "com.mitchellh.ghostty",
-      pid: 54502,
+      bundleId: GHOSTTY_BUNDLE_ID,
+      pid: SHELL_PID,
       screenshotOutputPath: "/tmp/after.png"
     });
     expect(client.executeAction).toHaveBeenCalledWith({
       type: "observe_app",
-      bundleId: "com.mitchellh.ghostty",
+      bundleId: GHOSTTY_BUNDLE_ID,
       pid: 54599,
       screenshotOutputPath: "/tmp/after.png"
     });
@@ -1302,32 +1192,17 @@ describe("runGhosttyCommandTask", () => {
     let observeCount = 0;
     client.executeAction.mockImplementation(async (action: DesktopExecutableAction) => {
       if (action.type === "open_ghostty_session") {
-        return {
-          bundleId: "com.mitchellh.ghostty",
-          title: "skfiy-shell",
-          pid: 54502,
-          opened: true
-        };
+        return createOpenGhosttySessionResult();
       }
 
       if (action.type === "observe_app") {
         observeCount += 1;
-        return {
-          bundleId: action.bundleId,
+        return createGhosttyObservation(action, {
           pid: observeCount === 1 ? action.pid : 12345,
-          isRunning: true,
-          isActive: true,
-          screenshotPath: action.screenshotOutputPath,
-          frontmostBundleId: "com.mitchellh.ghostty",
-          accessibilityTrusted: true,
-          windows: [
-            {
-              title: observeCount === 1 ? "skfiy-shell" : "other-shell",
-              layer: 0,
-              bounds: { x: 10, y: 20, width: 640, height: 480 }
-            }
-          ]
-        };
+          windows: [createGhosttyWindow({
+            title: observeCount === 1 ? SHELL_TITLE : "other-shell"
+          })]
+        });
       }
 
       return { ok: true };
