@@ -250,9 +250,6 @@ export function trimChromeSmokeEvidence(evidence) {
     "appLaunchViaOpen",
     "chromeLaunchViaOpen",
     "artifactPath",
-    "fixtureRoot",
-    "events",
-    "extractedText",
     "runtimeStatus",
     "startupWarnings",
     "appPolicySettings"

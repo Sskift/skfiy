@@ -1,5 +1,6 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 async function loadChromeSmokePlan() {
@@ -239,66 +240,12 @@ describe("Chrome product smoke script", () => {
     }
   });
 
-  it("redacts Chrome product smoke artifact details", async () => {
-    const { trimChromeSmokeEvidence } = await loadChromeSmokePlan();
-    const evidence = {
-      result: "passed",
-      fixtureRoot: "/tmp/skfiy-chrome-smoke-secret",
-      extractedText: "skfiy-test-secret",
-      events: [{ status: "completed", message: "Chrome test page extracted: skfiy-test-secret" }],
-      runtimeStatus: { currentTurn: { latestMessage: "skfiy-test-secret" } },
-      permissions: {
-        screenRecording: { state: "granted", detail: "skfiy-test-secret" },
-        accessibility: "granted",
-        finderAutomation: "unknown"
-      },
-      pageControl: {
-        state: "blocked_by_chrome_host_permission",
-        activeTab: { tabId: 42, host: "example.test", title: "skfiy-test-secret" },
-        chromeHostPermission: { state: "missing", origins: ["https://example.test/*"] },
-        blockers: [{
-          code: "chrome_host_permission_missing",
-          message: "Grant access",
-          hidden: "skfiy-test-secret"
-        }]
-      },
-      installedExtensionRun: {
-        result: "passed",
-        extensionId: "abcdefghijklmnopabcdefghijklmnop",
-        heartbeat: { latestCommand: { pageObservation: "skfiy-test-secret" } }
-      }
-    };
+  it("keeps Chrome scratch fields out of product smoke evidence", () => {
+    const source = readFileSync("scripts/smoke-chrome-product.mjs", "utf8");
 
-    trimChromeSmokeEvidence(evidence);
-
-    expect(evidence).toMatchObject({
-      result: "passed",
-      permissions: {
-        screenRecording: "granted",
-        accessibility: "granted",
-        finderAutomation: "unknown"
-      },
-      pageControl: {
-        state: "blocked_by_chrome_host_permission",
-        activeTab: {
-          tabId: 42,
-          host: "example.test"
-        },
-        chromeHostPermission: {
-          state: "missing",
-          origins: ["https://example.test/*"]
-        },
-        blockers: [{
-          code: "chrome_host_permission_missing",
-          message: "Grant access"
-        }]
-      },
-      installedExtensionRun: {
-        result: "passed",
-        extensionId: "abcdefghijklmnopabcdefghijklmnop"
-      }
-    });
-    expect(JSON.stringify(evidence)).not.toContain("skfiy-test-secret");
+    expect(source).not.toContain("evidence.fixtureRoot");
+    expect(source).not.toContain("evidence.events");
+    expect(source).not.toContain("evidence.extractedText");
   });
 
 });

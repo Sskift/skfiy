@@ -70,11 +70,11 @@ async function main() {
     stealsFocus: options.allowFocusSteal === true,
     appLaunchViaOpen: true,
     chromeLaunchViaOpen: options.currentPageEndpoint ? false : true,
-    extractedText: "",
-    events: [],
     result: "not-run"
   };
   let smokeLock;
+  let fixtureRoot;
+  let chromeUserDataDir;
 
   try {
     assertChromeSmokeReady(options);
@@ -115,7 +115,6 @@ async function main() {
           evidence
         );
         evidence.currentPageRun = { result: currentPageRun.result };
-        evidence.events = currentPageRun.events;
         evidence.result = currentPageRun.result;
         if (
           evidence.result === "passed"
@@ -144,7 +143,8 @@ async function main() {
     const sensitiveCommand = `打开 Chrome 测试页面 ${fixture.sensitiveUrl} 并提取正文`;
     const formCommand = `填写 Chrome 测试表单 ${fixture.formUrl} 字段 ${formatFormAssignments(FORM_FIELDS)} 点击 #submit 并提取正文`;
     const sensitiveFormCommand = `填写 Chrome 测试表单 ${fixture.formUrl} 字段 ${formatFormAssignments(SENSITIVE_FORM_FIELDS)} 点击 #submit 并提取正文`;
-    evidence.fixtureRoot = fixture.rootPath;
+    fixtureRoot = fixture.rootPath;
+    chromeUserDataDir = fixture.chromeUserDataDir;
 
     if (!options.keepExisting) {
       await quitSkfiy();
@@ -176,9 +176,11 @@ async function main() {
       );
 
       await readRendererEvidence(cdp, evidence);
-      evidence.events = primaryEvents;
-      evidence.extractedText = extractCompletedChromeText(primaryEvents);
-      evidence.result = classifyChromeSmokeEvidence(evidence);
+      evidence.result = classifyChromeSmokeEvidence({
+        ...evidence,
+        events: primaryEvents,
+        extractedText: extractCompletedChromeText(primaryEvents)
+      });
 
       evidence.currentPageRun = await runChromeCurrentPageSmokeRun(cdp, evidence, options);
 
@@ -224,12 +226,12 @@ async function main() {
       await quitSkfiy();
       await sleep(500);
     }
-    if (evidence.fixtureRoot) {
-      await killChromeSmokeProcesses(path.join(evidence.fixtureRoot, "chrome-profile"));
+    if (fixtureRoot && chromeUserDataDir) {
+      await killChromeSmokeProcesses(chromeUserDataDir);
       evidence.chromeProcessesAfterCleanup = await waitForChromeSmokeProcessesExit(
-        path.join(evidence.fixtureRoot, "chrome-profile")
+        chromeUserDataDir
       );
-      await rm(evidence.fixtureRoot, { recursive: true, force: true });
+      await rm(fixtureRoot, { recursive: true, force: true });
     }
     await smokeLock?.release();
     trimChromeSmokeEvidence(evidence);
