@@ -10,7 +10,7 @@ describe("desktop session preflight script", () => {
     } = await importPreflightScript();
     const screenshotPath = "/tmp/skfiy-session.png";
 
-    const evidence = await runDesktopSessionPreflight({
+    const report = await runDesktopSessionPreflight({
       appPath: "/repo/dist/skfiy.app",
       helperPath: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper",
       screenshotOutputPath: screenshotPath
@@ -73,7 +73,7 @@ describe("desktop session preflight script", () => {
       }
     });
 
-    expect(evidence).toMatchObject({
+    expect(report).toMatchObject({
       permissionProbe: {
         scope: "direct-helper",
         computerUseRequiredPermissions: ["screenRecording", "accessibility"]
@@ -137,11 +137,11 @@ describe("desktop session preflight script", () => {
 
   it("classifies loginwindow as blocked even when a screenshot exists", async () => {
     const {
-      classifyDesktopSessionPreflightEvidence,
-      explainDesktopSessionPreflightEvidence
+      classifyDesktopSessionPreflight,
+      explainDesktopSessionPreflight
     } = await importPreflightScript();
 
-    const evidence = {
+    const report = {
       activeApp: { bundleId: "com.apple.loginwindow", pid: 591 },
       desktopSessionStatus: { mainDisplayAsleep: true },
       screenshot: {
@@ -151,19 +151,19 @@ describe("desktop session preflight script", () => {
       }
     };
 
-    expect(classifyDesktopSessionPreflightEvidence(evidence)).toBe("blocked");
-    expect(explainDesktopSessionPreflightEvidence(evidence)).toBe(
+    expect(classifyDesktopSessionPreflight(report)).toBe("blocked");
+    expect(explainDesktopSessionPreflight(report)).toBe(
       "Main display is asleep and loginwindow is active (pid 591). Wake and unlock the Mac, then retry."
     );
   });
 
   it("classifies a console-locked session as blocked even when frontmost app is visible", async () => {
     const {
-      classifyDesktopSessionPreflightEvidence,
-      explainDesktopSessionPreflightEvidence
+      classifyDesktopSessionPreflight,
+      explainDesktopSessionPreflight
     } = await importPreflightScript();
 
-    const evidence = {
+    const report = {
       activeApp: { bundleId: "com.openai.codex", name: "Codex", pid: 4744 },
       desktopSessionStatus: {
         frontmostBundleId: "com.openai.codex",
@@ -181,8 +181,8 @@ describe("desktop session preflight script", () => {
       }
     };
 
-    expect(classifyDesktopSessionPreflightEvidence(evidence)).toBe("blocked");
-    expect(explainDesktopSessionPreflightEvidence(evidence)).toBe(
+    expect(classifyDesktopSessionPreflight(report)).toBe("blocked");
+    expect(explainDesktopSessionPreflight(report)).toBe(
       "Desktop console is locked. Unlock the Mac and keep the display awake, then retry."
     );
   });
@@ -190,7 +190,7 @@ describe("desktop session preflight script", () => {
   it("classifies an all-black screenshot as blocked", async () => {
     const {
       analyzePngImage,
-      classifyDesktopSessionPreflightEvidence
+      classifyDesktopSessionPreflight
     } = await importPreflightScript();
     const analysis = analyzePngImage(createPng({
       width: 2,
@@ -207,7 +207,7 @@ describe("desktop session preflight script", () => {
       isLikelyBlack: true,
       nonBlackCount: 0
     });
-    expect(classifyDesktopSessionPreflightEvidence({
+    expect(classifyDesktopSessionPreflight({
       activeApp: { bundleId: "com.openai.codex", pid: 4744 },
       screenshot: {
         exists: true,
@@ -220,7 +220,7 @@ describe("desktop session preflight script", () => {
   it("passes a non-black screenshot when loginwindow is not active", async () => {
     const {
       analyzePngImage,
-      classifyDesktopSessionPreflightEvidence
+      classifyDesktopSessionPreflight
     } = await importPreflightScript();
     const analysis = analyzePngImage(createPng({
       width: 2,
@@ -232,7 +232,7 @@ describe("desktop session preflight script", () => {
     }));
 
     expect(analysis.isLikelyBlack).toBe(false);
-    expect(classifyDesktopSessionPreflightEvidence({
+    expect(classifyDesktopSessionPreflight({
       activeApp: { bundleId: "com.openai.codex", pid: 4744 },
       screenshot: {
         exists: true,
@@ -262,8 +262,8 @@ async function importPreflightScript() {
         blockers: Array<Record<string, unknown>>;
       }>;
     };
-    classifyDesktopSessionPreflightEvidence: (evidence: Record<string, unknown>) => string;
-    explainDesktopSessionPreflightEvidence: (evidence: Record<string, unknown>) => string;
+    classifyDesktopSessionPreflight: (report: Record<string, unknown>) => string;
+    explainDesktopSessionPreflight: (report: Record<string, unknown>) => string;
     runDesktopSessionPreflight: (options: {
       appPath: string;
       helperPath: string;

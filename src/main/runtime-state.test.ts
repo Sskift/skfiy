@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createRuntimeEvidence } from "./runtime-evidence";
+import { createRuntimeState } from "./runtime-state";
 import {
   createRuntimeSnapshotStatePath,
   createRuntimeTurnMarkerStatePath,
@@ -17,18 +17,18 @@ function createIo(files: Record<string, string>) {
 
 describe("runtime state summary", () => {
   it("marks a missing snapshot with no marker as fresh install state", () => {
-    const evidence = createRuntimeEvidence({
+    const summary = createRuntimeState({
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:00:00.000Z",
       io: createIo({})
     });
 
-    expect(evidence.status).toMatchObject({
+    expect(summary.status).toMatchObject({
       state: "missing",
       emptyReasonCode: "runtime-snapshot-missing",
       freshInstall: true
     });
-    expect(evidence.currentTurn).toMatchObject({
+    expect(summary.currentTurn).toMatchObject({
       state: "idle",
       emptyReasonCode: "runtime-snapshot-missing",
       freshInstall: true
@@ -37,7 +37,7 @@ describe("runtime state summary", () => {
 
   it("uses a recent turn marker when the runtime snapshot is missing", () => {
     const markerPath = createRuntimeTurnMarkerStatePath("/Users/tester");
-    const evidence = createRuntimeEvidence({
+    const summary = createRuntimeState({
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:05:00.000Z",
       io: createIo({
@@ -53,24 +53,24 @@ describe("runtime state summary", () => {
       })
     });
 
-    expect(evidence.status).toMatchObject({
+    expect(summary.status).toMatchObject({
       state: "missing-after-turn",
       emptyReasonCode: "runtime-snapshot-missing-after-turn",
       markerPath,
       markerAgeSeconds: 30
     });
-    expect(evidence.currentTurn).toMatchObject({
+    expect(summary.currentTurn).toMatchObject({
       state: "executing",
       command: "open Chrome with redacted=[redacted]",
       source: "runtime-turn-marker"
     });
-    expect(JSON.stringify(evidence)).not.toContain("marker-secret");
+    expect(JSON.stringify(summary)).not.toContain("marker-secret");
   });
 
   it("uses a newer marker instead of stale snapshot turn state", () => {
     const runtimePath = createRuntimeSnapshotStatePath("/Users/tester");
     const markerPath = createRuntimeTurnMarkerStatePath("/Users/tester");
-    const evidence = createRuntimeEvidence({
+    const summary = createRuntimeState({
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:05:00.000Z",
       io: createIo({
@@ -101,25 +101,25 @@ describe("runtime state summary", () => {
       })
     });
 
-    expect(evidence.status).toMatchObject({
+    expect(summary.status).toMatchObject({
       state: "stale-after-turn",
       stale: true,
       markerPath,
       markerAgeSeconds: 30,
       snapshotAgeSeconds: 300
     });
-    expect(evidence.currentTurn).toMatchObject({
+    expect(summary.currentTurn).toMatchObject({
       state: "approval_required",
       command: "newer marker command",
       source: "runtime-turn-marker",
       emptyReasonCode: "runtime-snapshot-stale-after-turn"
     });
-    expect(JSON.stringify(evidence)).not.toContain("Previous smoke failed.");
+    expect(JSON.stringify(summary)).not.toContain("Previous smoke failed.");
   });
 
   it("does not expose stale failed snapshots as current live turns", () => {
     const runtimePath = createRuntimeSnapshotStatePath("/Users/tester");
-    const evidence = createRuntimeEvidence({
+    const summary = createRuntimeState({
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:10:00.000Z",
       io: createIo({
@@ -141,21 +141,21 @@ describe("runtime state summary", () => {
       })
     });
 
-    expect(evidence.status).toMatchObject({
+    expect(summary.status).toMatchObject({
       state: "stale-after-turn",
       emptyReasonCode: "runtime-snapshot-stale-after-turn"
     });
-    expect(evidence.currentTurn).toMatchObject({
+    expect(summary.currentTurn).toMatchObject({
       state: "unknown",
       source: "runtime-snapshot",
       stale: true
     });
-    expect(JSON.stringify(evidence)).not.toContain("old dashboard smoke turn");
+    expect(JSON.stringify(summary)).not.toContain("old dashboard smoke turn");
   });
 
   it("does not project legacy replay detail tails from older snapshot formats", () => {
     const runtimePath = createRuntimeSnapshotStatePath("/Users/tester");
-    const evidence = createRuntimeEvidence({
+    const summary = createRuntimeState({
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:00:30.000Z",
       io: createIo({
@@ -192,14 +192,14 @@ describe("runtime state summary", () => {
       })
     });
 
-    expect(evidence.replay).toMatchObject({
+    expect(summary.replay).toMatchObject({
       state: "available",
       outcome: "completed",
       actionCount: 1,
       timelineCount: 1,
       source: "runtime-snapshot"
     });
-    expect(JSON.stringify(evidence)).not.toContain("old-secret");
+    expect(JSON.stringify(summary)).not.toContain("old-secret");
   });
 
   it("reports damaged snapshots as read-only invalid state", () => {
@@ -207,20 +207,20 @@ describe("runtime state summary", () => {
     const files = {
       [runtimePath]: "{ damaged runtime snapshot"
     };
-    const evidence = createRuntimeEvidence({
+    const summary = createRuntimeState({
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:00:00.000Z",
       io: createIo(files)
     });
 
     expect(files[runtimePath]).toBe("{ damaged runtime snapshot");
-    expect(evidence.status).toMatchObject({
+    expect(summary.status).toMatchObject({
       state: "invalid",
       path: runtimePath,
       emptyReasonCode: "runtime-snapshot-invalid",
       mutatesOnRead: false
     });
-    expect(evidence.currentTurn).toMatchObject({
+    expect(summary.currentTurn).toMatchObject({
       state: "unknown",
       source: "runtime-snapshot",
       emptyReasonCode: "runtime-snapshot-invalid"

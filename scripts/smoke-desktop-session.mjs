@@ -6,7 +6,7 @@ import {
   createDefaultDesktopSessionPreflightOptions,
   createDesktopSessionPreflightHelpText,
   createGenericDesktopCapabilityReadiness,
-  explainDesktopSessionPreflightEvidence,
+  explainDesktopSessionPreflight,
   parseDesktopSessionPreflightArgs,
   runDesktopSessionPreflight
 } from "./desktop-session-preflight.mjs";
@@ -24,7 +24,7 @@ async function main() {
   }
 
   let smokeLock;
-  let evidence = {
+  let report = {
     timestamp: new Date().toISOString(),
     appPath: options.appPath,
     helperPath: options.helperPath,
@@ -37,24 +37,24 @@ async function main() {
       rootDir: ROOT_DIR,
       scriptName: "smoke:desktop-session"
     });
-    evidence = await runDesktopSessionPreflight(options);
-    evidence.reason = explainDesktopSessionPreflightEvidence(evidence);
-    evidence.capabilityReadiness = createGenericDesktopCapabilityReadiness({
-      permissions: evidence.permissions,
-      desktopSession: evidence.desktopSessionStatus
+    report = await runDesktopSessionPreflight(options);
+    report.reason = explainDesktopSessionPreflight(report);
+    report.capabilityReadiness = createGenericDesktopCapabilityReadiness({
+      permissions: report.permissions,
+      desktopSession: report.desktopSessionStatus
     });
 
-    if (options.requirePassed && evidence.result !== "passed") {
+    if (options.requirePassed && report.result !== "passed") {
       process.exitCode = 2;
     }
   } catch (error) {
-    evidence.result = "error";
-    evidence.error = error instanceof Error ? error.message : String(error);
+    report.result = "error";
+    report.error = error instanceof Error ? error.message : String(error);
     process.exitCode = 1;
   } finally {
     await smokeLock?.release();
 
-    process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   }
 }
 

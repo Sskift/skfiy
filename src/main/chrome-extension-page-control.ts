@@ -195,7 +195,7 @@ export async function invokeChromeExtensionTabDiscovery({
     intervalMs: pollIntervalMs,
     timeoutMs: pollTimeoutMs
   });
-  const pageTabs = readTabDiscoveryEvidence(extensionConnection, requestGeneratedAt, discoveryRequestId);
+  const pageTabs = readTabDiscoveryPayload(extensionConnection, requestGeneratedAt, discoveryRequestId);
   const tabs = readTabSummaries(pageTabs);
   const verified = extensionConnection.state === "connected" && tabs.length > 0;
   if (!verified) {
@@ -296,7 +296,7 @@ async function pollTabDiscoveryConnection({
   });
 
   while (Date.now() <= deadline) {
-    if (readTabSummaries(readTabDiscoveryEvidence(latest, generatedAt, requestId)).length > 0) {
+    if (readTabSummaries(readTabDiscoveryPayload(latest, generatedAt, requestId)).length > 0) {
       return latest;
     }
     await wait(intervalMs);
@@ -332,7 +332,7 @@ function isExpectedConnection(
   if (connection.state !== "connected") {
     return false;
   }
-  if (isExpectedCommandEvidence(pageControlConnection.latestCommand, action, generatedAt, requestId)) {
+  if (isExpectedLatestCommand(pageControlConnection.latestCommand, action, generatedAt, requestId)) {
     return true;
   }
   if (action === "observe") {
@@ -353,7 +353,7 @@ function isExpectedConnection(
   return false;
 }
 
-function isExpectedCommandEvidence(
+function isExpectedLatestCommand(
   command: {
     observedAt?: unknown;
     messageType?: unknown;
@@ -402,7 +402,7 @@ function isFreshCommand(observedAt: unknown, generatedAt: string): boolean {
     && observedAtMs >= generatedAtMs;
 }
 
-function readTabDiscoveryEvidence(
+function readTabDiscoveryPayload(
   connection: ChromeExtensionConnectionStatus,
   generatedAt: string,
   requestId?: string

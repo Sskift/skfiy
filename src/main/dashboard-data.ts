@@ -3,10 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import type { DashboardDescriptor } from "./dashboard-status.js";
 import {
-  createRuntimeEvidence,
+  createRuntimeState,
   summarizeRuntimeCurrentTurn,
   summarizeRuntimeReplay
-} from "./runtime-evidence.js";
+} from "./runtime-state.js";
 import {
   readInitialAssistantAgentSettings
 } from "./assistant-agent.js";
@@ -302,7 +302,7 @@ function readWorkspaceRuntimeSnapshot(
   replay: Record<string, unknown>;
   status: Record<string, unknown>;
 } {
-  return createRuntimeEvidence({
+  return createRuntimeState({
     homeDir: io.homeDir?.(),
     generatedAt: observedAt,
     io

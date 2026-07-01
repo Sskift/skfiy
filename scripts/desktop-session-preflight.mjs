@@ -83,7 +83,7 @@ export function createDesktopSessionPreflightHelpText(defaults) {
 export async function runDesktopSessionPreflight(options, io = defaultIo) {
   assertDesktopSessionPreflightReady(options, io);
 
-  const evidence = {
+  const report = {
     timestamp: new Date().toISOString(),
     appPath: options.appPath,
     helperPath: options.helperPath,
@@ -97,17 +97,17 @@ export async function runDesktopSessionPreflight(options, io = defaultIo) {
   };
 
   await io.mkdir(path.dirname(options.screenshotOutputPath), { recursive: true });
-  evidence.permissions = await runHelperJson(options.helperPath, ["permissions-status"], io);
-  evidence.permissionInterpretation = interpretPermissionEvidence(evidence.permissions);
+  report.permissions = await runHelperJson(options.helperPath, ["permissions-status"], io);
+  report.permissionInterpretation = interpretPermissionStatus(report.permissions);
   const desktopSessionStatus = await runHelperJson(
     options.helperPath,
     ["desktop-session-status"],
     io
   );
-  evidence.desktopSessionStatus = desktopSessionStatus;
-  evidence.display = readDisplayStatusFromDesktopSessionStatus(desktopSessionStatus);
-  evidence.consoleLock = readConsoleLockStatusFromDesktopSessionStatus(desktopSessionStatus);
-  evidence.activeApp = readActiveAppFromDesktopSessionStatus(desktopSessionStatus);
+  report.desktopSessionStatus = desktopSessionStatus;
+  report.display = readDisplayStatusFromDesktopSessionStatus(desktopSessionStatus);
+  report.consoleLock = readConsoleLockStatusFromDesktopSessionStatus(desktopSessionStatus);
+  report.activeApp = readActiveAppFromDesktopSessionStatus(desktopSessionStatus);
   const screenshotPayload = await runHelperJson(
     options.helperPath,
     ["screenshot", "--output", options.screenshotOutputPath],
@@ -118,18 +118,18 @@ export async function runDesktopSessionPreflight(options, io = defaultIo) {
   const screenshotBuffer = await io.readFile(screenshotPath);
   const pngAnalysis = analyzePngImage(screenshotBuffer);
 
-  evidence.screenshot = {
+  report.screenshot = {
     path: screenshotPath,
     exists: true,
     bytes: screenshotStats.size,
     png: pngAnalysis
   };
-  evidence.result = classifyDesktopSessionPreflightEvidence(evidence);
+  report.result = classifyDesktopSessionPreflight(report);
 
-  return evidence;
+  return report;
 }
 
-export function interpretPermissionEvidence(permissions) {
+export function interpretPermissionStatus(permissions) {
   const blockers = COMPUTER_USE_REQUIRED_PERMISSIONS.flatMap((permission) => {
     const status = readPermissionStatus(permissions?.[permission]);
 
@@ -178,31 +178,31 @@ export function createGenericDesktopCapabilityReadiness({
   };
 }
 
-export function classifyDesktopSessionPreflightEvidence(evidence) {
-  if (evidence.activeApp?.bundleId === LOGINWINDOW_BUNDLE_ID) {
+export function classifyDesktopSessionPreflight(report) {
+  if (report.activeApp?.bundleId === LOGINWINDOW_BUNDLE_ID) {
     return "blocked";
   }
 
-  if (readConsoleLocked(evidence)) {
+  if (readConsoleLocked(report)) {
     return "blocked";
   }
 
-  if (evidence.screenshot?.png?.isLikelyBlack === true) {
+  if (report.screenshot?.png?.isLikelyBlack === true) {
     return "blocked";
   }
 
-  if (evidence.screenshot?.exists === true && evidence.screenshot?.bytes > 0) {
+  if (report.screenshot?.exists === true && report.screenshot?.bytes > 0) {
     return "passed";
   }
 
   return "blocked";
 }
 
-export function explainDesktopSessionPreflightEvidence(evidence) {
-  const mainDisplayAsleep = readMainDisplayAsleep(evidence);
+export function explainDesktopSessionPreflight(report) {
+  const mainDisplayAsleep = readMainDisplayAsleep(report);
 
-  if (evidence.activeApp?.bundleId === LOGINWINDOW_BUNDLE_ID) {
-    const pid = Number.isInteger(evidence.activeApp.pid) ? ` (pid ${evidence.activeApp.pid})` : "";
+  if (report.activeApp?.bundleId === LOGINWINDOW_BUNDLE_ID) {
+    const pid = Number.isInteger(report.activeApp.pid) ? ` (pid ${report.activeApp.pid})` : "";
 
     if (mainDisplayAsleep) {
       return `Main display is asleep and loginwindow is active${pid}. Wake and unlock the Mac, then retry.`;
@@ -211,7 +211,7 @@ export function explainDesktopSessionPreflightEvidence(evidence) {
     return `Desktop session is not controllable because loginwindow is active${pid}. Unlock the Mac and keep the display awake, then retry.`;
   }
 
-  if (readConsoleLocked(evidence)) {
+  if (readConsoleLocked(report)) {
     return "Desktop console is locked. Unlock the Mac and keep the display awake, then retry.";
   }
 
@@ -219,11 +219,11 @@ export function explainDesktopSessionPreflightEvidence(evidence) {
     return "Main display is asleep. Wake and unlock the Mac, then retry.";
   }
 
-  if (evidence.screenshot?.png?.isLikelyBlack === true) {
+  if (report.screenshot?.png?.isLikelyBlack === true) {
     return "Desktop screenshot is effectively black even though a screenshot file was produced. Keep the display awake/unlocked and retry.";
   }
 
-  if (evidence.result === "passed") {
+  if (report.result === "passed") {
     return "Desktop session preflight passed.";
   }
 
@@ -344,16 +344,16 @@ function readConsoleLockStatusFromDesktopSessionStatus(status) {
   };
 }
 
-function readMainDisplayAsleep(evidence) {
-  return evidence?.display?.mainDisplayAsleep === true
-    || evidence?.desktopSessionStatus?.mainDisplayAsleep === true;
+function readMainDisplayAsleep(report) {
+  return report?.display?.mainDisplayAsleep === true
+    || report?.desktopSessionStatus?.mainDisplayAsleep === true;
 }
 
-function readConsoleLocked(evidence) {
-  return evidence?.consoleLock?.ioConsoleLocked === true
-    || evidence?.consoleLock?.cgSessionScreenIsLocked === true
-    || evidence?.desktopSessionStatus?.ioConsoleLocked === true
-    || evidence?.desktopSessionStatus?.cgSessionScreenIsLocked === true;
+function readConsoleLocked(report) {
+  return report?.consoleLock?.ioConsoleLocked === true
+    || report?.consoleLock?.cgSessionScreenIsLocked === true
+    || report?.desktopSessionStatus?.ioConsoleLocked === true
+    || report?.desktopSessionStatus?.cgSessionScreenIsLocked === true;
 }
 
 function createCapability(id, blockers) {

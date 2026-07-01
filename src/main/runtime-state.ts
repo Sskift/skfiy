@@ -5,40 +5,38 @@ import {
   RUNTIME_SNAPSHOT_SCHEMA_VERSION,
   RUNTIME_TURN_MARKER_SCHEMA_VERSION
 } from "./runtime-snapshot.js";
+import {
+  RECENT_RUNTIME_TURN_MARKER_SECONDS,
+  RUNTIME_SNAPSHOT_MISSING_AFTER_STALE_TURN_REASON,
+  RUNTIME_SNAPSHOT_MISSING_AFTER_TURN_REASON,
+  RUNTIME_SNAPSHOT_MISSING_EMPTY_REASON_CODE,
+  RUNTIME_SNAPSHOT_MISSING_REASON,
+  RUNTIME_SNAPSHOT_STALE_AFTER_TURN_REASON,
+  RUNTIME_SNAPSHOT_STALE_BY_AGE_REASON,
+  RUNTIME_SNAPSHOT_STALE_EMPTY_REASON_CODE
+} from "./dashboard-data-constants.js";
 
-export const RUNTIME_EVIDENCE_RECENT_SECONDS = 300;
-export const RUNTIME_EVIDENCE_SKEW_SECONDS = 5;
-export const RUNTIME_SNAPSHOT_MISSING_REASON = "Runtime snapshot has not been recorded yet.";
-export const RUNTIME_SNAPSHOT_MISSING_EMPTY_REASON_CODE = "runtime-snapshot-missing";
-export const RUNTIME_SNAPSHOT_MISSING_AFTER_TURN_REASON =
-  "Runtime snapshot is missing after a recent app turn was observed.";
-export const RUNTIME_SNAPSHOT_MISSING_AFTER_STALE_TURN_REASON =
-  "Runtime snapshot is missing after an older app turn marker was observed.";
-export const RUNTIME_SNAPSHOT_STALE_AFTER_TURN_REASON =
-  "Runtime snapshot is older than a recent app turn marker.";
-export const RUNTIME_SNAPSHOT_STALE_BY_AGE_REASON =
-  "Runtime snapshot is older than the live state freshness window.";
-export const RUNTIME_SNAPSHOT_STALE_EMPTY_REASON_CODE = "runtime-snapshot-stale-after-turn";
+const RUNTIME_STATE_SKEW_SECONDS = 5;
 
-export interface RuntimeEvidenceIo {
+export interface RuntimeStateIo {
   exists: (targetPath: string) => boolean;
   readFile: (targetPath: string) => string;
   stat?: (targetPath: string) => { mtimeMs: number };
 }
 
-export interface RuntimeEvidenceInput {
+export interface RuntimeStateInput {
   homeDir?: string;
   generatedAt: string;
-  io?: RuntimeEvidenceIo;
+  io?: RuntimeStateIo;
 }
 
-export interface RuntimeEvidence {
+export interface RuntimeState {
   currentTurn: Record<string, unknown>;
   replay: Record<string, unknown>;
   status: Record<string, unknown>;
 }
 
-interface RuntimeTurnMarkerEvidence {
+interface RuntimeTurnMarkerState {
   state: "recent" | "stale";
   path: string;
   observedAt: string;
@@ -48,11 +46,11 @@ interface RuntimeTurnMarkerEvidence {
   currentTurn: Record<string, unknown>;
 }
 
-export function createRuntimeEvidence({
+export function createRuntimeState({
   homeDir,
   generatedAt,
-  io = createDefaultRuntimeEvidenceIo()
-}: RuntimeEvidenceInput): RuntimeEvidence {
+  io = createDefaultRuntimeStateIo()
+}: RuntimeStateInput): RuntimeState {
   if (!homeDir) {
     const reason = "Home directory is required to locate the runtime snapshot.";
     return {
@@ -79,10 +77,10 @@ export function createRuntimeEvidence({
 
   const snapshotPath = createRuntimeSnapshotStatePath(homeDir);
   const markerPath = createRuntimeTurnMarkerStatePath(homeDir);
-  const marker = readRuntimeTurnMarkerEvidence(io, markerPath, generatedAt);
+  const marker = readRuntimeTurnMarkerState(io, markerPath, generatedAt);
 
   if (!io.exists(snapshotPath)) {
-    return createMissingSnapshotEvidence({
+    return createMissingSnapshotState({
       snapshotPath,
       markerPath,
       marker
@@ -117,14 +115,14 @@ export function createRuntimeEvidence({
       || !currentTurn
       || !replay
     ) {
-      return createInvalidSnapshotEvidence({
+      return createInvalidSnapshotState({
         snapshotPath,
         reason: "Runtime snapshot is not a valid skfiy snapshot."
       });
     }
 
-    if (readRuntimeEvidenceSourceKind(snapshot, currentTurn, replay) === "smoke") {
-      return createInvalidSnapshotEvidence({
+    if (readRuntimeStateSourceKind(snapshot, currentTurn, replay) === "smoke") {
+      return createInvalidSnapshotState({
         snapshotPath,
         reason: "Runtime snapshot was produced by smoke automation and is not live state."
       });
@@ -134,10 +132,10 @@ export function createRuntimeEvidence({
     const staleByMarker =
       marker?.state === "recent" && isRuntimeSnapshotOlderThanMarker(observedAt, marker.observedAt);
     const staleByAge =
-      snapshotAgeSeconds !== undefined && snapshotAgeSeconds > RUNTIME_EVIDENCE_RECENT_SECONDS;
+      snapshotAgeSeconds !== undefined && snapshotAgeSeconds > RECENT_RUNTIME_TURN_MARKER_SECONDS;
 
     if (staleByMarker || staleByAge) {
-      return createStaleSnapshotEvidence({
+      return createStaleSnapshotState({
         snapshotPath,
         observedAt,
         snapshotAgeSeconds,
@@ -160,22 +158,22 @@ export function createRuntimeEvidence({
       })
     };
   } catch (error) {
-    return createInvalidSnapshotEvidence({
+    return createInvalidSnapshotState({
       snapshotPath,
       reason: readErrorMessage(error)
     });
   }
 }
 
-function createMissingSnapshotEvidence({
+function createMissingSnapshotState({
   snapshotPath,
   markerPath,
   marker
 }: {
   snapshotPath: string;
   markerPath: string;
-  marker: RuntimeTurnMarkerEvidence | undefined;
-}): RuntimeEvidence {
+  marker: RuntimeTurnMarkerState | undefined;
+}): RuntimeState {
   if (marker) {
     const state = marker.state === "recent" ? "missing-after-turn" : "stale-after-turn";
     const emptyReasonCode = state === "missing-after-turn"
@@ -243,7 +241,7 @@ function createMissingSnapshotEvidence({
   };
 }
 
-function createStaleSnapshotEvidence({
+function createStaleSnapshotState({
   snapshotPath,
   observedAt,
   snapshotAgeSeconds,
@@ -255,9 +253,9 @@ function createStaleSnapshotEvidence({
   observedAt: string;
   snapshotAgeSeconds: number | undefined;
   markerPath: string;
-  marker: RuntimeTurnMarkerEvidence | undefined;
+  marker: RuntimeTurnMarkerState | undefined;
   staleByMarker: boolean;
-}): RuntimeEvidence {
+}): RuntimeState {
   const markerMetadata = {
     freshInstall: false,
     stale: true,
@@ -304,13 +302,13 @@ function createStaleSnapshotEvidence({
   };
 }
 
-function createInvalidSnapshotEvidence({
+function createInvalidSnapshotState({
   snapshotPath,
   reason
 }: {
   snapshotPath: string;
   reason: string;
-}): RuntimeEvidence {
+}): RuntimeState {
   return {
     ...createRuntimeEmptyPanels(reason, snapshotPath, {
       emptyReasonCode: "runtime-snapshot-invalid"
@@ -325,11 +323,11 @@ function createInvalidSnapshotEvidence({
   };
 }
 
-function readRuntimeTurnMarkerEvidence(
-  io: RuntimeEvidenceIo,
+function readRuntimeTurnMarkerState(
+  io: RuntimeStateIo,
   markerPath: string,
   generatedAt: string
-): RuntimeTurnMarkerEvidence | undefined {
+): RuntimeTurnMarkerState | undefined {
   if (!io.exists(markerPath)) {
     return undefined;
   }
@@ -353,7 +351,7 @@ function readRuntimeTurnMarkerEvidence(
     ) {
       return undefined;
     }
-    if (readRuntimeEvidenceSourceKind(parsed, nestedTurn) === "smoke") {
+    if (readRuntimeStateSourceKind(parsed, nestedTurn) === "smoke") {
       return undefined;
     }
 
@@ -361,8 +359,8 @@ function readRuntimeTurnMarkerEvidence(
     const ageSeconds =
       readObservedAgeSeconds(observedAt, generatedAt)
       ?? readFileAgeSeconds(mtimeMs, generatedAt);
-    const recent = ageSeconds !== undefined && ageSeconds <= RUNTIME_EVIDENCE_RECENT_SECONDS;
-    const marker: RuntimeTurnMarkerEvidence = {
+    const recent = ageSeconds !== undefined && ageSeconds <= RECENT_RUNTIME_TURN_MARKER_SECONDS;
+    const marker: RuntimeTurnMarkerState = {
       state: recent ? "recent" : "stale",
       path: markerPath,
       observedAt,
@@ -434,7 +432,7 @@ function createRuntimeEmptyPanels(
   pathValue?: string,
   metadata: Record<string, unknown> = {},
   currentTurnState = "unknown"
-): Pick<RuntimeEvidence, "currentTurn" | "replay"> {
+): Pick<RuntimeState, "currentTurn" | "replay"> {
   return {
     currentTurn: {
       state: currentTurnState,
@@ -455,7 +453,7 @@ function createRuntimeEmptyPanels(
 
 function createMarkerStatusMetadata(
   markerPath: string,
-  marker: RuntimeTurnMarkerEvidence | undefined
+  marker: RuntimeTurnMarkerState | undefined
 ): Record<string, unknown> {
   if (!marker) {
     return {};
@@ -497,14 +495,14 @@ function isRuntimeSnapshotOlderThanMarker(snapshotObservedAt: string, markerObse
 
   return Number.isFinite(snapshotObservedAtMs)
     && Number.isFinite(markerObservedAtMs)
-    && markerObservedAtMs - snapshotObservedAtMs > RUNTIME_EVIDENCE_SKEW_SECONDS * 1000;
+    && markerObservedAtMs - snapshotObservedAtMs > RUNTIME_STATE_SKEW_SECONDS * 1000;
 }
 
 function readSanitizedString(value: unknown): string | undefined {
-  return typeof value === "string" ? sanitizeRuntimeEvidenceString(value) : undefined;
+  return typeof value === "string" ? sanitizeRuntimeStateString(value) : undefined;
 }
 
-function sanitizeRuntimeEvidenceString(value: string): string {
+function sanitizeRuntimeStateString(value: string): string {
   return value
     .replace(
       /\b(?:token|access_token|refresh_token|id_token|api_key|authorization|cookie)=([^&\s"']+)/gi,
@@ -517,7 +515,7 @@ function readString(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
-function readRuntimeEvidenceSourceKind(
+function readRuntimeStateSourceKind(
   ...records: Array<Record<string, unknown> | undefined>
 ): "live" | "smoke" | undefined {
   for (const record of records) {
@@ -554,7 +552,7 @@ function compactRecord<T extends Record<string, unknown>>(record: T): Record<str
   return compacted;
 }
 
-function readMtimeMs(io: RuntimeEvidenceIo, targetPath: string): number | undefined {
+function readMtimeMs(io: RuntimeStateIo, targetPath: string): number | undefined {
   try {
     return io.stat?.(targetPath).mtimeMs;
   } catch {
@@ -566,7 +564,7 @@ function readErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function createDefaultRuntimeEvidenceIo(): RuntimeEvidenceIo {
+function createDefaultRuntimeStateIo(): RuntimeStateIo {
   return {
     exists: (targetPath) => existsSync(targetPath),
     readFile: (targetPath) => readFileSync(targetPath, "utf8"),

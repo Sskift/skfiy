@@ -194,7 +194,7 @@ function persistRuntimeSnapshot(
   replay: TurnReplay | null,
   currentTurn?: RuntimeSnapshotCurrentTurnInput
 ): void {
-  if (isSmokeRuntimeEvidenceProcess()) {
+  if (isSmokeRuntimeStateProcess()) {
     return;
   }
 
@@ -214,11 +214,11 @@ function persistRuntimeSnapshot(
       });
     }
   })().catch(() => {
-    // Dashboard runtime evidence is best-effort and must not block Computer Use turns.
+    // Dashboard runtime state is best-effort and must not block Computer Use turns.
   });
 }
 
-function isSmokeRuntimeEvidenceProcess(): boolean {
+function isSmokeRuntimeStateProcess(): boolean {
   return process.env.SKFIY_SMOKE_RUNTIME === "1"
     || process.env.SKFIY_SMOKE_ASSISTANT_COMPUTER_USE === "1"
     || Boolean(process.env.SKFIY_SMOKE_ASSISTANT_PROMPT)

@@ -58,7 +58,7 @@ import {
   type ChromeExtensionPageControlInvoker,
   type ChromeExtensionTabDiscoveryInvoker
 } from "./chrome-extension-page-control.js";
-import { createRuntimeEvidence } from "./runtime-evidence.js";
+import { createRuntimeState } from "./runtime-state.js";
 import {
   LOCAL_ORIGIN_PET_SKIN_DISPLAY_NAME,
   LOCAL_ORIGIN_PET_SKIN_SLUG,
@@ -1465,7 +1465,7 @@ function readCliRuntimeSnapshot(homeDir: string, generatedAt: string): Record<st
     };
   }
 
-  const runtime = createRuntimeEvidence({ homeDir, generatedAt });
+  const runtime = createRuntimeState({ homeDir, generatedAt });
   return stripFalseFreshInstall({
     ...runtime.status,
     currentTurn: readRecord(runtime.status.currentTurn) ?? runtime.currentTurn,
@@ -2390,7 +2390,7 @@ function createChromePageSafetyCapability({
     ? "ready"
     : hostPolicyState === "invalid" || nativeHostState === "invalid"
       ? "blocked"
-      : hasChromePageSafetyEvidence({
+      : hasChromePageSafetySignal({
           extensionState,
           nativeHostState,
           liveConnection,
@@ -2418,7 +2418,7 @@ function createChromePageSafetyCapability({
   };
 }
 
-function hasChromePageSafetyEvidence({
+function hasChromePageSafetySignal({
   extensionState,
   nativeHostState,
   liveConnection,

@@ -149,7 +149,7 @@ export interface ChromeExtensionConnectionHeartbeatInput {
   pageTabs?: Record<string, unknown>;
 }
 
-export interface ChromeExtensionCommandEvidence {
+export interface ChromeExtensionCommandState {
   observedAt?: string;
   launchOrigin?: string;
   messageType?: string;
@@ -175,7 +175,7 @@ export interface ChromeExtensionConnectionStatus {
   pageActionResult?: Record<string, unknown>;
   pageScreenshot?: Record<string, unknown>;
   pageTabs?: Record<string, unknown>;
-  latestCommand?: ChromeExtensionCommandEvidence;
+  latestCommand?: ChromeExtensionCommandState;
 }
 
 export interface ChromeNativeMessagingHostIo {
@@ -388,7 +388,7 @@ export async function writeChromeExtensionConnectionHeartbeat({
   const boundedPageActionResult = summarizePageActionResultForHeartbeat(pageActionResult);
   const boundedPageScreenshot = summarizePageScreenshotForHeartbeat(pageScreenshot);
   const boundedPageTabs = summarizePageTabsForHeartbeat(pageTabs);
-  const latestCommand = await createLatestCommandEvidence({
+  const latestCommand = await createLatestCommandState({
     io,
     statePath,
     observedAt,
@@ -425,7 +425,7 @@ export async function writeChromeExtensionConnectionHeartbeat({
   return heartbeat;
 }
 
-async function createLatestCommandEvidence({
+async function createLatestCommandState({
   io,
   statePath,
   observedAt,
@@ -447,7 +447,7 @@ async function createLatestCommandEvidence({
   pageActionResult?: Record<string, unknown>;
   pageScreenshot?: Record<string, unknown>;
   pageTabs?: Record<string, unknown>;
-}): Promise<ChromeExtensionCommandEvidence | undefined> {
+}): Promise<ChromeExtensionCommandState | undefined> {
   if (pageObservation || pageActionResult || pageScreenshot || pageTabs) {
     return {
       observedAt,
@@ -466,7 +466,7 @@ async function createLatestCommandEvidence({
       return undefined;
     }
     const existing = readRecord(JSON.parse(await io.readFile(statePath)) as unknown);
-    return summarizeLatestCommandEvidence(existing?.latestCommand);
+    return summarizeLatestCommandState(existing?.latestCommand);
   } catch {
     return undefined;
   }
@@ -564,8 +564,8 @@ export async function readChromeExtensionConnectionStatus({
     ...(summarizePageTabsForHeartbeat(heartbeat.pageTabs)
       ? { pageTabs: summarizePageTabsForHeartbeat(heartbeat.pageTabs) }
       : {}),
-    ...(summarizeLatestCommandEvidence(heartbeat.latestCommand)
-      ? { latestCommand: summarizeLatestCommandEvidence(heartbeat.latestCommand) }
+    ...(summarizeLatestCommandState(heartbeat.latestCommand)
+      ? { latestCommand: summarizeLatestCommandState(heartbeat.latestCommand) }
       : {})
   };
 }
@@ -1116,7 +1116,7 @@ function summarizePageTabsForHeartbeat(value: unknown): Record<string, unknown> 
     : undefined;
 }
 
-function summarizeLatestCommandEvidence(value: unknown): ChromeExtensionCommandEvidence | undefined {
+function summarizeLatestCommandState(value: unknown): ChromeExtensionCommandState | undefined {
   const record = readRecord(value);
   if (!record) {
     return undefined;
@@ -1126,7 +1126,7 @@ function summarizeLatestCommandEvidence(value: unknown): ChromeExtensionCommandE
   const pageActionResult = summarizePageActionResultForHeartbeat(record.pageActionResult);
   const pageScreenshot = summarizePageScreenshotForHeartbeat(record.pageScreenshot);
   const pageTabs = summarizePageTabsForHeartbeat(record.pageTabs);
-  const summary: ChromeExtensionCommandEvidence = {
+  const summary: ChromeExtensionCommandState = {
     ...(readBoundedString(record.observedAt) ? { observedAt: readBoundedString(record.observedAt) } : {}),
     ...(readBoundedString(record.launchOrigin) ? { launchOrigin: readBoundedString(record.launchOrigin) } : {}),
     ...(readBoundedString(record.messageType) ? { messageType: readBoundedString(record.messageType) } : {}),
