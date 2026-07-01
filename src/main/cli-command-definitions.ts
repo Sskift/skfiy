@@ -44,32 +44,18 @@ export const PERMISSION_SETTINGS_TARGET_DETAILS: Record<PermissionSettingsTarget
   }
 };
 
-export interface CliCommandDefinition {
-  path: string;
-  summary: string;
-  jsonOutput: boolean;
-  plannedMutation: boolean;
-  executesSystemMutation: boolean;
-  outputShape: string;
+type CommandOptions = {
+  plannedMutation?: boolean;
+  executesSystemMutation?: boolean;
   capabilities?: string[];
-}
-
-export interface CliCommandSurface {
-  schemaVersion: 1;
-  commands: CliCommandDefinition[];
-}
-
-type CommandOptions = Partial<Pick<
-  CliCommandDefinition,
-  "plannedMutation" | "executesSystemMutation" | "capabilities"
->>;
+};
 
 function command(
   path: string,
   summary: string,
   outputShape: string,
   options: CommandOptions = {}
-): CliCommandDefinition {
+) {
   return {
     path,
     summary,
@@ -93,7 +79,7 @@ const pageSafetyAndControl = {
   capabilities: [CHROME_EXTENSION_PAGE_SAFETY_CAPABILITY, CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY]
 } satisfies CommandOptions;
 
-const COMMANDS: CliCommandDefinition[] = [
+const COMMANDS = [
   command("commands", "List the packaged skfiy CLI command surface.", "command-surface"),
   command("help", "Alias for commands; prints the CLI command surface.", "command-surface"),
   command("status", "Report app, helper, permissions, desktop-session, extension, and dashboard state.", "status", pageSafetyAndControl),
@@ -119,7 +105,7 @@ const COMMANDS: CliCommandDefinition[] = [
   command("mcp serve", "Serve skfiy status and Computer Use tools over MCP stdio.", "mcp-server")
 ];
 
-export function createCliCommandSurface(): CliCommandSurface {
+export function createCliCommandSurface() {
   return {
     schemaVersion: 1,
     commands: COMMANDS.map((command) => ({ ...command }))

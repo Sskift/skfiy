@@ -153,7 +153,3 @@ export interface DashboardProviderSettingsResponse {
     planner: DashboardProviderSettingsPlanner;
   };
 }
-
-export interface DashboardAssistantAgentSettingsUpdate {
-  mode?: DashboardAssistantAgentMode;
-}

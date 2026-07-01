@@ -4,10 +4,6 @@ import {
   type AssistantAgentSettings
 } from "./assistant-agent.js";
 
-export interface AssistantAgentSettingsUpdate {
-  mode?: unknown;
-}
-
 export function readInitialAssistantAgentSettingsFromConfig(
   env: {
     SKFIY_ASSISTANT_AGENT?: string;
@@ -29,7 +25,7 @@ export function createAssistantAgentSettingsStore(initialSettings: AssistantAgen
     get(): AssistantAgentSettings {
       return settings;
     },
-    set(update: AssistantAgentSettingsUpdate): AssistantAgentSettings {
+    set(update: { mode?: unknown }): AssistantAgentSettings {
       settings = {
         ...settings,
         mode: isAssistantAgentMode(update.mode) ? update.mode : settings.mode

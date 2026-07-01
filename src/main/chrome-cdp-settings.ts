@@ -1,13 +1,11 @@
-export interface ChromeCdpEndpointInput {
+const CHROME_CDP_ARG = "--skfiy-chrome-cdp-endpoint";
+
+export function readChromeCdpEndpoint(input: {
   argv: string[];
   env: {
     SKFIY_CHROME_CDP_ENDPOINT?: string;
   };
-}
-
-const CHROME_CDP_ARG = "--skfiy-chrome-cdp-endpoint";
-
-export function readChromeCdpEndpoint(input: ChromeCdpEndpointInput): string | undefined {
+}): string | undefined {
   const cliEndpoint = readCliEndpoint(input.argv);
   if (cliEndpoint) {
     return cliEndpoint;

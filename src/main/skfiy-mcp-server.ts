@@ -10,8 +10,6 @@ export const SKFIY_MCP_SAFETY_INSTRUCTIONS = [
   "Keep app policy, permission preflight, approval prompts, and replay state inside skfiy."
 ].join(" ");
 
-export type SkfiyMcpToolName = typeof SKFIY_MCP_TOOL_NAMES[number];
-
 export interface SkfiyMcpToolCallInput {
   extensionIds?: string[];
   dashboardUrl?: string;

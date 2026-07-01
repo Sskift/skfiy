@@ -10,16 +10,6 @@ export interface AppPolicySettings {
   apps: ControlledAppPolicyEntry[];
 }
 
-export interface AppPolicySettingsUpdate {
-  bundleId?: unknown;
-  policy?: unknown;
-}
-
-export interface AppPolicyDecision {
-  decision: AppPolicy;
-  reason: string;
-}
-
 const DEFAULT_APP_POLICIES: ControlledAppPolicyEntry[] = [
   { name: "Ghostty", bundleId: "com.mitchellh.ghostty", policy: "allow" },
   { name: "Chrome", bundleId: "com.google.Chrome", policy: "ask" },
@@ -35,7 +25,7 @@ export function readInitialAppPolicySettings(): AppPolicySettings {
 export function decideAppPolicy(
   settings: AppPolicySettings,
   bundleId: string
-): AppPolicyDecision {
+) {
   const entry = settings.apps.find((app) => app.bundleId === bundleId);
 
   if (!entry) {
@@ -72,7 +62,7 @@ export function createAppPolicySettingsStore(initialSettings: AppPolicySettings)
     get(): AppPolicySettings {
       return cloneSettings(settings);
     },
-    set(update: AppPolicySettingsUpdate): AppPolicySettings {
+    set(update: { bundleId?: unknown; policy?: unknown }): AppPolicySettings {
       if (typeof update.bundleId !== "string" || !isAppPolicy(update.policy)) {
         return cloneSettings(settings);
       }

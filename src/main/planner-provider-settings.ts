@@ -10,16 +10,6 @@ export interface PlannerProviderSettings {
   externalApiKeyConfigured: boolean;
 }
 
-export interface PlannerProviderSettingsUpdate {
-  mode?: unknown;
-  externalProviderLabel?: unknown;
-  externalEndpoint?: unknown;
-}
-
-export interface PlannerProviderSettingsSummary extends PlannerProviderSettings {
-  provider: "planner";
-}
-
 const DEFAULT_EXTERNAL_PROVIDER_LABEL = "External CUA";
 
 export function readInitialPlannerProviderSettings(
@@ -48,7 +38,11 @@ export function createPlannerProviderSettingsStore(
     get(): PlannerProviderSettings {
       return settings;
     },
-    set(update: PlannerProviderSettingsUpdate): PlannerProviderSettings {
+    set(update: {
+      mode?: unknown;
+      externalProviderLabel?: unknown;
+      externalEndpoint?: unknown;
+    }): PlannerProviderSettings {
       const externalProviderLabel = readOptionalString(update.externalProviderLabel);
       const externalEndpoint = readOptionalUrl(update.externalEndpoint);
 
@@ -66,7 +60,7 @@ export function createPlannerProviderSettingsStore(
 
 export function summarizePlannerProviderSettings(
   settings: PlannerProviderSettings
-): PlannerProviderSettingsSummary {
+) {
   return {
     provider: "planner",
     mode: settings.mode,
