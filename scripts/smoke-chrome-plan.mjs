@@ -259,11 +259,9 @@ function summarizeChromeSmokeRun(run) {
       "blockerReason",
       "error",
       "extensionId",
-      "launchOrigin",
       "chromeVersion",
       "recommendedBrowser"
-    ]),
-    selectedTargetTab: pickRecordFields(record.selectedTargetTab, CHROME_SMOKE_TAB_FIELDS)
+    ])
   }) : run;
 }
 
@@ -275,12 +273,8 @@ function summarizeChromeSmokePageControl(pageControl) {
 
   return compactRecord({
     ...pickFields(record, [
-      "schemaVersion",
-      "capability",
       "state",
-      "capable",
       "reason",
-      "source",
       "nextAction"
     ]),
     activeTab: pickRecordFields(record.activeTab, CHROME_SMOKE_TAB_FIELDS),
@@ -298,10 +292,7 @@ function summarizeChromeSmokePageControl(pageControl) {
 function summarizeChromeSmokePermission(permission) {
   const record = readRecord(permission);
   return record ? compactRecord({
-    ...pickFields(record, ["state", "reason", "origin"]),
-    origins: Array.isArray(record.origins)
-      ? record.origins.filter((origin) => typeof origin === "string")
-      : undefined
+    ...pickFields(record, ["state", "reason", "origin"])
   }) : undefined;
 }
 
