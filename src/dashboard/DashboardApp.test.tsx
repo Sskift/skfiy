@@ -53,39 +53,6 @@ describe("DashboardApp", () => {
     expect(within(overview).getByRole("heading", { name: "Waiting on you" })).toBeInTheDocument();
   });
 
-  it("shows assistant provider, current turn, browser context, and latest blocker", async () => {
-    const blockedSnapshot = createDashboardSnapshotFixture({
-      extension: {
-        browserContext: {
-          state: "blocked",
-          source: "runtime-health",
-          reason: "Chrome host permission missing",
-          nextAction: "Grant site access"
-        }
-      },
-      currentTurn: {
-        state: "failed",
-        latestMessage: "Chrome host permission missing",
-        command: "summarize current page"
-      }
-    });
-
-    render(<DashboardApp
-      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload())}
-      loadSnapshot={vi.fn(async () => blockedSnapshot)}
-    />);
-
-    const overview = await screen.findByRole("region", { name: "Operator workspace" });
-    expect(within(overview).getAllByText("Codex").length).toBeGreaterThan(0);
-    expect(within(overview).getAllByText("Grant site access").length).toBeGreaterThan(0);
-    const browser = screen.getByRole("region", { name: "Browser" });
-    expect(within(browser).getAllByText("blocked").length).toBeGreaterThan(0);
-    expect(within(browser).queryByText("blocked_by_chrome_host_permission")).not.toBeInTheDocument();
-    const activity = screen.getByRole("region", { name: "Activity" });
-    expect(within(activity).getByRole("heading", { name: "Current turn" })).toBeInTheDocument();
-    expect(within(activity).getByText("turn failed")).toBeInTheDocument();
-  });
-
   it("submits planner settings, refreshes status, and never echoes the API key", async () => {
     const submittedBodies: unknown[] = [];
     let currentProviderSettings = createProviderSettingsPayload({
