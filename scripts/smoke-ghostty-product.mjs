@@ -16,10 +16,10 @@ import {
   readGhosttyFocusStealBlocker,
   SMOKE_RUNTIME_ENV,
   STRICT_APPROVAL_ENV,
+  summarizeSmokeRunArtifact,
   writeSmokeEvidence
 } from "./smoke-ghostty-plan.mjs";
 import {
-  createDesktopSessionBlockedEvent,
   createDesktopSessionPreflightEvidence,
   isDesktopSessionPreflightBlocked
 } from "./smoke-desktop-preflight.mjs";
@@ -57,9 +57,6 @@ async function main() {
     requiresFocusSteal: true,
     stealsFocus: options.allowFocusSteal === true,
     approvalBypassEnv: STRICT_APPROVAL_ENV,
-    events: [],
-    replayRecords: [],
-    screenshots: [],
     result: "not-run"
   };
   let smokeLock;
@@ -87,7 +84,6 @@ async function main() {
       appPath: options.appPath
     });
     if (isDesktopSessionPreflightBlocked(evidence.desktopPreflight)) {
-      evidence.events = [createDesktopSessionBlockedEvent(evidence.desktopPreflight)];
       evidence.result = "blocked";
       return;
     }
@@ -102,7 +98,6 @@ async function main() {
     await launchSkfiy(options);
     launchedSkfiy = true;
     shouldCleanupGhosttySessions = true;
-    evidence.processesAfterLaunch = await readSkfiyProcesses();
 
     const page = await waitForRendererPage(options.port, options.timeoutMs);
     const cdp = await createCdpClient(page.webSocketDebuggerUrl);
@@ -138,36 +133,9 @@ async function main() {
         awaitPromise: true,
         returnByValue: true
       });
-      const runtimeStatus = await cdp.send("Runtime.evaluate", {
-        expression: "window.skfiy.getRuntimeStatus()",
-        awaitPromise: true,
-        returnByValue: true
-      });
-      const startupWarnings = await cdp.send("Runtime.evaluate", {
-        expression: "window.skfiy.getStartupWarnings()",
-        awaitPromise: true,
-        returnByValue: true
-      });
-      const plannerProviderSettings = await cdp.send("Runtime.evaluate", {
-        expression: "window.skfiy.getPlannerProviderSettings()",
-        awaitPromise: true,
-        returnByValue: true
-      });
-      const appPolicySettings = await cdp.send("Runtime.evaluate", {
-        expression: "window.skfiy.getAppPolicySettings()",
-        awaitPromise: true,
-        returnByValue: true
-      });
 
       evidence.permissions = permissions.result?.value;
-      evidence.runtimeStatus = runtimeStatus.result?.value;
-      evidence.startupWarnings = startupWarnings.result?.value;
-      evidence.plannerProviderSettings = plannerProviderSettings.result?.value;
-      evidence.appPolicySettings = appPolicySettings.result?.value;
-      evidence.events = cdp.events;
-      evidence.runs = options.matrix ? runs : undefined;
-      evidence.replayRecords = readReplayRecords(cdp.events);
-      evidence.screenshots = await inspectReplayScreenshots(evidence.replayRecords);
+      evidence.runs = options.matrix ? runs.map(summarizeSmokeRunArtifact) : undefined;
       evidence.result = options.matrix
         ? classifyMatrixResult(runs)
         : runs[0]?.result ?? "no-events";
@@ -194,15 +162,15 @@ async function main() {
     }
     if (!options.keepOpen && (launchedSkfiy || shouldCleanupGhosttySessions)) {
       await sleep(700);
-      evidence.processesAfterCleanup = await readSkfiyProcesses();
-      evidence.skfiyGhosttyProcessesAfterCleanup = await readSkfiyGhosttyProcesses();
     }
+    const processesAfterCleanup = cleanupAttempted ? await readSkfiyProcesses() : undefined;
+    const ghosttyProcessesAfterCleanup = cleanupAttempted ? await readSkfiyGhosttyProcesses() : undefined;
     evidence.cleanup = createCleanupEvidence({
       keepOpen: options.keepOpen,
       cleanupAttempted,
       launchedSkfiy,
-      skfiyProcesses: evidence.processesAfterCleanup,
-      ghosttyProcesses: evidence.skfiyGhosttyProcessesAfterCleanup
+      skfiyProcesses: processesAfterCleanup,
+      ghosttyProcesses: ghosttyProcessesAfterCleanup
     });
     await smokeLock?.release();
 

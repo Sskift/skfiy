@@ -303,6 +303,29 @@ export function classifyMatrixResult(runs) {
   return "passed";
 }
 
+export function summarizeSmokeRunArtifact(run) {
+  const {
+    events = [],
+    replayRecords: _replayRecords,
+    screenshots = [],
+    ...summary
+  } = run;
+
+  return {
+    ...summary,
+    ...(summary.requiresComputerUseEvidence === false
+      ? {}
+      : {
+          computerUseChecks: {
+            beforeScreenshot: hasNonEmptyScreenshotStage(screenshots, "before"),
+            afterScreenshot: hasNonEmptyScreenshotStage(screenshots, "after"),
+            typeText: hasVerifiedAction(events, "type_text"),
+            pressKey: hasVerifiedAction(events, "press_key")
+          }
+        })
+  };
+}
+
 export function formatLaunchCommand(options) {
   return `open -na ${options.appPath} --env ${STRICT_APPROVAL_ENV} --env ${SMOKE_RUNTIME_ENV} --args --remote-debugging-port=${options.port}`;
 }
