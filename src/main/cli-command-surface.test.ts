@@ -208,6 +208,22 @@ async function runCliJson(
   stdout: string;
   stderr: string[];
 }> {
+  const { stdout, stderr } = await runCliRaw(input, expectedExitCode);
+  return {
+    output: JSON.parse(stdout),
+    stdout,
+    stderr
+  };
+}
+
+async function runCliRaw(
+  input: Omit<Parameters<typeof runSkfiyCli>[0], "stdout" | "stderr">,
+  expectedExitCode = 0
+): Promise<{
+  stdout: string;
+  stdoutChunks: string[];
+  stderr: string[];
+}> {
   const stdout: string[] = [];
   const stderr: string[] = [];
   const exitCode = await runSkfiyCli({
@@ -222,8 +238,8 @@ async function runCliJson(
   expect(exitCode).toBe(expectedExitCode);
 
   return {
-    output: JSON.parse(stdout.join("")),
     stdout: stdout.join(""),
+    stdoutChunks: stdout,
     stderr
   };
 }
@@ -379,10 +395,8 @@ describe("CLI command surface", () => {
     const rootDir = createTempRoot();
     const sourcePath = path.join(rootDir, "luoxiaohei official.png");
     writeFileSync(sourcePath, "fake image");
-    const stdout = { write: vi.fn() };
-    const stderr = { write: vi.fn() };
 
-    const exitCode = await runSkfiyCli({
+    const { stdout, stderr } = await runCliRaw({
       argv: [
         "skin",
         "import",
@@ -397,14 +411,11 @@ describe("CLI command surface", () => {
         "--json"
       ],
       rootDir,
-      homeDir,
-      stdout,
-      stderr
+      homeDir
     });
 
-    expect(exitCode).toBe(0);
-    expect(stderr.write).not.toHaveBeenCalled();
-    const output = JSON.parse(String(stdout.write.mock.calls[0][0]));
+    expect(stderr).toEqual([]);
+    const output = JSON.parse(stdout);
     expect(output).toMatchObject({
       command: "skin import",
       result: "imported",
@@ -446,10 +457,8 @@ describe("CLI command surface", () => {
     const rootDir = createTempRoot();
     const sourcePath = path.join(rootDir, "luoxiaohei-local.webp");
     writeFileSync(sourcePath, "fake animated webp");
-    const stdout = { write: vi.fn() };
-    const stderr = { write: vi.fn() };
 
-    const exitCode = await runSkfiyCli({
+    const { stdout, stderr } = await runCliRaw({
       argv: [
         "skin",
         "import",
@@ -460,14 +469,11 @@ describe("CLI command surface", () => {
         "--json"
       ],
       rootDir,
-      homeDir,
-      stdout,
-      stderr
+      homeDir
     });
 
-    expect(exitCode).toBe(0);
-    expect(stderr.write).not.toHaveBeenCalled();
-    const output = JSON.parse(String(stdout.write.mock.calls[0][0]));
+    expect(stderr).toEqual([]);
+    const output = JSON.parse(stdout);
     const manifest = JSON.parse(readFileSync(output.manifestPath, "utf8"));
     expect(manifest).toMatchObject({
       asset: expect.stringMatching(/origin\.webp$/),
@@ -514,45 +520,36 @@ describe("CLI command surface", () => {
   });
 
   it("lets MCP JSON diagnostics exit instead of waiting for a long-running stdio session", async () => {
-    const stdout: string[] = [];
     let closed = false;
+    const run = runCliRaw({
+      argv: ["mcp", "serve", "--stdio", "--json"],
+      mcpServerStarter: async () => ({
+        transport: "stdio",
+        tools: ["skfiy.status", "skfiy.doctor"],
+        close: async () => {
+          closed = true;
+        }
+      })
+    });
 
     await expect(Promise.race([
-      runSkfiyCli({
-        argv: ["mcp", "serve", "--stdio", "--json"],
-        rootDir: "/repo",
-        homeDir: "/Users/tester",
-        generatedAt: "2026-06-20T00:00:00.000Z",
-        mcpServerStarter: async () => ({
-          transport: "stdio",
-          tools: ["skfiy.status", "skfiy.doctor"],
-          close: async () => {
-            closed = true;
-          }
-        }),
-        stdout: { write: (chunk: string) => stdout.push(chunk) },
-        stderr: { write: () => undefined }
-      }),
+      run.then(() => "completed"),
       new Promise((resolve) => setTimeout(() => resolve("timeout"), 25))
-    ])).resolves.toBe(0);
+    ])).resolves.toBe("completed");
+    const { stdout } = await run;
 
     expect(closed).toBe(true);
-    expect(JSON.parse(stdout.join(""))).toMatchObject({
+    expect(JSON.parse(stdout)).toMatchObject({
       command: "mcp serve",
       result: "running"
     });
   });
 
   it("runs real MCP stdio transport for non-json sessions", async () => {
-    const stdout: string[] = [];
-    const stderr: string[] = [];
     const statusInputs: unknown[] = [];
 
-    await expect(runSkfiyCli({
+    const { stdoutChunks, stderr } = await runCliRaw({
       argv: ["mcp", "serve", "--stdio"],
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       mcpStdin: [
         `${JSON.stringify({
           jsonrpc: "2.0",
@@ -582,10 +579,8 @@ describe("CLI command surface", () => {
           nativeHost: { state: "installed" },
           dashboard: { state: "running" }
         };
-      },
-      stdout: { write: (chunk: string) => stdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(0);
+      }
+    });
 
     expect(statusInputs).toEqual([{
       rootDir: "/repo",
@@ -596,8 +591,8 @@ describe("CLI command surface", () => {
       extensionIds: ["abcdefghijklmnopabcdefghijklmnop"],
       dashboardUrl: "http://127.0.0.1:8787/"
     }]);
-    expect(stdout).toHaveLength(1);
-    expect(JSON.parse(stdout[0])).toMatchObject({
+    expect(stdoutChunks).toHaveLength(1);
+    expect(JSON.parse(stdoutChunks[0])).toMatchObject({
       jsonrpc: "2.0",
       id: 1,
       result: {
@@ -633,13 +628,8 @@ describe("CLI command surface", () => {
   });
 
   it("runs the shared CLI entrypoint with JSON output and error exit codes", async () => {
-    const stdout: string[] = [];
-    const stderr: string[] = [];
-
-    await expect(runSkfiyCli({
+    const statusRun = await runCliRaw({
       argv: ["status", "--json"],
-      rootDir: "/repo",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       statusReader: async () => ({
         app: { state: "missing", path: "/repo/dist/skfiy.app" },
         helper: { state: "missing", path: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper" },
@@ -652,25 +642,18 @@ describe("CLI command surface", () => {
         extension: { state: "unknown" },
         nativeHost: { state: "unknown", extensionIds: [], cliShimPath: "/repo/dist/skfiy" },
         dashboard: { state: "not-running" }
-      }),
-      stdout: { write: (chunk: string) => stdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(0);
+      })
+    });
 
-    expect(JSON.parse(stdout.join(""))).toMatchObject({
+    expect(JSON.parse(statusRun.stdout)).toMatchObject({
       schemaVersion: 1,
       command: "status",
       generatedAt: "2026-06-20T00:00:00.000Z"
     });
-    expect(stderr).toEqual([]);
+    expect(statusRun.stderr).toEqual([]);
 
-    await expect(runSkfiyCli({
-      argv: ["chrome", "reinstall-host"],
-      rootDir: "/repo",
-      stdout: { write: (chunk: string) => stdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(2);
-    expect(stderr.at(-1)).toBe("Unknown chrome subcommand: reinstall-host\n");
+    const invalidRun = await runCliRaw({ argv: ["chrome", "reinstall-host"] }, 2);
+    expect(invalidRun.stderr).toEqual(["Unknown chrome subcommand: reinstall-host\n"]);
   });
 
   it("runs status through concrete probes and keeps the output dashboard-safe", async () => {
@@ -845,8 +828,6 @@ describe("CLI command surface", () => {
     const runtimeSnapshotPath = createRuntimeSnapshotStatePath(homeDir);
     const smokeDir = path.join(rootDir, ".skfiy-smoke");
     const oldSmokeOutputPath = path.join(smokeDir, "dashboard-current.json");
-    const jsonStdout: string[] = [];
-    const stderr: string[] = [];
     const statusReader = createInstalledStatusReader(rootDir);
 
     mkdirSync(path.dirname(runtimeSnapshotPath), { recursive: true });
@@ -901,21 +882,16 @@ describe("CLI command surface", () => {
       }
     }, null, 2)}\n`);
 
-    await expect(runSkfiyCli({
-      argv: [
-        "status",
-        "--json"
-      ],
+    const { output, stdout, stderr } = await runCliJson({
+      argv: ["status", "--json"],
       rootDir,
       homeDir,
       generatedAt: "2026-06-20T00:00:10.000Z",
-      statusReader,
-      stdout: { write: (chunk: string) => jsonStdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) }
-    })).resolves.toBe(0);
-    const output = JSON.parse(jsonStdout.join(""));
+      statusReader
+    });
+    const runtimeSnapshot = output.runtimeSnapshot as Record<string, unknown>;
 
-    expect(output.runtimeSnapshot).toMatchObject({
+    expect(runtimeSnapshot).toMatchObject({
       state: "available",
       path: runtimeSnapshotPath,
       observedAt: "2026-06-20T00:00:00.000Z",
@@ -925,15 +901,15 @@ describe("CLI command surface", () => {
         targetApp: "Chrome"
       }
     });
-    expect(output.runtimeSnapshot.replay).toMatchObject({
+    expect(runtimeSnapshot.replay).toMatchObject({
       state: "available",
       screenshotCount: 2,
       actionCount: 3,
       verificationCount: 1
     });
-    expect(jsonStdout.join("")).not.toContain("secret-token");
-    expect(jsonStdout.join("")).not.toContain("smoke-token");
-    expect(jsonStdout.join("")).not.toContain("Previous dashboard smoke failed.");
+    expect(stdout).not.toContain("secret-token");
+    expect(stdout).not.toContain("smoke-token");
+    expect(stdout).not.toContain("Previous dashboard smoke failed.");
     expect(stderr).toEqual([]);
 
     rmSync(rootDir, { recursive: true, force: true });
@@ -2459,12 +2435,8 @@ describe("CLI command surface", () => {
   it("opens dashboard URL by default and skips opening when --no-open is set", async () => {
     const homeDir = createTempRoot();
     const openedUrls: string[] = [];
-    const createBase = (stdout: string[]) => ({
-      rootDir: "/repo",
+    const base = {
       homeDir,
-      generatedAt: "2026-06-20T00:00:00.000Z",
-      stdout: { write: (chunk: string) => stdout.push(chunk) },
-      stderr: { write: () => undefined },
       keepDashboardAlive: false,
       dashboardOpener: async (url: string) => {
         openedUrls.push(url);
@@ -2474,26 +2446,24 @@ describe("CLI command surface", () => {
         url: `http://127.0.0.1:${input.port}/`,
         close: async () => undefined
       })
-    });
-    const firstStdout: string[] = [];
-    const secondStdout: string[] = [];
+    };
 
-    await expect(runSkfiyCli({
-      ...createBase(firstStdout),
+    const firstRun = await runCliRaw({
+      ...base,
       argv: ["dashboard", "--port", "8788", "--json"]
-    })).resolves.toBe(0);
-    await expect(runSkfiyCli({
-      ...createBase(secondStdout),
+    });
+    const secondRun = await runCliRaw({
+      ...base,
       argv: ["dashboard", "--no-open", "--port", "8789", "--json"]
-    })).resolves.toBe(0);
+    });
 
     expect(openedUrls).toEqual(["http://127.0.0.1:8788/"]);
-    expect(JSON.parse(firstStdout.join(""))).toMatchObject({
+    expect(JSON.parse(firstRun.stdout)).toMatchObject({
       url: "http://127.0.0.1:8788/",
       statePath: createDashboardServerStatePath(homeDir),
       shouldOpen: true
     });
-    expect(JSON.parse(secondStdout.join(""))).toMatchObject({
+    expect(JSON.parse(secondRun.stdout)).toMatchObject({
       url: "http://127.0.0.1:8789/",
       statePath: createDashboardServerStatePath(homeDir),
       shouldOpen: false

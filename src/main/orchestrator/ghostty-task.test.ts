@@ -108,6 +108,10 @@ function createScreenshotPath(stage: "before" | "after"): string {
   return stage === "before" ? "/tmp/before.png" : "/tmp/after.png";
 }
 
+function runPwdTask(client: DesktopClient): Promise<Array<{ type: string }>> {
+  return collectEvents(runGhosttyCommandTask(client, "pwd", { createScreenshotPath }));
+}
+
 function readTypedTexts(calls: unknown[][]): string[] {
   return calls
     .map(([action]) => action as DesktopExecutableAction | undefined)
@@ -132,9 +136,7 @@ describe("runGhosttyCommandTask", () => {
   it("runs a low-risk command in Ghostty and emits task progress events", async () => {
     const client = createDesktopClient();
 
-    const events = await collectEvents(
-      runGhosttyCommandTask(client, "pwd", { createScreenshotPath })
-    );
+    const events = await runPwdTask(client);
 
     expect(events.map((event) => event.type)).toEqual([
       "started",
@@ -232,9 +234,7 @@ describe("runGhosttyCommandTask", () => {
       mainDisplayAsleep: true
     });
 
-    const events = await collectEvents(
-      runGhosttyCommandTask(client, "pwd", { createScreenshotPath })
-    );
+    const events = await runPwdTask(client);
 
     expect(events).toEqual([
       expect.objectContaining({
@@ -273,9 +273,7 @@ describe("runGhosttyCommandTask", () => {
           ]
     }));
 
-    const events = await collectEvents(
-      runGhosttyCommandTask(client, "pwd", { createScreenshotPath })
-    );
+    const events = await runPwdTask(client);
 
     expect(events.find((event) => event.type === "screenshot_before")).toMatchObject({
       observation: {
@@ -304,9 +302,7 @@ describe("runGhosttyCommandTask", () => {
   it("emits structured action verification events for helper-accepted typing and submit actions", async () => {
     const client = createDesktopClient();
 
-    const events = await collectEvents(
-      runGhosttyCommandTask(client, "pwd", { createScreenshotPath })
-    );
+    const events = await runPwdTask(client);
 
     expect(events).toEqual(expect.arrayContaining([
       {
@@ -330,7 +326,7 @@ describe("runGhosttyCommandTask", () => {
   it("initializes the skfiy shell marker before observing or typing the user command", async () => {
     const client = createDesktopClient();
 
-    await collectEvents(runGhosttyCommandTask(client, "pwd", { createScreenshotPath }));
+    await runPwdTask(client);
 
     const actions = client.executeAction.mock.calls.map(([action]) => action);
     const initIndex = actions.findIndex(
@@ -373,7 +369,7 @@ describe("runGhosttyCommandTask", () => {
     const client = createDesktopClient();
     configureClient(client);
 
-    const events = await collectEvents(runGhosttyCommandTask(client, "pwd", { createScreenshotPath }));
+    const events = await runPwdTask(client);
     const typedTexts = readTypedTexts(client.executeAction.mock.calls);
 
     expect(typedTexts).toContainEqual(expect.stringContaining("SKFIY_SESSION=1"));
@@ -415,7 +411,7 @@ describe("runGhosttyCommandTask", () => {
       };
     });
 
-    const events = await collectEvents(runGhosttyCommandTask(client, "pwd", { createScreenshotPath }));
+    const events = await runPwdTask(client);
     const typedTexts = readTypedTexts(client.executeAction.mock.calls);
 
     expect(events.at(-1)).toMatchObject({
@@ -513,7 +509,7 @@ describe("runGhosttyCommandTask", () => {
       };
     });
 
-    const events = await collectEvents(runGhosttyCommandTask(client, "pwd", { createScreenshotPath }));
+    const events = await runPwdTask(client);
     const actions = client.executeAction.mock.calls.map(([action]) => action as DesktopExecutableAction);
     const userTypeIndex = actions.findIndex((action) =>
       action.type === "type_text"
@@ -586,9 +582,7 @@ describe("runGhosttyCommandTask", () => {
         : []
     }));
 
-    const events = await collectEvents(
-      runGhosttyCommandTask(client, "pwd", { createScreenshotPath })
-    );
+    const events = await runPwdTask(client);
 
     expect(events.map((event) => event.type)).toEqual([
       "started",
@@ -640,9 +634,7 @@ describe("runGhosttyCommandTask", () => {
       };
     });
 
-    const events = await collectEvents(
-      runGhosttyCommandTask(client, "pwd", { createScreenshotPath })
-    );
+    const events = await runPwdTask(client);
 
     expect(events.at(-1)).toMatchObject({
       type: "completed",
@@ -672,9 +664,7 @@ describe("runGhosttyCommandTask", () => {
           })()
     }));
 
-    const events = await collectEvents(
-      runGhosttyCommandTask(client, "pwd", { createScreenshotPath })
-    );
+    const events = await runPwdTask(client);
 
     expect(events.at(-1)).toMatchObject({
       type: "completed",
@@ -694,9 +684,7 @@ describe("runGhosttyCommandTask", () => {
         : []
     }));
 
-    const events = await collectEvents(
-      runGhosttyCommandTask(client, "pwd", { createScreenshotPath })
-    );
+    const events = await runPwdTask(client);
 
     expect(events.map((event) => event.type)).toEqual([
       "started",
@@ -763,9 +751,7 @@ describe("runGhosttyCommandTask", () => {
         : []
     }));
 
-    const events = await collectEvents(
-      runGhosttyCommandTask(client, "pwd", { createScreenshotPath })
-    );
+    const events = await runPwdTask(client);
 
     expect(events.map((event) => event.type)).toEqual([
       "started",
@@ -814,9 +800,7 @@ describe("runGhosttyCommandTask", () => {
       accessibility: { state: "not-determined" },
     });
 
-    const events = await collectEvents(
-      runGhosttyCommandTask(client, "pwd", { createScreenshotPath })
-    );
+    const events = await runPwdTask(client);
 
     expect(events.map((event) => event.type)).toEqual([
       "started",
@@ -953,7 +937,7 @@ describe("runGhosttyCommandTask", () => {
       return { ok: true };
     });
 
-    const events = await collectEvents(runGhosttyCommandTask(client, "pwd", { createScreenshotPath }));
+    const events = await runPwdTask(client);
 
     expect(events.map((event) => event.type)).toEqual([
       "started",
@@ -1008,7 +992,7 @@ describe("runGhosttyCommandTask", () => {
         message: "Ghostty did not become frontmost."
       });
 
-    const events = await collectEvents(runGhosttyCommandTask(client, "pwd", { createScreenshotPath }));
+    const events = await runPwdTask(client);
 
     expect(events.map((event) => event.type)).toEqual([
       "started",
@@ -1060,7 +1044,7 @@ describe("runGhosttyCommandTask", () => {
       return { ok: true };
     });
 
-    const events = await collectEvents(runGhosttyCommandTask(client, "pwd", { createScreenshotPath }));
+    const events = await runPwdTask(client);
 
     expect(events.map((event) => event.type)).toEqual([
       "started",
@@ -1158,7 +1142,7 @@ describe("runGhosttyCommandTask", () => {
       };
     });
 
-    const events = await collectEvents(runGhosttyCommandTask(client, "pwd", { createScreenshotPath }));
+    const events = await runPwdTask(client);
     const actions = client.executeAction.mock.calls.map(([action]) => action as DesktopExecutableAction);
     let lastActivationBeforeTyping = -1;
     for (let index = actions.length - 1; index >= 0; index -= 1) {
@@ -1254,7 +1238,7 @@ describe("runGhosttyCommandTask", () => {
       return { ok: true };
     });
 
-    const events = await collectEvents(runGhosttyCommandTask(client, "pwd", { createScreenshotPath }));
+    const events = await runPwdTask(client);
 
     expect(events.map((event) => event.type)).toEqual([
       "started",
@@ -1349,7 +1333,7 @@ describe("runGhosttyCommandTask", () => {
       return { ok: true };
     });
 
-    const events = await collectEvents(runGhosttyCommandTask(client, "pwd", { createScreenshotPath }));
+    const events = await runPwdTask(client);
 
     expect(events.map((event) => event.type)).toEqual([
       "started",
