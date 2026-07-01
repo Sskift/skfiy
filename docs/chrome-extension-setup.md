@@ -308,13 +308,11 @@ For the product smoke check, run:
 npm run smoke:chrome -- --extension-chrome-app "Chromium"
 ```
 
-The smoke records `readinessDiagnostics`, `nativeHostBridgeRun`, and
-`installedExtensionRun`. A complete installed-extension pass proves the MV3
-extension sent a Native Messaging frame to `dist/skfiy`, the host responded, and
-the heartbeat file matches the loaded `chrome-extension://.../` origin. The
-`installedExtensionRun.pageControlHealth` field proves the read-only
-`skfiy.page_control.health` protocol. Blocked runs report a typed `blockedReason`
-and `blockers` array instead of a second readiness summary.
+The smoke prints a compact `result`. Its internal checks still verify that the
+MV3 extension sent a Native Messaging frame to `dist/skfiy`, the host responded,
+the heartbeat file matches the loaded `chrome-extension://.../` origin, and the
+read-only `skfiy.page_control.health` protocol is available when the extension
+lane runs.
 
 ## Chromium Dashboard Validation
 

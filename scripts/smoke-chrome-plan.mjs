@@ -239,45 +239,12 @@ export function trimChromeSmokeEvidence(evidence) {
     "currentPageRun",
     "sensitiveRun",
     "formRun",
-    "sensitiveFormRun"
+    "sensitiveFormRun",
+    "pageControl",
+    "chromeProcessesAfterCleanup"
   ]) {
     delete record[field];
   }
-
-  record.pageControl = summarizeChromeSmokePageControl(record.pageControl);
-}
-
-function summarizeChromeSmokePageControl(pageControl) {
-  const record = readRecord(pageControl);
-  if (!record) {
-    return pageControl;
-  }
-
-  return compactRecord({
-    ...pickFields(record, [
-      "state",
-      "reason",
-      "nextAction"
-    ]),
-    blockers: Array.isArray(record.blockers)
-      ? record.blockers.map((blocker) => pickRecordFields(blocker, ["code", "reason", "message"])).filter(Boolean)
-      : undefined
-  });
-}
-
-function pickRecordFields(value, fields) {
-  const record = readRecord(value);
-  return record ? compactRecord(pickFields(record, fields)) : undefined;
-}
-
-function pickFields(record, fields) {
-  return Object.fromEntries(fields.map((field) => [field, record[field]]));
-}
-
-function compactRecord(record) {
-  return Object.fromEntries(
-    Object.entries(record).filter(([, value]) => value !== undefined)
-  );
 }
 
 function hasInstalledExtensionSmokeEvidence(run) {
