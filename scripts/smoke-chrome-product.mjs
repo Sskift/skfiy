@@ -632,7 +632,6 @@ async function runInstalledChromeExtensionActionSmoke(options) {
   };
   const fixture = await createInstalledExtensionActionFixture();
   let cleanupBeforeRun;
-  const cleanupBetweenCommands = [];
   let cleanupAfterRun;
   let tabsRun;
   let selectedTargetTab;
@@ -652,16 +651,6 @@ async function runInstalledChromeExtensionActionSmoke(options) {
   let policyRun;
   let openRun;
   let actionRun;
-  const wakeIsolationStrategy = "request-id-during-run";
-
-  const recordRequestIdIsolation = (commandName) => {
-    cleanupBetweenCommands.push({
-      commandName,
-      phase: "between-command",
-      result: "skipped",
-      reason: "request-id-isolation-during-run"
-    });
-  };
   const createActionRun = (overrides) => ({
     extensionId,
     browserSelection,
@@ -675,7 +664,6 @@ async function runInstalledChromeExtensionActionSmoke(options) {
   });
 
   const runChromeCliJsonWithWakeIsolation = async (commandName, args) => {
-    recordRequestIdIsolation(commandName);
     return runChromeCliJson(actionOptions, commandName, args);
   };
 
@@ -841,9 +829,7 @@ async function runInstalledChromeExtensionActionSmoke(options) {
 
   const runWithCleanup = {
     ...actionRun,
-    wakeIsolationStrategy,
     cleanupBeforeRun,
-    cleanupBetweenCommands,
     cleanupAfterRun
   };
 

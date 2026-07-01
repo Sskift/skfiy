@@ -64,27 +64,24 @@ describe("planner provider settings", () => {
     expect(store.set({ mode: "invalid" })).toMatchObject({ mode: "disabled" });
   });
 
-  it("lets dashboard configuration update external provider fields without exposing secrets", () => {
+  it("lets dashboard update external provider fields without mutating env-owned API key status", () => {
     const store = createPlannerProviderSettingsStore(readInitialPlannerProviderSettings({}));
-
-    expect(store.set({
+    const dashboardUpdate = {
       mode: "external-cua",
       externalProviderLabel: "OpenAI CUA",
-      externalEndpoint: " https://cua.example.test/plan ",
-      externalApiKey: "sk-secret"
-    })).toEqual({
+      externalEndpoint: " https://cua.example.test/plan "
+    };
+
+    expect(store.set(dashboardUpdate)).toEqual({
       mode: "external-cua",
       externalProviderLabel: "OpenAI CUA",
       externalEndpoint: "https://cua.example.test/plan",
-      externalApiKeyConfigured: true
+      externalApiKeyConfigured: false
     });
-
-    expect(JSON.stringify(store.get())).not.toContain("sk-secret");
 
     expect(store.set({
       externalEndpoint: "not a url",
-      externalProviderLabel: "",
-      externalApiKey: ""
+      externalProviderLabel: ""
     })).toEqual({
       mode: "external-cua",
       externalProviderLabel: "OpenAI CUA",

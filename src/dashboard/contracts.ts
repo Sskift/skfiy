@@ -158,7 +158,6 @@ export interface DashboardPlannerProviderSettingsUpdate {
   mode?: DashboardPlannerProviderMode;
   externalProviderLabel?: string;
   externalEndpoint?: string;
-  externalApiKey?: string;
 }
 
 export interface DashboardAssistantAgentSettingsUpdate {

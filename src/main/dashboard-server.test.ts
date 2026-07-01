@@ -254,21 +254,19 @@ describe("dashboard loopback HTTP response helper", () => {
           planner: {
             mode: "external-cua",
             externalProviderLabel: "OpenAI CUA",
-            externalEndpoint: " https://cua.example.test/plan ",
-            externalApiKey: "sk-secret"
+            externalEndpoint: " https://cua.example.test/plan "
           }
         })
       });
 
       expect(configured.status).toBe(200);
-      expect(configured.body).not.toContain("sk-secret");
       const configuredPayload = JSON.parse(configured.body);
       expect(configuredPayload.result).toBe("configured");
       expect(configuredPayload.providers.planner).toMatchObject({
         mode: "external-cua",
         label: "OpenAI CUA",
         endpoint: "https://cua.example.test/plan",
-        externalApiKeyConfigured: true
+        externalApiKeyConfigured: false
       });
 
       const configuredSnapshot = await readUrl(`${server.url}snapshot.json`);
@@ -277,15 +275,14 @@ describe("dashboard loopback HTTP response helper", () => {
       expect(configuredSnapshotPayload.providers.planner).toMatchObject({
         mode: "external-cua",
         label: "OpenAI CUA",
-        externalApiKeyConfigured: true
+        externalApiKeyConfigured: false
       });
 
       const afterInvalidEndpoint = await requestUrl(`${server.url}api/provider-settings`, {
         method: "POST",
         body: JSON.stringify({
           planner: {
-            externalEndpoint: "not a url",
-            externalApiKey: ""
+            externalEndpoint: "not a url"
           }
         })
       });

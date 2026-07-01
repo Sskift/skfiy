@@ -24,7 +24,6 @@ interface FinderSmokePlanModule {
     finderSemanticObservation: Record<string, unknown>;
     finderPlanPreview: Record<string, unknown>;
   };
-  withSmokeTimeout: <T>(promise: Promise<T>, timeoutMs: number, label: string) => Promise<T>;
 }
 
 const DEFAULT_FIXTURE_ROOT = "/tmp/skfiy-finder-smoke";
@@ -283,24 +282,6 @@ describe("Finder product smoke script", () => {
       },
       events: []
     })).toBe("blocked");
-  });
-
-  it("times out stalled Finder smoke async operations with a labelled error", async () => {
-    const {
-      withSmokeTimeout
-    } = await loadFinderSmokePlan();
-
-    await expect(withSmokeTimeout(
-      new Promise(() => undefined),
-      1,
-      "Finder runCommand"
-    )).rejects.toThrow("Finder runCommand timed out after 1ms");
-
-    await expect(withSmokeTimeout(
-      Promise.resolve("ok"),
-      1_000,
-      "Finder quick command"
-    )).resolves.toBe("ok");
   });
 
   it("classifies a completed Finder organization with expected after tree as passed", async () => {

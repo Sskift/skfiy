@@ -53,7 +53,7 @@ describe("DashboardApp", () => {
     expect(within(overview).getByRole("heading", { name: "Waiting on you" })).toBeInTheDocument();
   });
 
-  it("submits planner settings, refreshes status, and never echoes the API key", async () => {
+  it("submits planner settings, refreshes status, and does not send API keys", async () => {
     const submittedBodies: unknown[] = [];
     let currentProviderSettings = createProviderSettingsPayload({
       mode: "local-deterministic",
@@ -96,9 +96,6 @@ describe("DashboardApp", () => {
     fireEvent.change(within(form).getByLabelText("Endpoint"), {
       target: { value: "https://cua.example.test/plan" }
     });
-    fireEvent.change(within(form).getByLabelText("API key"), {
-      target: { value: "sk-secret" }
-    });
     fireEvent.click(within(form).getByRole("button", { name: "Save planner settings" }));
 
     await waitFor(() => {
@@ -107,20 +104,16 @@ describe("DashboardApp", () => {
           planner: {
             mode: "external-cua",
             externalProviderLabel: "OpenAI CUA",
-            externalEndpoint: "https://cua.example.test/plan",
-            externalApiKey: "sk-secret"
+            externalEndpoint: "https://cua.example.test/plan"
           }
         }
       ]);
     });
 
     await waitFor(() => {
-      expect(within(form).getByText("api key configured")).toBeInTheDocument();
+      expect(within(form).getByText("api key missing")).toBeInTheDocument();
     });
-    expect(within(form).getByLabelText("API key")).toHaveValue("");
     expect(screen.getByText("Planner settings saved")).toBeInTheDocument();
-    expect(screen.queryByDisplayValue("sk-secret")).not.toBeInTheDocument();
-    expect(screen.queryByText("sk-secret")).not.toBeInTheDocument();
 
     const providerSettingsReads = fetchMock.mock.calls.filter(([input, init]) => (
       String(input) === "/api/provider-settings" && init?.method !== "POST"
@@ -227,7 +220,7 @@ function createProviderSettingsPayload(planner: {
     externalEndpoint: planner.externalEndpoint ?? (
       mode === "external-cua" ? "https://cua.example.test/plan" : undefined
     ),
-    externalApiKeyConfigured: planner.externalApiKeyConfigured ?? mode === "external-cua"
+    externalApiKeyConfigured: planner.externalApiKeyConfigured ?? false
   };
 
   return {

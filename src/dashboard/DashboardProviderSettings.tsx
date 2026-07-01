@@ -90,7 +90,6 @@ export function PlannerProviderSettingsForm({
   const [mode, setMode] = useState<DashboardPlannerProviderMode>("local-deterministic");
   const [externalProviderLabel, setExternalProviderLabel] = useState("External CUA");
   const [externalEndpoint, setExternalEndpoint] = useState("");
-  const [externalApiKey, setExternalApiKey] = useState("");
 
   useEffect(() => {
     if (!planner) {
@@ -100,7 +99,6 @@ export function PlannerProviderSettingsForm({
     setMode(readPlannerProviderMode(planner.mode));
     setExternalProviderLabel(planner.externalProviderLabel || planner.label || "External CUA");
     setExternalEndpoint(readPlannerProviderEndpoint(planner));
-    setExternalApiKey("");
   }, [planner]);
 
   const controlsDisabled = isLoading || isSaving || !planner;
@@ -109,14 +107,11 @@ export function PlannerProviderSettingsForm({
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const apiKey = externalApiKey.trim();
-    setExternalApiKey("");
 
     void onSubmit({
       mode,
       externalProviderLabel: externalProviderLabel.trim(),
-      externalEndpoint: externalEndpoint.trim(),
-      ...(apiKey.length > 0 ? { externalApiKey: apiKey } : {})
+      externalEndpoint: externalEndpoint.trim()
     });
   };
 
@@ -183,18 +178,6 @@ export function PlannerProviderSettingsForm({
                 placeholder="https://"
                 type="url"
                 value={externalEndpoint}
-              />
-            </div>
-            <div className="skfiy-dashboard-field skfiy-dashboard-field--wide">
-              <label htmlFor="planner-provider-api-key">API key</label>
-              <input
-                id="planner-provider-api-key"
-                autoComplete="off"
-                disabled={controlsDisabled}
-                onChange={(event) => setExternalApiKey(event.target.value)}
-                placeholder={apiKeyConfigured ? "Configured" : "Missing"}
-                type="password"
-                value={externalApiKey}
               />
             </div>
           </div>

@@ -1409,7 +1409,7 @@ function createDoctorOutput({
     });
   }
 
-  if (pageControl?.state !== "ready") {
+  if (shouldReportPageControlReadinessDiagnostic(hostPolicy, pageControl)) {
     addDiagnostic({
       code: "chrome-page-control-readiness",
       severity: pageControl?.state === "not-probed" ? "info" : "warning",
@@ -1485,6 +1485,21 @@ function createDoctorOutput({
     status: withStatusReadiness(statusWithCapabilities, statusInput),
     signature
   };
+}
+
+function shouldReportPageControlReadinessDiagnostic(
+  hostPolicy: Record<string, unknown> | undefined,
+  pageControl: Record<string, unknown> | undefined
+): boolean {
+  return !pageControl
+    || (
+      readString(pageControl.state) !== "ready"
+      && !isDashboardPageControlUnsupportedPage(pageControl)
+      && !isResolvedHostPolicyPageControlBlocker(
+        pageControl,
+        hostPolicy as unknown as ChromeHostPolicyState | undefined
+      )
+    );
 }
 
 function withStatusReadiness<TStatus extends Record<string, unknown>>(

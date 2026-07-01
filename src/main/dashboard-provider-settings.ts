@@ -109,8 +109,7 @@ function readDashboardPlannerProviderUpdate(
   return {
     mode: update.mode,
     externalProviderLabel: update.externalProviderLabel,
-    externalEndpoint: update.externalEndpoint,
-    externalApiKey: update.externalApiKey
+    externalEndpoint: update.externalEndpoint
   };
 }
 

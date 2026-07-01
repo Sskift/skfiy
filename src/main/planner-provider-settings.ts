@@ -14,7 +14,6 @@ export interface PlannerProviderSettingsUpdate {
   mode?: unknown;
   externalProviderLabel?: unknown;
   externalEndpoint?: unknown;
-  externalApiKey?: unknown;
 }
 
 export interface PlannerProviderSettingsSummary extends PlannerProviderSettings {
@@ -52,18 +51,12 @@ export function createPlannerProviderSettingsStore(
     set(update: PlannerProviderSettingsUpdate): PlannerProviderSettings {
       const externalProviderLabel = readOptionalString(update.externalProviderLabel);
       const externalEndpoint = readOptionalUrl(update.externalEndpoint);
-      const externalApiKey = typeof update.externalApiKey === "string"
-        ? update.externalApiKey
-        : undefined;
 
       settings = {
         ...settings,
         mode: isPlannerProviderMode(update.mode) ? update.mode : settings.mode,
         externalProviderLabel: externalProviderLabel ?? settings.externalProviderLabel,
-        externalEndpoint: externalEndpoint ?? settings.externalEndpoint,
-        externalApiKeyConfigured: externalApiKey !== undefined
-          ? externalApiKey.trim().length > 0
-          : settings.externalApiKeyConfigured
+        externalEndpoint: externalEndpoint ?? settings.externalEndpoint
       };
 
       return settings;
