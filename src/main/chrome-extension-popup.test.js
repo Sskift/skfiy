@@ -242,6 +242,54 @@ function createWakeDelegationMock({ policy = createPolicy(), tabsById, diagnosti
   return { mock, sentMessages };
 }
 
+function createObservePageMock({
+  policy = createPolicy(),
+  tab,
+  baseSnapshot = createPopupStatusResponse({ policy })
+} = {}) {
+  const sentMessages = [];
+  const mock = createPopupChromeMock({
+    policy,
+    tab,
+    onSendMessage: (message) => {
+      sentMessages.push(message);
+      if (message.type === PAGE_OBSERVE) {
+        return {
+          type: "skfiy.page.observe_result",
+          schemaVersion: 1,
+          requestId: message.requestId,
+          snapshot: {
+            url: "https://example.com/page",
+            title: "Example page",
+            visibleText: "Current page text for skfiy.",
+            observedAt: "2026-06-24T12:00:00.000Z"
+          }
+        };
+      }
+
+      if (message.type === NATIVE_MESSAGE) {
+        return {
+          result: "accepted",
+          schemaVersion: 1,
+          requestId: message.requestId,
+          syncStatus: {
+            state: "synced",
+            source: "native_host",
+            entryCount: 0,
+            nativeBridgeState: "connected",
+            nativeLaunchOrigin: EXTENSION_ORIGIN,
+            nativeMessageType: PAGE_OBSERVE
+          }
+        };
+      }
+
+      return baseSnapshot;
+    }
+  });
+
+  return { mock, sentMessages };
+}
+
 function createTabsDiscoveryWakeMock({ failStatus = false } = {}) {
   return createPopupChromeMock({
     onSendMessage: async (message) => {
@@ -617,7 +665,6 @@ describe("Chrome extension popup policy sync status", () => {
     const policy = createPolicy({
       allowedHosts: ["example.com"]
     });
-    const sentMessages = [];
     const baseSnapshot = createPopupStatusResponse({
       policy,
       syncStatus: {
@@ -657,43 +704,10 @@ describe("Chrome extension popup policy sync status", () => {
         }
       }
     });
-    const mock = createPopupChromeMock({
+    const { mock, sentMessages } = createObservePageMock({
       policy,
       tab: { id: 9, url: "https://example.com/page" },
-      onSendMessage: (message) => {
-        sentMessages.push(message);
-        if (message.type === PAGE_OBSERVE) {
-          return {
-            type: "skfiy.page.observe_result",
-            schemaVersion: 1,
-            requestId: message.requestId,
-            snapshot: {
-              url: "https://example.com/page",
-              title: "Example page",
-              visibleText: "Current page text for skfiy.",
-              observedAt: "2026-06-24T12:00:00.000Z"
-            }
-          };
-        }
-
-        if (message.type === NATIVE_MESSAGE) {
-          return {
-            result: "accepted",
-            schemaVersion: 1,
-            requestId: message.requestId,
-            syncStatus: {
-              state: "synced",
-              source: "native_host",
-              entryCount: 0,
-              nativeBridgeState: "connected",
-              nativeLaunchOrigin: EXTENSION_ORIGIN,
-              nativeMessageType: PAGE_OBSERVE
-            }
-          };
-        }
-
-        return baseSnapshot;
-      }
+      baseSnapshot
     });
     await importPopupWithMock(mock);
 
@@ -1049,44 +1063,7 @@ describe("Chrome extension popup policy sync status", () => {
   it("lets the user observe the current page from the popup and send Browser Context state", async () => {
     installPopupDocument();
     const policy = createPolicy();
-    const sentMessages = [];
-    const mock = createPopupChromeMock({
-      policy,
-      onSendMessage: (message) => {
-        sentMessages.push(message);
-        if (message.type === PAGE_OBSERVE) {
-          return {
-            type: "skfiy.page.observe_result",
-            schemaVersion: 1,
-            requestId: message.requestId,
-            snapshot: {
-              url: "https://example.com/page",
-              title: "Example page",
-              visibleText: "Current page text for skfiy.",
-              observedAt: "2026-06-24T12:00:00.000Z"
-            }
-          };
-        }
-
-        if (message.type === NATIVE_MESSAGE) {
-          return {
-            result: "accepted",
-            schemaVersion: 1,
-            requestId: message.requestId,
-            syncStatus: {
-              state: "synced",
-              source: "native_host",
-              entryCount: 0,
-              nativeBridgeState: "connected",
-              nativeLaunchOrigin: EXTENSION_ORIGIN,
-              nativeMessageType: PAGE_OBSERVE
-            }
-          };
-        }
-
-        return createPopupStatusResponse({ policy });
-      }
-    });
+    const { mock, sentMessages } = createObservePageMock({ policy });
     await importPopupWithMock(mock);
     await waitForAssertion(() => {
       expect(document.getElementById("native-heartbeat").textContent).toBe("Not checked");

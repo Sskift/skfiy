@@ -84,6 +84,19 @@ function createPageObserveResponse() {
   };
 }
 
+function expectPageControlHealthUnavailable(message) {
+  expect(message).toMatchObject({
+    schemaVersion: 1,
+    type: "skfiy.page.observe",
+    payload: expect.objectContaining({
+      source: "page_control_health",
+      pageControl: expect.objectContaining({
+        state: "unavailable"
+      })
+    })
+  });
+}
+
 function createTabsDiscoverResponse(requestId = "tabs-discover-response") {
   return {
     schemaVersion: 1,
@@ -1313,16 +1326,7 @@ describe("Chrome extension background policy sync", () => {
       "skfiy.page.observe"
     ]);
     expect(mock.postedMessages[0].requestId).toMatch(/^host-policy-sync-runtime_installed-/);
-    expect(mock.postedMessages[1]).toMatchObject({
-      schemaVersion: 1,
-      type: "skfiy.page.observe",
-      payload: expect.objectContaining({
-        source: "page_control_health",
-        pageControl: expect.objectContaining({
-          state: "unavailable"
-        })
-      })
-    });
+    expectPageControlHealthUnavailable(mock.postedMessages[1]);
     expect(mock.postedMessages[2].requestId).toMatch(/^host-policy-sync-runtime_startup-/);
     expect(mock.storage[HOST_POLICY_STORAGE_KEY].allowedHosts).toEqual(["startup.example"]);
   });
@@ -1346,16 +1350,7 @@ describe("Chrome extension background policy sync", () => {
       "skfiy.page.observe"
     ]);
     expect(mock.postedMessages[0].requestId).toMatch(/^host-policy-sync-service_worker_loaded-/);
-    expect(mock.postedMessages[1]).toMatchObject({
-      schemaVersion: 1,
-      type: "skfiy.page.observe",
-      payload: expect.objectContaining({
-        source: "page_control_health",
-        pageControl: expect.objectContaining({
-          state: "unavailable"
-        })
-      })
-    });
+    expectPageControlHealthUnavailable(mock.postedMessages[1]);
     expect(mock.storage[HOST_POLICY_STORAGE_KEY].allowedHosts).toEqual(["loaded.example"]);
   });
 
@@ -2192,16 +2187,7 @@ describe("Chrome extension background policy sync", () => {
       type: "skfiy.host_policy.request"
     });
     expect(mock.postedMessages[0].requestId).toMatch(/^host-policy-sync-popup_heartbeat-/);
-    expect(mock.postedMessages[1]).toMatchObject({
-      schemaVersion: 1,
-      type: "skfiy.page.observe",
-      payload: expect.objectContaining({
-        source: "page_control_health",
-        pageControl: expect.objectContaining({
-          state: "unavailable"
-        })
-      })
-    });
+    expectPageControlHealthUnavailable(mock.postedMessages[1]);
   });
 
   it("lets popup heartbeat target a specific Chrome tab id", async () => {
@@ -2382,16 +2368,7 @@ describe("Chrome extension background policy sync", () => {
       schemaVersion: 1,
       type: "skfiy.host_policy.request"
     });
-    expect(mock.postedMessages[1]).toMatchObject({
-      schemaVersion: 1,
-      type: "skfiy.page.observe",
-      payload: expect.objectContaining({
-        source: "page_control_health",
-        pageControl: expect.objectContaining({
-          state: "unavailable"
-        })
-      })
-    });
+    expectPageControlHealthUnavailable(mock.postedMessages[1]);
     expect(mock.chrome.runtime.reload).not.toHaveBeenCalled();
 
     await new Promise((resolve) => setTimeout(resolve, 300));

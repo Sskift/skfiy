@@ -39,6 +39,32 @@ function createMemoryChromeHostIo(files: Record<string, string> = {}) {
   };
 }
 
+async function runFramedNativeHost(
+  chunks: Buffer[],
+  dispatchResult: Record<string, unknown> = { result: "accepted" }
+) {
+  const stdout: Buffer[] = [];
+  const stderr: string[] = [];
+  const heartbeats: unknown[] = [];
+
+  async function* stdin() {
+    yield* chunks;
+  }
+
+  const exitCode = await runChromeNativeMessagingHost({
+    stdin: stdin(),
+    stdout: { write: (chunk: Buffer) => stdout.push(chunk) },
+    stderr: { write: (chunk: string) => stderr.push(chunk) },
+    policy: { state: "allowed" },
+    connectionHeartbeat: async (heartbeat) => {
+      heartbeats.push(heartbeat);
+    },
+    dispatch: async () => dispatchResult
+  });
+
+  return { exitCode, stdout, stderr, heartbeats };
+}
+
 describe("Chrome Native Messaging host plan", () => {
   it("creates the Chrome native host manifest for the packaged skfiy CLI", () => {
     expect(createChromeNativeHostManifest({
@@ -852,29 +878,12 @@ describe("Chrome Native Messaging bridge runtime", () => {
         }
       }
     });
-    const stdout: Buffer[] = [];
-    const stderr: string[] = [];
-    const heartbeats: unknown[] = [];
+    const { exitCode, stdout, stderr, heartbeats } = await runFramedNativeHost(
+      [inputFrame.subarray(0, 3), inputFrame.subarray(3)],
+      { result: "accepted", observationMode: "extension-structured" }
+    );
 
-    async function* stdin() {
-      yield inputFrame.subarray(0, 3);
-      yield inputFrame.subarray(3);
-    }
-
-    await expect(runChromeNativeMessagingHost({
-      stdin: stdin(),
-      stdout: { write: (chunk: Buffer) => stdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) },
-      policy: { state: "allowed" },
-      connectionHeartbeat: async (heartbeat) => {
-        heartbeats.push(heartbeat);
-      },
-      dispatch: async () => ({
-        result: "accepted",
-        observationMode: "extension-structured"
-      })
-    })).resolves.toBe(0);
-
+    expect(exitCode).toBe(0);
     expect(stderr).toEqual([]);
     expect(stdout).toHaveLength(1);
     expect(decodeChromeNativeMessageFrame(stdout[0])).toEqual({
@@ -943,27 +952,11 @@ describe("Chrome Native Messaging bridge runtime", () => {
         }
       }
     });
-    const stdout: Buffer[] = [];
-    const stderr: string[] = [];
-    const heartbeats: unknown[] = [];
+    const { exitCode, stdout, stderr, heartbeats } = await runFramedNativeHost([
+      Buffer.concat([actionFrame, screenshotFrame])
+    ]);
 
-    async function* stdin() {
-      yield Buffer.concat([actionFrame, screenshotFrame]);
-    }
-
-    await expect(runChromeNativeMessagingHost({
-      stdin: stdin(),
-      stdout: { write: (chunk: Buffer) => stdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) },
-      policy: { state: "allowed" },
-      connectionHeartbeat: async (heartbeat) => {
-        heartbeats.push(heartbeat);
-      },
-      dispatch: async () => ({
-        result: "accepted"
-      })
-    })).resolves.toBe(0);
-
+    expect(exitCode).toBe(0);
     expect(stderr).toEqual([]);
     expect(stdout).toHaveLength(2);
     expect(decodeChromeNativeMessageFrame(stdout[0])).toMatchObject({
@@ -1044,27 +1037,9 @@ describe("Chrome Native Messaging bridge runtime", () => {
         }
       }
     });
-    const stdout: Buffer[] = [];
-    const stderr: string[] = [];
-    const heartbeats: unknown[] = [];
+    const { exitCode, stdout, stderr, heartbeats } = await runFramedNativeHost([tabsFrame]);
 
-    async function* stdin() {
-      yield tabsFrame;
-    }
-
-    await expect(runChromeNativeMessagingHost({
-      stdin: stdin(),
-      stdout: { write: (chunk: Buffer) => stdout.push(chunk) },
-      stderr: { write: (chunk: string) => stderr.push(chunk) },
-      policy: { state: "allowed" },
-      connectionHeartbeat: async (heartbeat) => {
-        heartbeats.push(heartbeat);
-      },
-      dispatch: async () => ({
-        result: "accepted"
-      })
-    })).resolves.toBe(0);
-
+    expect(exitCode).toBe(0);
     expect(stderr).toEqual([]);
     expect(stdout).toHaveLength(1);
     expect(decodeChromeNativeMessageFrame(stdout[0])).toMatchObject({

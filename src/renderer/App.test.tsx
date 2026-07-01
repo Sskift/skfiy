@@ -221,6 +221,23 @@ async function openSettingsPanel() {
   return screen.findByLabelText(/skfiy settings/i);
 }
 
+async function openAssistantInput() {
+  await act(async () => {
+    fireEvent.click(getPet());
+  });
+
+  return screen.getByRole("textbox", { name: /ask skfiy/i });
+}
+
+async function sendAssistantMessage(message: string) {
+  await act(async () => {
+    fireEvent.change(screen.getByRole("textbox", { name: /ask skfiy/i }), {
+      target: { value: message }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "发送给 skfiy" }));
+  });
+}
+
 async function renderSettingsPanel() {
   await renderAppAndFlushStartup();
   return openSettingsPanel();
@@ -617,10 +634,7 @@ describe("App", () => {
     await renderAppAndFlushStartup();
 
     const api = window.skfiy as DesktopApi;
-    const pet = screen.getByLabelText(/skfiy codex-style pet/i);
-    fireEvent.click(pet);
-
-    const input = screen.getByRole("textbox", { name: /ask skfiy/i });
+    const input = await openAssistantInput();
     expect(input).toHaveFocus();
     expect(screen.getByLabelText(/skfiy assistant input/i)).toBeInTheDocument();
     expect(api.moveWindowBy).not.toHaveBeenCalled();
@@ -631,11 +645,8 @@ describe("App", () => {
     await renderAppAndFlushStartup();
 
     const api = window.skfiy as DesktopApi;
-    fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
-
-    const input = screen.getByRole("textbox", { name: /ask skfiy/i });
-    fireEvent.change(input, { target: { value: "打开 Ghostty 查看 pwd" } });
-    fireEvent.click(screen.getByRole("button", { name: "发送给 skfiy" }));
+    await openAssistantInput();
+    await sendAssistantMessage("打开 Ghostty 查看 pwd");
 
     await waitFor(() => {
       expect(api.runCommand).toHaveBeenCalledWith("打开 Ghostty 查看 pwd", { mode: "active" });
@@ -654,15 +665,8 @@ describe("App", () => {
     );
     await renderAppAndFlushStartup();
 
-    await act(async () => {
-      fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
-    });
-    await act(async () => {
-      fireEvent.change(screen.getByRole("textbox", { name: /ask skfiy/i }), {
-        target: { value: "你好" }
-      });
-      fireEvent.click(screen.getByRole("button", { name: "发送给 skfiy" }));
-    });
+    await openAssistantInput();
+    await sendAssistantMessage("你好");
 
     await waitFor(() => expect(api.runCommand).toHaveBeenCalledWith("你好", { mode: "active" }));
     expect(screen.getByLabelText(/skfiy assistant input/i)).toBeInTheDocument();
@@ -677,15 +681,8 @@ describe("App", () => {
   it("shows the assistant reply in the same panel and keeps input ready for follow-up", async () => {
     await renderAppAndFlushStartup();
 
-    await act(async () => {
-      fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
-    });
-    await act(async () => {
-      fireEvent.change(screen.getByRole("textbox", { name: /ask skfiy/i }), {
-        target: { value: "你好" }
-      });
-      fireEvent.click(screen.getByRole("button", { name: "发送给 skfiy" }));
-    });
+    await openAssistantInput();
+    await sendAssistantMessage("你好");
 
     act(() => emitTaskEvent({
       status: "completed",
@@ -699,15 +696,8 @@ describe("App", () => {
   it("shows background agent provider failures as an inline conversation error", async () => {
     await renderAppAndFlushStartup();
 
-    await act(async () => {
-      fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
-    });
-    await act(async () => {
-      fireEvent.change(screen.getByRole("textbox", { name: /ask skfiy/i }), {
-        target: { value: "你好" }
-      });
-      fireEvent.click(screen.getByRole("button", { name: "发送给 skfiy" }));
-    });
+    await openAssistantInput();
+    await sendAssistantMessage("你好");
 
     act(() => emitTaskEvent({
       status: "failed",
