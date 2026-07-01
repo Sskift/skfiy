@@ -241,26 +241,10 @@ export function trimChromeSmokeEvidence(evidence) {
     "formRun",
     "sensitiveFormRun"
   ]) {
-    record[field] = summarizeChromeSmokeRun(record[field]);
+    delete record[field];
   }
 
   record.pageControl = summarizeChromeSmokePageControl(record.pageControl);
-}
-
-function summarizeChromeSmokeRun(run) {
-  const record = readRecord(run);
-  return record ? compactRecord({
-    ...pickFields(record, [
-      "result",
-      "reason",
-      "blockedReason",
-      "blockerReason",
-      "error",
-      "extensionId",
-      "chromeVersion",
-      "recommendedBrowser"
-    ])
-  }) : run;
 }
 
 function summarizeChromeSmokePageControl(pageControl) {
