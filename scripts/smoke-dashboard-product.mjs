@@ -1,15 +1,23 @@
 #!/usr/bin/env node
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
-import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { acquireSmokeLock } from "./smoke-lock.mjs";
+import {
+  compactRecord,
+  launchDashboardCli,
+  readJsonResponse,
+  readPositiveInteger,
+  readTextResponse,
+  readRequiredValue,
+  sleep,
+  terminateDashboardProcess
+} from "./smoke-dashboard-runtime.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(SCRIPT_DIR, "..");
-const DASHBOARD_ARGS = ["dashboard", "--no-open", "--port", "0", "--json"];
 const DEFAULT_TIMEOUT_MS = 8_000;
 const REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS = [
   "Chat readiness",
@@ -194,8 +202,12 @@ async function main() {
     });
     isolatedHomeDir = await mkdtemp(path.join(tmpdir(), "skfiy-dashboard-smoke-home-"));
 
-    const launched = await launchDashboardCli(options, {
-      homeDir: isolatedHomeDir
+    const launched = await launchDashboardCli({
+      cliPath: options.cliPath,
+      rootDir: ROOT_DIR,
+      timeoutMs: options.timeoutMs,
+      homeDir: isolatedHomeDir,
+      includeOutput: true
     });
     dashboardProcess = launched.child;
     evidence.pid = dashboardProcess.pid;
@@ -292,114 +304,6 @@ function assertDashboardSmokeReady(options) {
 
   if (typeof fetch !== "function") {
     throw new Error("This smoke script requires a Node runtime with global fetch support.");
-  }
-}
-
-function launchDashboardCli(options, { homeDir } = {}) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(options.cliPath, DASHBOARD_ARGS, {
-      cwd: ROOT_DIR,
-      env: createDashboardSmokeEnv({ homeDir }),
-      stdio: ["ignore", "pipe", "pipe"]
-    });
-    let stdout = "";
-    let stderr = "";
-    let settled = false;
-    const timeout = setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        child.kill("SIGTERM");
-        reject(new Error(`Timed out waiting for dashboard CLI JSON after ${options.timeoutMs}ms.`));
-      }
-    }, options.timeoutMs);
-    const settle = (callback) => {
-      if (!settled) {
-        settled = true;
-        clearTimeout(timeout);
-        callback();
-      }
-    };
-
-    child.stdout.setEncoding("utf8");
-    child.stderr.setEncoding("utf8");
-    child.stdout.on("data", (chunk) => {
-      stdout += chunk;
-
-      try {
-        const cliOutput = JSON.parse(stdout);
-
-        settle(() => resolve({
-          child,
-          cliOutput,
-          stdout,
-          stderr
-        }));
-      } catch {
-        // Pretty-printed JSON arrives over multiple chunks while the server keeps running.
-      }
-    });
-    child.stderr.on("data", (chunk) => {
-      stderr += chunk;
-    });
-    child.once("error", (error) => {
-      settle(() => reject(error));
-    });
-    child.once("exit", (code, signal) => {
-      settle(() => reject(new Error(
-        `Dashboard CLI exited before printing JSON: code=${code ?? "null"} signal=${signal ?? "null"} stderr=${stderr.trim()}`
-      )));
-    });
-  });
-}
-
-function createDashboardSmokeEnv({ homeDir } = {}) {
-  return {
-    ...process.env,
-    ...(homeDir ? { HOME: homeDir } : {})
-  };
-}
-
-async function readJsonResponse(url, timeoutMs) {
-  const textResponse = await readTextResponse(url, timeoutMs);
-  let body;
-
-  try {
-    body = JSON.parse(textResponse.body);
-  } catch (error) {
-    return {
-      ...textResponse,
-      jsonParseError: error instanceof Error ? error.message : String(error)
-    };
-  }
-
-  return {
-    status: textResponse.status,
-    headers: textResponse.headers,
-    body
-  };
-}
-
-async function readTextResponse(url, timeoutMs, request = {}) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
-
-  try {
-    const response = await fetch(url, {
-      method: request.method ?? "GET",
-      headers: request.body ? {
-        "content-type": "application/json"
-      } : undefined,
-      body: request.body,
-      signal: controller.signal
-    });
-
-    return {
-      status: response.status,
-      headers: Object.fromEntries(response.headers.entries()),
-      body: await response.text()
-    };
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
@@ -500,26 +404,6 @@ function summarizeShellResponse(response) {
   });
 }
 
-function readRequiredValue(argv, index, name) {
-  const value = argv[index + 1];
-
-  if (!value || value.startsWith("--")) {
-    throw new Error(`${name} requires a value.`);
-  }
-
-  return value;
-}
-
-function readPositiveInteger(value, name) {
-  const parsed = Number.parseInt(value, 10);
-
-  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
-    throw new Error(`${name} must be a positive integer.`);
-  }
-
-  return parsed;
-}
-
 function isLoopbackBind(bind) {
   return bind?.host === "127.0.0.1"
     && Number.isInteger(bind.port)
@@ -559,58 +443,6 @@ function hasReactDashboardContentEvidence(reactContentEvidence) {
     );
 }
 
-function compactRecord(record) {
-  return Object.fromEntries(
-    Object.entries(record).filter(([, value]) => value !== undefined)
-  );
-}
-
-async function terminateDashboardProcess(child) {
-  if (child.exitCode !== null || child.signalCode !== null) {
-    return {
-      signal: "none",
-      exited: true,
-      code: child.exitCode,
-      signalCode: child.signalCode
-    };
-  }
-
-  child.kill("SIGTERM");
-
-  const result = await Promise.race([
-    waitForExit(child).then(({ code, signal }) => ({
-      signal: "SIGTERM",
-      exited: true,
-      code,
-      signalCode: signal
-    })),
-    sleep(1_000).then(async () => {
-      child.kill("SIGKILL");
-      const { code, signal } = await waitForExit(child);
-
-      return {
-        signal: "SIGKILL",
-        exited: true,
-        code,
-        signalCode: signal
-      };
-    })
-  ]);
-
-  return result;
-}
-
-function waitForExit(child) {
-  return new Promise((resolve) => {
-    if (child.exitCode !== null || child.signalCode !== null) {
-      resolve({ code: child.exitCode, signal: child.signalCode });
-      return;
-    }
-
-    child.once("exit", (code, signal) => resolve({ code, signal }));
-  });
-}
-
 async function removeIsolatedHomeWithRetry(targetPath) {
   const attempts = 5;
   let lastError;
@@ -637,10 +469,6 @@ async function removeIsolatedHomeWithRetry(targetPath) {
     attempts,
     error: lastError instanceof Error ? lastError.message : String(lastError)
   };
-}
-
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 main().catch((error) => {

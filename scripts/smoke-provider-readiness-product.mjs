@@ -1,13 +1,19 @@
 #!/usr/bin/env node
-import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { acquireSmokeLock } from "./smoke-lock.mjs";
+import {
+  compactRecord,
+  launchDashboardCli,
+  readJsonResponse,
+  readPositiveInteger,
+  readRequiredValue,
+  terminateDashboardProcess
+} from "./smoke-dashboard-runtime.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(SCRIPT_DIR, "..");
-const DASHBOARD_ARGS = ["dashboard", "--no-open", "--port", "0", "--json"];
 const DEFAULT_TIMEOUT_MS = 20_000;
 const REQUIRED_PROVIDER_IDS = ["codex", "claude-code", "hermes"];
 const TYPED_BLOCKER_READINESS = new Set([
@@ -199,7 +205,15 @@ async function main() {
       scriptName: "smoke:provider-readiness"
     });
 
-    const launched = await launchDashboardCli(options);
+    const launched = await launchDashboardCli({
+      cliPath: options.cliPath,
+      rootDir: ROOT_DIR,
+      timeoutMs: options.timeoutMs,
+      extraEnv: {
+        SKFIY_DASHBOARD_HOST: "127.0.0.1",
+        SKFIY_DASHBOARD_OPEN: "0"
+      }
+    });
     dashboardProcess = launched.child;
     evidence.pid = dashboardProcess.pid;
     evidence.cliOutput = launched.cliOutput;
@@ -235,138 +249,6 @@ function assertProviderReadinessSmokeReady(options) {
   }
 }
 
-function launchDashboardCli(options) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(options.cliPath, DASHBOARD_ARGS, {
-      cwd: ROOT_DIR,
-      env: {
-        ...process.env,
-        SKFIY_DASHBOARD_HOST: "127.0.0.1",
-        SKFIY_DASHBOARD_OPEN: "0"
-      },
-      stdio: ["ignore", "pipe", "pipe"]
-    });
-    let stdout = "";
-    let stderr = "";
-    let settled = false;
-    const timeout = setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        child.kill("SIGTERM");
-        reject(new Error(`Timed out waiting for dashboard CLI JSON after ${options.timeoutMs}ms.`));
-      }
-    }, options.timeoutMs);
-    const settle = (callback) => {
-      if (!settled) {
-        settled = true;
-        clearTimeout(timeout);
-        callback();
-      }
-    };
-
-    child.stdout.setEncoding("utf8");
-    child.stderr.setEncoding("utf8");
-    child.stdout.on("data", (chunk) => {
-      stdout += chunk;
-
-      try {
-        const cliOutput = JSON.parse(stdout);
-
-        settle(() => resolve({
-          child,
-          cliOutput
-        }));
-      } catch {
-        // Pretty-printed JSON can arrive in multiple chunks while the dashboard stays running.
-      }
-    });
-    child.stderr.on("data", (chunk) => {
-      stderr += chunk;
-    });
-    child.once("error", (error) => {
-      settle(() => reject(error));
-    });
-    child.once("exit", (code, signal) => {
-      settle(() => reject(new Error(
-        `Dashboard CLI exited before printing JSON: code=${code ?? "null"} signal=${signal ?? "null"} stderr=${stderr.trim()}`
-      )));
-    });
-  });
-}
-
-async function readJsonResponse(url, timeoutMs) {
-  const textResponse = await readTextResponse(url, timeoutMs);
-  let body;
-
-  try {
-    body = JSON.parse(textResponse.body);
-  } catch (error) {
-    return {
-      ...textResponse,
-      jsonParseError: error instanceof Error ? error.message : String(error)
-    };
-  }
-
-  return {
-    status: textResponse.status,
-    headers: textResponse.headers,
-    body
-  };
-}
-
-async function readTextResponse(url, timeoutMs) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
-
-  try {
-    const response = await fetch(url, {
-      method: "GET",
-      signal: controller.signal
-    });
-    const body = await response.text();
-    return {
-      status: response.status,
-      headers: Object.fromEntries(response.headers.entries()),
-      body
-    };
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
-async function terminateDashboardProcess(child) {
-  if (child.exitCode !== null || child.signalCode !== null) {
-    return {
-      signal: "none",
-      exited: true,
-      code: child.exitCode,
-      signalCode: child.signalCode
-    };
-  }
-
-  child.kill("SIGTERM");
-
-  return Promise.race([
-    waitForExit(child).then(({ code, signal }) => ({
-      signal: "SIGTERM",
-      exited: true,
-      code,
-      signalCode: signal
-    })),
-    sleep(1_000).then(async () => {
-      child.kill("SIGKILL");
-      const { code, signal } = await waitForExit(child);
-
-      return {
-        signal: "SIGKILL",
-        exited: true,
-        code,
-        signalCode: signal
-      };
-    })
-  ]);
-}
-
 function trimProviderReadinessSmokeEvidence(evidence) {
   evidence.cliOutput = summarizeDashboardCliOutput(evidence.cliOutput);
   evidence.providerSettingsResponse = summarizeProviderSettingsResponse(evidence.providerSettingsResponse);
@@ -394,45 +276,8 @@ function summarizeProviderSettingsResponse(response) {
   });
 }
 
-function readRequiredValue(argv, index, flag) {
-  const value = argv[index + 1];
-  if (!value || value.startsWith("--")) {
-    throw new Error(`Missing value for ${flag}`);
-  }
-  return value;
-}
-
-function readPositiveInteger(value, flag) {
-  const parsed = Number.parseInt(value, 10);
-  if (!Number.isInteger(parsed) || parsed <= 0) {
-    throw new Error(`${flag} must be a positive integer.`);
-  }
-  return parsed;
-}
-
 function readString(value) {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
-}
-
-function compactRecord(record) {
-  return Object.fromEntries(
-    Object.entries(record).filter(([, value]) => value !== undefined)
-  );
-}
-
-function waitForExit(child) {
-  return new Promise((resolve) => {
-    if (child.exitCode !== null || child.signalCode !== null) {
-      resolve({ code: child.exitCode, signal: child.signalCode });
-      return;
-    }
-
-    child.once("exit", (code, signal) => resolve({ code, signal }));
-  });
-}
-
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 await main();
