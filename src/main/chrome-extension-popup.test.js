@@ -293,6 +293,11 @@ async function importPopup() {
   return import(popupUrl.href);
 }
 
+async function importPopupWithMock(mock) {
+  globalThis.chrome = mock.chrome;
+  return importPopup();
+}
+
 async function waitForAssertion(assertion) {
   let lastError;
   for (let index = 0; index < 25; index += 1) {
@@ -318,9 +323,7 @@ async function expectPopupWakeDelegation({
   installPopupDocument();
   window.history.replaceState({}, "", url);
   const { mock, sentMessages } = createWakeDelegationMock(mockOptions);
-  globalThis.chrome = mock.chrome;
-
-  await importPopup();
+  await importPopupWithMock(mock);
   await new Promise((resolve) => setTimeout(resolve, 300));
 
   expect(sentMessages).toContainEqual(expect.objectContaining({
@@ -420,9 +423,7 @@ describe("Chrome extension popup policy sync status", () => {
         }
       })
     });
-    globalThis.chrome = mock.chrome;
-
-    await importPopup();
+    await importPopupWithMock(mock);
 
     await waitForAssertion(() => {
       expect(document.getElementById("connection-status").textContent).toBe("Synced with skfiy app");
@@ -503,9 +504,7 @@ describe("Chrome extension popup policy sync status", () => {
         }
       })
     });
-    globalThis.chrome = mock.chrome;
-
-    await importPopup();
+    await importPopupWithMock(mock);
 
     await waitForAssertion(() => {
       expect(document.getElementById("connection-status").textContent).toBe("skfiy app unavailable");
@@ -591,9 +590,7 @@ describe("Chrome extension popup policy sync status", () => {
         }
       })
     });
-    globalThis.chrome = mock.chrome;
-
-    await importPopup();
+    await importPopupWithMock(mock);
 
     await waitForAssertion(() => {
       expect(document.getElementById("grant-site-access-button").hidden).toBe(false);
@@ -698,9 +695,7 @@ describe("Chrome extension popup policy sync status", () => {
         return baseSnapshot;
       }
     });
-    globalThis.chrome = mock.chrome;
-
-    await importPopup();
+    await importPopupWithMock(mock);
 
     await waitForAssertion(() => {
       expect(document.getElementById("grant-site-access-button").hidden).toBe(false);
@@ -829,9 +824,7 @@ describe("Chrome extension popup policy sync status", () => {
         }
       })
     });
-    globalThis.chrome = mock.chrome;
-
-    await importPopup();
+    await importPopupWithMock(mock);
 
     await waitForAssertion(() => {
       expect(document.getElementById("content-script-session").textContent)
@@ -936,9 +929,7 @@ describe("Chrome extension popup policy sync status", () => {
         });
       }
     });
-    globalThis.chrome = mock.chrome;
-
-    await importPopup();
+    await importPopupWithMock(mock);
     await waitForAssertion(() => {
       expect(document.getElementById("policy-sync-state").textContent).toBe("Unknown");
     });
@@ -1033,9 +1024,7 @@ describe("Chrome extension popup policy sync status", () => {
         }
       })
     });
-    globalThis.chrome = mock.chrome;
-
-    await importPopup();
+    await importPopupWithMock(mock);
 
     await waitForAssertion(() => {
       expect(mock.sendMessage).toHaveBeenCalledWith(expect.objectContaining({
@@ -1098,9 +1087,7 @@ describe("Chrome extension popup policy sync status", () => {
         return createPopupStatusResponse({ policy });
       }
     });
-    globalThis.chrome = mock.chrome;
-
-    await importPopup();
+    await importPopupWithMock(mock);
     await waitForAssertion(() => {
       expect(document.getElementById("native-heartbeat").textContent).toBe("Not checked");
     });
@@ -1184,9 +1171,7 @@ describe("Chrome extension popup policy sync status", () => {
         return createPopupStatusResponse({ policy });
       }
     });
-    globalThis.chrome = mock.chrome;
-
-    await importPopup();
+    await importPopupWithMock(mock);
 
     await waitForAssertion(() => {
       expect(mock.sendMessage).toHaveBeenCalledWith(expect.objectContaining({
@@ -1219,9 +1204,7 @@ describe("Chrome extension popup policy sync status", () => {
         throw new Error("status unavailable before wake");
       }
     });
-    globalThis.chrome = mock.chrome;
-
-    await importPopup();
+    await importPopupWithMock(mock);
 
     await waitForAssertion(() => {
       expect(mock.sendMessage).toHaveBeenCalledWith(expect.objectContaining({
@@ -1253,9 +1236,7 @@ describe("Chrome extension popup policy sync status", () => {
         return createPopupStatusResponse({ policy });
       }
     });
-    globalThis.chrome = mock.chrome;
-
-    await importPopup();
+    await importPopupWithMock(mock);
     await waitForAssertion(() => {
       expect(document.getElementById("dev-reload-status").textContent).toBe("Idle");
     });
@@ -1313,9 +1294,7 @@ describe("Chrome extension popup policy sync status", () => {
         });
       }
     });
-    globalThis.chrome = mock.chrome;
-
-    await importPopup();
+    await importPopupWithMock(mock);
 
     await waitForAssertion(() => {
       expect(sentMessages).toEqual(expect.arrayContaining([
@@ -1369,9 +1348,7 @@ describe("Chrome extension popup policy sync status", () => {
     installPopupDocument();
     window.history.replaceState({}, "", "/popup.html?skfiyWake=1&skfiyWakeAction=tabs");
     const mock = createTabsDiscoveryWakeMock({ failStatus });
-    globalThis.chrome = mock.chrome;
-
-    await importPopup();
+    await importPopupWithMock(mock);
 
     await waitForAssertion(() => {
       expect(mock.sendMessage).toHaveBeenCalledWith(expect.objectContaining({

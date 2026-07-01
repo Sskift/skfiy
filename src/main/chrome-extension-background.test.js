@@ -160,8 +160,7 @@ async function importActionWakeBackground({
   });
   setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
   setLocalTargetTab(mock);
-  globalThis.chrome = mock.chrome;
-  await importBackground();
+  await importBackgroundWithMock(mock);
   return mock;
 }
 
@@ -425,6 +424,11 @@ async function importBackground({ autoHeartbeat = false } = {}) {
   return import(backgroundUrl.href);
 }
 
+async function importBackgroundWithMock(mock, options) {
+  globalThis.chrome = mock.chrome;
+  return importBackground(options);
+}
+
 async function waitForAssertion(assertion) {
   let lastError;
   for (let index = 0; index < 25; index += 1) {
@@ -455,8 +459,7 @@ describe("Chrome extension background page routing", () => {
       windowId: 2,
       url: "https://allowed.example/dashboard"
     }]);
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: "skfiy.page.observe",
@@ -512,8 +515,7 @@ describe("Chrome extension background page routing", () => {
       }
     });
     setStoredHostPolicy(mock, { allowedHosts: ["allowed.example"] });
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: PAGE_CONTROL_WAKE,
@@ -643,8 +645,7 @@ describe("Chrome extension background page routing", () => {
       allowedHosts: ["allowed.example", "missing-permission.example", "content-missing.example"],
       blockedHosts: ["blocked.example"]
     });
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: TABS_DISCOVER,
@@ -758,8 +759,7 @@ describe("Chrome extension background policy sync", () => {
       requestId: "host-policy-sync-runtime_startup-1",
       hostPolicyState: "configured"
     };
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: HOST_POLICY_SYNC_STATUS,
@@ -843,8 +843,7 @@ describe("Chrome extension background policy sync", () => {
       updatedAt: "2026-06-20T10:05:00.000Z",
       lastError: "Specified native messaging host not found."
     };
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: HOST_POLICY_SYNC_STATUS,
@@ -905,8 +904,7 @@ describe("Chrome extension background policy sync", () => {
     });
     setWakeTargetTabs(mock, wakeUrl, { targetUrl: "https://target.example/dashboard" });
     setStoredHostPolicy(mock, { allowedHosts: ["target.example"] });
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: HOST_POLICY_SYNC_STATUS,
@@ -986,8 +984,7 @@ describe("Chrome extension background policy sync", () => {
       }
     });
     setStoredHostPolicy(mock, { allowedHosts: ["allowed.example"] });
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: HOST_POLICY_SYNC_STATUS,
@@ -1090,8 +1087,7 @@ describe("Chrome extension background policy sync", () => {
       }
     });
     setStoredHostPolicy(mock, { allowedHosts: ["allowed.example"] });
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: PAGE_CONTROL_HEALTH,
@@ -1135,8 +1131,7 @@ describe("Chrome extension background policy sync", () => {
       grantedOrigins: ["https://allowed.example/*", "<all_urls>"]
     });
     setStoredHostPolicy(mock, { allowedHosts: ["allowed.example"] });
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: HOST_POLICY_SYNC_STATUS,
@@ -1203,8 +1198,7 @@ describe("Chrome extension background policy sync", () => {
       }
     });
     setStoredHostPolicy(mock, { allowedHosts: ["allowed.example"] });
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: HOST_POLICY_SYNC_STATUS,
@@ -1242,8 +1236,7 @@ describe("Chrome extension background policy sync", () => {
 
   it("syncs host policy through the native host and records sync status", async () => {
     const mock = createChromeMock([createPolicyResponse()]);
-    globalThis.chrome = mock.chrome;
-    const background = await importBackground();
+    const background = await importBackgroundWithMock(mock);
 
     await expect(background.syncHostPolicy("runtime_startup")).resolves.toMatchObject({
       result: "accepted",
@@ -1292,8 +1285,7 @@ describe("Chrome extension background policy sync", () => {
       createPolicyResponse({ allowedHosts: ["startup.example"] }),
       createPageObserveResponse()
     ]);
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     expect(mock.chrome.runtime.onInstalled.addListener).toHaveBeenCalledTimes(1);
     expect(mock.chrome.runtime.onStartup.addListener).toHaveBeenCalledTimes(1);
@@ -1340,8 +1332,7 @@ describe("Chrome extension background policy sync", () => {
       createPolicyResponse({ allowedHosts: ["loaded.example"] }),
       createPageObserveResponse()
     ]);
-    globalThis.chrome = mock.chrome;
-    await importBackground({ autoHeartbeat: true });
+    await importBackgroundWithMock(mock, { autoHeartbeat: true });
 
     await waitForAssertion(() => {
       expect(mock.storage[HOST_POLICY_SYNC_STORAGE_KEY]).toMatchObject({
@@ -1389,8 +1380,7 @@ describe("Chrome extension background policy sync", () => {
         }
       ]
     });
-    globalThis.chrome = mock.chrome;
-    await importBackground({ autoHeartbeat: true });
+    await importBackgroundWithMock(mock, { autoHeartbeat: true });
     await new Promise((resolve) => setTimeout(resolve, 200));
 
     await waitForAssertion(() => {
@@ -1424,8 +1414,7 @@ describe("Chrome extension background policy sync", () => {
     ], {
       queryTabsError: "Tabs cannot be queried in this context"
     });
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: TABS_DISCOVER,
@@ -1474,8 +1463,7 @@ describe("Chrome extension background policy sync", () => {
         }
       ]
     });
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     mock.chrome.tabs.onCreated.listeners[0]({
       id: 99,
@@ -1537,8 +1525,7 @@ describe("Chrome extension background policy sync", () => {
         currentTurnAllowedHosts: [],
         blockedHosts: []
       };
-      globalThis.chrome = mock.chrome;
-      await importBackground();
+      await importBackgroundWithMock(mock);
 
       mock.chrome.runtime.onMessage.listeners[0](
         {
@@ -1589,8 +1576,7 @@ describe("Chrome extension background policy sync", () => {
         }
       ]
     });
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     mock.chrome.tabs.onUpdated.listeners[0](99, { status: "complete" }, {
       id: 99,
@@ -1636,8 +1622,7 @@ describe("Chrome extension background policy sync", () => {
         url: "http://127.0.0.1:63852/"
       }
     });
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     expect(mock.chrome.tabs.onUpdated.addListener).toHaveBeenCalledTimes(1);
     mock.chrome.tabs.onUpdated.listeners[0](42, { status: "complete" });
@@ -1670,8 +1655,7 @@ describe("Chrome extension background policy sync", () => {
 
   it("does not record page-control heartbeat for the extension popup tab", async () => {
     const mock = createChromeMock([]);
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     expect(mock.chrome.tabs.onUpdated.addListener).toHaveBeenCalledTimes(1);
     mock.chrome.tabs.onUpdated.listeners[0](99, {
@@ -1726,8 +1710,7 @@ describe("Chrome extension background policy sync", () => {
       }
       return undefined;
     });
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     mock.chrome.tabs.onUpdated.listeners[0](99, {
       status: "complete"
@@ -1769,8 +1752,7 @@ describe("Chrome extension background policy sync", () => {
     });
     setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
     setWakeTargetTabs(mock, wakeUrl);
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     await fireWakeUrl(mock, wakeUrl);
 
@@ -1807,8 +1789,7 @@ describe("Chrome extension background policy sync", () => {
     });
     setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
     setLocalTargetTab(mock);
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     const wakeUrls = [
       `${EXTENSION_ORIGIN}popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=screenshot&skfiyRequestId=cli-screenshot-current`,
@@ -1908,8 +1889,7 @@ describe("Chrome extension background policy sync", () => {
     });
     setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
     setLocalTargetTab(mock);
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     const wakeUrls = [
       `${EXTENSION_ORIGIN}popup.html?skfiyWake=submit-no-response&skfiyTargetTabId=42&skfiyWakeAction=submit&skfiyRequestId=page-control-submit-cli-1&skfiySelector=form`,
@@ -2059,8 +2039,7 @@ describe("Chrome extension background policy sync", () => {
     });
     setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
     setLocalTargetTab(mock);
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     await fireWakeUrl(
       mock,
@@ -2095,8 +2074,7 @@ describe("Chrome extension background policy sync", () => {
     });
     setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
     setLocalTargetTab(mock);
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     await fireWakeUrl(
       mock,
@@ -2133,8 +2111,7 @@ describe("Chrome extension background policy sync", () => {
     const mock = createChromeMock([
       createPolicyResponse({ allowedHosts: ["manual.example"], blockedHosts: [] })
     ]);
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: HOST_POLICY_SYNC_REFRESH,
@@ -2176,8 +2153,7 @@ describe("Chrome extension background policy sync", () => {
       createPolicyResponse({ allowedHosts: ["heartbeat.example"], currentTurnAllowedHosts: [], blockedHosts: [] }),
       createPageObserveResponse()
     ]);
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: NATIVE_HEARTBEAT,
@@ -2239,8 +2215,7 @@ describe("Chrome extension background policy sync", () => {
         url: "http://127.0.0.1:63852/"
       }
     });
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: NATIVE_HEARTBEAT,
@@ -2314,8 +2289,7 @@ describe("Chrome extension background policy sync", () => {
         }
       ]
     });
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: NATIVE_HEARTBEAT,
@@ -2374,8 +2348,7 @@ describe("Chrome extension background policy sync", () => {
       createPolicyResponse({ allowedHosts: ["reload.example"], currentTurnAllowedHosts: [], blockedHosts: [] }),
       createPageObserveResponse()
     ]);
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: DEV_RELOAD_REQUEST,
@@ -2435,8 +2408,7 @@ describe("Chrome extension background policy sync", () => {
       },
       createPolicyResponse({ allowedHosts: ["native-connect.example"] })
     ]);
-    globalThis.chrome = mock.chrome;
-    await importBackground();
+    await importBackgroundWithMock(mock);
 
     const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: "skfiy.native.message",
@@ -2482,8 +2454,7 @@ describe("Chrome extension background policy sync", () => {
         error: "Specified native messaging host not found."
       }
     ]);
-    globalThis.chrome = mock.chrome;
-    const background = await importBackground();
+    const background = await importBackgroundWithMock(mock);
 
     await expect(background.syncHostPolicy("runtime_installed")).resolves.toMatchObject({
       ok: false,
@@ -2510,8 +2481,7 @@ describe("Chrome extension background policy sync", () => {
       },
       createPolicyResponse({ allowedHosts: ["recovered.example"], currentTurnAllowedHosts: [], blockedHosts: [] })
     ]);
-    globalThis.chrome = mock.chrome;
-    const background = await importBackground();
+    const background = await importBackgroundWithMock(mock);
 
     await expect(background.syncHostPolicy("popup_manual")).resolves.toMatchObject({
       result: "accepted"

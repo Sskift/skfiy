@@ -1,13 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   invokeChromeExtensionPageControl,
-  invokeChromeExtensionTabDiscovery
+  invokeChromeExtensionTabDiscovery,
+  type ChromeExtensionPageControlInput,
+  type ChromeExtensionTabDiscoveryInput
 } from "./chrome-extension-page-control";
 import type { ChromeAppleEventsTab } from "./chrome-extension-page-control";
 import type { ChromeNativeHostIo } from "./chrome-native-host";
 
 const EXTENSION_ID = "plcpkkhlcacihjfohlojdknnkademlno";
 const GENERATED_AT = "2026-06-21T10:10:00.000Z";
+const HOME_DIR = "/Users/tester";
+const TARGET_TAB_ID = 42;
 
 function createConnectionRecord(overrides: Record<string, unknown>): string {
   return `${JSON.stringify({
@@ -24,6 +28,43 @@ function createConnectionRecord(overrides: Record<string, unknown>): string {
   }, null, 2)}\n`;
 }
 
+function createConnectionIo(record: Record<string, unknown> | (() => string)): ChromeNativeHostIo {
+  const readRecord = typeof record === "function" ? record : () => createConnectionRecord(record);
+  return {
+    exists: vi.fn(async () => true),
+    mkdir: vi.fn(async () => undefined),
+    readFile: vi.fn(async () => readRecord()),
+    writeFile: vi.fn(async () => undefined),
+    rm: vi.fn(async () => undefined)
+  };
+}
+
+function invokePageControl(
+  overrides: Partial<ChromeExtensionPageControlInput> & Pick<ChromeExtensionPageControlInput, "action">
+) {
+  return invokeChromeExtensionPageControl({
+    extensionId: EXTENSION_ID,
+    homeDir: HOME_DIR,
+    targetTabId: TARGET_TAB_ID,
+    generatedAt: GENERATED_AT,
+    opener: vi.fn(async () => undefined),
+    wait: async () => undefined,
+    ...overrides
+  });
+}
+
+function invokeTabDiscovery(overrides: Partial<ChromeExtensionTabDiscoveryInput> = {}) {
+  return invokeChromeExtensionTabDiscovery({
+    extensionId: EXTENSION_ID,
+    homeDir: HOME_DIR,
+    generatedAt: GENERATED_AT,
+    opener: vi.fn(async () => undefined),
+    wait: async () => undefined,
+    fallbackTabLister: vi.fn(async () => []),
+    ...overrides
+  });
+}
+
 describe("Chrome extension page control invoker", () => {
   it("catches a transient observe heartbeat before readiness overwrites it", async () => {
     let recordIndex = 0;
@@ -38,22 +79,11 @@ describe("Chrome extension page control invoker", () => {
       }),
       createConnectionRecord({ requestId: "page-control-health-after" })
     ];
-    const io: ChromeNativeHostIo = {
-      exists: vi.fn(async () => true),
-      mkdir: vi.fn(async () => undefined),
-      readFile: vi.fn(async () => records[recordIndex] ?? records[records.length - 1]),
-      writeFile: vi.fn(async () => undefined),
-      rm: vi.fn(async () => undefined)
-    };
+    const io = createConnectionIo(() => records[recordIndex] ?? records[records.length - 1]);
     const waitDurations: number[] = [];
 
-    const result = await invokeChromeExtensionPageControl({
+    const result = await invokePageControl({
       action: "observe",
-      extensionId: EXTENSION_ID,
-      homeDir: "/Users/tester",
-      targetTabId: 42,
-      generatedAt: GENERATED_AT,
-      opener: vi.fn(async () => undefined),
       io,
       wait: async (ms) => {
         waitDurations.push(ms);
@@ -79,33 +109,22 @@ describe("Chrome extension page control invoker", () => {
     const opener = vi.fn(async (url: string) => {
       openedUrls.push(url);
     });
-    const io: ChromeNativeHostIo = {
-      exists: vi.fn(async () => true),
-      mkdir: vi.fn(async () => undefined),
-      readFile: vi.fn(async () => createConnectionRecord({
-        messageType: "skfiy.page.screenshot",
-        requestId: "page-control-screenshot-native-1",
-        pageScreenshot: {
-          result: "passed",
-          tabId: 42,
-          format: "png",
-          hasDataUrl: true,
-          dataUrlBytes: 128
-        }
-      })),
-      writeFile: vi.fn(async () => undefined),
-      rm: vi.fn(async () => undefined)
-    };
+    const io = createConnectionIo({
+      messageType: "skfiy.page.screenshot",
+      requestId: "page-control-screenshot-native-1",
+      pageScreenshot: {
+        result: "passed",
+        tabId: 42,
+        format: "png",
+        hasDataUrl: true,
+        dataUrlBytes: 128
+      }
+    });
 
-    const result = await invokeChromeExtensionPageControl({
+    const result = await invokePageControl({
       action: "screenshot",
-      extensionId: EXTENSION_ID,
-      homeDir: "/Users/tester",
-      targetTabId: 42,
-      generatedAt: GENERATED_AT,
       opener,
-      io,
-      wait: async () => undefined
+      io
     });
 
     expect(openedUrls[0]).toContain("skfiyWakeAction=screenshot");
@@ -119,42 +138,30 @@ describe("Chrome extension page control invoker", () => {
   });
 
   it("verifies a screenshot command preserved under a later readiness heartbeat", async () => {
-    const io: ChromeNativeHostIo = {
-      exists: vi.fn(async () => true),
-      mkdir: vi.fn(async () => undefined),
-      readFile: vi.fn(async () => createConnectionRecord({
-        messageType: "skfiy.page.observe",
-        requestId: "page-control-health-tab_activated-1",
-        pageControl: {
-          state: "ready"
-        },
-        latestCommand: {
-          observedAt: "2026-06-21T10:10:00.100Z",
-          messageType: "skfiy.page.screenshot",
-          requestId: "popup-screenshot-native-1",
-          pageScreenshot: {
-            result: "passed",
-            tabId: 42,
-            targetTabId: 42,
-            format: "png",
-            hasDataUrl: true,
-            dataUrlBytes: 128
-          }
+    const io = createConnectionIo({
+      messageType: "skfiy.page.observe",
+      requestId: "page-control-health-tab_activated-1",
+      pageControl: {
+        state: "ready"
+      },
+      latestCommand: {
+        observedAt: "2026-06-21T10:10:00.100Z",
+        messageType: "skfiy.page.screenshot",
+        requestId: "popup-screenshot-native-1",
+        pageScreenshot: {
+          result: "passed",
+          tabId: 42,
+          targetTabId: 42,
+          format: "png",
+          hasDataUrl: true,
+          dataUrlBytes: 128
         }
-      })),
-      writeFile: vi.fn(async () => undefined),
-      rm: vi.fn(async () => undefined)
-    };
+      }
+    });
 
-    const result = await invokeChromeExtensionPageControl({
+    const result = await invokePageControl({
       action: "screenshot",
-      extensionId: EXTENSION_ID,
-      homeDir: "/Users/tester",
-      targetTabId: 42,
-      generatedAt: GENERATED_AT,
-      opener: vi.fn(async () => undefined),
-      io,
-      wait: async () => undefined
+      io
     });
 
     expect(result).toMatchObject({
@@ -177,43 +184,32 @@ describe("Chrome extension page control invoker", () => {
     const opener = vi.fn(async (url: string) => {
       openedUrls.push(url);
     });
-    const io: ChromeNativeHostIo = {
-      exists: vi.fn(async () => true),
-      mkdir: vi.fn(async () => undefined),
-      readFile: vi.fn(async () => createConnectionRecord({
-        messageType: "skfiy.page.observe",
-        requestId: "page-control-health-tab_activated-1",
-        pageControl: {
-          state: "ready"
-        },
-        latestCommand: {
-          observedAt: "2026-06-21T10:10:00.100Z",
-          messageType: "skfiy.page.action",
-          requestId: "page-control-fill-cli-previous",
-          pageActionResult: {
-            result: "passed",
-            action: "fill",
-            targetTabId: 42,
-            selector: "#name"
-          }
+    const io = createConnectionIo({
+      messageType: "skfiy.page.observe",
+      requestId: "page-control-health-tab_activated-1",
+      pageControl: {
+        state: "ready"
+      },
+      latestCommand: {
+        observedAt: "2026-06-21T10:10:00.100Z",
+        messageType: "skfiy.page.action",
+        requestId: "page-control-fill-cli-previous",
+        pageActionResult: {
+          result: "passed",
+          action: "fill",
+          targetTabId: 42,
+          selector: "#name"
         }
-      })),
-      writeFile: vi.fn(async () => undefined),
-      rm: vi.fn(async () => undefined)
-    };
+      }
+    });
 
-    const result = await invokeChromeExtensionPageControl({
+    const result = await invokePageControl({
       action: "fill",
-      extensionId: EXTENSION_ID,
-      homeDir: "/Users/tester",
-      targetTabId: 42,
       selector: "#name",
       text: "skfiy",
       requestId: "page-control-fill-cli-current",
-      generatedAt: GENERATED_AT,
       opener,
       io,
-      wait: async () => undefined,
       pollTimeoutMs: 1
     });
     const openedUrl = new URL(openedUrls[0] ?? "");
@@ -228,47 +224,35 @@ describe("Chrome extension page control invoker", () => {
 
   it("maps missing Chrome site access readiness to an actionable page-control blocker", async () => {
     const siteAccessMessage = "Missing optional Chrome host permission for https://allowed.example/*. Grant site access before page diagnostics or actions can run.";
-    const io: ChromeNativeHostIo = {
-      exists: vi.fn(async () => true),
-      mkdir: vi.fn(async () => undefined),
-      readFile: vi.fn(async () => createConnectionRecord({
-        requestId: "page-control-health-tab_activated-1",
-        pageControl: {
-          state: "blocked_by_chrome_host_permission",
-          reason: siteAccessMessage,
-          nextAction: "grant_chrome_host_permission",
-          chromeHostPermission: {
-            state: "missing",
+    const io = createConnectionIo({
+      requestId: "page-control-health-tab_activated-1",
+      pageControl: {
+        state: "blocked_by_chrome_host_permission",
+        reason: siteAccessMessage,
+        nextAction: "grant_chrome_host_permission",
+        chromeHostPermission: {
+          state: "missing",
+          reason: "chrome_host_permission_missing",
+          code: "chrome_host_permission_missing",
+          origins: ["https://allowed.example/*"],
+          message: siteAccessMessage
+        },
+        blockers: [
+          {
+            code: "blocked_by_chrome_host_permission",
             reason: "chrome_host_permission_missing",
-            code: "chrome_host_permission_missing",
-            origins: ["https://allowed.example/*"],
             message: siteAccessMessage
-          },
-          blockers: [
-            {
-              code: "blocked_by_chrome_host_permission",
-              reason: "chrome_host_permission_missing",
-              message: siteAccessMessage
-            }
-          ]
-        }
-      })),
-      writeFile: vi.fn(async () => undefined),
-      rm: vi.fn(async () => undefined)
-    };
+          }
+        ]
+      }
+    });
 
-    const result = await invokeChromeExtensionPageControl({
+    const result = await invokePageControl({
       action: "fill",
-      extensionId: EXTENSION_ID,
-      homeDir: "/Users/tester",
-      targetTabId: 42,
       selector: "#name",
       text: "skfiy",
       requestId: "page-control-fill-cli-current",
-      generatedAt: GENERATED_AT,
-      opener: vi.fn(async () => undefined),
       io,
-      wait: async () => undefined,
       pollTimeoutMs: 1
     });
 
@@ -290,53 +274,41 @@ describe("Chrome extension page control invoker", () => {
 
   it("maps blocked latest action payload to the underlying Chrome site-access blocker", async () => {
     const siteAccessMessage = "Missing optional Chrome host permission for https://allowed.example/*. Grant site access before page diagnostics or actions can run.";
-    const io: ChromeNativeHostIo = {
-      exists: vi.fn(async () => true),
-      mkdir: vi.fn(async () => undefined),
-      readFile: vi.fn(async () => createConnectionRecord({
-        messageType: "skfiy.page.observe",
-        requestId: "page-control-health-tab_activated-1",
-        pageControl: {
-          state: "partial"
-        },
-        latestCommand: {
-          observedAt: "2026-06-21T10:10:00.100Z",
-          messageType: "skfiy.page.action",
+    const io = createConnectionIo({
+      messageType: "skfiy.page.observe",
+      requestId: "page-control-health-tab_activated-1",
+      pageControl: {
+        state: "partial"
+      },
+      latestCommand: {
+        observedAt: "2026-06-21T10:10:00.100Z",
+        messageType: "skfiy.page.action",
+        requestId: "page-control-fill-cli-current",
+        pageActionResult: {
+          type: "skfiy.host_policy.response",
           requestId: "page-control-fill-cli-current",
-          pageActionResult: {
-            type: "skfiy.host_policy.response",
-            requestId: "page-control-fill-cli-current",
-            result: "blocked",
-            action: "fill",
-            reason: "chrome_host_permission_missing",
-            code: "chrome_host_permission_missing",
-            message: siteAccessMessage,
-            targetTabId: 42,
-            selector: "#name",
-            chromeHostPermission: {
-              state: "missing",
-              origins: ["https://allowed.example/*"],
-              message: siteAccessMessage
-            }
+          result: "blocked",
+          action: "fill",
+          reason: "chrome_host_permission_missing",
+          code: "chrome_host_permission_missing",
+          message: siteAccessMessage,
+          targetTabId: 42,
+          selector: "#name",
+          chromeHostPermission: {
+            state: "missing",
+            origins: ["https://allowed.example/*"],
+            message: siteAccessMessage
           }
         }
-      })),
-      writeFile: vi.fn(async () => undefined),
-      rm: vi.fn(async () => undefined)
-    };
+      }
+    });
 
-    const result = await invokeChromeExtensionPageControl({
+    const result = await invokePageControl({
       action: "fill",
-      extensionId: EXTENSION_ID,
-      homeDir: "/Users/tester",
-      targetTabId: 42,
       selector: "#name",
       text: "skfiy",
       requestId: "page-control-fill-cli-current",
-      generatedAt: GENERATED_AT,
-      opener: vi.fn(async () => undefined),
       io,
-      wait: async () => undefined,
       pollTimeoutMs: 1
     });
 
@@ -349,53 +321,41 @@ describe("Chrome extension page control invoker", () => {
   });
 
   it("maps stale target tab action payload to an actionable tab rediscovery blocker", async () => {
-    const io: ChromeNativeHostIo = {
-      exists: vi.fn(async () => true),
-      mkdir: vi.fn(async () => undefined),
-      readFile: vi.fn(async () => createConnectionRecord({
-        messageType: "skfiy.page.observe",
-        requestId: "page-control-health-popup_wake-1",
-        pageControl: {
-          state: "unavailable",
-          reason: "No tab with id: 42.",
-          blockers: [
-            {
-              code: "active_tab_unavailable",
-              message: "No tab with id: 42."
-            }
-          ]
-        },
-        latestCommand: {
-          observedAt: "2026-06-21T10:10:00.100Z",
-          messageType: "skfiy.page.action",
-          requestId: "page-control-fill-cli-current",
-          pageActionResult: {
-            type: "skfiy.page.action_result",
-            requestId: "page-control-fill-cli-current",
-            result: "blocked",
-            action: "fill",
-            reason: "No tab with id: 42.",
-            targetTabId: 42,
-            selector: "#name"
+    const io = createConnectionIo({
+      messageType: "skfiy.page.observe",
+      requestId: "page-control-health-popup_wake-1",
+      pageControl: {
+        state: "unavailable",
+        reason: "No tab with id: 42.",
+        blockers: [
+          {
+            code: "active_tab_unavailable",
+            message: "No tab with id: 42."
           }
+        ]
+      },
+      latestCommand: {
+        observedAt: "2026-06-21T10:10:00.100Z",
+        messageType: "skfiy.page.action",
+        requestId: "page-control-fill-cli-current",
+        pageActionResult: {
+          type: "skfiy.page.action_result",
+          requestId: "page-control-fill-cli-current",
+          result: "blocked",
+          action: "fill",
+          reason: "No tab with id: 42.",
+          targetTabId: 42,
+          selector: "#name"
         }
-      })),
-      writeFile: vi.fn(async () => undefined),
-      rm: vi.fn(async () => undefined)
-    };
+      }
+    });
 
-    const result = await invokeChromeExtensionPageControl({
+    const result = await invokePageControl({
       action: "fill",
-      extensionId: EXTENSION_ID,
-      homeDir: "/Users/tester",
-      targetTabId: 42,
       selector: "#name",
       text: "skfiy",
       requestId: "page-control-fill-cli-current",
-      generatedAt: GENERATED_AT,
-      opener: vi.fn(async () => undefined),
       io,
-      wait: async () => undefined,
       pollTimeoutMs: 1
     });
 
@@ -408,45 +368,33 @@ describe("Chrome extension page control invoker", () => {
   });
 
   it("maps skfiy host policy readiness blocks to an actionable page-control blocker", async () => {
-    const io: ChromeNativeHostIo = {
-      exists: vi.fn(async () => true),
-      mkdir: vi.fn(async () => undefined),
-      readFile: vi.fn(async () => createConnectionRecord({
-        requestId: "page-control-health-tab_activated-1",
-        pageControl: {
-          state: "blocked_by_host_policy",
-          reason: "Host policy has not allowed this page.",
-          nextAction: "allow_host",
-          hostPolicy: {
-            decision: "ask",
-            reason: "default_policy"
-          },
-          activeTab: {
-            host: "ask.example"
-          },
-          blockers: [
-            {
-              code: "blocked_by_host_policy",
-              reason: "default_policy",
-              message: "Host policy has not allowed this page."
-            }
-          ]
-        }
-      })),
-      writeFile: vi.fn(async () => undefined),
-      rm: vi.fn(async () => undefined)
-    };
+    const io = createConnectionIo({
+      requestId: "page-control-health-tab_activated-1",
+      pageControl: {
+        state: "blocked_by_host_policy",
+        reason: "Host policy has not allowed this page.",
+        nextAction: "allow_host",
+        hostPolicy: {
+          decision: "ask",
+          reason: "default_policy"
+        },
+        activeTab: {
+          host: "ask.example"
+        },
+        blockers: [
+          {
+            code: "blocked_by_host_policy",
+            reason: "default_policy",
+            message: "Host policy has not allowed this page."
+          }
+        ]
+      }
+    });
 
-    const result = await invokeChromeExtensionPageControl({
+    const result = await invokePageControl({
       action: "observe",
-      extensionId: EXTENSION_ID,
-      homeDir: "/Users/tester",
-      targetTabId: 42,
       requestId: "page-control-observe-cli-current",
-      generatedAt: GENERATED_AT,
-      opener: vi.fn(async () => undefined),
       io,
-      wait: async () => undefined,
       pollTimeoutMs: 1
     });
 
@@ -459,43 +407,31 @@ describe("Chrome extension page control invoker", () => {
   });
 
   it("verifies preserved command payload for the current request id", async () => {
-    const io: ChromeNativeHostIo = {
-      exists: vi.fn(async () => true),
-      mkdir: vi.fn(async () => undefined),
-      readFile: vi.fn(async () => createConnectionRecord({
-        messageType: "skfiy.page.observe",
-        requestId: "page-control-health-tab_activated-1",
-        pageControl: {
-          state: "ready"
-        },
-        latestCommand: {
-          observedAt: "2026-06-21T10:10:00.100Z",
-          messageType: "skfiy.page.action",
-          requestId: "page-control-fill-cli-current",
-          pageActionResult: {
-            result: "passed",
-            action: "fill",
-            targetTabId: 42,
-            selector: "#name"
-          }
+    const io = createConnectionIo({
+      messageType: "skfiy.page.observe",
+      requestId: "page-control-health-tab_activated-1",
+      pageControl: {
+        state: "ready"
+      },
+      latestCommand: {
+        observedAt: "2026-06-21T10:10:00.100Z",
+        messageType: "skfiy.page.action",
+        requestId: "page-control-fill-cli-current",
+        pageActionResult: {
+          result: "passed",
+          action: "fill",
+          targetTabId: 42,
+          selector: "#name"
         }
-      })),
-      writeFile: vi.fn(async () => undefined),
-      rm: vi.fn(async () => undefined)
-    };
+      }
+    });
 
-    const result = await invokeChromeExtensionPageControl({
+    const result = await invokePageControl({
       action: "fill",
-      extensionId: EXTENSION_ID,
-      homeDir: "/Users/tester",
-      targetTabId: 42,
       selector: "#name",
       text: "skfiy",
       requestId: "page-control-fill-cli-current",
-      generatedAt: GENERATED_AT,
-      opener: vi.fn(async () => undefined),
-      io,
-      wait: async () => undefined
+      io
     });
 
     expect(result).toMatchObject({
@@ -510,39 +446,27 @@ describe("Chrome extension page control invoker", () => {
   });
 
   it("does not verify a preserved command recorded before the request started", async () => {
-    const io: ChromeNativeHostIo = {
-      exists: vi.fn(async () => true),
-      mkdir: vi.fn(async () => undefined),
-      readFile: vi.fn(async () => createConnectionRecord({
-        messageType: "skfiy.page.observe",
-        requestId: "page-control-health-tab_activated-1",
-        pageControl: {
-          state: "ready"
-        },
-        latestCommand: {
-          observedAt: "2026-06-21T10:09:59.999Z",
-          messageType: "skfiy.page.screenshot",
-          requestId: "popup-screenshot-native-old",
-          pageScreenshot: {
-            result: "passed",
-            hasDataUrl: true,
-            dataUrlBytes: 128
-          }
+    const io = createConnectionIo({
+      messageType: "skfiy.page.observe",
+      requestId: "page-control-health-tab_activated-1",
+      pageControl: {
+        state: "ready"
+      },
+      latestCommand: {
+        observedAt: "2026-06-21T10:09:59.999Z",
+        messageType: "skfiy.page.screenshot",
+        requestId: "popup-screenshot-native-old",
+        pageScreenshot: {
+          result: "passed",
+          hasDataUrl: true,
+          dataUrlBytes: 128
         }
-      })),
-      writeFile: vi.fn(async () => undefined),
-      rm: vi.fn(async () => undefined)
-    };
+      }
+    });
 
-    const result = await invokeChromeExtensionPageControl({
+    const result = await invokePageControl({
       action: "screenshot",
-      extensionId: EXTENSION_ID,
-      homeDir: "/Users/tester",
-      targetTabId: 42,
-      generatedAt: GENERATED_AT,
-      opener: vi.fn(async () => undefined),
       io,
-      wait: async () => undefined,
       pollTimeoutMs: 1
     });
 
@@ -554,31 +478,19 @@ describe("Chrome extension page control invoker", () => {
   });
 
   it("does not verify screenshot heartbeats that do not contain image data", async () => {
-    const io: ChromeNativeHostIo = {
-      exists: vi.fn(async () => true),
-      mkdir: vi.fn(async () => undefined),
-      readFile: vi.fn(async () => createConnectionRecord({
-        messageType: "skfiy.page.screenshot",
-        requestId: "page-control-screenshot-native-blocked",
-        pageScreenshot: {
-          result: "blocked",
-          reason: "The active tab cannot be captured",
-          hasDataUrl: false
-        }
-      })),
-      writeFile: vi.fn(async () => undefined),
-      rm: vi.fn(async () => undefined)
-    };
+    const io = createConnectionIo({
+      messageType: "skfiy.page.screenshot",
+      requestId: "page-control-screenshot-native-blocked",
+      pageScreenshot: {
+        result: "blocked",
+        reason: "The active tab cannot be captured",
+        hasDataUrl: false
+      }
+    });
 
-    const result = await invokeChromeExtensionPageControl({
+    const result = await invokePageControl({
       action: "screenshot",
-      extensionId: EXTENSION_ID,
-      homeDir: "/Users/tester",
-      targetTabId: 42,
-      generatedAt: GENERATED_AT,
-      opener: vi.fn(async () => undefined),
       io,
-      wait: async () => undefined,
       pollTimeoutMs: 1
     });
 
@@ -598,42 +510,30 @@ describe("Chrome extension page control invoker", () => {
   });
 
   it("maps preserved screenshot capture permission errors to an actionable blocker", async () => {
-    const io: ChromeNativeHostIo = {
-      exists: vi.fn(async () => true),
-      mkdir: vi.fn(async () => undefined),
-      readFile: vi.fn(async () => createConnectionRecord({
-        messageType: "skfiy.page.observe",
-        requestId: "page-control-health-tab_activated-1",
-        pageControl: {
-          state: "ready"
-        },
-        latestCommand: {
-          observedAt: "2026-06-21T10:10:00.100Z",
-          messageType: "skfiy.page.screenshot",
-          requestId: "popup-screenshot-native-1",
-          pageScreenshot: {
-            result: "blocked",
-            reason: "Either the '<all_urls>' or 'activeTab' permission is required.",
-            tabId: 42,
-            targetTabId: 42,
-            format: "png",
-            hasDataUrl: false
-          }
+    const io = createConnectionIo({
+      messageType: "skfiy.page.observe",
+      requestId: "page-control-health-tab_activated-1",
+      pageControl: {
+        state: "ready"
+      },
+      latestCommand: {
+        observedAt: "2026-06-21T10:10:00.100Z",
+        messageType: "skfiy.page.screenshot",
+        requestId: "popup-screenshot-native-1",
+        pageScreenshot: {
+          result: "blocked",
+          reason: "Either the '<all_urls>' or 'activeTab' permission is required.",
+          tabId: 42,
+          targetTabId: 42,
+          format: "png",
+          hasDataUrl: false
         }
-      })),
-      writeFile: vi.fn(async () => undefined),
-      rm: vi.fn(async () => undefined)
-    };
+      }
+    });
 
-    const result = await invokeChromeExtensionPageControl({
+    const result = await invokePageControl({
       action: "screenshot",
-      extensionId: EXTENSION_ID,
-      homeDir: "/Users/tester",
-      targetTabId: 42,
-      generatedAt: GENERATED_AT,
-      opener: vi.fn(async () => undefined),
       io,
-      wait: async () => undefined,
       pollTimeoutMs: 1
     });
 
@@ -650,34 +550,23 @@ describe("Chrome extension page control invoker", () => {
     const opener = vi.fn(async (url: string) => {
       openedUrls.push(url);
     });
-    const io: ChromeNativeHostIo = {
-      exists: vi.fn(async () => true),
-      mkdir: vi.fn(async () => undefined),
-      readFile: vi.fn(async () => createConnectionRecord({
-        messageType: "skfiy.page.action",
-        requestId: "page-control-fill-native-1",
-        pageActionResult: {
-          result: "passed",
-          action: "fill",
-          targetTabId: 42,
-          selector: "#name"
-        }
-      })),
-      writeFile: vi.fn(async () => undefined),
-      rm: vi.fn(async () => undefined)
-    };
+    const io = createConnectionIo({
+      messageType: "skfiy.page.action",
+      requestId: "page-control-fill-native-1",
+      pageActionResult: {
+        result: "passed",
+        action: "fill",
+        targetTabId: 42,
+        selector: "#name"
+      }
+    });
 
-    const result = await invokeChromeExtensionPageControl({
+    const result = await invokePageControl({
       action: "fill",
-      extensionId: EXTENSION_ID,
-      homeDir: "/Users/tester",
-      targetTabId: 42,
       selector: "#name",
       text: "skfiy",
-      generatedAt: GENERATED_AT,
       opener,
-      io,
-      wait: async () => undefined
+      io
     });
     const openedUrl = new URL(openedUrls[0] ?? "");
 
@@ -694,33 +583,21 @@ describe("Chrome extension page control invoker", () => {
   });
 
   it("does not verify an action heartbeat for a different requested action", async () => {
-    const io: ChromeNativeHostIo = {
-      exists: vi.fn(async () => true),
-      mkdir: vi.fn(async () => undefined),
-      readFile: vi.fn(async () => createConnectionRecord({
-        messageType: "skfiy.page.action",
-        requestId: "page-control-submit-native-1",
-        pageActionResult: {
-          result: "passed",
-          action: "submit",
-          targetTabId: 42,
-          selector: "form"
-        }
-      })),
-      writeFile: vi.fn(async () => undefined),
-      rm: vi.fn(async () => undefined)
-    };
+    const io = createConnectionIo({
+      messageType: "skfiy.page.action",
+      requestId: "page-control-submit-native-1",
+      pageActionResult: {
+        result: "passed",
+        action: "submit",
+        targetTabId: 42,
+        selector: "form"
+      }
+    });
 
-    const result = await invokeChromeExtensionPageControl({
+    const result = await invokePageControl({
       action: "click",
-      extensionId: EXTENSION_ID,
-      homeDir: "/Users/tester",
-      targetTabId: 42,
       selector: "#submit",
-      generatedAt: GENERATED_AT,
-      opener: vi.fn(async () => undefined),
       io,
-      wait: async () => undefined,
       pollTimeoutMs: 1
     });
 
@@ -737,28 +614,17 @@ describe("Chrome extension page control invoker", () => {
   });
 
   it("falls back to Chrome Apple Events when extension tab discovery wake does not return pageTabs", async () => {
-    const io: ChromeNativeHostIo = {
-      exists: vi.fn(async () => true),
-      mkdir: vi.fn(async () => undefined),
-      readFile: vi.fn(async () => createConnectionRecord({
-        messageType: "skfiy.page.observe",
-        requestId: "page-control-health-popup_wake-1",
-        latestCommand: {
-          observedAt: "2026-06-21T10:09:59.000Z",
-          messageType: "skfiy.page.screenshot"
-        }
-      })),
-      writeFile: vi.fn(async () => undefined),
-      rm: vi.fn(async () => undefined)
-    };
+    const io = createConnectionIo({
+      messageType: "skfiy.page.observe",
+      requestId: "page-control-health-popup_wake-1",
+      latestCommand: {
+        observedAt: "2026-06-21T10:09:59.000Z",
+        messageType: "skfiy.page.screenshot"
+      }
+    });
 
-    const result = await invokeChromeExtensionTabDiscovery({
-      extensionId: EXTENSION_ID,
-      homeDir: "/Users/tester",
-      generatedAt: GENERATED_AT,
-      opener: vi.fn(async () => undefined),
+    const result = await invokeTabDiscovery({
       io,
-      wait: async () => undefined,
       pollTimeoutMs: 1,
       fallbackTabLister: vi.fn(async () => [
         {
@@ -810,50 +676,39 @@ describe("Chrome extension page control invoker", () => {
 
   it("opens tab discovery wake with a request id and verifies matching pageTabs payload", async () => {
     const openedUrls: string[] = [];
-    const io: ChromeNativeHostIo = {
-      exists: vi.fn(async () => true),
-      mkdir: vi.fn(async () => undefined),
-      readFile: vi.fn(async () => createConnectionRecord({
-        messageType: "skfiy.page.observe",
-        requestId: "page-control-health-popup_wake-1",
-        latestCommand: {
-          observedAt: "2026-06-21T10:10:01.000Z",
-          messageType: "skfiy.tabs.discover",
-          requestId: "tabs-discover-cli-test",
-          pageTabs: {
-            result: "passed",
-            tabs: [
-              {
-                id: 42,
-                windowId: 7,
-                active: true,
-                title: "Allowed app",
-                url: "https://allowed.example/dashboard",
-                host: "allowed.example",
-                scheme: "https:",
-                state: "eligible",
-                eligible: true
-              }
-            ]
-          }
+    const io = createConnectionIo({
+      messageType: "skfiy.page.observe",
+      requestId: "page-control-health-popup_wake-1",
+      latestCommand: {
+        observedAt: "2026-06-21T10:10:01.000Z",
+        messageType: "skfiy.tabs.discover",
+        requestId: "tabs-discover-cli-test",
+        pageTabs: {
+          result: "passed",
+          tabs: [
+            {
+              id: 42,
+              windowId: 7,
+              active: true,
+              title: "Allowed app",
+              url: "https://allowed.example/dashboard",
+              host: "allowed.example",
+              scheme: "https:",
+              state: "eligible",
+              eligible: true
+            }
+          ]
         }
-      })),
-      writeFile: vi.fn(async () => undefined),
-      rm: vi.fn(async () => undefined)
-    };
+      }
+    });
 
-    const result = await invokeChromeExtensionTabDiscovery({
-      extensionId: EXTENSION_ID,
-      homeDir: "/Users/tester",
-      generatedAt: GENERATED_AT,
+    const result = await invokeTabDiscovery({
       requestId: "tabs-discover-cli-test",
       opener: vi.fn(async (url: string) => {
         openedUrls.push(url);
       }),
-      io,
-      wait: async () => undefined,
-      fallbackTabLister: vi.fn(async () => [])
-    } as Parameters<typeof invokeChromeExtensionTabDiscovery>[0] & { requestId: string });
+      io
+    });
 
     expect(openedUrls[0]).toContain("skfiyWakeAction=tabs");
     expect(openedUrls[0]).toContain("skfiyRequestId=tabs-discover-cli-test");
@@ -877,45 +732,34 @@ describe("Chrome extension page control invoker", () => {
   });
 
   it("rejects tab discovery payload from a different request id before using fallback", async () => {
-    const io: ChromeNativeHostIo = {
-      exists: vi.fn(async () => true),
-      mkdir: vi.fn(async () => undefined),
-      readFile: vi.fn(async () => createConnectionRecord({
-        messageType: "skfiy.page.observe",
-        requestId: "page-control-health-popup_wake-1",
-        latestCommand: {
-          observedAt: "2026-06-21T10:10:01.000Z",
-          messageType: "skfiy.tabs.discover",
-          requestId: "tabs-discover-cli-stale",
-          pageTabs: {
-            result: "passed",
-            tabs: [
-              {
-                id: 42,
-                windowId: 7,
-                title: "Stale app",
-                url: "https://stale.example/dashboard",
-                host: "stale.example",
-                scheme: "https:",
-                state: "eligible",
-                eligible: true
-              }
-            ]
-          }
+    const io = createConnectionIo({
+      messageType: "skfiy.page.observe",
+      requestId: "page-control-health-popup_wake-1",
+      latestCommand: {
+        observedAt: "2026-06-21T10:10:01.000Z",
+        messageType: "skfiy.tabs.discover",
+        requestId: "tabs-discover-cli-stale",
+        pageTabs: {
+          result: "passed",
+          tabs: [
+            {
+              id: 42,
+              windowId: 7,
+              title: "Stale app",
+              url: "https://stale.example/dashboard",
+              host: "stale.example",
+              scheme: "https:",
+              state: "eligible",
+              eligible: true
+            }
+          ]
         }
-      })),
-      writeFile: vi.fn(async () => undefined),
-      rm: vi.fn(async () => undefined)
-    };
+      }
+    });
 
-    const result = await invokeChromeExtensionTabDiscovery({
-      extensionId: EXTENSION_ID,
-      homeDir: "/Users/tester",
-      generatedAt: GENERATED_AT,
+    const result = await invokeTabDiscovery({
       requestId: "tabs-discover-cli-current",
-      opener: vi.fn(async () => undefined),
       io,
-      wait: async () => undefined,
       pollTimeoutMs: 1,
       fallbackTabLister: vi.fn(async () => [
         {
@@ -926,7 +770,7 @@ describe("Chrome extension page control invoker", () => {
           url: "https://fallback.example/dashboard"
         }
       ])
-    } as Parameters<typeof invokeChromeExtensionTabDiscovery>[0] & { requestId: string });
+    });
 
     expect(result).toMatchObject({
       result: "verified",
@@ -943,16 +787,10 @@ describe("Chrome extension page control invoker", () => {
   });
 
   it("normalizes Apple Events tab ids when osascript returns numeric strings", async () => {
-    const io: ChromeNativeHostIo = {
-      exists: vi.fn(async () => true),
-      mkdir: vi.fn(async () => undefined),
-      readFile: vi.fn(async () => createConnectionRecord({
-        messageType: "skfiy.page.observe",
-        requestId: "page-control-health-popup_wake-1"
-      })),
-      writeFile: vi.fn(async () => undefined),
-      rm: vi.fn(async () => undefined)
-    };
+    const io = createConnectionIo({
+      messageType: "skfiy.page.observe",
+      requestId: "page-control-health-popup_wake-1"
+    });
     const fallbackTabs = [
       {
         id: "1782096419",
@@ -963,13 +801,8 @@ describe("Chrome extension page control invoker", () => {
       }
     ] as unknown as ChromeAppleEventsTab[];
 
-    const result = await invokeChromeExtensionTabDiscovery({
-      extensionId: EXTENSION_ID,
-      homeDir: "/Users/tester",
-      generatedAt: GENERATED_AT,
-      opener: vi.fn(async () => undefined),
+    const result = await invokeTabDiscovery({
       io,
-      wait: async () => undefined,
       pollTimeoutMs: 1,
       fallbackTabLister: vi.fn(async () => fallbackTabs)
     });
