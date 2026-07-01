@@ -31,7 +31,6 @@ async function main() {
     cliPath: options.cliPath,
     isolatedHomeDir: options.isolatedHomeDir,
     runnerHasTmux: Boolean(process.env.TMUX),
-    artifactPath: options.outputPath,
     commands: [],
     result: "not-run"
   };

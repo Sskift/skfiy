@@ -47,7 +47,6 @@ async function main() {
     stealsFocus: options.stealsFocus,
     appLaunchViaOpen: true,
     runnerHasTmux: Boolean(process.env.TMUX),
-    artifactPath: options.outputPath,
     requiredPermissionLabels: options.requiredPermissionLabels,
     petClicked: false,
     onboardingVisible: false,

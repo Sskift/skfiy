@@ -37,7 +37,6 @@ async function main() {
     cacheInstallRequested: options.cacheInstall,
     extensionIds: options.extensionIds,
     runnerHasTmux: Boolean(process.env.TMUX),
-    artifactPath: options.outputPath,
     requests: [],
     stdout: "",
     stderr: "",

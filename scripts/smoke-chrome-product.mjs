@@ -75,7 +75,6 @@ async function main() {
     chromeLaunchViaOpen: options.currentPageEndpoint ? false : true,
     runnerHasTmux: Boolean(process.env.TMUX),
     targetMode: options.currentPageEndpoint ? "bring-your-own-current-page" : "fixture-suite",
-    artifactPath: options.outputPath,
     chromeEndpoint,
     extractedText: "",
     events: [],

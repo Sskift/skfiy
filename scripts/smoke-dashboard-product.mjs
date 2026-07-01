@@ -33,7 +33,6 @@ async function main() {
     cliPath: options.cliPath,
     command: [options.cliPath, ...DASHBOARD_ARGS],
     runnerHasTmux: Boolean(process.env.TMUX),
-    artifactPath: options.outputPath,
     cliStdout: "",
     cliStderr: "",
     tokenLeakDetected: false,

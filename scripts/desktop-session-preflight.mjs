@@ -99,7 +99,6 @@ export async function runDesktopSessionPreflight(options, io = defaultIo) {
       computerUseRequiredPermissions: COMPUTER_USE_REQUIRED_PERMISSIONS,
       note: "This preflight executes skfiy-helper directly for session diagnostics before Computer Use smokes."
     },
-    artifactPath: options.outputPath,
     screenshotOutputPath: options.screenshotOutputPath,
     result: "not-run"
   };

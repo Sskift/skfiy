@@ -58,7 +58,6 @@ async function main() {
     stealsFocus: options.allowFocusSteal === true,
     runnerHasTmux: Boolean(process.env.TMUX),
     approvalBypassEnv: STRICT_APPROVAL_ENV,
-    artifactPath: options.outputPath,
     events: [],
     replayRecords: [],
     screenshots: [],

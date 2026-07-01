@@ -54,7 +54,6 @@ async function main() {
     requiresFocusSteal: true,
     stealsFocus: options.allowFocusSteal === true,
     runnerHasTmux: Boolean(process.env.TMUX),
-    artifactPath: options.outputPath,
     targetMode: options.targetMode,
     targetDir: options.targetDir,
     beforeTree: [],

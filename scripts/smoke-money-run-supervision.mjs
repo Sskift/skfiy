@@ -186,7 +186,6 @@ export function createMoneyRunProductDryRun(options) {
     sessionName: readSessionName(options),
     command: options.command,
     appPath: options.appPath,
-    artifactPath: options.jsonOutputPath,
     launch: formatLaunchCommand(options),
     appLaunchViaOpen: true,
     requiresFocusSteal: true,
@@ -195,8 +194,6 @@ export function createMoneyRunProductDryRun(options) {
     approvalRequired: true,
     requirePassed: options.requirePassed === true,
     allowFocusSteal: options.allowFocusSteal === true,
-    requiresFocusSteal: true,
-    stealsFocus: options.allowFocusSteal === true,
     mutatesSession: false,
     probePlan: createTmuxProbePlan(options)
   };
@@ -362,7 +359,6 @@ async function runMoneyRunProductSmoke(options) {
   const evidence = {
     timestamp: new Date().toISOString(),
     appPath: options.appPath,
-    artifactPath: options.jsonOutputPath,
     command: options.command,
     sessionName: readSessionName(options),
     launch: formatLaunchCommand(options),

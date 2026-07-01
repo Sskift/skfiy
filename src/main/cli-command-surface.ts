@@ -3453,14 +3453,12 @@ async function runSmokeCli({
   const result = typeof smoke?.result === "string"
     ? smoke.result
     : smokeResult.exitCode === 0 ? "completed" : "failed";
-  const artifactPath = readString(smoke?.artifactPath) ?? invocation.outputPath;
   const reason = readString(smoke?.reason);
 
   stdout.write(`${JSON.stringify({
     ...createCliOutput(invocation, { generatedAt }),
     result,
     exitCode: smokeResult.exitCode,
-    ...(artifactPath ? { artifactPath } : {}),
     ...(reason ? { reason } : {})
   }, null, 2)}\n`);
 

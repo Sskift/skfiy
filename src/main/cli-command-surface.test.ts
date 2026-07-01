@@ -519,9 +519,9 @@ describe("CLI command surface", () => {
     expect(output).toMatchObject({
       command: "smoke dashboard",
       target: "dashboard",
-      result: "passed",
-      artifactPath: "/repo/.skfiy-smoke/dashboard-cli.json"
+      result: "passed"
     });
+    expect(output).not.toHaveProperty("artifactPath");
     expect(output).not.toHaveProperty("smoke");
   });
 
