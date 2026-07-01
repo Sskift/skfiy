@@ -47,6 +47,93 @@ function createPolicy(overrides = {}) {
   };
 }
 
+function createPopupStatusResponse({ requestId = "popup-status", policy = createPolicy() } = {}) {
+  return {
+    type: "skfiy.host_policy.response",
+    schemaVersion: 1,
+    requestId,
+    policy,
+    syncStatus: {
+      schemaVersion: 1,
+      state: "unknown",
+      source: "local_storage",
+      entryCount: 0
+    },
+    diagnostics: {
+      schemaVersion: 1,
+      capabilities: { nativeMessaging: true },
+      nativeHost: {
+        name: "com.sskift.skfiy",
+        bridgeState: "unknown",
+        syncState: "unknown",
+        lastError: null
+      },
+      devReload: {
+        state: "idle",
+        reloadAvailable: true,
+        heartbeat: { state: "unknown" }
+      }
+    }
+  };
+}
+
+function createDevReloadScheduledResponse({
+  requestId,
+  policy,
+  completedAt = "2026-06-21T08:02:00.000Z"
+}) {
+  return {
+    type: "skfiy.dev.reload_result",
+    schemaVersion: 1,
+    requestId,
+    policy,
+    syncStatus: {
+      schemaVersion: 1,
+      state: "synced",
+      source: "native_host",
+      completedAt,
+      entryCount: 0,
+      nativeBridgeState: "connected",
+      nativeLaunchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
+      nativeMessageType: "skfiy.host_policy.request",
+      nativeResponseType: "skfiy.native.response",
+      nativeResponseResult: "accepted"
+    },
+    devReload: {
+      schemaVersion: 1,
+      state: "scheduled",
+      reloadAvailable: true,
+      reason: "heartbeat_connected",
+      browserPolicy: "extension_context_reload",
+      heartbeat: {
+        state: "connected",
+        completedAt,
+        messageType: "skfiy.host_policy.request",
+        responseResult: "accepted"
+      }
+    },
+    diagnostics: {
+      schemaVersion: 1,
+      capabilities: { nativeMessaging: true },
+      nativeHost: {
+        name: "com.sskift.skfiy",
+        bridgeState: "connected",
+        syncState: "synced",
+        launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
+        lastError: null
+      },
+      devReload: {
+        state: "scheduled",
+        reloadAvailable: true,
+        heartbeat: {
+          state: "connected",
+          completedAt
+        }
+      }
+    }
+  };
+}
+
 function createPopupChromeMock(options = {}) {
   const storage = {
     skfiyHostPolicy: options.policy ?? createPolicy(),
@@ -1188,85 +1275,13 @@ describe("Chrome extension popup policy sync status", () => {
       policy,
       onSendMessage: (message) => {
         if (message.type === DEV_RELOAD_REQUEST) {
-          return {
-            type: "skfiy.dev.reload_result",
-            schemaVersion: 1,
+          return createDevReloadScheduledResponse({
             requestId: message.requestId,
-            policy,
-            syncStatus: {
-              schemaVersion: 1,
-              state: "synced",
-              source: "native_host",
-              updatedAt: "2026-06-21T08:02:00.000Z",
-              completedAt: "2026-06-21T08:02:00.000Z",
-              entryCount: 0,
-              nativeBridgeState: "connected",
-              nativeLaunchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-              nativeMessageType: "skfiy.host_policy.request",
-              nativeResponseType: "skfiy.native.response",
-              nativeResponseResult: "accepted"
-            },
-            devReload: {
-              schemaVersion: 1,
-              state: "scheduled",
-              reloadAvailable: true,
-              reloadAt: "2026-06-21T08:02:01.000Z",
-              reason: "heartbeat_connected",
-              browserPolicy: "extension_context_reload",
-              heartbeat: {
-                state: "connected",
-                completedAt: "2026-06-21T08:02:00.000Z",
-                messageType: "skfiy.host_policy.request",
-                responseResult: "accepted"
-              }
-            },
-            diagnostics: {
-              schemaVersion: 1,
-              capabilities: { nativeMessaging: true },
-              nativeHost: {
-                name: "com.sskift.skfiy",
-                bridgeState: "connected",
-                syncState: "synced",
-                launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/"
-              },
-              devReload: {
-                state: "scheduled",
-                reloadAvailable: true,
-                heartbeat: {
-                  state: "connected",
-                  completedAt: "2026-06-21T08:02:00.000Z"
-                }
-              }
-            }
-          };
+            policy
+          });
         }
 
-        return {
-          type: "skfiy.host_policy.response",
-          schemaVersion: 1,
-          requestId: "popup-status",
-          policy,
-          syncStatus: {
-            schemaVersion: 1,
-            state: "unknown",
-            source: "local_storage",
-            entryCount: 0
-          },
-          diagnostics: {
-            schemaVersion: 1,
-            capabilities: { nativeMessaging: true },
-            nativeHost: {
-              name: "com.sskift.skfiy",
-              bridgeState: "unknown",
-              syncState: "unknown"
-            },
-            devReload: {
-              state: "idle",
-              reloadAvailable: true,
-              heartbeat: { state: "unknown" }
-            }
-          }
-        };
+        return createPopupStatusResponse({ policy });
       }
     });
     globalThis.chrome = mock.chrome;
@@ -1297,39 +1312,10 @@ describe("Chrome extension popup policy sync status", () => {
       policy,
       onSendMessage: (message) => {
         if (message.type === DEV_RELOAD_REQUEST) {
-          return {
-            type: "skfiy.dev.reload_result",
-            schemaVersion: 1,
+          return createDevReloadScheduledResponse({
             requestId: message.requestId,
-            policy,
-            syncStatus: {
-              schemaVersion: 1,
-              state: "synced",
-              source: "native_host",
-              nativeBridgeState: "connected",
-              entryCount: 0
-            },
-            devReload: {
-              schemaVersion: 1,
-              state: "scheduled",
-              reloadAvailable: true,
-              reason: "heartbeat_connected",
-              browserPolicy: "extension_context_reload",
-              heartbeat: {
-                state: "connected"
-              }
-            },
-            diagnostics: {
-              schemaVersion: 1,
-              devReload: {
-                state: "scheduled",
-                reloadAvailable: true,
-                heartbeat: {
-                  state: "connected"
-                }
-              }
-            }
-          };
+            policy
+          });
         }
 
         throw new Error("status unavailable before wake");
@@ -1355,95 +1341,14 @@ describe("Chrome extension popup policy sync status", () => {
       policy,
       onSendMessage: (message) => {
         if (message.type === DEV_RELOAD_REQUEST) {
-          return {
-            type: "skfiy.dev.reload_result",
-            schemaVersion: 1,
+          return createDevReloadScheduledResponse({
             requestId: "popup-dev-reload",
             policy,
-            syncStatus: {
-              schemaVersion: 1,
-              state: "synced",
-              source: "native_host",
-              updatedAt: "2026-06-21T08:01:00.000Z",
-              completedAt: "2026-06-21T08:01:00.000Z",
-              entryCount: 0,
-              nativeBridgeState: "connected",
-              nativeLaunchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-              nativeMessageType: "skfiy.host_policy.request",
-              nativeResponseType: "skfiy.native.response",
-              nativeResponseResult: "accepted",
-              lastError: null,
-              error: null
-            },
-            devReload: {
-              schemaVersion: 1,
-              state: "scheduled",
-              reloadAvailable: true,
-              reloadAt: "2026-06-21T08:01:01.000Z",
-              reason: "heartbeat_connected",
-              browserPolicy: "extension_context_reload",
-              heartbeat: {
-                state: "connected",
-                completedAt: "2026-06-21T08:01:00.000Z",
-                messageType: "skfiy.host_policy.request",
-                responseResult: "accepted"
-              }
-            },
-            diagnostics: {
-              schemaVersion: 1,
-              capabilities: {
-                nativeMessaging: true
-              },
-              nativeHost: {
-                name: "com.sskift.skfiy",
-                bridgeState: "connected",
-                syncState: "synced",
-                launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-                lastError: null
-              },
-              devReload: {
-                state: "scheduled",
-                reloadAvailable: true,
-                heartbeat: {
-                  state: "connected",
-                  completedAt: "2026-06-21T08:01:00.000Z"
-                }
-              }
-            }
-          };
+            completedAt: "2026-06-21T08:01:00.000Z"
+          });
         }
 
-        return {
-          type: "skfiy.host_policy.response",
-          schemaVersion: 1,
-          requestId: "popup-status",
-          policy,
-          syncStatus: {
-            schemaVersion: 1,
-            state: "unknown",
-            source: "local_storage",
-            entryCount: 0
-          },
-          diagnostics: {
-            schemaVersion: 1,
-            capabilities: {
-              nativeMessaging: true
-            },
-            nativeHost: {
-              name: "com.sskift.skfiy",
-              bridgeState: "unknown",
-              syncState: "unknown",
-              lastError: null
-            },
-            devReload: {
-              state: "idle",
-              reloadAvailable: true,
-              heartbeat: {
-                state: "unknown"
-              }
-            }
-          }
-        };
+        return createPopupStatusResponse({ policy });
       }
     });
     globalThis.chrome = mock.chrome;
