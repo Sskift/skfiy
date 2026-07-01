@@ -1465,7 +1465,6 @@ function createDoctorOutput({
           nativeHostState: readString(nativeHost?.state) ?? "unknown",
           liveConnection: "unknown",
           extensionIds: statusInput.extensionIds,
-          cliShimPath: statusInput.cliShimPath,
           hostPolicy
         }),
         pageControl: pageControl ?? createChromePageControlCapability({
@@ -2261,11 +2260,8 @@ function createChromeExtensionStatusWithPageCapabilities(
       extensionIds: input.context.extensionIds.length > 0
         ? input.context.extensionIds
         : readStringArray(input.nativeHost?.extensionIds),
-      cliShimPath: input.context.cliShimPath ?? readString(input.nativeHost?.cliShimPath),
       connection: readRecord(extension.connection) ?? input.connection,
-      hostPolicy: readRecord(extension.hostPolicy) ?? input.hostPolicy,
-      nativeHostReason: readString(input.nativeHost?.reason),
-      extensionReason: readString(extension.reason)
+      hostPolicy: readRecord(extension.hostPolicy) ?? input.hostPolicy
     });
   const pageControl = normalizeChromePageControlCapability({
     extension,
@@ -2506,21 +2502,15 @@ function createChromePageSafetyCapability({
   nativeHostState,
   liveConnection,
   extensionIds,
-  cliShimPath,
   connection,
-  hostPolicy,
-  nativeHostReason,
-  extensionReason
+  hostPolicy
 }: {
   extensionState: string;
   nativeHostState: string;
   liveConnection: string;
   extensionIds: string[];
-  cliShimPath?: string;
   connection?: ChromeExtensionConnectionStatus | Record<string, unknown>;
   hostPolicy?: ChromeHostPolicyState | Record<string, unknown>;
-  nativeHostReason?: string;
-  extensionReason?: string;
 }): Record<string, unknown> {
   const hostPolicyRecord = readRecord(hostPolicy);
   const hostPolicyPolicy = readRecord(hostPolicyRecord?.policy);
@@ -2538,11 +2528,6 @@ function createChromePageSafetyCapability({
     connectionState === "connected"
     && connectionMessageType === CHROME_PAGE_OBSERVE_MESSAGE_TYPE;
   const capable = nativeMessagingReady && hostPolicyFailClosed && pageObservationHeartbeat;
-  const connectionPath = readString(connectionRecord?.path);
-  const connectionObservedAt = readString(connectionRecord?.observedAt);
-  const connectionLaunchOrigin = readString(connectionRecord?.launchOrigin);
-  const connectionRequestId = readString(connectionRecord?.requestId);
-  const connectionReason = readString(connectionRecord?.reason);
   const state = capable
     ? "ready"
     : hostPolicyState === "invalid" || nativeHostState === "invalid"
@@ -2571,35 +2556,7 @@ function createChromePageSafetyCapability({
       connectionState,
       connectionMessageType,
       extensionIds
-    }),
-    evidence: {
-      nativeMessaging: nativeMessagingReady,
-      nativeHostState,
-      ...(nativeHostReason ? { nativeHostReason } : {}),
-      hostPolicy: {
-        state: hostPolicyState,
-        defaultMode: hostPolicyDefaultMode,
-        failClosed: hostPolicyFailClosed,
-        ...(readString(hostPolicyRecord?.path) ? { path: readString(hostPolicyRecord?.path) } : {}),
-        entryCount: countChromeHostPolicyEntries(hostPolicyPolicy)
-      },
-      liveConnection: {
-        state: connectionState,
-        liveConnection,
-        messageType: connectionMessageType ?? "unknown",
-        pageObservationHeartbeat,
-        ...(connectionPath ? { path: connectionPath } : {}),
-        ...(typeof connectionRecord?.ageSeconds === "number" ? { ageSeconds: connectionRecord.ageSeconds } : {}),
-        ...(connectionObservedAt ? { observedAt: connectionObservedAt } : {}),
-        ...(connectionLaunchOrigin ? { launchOrigin: connectionLaunchOrigin } : {}),
-        ...(connectionRequestId ? { requestId: connectionRequestId } : {}),
-        ...(connectionReason ? { reason: connectionReason } : {})
-      },
-      extensionState,
-      extensionIds,
-      ...(cliShimPath ? { cliShimPath } : {}),
-      ...(extensionReason ? { extensionReason } : {})
-    }
+    })
   };
 }
 
@@ -2650,7 +2607,7 @@ function createChromePageSafetyNextAction({
     return "Chrome extension page safety is evidenced by a fresh page observation heartbeat and ask-by-default host policy.";
   }
   if (nativeHostState !== "installed") {
-    return `Run \`skfiy chrome install-host --extension-id ${extensionId}\` before relying on Chrome page-safety evidence.`;
+    return `Run \`skfiy chrome install-host --extension-id ${extensionId}\` before relying on Chrome page-safety readiness.`;
   }
   if (hostPolicyState === "invalid") {
     return "Run `skfiy chrome policy reset` so Chrome page safety can fail closed with default ask mode.";
@@ -2662,18 +2619,7 @@ function createChromePageSafetyNextAction({
     return `Refresh the skfiy Chrome extension, observe one page, then run \`skfiy chrome status --json --extension-id ${extensionId}\`.`;
   }
 
-  return `Run \`skfiy chrome status --json --extension-id ${extensionId}\` to collect Chrome page-safety evidence.`;
-}
-
-function countChromeHostPolicyEntries(policy: Record<string, unknown> | undefined): number {
-  if (!policy) {
-    return 0;
-  }
-
-  return readStringArray(policy.allowedHosts).length
-    + readRecordArray(policy.currentTurnGrants).length
-    + readStringArray(policy.currentTurnAllowedHosts).length
-    + readStringArray(policy.blockedHosts).length;
+  return `Run \`skfiy chrome status --json --extension-id ${extensionId}\` to refresh Chrome page-safety readiness.`;
 }
 
 function readRecordArray(value: unknown): Array<Record<string, unknown>> {
