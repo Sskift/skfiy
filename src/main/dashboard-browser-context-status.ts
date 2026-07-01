@@ -35,8 +35,14 @@ export function readDashboardBrowserContextStatus(
     return runtimeContext;
   }
 
-  return createDashboardBrowserContextSummary(normalizeBrowserPageContext(undefined), "dashboard-empty")
-    ?? createDashboardBrowserContextMissingSummary("dashboard-empty");
+  const context = normalizeBrowserPageContext(undefined);
+  return {
+    schemaVersion: 1,
+    state: readDashboardBrowserContextProductState(context.state),
+    source: "dashboard-empty",
+    reason: context.reason,
+    nextAction: context.nextAction
+  };
 }
 
 function readDashboardBrowserContextFromRuntime(
@@ -106,16 +112,6 @@ function readDashboardBrowserContextProductState(state: string): string {
     "sensitive-paused",
     "unavailable"
   ].includes(state) ? "blocked" : "not-probed";
-}
-
-function createDashboardBrowserContextMissingSummary(source: string): Record<string, unknown> {
-  return {
-    schemaVersion: 1,
-    state: "missing",
-    source,
-    reason: "Chrome page context has not been observed yet.",
-    nextAction: "Open an http or https page in Chrome and refresh the skfiy extension."
-  };
 }
 
 function readDashboardPageControlFromRuntime(
