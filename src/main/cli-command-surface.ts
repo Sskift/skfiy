@@ -88,15 +88,12 @@ import {
   CHROME_PAGE_OBSERVE_MESSAGE_TYPE,
   PERMISSION_SETTINGS_TARGETS,
   PERMISSION_SETTINGS_TARGET_DETAILS,
-  SMOKE_SCRIPT_FILES,
-  SMOKE_TARGETS,
   createCliCommandSurface,
   type ChromePolicySubcommand,
   type ChromeSubcommand,
   type McpTransport,
   type PermissionSettingsTarget,
-  type SkinSubcommand,
-  type SmokeTarget
+  type SkinSubcommand
 } from "./cli-command-definitions.js";
 import { formatCommandArg, readErrorMessage, runCommand } from "./cli-process.js";
 import { DesktopHelperClient } from "./computer-use/desktop-helper.js";
@@ -217,17 +214,6 @@ type CliCommandInvocation =
       options: {
         transport: McpTransport;
       };
-    }
-  | {
-      kind: "smoke";
-      path: `smoke ${SmokeTarget}`;
-      target: SmokeTarget;
-      json: boolean;
-      options: {
-        requirePassed: boolean;
-        scriptPath: string;
-        scriptArgs: string[];
-      };
     };
 
 type NormalizeCliCommandResult =
@@ -249,18 +235,6 @@ interface CreateCliOutputOptions {
 
 interface SkfiyCliIo {
   write: (chunk: string) => unknown;
-}
-
-interface SmokeRunnerInput {
-  target: SmokeTarget;
-  cwd: string;
-  scriptPath: string;
-  args: string[];
-}
-
-interface SmokeRunnerResult {
-  exitCode: number;
-  stdout: string;
 }
 
 interface StatusReaderInput {
@@ -313,7 +287,6 @@ interface RunSkfiyCliInput {
   chromeExtensionReloader?: ChromeExtensionReloader;
   chromeExtensionPageControlInvoker?: ChromeExtensionPageControlInvoker;
   chromeExtensionTabDiscoveryInvoker?: ChromeExtensionTabDiscoveryInvoker;
-  smokeRunner?: (input: SmokeRunnerInput) => Promise<SmokeRunnerResult>;
   mcpStdin?: AsyncIterable<Buffer | Uint8Array | string> | Iterable<Buffer | Uint8Array | string>;
   mcpServerStarter?: SkfiyMcpServerStarter;
   dashboardServerStarter?: (input: { port: number; rootDir?: string }) => Promise<DashboardServer>;
@@ -565,27 +538,6 @@ export function normalizeCliCommand(
     });
   }
 
-  if (command === "smoke") {
-    const target = argv[1];
-
-    if (!isSmokeTarget(target)) {
-      return error("unknown-smoke-target", `Unknown smoke target: ${target ?? ""}`);
-    }
-    const smokeArgv = argv.slice(2);
-
-    return ok({
-      kind: "smoke",
-      path: `smoke ${target}`,
-      target,
-      json: argv.includes("--json"),
-      options: {
-        requirePassed: smokeArgv.includes("--require-passed"),
-        scriptPath: createSmokeScriptPath(target, rootDir),
-        scriptArgs: createSmokeScriptArgs(target, smokeArgv, rootDir)
-      }
-    });
-  }
-
   return error("unknown-command", `Unknown command: ${command ?? ""}`);
 }
 
@@ -678,19 +630,6 @@ function createCliOutput(
       plannedMutation: false,
       executesSystemMutation: false,
       tools: [...SKFIY_MCP_TOOL_NAMES]
-    };
-  }
-
-  if (invocation.kind === "smoke") {
-    return {
-      schemaVersion: 1,
-      command: invocation.path,
-      generatedAt,
-      target: invocation.target,
-      scriptPath: invocation.options.scriptPath,
-      scriptArgs: invocation.options.scriptArgs,
-      result: "not-run",
-      executesSystemMutation: true
     };
   }
 
@@ -787,7 +726,6 @@ export async function runSkfiyCli({
   chromeExtensionReloader = reloadChromeExtensionWithDesktopControl,
   chromeExtensionPageControlInvoker = invokeChromeExtensionPageControl,
   chromeExtensionTabDiscoveryInvoker = invokeChromeExtensionTabDiscovery,
-  smokeRunner = runSmokeScript,
   mcpStdin = process.stdin,
   mcpServerStarter = startSkfiyMcpServer,
   dashboardServerStarter = startDashboardServer,
@@ -907,17 +845,6 @@ export async function runSkfiyCli({
       }, null, 2)}\n`);
       return 1;
     }
-  }
-
-  if (result.invocation.kind === "smoke") {
-    return runSmokeCli({
-      invocation: result.invocation,
-      generatedAt,
-      rootDir: normalizedRootDir,
-      smokeRunner,
-      stdout,
-      stderr
-    });
   }
 
   if (result.invocation.kind === "mcp-serve") {
@@ -3434,82 +3361,6 @@ async function startSkfiyMcpServer(
   };
 }
 
-async function runSmokeCli({
-  invocation,
-  generatedAt,
-  rootDir,
-  smokeRunner,
-  stdout,
-  stderr
-}: {
-  invocation: Extract<CliCommandInvocation, { kind: "smoke" }>;
-  generatedAt?: string;
-  rootDir: string;
-  smokeRunner: (input: SmokeRunnerInput) => Promise<SmokeRunnerResult>;
-  stdout: SkfiyCliIo;
-  stderr: SkfiyCliIo;
-}): Promise<number> {
-  let smokeResult: SmokeRunnerResult;
-
-  try {
-    smokeResult = await smokeRunner({
-      target: invocation.target,
-      cwd: rootDir,
-      scriptPath: invocation.options.scriptPath,
-      args: invocation.options.scriptArgs
-    });
-  } catch (error) {
-    stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
-    stdout.write(`${JSON.stringify({
-      ...createCliOutput(invocation, { generatedAt }),
-      result: "error",
-      exitCode: 1,
-      error: error instanceof Error ? error.message : String(error)
-    }, null, 2)}\n`);
-    return 1;
-  }
-
-  const smoke = parseSmokeJson(smokeResult.stdout);
-  const result = typeof smoke?.result === "string"
-    ? smoke.result
-    : smokeResult.exitCode === 0 ? "completed" : "failed";
-  const reason = readString(smoke?.reason);
-
-  stdout.write(`${JSON.stringify({
-    ...createCliOutput(invocation, { generatedAt }),
-    result,
-    exitCode: smokeResult.exitCode,
-    ...(reason ? { reason } : {})
-  }, null, 2)}\n`);
-
-  return smokeResult.exitCode;
-}
-
-function runSmokeScript(input: SmokeRunnerInput): Promise<SmokeRunnerResult> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [
-      input.scriptPath,
-      ...input.args
-    ], {
-      cwd: input.cwd,
-      stdio: ["ignore", "pipe", "ignore"]
-    });
-    let stdout = "";
-
-    child.stdout?.setEncoding("utf8");
-    child.stdout?.on("data", (chunk) => {
-      stdout += chunk;
-    });
-    child.once("error", reject);
-    child.once("exit", (code) => {
-      resolve({
-        exitCode: code ?? 1,
-        stdout
-      });
-    });
-  });
-}
-
 function openDashboardUrl(url: string): Promise<void> {
   return openMacosUrl(url);
 }
@@ -4228,52 +4079,6 @@ function normalizeChromePolicyHostForCli(value: string | undefined): string | un
 
 function isPermissionSettingsTarget(value: string | undefined): value is PermissionSettingsTarget {
   return PERMISSION_SETTINGS_TARGETS.includes(value as PermissionSettingsTarget);
-}
-
-function isSmokeTarget(value: string | undefined): value is SmokeTarget {
-  return SMOKE_TARGETS.includes(value as SmokeTarget);
-}
-
-function createSmokeScriptPath(target: SmokeTarget, rootDir: string): string {
-  return path.join(rootDir, ...SMOKE_SCRIPT_FILES[target].split("/"));
-}
-
-function createSmokeScriptArgs(target: SmokeTarget, argv: string[], rootDir: string): string[] {
-  const args: string[] = [];
-
-  if (target === "ghostty" || target === "finder") {
-    args.push("--lane", target);
-  }
-
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index];
-
-    if (arg === "--json") {
-      continue;
-    }
-
-    args.push(arg);
-  }
-
-  return args;
-}
-
-function parseSmokeJson(stdout: string): Record<string, unknown> | undefined {
-  const trimmed = stdout.trim();
-
-  if (!trimmed) {
-    return undefined;
-  }
-
-  try {
-    const parsed = JSON.parse(trimmed);
-
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? parsed as Record<string, unknown>
-      : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 function readNumberOption(argv: string[], name: string, fallback: number): number {

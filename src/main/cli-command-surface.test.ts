@@ -369,7 +369,6 @@ describe("CLI command surface", () => {
     expect(surface.commands.map((item) => item.path)).toEqual(expect.arrayContaining([
       "status",
       "chrome observe",
-      "smoke chrome",
       "mcp serve"
     ]));
   });
@@ -483,60 +482,6 @@ describe("CLI command surface", () => {
         review: { frames: 1 }
       }
     });
-  });
-
-  it("runs product smoke scripts through the shared CLI entrypoint", async () => {
-    const smokeRuns: unknown[] = [];
-
-    const { output } = await runCliJson({
-      argv: ["smoke", "dashboard", "--require-passed", "--json"],
-      rootDir: "/repo",
-      generatedAt: "2026-06-20T00:00:00.000Z",
-      smokeRunner: async (input) => {
-        smokeRuns.push(input);
-        return {
-          exitCode: 0,
-          stdout: `${JSON.stringify({
-            result: "passed"
-          }, null, 2)}\n`
-        };
-      }
-    });
-    await runCliJson({
-      argv: [
-        "smoke",
-        "ghostty",
-        "--json"
-      ],
-      rootDir: "/repo",
-      generatedAt: "2026-06-20T00:00:00.000Z",
-      smokeRunner: async (input) => {
-        smokeRuns.push(input);
-        return {
-          exitCode: 2,
-          stdout: `${JSON.stringify({
-            result: "blocked"
-          }, null, 2)}\n`
-        };
-      }
-    }, 2);
-
-    expect(smokeRuns[0]).toMatchObject({
-      target: "dashboard",
-      scriptPath: "/repo/scripts/smoke-dashboard-product.mjs",
-      args: ["--require-passed"]
-    });
-    expect(smokeRuns[1]).toMatchObject({
-      target: "ghostty",
-      scriptPath: "/repo/scripts/smoke-field-blocker.mjs",
-      args: ["--lane", "ghostty"]
-    });
-    expect(output).toMatchObject({
-      command: "smoke dashboard",
-      target: "dashboard",
-      result: "passed"
-    });
-    expect(output).not.toHaveProperty("smoke");
   });
 
   it("runs MCP stdio through the shared CLI entrypoint without requiring tmux", async () => {
@@ -668,9 +613,9 @@ describe("CLI command surface", () => {
     expect(stderr).toEqual([]);
   });
 
-  it("reports unknown commands and smoke targets without throwing", () => {
+  it("reports unknown commands without throwing", () => {
     const cases: Array<[string[], string]> = [
-      [["smoke", "calendar"], "unknown-smoke-target"],
+      [["smoke", "calendar"], "unknown-command"],
       [["chrome", "reinstall-host"], "unknown-chrome-subcommand"],
       [["dashboard", "status", "--json"], "unknown-dashboard-subcommand"],
       [["dashboard", "events"], "unknown-dashboard-subcommand"],

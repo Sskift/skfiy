@@ -289,7 +289,7 @@ that Chrome permission prompt still requires an explicit user approval.
 ./dist/skfiy dashboard --no-open --port 0 --json
 ./dist/skfiy chrome extension-info --json
 ./dist/skfiy mcp serve --stdio
-./dist/skfiy smoke money-run --json
+npm run smoke:money-run -- --direct-tmux
 ```
 
 Use `./dist/skfiy doctor --json --extension-id <id>` before real desktop tests;

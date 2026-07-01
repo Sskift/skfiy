@@ -1,20 +1,9 @@
-export const SMOKE_TARGETS = [
-  "ui",
-  "desktop-session",
-  "ghostty",
-  "chrome",
-  "dashboard",
-  "finder",
-  "money-run"
-] as const;
-
 export const PERMISSION_SETTINGS_TARGETS = [
   "screen-recording",
   "accessibility",
   "automation-finder"
 ] as const;
 
-export type SmokeTarget = typeof SMOKE_TARGETS[number];
 export type PermissionSettingsTarget = typeof PERMISSION_SETTINGS_TARGETS[number];
 export type ChromeSubcommand =
   | "status"
@@ -32,16 +21,6 @@ export type ChromeSubcommand =
 export type ChromePolicySubcommand = "show" | "set" | "reset";
 export type SkinSubcommand = "import";
 export type McpTransport = "stdio";
-
-export const SMOKE_SCRIPT_FILES: Record<SmokeTarget, string> = {
-  ui: "scripts/smoke-ui-product.mjs",
-  "desktop-session": "scripts/smoke-desktop-session.mjs",
-  ghostty: "scripts/smoke-field-blocker.mjs",
-  chrome: "scripts/smoke-chrome-product.mjs",
-  dashboard: "scripts/smoke-dashboard-product.mjs",
-  finder: "scripts/smoke-field-blocker.mjs",
-  "money-run": "scripts/smoke-money-run-supervision.mjs"
-};
 
 export const CHROME_EXTENSION_PAGE_SAFETY_CAPABILITY = "chrome-extension-page-safety";
 export const CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY = "chrome-extension-page-control";
@@ -137,10 +116,7 @@ const COMMANDS: CliCommandDefinition[] = [
   command("chrome install-host", "Install the Chrome Native Messaging host for the current skfiy CLI.", "chrome-host-plan", mutation),
   command("chrome uninstall-host", "Uninstall the Chrome Native Messaging host manifest.", "chrome-host-plan", mutation),
   command("skin import", "Import local licensed pet art into the user skin directory.", "pet-skin-import", mutation),
-  command("mcp serve", "Serve skfiy status and Computer Use tools over MCP stdio for Codex plugins.", "mcp-server"),
-  ...SMOKE_TARGETS.map((target) =>
-    command(`smoke ${target}`, `Run the ${target} smoke target.`, "smoke", mutation)
-  )
+  command("mcp serve", "Serve skfiy status and Computer Use tools over MCP stdio for Codex plugins.", "mcp-server")
 ];
 
 export function createCliCommandSurface(): CliCommandSurface {
