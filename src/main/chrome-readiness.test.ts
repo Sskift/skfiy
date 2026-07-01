@@ -117,25 +117,7 @@ describe("Chrome extension readiness diagnostics", () => {
       setupGuide: {
         schemaVersion: 1,
         state: "ready",
-        extensionIds,
-        expectedAllowedOrigins: ["chrome-extension://abcdefghijklmnopabcdefghijklmnop/"],
-        nativeHostManifestPath: manifestPath,
-        cliShimPath,
-        connectionHeartbeatPath: connectionPath,
-        hostPolicyPath,
         extensionPath,
-        recommendedBrowsers: [
-          "Google Chrome for Testing",
-          "Chromium",
-          "Google Chrome with manually installed skfiy extension"
-        ],
-        installHostCommand,
-        verifyStatusCommand,
-        smokeCommand: [
-          "skfiy",
-          "smoke",
-          "chrome"
-        ],
         nextActions: [
           {
             id: "build-cli",
@@ -199,9 +181,6 @@ describe("Chrome extension readiness diagnostics", () => {
       },
       setupGuide: {
         state: "needs_setup",
-        nativeHostManifestPath: manifestPath,
-        connectionHeartbeatPath: connectionPath,
-        installHostCommand,
         nextActions: [
           {
             id: "build-cli",

@@ -47,21 +47,7 @@ export interface ChromeReadinessSetupAction {
 export interface ChromeReadinessSetupGuide {
   schemaVersion: 1;
   state: ChromeReadinessState;
-  extensionIds: string[];
-  expectedAllowedOrigins: string[];
-  nativeHostManifestPath: string;
-  cliShimPath: string;
-  connectionHeartbeatPath: string;
-  hostPolicyPath: string;
   extensionPath?: string;
-  recommendedBrowsers: [
-    "Google Chrome for Testing",
-    "Chromium",
-    "Google Chrome with manually installed skfiy extension"
-  ];
-  installHostCommand: string[];
-  verifyStatusCommand: string[];
-  smokeCommand: string[];
   nextActions: ChromeReadinessSetupAction[];
 }
 
@@ -224,8 +210,8 @@ export function createChromeReadinessSetupGuide({
   extensionPath
 }: {
   state?: ChromeReadinessState;
-  nativeHost: Pick<ChromeNativeHostStatus, "state" | "manifestPath" | "allowedOrigins" | "expectedAllowedOrigins" | "reason">;
-  hostPolicy: Pick<ChromeHostPolicyState, "state" | "path" | "reason">;
+  nativeHost: Pick<ChromeNativeHostStatus, "state" | "reason">;
+  hostPolicy: Pick<ChromeHostPolicyState, "state" | "reason">;
   liveConnection?: Pick<ChromeExtensionConnectionStatus, "state" | "path" | "reason">;
   extensionIds: string[];
   cliShimPath: string;
@@ -252,11 +238,6 @@ export function createChromeReadinessSetupGuide({
     cliShimPath,
     ...extensionIdArgs
   ];
-  const smokeCommand = [
-    "skfiy",
-    "smoke",
-    "chrome"
-  ];
   const nextActions = createChromeReadinessSetupActions({
     nativeHostState: nativeHost.state,
     nativeHostReason: nativeHost.reason,
@@ -271,24 +252,7 @@ export function createChromeReadinessSetupGuide({
   return {
     schemaVersion: 1,
     state: readinessState,
-    extensionIds,
-    expectedAllowedOrigins: nativeHost.expectedAllowedOrigins.length > 0
-      ? nativeHost.expectedAllowedOrigins
-      : nativeHost.allowedOrigins,
-    nativeHostManifestPath: nativeHost.manifestPath,
-    cliShimPath,
-    connectionHeartbeatPath: liveConnection?.path
-      ?? createChromeExtensionConnectionStatePath(readHomeDirFromNativeHostManifestPath(nativeHost.manifestPath)),
-    hostPolicyPath: hostPolicy.path,
     ...(extensionPath ? { extensionPath } : {}),
-    recommendedBrowsers: [
-      "Google Chrome for Testing",
-      "Chromium",
-      "Google Chrome with manually installed skfiy extension"
-    ],
-    installHostCommand,
-    verifyStatusCommand,
-    smokeCommand,
     nextActions
   };
 }
@@ -416,11 +380,4 @@ function createChromeReadinessSetupActions({
   }
 
   return actions;
-}
-
-function readHomeDirFromNativeHostManifestPath(manifestPath: string): string {
-  const marker = "/Library/Application Support/Google/Chrome/NativeMessagingHosts/";
-  const markerIndex = manifestPath.indexOf(marker);
-
-  return markerIndex >= 0 ? manifestPath.slice(0, markerIndex) : "";
 }

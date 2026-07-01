@@ -131,9 +131,6 @@ type ChromeSetupGuideInput = {
   liveConnection: string;
   extensionIds: string[];
   cliShimPath?: string;
-  manifestPath?: string;
-  allowedOrigins?: string[];
-  expectedAllowedOrigins?: string[];
   nativeHostReason?: string;
   hostPolicy?: ChromeHostPolicyState;
   connectionPath?: string;
@@ -2510,15 +2507,12 @@ function createChromeExtensionAdapterStatus(
       : {}),
     ...(hostPolicy ? { hostPolicy } : {})
   };
-  const createSetupFields = (extensionState: string, nativeHostState: string) => createChromeSetupGuideFields({
+  const createSetupFields = (extensionState: string, nativeHostState: string) => createChromeRecoveryFields({
     extensionState,
     nativeHostState,
     liveConnection: readConnectionState(connection),
     extensionIds: readExtensionIdsFromAdapterInput(nativeHost),
     cliShimPath: readString(nativeHost.cliShimPath),
-    manifestPath: readString(nativeHost.manifestPath),
-    allowedOrigins,
-    expectedAllowedOrigins: readStringArray(nativeHost.expectedAllowedOrigins),
     nativeHostReason: readString(nativeHost.reason),
     hostPolicy,
     connectionPath: connection?.path,
@@ -2605,12 +2599,9 @@ function createChromeExtensionAdapterStatus(
   ));
 }
 
-function createChromeSetupGuideFields(input: ChromeSetupGuideInput): Record<string, unknown> {
-  const setupGuide = createChromeSetupGuideOutput(input);
-
+function createChromeRecoveryFields(input: ChromeSetupGuideInput): Record<string, unknown> {
   return {
-    nextAction: setupGuide.nextAction,
-    setupGuide
+    nextAction: createChromeSetupGuideOutput(input).nextAction
   };
 }
 
@@ -2618,7 +2609,6 @@ function createChromeSetupGuideOutput(input: ChromeSetupGuideInput): Record<stri
   const extensionIds = dedupeStrings(input.extensionIds);
   const nativeHostState = readChromeNativeHostSetupState(input.nativeHostState);
   const hostPolicy = input.hostPolicy ?? createDefaultChromeHostPolicyForSetupGuide();
-  const allowedOrigins = input.allowedOrigins ?? extensionIds.map((extensionId) => `chrome-extension://${extensionId}/`);
   const liveConnection = input.connectionPath || input.connectionReason || input.connectionState || input.liveConnection !== "unknown"
     ? {
         state: readChromeConnectionSetupState(input.connectionState ?? input.liveConnection),
@@ -2630,9 +2620,6 @@ function createChromeSetupGuideOutput(input: ChromeSetupGuideInput): Record<stri
     ? createChromeReadinessSetupGuide({
         nativeHost: {
           state: nativeHostState,
-          manifestPath: input.manifestPath ?? "",
-          allowedOrigins,
-          expectedAllowedOrigins: input.expectedAllowedOrigins ?? allowedOrigins,
           reason: input.nativeHostReason ?? "Chrome Native Messaging host status was read from CLI output."
         },
         hostPolicy,
@@ -2645,13 +2632,11 @@ function createChromeSetupGuideOutput(input: ChromeSetupGuideInput): Record<stri
         input,
         extensionIds
       });
-  const copyableCommands = createCopyableCommandsFromSetupGuide(setupGuide);
   const nextAction = createChromeNextAction(setupGuide);
 
   return {
     ...setupGuide,
-    nextAction,
-    copyableCommands
+    nextAction
   };
 }
 
@@ -2660,11 +2645,7 @@ function createUnknownChromeSetupGuide({
   extensionIds
 }: {
   input: {
-    extensionState: string;
-    nativeHostState: string;
-    liveConnection: string;
     cliShimPath?: string;
-    manifestPath?: string;
   };
   extensionIds: string[];
 }): Record<string, unknown> {
@@ -2683,21 +2664,6 @@ function createUnknownChromeSetupGuide({
   return {
     schemaVersion: 1,
     state: "needs_setup",
-    extensionState: input.extensionState,
-    nativeHostState: input.nativeHostState,
-    liveConnection: input.liveConnection,
-    extensionIds,
-    nativeHostManifestPath: input.manifestPath ?? "",
-    cliShimPath: input.cliShimPath ?? "",
-    installHostCommand: [
-      "skfiy",
-      "chrome",
-      "install-host",
-      "--cli",
-      input.cliShimPath ?? "<path-to-skfiy-cli>",
-      ...extensionIdArgs
-    ],
-    verifyStatusCommand,
     nextActions: [{
       id: "verify-live-connection",
       state: "needed",
@@ -3681,15 +3647,12 @@ async function runChromeNativeHostCli({
       extensionIds: invocation.options.extensionIds
     }, io);
     const extension = createChromeExtensionAdapterStatus(nativeHost, extensionConnection, hostPolicy);
-    const setupGuideFields = createChromeSetupGuideFields({
+    const setupGuide = createChromeSetupGuideOutput({
       extensionState: readString(extension.state) ?? "unknown",
       nativeHostState: nativeHost.state,
       liveConnection: readString(extension.liveConnection) ?? readConnectionState(extensionConnection),
       extensionIds: invocation.options.extensionIds,
       cliShimPath: invocation.options.cliShimPath,
-      manifestPath: nativeHost.manifestPath,
-      allowedOrigins: nativeHost.allowedOrigins,
-      expectedAllowedOrigins: nativeHost.expectedAllowedOrigins,
       nativeHostReason: nativeHost.reason,
       hostPolicy,
       connectionPath: extensionConnection.path,
@@ -3705,10 +3668,10 @@ async function runChromeNativeHostCli({
       executesSystemMutation: false,
       extension: {
         ...extension,
-        ...setupGuideFields
+        nextAction: setupGuide.nextAction
       },
       nativeHost,
-      setupGuide: setupGuideFields.setupGuide
+      setupGuide
     }, null, 2)}\n`);
     return 0;
   }
