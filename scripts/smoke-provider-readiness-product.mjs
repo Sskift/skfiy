@@ -110,23 +110,12 @@ function createProviderReadinessSummary(body) {
   const missingProviderIds = REQUIRED_PROVIDER_IDS.filter(
     (id) => !normalizedProviders.some((provider) => provider.id === id)
   );
-  const typedBlockers = normalizedProviders.filter((provider) => provider.typedBlocker);
 
-  return {
+  return compactRecord({
     result: missingProviderIds.length === 0 ? "collected" : "missing-provider",
-    providerCount: normalizedProviders.length,
-    requiredProviderIds: REQUIRED_PROVIDER_IDS,
-    missingProviderIds,
-    chatReadyCount: normalizedProviders.filter((provider) => provider.chatReady).length,
-    typedBlockerCount: typedBlockers.length,
-    typedBlockers: typedBlockers.map((provider) => ({
-      id: provider.id,
-      readiness: provider.readiness,
-      typedBlocker: provider.typedBlocker,
-      lastError: provider.lastError
-    })),
+    missingProviderIds: missingProviderIds.length > 0 ? missingProviderIds : undefined,
     providers: normalizedProviders
-  };
+  });
 }
 
 function normalizeProviderReadiness(provider) {
