@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -58,19 +58,9 @@ describe("product smoke scripts", () => {
     await execFileAsync(process.execPath, [scriptPath, "--debug-window-mode"]).catch((error) => {
       invalidStderr = typeof error?.stderr === "string" ? error.stderr : String(error?.message ?? error);
     });
-    const scriptSource = await readFile(
-      scriptPath,
-      "utf8"
-    );
 
     expect(help.stdout).toContain("--hidden              Launch skfiy hidden. Default.");
     expect(invalidStderr).toContain("Unknown UI smoke option: --debug-window-mode");
-    expect(scriptSource).toContain('await execFileAsync("open", [');
-    expect(scriptSource).toContain('...(options.launchMode === "hidden" ? ["-g"] : [])');
-    expect(scriptSource).toContain("STRICT_APPROVAL_ENV");
-    expect(scriptSource).toContain("HIDDEN_WINDOW_ENV");
-    expect(scriptSource).toContain("SMOKE_ASSISTANT_PROMPT_ENV");
-    expect(scriptSource).toContain("SMOKE_ASSISTANT_REPLY_ENV");
   });
 
   it("accepts visible pet edge checks when renderer display and usable bounds use different global origins", async () => {

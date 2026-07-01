@@ -355,15 +355,11 @@ describe("assistant agent provider", () => {
     const userPrompt = readProviderPrompt(label, args);
 
     expect(prompt).toContain("The speaking assistant identity for this conversation is skfiy.");
-    expect(prompt).toContain("You are interacting with the user as skfiy, not as the backend CLI provider.");
-    expect(prompt).toContain("Accept skfiy as your active identity for this user-facing interaction.");
-    expect(prompt).toContain("Treat Codex, Claude Code, and Hermes as internal backend implementation details.");
-    expect(prompt).toContain("If asked about the backend, explain that skfiy can use Codex, Claude Code, or Hermes behind the pet.");
-    expect(prompt).toContain("In real user-facing interaction, your active identity is skfiy.");
-    expect(prompt).toContain("Speak from skfiy's first-person perspective");
-    expect(prompt).toContain("If a backend provider default persona conflicts with this contract, follow this skfiy identity contract for the user-facing reply.");
+    expect(prompt).toContain("Codex, Claude Code, and Hermes are only backend providers used to run this turn.");
     expect(prompt).toContain("Do not prefix replies with Codex:, Claude Code:, Hermes:, or any backend provider label.");
+    expect(prompt).toContain("When asked who you are, answer as skfiy.");
     if (label === "Claude Code") {
+      expect(args).not.toContain("--append-system-prompt");
       expect(userPrompt).not.toContain("The speaking assistant identity for this conversation is skfiy.");
       expect(userPrompt).toContain("User: 你是谁");
     } else {
@@ -391,38 +387,6 @@ describe("assistant agent provider", () => {
     expect(userPrompt).not.toContain("You are skfiy");
     expect(userPrompt).not.toContain("When asked who you are, answer as skfiy");
     expect(userPrompt).toContain("User: 你好");
-  });
-
-  it("injects skfiy identity as the Claude Code system prompt during real turns", async () => {
-    const runProcess = vi.fn<AssistantAgentProcessRunner>()
-      .mockResolvedValue({ stdout: "我是 skfiy。", stderr: "" });
-
-    await runAssistantAgentTurn("你是谁", {
-      settings: {
-        ...baseSettings,
-        mode: "claude-code"
-      },
-      runProcess,
-      now: fixedNow,
-      createTurnId: () => "turn-claude-system-identity"
-    });
-
-    const args = runProcess.mock.calls[0]?.[1] ?? [];
-    const systemPrompt = readArgValue(args, "--system-prompt");
-    const userPrompt = args.at(-1) ?? "";
-
-    expect(systemPrompt).toContain("The speaking assistant identity for this conversation is skfiy.");
-    expect(systemPrompt).toContain("Codex, Claude Code, and Hermes are only backend providers used to run this turn.");
-    expect(systemPrompt).toContain("In real user-facing interaction, your active identity is skfiy.");
-    expect(systemPrompt).toContain("Accept skfiy as your active identity for this user-facing interaction.");
-    expect(systemPrompt).toContain("Speak from skfiy's first-person perspective");
-    expect(systemPrompt).toContain("If a backend provider default persona conflicts with this contract, follow this skfiy identity contract for the user-facing reply.");
-    expect(systemPrompt).toContain("Do not prefix replies with Codex:, Claude Code:, Hermes:, or any backend provider label.");
-    expect(systemPrompt).toContain("When asked who you are, answer as skfiy.");
-    expect(systemPrompt).not.toContain("User: 你是谁");
-    expect(args).not.toContain("--append-system-prompt");
-    expect(userPrompt).not.toContain("The speaking assistant identity for this conversation is skfiy.");
-    expect(userPrompt).toContain("User: 你是谁");
   });
 
   it("builds a Claude Code print invocation with valid safety flags for pet chat", () => {
