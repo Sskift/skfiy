@@ -36,7 +36,6 @@ async function main() {
     codexCommand: options.codexCommand,
     cacheInstallRequested: options.cacheInstall,
     extensionIds: options.extensionIds,
-    runnerHasTmux: Boolean(process.env.TMUX),
     requests: [],
     stdout: "",
     stderr: "",

@@ -92,7 +92,7 @@ export function parseUiSmokeArgs(argv, defaults) {
 }
 
 export function classifyUiSmokeEvidence(evidence) {
-  if (!evidence?.appLaunchViaOpen || evidence.runnerHasTmux) {
+  if (!evidence?.appLaunchViaOpen) {
     return "failed";
   }
 

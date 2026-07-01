@@ -137,7 +137,6 @@ function createCompletedFinderEvidence(
 
   return {
     appLaunchViaOpen: true,
-    runnerHasTmux: false,
     targetMode,
     fixtureRoot,
     finderObservation: createPassedFinderObservation(),
@@ -533,7 +532,6 @@ describe("Finder product smoke script", () => {
     } = await loadFinderSmokePlan();
     const completedBase = {
       appLaunchViaOpen: true,
-      runnerHasTmux: false,
       events: [COMPLETED_EVENT],
       afterTree: EXPECTED_AFTER_TREE
     };

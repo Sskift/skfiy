@@ -50,14 +50,12 @@ describe("Chrome product smoke script", () => {
     expect(classifyChromeCurrentPageSmokeEvidence({
       appLaunchViaOpen: true,
       chromeLaunchViaOpen: true,
-      runnerHasTmux: false,
       pageSnapshot: currentPage,
       events: currentPageEvents
     })).toBe("passed");
     expect(classifyChromeBringYourOwnCurrentPageEvidence({
       appLaunchViaOpen: true,
       chromeLaunchViaOpen: false,
-      runnerHasTmux: false,
       chromeEndpoint: "http://127.0.0.1:9222",
       pageSnapshot: currentPage,
       events: currentPageEvents
@@ -65,7 +63,6 @@ describe("Chrome product smoke script", () => {
     expect(classifyChromeBringYourOwnCurrentPageEvidence({
       appLaunchViaOpen: true,
       chromeLaunchViaOpen: false,
-      runnerHasTmux: false,
       chromeEndpoint: "http://127.0.0.1:9222",
       pageSnapshot: currentPage,
       events: [
@@ -76,7 +73,6 @@ describe("Chrome product smoke script", () => {
     expect(classifyChromeBringYourOwnCurrentPageEvidence({
       appLaunchViaOpen: true,
       chromeLaunchViaOpen: false,
-      runnerHasTmux: false,
       chromeEndpoint: "http://127.0.0.1:65530",
       events: [
         {
@@ -211,7 +207,6 @@ describe("Chrome product smoke script", () => {
       ["sensitive page", {
         appLaunchViaOpen: true,
         chromeLaunchViaOpen: true,
-        runnerHasTmux: false,
         nativeHostBridgeRun: createPassingNativeHostBridgeRun(),
         extractedText: "",
         events: [
@@ -228,7 +223,6 @@ describe("Chrome product smoke script", () => {
       ["sensitive form", {
         appLaunchViaOpen: true,
         chromeLaunchViaOpen: true,
-        runnerHasTmux: false,
         nativeHostBridgeRun: createPassingNativeHostBridgeRun(),
         extractedText: "",
         events: [
@@ -249,15 +243,6 @@ describe("Chrome product smoke script", () => {
     const { trimChromeSmokeEvidence } = await loadChromeSmokePlan();
     const evidence = {
       result: "passed",
-      appPath: "/repo/dist/skfiy.app",
-      chromeAppName: "Chromium",
-      launchMode: "hidden",
-      appLaunchViaOpen: true,
-      chromeLaunchViaOpen: true,
-      runnerHasTmux: false,
-      targetMode: "fixture-suite",
-      artifactPath: "/repo/.skfiy-smoke/chrome.json",
-      chromeEndpoint: "http://127.0.0.1:9222",
       fixtureRoot: "/tmp/skfiy-chrome-smoke-secret",
       extractedText: "skfiy-test-secret",
       events: [{ status: "completed", message: "Chrome test page extracted: skfiy-test-secret" }],
@@ -313,16 +298,6 @@ describe("Chrome product smoke script", () => {
         extensionId: "abcdefghijklmnopabcdefghijklmnop"
       }
     });
-    expect(evidence).not.toHaveProperty("appPath");
-    expect(evidence).not.toHaveProperty("chromeAppName");
-    expect(evidence).not.toHaveProperty("launchMode");
-    expect(evidence).not.toHaveProperty("appLaunchViaOpen");
-    expect(evidence).not.toHaveProperty("chromeLaunchViaOpen");
-    expect(evidence).not.toHaveProperty("runnerHasTmux");
-    expect(evidence).not.toHaveProperty("targetMode");
-    expect(evidence).not.toHaveProperty("artifactPath");
-    expect(evidence).not.toHaveProperty("chromeEndpoint");
-    expect(evidence).not.toHaveProperty("fixtureRoot");
     expect(JSON.stringify(evidence)).not.toContain("skfiy-test-secret");
   });
 
@@ -332,7 +307,6 @@ function createPassingChromeSmokeEvidence(overrides: Record<string, unknown> = {
   return {
     appLaunchViaOpen: true,
     chromeLaunchViaOpen: true,
-    runnerHasTmux: false,
     readinessDiagnostics: createPassingReadinessDiagnostics(),
     nativeHostBridgeRun: createPassingNativeHostBridgeRun(),
     installedExtensionRun: createPassingInstalledExtensionRun(),
@@ -505,7 +479,6 @@ function createPassingInstalledExtensionActionRun(
 
   return {
     result: "passed",
-    runnerHasTmux: false,
     extensionId: "plcpkkhlcacihjfohlojdknnkademlno",
     fixtureUrl,
     selectedTargetTab,

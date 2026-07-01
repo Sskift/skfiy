@@ -504,8 +504,7 @@ describe("CLI command surface", () => {
         return {
           exitCode: 0,
           stdout: `${JSON.stringify({
-            result: "passed",
-            runnerHasTmux: false
+            result: "passed"
           }, null, 2)}\n`
         };
       }

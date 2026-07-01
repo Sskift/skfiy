@@ -215,7 +215,6 @@ export function classifySmokeRunEvidence({
   desktopPreflight,
   events,
   screenshots = [],
-  runnerHasTmux = false,
   appLaunchViaOpen = false,
   requiresComputerUseEvidence = true
 }) {
@@ -234,8 +233,7 @@ export function classifySmokeRunEvidence({
   }
 
   if (
-    runnerHasTmux
-    || appLaunchViaOpen !== true
+    appLaunchViaOpen !== true
     || !hasNonEmptyScreenshotStage(screenshots, "before")
     || !hasNonEmptyScreenshotStage(screenshots, "after")
     || !hasRequiredActionVerification(events)

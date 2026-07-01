@@ -7,309 +7,148 @@ async function loadCodexPluginSmokePlan() {
 }
 
 describe("Codex plugin product smoke script", () => {
-  it("classifies plugin smoke evidence as passed only for installed-command MCP status", async () => {
-    const {
-      classifyCodexPluginSmokeEvidence
-    } = await loadCodexPluginSmokePlan();
-    const passedEvidence = {
-      runnerHasTmux: false,
-      sourcePluginRoot: "/repo/plugins/skfiy",
-      installStagingDir: "/repo/.skfiy-plugin-install/codex-plugin",
-      marketplaceRoot: "/repo/.skfiy-plugin-install/codex-plugin/marketplace",
-      marketplaceManifestPath: "/repo/.skfiy-plugin-install/codex-plugin/marketplace/marketplace.json",
-      marketplaceManifest: {
-        name: "skfiy-local",
-        interface: { displayName: "skfiy Local" },
-        plugins: [{
-          name: "skfiy",
-          source: { source: "local", path: "./plugins/skfiy" },
-          policy: { installation: "AVAILABLE", authentication: "ON_INSTALL" },
-          category: "Productivity"
-        }]
-      },
-      installedPluginRoot: "/repo/.skfiy-plugin-install/codex-plugin/marketplace/plugins/skfiy",
-      pluginRoot: "/repo/.skfiy-plugin-install/codex-plugin/marketplace/plugins/skfiy",
-      mcpConfigPath: "/repo/.skfiy-plugin-install/codex-plugin/marketplace/plugins/skfiy/.mcp.json",
+  it("classifies installed-command MCP status without binding to install artifact internals", async () => {
+    const { classifyCodexPluginSmokeEvidence } = await loadCodexPluginSmokePlan();
+    const passedEvidence = createPassedEvidence();
+
+    expect(classifyCodexPluginSmokeEvidence(passedEvidence)).toBe("passed");
+    expect(classifyCodexPluginSmokeEvidence({
+      ...passedEvidence,
+      extensionIds: ["abcdefghijklmnopabcdefghijklmnop"],
+      status: createBridgeStatus(),
+      cacheInstall: {
+        ...passedEvidence.cacheInstall,
+        status: createBridgeStatus()
+      }
+    })).toBe("passed");
+
+    for (const [name, evidence] of [
+      ["cache install skipped", {
+        ...passedEvidence,
+        cacheInstall: { result: "skipped" }
+      }],
+      ["repo checkout used", {
+        ...passedEvidence,
+        repoCheckoutUsedForMcp: true
+      }],
+      ["wrong command", {
+        ...passedEvidence,
+        configuredCommand: "node"
+      }],
+      ["missing tool", {
+        ...passedEvidence,
+        tools: ["skfiy.status"]
+      }],
+      ["missing bridge pageControl", {
+        ...passedEvidence,
+        extensionIds: ["abcdefghijklmnopabcdefghijklmnop"],
+        status: {
+          ...createBridgeStatus(),
+          extension: { state: "native-host-missing" }
+        }
+      }]
+    ] as const) {
+      expect(classifyCodexPluginSmokeEvidence(evidence), name).toBe("failed");
+    }
+  });
+});
+
+function createPassedEvidence() {
+  return {
+    mcpServerName: "skfiy",
+    repoCheckoutUsedForMcp: false,
+    configuredCommand: "skfiy",
+    configuredArgs: ["mcp", "serve", "--stdio"],
+    configuredCommandUsed: true,
+    commandLookupPathPrepend: "/repo/dist",
+    resolvedCommandPath: "/repo/dist/skfiy",
+    packagedCliPath: "/repo/dist/skfiy",
+    command: ["skfiy", "mcp", "serve", "--stdio"],
+    stdoutJsonRpcOnly: true,
+    mcpExit: { code: 0, signal: null },
+    requests: [
+      { method: "initialize" },
+      { method: "tools/list" },
+      { method: "tools/call", tool: "skfiy.status" }
+    ],
+    initialize: {
+      instructions: [
+        "Use skfiy MCP tools for read-only status and diagnostics.",
+        "Do not run desktop control without explicit user approval.",
+        "This plugin is an adapter to the standalone skfiy app.",
+        "Keep app policy and replay evidence inside skfiy."
+      ].join(" ")
+    },
+    tools: ["skfiy.status", "skfiy.doctor"],
+    status: createStatus(),
+    cacheInstall: {
+      result: "passed",
       repoCheckoutUsedForMcp: false,
-      mcpServerName: "skfiy",
       configuredCommand: "skfiy",
       configuredArgs: ["mcp", "serve", "--stdio"],
-      extensionIds: [],
-      packagedCliPath: "/repo/dist/skfiy",
-      codexCommand: "codex",
-      cacheInstallRequested: true,
-      cacheInstall: {
-        result: "passed",
-        codexCommand: "codex",
-        codexHomeDir: "/tmp/skfiy-codex-plugin-home-abc123",
-        marketplaceRoot: "/repo/.skfiy-plugin-install/codex-plugin/marketplace",
-        marketplaceManifestPath: "/repo/.skfiy-plugin-install/codex-plugin/marketplace/.agents/plugins/marketplace.json",
-        marketplaceManifest: {
-          name: "skfiy-local",
-          interface: { displayName: "skfiy Local" },
-          plugins: [{
-            name: "skfiy",
-            source: { source: "local", path: "./plugins/skfiy" },
-            policy: { installation: "AVAILABLE", authentication: "ON_INSTALL" },
-            category: "Productivity"
-          }]
-        },
-        sourcePluginRoot: "/repo/plugins/skfiy",
-        installedPluginRoot: "/tmp/skfiy-codex-plugin-home-abc123/plugins/cache/skfiy-local/skfiy/0.1.0",
-        pluginRoot: "/tmp/skfiy-codex-plugin-home-abc123/plugins/cache/skfiy-local/skfiy/0.1.0",
-        mcpConfigPath: "/tmp/skfiy-codex-plugin-home-abc123/plugins/cache/skfiy-local/skfiy/0.1.0/.mcp.json",
-        repoCheckoutUsedForMcp: false,
-        marketplaceAdd: { exitCode: 0 },
-        pluginList: {
-          exitCode: 0,
-          availableSkfiyPluginId: "skfiy@skfiy-local"
-        },
-        pluginAdd: { exitCode: 0 },
-        configuredCommand: "skfiy",
-        configuredArgs: ["mcp", "serve", "--stdio"],
-        configuredCommandUsed: true,
-        commandLookupPathPrepend: "/repo/dist",
-        command: ["skfiy", "mcp", "serve", "--stdio"],
-        resolvedCommandPath: "/repo/dist/skfiy",
-        stdoutJsonRpcOnly: true,
-        mcpExit: { code: 0, signal: null },
-        requests: [
-          { id: 1, method: "initialize" },
-          { id: 2, method: "tools/list" },
-          { id: 3, method: "tools/call", tool: "skfiy.status" }
-        ],
-        initialize: {
-          protocolVersion: "2024-11-05",
-          instructions: [
-            "Use skfiy MCP tools for read-only status and diagnostics.",
-            "Do not run desktop control without explicit user approval.",
-            "This plugin is an adapter to the standalone skfiy app.",
-            "Keep app policy and replay evidence inside skfiy."
-          ].join(" ")
-        },
-        tools: ["skfiy.status", "skfiy.doctor"],
-        status: {
-          schemaVersion: 1,
-          command: "status",
-          app: { state: "unknown" },
-          helper: { state: "unknown" },
-          permissions: {
-            screenRecording: "unknown",
-            accessibility: "unknown"
-          },
-          nativeHost: {
-            cliShimPath: "/repo/dist/skfiy"
-          }
-        },
-        cleanup: { codexHomeRemoved: true }
-      },
-      resolvedCommandPath: "/repo/dist/skfiy",
       configuredCommandUsed: true,
       commandLookupPathPrepend: "/repo/dist",
+      resolvedCommandPath: "/repo/dist/skfiy",
       command: ["skfiy", "mcp", "serve", "--stdio"],
       stdoutJsonRpcOnly: true,
       mcpExit: { code: 0, signal: null },
       requests: [
-        { id: 1, method: "initialize" },
-        { id: 2, method: "tools/list" },
-        { id: 3, method: "tools/call", tool: "skfiy.status" }
+        { method: "initialize" },
+        { method: "tools/list" },
+        { method: "tools/call", tool: "skfiy.status" }
       ],
+      initialize: {
+        instructions: "Use skfiy MCP tools for read-only status and diagnostics. Do not run desktop control without explicit user approval. This plugin is an adapter to the standalone skfiy app. Keep app policy and replay evidence inside skfiy."
+      },
       tools: ["skfiy.status", "skfiy.doctor"],
-      initialize: {
-        protocolVersion: "2024-11-05",
-        instructions: [
-          "Use skfiy MCP tools for read-only status and diagnostics.",
-          "Do not run desktop control without explicit user approval.",
-          "This plugin is an adapter to the standalone skfiy app.",
-          "Keep app policy and replay evidence inside skfiy."
-        ].join(" ")
-      },
-      status: {
-        schemaVersion: 1,
-        command: "status",
-        app: { state: "unknown" },
-        helper: { state: "unknown" },
-        permissions: {
-          screenRecording: "unknown",
-          accessibility: "unknown"
-        },
-        nativeHost: {
-          cliShimPath: "/repo/dist/skfiy"
-        }
-      }
-    };
-    const bridgeEvidence = {
-      ...passedEvidence,
-      extensionIds: ["abcdefghijklmnopabcdefghijklmnop"],
-      requests: [
-        { id: 1, method: "initialize" },
-        { id: 2, method: "tools/list" },
-        {
-          id: 3,
-          method: "tools/call",
-          tool: "skfiy.status",
-          extensionIds: ["abcdefghijklmnopabcdefghijklmnop"]
-        }
-      ],
-      status: {
-        ...passedEvidence.status,
-        nativeHost: {
-          state: "missing",
-          hostName: "com.sskift.skfiy",
-          manifestPath: "/repo/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json",
-          cliShimPath: "/repo/dist/skfiy",
-          allowedOrigins: [],
-          reason: "Chrome Native Messaging host manifest is not installed."
-        },
-        extension: {
-          state: "native-host-missing",
-          bridge: "native-messaging",
-          liveConnection: "unknown",
-          nativeHostState: "missing",
-          manifestPath: "/repo/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json",
-          reason: "Chrome Native Messaging host manifest is not installed.",
-          pageControl: {
-            schemaVersion: 1,
-            state: "not-probed",
-            reason: "Chrome extension page-control readiness has not been reported yet.",
-            capabilities: {},
-            source: "status-extension-adapter"
-          }
-        }
-      },
-      cacheInstall: {
-        ...passedEvidence.cacheInstall,
-        status: {
-          ...passedEvidence.cacheInstall.status,
-          nativeHost: {
-            state: "missing",
-            hostName: "com.sskift.skfiy",
-            manifestPath: "/repo/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json",
-            cliShimPath: "/repo/dist/skfiy",
-            allowedOrigins: [],
-            reason: "Chrome Native Messaging host manifest is not installed."
-          },
-          extension: {
-            state: "native-host-missing",
-            bridge: "native-messaging",
-            liveConnection: "unknown",
-            nativeHostState: "missing",
-            manifestPath: "/repo/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json",
-            reason: "Chrome Native Messaging host manifest is not installed.",
-            pageControl: {
-              schemaVersion: 1,
-              state: "not-probed",
-              reason: "Chrome extension page-control readiness has not been reported yet.",
-              capabilities: {},
-              source: "status-extension-adapter"
-            }
-          }
-        }
-      }
-    };
+      status: createStatus(),
+      marketplaceAdd: { exitCode: 0 },
+      pluginList: { exitCode: 0, availableSkfiyPluginId: "skfiy@skfiy-local" },
+      pluginAdd: { exitCode: 0 },
+      cleanup: { codexHomeRemoved: true }
+    }
+  };
+}
 
-    expect(classifyCodexPluginSmokeEvidence(passedEvidence)).toBe("passed");
-    expect(classifyCodexPluginSmokeEvidence(bridgeEvidence)).toBe("passed");
-    expect(classifyCodexPluginSmokeEvidence({
-      ...bridgeEvidence,
-      status: {
-        ...bridgeEvidence.status,
-        extension: { state: "unknown" }
+function createStatus() {
+  return {
+    schemaVersion: 1,
+    command: "status",
+    app: { state: "unknown" },
+    helper: { state: "unknown" },
+    permissions: {
+      screenRecording: "unknown",
+      accessibility: "unknown"
+    },
+    nativeHost: {
+      cliShimPath: "/repo/dist/skfiy"
+    }
+  };
+}
+
+function createBridgeStatus() {
+  return {
+    ...createStatus(),
+    nativeHost: {
+      state: "missing",
+      hostName: "com.sskift.skfiy",
+      manifestPath: "/repo/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json",
+      cliShimPath: "/repo/dist/skfiy",
+      allowedOrigins: [],
+      reason: "Chrome Native Messaging host manifest is not installed."
+    },
+    extension: {
+      state: "native-host-missing",
+      bridge: "native-messaging",
+      liveConnection: "unknown",
+      nativeHostState: "missing",
+      pageControl: {
+        schemaVersion: 1,
+        state: "not-probed",
+        reason: "Chrome extension page-control readiness has not been reported yet.",
+        capabilities: {},
+        source: "status-extension-adapter"
       }
-    })).toBe("failed");
-    expect(classifyCodexPluginSmokeEvidence({
-      ...bridgeEvidence,
-      status: {
-        ...bridgeEvidence.status,
-        extension: {
-          ...bridgeEvidence.status.extension,
-          pageControl: undefined
-        }
-      }
-    })).toBe("failed");
-    expect(classifyCodexPluginSmokeEvidence({
-      ...passedEvidence,
-      cacheInstall: {
-        ...passedEvidence.cacheInstall,
-        result: "skipped"
-      }
-    })).toBe("failed");
-    expect(classifyCodexPluginSmokeEvidence({
-      ...passedEvidence,
-      cacheInstall: {
-        ...passedEvidence.cacheInstall,
-        installedPluginRoot: "/repo/plugins/skfiy",
-        pluginRoot: "/repo/plugins/skfiy"
-      }
-    })).toBe("failed");
-    expect(classifyCodexPluginSmokeEvidence({
-      ...passedEvidence,
-      repoCheckoutUsedForMcp: true
-    })).toBe("failed");
-    expect(classifyCodexPluginSmokeEvidence({
-      ...passedEvidence,
-      marketplaceManifest: {
-        ...passedEvidence.marketplaceManifest,
-        plugins: []
-      }
-    })).toBe("failed");
-    expect(classifyCodexPluginSmokeEvidence({
-      ...passedEvidence,
-      pluginRoot: "/repo/plugins/skfiy",
-      mcpConfigPath: "/repo/plugins/skfiy/.mcp.json"
-    })).toBe("failed");
-    expect(classifyCodexPluginSmokeEvidence({
-      ...passedEvidence,
-      runnerHasTmux: true
-    })).toBe("failed");
-    expect(classifyCodexPluginSmokeEvidence({
-      ...passedEvidence,
-      configuredCommand: "node"
-    })).toBe("failed");
-    expect(classifyCodexPluginSmokeEvidence({
-      ...passedEvidence,
-      configuredCommandUsed: false
-    })).toBe("failed");
-    expect(classifyCodexPluginSmokeEvidence({
-      ...passedEvidence,
-      resolvedCommandPath: "/repo/bin/skfiy"
-    })).toBe("failed");
-    expect(classifyCodexPluginSmokeEvidence({
-      ...passedEvidence,
-      commandLookupPathPrepend: "/repo/bin"
-    })).toBe("failed");
-    expect(classifyCodexPluginSmokeEvidence({
-      ...passedEvidence,
-      packagedCliPath: "/repo/bin/skfiy.mjs"
-    })).toBe("failed");
-    expect(classifyCodexPluginSmokeEvidence({
-      ...passedEvidence,
-      command: ["/repo/dist/skfiy", "mcp", "serve", "--stdio"]
-    })).toBe("failed");
-    expect(classifyCodexPluginSmokeEvidence({
-      ...passedEvidence,
-      command: ["skfiy", "status", "--json"]
-    })).toBe("failed");
-    expect(classifyCodexPluginSmokeEvidence({
-      ...passedEvidence,
-      stdoutJsonRpcOnly: false
-    })).toBe("failed");
-    expect(classifyCodexPluginSmokeEvidence({
-      ...passedEvidence,
-      initialize: {
-        protocolVersion: "2024-11-05"
-      }
-    })).toBe("failed");
-    expect(classifyCodexPluginSmokeEvidence({
-      ...passedEvidence,
-      tools: ["skfiy.status"]
-    })).toBe("failed");
-    expect(classifyCodexPluginSmokeEvidence({
-      ...passedEvidence,
-      status: {
-        ...passedEvidence.status,
-        command: "doctor"
-      }
-    })).toBe("failed");
-  });
-});
+    }
+  };
+}

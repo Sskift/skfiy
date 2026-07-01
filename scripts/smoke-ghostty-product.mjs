@@ -56,7 +56,6 @@ async function main() {
     appLaunchViaOpen: true,
     requiresFocusSteal: true,
     stealsFocus: options.allowFocusSteal === true,
-    runnerHasTmux: Boolean(process.env.TMUX),
     approvalBypassEnv: STRICT_APPROVAL_ENV,
     events: [],
     replayRecords: [],
@@ -130,8 +129,7 @@ async function main() {
       for (const run of buildSmokeRunPlan(options)) {
         runs.push(await runSmokeCommand(cdp, options, run, {
           appLaunchViaOpen: evidence.appLaunchViaOpen,
-          desktopPreflight: evidence.desktopPreflight,
-          runnerHasTmux: evidence.runnerHasTmux
+          desktopPreflight: evidence.desktopPreflight
         }));
       }
 

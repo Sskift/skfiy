@@ -30,7 +30,6 @@ async function main() {
     timestamp: new Date().toISOString(),
     appPath: options.appPath,
     helperPath: options.helperPath,
-    runnerHasTmux: Boolean(process.env.TMUX),
     screenshotOutputPath: options.screenshotOutputPath,
     result: "not-run"
   };

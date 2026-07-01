@@ -93,7 +93,6 @@ export async function runDesktopSessionPreflight(options, io = defaultIo) {
     timestamp: new Date().toISOString(),
     appPath: options.appPath,
     helperPath: options.helperPath,
-    runnerHasTmux: Boolean(process.env.TMUX),
     permissionProbe: {
       scope: "direct-helper",
       computerUseRequiredPermissions: COMPUTER_USE_REQUIRED_PERMISSIONS,

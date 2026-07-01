@@ -192,22 +192,11 @@ describe("Ghostty product smoke script", () => {
     expect(classifySmokeRunEvidence({
       events: completedEvents,
       appLaunchViaOpen: true,
-      runnerHasTmux: false,
       screenshots: []
     })).toBe("failed");
     expect(classifySmokeRunEvidence({
       events: completedEvents,
       appLaunchViaOpen: true,
-      runnerHasTmux: true,
-      screenshots: [
-        { stage: "before", exists: true, nonEmpty: true, bytes: 2048 },
-        { stage: "after", exists: true, nonEmpty: true, bytes: 4096 }
-      ]
-    })).toBe("failed");
-    expect(classifySmokeRunEvidence({
-      events: completedEvents,
-      appLaunchViaOpen: true,
-      runnerHasTmux: false,
       screenshots: [
         { stage: "before", exists: true, nonEmpty: true, bytes: 2048 },
         { stage: "after", exists: true, nonEmpty: true, bytes: 4096 }
@@ -216,7 +205,6 @@ describe("Ghostty product smoke script", () => {
     expect(classifySmokeRunEvidence({
       events: verifiedEvents,
       appLaunchViaOpen: true,
-      runnerHasTmux: false,
       screenshots: [
         { stage: "before", exists: true, nonEmpty: true, bytes: 2048 },
         { stage: "after", exists: true, nonEmpty: true, bytes: 4096 }

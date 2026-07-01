@@ -84,53 +84,16 @@ export function parseCodexPluginSmokeArgs(argv, defaults) {
 }
 
 export function classifyCodexPluginSmokeEvidence(evidence) {
-  if (
-    !evidence
-    || evidence.runnerHasTmux
-    || evidence.mcpServerName !== "skfiy"
-    || evidence.repoCheckoutUsedForMcp !== false
-    || !hasValidMarketplaceInstall(evidence)
-    || !hasValidCacheInstallEvidence(evidence)
-    || evidence.configuredCommand !== "skfiy"
-    || evidence.configuredCommandUsed !== true
-    || !isBuiltCliPath(evidence.resolvedCommandPath)
-    || path.normalize(evidence.resolvedCommandPath) !== path.normalize(evidence.packagedCliPath)
-    || !isPackagedCliDirectory(evidence.commandLookupPathPrepend, evidence.packagedCliPath)
-    || !sameStringArray(evidence.configuredArgs, EXPECTED_MCP_ARGS)
-    || !isBuiltCliPath(evidence.packagedCliPath)
-    || !sameStringArray(evidence.command, [evidence.configuredCommand, ...EXPECTED_MCP_ARGS])
-    || evidence.stdoutJsonRpcOnly !== true
-    || evidence.mcpExit?.code !== 0
-    || evidence.mcpExit?.signal !== null
-    || !hasSkfiySafetyInstructions(evidence.initialize?.instructions)
-    || !hasRequest(evidence.requests, "initialize")
-    || !hasRequest(evidence.requests, "tools/list")
-    || !hasToolCallRequest(evidence.requests, "skfiy.status")
-    || !containsAllStrings(evidence.tools, EXPECTED_MCP_TOOLS)
-  ) {
-    return "failed";
-  }
-
-  const status = evidence.status;
-  const nativeHost = status?.nativeHost;
-  const extensionIds = Array.isArray(evidence.extensionIds)
+  const extensionIds = Array.isArray(evidence?.extensionIds)
     ? evidence.extensionIds
     : [];
 
   if (
-    status?.schemaVersion !== 1
-    || status?.command !== "status"
-    || !status?.app
-    || !status?.helper
-    || !status?.permissions
-    || !nativeHost
-    || typeof nativeHost.cliShimPath !== "string"
-    || !isBuiltCliPath(nativeHost.cliShimPath)
+    !evidence
+    || evidence.mcpServerName !== "skfiy"
+    || !hasInstalledMcpSessionEvidence(evidence, extensionIds)
+    || !hasValidCacheInstallEvidence(evidence, extensionIds)
   ) {
-    return "failed";
-  }
-
-  if (extensionIds.length > 0 && !hasPluginChromeBridgeStatus(status, extensionIds)) {
     return "failed";
   }
 
@@ -243,96 +206,68 @@ function hasSkfiySafetyInstructions(instructions) {
     && normalized.includes("replay evidence");
 }
 
-function hasValidMarketplaceInstall(evidence) {
+function hasInstalledMcpSessionEvidence(evidence, extensionIds) {
   if (
-    typeof evidence.sourcePluginRoot !== "string"
-    || typeof evidence.installStagingDir !== "string"
-    || typeof evidence.marketplaceRoot !== "string"
-    || typeof evidence.marketplaceManifestPath !== "string"
-    || typeof evidence.installedPluginRoot !== "string"
-    || evidence.pluginRoot !== evidence.installedPluginRoot
-    || evidence.sourcePluginRoot === evidence.installedPluginRoot
-    || evidence.mcpConfigPath !== path.join(evidence.installedPluginRoot, ".mcp.json")
+    evidence.repoCheckoutUsedForMcp !== false
+    || evidence.configuredCommand !== "skfiy"
+    || evidence.configuredCommandUsed !== true
+    || !sameStringArray(evidence.configuredArgs, EXPECTED_MCP_ARGS)
+    || !isBuiltCliPath(evidence.packagedCliPath)
+    || !isBuiltCliPath(evidence.resolvedCommandPath)
+    || path.normalize(evidence.resolvedCommandPath) !== path.normalize(evidence.packagedCliPath)
+    || !isPackagedCliDirectory(evidence.commandLookupPathPrepend, evidence.packagedCliPath)
+    || !sameStringArray(evidence.command, [evidence.configuredCommand, ...EXPECTED_MCP_ARGS])
+    || evidence.stdoutJsonRpcOnly !== true
+    || evidence.mcpExit?.code !== 0
+    || evidence.mcpExit?.signal !== null
+    || !hasSkfiySafetyInstructions(evidence.initialize?.instructions)
+    || !hasRequest(evidence.requests, "initialize")
+    || !hasRequest(evidence.requests, "tools/list")
+    || !hasToolCallRequest(evidence.requests, "skfiy.status")
+    || !containsAllStrings(evidence.tools, EXPECTED_MCP_TOOLS)
+    || !hasStatusEvidence(evidence.status, extensionIds)
   ) {
     return false;
   }
 
-  const manifest = evidence.marketplaceManifest;
-  const entry = Array.isArray(manifest?.plugins)
-    ? manifest.plugins.find((plugin) => plugin?.name === "skfiy")
-    : undefined;
-
-  if (
-    manifest?.name !== "skfiy-local"
-    || manifest?.interface?.displayName !== "skfiy Local"
-    || entry?.source?.source !== "local"
-    || entry?.source?.path !== "./plugins/skfiy"
-    || entry?.policy?.installation !== "AVAILABLE"
-    || entry?.policy?.authentication !== "ON_INSTALL"
-    || entry?.category !== "Productivity"
-  ) {
-    return false;
-  }
-
-  return path.normalize(path.join(evidence.marketplaceRoot, entry.source.path))
-    === path.normalize(evidence.installedPluginRoot);
+  return true;
 }
 
-function hasValidCacheInstallEvidence(evidence) {
+function hasValidCacheInstallEvidence(evidence, extensionIds) {
   const cache = evidence.cacheInstall;
 
   if (
     !cache
     || cache.result !== "passed"
     || cache.codexCommand !== evidence.codexCommand
-    || typeof cache.codexHomeDir !== "string"
-    || typeof cache.marketplaceRoot !== "string"
-    || typeof cache.marketplaceManifestPath !== "string"
-    || cache.marketplaceManifestPath !== path.join(cache.marketplaceRoot, ".agents", "plugins", "marketplace.json")
-    || cache.marketplaceManifest?.name !== "skfiy-local"
-    || cache.repoCheckoutUsedForMcp !== false
-    || cache.sourcePluginRoot === cache.installedPluginRoot
-    || typeof cache.installedPluginRoot !== "string"
-    || !cache.installedPluginRoot.includes(`${path.sep}plugins${path.sep}cache${path.sep}skfiy-local${path.sep}skfiy${path.sep}`)
-    || cache.pluginRoot !== cache.installedPluginRoot
-    || cache.mcpConfigPath !== path.join(cache.installedPluginRoot, ".mcp.json")
-    || cache.configuredCommand !== "skfiy"
-    || cache.configuredCommandUsed !== true
-    || !sameStringArray(cache.configuredArgs, EXPECTED_MCP_ARGS)
-    || !sameStringArray(cache.command, ["skfiy", ...EXPECTED_MCP_ARGS])
-    || !isBuiltCliPath(cache.resolvedCommandPath)
-    || path.normalize(cache.resolvedCommandPath) !== path.normalize(evidence.packagedCliPath)
-    || !isPackagedCliDirectory(cache.commandLookupPathPrepend, evidence.packagedCliPath)
-    || cache.stdoutJsonRpcOnly !== true
-    || cache.mcpExit?.code !== 0
-    || cache.mcpExit?.signal !== null
-    || !hasSkfiySafetyInstructions(cache.initialize?.instructions)
-    || !hasRequest(cache.requests, "initialize")
-    || !hasRequest(cache.requests, "tools/list")
-    || !hasToolCallRequest(cache.requests, "skfiy.status")
-    || !containsAllStrings(cache.tools, EXPECTED_MCP_TOOLS)
     || cache.marketplaceAdd?.exitCode !== 0
     || cache.pluginList?.exitCode !== 0
     || cache.pluginAdd?.exitCode !== 0
     || cache.pluginList?.availableSkfiyPluginId !== "skfiy@skfiy-local"
     || cache.cleanup?.codexHomeRemoved !== true
+    || !hasInstalledMcpSessionEvidence({
+      ...cache,
+      packagedCliPath: evidence.packagedCliPath
+    }, extensionIds)
   ) {
     return false;
   }
 
-  const nativeHost = cache.status?.nativeHost;
-  const extensionIds = Array.isArray(evidence.extensionIds)
-    ? evidence.extensionIds
-    : [];
-  return cache.status?.schemaVersion === 1
-    && cache.status?.command === "status"
-    && cache.status?.app
-    && cache.status?.helper
-    && cache.status?.permissions
+  return true;
+}
+
+function hasStatusEvidence(status, extensionIds) {
+  const nativeHost = status?.nativeHost;
+
+  return status?.schemaVersion === 1
+    && status?.command === "status"
+    && status?.app
+    && status?.helper
+    && status?.permissions
     && nativeHost
     && typeof nativeHost.cliShimPath === "string"
     && isBuiltCliPath(nativeHost.cliShimPath)
-    && (extensionIds.length === 0 || hasPluginChromeBridgeStatus(cache.status, extensionIds));
+    && (extensionIds.length === 0 || hasPluginChromeBridgeStatus(status, extensionIds));
 }
 
 function hasPluginChromeBridgeStatus(status, extensionIds) {

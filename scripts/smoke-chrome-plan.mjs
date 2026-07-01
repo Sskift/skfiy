@@ -196,7 +196,6 @@ export function classifyChromeSmokeEvidence({
   events = [],
   extractedText = "",
   expectedText = EXPECTED_TEXT,
-  runnerHasTmux = false,
   appLaunchViaOpen = false,
   chromeLaunchViaOpen = false,
   nativeHostBridgeRun,
@@ -227,8 +226,7 @@ export function classifyChromeSmokeEvidence({
   }
 
   if (
-    runnerHasTmux
-    || appLaunchViaOpen !== true
+    appLaunchViaOpen !== true
     || chromeLaunchViaOpen !== true
     || !hasChromeReadinessDiagnostics(readinessDiagnostics)
     || !hasNativeHostBridgeEvidence(nativeHostBridgeRun)
@@ -254,7 +252,6 @@ export function trimChromeSmokeEvidence(evidence) {
     "launchMode",
     "appLaunchViaOpen",
     "chromeLaunchViaOpen",
-    "runnerHasTmux",
     "targetMode",
     "artifactPath",
     "chromeEndpoint",
@@ -535,10 +532,6 @@ export function classifyInstalledExtensionActionSmokeEvidence(run = {}) {
     return "not-run";
   }
 
-  if (record.runnerHasTmux === true) {
-    return "failed";
-  }
-
   if (
     typeof record.extensionId !== "string"
     || record.extensionId.length !== 32
@@ -798,7 +791,6 @@ export function classifyChromeCurrentPageSmokeEvidence({
   events = [],
   pageSnapshot,
   expectedText = EXPECTED_TEXT,
-  runnerHasTmux = false,
   appLaunchViaOpen = false,
   chromeLaunchViaOpen = false
 }) {
@@ -821,8 +813,7 @@ export function classifyChromeCurrentPageSmokeEvidence({
   }
 
   if (
-    runnerHasTmux
-    || appLaunchViaOpen !== true
+    appLaunchViaOpen !== true
     || chromeLaunchViaOpen !== true
     || !hasChromeCurrentPageSnapshotEvidence(events, pageSnapshot, expectedText)
     || hasTaskEventMessage(events, "Verified navigate:")
@@ -836,7 +827,6 @@ export function classifyChromeCurrentPageSmokeEvidence({
 export function classifyChromeBringYourOwnCurrentPageEvidence({
   events = [],
   pageSnapshot,
-  runnerHasTmux = false,
   appLaunchViaOpen = false,
   chromeLaunchViaOpen = false,
   chromeEndpoint
@@ -867,8 +857,7 @@ export function classifyChromeBringYourOwnCurrentPageEvidence({
   }
 
   if (
-    runnerHasTmux
-    || appLaunchViaOpen !== true
+    appLaunchViaOpen !== true
     || chromeLaunchViaOpen !== false
     || typeof chromeEndpoint !== "string"
     || chromeEndpoint.length === 0

@@ -73,7 +73,6 @@ async function main() {
     stealsFocus: options.allowFocusSteal === true,
     appLaunchViaOpen: true,
     chromeLaunchViaOpen: options.currentPageEndpoint ? false : true,
-    runnerHasTmux: Boolean(process.env.TMUX),
     targetMode: options.currentPageEndpoint ? "bring-your-own-current-page" : "fixture-suite",
     chromeEndpoint,
     extractedText: "",
@@ -667,7 +666,6 @@ async function runInstalledChromeExtensionActionSmoke(options) {
     });
   };
   const createActionRun = (overrides) => ({
-    runnerHasTmux: Boolean(process.env.TMUX),
     extensionId,
     browserSelection,
     fixtureUrl: fixture.url,
@@ -1938,7 +1936,6 @@ async function runChromeBringYourOwnCurrentPageCommand(cdp, options, evidence) {
     chromeEndpoint: options.currentPageEndpoint,
     appLaunchViaOpen: true,
     chromeLaunchViaOpen: false,
-    runnerHasTmux: Boolean(process.env.TMUX),
     result: classifyChromeBringYourOwnCurrentPageEvidence({
       ...evidence,
       ...run,

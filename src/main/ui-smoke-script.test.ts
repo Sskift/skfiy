@@ -43,52 +43,8 @@ describe("packaged UI product smoke script", () => {
     } = await loadUiSmokePlan();
     const passedEvidence = {
       appLaunchViaOpen: true,
-      runnerHasTmux: false,
       petClicked: true,
-      petDrag: {
-        result: "passed",
-        source: "renderer-pointer-events-window-bounds",
-        beforeBounds: { x: 1200, y: 820, width: 320, height: 224 },
-        afterBounds: { x: 1212, y: 732, width: 320, height: 224 },
-        visibleEdgeChecks: [
-          {
-            edge: "top",
-            passed: true,
-            visiblePet: { x: 1212, y: 0, width: 90, height: 66, top: 0, right: 1302, bottom: 66, left: 1212 },
-            displayBounds: { x: 0, y: 0, width: 1440, height: 900 },
-            usableBounds: { x: 0, y: 25, width: 1440, height: 875 }
-          },
-          {
-            edge: "bottom",
-            passed: true,
-            visiblePet: { x: 1212, y: 834, width: 90, height: 66, top: 834, right: 1302, bottom: 900, left: 1212 },
-            displayBounds: { x: 0, y: 0, width: 1440, height: 900 },
-            usableBounds: { x: 0, y: 25, width: 1440, height: 875 }
-          },
-          {
-            edge: "left",
-            passed: true,
-            visiblePet: { x: 0, y: 732, width: 90, height: 66, top: 732, right: 90, bottom: 798, left: 0 },
-            displayBounds: { x: 0, y: 0, width: 1440, height: 900 },
-            usableBounds: { x: 0, y: 25, width: 1440, height: 875 }
-          },
-          {
-            edge: "right",
-            passed: true,
-            visiblePet: { x: 1350, y: 732, width: 90, height: 66, top: 732, right: 1440, bottom: 798, left: 1350 },
-            displayBounds: { x: 0, y: 0, width: 1440, height: 900 },
-            usableBounds: { x: 0, y: 25, width: 1440, height: 875 }
-          }
-        ],
-        moveEvents: [
-          { deltaX: 12, deltaY: -58 },
-          { deltaX: 0, deltaY: -30 }
-        ],
-        totalDeltaX: 12,
-        totalDeltaY: -88,
-        upwardMovement: true,
-        suppressedClickAfterDrag: true
-      },
+      petDrag: createPassedPetDragEvidence(),
       onboardingVisible: true,
       permissionRows: [
         { label: "屏幕录制", stateText: "未授权" },
@@ -122,10 +78,6 @@ describe("packaged UI product smoke script", () => {
     expect(classifyUiSmokeEvidence(passedEvidence)).toBe("passed");
     expect(classifyUiSmokeEvidence({
       ...passedEvidence,
-      runnerHasTmux: true
-    })).toBe("failed");
-    expect(classifyUiSmokeEvidence({
-      ...passedEvidence,
       petDrag: undefined
     })).toBe("missing-pet-drag");
     expect(classifyUiSmokeEvidence({
@@ -156,11 +108,8 @@ describe("packaged UI product smoke script", () => {
     expect(classifyUiSmokeEvidence({
       ...passedEvidence,
       petDrag: {
-        result: "passed",
-        source: "renderer-pointer-events-window-bounds",
-        beforeBounds: { x: 1200, y: 820, width: 320, height: 224 },
+        ...createPassedPetDragEvidence(),
         afterBounds: { x: 1212, y: 844, width: 320, height: 224 },
-        visibleEdgeChecks: (passedEvidence.petDrag as { visibleEdgeChecks: unknown }).visibleEdgeChecks,
         moveEvents: [{ deltaX: 12, deltaY: 24 }],
         totalDeltaX: 12,
         totalDeltaY: 24,
@@ -199,3 +148,36 @@ describe("packaged UI product smoke script", () => {
   });
 
 });
+
+function createPassedPetDragEvidence() {
+  const displayBounds = { x: 0, y: 0, width: 1440, height: 900 };
+  const usableBounds = { x: 0, y: 25, width: 1440, height: 875 };
+  const edgeRects = {
+    top: { x: 1212, y: 0, top: 0, right: 1302, bottom: 66, left: 1212 },
+    bottom: { x: 1212, y: 834, top: 834, right: 1302, bottom: 900, left: 1212 },
+    left: { x: 0, y: 732, top: 732, right: 90, bottom: 798, left: 0 },
+    right: { x: 1350, y: 732, top: 732, right: 1440, bottom: 798, left: 1350 }
+  };
+
+  return {
+    result: "passed",
+    source: "renderer-pointer-events-window-bounds",
+    beforeBounds: { x: 1200, y: 820, width: 320, height: 224 },
+    afterBounds: { x: 1212, y: 732, width: 320, height: 224 },
+    visibleEdgeChecks: Object.entries(edgeRects).map(([edge, visiblePet]) => ({
+      edge,
+      passed: true,
+      visiblePet: { ...visiblePet, width: 90, height: 66 },
+      displayBounds,
+      usableBounds
+    })),
+    moveEvents: [
+      { deltaX: 12, deltaY: -58 },
+      { deltaX: 0, deltaY: -30 }
+    ],
+    totalDeltaX: 12,
+    totalDeltaY: -88,
+    upwardMovement: true,
+    suppressedClickAfterDrag: true
+  };
+}

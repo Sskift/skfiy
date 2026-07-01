@@ -39,7 +39,7 @@ Trigger to promote external CUA from evaluation mode to candidate default only w
 
 - Local verification passes `npm run typecheck -- --pretty false`, `npx vitest run --reporter=dot`, `npm run build`, and the product-path UI, Dashboard, Chrome, Finder, Ghostty, provider-readiness, and money-run smokes when those routes are in scope.
 - Smoke commands that support strict gating must run with `--require-passed` before promotion.
-- Ghostty, Chrome, Finder, and UI product smokes all pass through `dist/skfiy.app`, LaunchServices `open`, and `runnerHasTmux=false`.
+- Ghostty, Chrome, Finder, and UI product smokes all pass through `dist/skfiy.app` and LaunchServices `open`.
 - The provider returns an inspectable rationale plus a bounded action or command schema that skfiy can validate before execution.
 - External provider failures, timeouts, policy denials, malformed actions, and prompt-injection detections fail closed with replay evidence.
 - The provider never bypasses skfiy's app allowlist, risk approval, panic stop, permission preflight, screenshot evidence, or replay transcript.

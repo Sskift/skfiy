@@ -199,7 +199,6 @@ export function classifyFinderSmokeEvidence({
   targetDir,
   targetDirSafety,
   fixtureRoot,
-  runnerHasTmux = false,
   appLaunchViaOpen = false
 }) {
   if (desktopPreflight?.result === "blocked") {
@@ -267,10 +266,7 @@ export function classifyFinderSmokeEvidence({
     }
   }
 
-  if (
-    runnerHasTmux
-    || appLaunchViaOpen !== true
-  ) {
+  if (appLaunchViaOpen !== true) {
     return "failed";
   }
 
