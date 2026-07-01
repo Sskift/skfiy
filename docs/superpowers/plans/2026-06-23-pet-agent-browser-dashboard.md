@@ -24,7 +24,7 @@ a closed category.
 ## Current Gate
 
 Finish repair and engineering stability before adding broader Computer Use
-adapters. A change is not ready if it makes old smoke artifacts look like live
+adapters. A change is not ready if it makes old smoke output look like live
 product state.
 
 ## Status Model
@@ -54,15 +54,15 @@ Finder Automation status, Browser Context readiness, or Dashboard next action.
    - CLI status text and JSON show current binary/runtime/current-turn/Chrome
      page-control state.
    - CLI doctor preflight shows live Finder permission state, not the newest
-     Finder smoke artifact.
+     Finder smoke output.
    - Dashboard first scan answers: can skfiy chat, can it see the current
      browser page, and is anything waiting on the user.
    - Stop behavior remains part of the local product workflow: `stopTurnBehavior`
      should surface `Task stopped` when the active turn is cancelled.
 
 3. Code and test slimming
-   - Delete tests that only prove old artifacts are consumed as state.
-   - Keep tests that prove old artifacts do not pollute current status.
+   - Delete tests that only prove old smoke output is consumed as state.
+   - Keep tests that prove old smoke output does not pollute current status.
    - Keep Dashboard fallback server HTML minimal; React owns the real UI.
    - Avoid large exact snapshot assertions unless the full shape is the contract.
 

@@ -55,7 +55,7 @@ describe("Chrome extension readiness diagnostics", () => {
     extensionIds[0]
   ];
 
-  it("summarizes installed native host, host policy, approval policy, and live connection evidence", async () => {
+  it("summarizes installed native host, host policy, approval policy, and live connection state", async () => {
     const manifest = createChromeNativeHostManifest({
       cliShimPath,
       extensionIds
@@ -285,7 +285,7 @@ describe("Chrome extension readiness diagnostics", () => {
     });
   });
 
-  it("exposes the same heartbeat path used by native-host connection evidence", () => {
+  it("exposes the same heartbeat path used by native-host connection state", () => {
     expect(createChromeReadinessConnectionPath(homeDir)).toBe(connectionPath);
   });
 });

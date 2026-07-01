@@ -61,7 +61,7 @@ export function createProviderReadinessHelpText(defaults) {
     "Options:",
     `  --cli <path>          Built skfiy CLI path (default: ${defaults.cliPath})`,
     `  --timeout-ms <ms>     Timeout for dashboard launch and API calls (default: ${defaults.timeoutMs})`,
-    "  --output <path>       Write provider readiness smoke artifact JSON",
+    "  --output <path>       Write provider readiness smoke output JSON",
     "  --require-collected   Exit 2 unless provider readiness was collected",
     "  -h, --help            Show this help",
     ""

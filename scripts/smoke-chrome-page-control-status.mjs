@@ -1,10 +1,10 @@
-export function createChromeSmokePageControlEvidence(evidence) {
+export function createChromeSmokePageControlStatus(evidence) {
   const action = readChromeSmokePageControlFromInstalledExtensionAction(
     evidence.installedExtensionActionRun
   );
 
   if (action) {
-    return normalizeChromeSmokePageControlEvidence(
+    return normalizeChromeSmokePageControlStatus(
       action.record,
       action.source
     );
@@ -15,7 +15,7 @@ export function createChromeSmokePageControlEvidence(evidence) {
   );
 
   if (reportedHealth) {
-    return normalizeChromeSmokePageControlEvidence(
+    return normalizeChromeSmokePageControlStatus(
       reportedHealth.record,
       reportedHealth.source
     );
@@ -26,7 +26,7 @@ export function createChromeSmokePageControlEvidence(evidence) {
   );
 
   if (reported) {
-    return normalizeChromeSmokePageControlEvidence(
+    return normalizeChromeSmokePageControlStatus(
       reported.record,
       reported.source
     );
@@ -49,7 +49,7 @@ export function createChromeSmokePageControlEvidence(evidence) {
       blockers: [
         {
           code: installedExtensionRun.blockedReason,
-          message: "Google Chrome 137+ branded builds remove automated --load-extension support for this proof path.",
+          message: "Google Chrome 137+ branded builds remove automated --load-extension support for this automated path.",
           nextAction: "Use Chrome for Testing, Chromium, or a manually installed skfiy extension, then rerun `npm run smoke:chrome`.",
           docsPath: "docs/chrome-extension-setup.md",
           recommendedBrowser: installedExtensionRun.recommendedBrowser ?? "Chrome for Testing or Chromium"
@@ -148,14 +148,14 @@ function readChromeSmokePageControlFromExtensionStatus(status) {
   return undefined;
 }
 
-export function hasInstalledExtensionHeartbeatEvidence(heartbeat, launchOrigin) {
+export function hasInstalledExtensionHeartbeat(heartbeat, launchOrigin) {
   const record = readRecord(heartbeat);
 
   return record?.hostName === "com.sskift.skfiy"
     && record?.launchOrigin === launchOrigin;
 }
 
-function normalizeChromeSmokePageControlEvidence(pageControl, source) {
+function normalizeChromeSmokePageControlStatus(pageControl, source) {
   const capabilities = readRecord(pageControl.capabilities) ?? {};
   const state = typeof pageControl.state === "string" && pageControl.state.length > 0
     ? pageControl.state

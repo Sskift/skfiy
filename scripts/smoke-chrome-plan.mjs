@@ -383,12 +383,12 @@ function hasInstalledExtensionSmokeEvidence(run) {
     && run.response?.result === "accepted"
     && typeof run.heartbeatPath === "string"
     && run.heartbeatPath.includes("Application Support/skfiy/chrome-extension-connection.json")
-    && hasInstalledExtensionHeartbeatEvidence(run.heartbeat, `chrome-extension://${run.extensionId}/`)
+    && hasInstalledExtensionHeartbeat(run.heartbeat, `chrome-extension://${run.extensionId}/`)
     && hasInstalledExtensionStatusDiagnostics(run.extensionStatus, run.extensionId)
     && hasInstalledExtensionPageControlHealth(run.pageControlHealth, run.extensionId);
 }
 
-function hasInstalledExtensionHeartbeatEvidence(heartbeat, launchOrigin) {
+function hasInstalledExtensionHeartbeat(heartbeat, launchOrigin) {
   const record = readRecord(heartbeat);
 
   return record?.hostName === "com.sskift.skfiy"

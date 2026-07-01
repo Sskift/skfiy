@@ -28,7 +28,7 @@ describe("Ghostty product smoke script", () => {
     expect(readGhosttyFieldLaneBlocker()).toMatch(/quiet Repair Gate/i);
   });
 
-  it("collects blocked desktop preflight evidence before launching target apps", async () => {
+  it("collects blocked desktop preflight state before launching target apps", async () => {
     const {
       createDesktopSessionPreflightEvidence
     } = await loadDesktopPreflightPlan();

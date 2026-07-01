@@ -35,7 +35,7 @@ automated gate.
 
 Ghostty, Finder, and packaged-app money-run field lanes currently return typed
 blockers when they would need manual desktop control. They are not required
-Repair Gate evidence.
+Repair Gate checks.
 
 ## Local Verification Flow
 
@@ -43,7 +43,7 @@ Repair Gate evidence.
 2. Run UI, Dashboard, Chrome, and quiet money-run diagnostics when those
    surfaces changed.
 3. Keep smoke JSON only while it is useful for debugging the current change.
-4. Do not create release, cohort, or tester-proof artifacts from local smoke output.
+4. Do not create release, cohort, or tester artifacts from local smoke output.
 
 ## Dashboard
 

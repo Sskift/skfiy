@@ -45,9 +45,9 @@ import {
   writeNativeMessagingHostProfileManifest
 } from "./smoke-chrome-native-host.mjs";
 import {
-  createChromeSmokePageControlEvidence,
-  hasInstalledExtensionHeartbeatEvidence
-} from "./smoke-chrome-page-control-evidence.mjs";
+  createChromeSmokePageControlStatus,
+  hasInstalledExtensionHeartbeat
+} from "./smoke-chrome-page-control-status.mjs";
 import { readProcessLines } from "./skfiy-process-matching.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -84,7 +84,7 @@ async function main() {
     evidence.nativeHostBridgeRun = await runChromeNativeHostBridgeSmoke(options);
     evidence.installedExtensionRun = await runInstalledChromeExtensionSmoke(options);
     evidence.installedExtensionActionRun = await runInstalledChromeExtensionActionSmoke(options);
-    evidence.pageControl = createChromeSmokePageControlEvidence(evidence);
+    evidence.pageControl = createChromeSmokePageControlStatus(evidence);
 
     if (options.currentPageEndpoint) {
       if (!options.keepExisting) {
@@ -260,7 +260,7 @@ function assertChromeSmokeReady(options) {
   }
 
   if (CURRENT_PAGE_COMMAND !== EXPECTED_CURRENT_PAGE_COMMAND) {
-    throw new Error("Chrome current-page smoke command changed without updating product evidence.");
+    throw new Error("Chrome current-page smoke command changed without updating the product smoke contract.");
   }
 }
 
@@ -516,7 +516,7 @@ async function runInstalledChromeExtensionSmoke(options) {
     const passed = response?.type === "skfiy.native.response"
       && response?.requestId === requestId
       && response?.result === "accepted"
-      && hasInstalledExtensionHeartbeatEvidence(heartbeat, launchOrigin)
+      && hasInstalledExtensionHeartbeat(heartbeat, launchOrigin)
       && hasInstalledExtensionStatusDiagnostics(extensionStatus, extensionId)
       && hasInstalledExtensionPageControlHealth(pageControlHealth, extensionId);
     return {

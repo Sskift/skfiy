@@ -260,7 +260,7 @@ describe("Chrome Native Messaging host plan", () => {
     expect(io.files[manifestPath]).toBeUndefined();
   });
 
-  it("records and classifies Chrome extension native-message heartbeat evidence", async () => {
+  it("records and classifies Chrome extension native-message heartbeat state", async () => {
     const io = createMemoryChromeHostIo();
     const statePath = createChromeExtensionConnectionStatePath("/Users/tester");
 
@@ -408,7 +408,7 @@ describe("Chrome Native Messaging host plan", () => {
     });
   });
 
-  it("preserves latest tab discovery evidence when readiness health follows it", async () => {
+  it("preserves latest tab discovery payload when readiness health follows it", async () => {
     const io = createMemoryChromeHostIo();
     const statePath = createChromeExtensionConnectionStatePath("/Users/tester");
 
@@ -506,7 +506,7 @@ describe("Chrome Native Messaging host plan", () => {
     });
   });
 
-  it("writes Chrome extension heartbeat evidence through an atomic temp-file rename when available", async () => {
+  it("writes Chrome extension heartbeat state through an atomic temp-file rename when available", async () => {
     const io = createMemoryChromeHostIo();
     const renames: Array<{ sourcePath: string; targetPath: string }> = [];
     const atomicIo = {
@@ -1010,7 +1010,7 @@ describe("Chrome Native Messaging bridge runtime", () => {
     expect(JSON.stringify(heartbeats)).not.toContain(screenshotDataUrl);
   });
 
-  it("accepts tab discovery payloads and persists pageTabs command evidence", async () => {
+  it("accepts tab discovery payloads and persists pageTabs command state", async () => {
     const tabsFrame = encodeChromeNativeMessageFrame({
       schemaVersion: 1,
       type: "skfiy.tabs.discover",

@@ -117,7 +117,7 @@ Options:
   --cli <path>            Built CLI path. Default: ${defaults.cliPath}
   --isolated-home <path>  Temporary HOME for Chrome host status. Default: ${defaults.isolatedHomeDir}
   --timeout-ms <ms>       Wait time for each CLI command. Default: ${defaults.timeoutMs}
-  --output <path>         Persist JSON evidence to a file.
+  --output <path>         Persist JSON output to a file.
   --require-passed        Exit 2 unless the CLI smoke result is passed.
   -h, --help              Show this help.
 `;

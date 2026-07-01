@@ -15,7 +15,7 @@ function createIo(files: Record<string, string>) {
   };
 }
 
-describe("runtime evidence", () => {
+describe("runtime state summary", () => {
   it("marks a missing snapshot with no marker as fresh install state", () => {
     const evidence = createRuntimeEvidence({
       homeDir: "/Users/tester",
@@ -202,7 +202,7 @@ describe("runtime evidence", () => {
     expect(JSON.stringify(evidence)).not.toContain("old-secret");
   });
 
-  it("reports damaged snapshots as read-only invalid evidence", () => {
+  it("reports damaged snapshots as read-only invalid state", () => {
     const runtimePath = createRuntimeSnapshotStatePath("/Users/tester");
     const files = {
       [runtimePath]: "{ damaged runtime snapshot"

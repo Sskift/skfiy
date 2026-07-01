@@ -5,7 +5,6 @@ macos-helper/.build/
 .skfiy-alpha/
 .skfiy-dogfood/
 .skfiy-release/
-.skfiy-plugin-install/
 .skfiy-cli-smoke/
 .skfiy-cli-policy-test/
 .chromium-skfiy-profile/

@@ -172,7 +172,7 @@ describe("Chrome extension page control invoker", () => {
     });
   });
 
-  it("requires preserved command evidence to match the current request id", async () => {
+  it("requires preserved command payload to match the current request id", async () => {
     const openedUrls: string[] = [];
     const opener = vi.fn(async (url: string) => {
       openedUrls.push(url);
@@ -288,7 +288,7 @@ describe("Chrome extension page control invoker", () => {
     });
   });
 
-  it("maps blocked latest action evidence to the underlying Chrome site-access blocker", async () => {
+  it("maps blocked latest action payload to the underlying Chrome site-access blocker", async () => {
     const siteAccessMessage = "Missing optional Chrome host permission for https://allowed.example/*. Grant site access before page diagnostics or actions can run.";
     const io: ChromeNativeHostIo = {
       exists: vi.fn(async () => true),
@@ -348,7 +348,7 @@ describe("Chrome extension page control invoker", () => {
     });
   });
 
-  it("maps stale target tab action evidence to an actionable tab rediscovery blocker", async () => {
+  it("maps stale target tab action payload to an actionable tab rediscovery blocker", async () => {
     const io: ChromeNativeHostIo = {
       exists: vi.fn(async () => true),
       mkdir: vi.fn(async () => undefined),
@@ -458,7 +458,7 @@ describe("Chrome extension page control invoker", () => {
     });
   });
 
-  it("verifies preserved command evidence for the current request id", async () => {
+  it("verifies preserved command payload for the current request id", async () => {
     const io: ChromeNativeHostIo = {
       exists: vi.fn(async () => true),
       mkdir: vi.fn(async () => undefined),
@@ -808,7 +808,7 @@ describe("Chrome extension page control invoker", () => {
     });
   });
 
-  it("opens tab discovery wake with a request id and verifies matching pageTabs evidence", async () => {
+  it("opens tab discovery wake with a request id and verifies matching pageTabs payload", async () => {
     const openedUrls: string[] = [];
     const io: ChromeNativeHostIo = {
       exists: vi.fn(async () => true),
@@ -876,7 +876,7 @@ describe("Chrome extension page control invoker", () => {
     });
   });
 
-  it("rejects tab discovery evidence from a different request id before using fallback", async () => {
+  it("rejects tab discovery payload from a different request id before using fallback", async () => {
     const io: ChromeNativeHostIo = {
       exists: vi.fn(async () => true),
       mkdir: vi.fn(async () => undefined),

@@ -1062,7 +1062,7 @@ describe("Chrome extension popup policy sync status", () => {
     });
   });
 
-  it("lets the user observe the current page from the popup and send Browser Context evidence", async () => {
+  it("lets the user observe the current page from the popup and send Browser Context state", async () => {
     installPopupDocument();
     const policy = createPolicy();
     const sentMessages = [];

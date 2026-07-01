@@ -580,7 +580,7 @@ describe("assistant agent provider", () => {
     });
   });
 
-  it("records planned Computer Use evidence only from a structured provider intent", async () => {
+  it("records planned Computer Use state only from a structured provider intent", async () => {
     const command = "打开 Chrome 测试页面 file:///tmp/skfiy-chrome.html 并提取正文";
     const runProcess = vi.fn(async () => ({
       stdout: [

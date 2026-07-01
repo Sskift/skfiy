@@ -240,4 +240,4 @@ npm run smoke:money-run -- --direct-tmux --session money-run --output .skfiy-smo
 ```
 
 If a field lane returns a typed manual-control blocker, report the blocker
-without turning it into release evidence.
+without turning it into release state.

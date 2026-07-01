@@ -7,7 +7,7 @@ export const SKFIY_MCP_SAFETY_INSTRUCTIONS = [
   "Use skfiy MCP tools for read-only status and diagnostics.",
   "Do not run desktop control without explicit user approval.",
   "This plugin is an adapter to the standalone skfiy app and packaged CLI, not a replacement runtime.",
-  "Keep app policy, permission preflight, approval prompts, and replay evidence inside skfiy."
+  "Keep app policy, permission preflight, approval prompts, and replay state inside skfiy."
 ].join(" ");
 
 export type SkfiyMcpToolName = typeof SKFIY_MCP_TOOL_NAMES[number];

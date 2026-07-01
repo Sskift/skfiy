@@ -1319,7 +1319,7 @@ function createDoctorOutput({
       code: "desktop-session-blocked",
       severity: "error",
       message: "The active desktop session is not controllable.",
-      nextAction: "Wake and unlock the Mac, then rerun `skfiy status --json` before collecting Computer Use evidence.",
+      nextAction: "Wake and unlock the Mac, then rerun `skfiy status --json` before collecting Computer Use status.",
       details: {
         frontmostBundleId: desktopSession.frontmostBundleId,
         mainDisplayAsleep: desktopSession.mainDisplayAsleep
@@ -2539,7 +2539,7 @@ function createChromePageSafetyNextAction({
   const extensionId = extensionIds[0] ?? "<extension-id>";
 
   if (capable) {
-    return "Chrome extension page safety is evidenced by a fresh page observation heartbeat and ask-by-default host policy.";
+    return "Chrome extension page safety is ready when a fresh page observation heartbeat and ask-by-default host policy are present.";
   }
   if (nativeHostState !== "installed") {
     return `Run \`skfiy chrome install-host --extension-id ${extensionId}\` before relying on Chrome page-safety readiness.`;

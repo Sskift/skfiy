@@ -104,7 +104,7 @@ extension origin in `allowed_origins`.
 
 Open the extension popup and click **Refresh host policy** to sync local policy,
 or **Observe current page** to collect the current tab and send Browser Context
-evidence through the installed Native Messaging host. The useful fields are:
+state through the installed Native Messaging host. The useful fields are:
 
 - `Connection`: should move to `Synced with skfiy app`.
 - `Bridge`: should be `Connected`.
@@ -136,7 +136,7 @@ Expected heartbeat shape:
 
 `./dist/skfiy chrome status --extension-id <extension-id>` classifies this as
 `extension.liveConnection: connected`, `stale`, `unknown`, or `invalid`.
-Heartbeat evidence is fresh for five minutes. A stale or unknown heartbeat means
+Heartbeat state is fresh for five minutes. A stale or unknown heartbeat means
 the native host may be installed but the extension has not talked to it recently.
 
 ## Development Reload
@@ -239,7 +239,7 @@ diagnosed.
 When both the current origin and visible-tab capture are missing, the popup
 requests the site origin and `<all_urls>` capture permission in the same Chrome
 user gesture, refreshes policy diagnostics, then observes the page and forwards
-Browser Context evidence through Native Messaging. On `chrome://`, `file://`,
+Browser Context state through Native Messaging. On `chrome://`, `file://`,
 extension pages, or other non-HTTP pages, host permission can be `Not required
 for this page`, but structured page actions may still be unavailable.
 
@@ -302,7 +302,7 @@ The Chrome section combines:
 `readiness.checks.extension.ready` is true only when the native host is
 installed and the extension heartbeat is connected.
 
-For product evidence, run:
+For the product smoke check, run:
 
 ```bash
 npm run smoke:chrome -- --extension-chrome-app "Chromium" --output .skfiy-smoke/chrome-extension.json

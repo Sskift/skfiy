@@ -178,7 +178,7 @@ describe("assistant-owned Computer Use executor", () => {
     });
   });
 
-  it("records cancellation and approval bypass evidence for the same tool identity", () => {
+  it("records cancellation and approval bypass state for the same tool identity", () => {
     const replayStore = createTurnReplayStore();
     const executor = createAssistantComputerUseExecutor({ replayStore });
 
@@ -228,7 +228,7 @@ describe("assistant-owned Computer Use executor", () => {
     });
   });
 
-  it("records bypass, running, and completion evidence without changing tool identity", () => {
+  it("records bypass, running, and completion state without changing tool identity", () => {
     const replayStore = createTurnReplayStore();
     const executor = createAssistantComputerUseExecutor({ replayStore });
 
@@ -300,7 +300,7 @@ describe("assistant-owned Computer Use executor", () => {
     });
   });
 
-  it("exposes lifecycle identity and evidence in runtime snapshots", () => {
+  it("exposes lifecycle identity and state in runtime snapshots", () => {
     const replayStore = createTurnReplayStore();
     const executor = createAssistantComputerUseExecutor({ replayStore });
 

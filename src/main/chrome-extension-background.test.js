@@ -493,7 +493,7 @@ describe("Chrome extension background page routing", () => {
     expect(mock.chrome.tabs.sendMessage).not.toHaveBeenCalled();
   });
 
-  it("preserves structured site-access blockers in wake action native evidence", async () => {
+  it("preserves structured site-access blockers in wake action native payload", async () => {
     const mock = createChromeMock([
       {
         schemaVersion: 1,
@@ -1418,7 +1418,7 @@ describe("Chrome extension background policy sync", () => {
     });
   });
 
-  it("records tab discovery blocker evidence when Chrome tab query fails", async () => {
+  it("records tab discovery blocker payload when Chrome tab query fails", async () => {
     const mock = createChromeMock([
       createTabsDiscoverResponse()
     ], {

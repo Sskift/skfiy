@@ -159,7 +159,7 @@ dist/skfiy -> skfiy dashboard --no-open --port 0 --json -> loopback dashboard se
 Options:
   --cli <path>          Built CLI path. Default: ${defaults.cliPath}
   --timeout-ms <ms>     Wait time for CLI output and dashboard fetches. Default: ${defaults.timeoutMs}
-  --output <path>       Persist JSON evidence to a file.
+  --output <path>       Persist JSON output to a file.
   --require-passed      Exit 2 unless the dashboard smoke result is passed.
   -h, --help            Show this help.
 `;

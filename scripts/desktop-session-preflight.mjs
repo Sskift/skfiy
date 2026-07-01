@@ -80,7 +80,7 @@ export function createDesktopSessionPreflightHelpText(defaults) {
     `  --app <path>                 Packaged app bundle. Default: ${defaults.appPath}`,
     "  --helper <path>              Override helper path.",
     "  --screenshot-output <path>   Screenshot path for the probe.",
-    "  --output <path>              JSON evidence path.",
+    "  --output <path>              JSON output path.",
     "  --require-passed             Exit 2 unless the desktop session preflight passes.",
     "  --help                       Show this help."
   ].join("\n");

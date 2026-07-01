@@ -884,7 +884,7 @@ describe("CLI command surface", () => {
     }
   });
 
-  it("summarizes runtime snapshot in JSON status without smoke artifact state", async () => {
+  it("summarizes runtime snapshot in JSON status without smoke output state", async () => {
     const rootDir = createTempRoot();
     const homeDir = path.join(rootDir, "home");
     const runtimeSnapshotPath = createRuntimeSnapshotStatePath(homeDir);
