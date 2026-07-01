@@ -1087,10 +1087,7 @@ describe("CLI command surface", () => {
       expectedBlockers: [
         expect.objectContaining({
           area: "extension",
-          code: "browser-context-host-policy-blocked",
-          activeHost: "bytedance.larkoffice.com",
-          chromeHostPermissionState: "granted",
-          chromeCapturePermissionState: "granted"
+          code: "browser-context-host-policy-blocked"
         })
       ]
     },

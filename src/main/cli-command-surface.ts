@@ -1132,20 +1132,17 @@ function createDoctorOutput({
     code,
     severity,
     message,
-    nextAction,
-    details
+    nextAction
   }: {
     code: string;
     severity: "error" | "warning" | "info";
     message: string;
     nextAction?: string;
-    details?: Record<string, unknown>;
   }) => {
     diagnostics.push({
       code,
       severity,
       message,
-      ...(details ? { details } : {}),
       ...(nextAction ? { nextAction } : {})
     });
 
@@ -1206,11 +1203,7 @@ function createDoctorOutput({
       code: "helper-location",
       severity: "error",
       message: "skfiy-helper must be embedded beside the app executable for product-path TCC attribution.",
-      nextAction: "Run `npm run build` so skfiy-helper is embedded at dist/skfiy.app/Contents/MacOS/skfiy-helper.",
-      details: {
-        expectedHelperPath: statusInput.helperPath,
-        actualHelperPath: helper?.path
-      }
+      nextAction: "Run `npm run build` so skfiy-helper is embedded at dist/skfiy.app/Contents/MacOS/skfiy-helper."
     });
   }
 
@@ -1255,11 +1248,7 @@ function createDoctorOutput({
       code: "desktop-session-blocked",
       severity: "error",
       message: "The active desktop session is not controllable.",
-      nextAction: "Wake and unlock the Mac, then rerun `skfiy status --json` before collecting Computer Use status.",
-      details: {
-        frontmostBundleId: desktopSession.frontmostBundleId,
-        mainDisplayAsleep: desktopSession.mainDisplayAsleep
-      }
+      nextAction: "Wake and unlock the Mac, then rerun `skfiy status --json` before collecting Computer Use status."
     });
   }
 
@@ -1293,13 +1282,7 @@ function createDoctorOutput({
       code: "dashboard-api-unreachable",
       severity: "warning",
       message: "The dashboard is running, but its Chrome host policy API is not reachable.",
-      nextAction: "Restart `skfiy dashboard --no-open --json` and rerun `skfiy doctor --json --dashboard-url <url>`.",
-      details: {
-        url: dashboardApi.url,
-        state: dashboardApi.state,
-        status: dashboardApi.status,
-        reason: dashboardApi.reason
-      }
+      nextAction: "Restart `skfiy dashboard --no-open --json` and rerun `skfiy doctor --json --dashboard-url <url>`."
     });
   }
 
@@ -1310,10 +1293,7 @@ function createDoctorOutput({
       message: typeof hostPolicy.reason === "string"
         ? hostPolicy.reason
         : "Chrome host policy state is invalid.",
-      nextAction: "Run `skfiy chrome policy reset` to return Chrome host policy to default ask mode.",
-      details: {
-        path: hostPolicy.path
-      }
+      nextAction: "Run `skfiy chrome policy reset` to return Chrome host policy to default ask mode."
     });
   }
 
@@ -1327,11 +1307,7 @@ function createDoctorOutput({
         ?? createChromePageControlFallbackNextAction(
           readString(pageControl?.state) ?? "not-probed",
           statusInput.extensionIds
-        ),
-      details: {
-        state: readString(pageControl?.state) ?? "not-probed",
-        source: readString(pageControl?.source) ?? "not-probed"
-      }
+        )
     });
   }
 
@@ -1863,10 +1839,6 @@ function createExtensionReadiness(
 function createPageControlReadinessBlocker(pageControl: Record<string, unknown>): Record<string, unknown> {
   const state = readString(pageControl.state) ?? "unknown";
   const blockerCodes = readDashboardPageControlBlockerCodes(pageControl);
-  const activeTab = readRecord(pageControl.activeTab);
-  const hostPolicy = readRecord(pageControl.hostPolicy);
-  const chromeHostPermission = readRecord(pageControl.chromeHostPermission);
-  const chromeCapturePermission = readRecord(pageControl.chromeCapturePermission);
   const code = state === "blocked_by_host_policy" || blockerCodes.includes("blocked_by_host_policy")
     ? "browser-context-host-policy-blocked"
     : state === "blocked_by_chrome_host_permission" || blockerCodes.includes("chrome_host_permission_missing")
@@ -1878,13 +1850,7 @@ function createPageControlReadinessBlocker(pageControl: Record<string, unknown>)
     message: readString(pageControl.reason)
       ?? "Chrome extension pageControl readiness has not been proven.",
     state,
-    source: readString(pageControl.source) ?? "unknown",
-    activeHost: readString(activeTab?.host),
-    activeTabId: readNumber(activeTab?.tabId),
-    hostPolicyDecision: readString(hostPolicy?.decision),
-    hostPolicyReason: readString(hostPolicy?.reason),
-    chromeHostPermissionState: readString(chromeHostPermission?.state),
-    chromeCapturePermissionState: readString(chromeCapturePermission?.state)
+    source: readString(pageControl.source) ?? "unknown"
   });
 }
 
