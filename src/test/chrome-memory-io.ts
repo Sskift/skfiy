@@ -1,5 +1,5 @@
 export function createMemoryChromeIo(files: Record<string, string> = {}) {
-  const store = { ...files };
+  const store = files;
 
   return {
     files: store,

@@ -31,28 +31,13 @@ import type {
   ChromeExtensionPageControlInput,
   ChromeExtensionTabDiscoveryInput
 } from "./chrome-extension-page-control";
+import { createMemoryChromeIo } from "../test/chrome-memory-io";
 
 const CHROME_EXTENSION_ID = "abcdefghijklmnopabcdefghijklmnop";
 const DASHBOARD_URL = "http://127.0.0.1:8787/";
 
 function createTempRoot(): string {
   return mkdtempSync(path.join(tmpdir(), "skfiy-cli-"));
-}
-
-function createMemoryChromeIo(files: Record<string, string>) {
-  return {
-    exists: async (targetPath: string) => Object.hasOwn(files, targetPath),
-    mkdir: async (targetPath: string) => {
-      files[targetPath] = files[targetPath] ?? "__dir__";
-    },
-    readFile: async (targetPath: string) => files[targetPath],
-    writeFile: async (targetPath: string, content: string) => {
-      files[targetPath] = content;
-    },
-    rm: async (targetPath: string) => {
-      delete files[targetPath];
-    }
-  };
 }
 
 function createInstalledStatusReader(
