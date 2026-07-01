@@ -284,26 +284,17 @@ export function hasChromePageControlEvidence(pageControl, installedExtensionRun)
     || typeof pageControl !== "object"
     || Array.isArray(pageControl)
     || pageControl.schemaVersion !== 1
-    || pageControl.capability !== "chrome-extension-page-control"
     || typeof pageControl.state !== "string"
     || pageControl.state.length === 0
     || pageControl.state === "unknown"
-    || typeof pageControl.reason !== "string"
-    || pageControl.reason.length === 0
-    || typeof pageControl.source !== "string"
-    || pageControl.source.length === 0
     || typeof pageControl.capable !== "boolean"
-    || !pageControl.capabilities
-    || typeof pageControl.capabilities !== "object"
-    || Array.isArray(pageControl.capabilities)
   ) {
     return false;
   }
 
   if (isKnownInstalledExtensionSmokeBlocker(installedExtensionRun)) {
-    const blockers = Array.isArray(pageControl.blockers) ? pageControl.blockers : [];
     return pageControl.state === "unavailable"
-      && blockers.some((blocker) => blocker?.code === installedExtensionRun.blockedReason);
+      && pageControl.blockerCode === installedExtensionRun.blockedReason;
   }
 
   return installedExtensionRun?.result === "passed"

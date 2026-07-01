@@ -1,35 +1,26 @@
 export function createChromeSmokePageControlStatus(evidence) {
-  const action = readChromeSmokePageControlFromInstalledExtensionAction(
+  const action = readPageControlFromInstalledExtensionAction(
     evidence.installedExtensionActionRun
   );
 
   if (action) {
-    return normalizeChromeSmokePageControlStatus(
-      action.record,
-      action.source
-    );
+    return normalizePageControlStatus(action);
   }
 
-  const reportedHealth = readChromeSmokePageControlFromExtensionHealth(
+  const reportedHealth = readPageControlFromExtensionHealth(
     evidence.installedExtensionRun?.pageControlHealth
   );
 
   if (reportedHealth) {
-    return normalizeChromeSmokePageControlStatus(
-      reportedHealth.record,
-      reportedHealth.source
-    );
+    return normalizePageControlStatus(reportedHealth);
   }
 
-  const reported = readChromeSmokePageControlFromExtensionStatus(
+  const reported = readPageControlFromExtensionStatus(
     evidence.installedExtensionRun?.extensionStatus
   );
 
   if (reported) {
-    return normalizeChromeSmokePageControlStatus(
-      reported.record,
-      reported.source
-    );
+    return normalizePageControlStatus(reported);
   }
 
   const installedExtensionRun = evidence.installedExtensionRun;
@@ -39,39 +30,20 @@ export function createChromeSmokePageControlStatus(evidence) {
   ) {
     return {
       schemaVersion: 1,
-      capability: "chrome-extension-page-control",
       state: "unavailable",
       capable: false,
-      reason: "Installed Chrome extension pageControl could not be probed because branded Chrome blocked automated unpacked extension loading.",
-      nextAction: "Use Chrome for Testing, Chromium, or a manually installed skfiy extension, then rerun `npm run smoke:chrome`.",
-      source: "installed-extension-run",
-      capabilities: {},
-      blockers: [
-        {
-          code: installedExtensionRun.blockedReason,
-          message: "Google Chrome 137+ branded builds remove automated --load-extension support for this automated path.",
-          nextAction: "Use Chrome for Testing, Chromium, or a manually installed skfiy extension, then rerun `npm run smoke:chrome`.",
-          docsPath: "docs/chrome-extension-setup.md",
-          recommendedBrowser: installedExtensionRun.recommendedBrowser ?? "Chrome for Testing or Chromium"
-        }
-      ],
-      browserSelection: installedExtensionRun.browserSelection ?? null
+      blockerCode: installedExtensionRun.blockedReason
     };
   }
 
   return {
     schemaVersion: 1,
-    capability: "chrome-extension-page-control",
     state: "not-probed",
-    capable: false,
-    reason: "Chrome smoke did not receive pageControl readiness from an installed skfiy extension.",
-    nextAction: "Load the skfiy extension in Chrome for Testing, Chromium, or a manually installed Chrome extension session, then rerun `npm run smoke:chrome`.",
-    source: "chrome-smoke",
-    capabilities: {}
+    capable: false
   };
 }
 
-function readChromeSmokePageControlFromInstalledExtensionAction(actionRun) {
+function readPageControlFromInstalledExtensionAction(actionRun) {
   const run = readRecord(actionRun);
   if (!run) {
     return undefined;
@@ -98,54 +70,37 @@ function readChromeSmokePageControlFromInstalledExtensionAction(actionRun) {
       ?? readRecord(connection?.pageObservation);
 
     candidates.push(
-      [readRecord(connection?.pageControl), `installedExtensionActionRun.${name}.extensionConnection.pageControl`],
-      [readRecord(latestCommand?.pageControl), `installedExtensionActionRun.${name}.extensionConnection.latestCommand.pageControl`],
-      [readRecord(pageActionResult?.pageControl), `installedExtensionActionRun.${name}.extensionConnection.latestCommand.pageActionResult.pageControl`],
-      [readRecord(pageObservation?.pageControl), `installedExtensionActionRun.${name}.extensionConnection.pageObservation.pageControl`]
+      readRecord(connection?.pageControl),
+      readRecord(latestCommand?.pageControl),
+      readRecord(pageActionResult?.pageControl),
+      readRecord(pageObservation?.pageControl)
     );
   }
 
-  const ready = candidates.find(([record]) => record?.state === "ready" || record?.capable === true);
-  if (ready) {
-    return { record: ready[0], source: ready[1] };
-  }
-
-  const fallback = candidates.find(([record]) => record);
-  return fallback ? { record: fallback[0], source: fallback[1] } : undefined;
+  return candidates.find((record) => record?.state === "ready" || record?.capable === true)
+    ?? candidates.find(Boolean);
 }
 
-function readChromeSmokePageControlFromExtensionHealth(health) {
+function readPageControlFromExtensionHealth(health) {
   const candidates = [
-    [readRecord(health?.pageControl), "installedExtensionRun.pageControlHealth.pageControl"],
-    [readRecord(health?.readiness), "installedExtensionRun.pageControlHealth.readiness"],
-    [readRecord(readRecord(health?.diagnostics)?.session)?.pageControl, "installedExtensionRun.pageControlHealth.diagnostics.session.pageControl"]
+    readRecord(health?.pageControl),
+    readRecord(health?.readiness),
+    readRecord(readRecord(health?.diagnostics)?.session)?.pageControl
   ];
 
-  for (const [record, source] of candidates) {
-    if (record) {
-      return { record, source };
-    }
-  }
-
-  return undefined;
+  return candidates.find(Boolean);
 }
 
-function readChromeSmokePageControlFromExtensionStatus(status) {
+function readPageControlFromExtensionStatus(status) {
   const diagnostics = readRecord(status?.diagnostics);
   const candidates = [
-    [readRecord(status?.pageControl), "extensionStatus.pageControl"],
-    [readRecord(diagnostics?.pageControl), "extensionStatus.diagnostics.pageControl"],
-    [readRecord(readRecord(diagnostics?.currentTab)?.pageControl), "extensionStatus.diagnostics.currentTab.pageControl"],
-    [readRecord(readRecord(diagnostics?.session)?.pageControl), "extensionStatus.diagnostics.session.pageControl"]
+    readRecord(status?.pageControl),
+    readRecord(diagnostics?.pageControl),
+    readRecord(readRecord(diagnostics?.currentTab)?.pageControl),
+    readRecord(readRecord(diagnostics?.session)?.pageControl)
   ];
 
-  for (const [record, source] of candidates) {
-    if (record) {
-      return { record, source };
-    }
-  }
-
-  return undefined;
+  return candidates.find(Boolean);
 }
 
 export function hasInstalledExtensionHeartbeat(heartbeat, launchOrigin) {
@@ -155,59 +110,24 @@ export function hasInstalledExtensionHeartbeat(heartbeat, launchOrigin) {
     && record?.launchOrigin === launchOrigin;
 }
 
-function normalizeChromeSmokePageControlStatus(pageControl, source) {
+function normalizePageControlStatus(pageControl) {
   const capabilities = readRecord(pageControl.capabilities) ?? {};
   const state = typeof pageControl.state === "string" && pageControl.state.length > 0
     ? pageControl.state
     : "not-probed";
 
   return {
-    ...pageControl,
     schemaVersion: 1,
-    capability: "chrome-extension-page-control",
     state,
     capable: typeof pageControl.capable === "boolean"
       ? pageControl.capable
-      : isChromeSmokePageControlCapable(state, capabilities),
-    reason: typeof pageControl.reason === "string" && pageControl.reason.length > 0
-      ? pageControl.reason
-      : "Installed extension reported pageControl readiness without a reason.",
-    nextAction: typeof pageControl.nextAction === "string" && pageControl.nextAction.length > 0
-      ? pageControl.nextAction
-      : createChromeSmokePageControlNextAction(state),
-    source: typeof pageControl.source === "string" && pageControl.source.length > 0
-      ? pageControl.source
-      : source,
-    capabilities
+      : isChromeSmokePageControlCapable(state, capabilities)
   };
 }
 
 function isChromeSmokePageControlCapable(state, capabilities) {
   return ["ready", "partial", "sensitive-paused", "needs_confirmation"].includes(state)
     && Object.values(capabilities).some((value) => value === true || value === "background_required");
-}
-
-function createChromeSmokePageControlNextAction(state) {
-  switch (state) {
-    case "ready":
-    case "partial":
-      return "Use extension pageControl for Chrome Computer Use.";
-    case "sensitive-paused":
-    case "needs_confirmation":
-      return "Ask for explicit confirmation before continuing page actions.";
-    case "blocked_by_host_policy":
-      return "Allow the active host in skfiy Chrome host policy, then rerun diagnostics.";
-    case "blocked_by_chrome_host_permission":
-      return "Grant Chrome site access for the active host, then rerun diagnostics.";
-    case "content_script_not_loaded":
-    case "not_loaded":
-      return "Reload the active page or extension so the content script can report controls.";
-    case "unavailable":
-    case "active_tab_unavailable":
-      return "Open an active controllable Chrome tab, then rerun extension diagnostics.";
-    default:
-      return "Rerun Chrome extension diagnostics after loading the skfiy extension.";
-  }
 }
 
 function readRecord(value) {
