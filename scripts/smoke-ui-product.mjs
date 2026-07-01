@@ -15,21 +15,20 @@ const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const SCRIPT_DIR = path.dirname(SCRIPT_PATH);
 const ROOT_DIR = path.resolve(SCRIPT_DIR, "..");
 const BUNDLE_IDENTIFIER = "com.sskift.skfiy";
-export const STRICT_APPROVAL_ENV = "SKFIY_BYPASS_APPROVAL=strict";
-export const HIDDEN_WINDOW_ENV = "SKFIY_SMOKE_WINDOW_MODE=hidden";
-export const SMOKE_ASSISTANT_PROMPT_ENV = "SKFIY_SMOKE_ASSISTANT_PROMPT";
-export const SMOKE_ASSISTANT_REPLY_ENV = "SKFIY_SMOKE_ASSISTANT_REPLY";
-export const SMOKE_ASSISTANT_COMPUTER_USE_ENV = "SKFIY_SMOKE_ASSISTANT_COMPUTER_USE=1";
-export const SMOKE_RUNTIME_ENV = "SKFIY_SMOKE_RUNTIME=1";
-export const DEFAULT_SMOKE_ASSISTANT_PROMPT = "你好 skfiy，请用一句话回复。";
-export const DEFAULT_SMOKE_ASSISTANT_REPLY = "你好，我是 skfiy。";
-export const REQUIRED_COMPUTER_USE_PERMISSION_KEYS = ["screenRecording", "accessibility"];
-export const REQUIRED_PERMISSION_KEYS = [
+const STRICT_APPROVAL_ENV = "SKFIY_BYPASS_APPROVAL=strict";
+const HIDDEN_WINDOW_ENV = "SKFIY_SMOKE_WINDOW_MODE=hidden";
+const SMOKE_ASSISTANT_PROMPT_ENV = "SKFIY_SMOKE_ASSISTANT_PROMPT";
+const SMOKE_ASSISTANT_REPLY_ENV = "SKFIY_SMOKE_ASSISTANT_REPLY";
+const SMOKE_ASSISTANT_COMPUTER_USE_ENV = "SKFIY_SMOKE_ASSISTANT_COMPUTER_USE=1";
+const SMOKE_RUNTIME_ENV = "SKFIY_SMOKE_RUNTIME=1";
+const DEFAULT_SMOKE_ASSISTANT_PROMPT = "你好 skfiy，请用一句话回复。";
+const DEFAULT_SMOKE_ASSISTANT_REPLY = "你好，我是 skfiy。";
+const REQUIRED_PERMISSION_KEYS = [
   "screenRecording",
   "accessibility"
 ];
-export const REQUIRED_PERMISSION_LABELS = ["屏幕录制", "辅助功能"];
-export const REQUIRED_PERMISSION_SETTING_TARGETS = [
+const REQUIRED_PERMISSION_LABELS = ["屏幕录制", "辅助功能"];
+const REQUIRED_PERMISSION_SETTING_TARGETS = [
   { label: "屏幕录制", target: "screen-recording", buttonLabel: "打开屏幕录制设置" },
   { label: "辅助功能", target: "accessibility", buttonLabel: "打开辅助功能设置" }
 ];
@@ -95,7 +94,7 @@ export function parseUiSmokeArgs(argv, defaults) {
   return options;
 }
 
-export function classifyUiSmokeEvidence(evidence) {
+function classifyUiSmokeEvidence(evidence) {
   if (!evidence?.appLaunchViaOpen) {
     return "failed";
   }
@@ -155,7 +154,7 @@ export function formatUiLaunchCommand(options) {
   return `open -n${noFocusFlag} -a ${options.appPath} --env ${STRICT_APPROVAL_ENV} --env ${SMOKE_ASSISTANT_COMPUTER_USE_ENV} --env ${SMOKE_RUNTIME_ENV}${hiddenEnv}${smokeAssistantPromptEnv}${smokeAssistantEnv} --args --remote-debugging-port=${options.port}`;
 }
 
-export function createUiHelpText(defaults) {
+function createUiHelpText(defaults) {
   return `Usage: npm run smoke:ui -- [options]
 
 Runs the packaged skfiy app through the real desktop UI smoke lane:

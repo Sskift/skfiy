@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { pathToFileURL } from "node:url";
 
-export const FIELD_BLOCKER_TARGETS = ["ghostty", "finder"];
+const FIELD_BLOCKER_TARGETS = ["ghostty", "finder"];
 
 export function createDefaultFieldBlockerOptions() {
   return {

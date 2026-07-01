@@ -71,7 +71,7 @@ export function createChromeSmokePageControlStatus(evidence) {
   };
 }
 
-export function readChromeSmokePageControlFromInstalledExtensionAction(actionRun) {
+function readChromeSmokePageControlFromInstalledExtensionAction(actionRun) {
   const run = readRecord(actionRun);
   if (!run) {
     return undefined;

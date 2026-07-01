@@ -1,19 +1,20 @@
 import path from "node:path";
+import { hasInstalledExtensionHeartbeat } from "./smoke-chrome-page-control-status.mjs";
 
-export const DEFAULT_PORT = 9245;
-export const DEFAULT_CHROME_PORT = 9444;
-export const DEFAULT_TIMEOUT_MS = 8_000;
-export const DEFAULT_SETTLE_MS = 500;
+const DEFAULT_PORT = 9245;
+const DEFAULT_CHROME_PORT = 9444;
+const DEFAULT_TIMEOUT_MS = 8_000;
+const DEFAULT_SETTLE_MS = 500;
 export const EXPECTED_TEXT = "skfiy chrome smoke ready";
 export const FORM_EXPECTED_TEXT = "skfiy agent@skfiy.test operator form submitted";
 export const CURRENT_PAGE_COMMAND = "观察 Chrome 当前页面并提取正文";
-export const SENSITIVE_EXPECTED_RESULT = "sensitive-paused";
-export const CHROME_EXTENSION_SETUP_GUIDE_PATH = "docs/chrome-extension-setup.md";
-export const INSTALLED_EXTENSION_CHROME_APP_CANDIDATES = [
+const SENSITIVE_EXPECTED_RESULT = "sensitive-paused";
+const CHROME_EXTENSION_SETUP_GUIDE_PATH = "docs/chrome-extension-setup.md";
+const INSTALLED_EXTENSION_CHROME_APP_CANDIDATES = [
   "Chromium",
   "Google Chrome for Testing"
 ];
-export const CHROME_QUIET_LAUNCH_MODE = "quiet-background";
+const CHROME_QUIET_LAUNCH_MODE = "quiet-background";
 
 export function createDefaultChromeSmokeOptions(rootDir) {
   return {
@@ -176,7 +177,7 @@ export function selectInstalledExtensionChromeApp({
   };
 }
 
-export function isLoadExtensionFriendlyChromeAppName(chromeAppName) {
+function isLoadExtensionFriendlyChromeAppName(chromeAppName) {
   return /Chrome for Testing|Chromium/i.test(String(chromeAppName ?? ""));
 }
 
@@ -380,13 +381,6 @@ function hasInstalledExtensionSmokeEvidence(run) {
     && hasInstalledExtensionHeartbeat(run.heartbeat, `chrome-extension://${run.extensionId}/`)
     && hasInstalledExtensionStatusDiagnostics(run.extensionStatus, run.extensionId)
     && hasInstalledExtensionPageControlHealth(run.pageControlHealth, run.extensionId);
-}
-
-function hasInstalledExtensionHeartbeat(heartbeat, launchOrigin) {
-  const record = readRecord(heartbeat);
-
-  return record?.hostName === "com.sskift.skfiy"
-    && record?.launchOrigin === launchOrigin;
 }
 
 function isKnownInstalledExtensionSmokeBlocker(run) {

@@ -36,7 +36,7 @@ export async function writeNativeMessagingHostProfileManifest({
   return manifestPath;
 }
 
-export function createNativeMessagingHostManifest({
+function createNativeMessagingHostManifest({
   cliPath,
   extensionId
 }) {
@@ -61,7 +61,7 @@ export function createNativeMessagingHostManifestPath(homeDir, chromeAppName = "
   );
 }
 
-export function createNativeMessagingHostProfileManifestPath(chromeUserDataDir) {
+function createNativeMessagingHostProfileManifestPath(chromeUserDataDir) {
   return path.join(
     chromeUserDataDir,
     "NativeMessagingHosts",
@@ -69,7 +69,7 @@ export function createNativeMessagingHostProfileManifestPath(chromeUserDataDir) 
   );
 }
 
-export function readChromeNativeMessagingSupportRoot(chromeAppName) {
+function readChromeNativeMessagingSupportRoot(chromeAppName) {
   if (/Chrome for Testing/i.test(chromeAppName)) {
     return ["Google", "ChromeForTesting"];
   }

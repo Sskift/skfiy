@@ -129,7 +129,7 @@ export async function runDesktopSessionPreflight(options, io = defaultIo) {
   return report;
 }
 
-export function interpretPermissionStatus(permissions) {
+function interpretPermissionStatus(permissions) {
   const blockers = COMPUTER_USE_REQUIRED_PERMISSIONS.flatMap((permission) => {
     const status = readPermissionStatus(permissions?.[permission]);
 

@@ -48,7 +48,7 @@ export function createPackagePlan({
   };
 }
 
-export async function packageMacosApp({
+async function packageMacosApp({
   rootDir = DEFAULT_ROOT_DIR,
   electronAppPath
 } = {}) {
@@ -110,7 +110,7 @@ export function createAdhocCodeSignCommand(appPath) {
   };
 }
 
-export function createVerifyCodeSignCommand(appPath) {
+function createVerifyCodeSignCommand(appPath) {
   return {
     command: "codesign",
     args: [
