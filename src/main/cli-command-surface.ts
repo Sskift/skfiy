@@ -81,7 +81,8 @@ import {
 import {
   isDashboardPageControlUnsupportedPage,
   readDashboardPageControlOperatorNextAction,
-  readDashboardPageControlBlockerCodes
+  readDashboardPageControlBlockerCodes,
+  readDashboardPageControlRecordFromExtension
 } from "./dashboard-browser-context-status.js";
 import {
   CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY,
@@ -2296,7 +2297,7 @@ function normalizeChromePageControlCapability({
     cliShimPath?: string;
   };
 }): Record<string, unknown> {
-  const existing = readChromePageControlStatus(extension, readRecord(connection));
+  const existing = readDashboardPageControlRecordFromExtension(extension, readRecord(connection));
   if (existing) {
     return createChromePageControlCapability({
       reported: existing.record,
@@ -2328,54 +2329,6 @@ function normalizeChromePageControlCapability({
       ? context.extensionIds
       : readStringArray(nativeHost?.extensionIds)
   });
-}
-
-function readChromePageControlStatus(
-  extension: Record<string, unknown>,
-  connection?: Record<string, unknown>
-): { record: Record<string, unknown>; source: string } | undefined {
-  const direct = readRecord(extension.pageControl);
-  if (direct) {
-    return { record: direct, source: readString(direct.source) ?? "extension.pageControl" };
-  }
-
-  const connectionPageControl = readRecord(connection?.pageControl);
-  if (connectionPageControl) {
-    return {
-      record: connectionPageControl,
-      source: readString(connectionPageControl.source) ?? "extension.connection.pageControl"
-    };
-  }
-
-  const diagnostics = readRecord(extension.diagnostics);
-  const currentTab = readRecord(diagnostics?.currentTab);
-  const currentTabPageControl = readRecord(currentTab?.pageControl);
-  if (currentTabPageControl) {
-    return {
-      record: currentTabPageControl,
-      source: readString(currentTabPageControl.source) ?? "extension.diagnostics.currentTab.pageControl"
-    };
-  }
-
-  const diagnosticsSession = readRecord(diagnostics?.session);
-  const diagnosticsSessionPageControl = readRecord(diagnosticsSession?.pageControl);
-  if (diagnosticsSessionPageControl) {
-    return {
-      record: diagnosticsSessionPageControl,
-      source: readString(diagnosticsSessionPageControl.source) ?? "extension.diagnostics.session.pageControl"
-    };
-  }
-
-  const session = readRecord(extension.session);
-  const sessionPageControl = readRecord(session?.pageControl);
-  if (sessionPageControl) {
-    return {
-      record: sessionPageControl,
-      source: readString(sessionPageControl.source) ?? "extension.session.pageControl"
-    };
-  }
-
-  return undefined;
 }
 
 function createChromePageControlCapability({

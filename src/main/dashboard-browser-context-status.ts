@@ -107,21 +107,37 @@ function readDashboardPageControlFromRuntime(
     return undefined;
   }
 
-  return readDashboardPageControlFromCandidates([
-    readRecord(extension.pageControl),
-    readRecord(readRecord(extension.connection)?.pageControl),
-    readDashboardPageControlFromDiagnostics(readRecord(extension.diagnostics)),
-    readRecord(readRecord(extension.currentTab)?.pageControl),
-    readRecord(readRecord(extension.session)?.pageControl)
-  ], "runtime-health");
+  const candidate = readDashboardPageControlRecordFromExtension(
+    extension,
+    readRecord(extension.connection)
+  );
+
+  return candidate
+    ? createDashboardPageControlSummary(candidate.record, "runtime-health")
+    : undefined;
 }
 
-export function readDashboardPageControlFromDiagnostics(
-  diagnostics: Record<string, unknown> | undefined
-): Record<string, unknown> | undefined {
-  return readRecord(diagnostics?.pageControl)
-    ?? readRecord(readRecord(diagnostics?.currentTab)?.pageControl)
-    ?? readRecord(readRecord(diagnostics?.session)?.pageControl);
+export function readDashboardPageControlRecordFromExtension(
+  extension: Record<string, unknown>,
+  connection?: Record<string, unknown>
+): { record: Record<string, unknown>; source: string } | undefined {
+  const diagnostics = readRecord(extension.diagnostics);
+
+  return readDashboardPageControlRecordFromCandidates([
+    { value: extension.pageControl, source: "extension.pageControl" },
+    { value: connection?.pageControl, source: "extension.connection.pageControl" },
+    { value: diagnostics?.pageControl, source: "extension.diagnostics.pageControl" },
+    {
+      value: readRecord(diagnostics?.currentTab)?.pageControl,
+      source: "extension.diagnostics.currentTab.pageControl"
+    },
+    {
+      value: readRecord(diagnostics?.session)?.pageControl,
+      source: "extension.diagnostics.session.pageControl"
+    },
+    { value: readRecord(extension.currentTab)?.pageControl, source: "extension.currentTab.pageControl" },
+    { value: readRecord(extension.session)?.pageControl, source: "extension.session.pageControl" }
+  ]);
 }
 
 export function readDashboardPageControlFromCandidates(
@@ -132,6 +148,22 @@ export function readDashboardPageControlFromCandidates(
     const pageControl = createDashboardPageControlSummary(readRecord(candidate), source);
     if (pageControl) {
       return pageControl;
+    }
+  }
+
+  return undefined;
+}
+
+function readDashboardPageControlRecordFromCandidates(
+  candidates: Array<{ value: unknown; source: string }>
+): { record: Record<string, unknown>; source: string } | undefined {
+  for (const candidate of candidates) {
+    const record = readRecord(candidate.value);
+    if (record) {
+      return {
+        record,
+        source: readNonEmptyStringValue(record.source) ?? candidate.source
+      };
     }
   }
 
