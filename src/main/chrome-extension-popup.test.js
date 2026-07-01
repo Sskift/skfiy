@@ -197,6 +197,39 @@ async function waitForAssertion(assertion) {
   throw lastError;
 }
 
+async function expectPopupWakeDelegation({
+  url,
+  requestId,
+  directive,
+  mockOptions = {},
+  forbiddenMessageTypes = [],
+  assertMock = () => {}
+}) {
+  installPopupDocument();
+  window.history.replaceState({}, "", url);
+  const { mock, sentMessages } = createWakeDelegationMock(mockOptions);
+  globalThis.chrome = mock.chrome;
+
+  await importPopup();
+  await new Promise((resolve) => setTimeout(resolve, 300));
+
+  expect(sentMessages).toContainEqual(expect.objectContaining({
+    type: PAGE_CONTROL_WAKE,
+    schemaVersion: 1,
+    requestId,
+    directive: expect.objectContaining({
+      wakeId: "1",
+      requestId,
+      targetTabId: 42,
+      ...directive
+    })
+  }));
+  for (const type of forbiddenMessageTypes) {
+    expect(sentMessages.filter((message) => message.type === type)).toEqual([]);
+  }
+  assertMock(mock);
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
   delete globalThis.chrome;
@@ -1494,144 +1527,62 @@ describe("Chrome extension popup policy sync status", () => {
     });
   });
 
-  it("delegates observe wake URLs to the background without writing native evidence inside the popup", async () => {
-    installPopupDocument();
-    window.history.replaceState({}, "", "/popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=observe&skfiyRequestId=page-control-observe-cli-1");
-    const { mock, sentMessages } = createWakeDelegationMock({
-      diagnostics: {
-        currentTab: {
-          chromeHostPermission: {
-            state: "not_applicable",
-            origins: []
-          }
-        },
-        session: {
-          pageControl: {
-            state: "ready",
-            capabilities: {
-              observe: true
-            }
-          }
-        }
-      }
-    });
-    globalThis.chrome = mock.chrome;
-
-    await importPopup();
-    await new Promise((resolve) => setTimeout(resolve, 300));
-
-    expect(sentMessages).toContainEqual(expect.objectContaining({
-      type: PAGE_CONTROL_WAKE,
-      schemaVersion: 1,
+  it.each([
+    {
+      label: "observe",
+      url: "/popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=observe&skfiyRequestId=page-control-observe-cli-1",
       requestId: "page-control-observe-cli-1",
-      directive: expect.objectContaining({
-        wakeId: "1",
-        requestId: "page-control-observe-cli-1",
-        targetTabId: 42,
-        wakeAction: "observe"
-      })
-    }));
-    expect(sentMessages.filter((message) => message.type === PAGE_OBSERVE)).toEqual([]);
-    expect(sentMessages.filter((message) => message.type === NATIVE_MESSAGE)).toEqual([]);
-  });
-
-  it("runs tab discovery from wake URLs when skfiyWakeAction is tabs", async () => {
-    installPopupDocument();
-    window.history.replaceState({}, "", "/popup.html?skfiyWake=1&skfiyWakeAction=tabs");
-    const mock = createTabsDiscoveryWakeMock();
-    globalThis.chrome = mock.chrome;
-
-    await importPopup();
-
-    await waitForAssertion(() => {
-      expect(mock.sendMessage).toHaveBeenCalledWith(expect.objectContaining({
-        type: TABS_DISCOVER,
-        schemaVersion: 1,
-        requestId: expect.stringContaining("popup-tabs-")
-      }));
-    });
-    expect(mock.sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({
-      type: NATIVE_HEARTBEAT
-    }));
-  });
-
-  it("runs tab discovery from wake URLs even when initial popup render fails", async () => {
-    installPopupDocument();
-    window.history.replaceState({}, "", "/popup.html?skfiyWake=1&skfiyWakeAction=tabs");
-    const mock = createTabsDiscoveryWakeMock({ failStatus: true });
-    globalThis.chrome = mock.chrome;
-
-    await importPopup();
-
-    await waitForAssertion(() => {
-      expect(mock.sendMessage).toHaveBeenCalledWith(expect.objectContaining({
-        type: TABS_DISCOVER,
-        schemaVersion: 1,
-        requestId: expect.stringContaining("popup-tabs-")
-      }));
-    });
-    expect(mock.sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({
-      type: NATIVE_HEARTBEAT
-    }));
-  });
-
-  it("delegates screenshot wake URLs to the background without capturing inside the popup", async () => {
-    installPopupDocument();
-    window.history.replaceState({}, "", "/popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=screenshot&skfiyRequestId=page-control-screenshot-cli-1");
-    const { mock, sentMessages } = createWakeDelegationMock({
-      tabsById: {
-        42: {
-          id: 42,
-          windowId: 7,
-          url: "http://127.0.0.1:63852/"
-        }
-      }
-    });
-    globalThis.chrome = mock.chrome;
-
-    await importPopup();
-    await new Promise((resolve) => setTimeout(resolve, 300));
-
-    expect(sentMessages).toContainEqual(expect.objectContaining({
-      type: PAGE_CONTROL_WAKE,
-      schemaVersion: 1,
+      directive: { wakeAction: "observe" },
+      forbiddenMessageTypes: [PAGE_OBSERVE, NATIVE_MESSAGE]
+    },
+    {
+      label: "screenshot",
+      url: "/popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=screenshot&skfiyRequestId=page-control-screenshot-cli-1",
       requestId: "page-control-screenshot-cli-1",
-      directive: expect.objectContaining({
-        wakeId: "1",
-        requestId: "page-control-screenshot-cli-1",
-        targetTabId: 42,
-        wakeAction: "screenshot"
-      })
-    }));
-    expect(sentMessages.filter((message) => message.type === NATIVE_MESSAGE)).toEqual([]);
-    expect(mock.chrome.tabs.get).not.toHaveBeenCalled();
-    expect(mock.chrome.tabs.update).not.toHaveBeenCalled();
-    expect(mock.chrome.tabs.captureVisibleTab).not.toHaveBeenCalled();
-  });
-
-  it("delegates page action wake URLs to the background without running them inside the popup", async () => {
-    installPopupDocument();
-    window.history.replaceState({}, "", "/popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=fill&skfiyRequestId=page-control-fill-cli-1&skfiySelector=%23name&skfiyText=secret");
-    const { mock, sentMessages } = createWakeDelegationMock();
-    globalThis.chrome = mock.chrome;
-
-    await importPopup();
-    await new Promise((resolve) => setTimeout(resolve, 300));
-
-    expect(sentMessages).toContainEqual(expect.objectContaining({
-      type: PAGE_CONTROL_WAKE,
-      schemaVersion: 1,
+      directive: { wakeAction: "screenshot" },
+      forbiddenMessageTypes: [NATIVE_MESSAGE],
+      assertMock: (mock) => {
+        expect(mock.chrome.tabs.get).not.toHaveBeenCalled();
+        expect(mock.chrome.tabs.update).not.toHaveBeenCalled();
+        expect(mock.chrome.tabs.captureVisibleTab).not.toHaveBeenCalled();
+      }
+    },
+    {
+      label: "page action",
+      url: "/popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=fill&skfiyRequestId=page-control-fill-cli-1&skfiySelector=%23name&skfiyText=secret",
       requestId: "page-control-fill-cli-1",
-      directive: expect.objectContaining({
-        wakeId: "1",
-        requestId: "page-control-fill-cli-1",
-        targetTabId: 42,
+      directive: {
         wakeAction: "fill",
         selector: "#name",
         text: "secret"
-      })
-    }));
-    expect(sentMessages.filter((message) => message.type === PAGE_ACTION)).toEqual([]);
-    expect(sentMessages.filter((message) => message.type === NATIVE_MESSAGE)).toEqual([]);
+      },
+      forbiddenMessageTypes: [PAGE_ACTION, NATIVE_MESSAGE]
+    }
+  ])("delegates $label wake URLs to the background", async (input) => {
+    await expectPopupWakeDelegation(input);
   });
+
+  it.each([
+    ["normal render", false],
+    ["initial render failure", true]
+  ])("runs tab discovery from wake URLs during %s", async (_label, failStatus) => {
+    installPopupDocument();
+    window.history.replaceState({}, "", "/popup.html?skfiyWake=1&skfiyWakeAction=tabs");
+    const mock = createTabsDiscoveryWakeMock({ failStatus });
+    globalThis.chrome = mock.chrome;
+
+    await importPopup();
+
+    await waitForAssertion(() => {
+      expect(mock.sendMessage).toHaveBeenCalledWith(expect.objectContaining({
+        type: TABS_DISCOVER,
+        schemaVersion: 1,
+        requestId: expect.stringContaining("popup-tabs-")
+      }));
+    });
+    expect(mock.sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({
+      type: NATIVE_HEARTBEAT
+    }));
+  });
+
 });

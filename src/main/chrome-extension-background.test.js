@@ -150,6 +150,46 @@ function triggerWakeUrl(mock, url, {
   });
 }
 
+async function importActionWakeBackground({
+  grantedOrigins = [LOCAL_TEST_ORIGIN],
+  pageActionResults = [{ result: "passed", action: "fill" }]
+} = {}) {
+  const mock = createChromeMock([
+    createPageObserveResponse()
+  ], {
+    grantedOrigins,
+    pageActionResults
+  });
+  setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
+  setLocalTargetTab(mock);
+  globalThis.chrome = mock.chrome;
+  await importBackground();
+  return mock;
+}
+
+function createFillWakeDirective(requestId, wakeId = requestId) {
+  return {
+    wakeId,
+    requestId,
+    targetTabId: 42,
+    wakeAction: "fill",
+    selector: "#name",
+    text: "skfiy",
+    dy: 0
+  };
+}
+
+function sendPageControlWake(mock, directive) {
+  const sendResponse = vi.fn();
+  mock.chrome.runtime.onMessage.listeners[0]({
+    type: PAGE_CONTROL_WAKE,
+    schemaVersion: 1,
+    requestId: directive.requestId,
+    directive
+  }, {}, sendResponse);
+  return sendResponse;
+}
+
 async function fireWakeUrl(mock, url, options) {
   triggerWakeUrl(mock, url, options);
   await new Promise((resolve) => setTimeout(resolve, 200));
@@ -1960,34 +2000,11 @@ describe("Chrome extension background policy sync", () => {
   });
 
   it("schedules popup-delegated page action wake directives through background dedupe", async () => {
-    const mock = createChromeMock([
-      createPageObserveResponse()
-    ], {
-      grantedOrigins: [LOCAL_TEST_ORIGIN, "<all_urls>"],
-      pageActionResults: [
-        { result: "passed", action: "fill" }
-      ]
+    const mock = await importActionWakeBackground({
+      grantedOrigins: [LOCAL_TEST_ORIGIN, "<all_urls>"]
     });
-    setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
-    setLocalTargetTab(mock);
-    globalThis.chrome = mock.chrome;
-    await importBackground();
-
-    const sendResponse = vi.fn();
-    mock.chrome.runtime.onMessage.listeners[0]({
-      type: PAGE_CONTROL_WAKE,
-      schemaVersion: 1,
-      requestId: "page-control-fill-cli-1",
-      directive: {
-        wakeId: "popup-fill",
-        requestId: "page-control-fill-cli-1",
-        targetTabId: 42,
-        wakeAction: "fill",
-        selector: "#name",
-        text: "skfiy",
-        dy: 0
-      }
-    }, {}, sendResponse);
+    const directive = createFillWakeDirective("page-control-fill-cli-1", "popup-fill");
+    const sendResponse = sendPageControlWake(mock, directive);
 
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
@@ -2025,20 +2042,7 @@ describe("Chrome extension background policy sync", () => {
       }
     });
 
-    mock.chrome.runtime.onMessage.listeners[0]({
-      type: PAGE_CONTROL_WAKE,
-      schemaVersion: 1,
-      requestId: "page-control-fill-cli-1",
-      directive: {
-        wakeId: "popup-fill",
-        requestId: "page-control-fill-cli-1",
-        targetTabId: 42,
-        wakeAction: "fill",
-        selector: "#name",
-        text: "skfiy",
-        dy: 0
-      }
-    }, {}, vi.fn());
+    sendPageControlWake(mock, directive);
     await new Promise((resolve) => setTimeout(resolve, 200));
 
     expect(mock.chrome.tabs.sendMessage).toHaveBeenCalledTimes(1);
@@ -2046,37 +2050,14 @@ describe("Chrome extension background policy sync", () => {
   });
 
   it("does not let scheduled wake dedupe suppress an immediate popup delegated action", async () => {
-    const mock = createChromeMock([
-      createPageObserveResponse()
-    ], {
-      grantedOrigins: [LOCAL_TEST_ORIGIN],
-      pageActionResults: [
-        { result: "passed", action: "fill" }
-      ]
-    });
-    setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
-    setLocalTargetTab(mock);
-    globalThis.chrome = mock.chrome;
-    await importBackground();
-
+    const mock = await importActionWakeBackground();
     const wakeUrl = `${EXTENSION_ORIGIN}popup.html?skfiyWake=popup-fill-race&skfiyTargetTabId=42&skfiyWakeAction=fill&skfiyRequestId=page-control-fill-cli-race&skfiySelector=%23name&skfiyText=skfiy`;
     triggerWakeUrl(mock, wakeUrl);
 
-    const sendResponse = vi.fn();
-    mock.chrome.runtime.onMessage.listeners[0]({
-      type: PAGE_CONTROL_WAKE,
-      schemaVersion: 1,
-      requestId: "page-control-fill-cli-race",
-      directive: {
-        wakeId: "popup-fill-race",
-        requestId: "page-control-fill-cli-race",
-        targetTabId: 42,
-        wakeAction: "fill",
-        selector: "#name",
-        text: "skfiy",
-        dy: 0
-      }
-    }, {}, sendResponse);
+    const sendResponse = sendPageControlWake(
+      mock,
+      createFillWakeDirective("page-control-fill-cli-race", "popup-fill-race")
+    );
 
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
@@ -2105,19 +2086,7 @@ describe("Chrome extension background policy sync", () => {
   });
 
   it("deduplicates repeated tab update events for the same action wake URL", async () => {
-    const mock = createChromeMock([
-      createPageObserveResponse()
-    ], {
-      grantedOrigins: [LOCAL_TEST_ORIGIN],
-      pageActionResults: [
-        { result: "passed", action: "fill" }
-      ]
-    });
-    setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
-    setLocalTargetTab(mock);
-    globalThis.chrome = mock.chrome;
-    await importBackground();
-
+    const mock = await importActionWakeBackground();
     const url = `${EXTENSION_ORIGIN}popup.html?skfiyWake=dedupe-1&skfiyTargetTabId=42&skfiyWakeAction=fill&skfiySelector=%23name&skfiyText=skfiy`;
     mock.chrome.tabs.onUpdated.listeners[0](99, {
       url
@@ -2151,19 +2120,7 @@ describe("Chrome extension background policy sync", () => {
 
   it("ignores stale timestamped action wake URLs when old extension tabs are still open", async () => {
     const now = Date.now();
-    const mock = createChromeMock([
-      createPageObserveResponse()
-    ], {
-      grantedOrigins: [LOCAL_TEST_ORIGIN],
-      pageActionResults: [
-        { result: "passed", action: "fill" }
-      ]
-    });
-    setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
-    setLocalTargetTab(mock);
-    globalThis.chrome = mock.chrome;
-    await importBackground();
-
+    const mock = await importActionWakeBackground();
     const staleUrl = `${EXTENSION_ORIGIN}popup.html?skfiyWake=${now - 600_000}&skfiyTargetTabId=42&skfiyWakeAction=click&skfiyRequestId=page-control-click-cli-stale&skfiySelector=%23click-only`;
     const currentUrl = `${EXTENSION_ORIGIN}popup.html?skfiyWake=${now}&skfiyTargetTabId=42&skfiyWakeAction=fill&skfiyRequestId=page-control-fill-cli-current&skfiySelector=%23name&skfiyText=skfiy`;
 
