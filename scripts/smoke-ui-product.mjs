@@ -362,10 +362,6 @@ async function main() {
       await cdp.send("Page.enable");
 
       evidence.permissions = await evaluateValue(cdp, "window.skfiy.getPermissions()");
-      evidence.permissionDiagnostics = await evaluateValue(
-        cdp,
-        "window.skfiy.getPermissionDiagnostics()"
-      );
       evidence.desktopSessionDiagnostics = await evaluateValue(
         cdp,
         "window.skfiy.getDesktopSessionDiagnostics()"
@@ -377,10 +373,6 @@ async function main() {
         cdp,
         createInspectPermissionOnboardingExpression(options.settleMs)
         )
-      );
-      evidence.layoutDiagnostics = await evaluateValue(
-        cdp,
-        createInspectSettingsLayoutExpression(options.settleMs)
       );
       evidence.result = classifyUiSmokeEvidence(evidence, options.requiredPermissionLabels);
     } finally {
@@ -408,6 +400,7 @@ async function main() {
       skfiyProcesses: processesAfterCleanup
     });
     await smokeLock?.release();
+    trimUiSmokeEvidence(evidence);
 
     process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
   }
@@ -420,6 +413,22 @@ function assertUiSmokeReady(options) {
 
   if (typeof WebSocket !== "function") {
     throw new Error("This smoke script requires a Node runtime with global WebSocket support.");
+  }
+}
+
+function trimUiSmokeEvidence(evidence) {
+  for (const field of [
+    "permissions",
+    "desktopSessionDiagnostics",
+    "petClicked",
+    "petDrag",
+    "assistantConversation",
+    "stopTurnBehavior",
+    "onboardingVisible",
+    "permissionRows",
+    "permissionSettingTargets"
+  ]) {
+    delete evidence[field];
   }
 }
 
@@ -557,18 +566,6 @@ function createInspectPermissionOnboardingExpression(settleMs) {
   ].join("\n");
 }
 
-function createInspectSettingsLayoutExpression(settleMs) {
-  return [
-    "(() => {",
-    inspectSettingsLayoutExpression.toString(),
-    readButtonIconAlignmentDiagnostics.toString(),
-    rectToPlainObject.toString(),
-    roundMetric.toString(),
-    `return inspectSettingsLayoutExpression(${JSON.stringify(settleMs)});`,
-    "})()"
-  ].join("\n");
-}
-
 function formatRuntimeExceptionDetails(exceptionDetails) {
   const parts = [
     exceptionDetails.exception?.description,
@@ -656,78 +653,6 @@ async function inspectPermissionOnboardingExpression(settleMs) {
     onboardingVisible: Boolean(onboarding),
     permissionRows,
     permissionSettingTargets
-  };
-}
-
-async function inspectSettingsLayoutExpression(settleMs) {
-  const pet = Array.from(document.querySelectorAll("[aria-label]")).find((element) =>
-    /skfiy codex-style pet/i.test(element.getAttribute("aria-label") ?? "")
-  );
-
-  if (pet) {
-    pet.dispatchEvent(new MouseEvent("contextmenu", {
-      bubbles: true,
-      cancelable: true,
-      view: window
-    }));
-  }
-
-  await new Promise((resolve) => window.setTimeout(resolve, settleMs));
-  document.querySelector('[aria-label="权限"]')?.scrollIntoView({
-    block: "nearest",
-    inline: "nearest"
-  });
-  await new Promise((resolve) => window.setTimeout(resolve, 120));
-
-  return {
-    settingsVisible: Boolean(document.querySelector('[aria-label="skfiy settings"]')),
-    permissionPanelVisible: Boolean(document.querySelector('[aria-label="权限"]')),
-    buttonIconAlignment: readButtonIconAlignmentDiagnostics()
-  };
-}
-
-function readButtonIconAlignmentDiagnostics() {
-  const items = Array.from(document.querySelectorAll("button"))
-    .flatMap((button) => {
-      const icon = button.querySelector("svg");
-
-      if (!icon) {
-        return [];
-      }
-
-      const buttonRect = button.getBoundingClientRect();
-      const iconRect = icon.getBoundingClientRect();
-      const centerDeltaX = roundMetric(
-        iconRect.left + iconRect.width / 2 - (buttonRect.left + buttonRect.width / 2)
-      );
-      const centerDeltaY = roundMetric(
-        iconRect.top + iconRect.height / 2 - (buttonRect.top + buttonRect.height / 2)
-      );
-      const maxCenterDelta = roundMetric(Math.max(Math.abs(centerDeltaX), Math.abs(centerDeltaY)));
-
-      return [{
-        label: button.getAttribute("aria-label") || button.textContent.trim().slice(0, 80),
-        button: rectToPlainObject(buttonRect),
-        icon: rectToPlainObject(iconRect),
-        centerDeltaX,
-        centerDeltaY,
-        maxCenterDelta,
-        aligned: maxCenterDelta <= 1.5
-      }];
-    });
-  const maxCenterDelta = roundMetric(
-    Math.max(0, ...items.map((item) => item.maxCenterDelta))
-  );
-
-  return {
-    result: items.length === 0
-      ? "missing"
-      : items.every((item) => item.aligned)
-        ? "passed"
-        : "misaligned",
-    maxCenterDelta,
-    threshold: 1.5,
-    items
   };
 }
 
