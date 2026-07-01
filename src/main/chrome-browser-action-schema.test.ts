@@ -4,40 +4,26 @@ import {
 } from "./chrome-browser-action-schema";
 
 describe("Chrome browser action schema", () => {
-  it("normalizes observe and safe page actions into extension-ready messages", () => {
-    expect(normalizeChromeBrowserMessage({
-      schemaVersion: 1,
-      type: "skfiy.page.observe",
-      requestId: "observe-1"
-    })).toEqual({
-      ok: true,
-      message: {
-        schemaVersion: 1,
-        type: "skfiy.page.observe",
-        requestId: "observe-1",
+  it.each([
+    [
+      "observe default payload",
+      message("skfiy.page.observe", "observe-1"),
+      {
         payload: {
           mode: "current_page",
           include: ["title", "url", "visible_text", "forms", "interactive_elements"]
         }
       }
-    });
-
-    expect(normalizeChromeBrowserMessage({
-      schemaVersion: 1,
-      type: "skfiy.page.action",
-      requestId: "action-1",
-      payload: {
+    ],
+    [
+      "safe click action",
+      message("skfiy.page.action", "action-1", {
         action: {
           kind: "click",
           text: "Continue"
         }
-      }
-    })).toEqual({
-      ok: true,
-      message: {
-        schemaVersion: 1,
-        type: "skfiy.page.action",
-        requestId: "action-1",
+      }),
+      {
         payload: {
           action: {
             kind: "click",
@@ -45,156 +31,128 @@ describe("Chrome browser action schema", () => {
           }
         }
       }
-    });
-  });
-
-  it("normalizes page screenshot and download status messages without exposing local paths by default", () => {
-    expect(normalizeChromeBrowserMessage({
-      schemaVersion: 1,
-      type: "skfiy.page.screenshot",
-      requestId: "screenshot-1"
-    })).toEqual({
-      ok: true,
-      message: {
-        schemaVersion: 1,
-        type: "skfiy.page.screenshot",
-        requestId: "screenshot-1",
+    ],
+    [
+      "screenshot default format",
+      message("skfiy.page.screenshot", "screenshot-1"),
+      {
         payload: {
           format: "png"
         }
       }
-    });
-
-    expect(normalizeChromeBrowserMessage({
-      schemaVersion: 1,
-      type: "skfiy.downloads.status",
-      requestId: "downloads-1"
-    })).toEqual({
-      ok: true,
-      message: {
-        schemaVersion: 1,
-        type: "skfiy.downloads.status",
-        requestId: "downloads-1",
+    ],
+    [
+      "downloads default without local paths",
+      message("skfiy.downloads.status", "downloads-1"),
+      {
         payload: {
           limit: 20,
           includeFilePaths: false
         }
       }
-    });
-
-    expect(normalizeChromeBrowserMessage({
-      schemaVersion: 1,
-      type: "skfiy.downloads.status",
-      requestId: "downloads-confirmed",
-      payload: {
+    ],
+    [
+      "confirmed downloads path exposure is bounded",
+      message("skfiy.downloads.status", "downloads-confirmed", {
         includeFilePaths: true,
         confirmed: true,
         limit: 999
-      }
-    })).toEqual({
-      ok: true,
-      message: {
-        schemaVersion: 1,
-        type: "skfiy.downloads.status",
-        requestId: "downloads-confirmed",
+      }),
+      {
         payload: {
           limit: 50,
           includeFilePaths: true,
           confirmed: true
         }
       }
+    ]
+  ])("normalizes %s", (_name, input, expected) => {
+    expect(normalizeChromeBrowserMessage(input)).toEqual({
+      ok: true,
+      message: {
+        schemaVersion: 1,
+        type: input.type,
+        requestId: input.requestId,
+        ...expected
+      }
     });
   });
 
-  it("rejects unsupported, incomplete, or unsafe browser actions before dispatch", () => {
-    expect(normalizeChromeBrowserMessage({
-      schemaVersion: 1,
-      type: "skfiy.page.action",
-      requestId: "missing-target",
-      payload: {
+  it.each([
+    [
+      "missing action target",
+      message("skfiy.page.action", "missing-target", {
         action: {
           kind: "click"
         }
-      }
-    })).toEqual({
-      ok: false,
-      result: "invalid",
-      reason: "missing_action_target"
-    });
-
-    expect(normalizeChromeBrowserMessage({
-      schemaVersion: 1,
-      type: "skfiy.page.action",
-      requestId: "unsafe-url",
-      payload: {
+      }),
+      "invalid",
+      "missing_action_target"
+    ],
+    [
+      "unsafe navigation URL",
+      message("skfiy.page.action", "unsafe-url", {
         action: {
           kind: "navigate",
           url: "javascript:alert(1)"
         }
-      }
-    })).toEqual({
-      ok: false,
-      result: "blocked",
-      reason: "unsafe_navigation_url"
-    });
-
-    expect(normalizeChromeBrowserMessage({
-      schemaVersion: 1,
-      type: "skfiy.page.action",
-      requestId: "password-fill",
-      payload: {
+      }),
+      "blocked",
+      "unsafe_navigation_url"
+    ],
+    [
+      "sensitive form fill",
+      message("skfiy.page.action", "password-fill", {
         action: {
           kind: "fill",
           selector: "#password",
           value: "hunter2"
         }
-      }
-    })).toEqual({
-      ok: false,
-      result: "blocked",
-      reason: "sensitive_form_action"
-    });
-
-    expect(normalizeChromeBrowserMessage({
-      schemaVersion: 1,
-      type: "skfiy.page.action",
-      requestId: "submit-click",
-      payload: {
+      }),
+      "blocked",
+      "sensitive_form_action"
+    ],
+    [
+      "unconfirmed submit",
+      message("skfiy.page.action", "submit-click", {
         action: {
           kind: "submit",
           selector: "form"
         }
-      }
-    })).toEqual({
-      ok: false,
-      result: "blocked",
-      reason: "form_submission_requires_confirmation"
-    });
-
-    expect(normalizeChromeBrowserMessage({
-      schemaVersion: 1,
-      type: "skfiy.downloads.status",
-      requestId: "downloads-paths",
-      payload: {
+      }),
+      "blocked",
+      "form_submission_requires_confirmation"
+    ],
+    [
+      "unconfirmed download path exposure",
+      message("skfiy.downloads.status", "downloads-paths", {
         includeFilePaths: true
-      }
-    })).toEqual({
-      ok: false,
-      result: "blocked",
-      reason: "download_path_exposure_requires_confirmation"
-    });
-
-    expect(normalizeChromeBrowserMessage({
-      schemaVersion: 1,
-      type: "skfiy.history.query",
-      requestId: "history-unconfirmed",
-      payload: {
+      }),
+      "blocked",
+      "download_path_exposure_requires_confirmation"
+    ],
+    [
+      "unconfirmed browser history exposure",
+      message("skfiy.history.query", "history-unconfirmed", {
         text: "example"
-      }
-    })).toEqual({
+      }),
+      "blocked",
+      "browser_history_exposure_requires_confirmation"
+    ]
+  ])("rejects %s", (_name, input, result, reason) => {
+    expect(normalizeChromeBrowserMessage(input)).toEqual({
       ok: false,
-      result: "blocked",
-      reason: "browser_history_exposure_requires_confirmation"
+      result,
+      reason
     });
   });
 });
+
+function message(type: string, requestId: string, payload?: unknown) {
+  return {
+    schemaVersion: 1 as const,
+    type,
+    requestId,
+    ...(payload ? { payload } : {})
+  };
+}
