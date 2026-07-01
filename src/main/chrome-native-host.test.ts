@@ -17,6 +17,9 @@ import {
   writeChromeExtensionConnectionHeartbeat
 } from "./chrome-native-host";
 
+const EXTENSION_ID = "abcdefghijklmnopabcdefghijklmnop";
+const EXTENSION_ORIGIN = `chrome-extension://${EXTENSION_ID}/`;
+
 function createMemoryChromeHostIo(files: Record<string, string> = {}) {
   const store = { ...files };
 
@@ -40,15 +43,13 @@ describe("Chrome Native Messaging host plan", () => {
   it("creates the Chrome native host manifest for the packaged skfiy CLI", () => {
     expect(createChromeNativeHostManifest({
       cliShimPath: "/repo/dist/skfiy",
-      extensionIds: ["abcdefghijklmnopabcdefghijklmnop"]
+      extensionIds: [EXTENSION_ID]
     })).toEqual({
       name: CHROME_NATIVE_HOST_NAME,
       description: "skfiy desktop Computer Use bridge",
       path: "/repo/dist/skfiy",
       type: "stdio",
-      allowed_origins: [
-        "chrome-extension://abcdefghijklmnopabcdefghijklmnop/"
-      ]
+      allowed_origins: [EXTENSION_ORIGIN]
     });
   });
 
@@ -56,7 +57,7 @@ describe("Chrome Native Messaging host plan", () => {
     expect(createChromeNativeHostInstallPlan({
       homeDir: "/Users/tester",
       cliShimPath: "/repo/dist/skfiy",
-      extensionIds: ["abcdefghijklmnopabcdefghijklmnop"]
+      extensionIds: [EXTENSION_ID]
     })).toEqual({
       hostName: "com.sskift.skfiy",
       manifestPath: "/Users/tester/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json",
@@ -65,9 +66,7 @@ describe("Chrome Native Messaging host plan", () => {
         description: "skfiy desktop Computer Use bridge",
         path: "/repo/dist/skfiy",
         type: "stdio",
-        allowed_origins: [
-          "chrome-extension://abcdefghijklmnopabcdefghijklmnop/"
-        ]
+        allowed_origins: [EXTENSION_ORIGIN]
       }
     });
   });
@@ -75,7 +74,7 @@ describe("Chrome Native Messaging host plan", () => {
   it("rejects relative CLI paths because Chrome will launch the host directly", () => {
     expect(() => createChromeNativeHostManifest({
       cliShimPath: "dist/skfiy",
-      extensionIds: ["abcdefghijklmnopabcdefghijklmnop"]
+      extensionIds: [EXTENSION_ID]
     })).toThrow("Chrome native messaging host path must be absolute");
   });
 
@@ -87,21 +86,21 @@ describe("Chrome Native Messaging host plan", () => {
     await expect(installChromeNativeHost({
       homeDir: "/Users/tester",
       cliShimPath: "/repo/dist/skfiy",
-      extensionIds: ["abcdefghijklmnopabcdefghijklmnop"],
+      extensionIds: [EXTENSION_ID],
       io
     })).resolves.toEqual({
       result: "installed",
       hostName: "com.sskift.skfiy",
       manifestPath: "/Users/tester/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json",
       cliShimPath: "/repo/dist/skfiy",
-      allowedOrigins: ["chrome-extension://abcdefghijklmnopabcdefghijklmnop/"]
+      allowedOrigins: [EXTENSION_ORIGIN]
     });
 
     expect(JSON.parse(
       io.files["/Users/tester/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json"]
     )).toEqual(createChromeNativeHostManifest({
       cliShimPath: "/repo/dist/skfiy",
-      extensionIds: ["abcdefghijklmnopabcdefghijklmnop"]
+      extensionIds: [EXTENSION_ID]
     }));
   });
 
@@ -109,13 +108,13 @@ describe("Chrome Native Messaging host plan", () => {
     const manifestPath = "/Users/tester/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json";
     const manifest = createChromeNativeHostManifest({
       cliShimPath: "/repo/dist/skfiy",
-      extensionIds: ["abcdefghijklmnopabcdefghijklmnop"]
+      extensionIds: [EXTENSION_ID]
     });
 
     await expect(readChromeNativeHostStatus({
       homeDir: "/Users/tester",
       cliShimPath: "/repo/dist/skfiy",
-      extensionIds: ["abcdefghijklmnopabcdefghijklmnop"],
+      extensionIds: [EXTENSION_ID],
       io: createMemoryChromeHostIo({
         "/repo/dist/skfiy": "#!/usr/bin/env node\n",
         [manifestPath]: JSON.stringify(manifest)
@@ -125,21 +124,21 @@ describe("Chrome Native Messaging host plan", () => {
       hostName: "com.sskift.skfiy",
       manifestPath,
       cliShimPath: "/repo/dist/skfiy",
-      extensionIds: ["abcdefghijklmnopabcdefghijklmnop"],
-      expectedAllowedOrigins: ["chrome-extension://abcdefghijklmnopabcdefghijklmnop/"],
-      allowedOrigins: ["chrome-extension://abcdefghijklmnopabcdefghijklmnop/"],
+      extensionIds: [EXTENSION_ID],
+      expectedAllowedOrigins: [EXTENSION_ORIGIN],
+      allowedOrigins: [EXTENSION_ORIGIN],
       installedCliShimPath: "/repo/dist/skfiy",
-      installedAllowedOrigins: ["chrome-extension://abcdefghijklmnopabcdefghijklmnop/"],
+      installedAllowedOrigins: [EXTENSION_ORIGIN],
       manifestDiagnostics: {
         cliShimExists: true,
         manifestExists: true,
         manifestValidJson: true,
         manifestMatches: true,
         expectedPath: "/repo/dist/skfiy",
-        expectedAllowedOrigins: ["chrome-extension://abcdefghijklmnopabcdefghijklmnop/"],
-        extensionIds: ["abcdefghijklmnopabcdefghijklmnop"],
+        expectedAllowedOrigins: [EXTENSION_ORIGIN],
+        extensionIds: [EXTENSION_ID],
         installedPath: "/repo/dist/skfiy",
-        installedAllowedOrigins: ["chrome-extension://abcdefghijklmnopabcdefghijklmnop/"],
+        installedAllowedOrigins: [EXTENSION_ORIGIN],
         missingAllowedOrigins: [],
         extraAllowedOrigins: [],
         missingExtensionIds: [],
@@ -151,7 +150,7 @@ describe("Chrome Native Messaging host plan", () => {
     await expect(readChromeNativeHostStatus({
       homeDir: "/Users/tester",
       cliShimPath: "/repo/dist/skfiy",
-      extensionIds: ["abcdefghijklmnopabcdefghijklmnop"],
+      extensionIds: [EXTENSION_ID],
       io: createMemoryChromeHostIo({
         "/repo/dist/skfiy": "#!/usr/bin/env node\n"
       })
@@ -163,7 +162,7 @@ describe("Chrome Native Messaging host plan", () => {
     await expect(readChromeNativeHostStatus({
       homeDir: "/Users/tester",
       cliShimPath: "/repo/dist/skfiy",
-      extensionIds: ["abcdefghijklmnopabcdefghijklmnop"],
+      extensionIds: [EXTENSION_ID],
       io: createMemoryChromeHostIo({
         "/repo/dist/skfiy": "#!/usr/bin/env node\n",
         [manifestPath]: JSON.stringify({
@@ -189,7 +188,7 @@ describe("Chrome Native Messaging host plan", () => {
     const manifestPath = "/Users/tester/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json";
     const manifest = createChromeNativeHostManifest({
       cliShimPath: "/repo/dist/skfiy",
-      extensionIds: ["abcdefghijklmnopabcdefghijklmnop"]
+      extensionIds: [EXTENSION_ID]
     });
 
     await expect(readChromeNativeHostStatus({
@@ -249,7 +248,7 @@ describe("Chrome Native Messaging host plan", () => {
     await expect(uninstallChromeNativeHost({
       homeDir: "/Users/tester",
       cliShimPath: "/repo/dist/skfiy",
-      extensionIds: ["abcdefghijklmnopabcdefghijklmnop"],
+      extensionIds: [EXTENSION_ID],
       io
     })).resolves.toEqual({
       result: "uninstalled",
@@ -278,7 +277,7 @@ describe("Chrome Native Messaging host plan", () => {
     await writeChromeExtensionConnectionHeartbeat({
       homeDir: "/Users/tester",
       observedAt: "2026-06-19T23:59:00.000Z",
-      launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
+      launchOrigin: EXTENSION_ORIGIN,
       messageType: "skfiy.page.observe",
       requestId: "request-heartbeat",
       pageControl: {
@@ -296,7 +295,7 @@ describe("Chrome Native Messaging host plan", () => {
       schemaVersion: 1,
       hostName: "com.sskift.skfiy",
       observedAt: "2026-06-19T23:59:00.000Z",
-      launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
+      launchOrigin: EXTENSION_ORIGIN,
       messageType: "skfiy.page.observe",
       requestId: "request-heartbeat",
       pageControl: {
@@ -318,7 +317,7 @@ describe("Chrome Native Messaging host plan", () => {
       path: statePath,
       ageSeconds: 60,
       observedAt: "2026-06-19T23:59:00.000Z",
-      launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
+      launchOrigin: EXTENSION_ORIGIN,
       messageType: "skfiy.page.observe",
       requestId: "request-heartbeat",
       pageControl: {
@@ -348,7 +347,7 @@ describe("Chrome Native Messaging host plan", () => {
     await writeChromeExtensionConnectionHeartbeat({
       homeDir: "/Users/tester",
       observedAt: "2026-06-21T11:05:00.000Z",
-      launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
+      launchOrigin: EXTENSION_ORIGIN,
       messageType: "skfiy.page.screenshot",
       requestId: "popup-screenshot-native-1",
       pageScreenshot: {
@@ -367,7 +366,7 @@ describe("Chrome Native Messaging host plan", () => {
     await writeChromeExtensionConnectionHeartbeat({
       homeDir: "/Users/tester",
       observedAt: "2026-06-21T11:05:01.000Z",
-      launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
+      launchOrigin: EXTENSION_ORIGIN,
       messageType: "skfiy.page.observe",
       requestId: "page-control-health-tab_activated-1",
       pageControl: {
@@ -415,7 +414,7 @@ describe("Chrome Native Messaging host plan", () => {
     await writeChromeExtensionConnectionHeartbeat({
       homeDir: "/Users/tester",
       observedAt: "2026-06-21T12:00:00.000Z",
-      launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
+      launchOrigin: EXTENSION_ORIGIN,
       messageType: "skfiy.tabs.discover",
       requestId: "tabs-discover-native-1",
       pageTabs: {
@@ -451,7 +450,7 @@ describe("Chrome Native Messaging host plan", () => {
     await writeChromeExtensionConnectionHeartbeat({
       homeDir: "/Users/tester",
       observedAt: "2026-06-21T12:00:01.000Z",
-      launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
+      launchOrigin: EXTENSION_ORIGIN,
       messageType: "skfiy.page.observe",
       requestId: "page-control-health-tab_activated-1",
       pageControl: {
@@ -522,7 +521,7 @@ describe("Chrome Native Messaging host plan", () => {
     await writeChromeExtensionConnectionHeartbeat({
       homeDir: "/Users/tester",
       observedAt: "2026-06-19T23:59:00.000Z",
-      launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
+      launchOrigin: EXTENSION_ORIGIN,
       messageType: "skfiy.host_policy.request",
       requestId: "request-heartbeat",
       io: atomicIo
@@ -806,7 +805,7 @@ describe("Chrome Native Messaging bridge runtime", () => {
         policy: { state: "allowed" },
         dispatch: createChromeNativeBridgeDispatch({
           homeDir: "/Users/tester",
-          launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
+          launchOrigin: EXTENSION_ORIGIN,
           io
         })
       }
@@ -816,7 +815,7 @@ describe("Chrome Native Messaging bridge runtime", () => {
       requestId: "policy-request",
       result: "accepted",
       bridgeState: "connected",
-      launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
+      launchOrigin: EXTENSION_ORIGIN,
       messageType: "skfiy.host_policy.request",
       hostPolicy: {
         schemaVersion: 1,

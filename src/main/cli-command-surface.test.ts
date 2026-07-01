@@ -211,6 +211,9 @@ async function runCliJson(
   const stdout: string[] = [];
   const stderr: string[] = [];
   const exitCode = await runSkfiyCli({
+    rootDir: "/repo",
+    homeDir: "/Users/tester",
+    generatedAt: "2026-06-20T00:00:00.000Z",
     ...input,
     stdout: { write: (chunk: string) => stdout.push(chunk) },
     stderr: { write: (chunk: string) => stderr.push(chunk) }
@@ -348,8 +351,6 @@ describe("CLI command surface", () => {
   it("prints explicit command safety metadata as a read-only command surface", async () => {
     const { output, stderr } = await runCliJson({
       argv: ["commands", "--json"],
-      rootDir: "/repo",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       keepDashboardAlive: false
     });
 
@@ -489,9 +490,6 @@ describe("CLI command surface", () => {
 
     const { output } = await runCliJson({
       argv: ["mcp", "serve", "--stdio", "--json"],
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       mcpServerStarter: async (input) => {
         start = input;
         return {
@@ -718,9 +716,6 @@ describe("CLI command surface", () => {
         "--dashboard-url",
         "http://127.0.0.1:8787/"
       ],
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       statusReader: async (input) => {
         statusInputs.push(input);
         return statusReader();
@@ -973,9 +968,6 @@ describe("CLI command surface", () => {
         "--dashboard-url",
         DASHBOARD_URL
       ],
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       statusReader
     });
     const doctorRun = await runCliJson({
@@ -987,9 +979,6 @@ describe("CLI command surface", () => {
         "--dashboard-url",
         DASHBOARD_URL
       ],
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       statusReader,
       signatureReader: async () => ({ state: "valid" })
     });
@@ -1091,9 +1080,6 @@ describe("CLI command surface", () => {
         "--dashboard-url",
         DASHBOARD_URL
       ],
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       statusReader
     });
 
@@ -1190,9 +1176,6 @@ describe("CLI command surface", () => {
   }) => {
     const { output, stderr } = await runCliJson({
       argv: ["status", "--json", "--extension-id", CHROME_EXTENSION_ID],
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       statusReader: createInstalledChromeStatusReader(input)
     });
     const readiness = output.readiness as Record<string, any>;
@@ -1208,9 +1191,6 @@ describe("CLI command surface", () => {
   it("does not ask for page-control recovery in doctor for unsupported Chrome pages", async () => {
     const { output, stderr } = await runCliJson({
       argv: ["doctor", "--json", "--extension-id", CHROME_EXTENSION_ID],
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       statusReader: createInstalledChromeStatusReader({
         pageControl: createHostPolicyBlockedPageControl({
           host: "extensions",
@@ -1242,8 +1222,6 @@ describe("CLI command surface", () => {
   it("reports locked desktop sessions with the same blocker code as product smokes", async () => {
     const { output } = await runCliJson({
       argv: ["status", "--json"],
-      rootDir: "/repo",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       statusReader: createInstalledStatusReader("/repo", {
         desktopSession: {
           state: "blocked",
@@ -1334,9 +1312,6 @@ describe("CLI command surface", () => {
         "--extension-id",
         CHROME_EXTENSION_ID
       ],
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       statusReader
     });
     const doctorRun = await runCliJson({
@@ -1346,9 +1321,6 @@ describe("CLI command surface", () => {
         "--extension-id",
         CHROME_EXTENSION_ID
       ],
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       statusReader,
       signatureReader: async () => ({ state: "valid" })
     });
@@ -1375,8 +1347,6 @@ describe("CLI command surface", () => {
   it("reports money-run attention state with inspectable non-mutating blocker details", async () => {
     const { output } = await runCliJson({
       argv: ["status", "--json"],
-      rootDir: "/repo",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       statusReader: createInstalledStatusReader("/repo", {
         moneyRun: {
           state: "needs_attention",
@@ -1414,8 +1384,6 @@ describe("CLI command surface", () => {
   it("treats mutating money-run probes as a readiness blocker", async () => {
     const { output } = await runCliJson({
       argv: ["status", "--json"],
-      rootDir: "/repo",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       statusReader: createInstalledStatusReader("/repo", {
         moneyRun: {
           state: "observing",
@@ -1458,9 +1426,6 @@ describe("CLI command surface", () => {
         "--dashboard-url",
         "http://127.0.0.1:8787/"
       ],
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       statusReader: async (input) => {
         statusInputs.push(input);
         return {
@@ -1670,7 +1635,6 @@ describe("CLI command surface", () => {
 
         const { output, stderr } = await runCliJson({
           argv: ["status", "--json"],
-          rootDir: "/repo",
           homeDir,
           generatedAt: startedAt
         });
@@ -1694,9 +1658,7 @@ describe("CLI command surface", () => {
   it("keeps invalid dashboard URLs as status data instead of CLI failures", async () => {
     const { output, stderr } = await runCliJson({
       argv: ["status", "--json", "--dashboard-url", "not a url"],
-      rootDir: "/repo",
       homeDir: "",
-      generatedAt: "2026-06-20T00:00:00.000Z"
     });
 
     expect(output).toMatchObject({
@@ -1742,8 +1704,6 @@ describe("CLI command surface", () => {
       const { output, stderr } = await runCliJson({
         argv: ["chrome", "extension-info", "--json"],
         rootDir,
-        homeDir: "/Users/tester",
-        generatedAt: "2026-06-20T00:00:00.000Z"
       });
 
       expect(output).toMatchObject({
@@ -1778,9 +1738,6 @@ describe("CLI command surface", () => {
     const manifestPath = "/Users/tester/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json";
     const base = {
       argv: ["chrome", "install-host", "--extension-id", "abcdefghijklmnopabcdefghijklmnop"],
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       chromeNativeHostIo: createMemoryChromeIo(files)
     };
 
@@ -1851,9 +1808,6 @@ describe("CLI command surface", () => {
         "--target-tab-id",
         "42"
       ],
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       chromeExtensionReloader
     });
 
@@ -1916,8 +1870,6 @@ describe("CLI command surface", () => {
         "--target-tab-id",
         "42"
       ],
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
       generatedAt: "2026-06-21T12:00:00.000Z",
       chromeNativeHostIo: createMemoryChromeIo(files),
       chromeExtensionReloader
@@ -1979,9 +1931,6 @@ describe("CLI command surface", () => {
         "--target-tab-id",
         "42"
       ],
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       chromeExtensionPageControlInvoker
     });
 
@@ -2057,8 +2006,6 @@ describe("CLI command surface", () => {
         "--extension-id",
         "abcdefghijklmnopabcdefghijklmnop"
       ],
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
       generatedAt: "2026-06-21T12:00:00.000Z",
       chromeExtensionTabDiscoveryInvoker
     });
@@ -2121,8 +2068,6 @@ describe("CLI command surface", () => {
         "--extension-id",
         "abcdefghijklmnopabcdefghijklmnop"
       ],
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
       generatedAt: "2026-06-21T12:00:00.000Z",
       chromeNativeHostIo: createMemoryChromeIo(files),
       chromeExtensionTabDiscoveryInvoker
@@ -2206,9 +2151,6 @@ describe("CLI command surface", () => {
 
     const { output, stderr } = await runCliJson({
       argv,
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       chromeExtensionPageControlInvoker
     });
 
@@ -2302,8 +2244,6 @@ describe("CLI command surface", () => {
 
     const { output } = await runCliJson({
       argv: ["permissions", "open", "screen-recording", "--json"],
-      rootDir: "/repo",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       permissionSettingsOpener: async (url: string) => {
         openedUrls.push(url);
       }
@@ -2327,8 +2267,6 @@ describe("CLI command surface", () => {
   it("returns the permission settings target when opening System Settings fails", async () => {
     const { output, stderr } = await runCliJson({
       argv: ["permissions", "open", "automation-finder", "--json"],
-      rootDir: "/repo",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       permissionSettingsOpener: async () => {
         throw new Error("open exited with code 1.");
       }
@@ -2368,9 +2306,6 @@ describe("CLI command surface", () => {
     };
     const { output } = await runCliJson({
       argv: ["chrome", "status", "--extension-id", "abcdefghijklmnopabcdefghijklmnop"],
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       chromeNativeHostIo: createMemoryChromeIo(files)
     });
 
@@ -2431,9 +2366,6 @@ describe("CLI command surface", () => {
     };
     const { output } = await runCliJson({
       argv: ["chrome", "status", "--extension-id", "abcdefghijklmnopabcdefghijklmnop"],
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       chromeNativeHostIo: createMemoryChromeIo(files)
     });
 
@@ -2479,9 +2411,7 @@ describe("CLI command surface", () => {
 
     const { output, stderr } = await runCliJson({
       argv: ["dashboard", "--no-open", "--port", "0", "--json"],
-      rootDir: "/repo",
       homeDir,
-      generatedAt: "2026-06-20T00:00:00.000Z",
       keepDashboardAlive: false,
       dashboardServerStarter: async (input) => {
         started.push(input);
