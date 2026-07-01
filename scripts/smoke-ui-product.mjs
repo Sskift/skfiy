@@ -68,7 +68,6 @@ async function main() {
     }
 
     await launchSkfiy(options);
-    evidence.processesAfterLaunch = await readSkfiyProcesses();
 
     const page = await waitForRendererPage(options.port, options.timeoutMs);
     const cdp = await createCdpClient(page.webSocketDebuggerUrl);
@@ -86,8 +85,6 @@ async function main() {
         cdp,
         "window.skfiy.getDesktopSessionDiagnostics()"
       );
-      evidence.runtimeStatus = await evaluateValue(cdp, "window.skfiy.getRuntimeStatus()");
-      evidence.startupWarnings = await evaluateValue(cdp, "window.skfiy.getStartupWarnings()");
 
       Object.assign(
         evidence,
@@ -114,11 +111,18 @@ async function main() {
     evidence.error = error instanceof Error ? error.message : String(error);
     process.exitCode = 1;
   } finally {
+    let cleanupAttempted = false;
+    let processesAfterCleanup;
     if (!options.keepOpen) {
+      cleanupAttempted = true;
       await quitSkfiy();
       await sleep(700);
-      evidence.processesAfterCleanup = await readSkfiyProcesses();
+      processesAfterCleanup = await readSkfiyProcesses();
     }
+    evidence.cleanup = createCleanupEvidence({
+      cleanupAttempted,
+      skfiyProcesses: processesAfterCleanup
+    });
     await smokeLock?.release();
 
     if (options.outputPath) {
@@ -344,6 +348,20 @@ async function quitSkfiy() {
 
 async function readSkfiyProcesses() {
   return readProcessLines(SKFIY_APP_PROCESS_PATTERN);
+}
+
+function createCleanupEvidence({ cleanupAttempted, skfiyProcesses }) {
+  const skfiyProcessCount = Array.isArray(skfiyProcesses) ? skfiyProcesses.length : undefined;
+
+  if (!cleanupAttempted) {
+    return { attempted: false, result: "kept-open" };
+  }
+
+  return {
+    attempted: true,
+    result: skfiyProcessCount === undefined || skfiyProcessCount === 0 ? "passed" : "needs-attention",
+    ...(skfiyProcessCount !== undefined ? { skfiyProcessCount } : {})
+  };
 }
 
 async function inspectPermissionOnboardingExpression(settleMs) {
