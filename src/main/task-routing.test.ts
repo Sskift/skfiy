@@ -28,6 +28,9 @@ describe("selectCommandRoute", () => {
       const route = selectCommandRoute(command);
 
       expect(route).toMatchObject({ kind: "needs_clarification" });
+      if (route.kind !== "needs_clarification") {
+        throw new Error(`Expected needs_clarification route, got ${route.kind}`);
+      }
       expect(route.reason).toContain("staged Computer Use readiness gap");
     }
   });

@@ -153,6 +153,61 @@ describe("runtime evidence", () => {
     expect(JSON.stringify(evidence)).not.toContain("old dashboard smoke turn");
   });
 
+  it("does not project replay artifacts from older snapshot formats", () => {
+    const runtimePath = createRuntimeSnapshotStatePath("/Users/tester");
+    const evidence = createRuntimeEvidence({
+      homeDir: "/Users/tester",
+      generatedAt: "2026-06-20T00:00:30.000Z",
+      io: createIo({
+        [runtimePath]: JSON.stringify({
+          schemaVersion: RUNTIME_SNAPSHOT_SCHEMA_VERSION,
+          observedAt: "2026-06-20T00:00:00.000Z",
+          currentTurn: {
+            state: "completed",
+            source: "runtime-snapshot"
+          },
+          replay: {
+            state: "available",
+            outcome: "completed",
+            actionCount: 1,
+            timelineCount: 1,
+            latestToolCall: {
+              status: "completed",
+              evidenceSummary: "artifact token=old-secret",
+              artifactCount: 1
+            },
+            actions: [
+              {
+                type: "tool_result",
+                evidenceSummary: "artifact token=old-secret",
+                artifactCount: 1
+              }
+            ],
+            timelineTail: [
+              {
+                status: "completed",
+                command: "open page with token=old-secret"
+              }
+            ],
+            source: "runtime-snapshot"
+          }
+        })
+      })
+    });
+
+    expect(evidence.replay).toMatchObject({
+      state: "available",
+      outcome: "completed",
+      actionCount: 1,
+      timelineCount: 1,
+      source: "runtime-snapshot"
+    });
+    expect(evidence.replay).not.toHaveProperty("latestToolCall");
+    expect(evidence.replay).not.toHaveProperty("actions");
+    expect(evidence.replay).not.toHaveProperty("timelineTail");
+    expect(JSON.stringify(evidence)).not.toContain("old-secret");
+  });
+
   it("reports damaged snapshots as read-only invalid evidence", () => {
     const runtimePath = createRuntimeSnapshotStatePath("/Users/tester");
     const files = {

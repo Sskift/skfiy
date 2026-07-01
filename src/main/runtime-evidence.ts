@@ -409,28 +409,10 @@ function summarizeRuntimeCurrentTurn(currentTurn: Record<string, unknown>): Reco
     stopState: readString(currentTurn.stopState),
     updateSource: readString(currentTurn.updateSource),
     latestMessage: readSanitizedString(currentTurn.latestMessage),
-    latestAction: summarizeNamedRuntimeRecord(readRecord(currentTurn.latestAction), [
-      "type",
-      "action",
-      "actionType",
-      "stage",
-      "status",
-      "message"
-    ]),
-    latestVerification: summarizeNamedRuntimeRecord(readRecord(currentTurn.latestVerification), [
-      "type",
-      "actionType",
-      "status",
-      "message",
-      "reason"
-    ]),
-    latestScreenshot: summarizeNamedRuntimeRecord(readRecord(currentTurn.latestScreenshot), [
-      "stage",
-      "path",
-      "bundleId",
-      "recommendation",
-      "sourceCount"
-    ])
+    turnId: readString(currentTurn.turnId),
+    toolCallId: readString(currentTurn.toolCallId),
+    route: readString(currentTurn.route),
+    latestToolStatus: readString(currentTurn.latestToolStatus)
   });
 }
 
@@ -443,109 +425,8 @@ function summarizeRuntimeReplay(replay: Record<string, unknown>): Record<string,
     actionCount: readNumber(replay.actionCount),
     verificationCount: readNumber(replay.verificationCount),
     timelineCount: readNumber(replay.timelineCount),
-    latestMessage: readSanitizedString(replay.latestMessage),
-    latestToolCall: summarizeNamedRuntimeRecord(readRecord(replay.latestToolCall), [
-      "type",
-      "turnId",
-      "toolCallId",
-      "route",
-      "status",
-      "evidenceSummary",
-      "artifactCount"
-    ]),
-    screenshots: summarizeRuntimeRecordArray(replay.screenshots, [
-      "stage",
-      "path",
-      "bundleId",
-      "pid",
-      "accessibilityTrusted",
-      "recommendation",
-      "sourceCount"
-    ]),
-    actions: summarizeRuntimeRecordArray(replay.actions, [
-      "type",
-      "providerLabel",
-      "command",
-      "rationale",
-      "textLength",
-      "action",
-      "actionType",
-      "status",
-      "message",
-      "reason",
-      "stage",
-      "turnId",
-      "toolCallId",
-      "route",
-      "decision",
-      "summary",
-      "evidenceSummary",
-      "artifactCount",
-      "appName",
-      "pid",
-      "bundleId",
-      "key",
-      "source",
-      "frontmostBundleId",
-      "targetPath",
-      "selectedCount",
-      "rootPath",
-      "operationCount",
-      "destructiveOperationCount",
-      "createFolderCount",
-      "moveFileCount",
-      "from",
-      "to"
-    ]),
-    verifications: summarizeRuntimeRecordArray(replay.verifications, [
-      "type",
-      "actionType",
-      "status",
-      "message",
-      "reason"
-    ]),
-    timelineTail: summarizeRuntimeRecordArray(replay.timelineTail, [
-      "status",
-      "message",
-      "command",
-      "turnId",
-      "toolCallId",
-      "route"
-    ])
+    latestMessage: readSanitizedString(replay.latestMessage)
   });
-}
-
-function summarizeRuntimeRecordArray(value: unknown, keys: string[]): Record<string, unknown>[] | undefined {
-  if (!Array.isArray(value)) {
-    return undefined;
-  }
-
-  const records = value
-    .map((item) => summarizeNamedRuntimeRecord(readRecord(item), keys))
-    .filter((item): item is Record<string, unknown> => Boolean(item));
-
-  return records.length > 0 ? records : undefined;
-}
-
-function summarizeNamedRuntimeRecord(
-  record: Record<string, unknown> | undefined,
-  keys: string[]
-): Record<string, unknown> | undefined {
-  if (!record) {
-    return undefined;
-  }
-
-  const summary: Record<string, unknown> = {};
-  for (const key of keys) {
-    const value = record[key];
-    if (typeof value === "string") {
-      summary[key] = sanitizeRuntimeEvidenceString(value);
-    } else if (typeof value === "number" || typeof value === "boolean") {
-      summary[key] = value;
-    }
-  }
-
-  return Object.keys(summary).length > 0 ? summary : undefined;
 }
 
 function createRuntimeEmptyPanels(

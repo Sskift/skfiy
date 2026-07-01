@@ -1,14 +1,10 @@
 import path from "node:path";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import type { TurnReplay } from "./computer-use/turn-replay-store.js";
-import type {
-  TurnTranscriptAction,
-  TurnTranscriptScreenshot
-} from "./computer-use/turn-transcript.js";
+import type { TurnTranscriptAction } from "./computer-use/turn-transcript.js";
 
 export const RUNTIME_SNAPSHOT_SCHEMA_VERSION = 1;
 export const RUNTIME_TURN_MARKER_SCHEMA_VERSION = 1;
-const MAX_RUNTIME_SNAPSHOT_ITEMS = 8;
 const MAX_RUNTIME_SNAPSHOT_TEXT_LENGTH = 500;
 
 export interface RuntimeSnapshotIo {
@@ -107,30 +103,6 @@ export function createRuntimeSnapshotFromReplay({
 
   const latestTimelineEvent = replay.timeline.at(-1);
   const latestApp = replay.transcript.apps[0];
-  const screenshotSummaries = replay.transcript.screenshots
-    .slice(-MAX_RUNTIME_SNAPSHOT_ITEMS)
-    .map(summarizeScreenshot);
-  const actionSummaries = replay.transcript.actions
-    .slice(-MAX_RUNTIME_SNAPSHOT_ITEMS)
-    .map(summarizeAction);
-  const verificationSummaries = replay.transcript.actions
-    .filter((action) => action.type === "verify")
-    .slice(-MAX_RUNTIME_SNAPSHOT_ITEMS)
-    .map(summarizeVerification);
-  const toolCallSummaries = replay.transcript.actions
-    .filter((action) => action.type === "tool_call" || action.type === "tool_result")
-    .slice(-MAX_RUNTIME_SNAPSHOT_ITEMS)
-    .map(summarizeAction);
-  const timelineTail = replay.timeline
-    .slice(-MAX_RUNTIME_SNAPSHOT_ITEMS)
-    .map((event) => ({
-      status: event.status,
-      ...(event.message ? { message: sanitizeRuntimeSnapshotText(event.message) } : {}),
-      ...(event.command ? { command: sanitizeRuntimeSnapshotText(event.command) } : {}),
-      ...(event.turnId ? { turnId: event.turnId } : {}),
-      ...(event.toolCallId ? { toolCallId: event.toolCallId } : {}),
-      ...(event.route ? { route: event.route } : {})
-    }));
   const verificationCount = replay.transcript.actions
     .filter((action) => action.type === "verify")
     .length;
@@ -138,10 +110,6 @@ export function createRuntimeSnapshotFromReplay({
   const latestMessage = latestTimelineEvent?.message
     ? sanitizeRuntimeSnapshotText(latestTimelineEvent.message)
     : undefined;
-  const latestAction = actionSummaries.at(-1);
-  const latestVerification = verificationSummaries.at(-1);
-  const latestScreenshot = screenshotSummaries.at(-1);
-  const latestToolCall = toolCallSummaries.at(-1);
   const approvalState = readApprovalState(replay.transcript, state);
 
   const snapshotCurrentTurn = mergeRuntimeCurrentTurnPanel(
@@ -158,10 +126,10 @@ export function createRuntimeSnapshotFromReplay({
       approvalState,
       stopState: isActiveTurnState(state) ? "available" : "inactive",
       ...(latestMessage ? { latestMessage } : {}),
-      ...(latestAction ? { latestAction } : {}),
-      ...(latestVerification ? { latestVerification } : {}),
-      ...(latestScreenshot ? { latestScreenshot } : {}),
-      ...(latestToolCall ? createLatestToolCurrentTurnFields(latestToolCall) : {}),
+      ...(latestTimelineEvent?.turnId ? { turnId: latestTimelineEvent.turnId } : {}),
+      ...(latestTimelineEvent?.toolCallId ? { toolCallId: latestTimelineEvent.toolCallId } : {}),
+      ...(latestTimelineEvent?.route ? { route: latestTimelineEvent.route } : {}),
+      ...(latestTimelineEvent?.status ? { latestToolStatus: latestTimelineEvent.status } : {}),
       source: "runtime-snapshot"
     },
     currentTurn
@@ -179,11 +147,6 @@ export function createRuntimeSnapshotFromReplay({
       verificationCount,
       timelineCount: replay.timeline.length,
       ...(latestMessage ? { latestMessage } : {}),
-      ...(latestToolCall ? { latestToolCall } : {}),
-      screenshots: screenshotSummaries,
-      actions: actionSummaries,
-      verifications: verificationSummaries,
-      timelineTail,
       source: "runtime-snapshot"
     }
   };
@@ -410,121 +373,6 @@ function readRuntimeCurrentTurnCommand(
   return currentTurn?.command ? sanitizeRuntimeSnapshotText(currentTurn.command) : undefined;
 }
 
-function summarizeScreenshot(screenshot: TurnTranscriptScreenshot): Record<string, unknown> {
-  return {
-    stage: screenshot.stage,
-    path: sanitizeRuntimeSnapshotText(screenshot.path),
-    bundleId: screenshot.bundleId,
-    ...(screenshot.pid ? { pid: screenshot.pid } : {}),
-    ...(screenshot.accessibilityTrusted !== undefined
-      ? { accessibilityTrusted: screenshot.accessibilityTrusted }
-      : {}),
-    recommendation: screenshot.grounding.recommendation,
-    sourceCount: screenshot.grounding.sources.length
-  };
-}
-
-function summarizeAction(action: TurnTranscriptAction): Record<string, unknown> {
-  switch (action.type) {
-    case "tool_call":
-      return {
-        type: action.type,
-        turnId: action.turnId,
-        toolCallId: action.toolCallId,
-        route: action.route,
-        status: action.status,
-        command: sanitizeRuntimeSnapshotText(action.command)
-      };
-    case "approval_decision":
-      return {
-        type: action.type,
-        turnId: action.turnId,
-        toolCallId: action.toolCallId,
-        route: action.route,
-        decision: action.decision,
-        ...(action.reason ? { reason: sanitizeRuntimeSnapshotText(action.reason) } : {})
-      };
-    case "tool_result":
-      return {
-        type: action.type,
-        turnId: action.turnId,
-        toolCallId: action.toolCallId,
-        route: action.route,
-        status: action.status,
-        ...(action.summary ? { summary: sanitizeRuntimeSnapshotText(action.summary) } : {}),
-        ...(action.evidenceSummary
-          ? { evidenceSummary: sanitizeRuntimeSnapshotText(action.evidenceSummary) }
-          : {}),
-        artifactCount: action.artifactCount
-      };
-    case "plan":
-      return {
-        type: action.type,
-        providerLabel: action.providerLabel,
-        command: sanitizeRuntimeSnapshotText(action.command),
-        ...(action.rationale ? { rationale: sanitizeRuntimeSnapshotText(action.rationale) } : {})
-      };
-    case "open_session":
-      return { type: action.type, appName: action.appName, pid: action.pid };
-    case "activate_app":
-      return {
-        type: action.type,
-        appName: action.appName,
-        bundleId: action.bundleId,
-        ...(action.pid ? { pid: action.pid } : {})
-      };
-    case "type_text":
-      return {
-        type: action.type,
-        textLength: action.text.length
-      };
-    case "press_key":
-      return { type: action.type, key: action.key };
-    case "observe_finder_selection":
-      return {
-        type: action.type,
-        source: action.source,
-        ...(action.frontmostBundleId ? { frontmostBundleId: action.frontmostBundleId } : {}),
-        ...(action.targetPath ? { targetPath: sanitizeRuntimeSnapshotText(action.targetPath) } : {}),
-        selectedCount: action.selectedCount
-      };
-    case "preview_finder_plan":
-      return {
-        type: action.type,
-        rootPath: sanitizeRuntimeSnapshotText(action.rootPath),
-        operationCount: action.operationCount,
-        destructiveOperationCount: action.destructiveOperationCount,
-        createFolderCount: action.createFolderCount,
-        moveFileCount: action.moveFileCount
-      };
-    case "confirm_finder_plan":
-      return {
-        type: action.type,
-        rootPath: sanitizeRuntimeSnapshotText(action.rootPath),
-        operationCount: action.operationCount,
-        destructiveOperationCount: action.destructiveOperationCount,
-        reason: sanitizeRuntimeSnapshotText(action.reason)
-      };
-    case "recover":
-      return {
-        type: action.type,
-        action: action.action,
-        stage: action.stage,
-        reason: sanitizeRuntimeSnapshotText(action.reason)
-      };
-    case "verify":
-      return summarizeVerification(action);
-    case "switch_control":
-      return {
-        type: action.type,
-        from: action.from,
-        to: action.to,
-        stage: action.stage,
-        reason: sanitizeRuntimeSnapshotText(action.reason)
-      };
-  }
-}
-
 function readApprovalState(transcript: {
   approvalRequired: boolean;
   actions: TurnTranscriptAction[];
@@ -542,29 +390,6 @@ function readApprovalState(transcript: {
   }
 
   return "not-required";
-}
-
-function createLatestToolCurrentTurnFields(
-  latestToolCall: Record<string, unknown>
-): Record<string, unknown> {
-  return {
-    ...(typeof latestToolCall.turnId === "string" ? { turnId: latestToolCall.turnId } : {}),
-    ...(typeof latestToolCall.toolCallId === "string" ? { toolCallId: latestToolCall.toolCallId } : {}),
-    ...(typeof latestToolCall.route === "string" ? { route: latestToolCall.route } : {}),
-    ...(typeof latestToolCall.status === "string" ? { latestToolStatus: latestToolCall.status } : {})
-  };
-}
-
-function summarizeVerification(
-  action: Extract<TurnTranscriptAction, { type: "verify" }>
-): Record<string, unknown> {
-  return {
-    type: action.type,
-    actionType: action.actionType,
-    status: action.status,
-    ...(action.message ? { message: sanitizeRuntimeSnapshotText(action.message) } : {}),
-    ...(action.reason ? { reason: sanitizeRuntimeSnapshotText(action.reason) } : {})
-  };
 }
 
 function sanitizeRuntimeSnapshotText(value: string): string {

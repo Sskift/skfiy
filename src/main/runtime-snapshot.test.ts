@@ -75,10 +75,12 @@ describe("runtime snapshot", () => {
     expect(createRuntimeSnapshotStatePath("/Users/tester"))
       .toBe("/Users/tester/Library/Application Support/skfiy/runtime-snapshot.json");
 
-    expect(createRuntimeSnapshotFromReplay({
+    const snapshot = createRuntimeSnapshotFromReplay({
       replay: createReplay(),
       observedAt: "2026-06-20T10:00:00.000Z"
-    })).toMatchObject({
+    });
+
+    expect(snapshot).toMatchObject({
       schemaVersion: 1,
       observedAt: "2026-06-20T10:00:00.000Z",
       currentTurn: {
@@ -92,22 +94,7 @@ describe("runtime snapshot", () => {
         approvalState: "required",
         stopState: "available",
         latestMessage: "Approval required (low): Read-only terminal command.",
-        latestAction: {
-          type: "verify",
-          actionType: "type_text",
-          status: "passed"
-        },
-        latestVerification: {
-          type: "verify",
-          actionType: "type_text",
-          status: "passed"
-        },
-        latestScreenshot: {
-          stage: "before",
-          path: "/tmp/before.png",
-          recommendation: "structured_first",
-          sourceCount: 0
-        },
+        latestToolStatus: "approval_required",
         source: "runtime-snapshot"
       },
       replay: {
@@ -118,43 +105,17 @@ describe("runtime snapshot", () => {
         verificationCount: 1,
         timelineCount: 1,
         latestMessage: "Approval required (low): Read-only terminal command.",
-        screenshots: [
-          {
-            stage: "before",
-            path: "/tmp/before.png"
-          }
-        ],
-        actions: [
-          {
-            type: "plan",
-            command: "pwd"
-          },
-          {
-            type: "type_text",
-            textLength: 3
-          },
-          {
-            type: "verify",
-            actionType: "type_text",
-            status: "passed"
-          }
-        ],
-        verifications: [
-          {
-            type: "verify",
-            actionType: "type_text",
-            status: "passed"
-          }
-        ],
-        timelineTail: [
-          {
-            status: "approval_required",
-            command: "pwd"
-          }
-        ],
         source: "runtime-snapshot"
       }
     });
+    expect(snapshot.replay).not.toHaveProperty("latestToolCall");
+    expect(snapshot.replay).not.toHaveProperty("screenshots");
+    expect(snapshot.replay).not.toHaveProperty("actions");
+    expect(snapshot.replay).not.toHaveProperty("verifications");
+    expect(snapshot.replay).not.toHaveProperty("timelineTail");
+    expect(snapshot.currentTurn).not.toHaveProperty("latestAction");
+    expect(snapshot.currentTurn).not.toHaveProperty("latestVerification");
+    expect(snapshot.currentTurn).not.toHaveProperty("latestScreenshot");
   });
 
   it("records live task event state even before a replay exists", () => {
@@ -186,8 +147,8 @@ describe("runtime snapshot", () => {
     });
   });
 
-  it("summarizes agent-owned tool lifecycle identity and result evidence", () => {
-    expect(createRuntimeSnapshotFromReplay({
+  it("summarizes agent-owned tool lifecycle state", () => {
+    const snapshot = createRuntimeSnapshotFromReplay({
       replay: {
         transcript: {
           command: "打开 Chrome 测试页面",
@@ -241,7 +202,9 @@ describe("runtime snapshot", () => {
         ]
       },
       observedAt: "2026-06-20T10:01:30.000Z"
-    })).toMatchObject({
+    });
+
+    expect(snapshot).toMatchObject({
       currentTurn: {
         state: "completed",
         command: "打开 Chrome 测试页面",
@@ -256,33 +219,13 @@ describe("runtime snapshot", () => {
       replay: {
         state: "available",
         outcome: "completed",
-        latestToolCall: {
-          type: "tool_result",
-          turnId: "turn-agent-1",
-          toolCallId: "turn-agent-1-tool-1",
-          route: "chrome",
-          status: "completed",
-          evidenceSummary: "Screenshot captured.",
-          artifactCount: 1
-        },
-        timelineTail: [
-          {
-            status: "approval_required",
-            command: "打开 Chrome 测试页面",
-            turnId: "turn-agent-1",
-            toolCallId: "turn-agent-1-tool-1",
-            route: "chrome"
-          },
-          {
-            status: "completed",
-            command: "打开 Chrome 测试页面",
-            turnId: "turn-agent-1",
-            toolCallId: "turn-agent-1-tool-1",
-            route: "chrome"
-          }
-        ]
+        actionCount: 3,
+        timelineCount: 2
       }
     });
+    expect(snapshot.replay).not.toHaveProperty("latestToolCall");
+    expect(snapshot.replay).not.toHaveProperty("timelineTail");
+    expect(JSON.stringify(snapshot.replay)).not.toContain("Screenshot captured.");
   });
 
   it("lets the latest live event refresh replay-derived current turn state", () => {
@@ -343,8 +286,6 @@ describe("runtime snapshot", () => {
     const serialized = JSON.stringify(snapshot);
 
     expect(snapshot.currentTurn.command).toBe("curl https://example.test?token=[redacted]");
-    expect(serialized).toContain("api_key=[redacted]");
-    expect(serialized).toContain("Bearer [redacted]");
     expect(serialized).toContain("secret=[redacted]");
     expect(serialized).not.toContain("super-secret");
     expect(serialized).not.toContain("abc123");

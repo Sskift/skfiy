@@ -342,21 +342,7 @@ describe("assistant-owned Computer Use executor", () => {
       replay: {
         state: "available",
         outcome: "approval_required",
-        latestToolCall: {
-          turnId: "turn-agent-1",
-          toolCallId: "turn-agent-1-tool-1",
-          status: "approval_required",
-          route: "chrome"
-        },
-        timelineTail: expect.arrayContaining([
-          {
-            status: "approval_required",
-            command: baseToolCall.command,
-            turnId: "turn-agent-1",
-            toolCallId: "turn-agent-1-tool-1",
-            route: "chrome"
-          }
-        ])
+        timelineCount: 2
       }
     });
   });
