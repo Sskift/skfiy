@@ -237,8 +237,8 @@ same Chrome host policy used by the CLI and MV3 native-host bridge.
 
 `skfiy status --json` includes a top-level `readiness` summary for runtime,
 dashboard, extension, and `money-run`. It also performs a read-only tmux probe of
-`money-run` and reports `mutatesSession: false`, so dashboards and plugin
-adapters can show long-horizon readiness without controlling the session.
+`money-run` and reports `mutatesSession: false`, so dashboards and MCP clients
+can show long-horizon readiness without controlling the session.
 `skfiy dashboard --json` returns the loopback URL, server PID, auth/update
 metadata, event-store contract, and matching descriptor in one token-free
 launcher response. It also writes
@@ -317,11 +317,6 @@ not loaded into status or Dashboard current state. If the app has written
 `stale-after-turn` with marker age/path status instead of calling the machine a
 clean `freshInstall`. Running `skfiy status` without `--json` prints the same
 high-signal readiness fields as a stable short text summary.
-
-`plugins/skfiy/.mcp.json` points Codex at the installed `skfiy mcp serve
---stdio` command. The Codex plugin is an adapter to the installed product, not a
-runtime replacement; desktop control still goes through skfiy's app policy,
-permission preflight, approval prompts, and replay state.
 
 ## Development
 

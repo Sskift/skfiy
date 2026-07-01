@@ -116,7 +116,7 @@ const COMMANDS: CliCommandDefinition[] = [
   command("chrome install-host", "Install the Chrome Native Messaging host for the current skfiy CLI.", "chrome-host-plan", mutation),
   command("chrome uninstall-host", "Uninstall the Chrome Native Messaging host manifest.", "chrome-host-plan", mutation),
   command("skin import", "Import local licensed pet art into the user skin directory.", "pet-skin-import", mutation),
-  command("mcp serve", "Serve skfiy status and Computer Use tools over MCP stdio for Codex plugins.", "mcp-server")
+  command("mcp serve", "Serve skfiy status and Computer Use tools over MCP stdio.", "mcp-server")
 ];
 
 export function createCliCommandSurface(): CliCommandSurface {

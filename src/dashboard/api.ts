@@ -7,79 +7,74 @@ import type {
 } from "./contracts";
 
 export async function fetchDashboardSnapshot(): Promise<DashboardSnapshot> {
-  const response = await fetch("/snapshot.json", {
-    cache: "no-store"
-  });
-
-  if (!response.ok) {
-    throw new Error(`Snapshot request failed with HTTP ${response.status}.`);
-  }
-
-  return await response.json() as DashboardSnapshot;
+  return fetchDashboardJson<DashboardSnapshot>(
+    "/snapshot.json",
+    "Snapshot request failed",
+    { cache: "no-store" }
+  );
 }
 
 export async function postChromeAccessRecovery(
   request: DashboardChromeAccessRecoveryRequest
 ): Promise<Record<string, unknown>> {
-  const response = await fetch("/api/chrome-control-action", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json"
-    },
-    body: JSON.stringify(request)
-  });
-  const payload = await response.json() as Record<string, unknown>;
-
-  if (!response.ok) {
-    throw new Error(readDashboardApiError(payload) ?? `Chrome access recovery failed with HTTP ${response.status}.`);
-  }
-
-  return payload;
+  return fetchDashboardJson<Record<string, unknown>>(
+    "/api/chrome-control-action",
+    "Chrome access recovery failed",
+    {
+      method: "POST",
+      headers: {
+        "content-type": "application/json"
+      },
+      body: JSON.stringify(request)
+    }
+  );
 }
 
 export async function fetchChromeHostPolicy(): Promise<DashboardChromeHostPolicyResponse> {
-  const response = await fetch("/api/chrome-host-policy", {
-    cache: "no-store"
-  });
-  const payload = await response.json() as Record<string, unknown>;
-
-  if (!response.ok) {
-    throw new Error(readDashboardApiError(payload) ?? `Chrome host policy request failed with HTTP ${response.status}.`);
-  }
-
-  return payload as unknown as DashboardChromeHostPolicyResponse;
+  return fetchDashboardJson<DashboardChromeHostPolicyResponse>(
+    "/api/chrome-host-policy",
+    "Chrome host policy request failed",
+    { cache: "no-store" }
+  );
 }
 
 export async function postChromeHostPolicyAction(
   request: DashboardChromeHostPolicyActionRequest
 ): Promise<DashboardChromeHostPolicyResponse> {
-  const response = await fetch("/api/chrome-host-policy", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json"
-    },
-    body: JSON.stringify(request)
-  });
-  const payload = await response.json() as Record<string, unknown>;
-
-  if (!response.ok) {
-    throw new Error(readDashboardApiError(payload) ?? `Chrome host policy request failed with HTTP ${response.status}.`);
-  }
-
-  return payload as unknown as DashboardChromeHostPolicyResponse;
+  return fetchDashboardJson<DashboardChromeHostPolicyResponse>(
+    "/api/chrome-host-policy",
+    "Chrome host policy request failed",
+    {
+      method: "POST",
+      headers: {
+        "content-type": "application/json"
+      },
+      body: JSON.stringify(request)
+    }
+  );
 }
 
 export async function fetchProviderSettings(): Promise<DashboardProviderSettingsResponse> {
-  const response = await fetch("/api/provider-settings", {
-    cache: "no-store"
-  });
+  return fetchDashboardJson<DashboardProviderSettingsResponse>(
+    "/api/provider-settings",
+    "Provider settings request failed",
+    { cache: "no-store" }
+  );
+}
+
+async function fetchDashboardJson<T>(
+  url: string,
+  fallbackMessage: string,
+  init: RequestInit
+): Promise<T> {
+  const response = await fetch(url, init);
   const payload = await response.json() as Record<string, unknown>;
 
   if (!response.ok) {
-    throw new Error(readDashboardApiError(payload) ?? `Provider settings request failed with HTTP ${response.status}.`);
+    throw new Error(readDashboardApiError(payload) ?? `${fallbackMessage} with HTTP ${response.status}.`);
   }
 
-  return payload as unknown as DashboardProviderSettingsResponse;
+  return payload as T;
 }
 
 function readDashboardApiError(payload: Record<string, unknown>): string | undefined {

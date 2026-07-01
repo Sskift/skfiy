@@ -515,7 +515,7 @@ describe("CLI command surface", () => {
     });
   });
 
-  it("lets MCP JSON diagnostics exit instead of waiting for a long-running plugin session", async () => {
+  it("lets MCP JSON diagnostics exit instead of waiting for a long-running stdio session", async () => {
     const stdout: string[] = [];
     let closed = false;
 
@@ -545,7 +545,7 @@ describe("CLI command surface", () => {
     });
   });
 
-  it("runs real MCP stdio transport for non-json plugin sessions", async () => {
+  it("runs real MCP stdio transport for non-json sessions", async () => {
     const stdout: string[] = [];
     const stderr: string[] = [];
     const statusInputs: unknown[] = [];
