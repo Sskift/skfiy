@@ -60,8 +60,8 @@ Out of scope:
   Repair Gate; unknown or not-yet-adapted app requests must clarify or refuse
   until a named adapter contract, policy checks, and explicit smoke verification exist.
   Generic visible-app control remains a staged readiness gap, not a permanent
-  Computer Use boundary. Shared action-runner and app-capabilities are internal
-  building blocks until a route has an adapter contract and explicit verification.
+  Computer Use boundary. Shared action-runner primitives are internal building
+  blocks until a route has an adapter contract and explicit verification.
 
 Manual blocker policy:
 
@@ -80,7 +80,7 @@ Manual blocker policy:
 | Agent-first assistant turn | User input enters an assistant turn first. The agent may answer, clarify, refuse, request confirmation, or call Computer Use. | Computer Use is not a separate user mode. CLI providers must not directly execute desktop actions from pet chat. | `src/main/assistant-agent.test.ts`, `src/main/assistant-chat.test.ts`, `src/main/task-routing.test.ts`. |
 | External text input | skfiy can process text produced elsewhere as a normal assistant turn. | skfiy does not own audio capture, dictation, speech recognition, transcript collection, or input-method wrapping. | Boundary `rg` over README, docs, and source. |
 | Desktop Computer Use | Observe verified app routes, capture screenshots, activate apps through route policy, click, type, drag, scroll, press keys, wait, and write replay state. | No permission means no desktop control. The helper must not silently send screenshots or command output to remote services. Shared primitives are reusable internals; route readiness requires a named adapter contract and explicit verification. | `src/main/computer-use/*` tests and packaged UI/Ghostty/Finder smokes. |
-| Permission and session gate | Screen Recording gates screenshots; Accessibility gates activation, pointer, and keyboard actions; loginwindow or sleeping display blocks control. | Approval bypass never bypasses macOS TCC. Finder Automation and browser permissions are separate integration gates. | `src/main/computer-use/app-capabilities.test.ts`, `npm run smoke:desktop-session`. |
+| Permission and session gate | Screen Recording gates screenshots; Accessibility gates activation, pointer, and keyboard actions; loginwindow or sleeping display blocks control. | Approval bypass never bypasses macOS TCC. Finder Automation and browser permissions are separate integration gates. | `src/main/permissions.test.ts`, `src/main/desktop-session-preflight.test.ts`, `npm run smoke:desktop-session`. |
 | Ghostty, Chromium, and Finder fixtures | These are the first real regression targets. Ghostty handles terminal turns, Chromium/Chrome handles browser bridge turns, Finder handles file organization and drag/drop. | These fixtures do not define the permanent product boundary. Frontmost or other app routes require an explicit adapter contract and smoke verification before they are ready. | Focused adapter tests plus `smoke:ghostty`, `smoke:chrome`, and `smoke:finder`. |
 | Browser bridge | Chromium/Chrome bridge provides DOM/current-tab observation, page actions, native-host heartbeat, and host policy. | Browser bridge is not a substitute for Screen Recording/Accessibility. Default field validation should avoid the user's daily Chrome profile; desktop screenshot fallback remains a lower-level Computer Use recovery path, not a `smoke:chrome` product lane. | Chrome extension/native host tests and `smoke:chrome`. |
 | Approval and risk | Read-only actions can proceed; local mutation requires approval; destructive, privileged, installer-pipe, credential, payment, or external-message workflows require stronger gates or refusal. | Approval bypass is for reducing test friction only; strict/ask mode is required when validating safety behavior. | Risk-policy, orchestrator tests, and smoke lanes that exercise approval state. |

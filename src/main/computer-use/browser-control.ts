@@ -1,18 +1,3 @@
-export type BrowserControlMode =
-  | "structured_cdp"
-  | "screenshot_fallback"
-  | "unavailable";
-
-export interface BrowserControlCapability {
-  cdpEndpoint?: string;
-  screenshotFallbackAvailable: boolean;
-}
-
-export interface BrowserControlModeDecision {
-  mode: BrowserControlMode;
-  reason: string;
-}
-
 export type BrowserStructuredAction =
   | { type: "navigate"; url: string }
   | { type: "fill_selector"; selector: string; value: string }
@@ -23,29 +8,6 @@ export type BrowserStructuredAction =
 export interface CdpCommand {
   method: string;
   params: Record<string, unknown>;
-}
-
-export function selectBrowserControlMode(
-  capability: BrowserControlCapability
-): BrowserControlModeDecision {
-  if (capability.cdpEndpoint) {
-    return {
-      mode: "structured_cdp",
-      reason: "Chrome DevTools Protocol endpoint is available."
-    };
-  }
-
-  if (capability.screenshotFallbackAvailable) {
-    return {
-      mode: "screenshot_fallback",
-      reason: "Structured browser control is unavailable; use screenshot Computer Use."
-    };
-  }
-
-  return {
-    mode: "unavailable",
-    reason: "No browser control channel is available."
-  };
 }
 
 export function buildCdpCommand(action: BrowserStructuredAction): CdpCommand {
