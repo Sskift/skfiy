@@ -323,47 +323,17 @@ high-signal readiness fields as a stable short text summary.
 skfiy has a mandatory workflow contract for user-facing tests:
 [docs/development-workflow.md](docs/development-workflow.md).
 
-Important: `npm start`, Vite, direct Electron launches, `tmux`, and shell
-background processes are development-only. A user-visible demo must run from a
-compiled macOS app bundle with a stable permission identity.
+Detailed packaged smoke lanes, quiet blockers, and desktop session rules live in
+the workflow doc. User-visible validation must run from `dist/skfiy.app`; `npm
+start`, Vite, direct Electron, `tmux`, and source-tree launchers are
+development-only.
 
 ```bash
 npm install
-npm test -- --run
 npm run typecheck
+npm test -- --run
 npm run build
-./dist/skfiy commands --json
-./dist/skfiy status --json
-./dist/skfiy doctor --json
-npm run smoke:desktop-session
-npm run smoke:ui
-npm run smoke:chrome
-npm run smoke:dashboard
-npm run smoke:money-run -- --direct-tmux
 ```
-
-The UI smoke uses the compiled app bundle, drags the real desktop pet upward,
-checks the native window bounds changed, verifies the post-drag click is
-suppressed, and then clicks the pet to capture permission onboarding status.
-The dashboard smoke launches the compiled CLI dashboard with an isolated HOME,
-then runs the compiled CLI again as `skfiy status --json` without
-`--dashboard-url`; passing status requires status to auto-discover the
-dashboard from `dashboard-server.json` and match the dashboard URL, PID, state
-path, readiness, and Chrome host-policy API probe.
-
-Run `smoke:desktop-session` before Computer Use product smokes when the machine
-has just been unlocked or permission state looks inconsistent. It records the
-packaged helper's display sleep state, active app, and a screenshot black-screen
-analysis; `blocked` with `mainDisplayAsleep=true`, `com.apple.loginwindow`, or
-`isLikelyBlack=true` is an environment blocker, not a missing TCC grant.
-Screen Recording and Accessibility are the product blockers for Computer Use;
-other helper permission fields are diagnostic unless a future feature explicitly
-uses them.
-
-`smoke:money-run -- --direct-tmux` is a quiet read-only diagnostic for the
-long-horizon supervision path. It does not create sessions, send keys, attach,
-detach, or mutate panes; it only runs `tmux has-session`, `list-windows`,
-`list-panes`, and `capture-pane -p`.
 
 For renderer iteration, run `npm run dev:renderer`, then launch the built main
 process in another terminal with `npm run dev:electron`.

@@ -17,15 +17,7 @@ describe("Chrome extension manifest", () => {
 
     expect(missingFiles).toEqual([]);
 
-    const manifest = JSON.parse(readExtensionFile("manifest.json")) as {
-      manifest_version?: number;
-      background?: { service_worker?: string; type?: string };
-      action?: { default_popup?: string };
-      version?: string;
-      permissions?: string[];
-      host_permissions?: string[];
-      optional_host_permissions?: string[];
-    };
+    const manifest = JSON.parse(readExtensionFile("manifest.json"));
 
     expect(manifest.manifest_version).toBe(3);
     expect(manifest.background).toMatchObject({

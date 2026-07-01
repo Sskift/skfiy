@@ -7,8 +7,7 @@ have been folded into the active plan, canonical docs, or tests.
 
 ## Canonical Docs
 
-- `../README.md`: product positioning, current local verification, and smoke
-  command overview.
+- `../README.md`: product positioning and local development entry point.
 - `development-workflow.md`: mandatory testing contract for product-path
   validation through `dist/skfiy.app` and packaged smoke gates.
 - `chrome-extension-setup.md`: canonical Chrome extension setup, permission,

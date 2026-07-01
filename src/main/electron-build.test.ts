@@ -8,42 +8,7 @@ describe("Electron build wiring", () => {
     const packageJson = JSON.parse(
       readFileSync(path.join(process.cwd(), "package.json"), "utf8")
     ) as { bin?: Record<string, string>; name: string; scripts: Record<string, string> };
-    const packagingModuleUrl = pathToFileURL(
-      path.join(process.cwd(), "scripts/package-macos-app.mjs")
-    ).href;
-    const packaging = await import(packagingModuleUrl) as {
-      ELECTRON_APP_COPY_OPTIONS: {
-        recursive: boolean;
-        verbatimSymlinks: boolean;
-      };
-      createPackagePlan: (options: {
-        rootDir: string;
-        electronAppPath: string;
-      }) => {
-        appBundlePath: string;
-        adhocSignCommand: {
-          command: string;
-          args: string[];
-        };
-        verifyCodeSignCommand: {
-          command: string;
-          args: string[];
-        };
-        bundleIdentifier: string;
-        bundledAppPath: string;
-        bundledExecutablePath: string;
-        bundledHelperPath: string;
-        cliShimPath: string;
-        nestedCodePaths: string[];
-        sourceCliShimPath: string;
-      };
-      createAdhocCodeSignCommand: (appPath: string) => {
-        command: string;
-        args: string[];
-      };
-      createNativeMessagingSafeCliShim: (source: string, nodePath?: string) => string;
-      setInfoPlistString: (plist: string, key: string, value: string) => string;
-    };
+    const packaging = await loadPackagingModule();
     const packagePlan = packaging.createPackagePlan({
       rootDir: "/repo",
       electronAppPath: "/repo/node_modules/electron/dist/Electron.app"
@@ -135,12 +100,7 @@ describe("Electron build wiring", () => {
   });
 
   it("inserts new Info.plist strings at the root dictionary instead of nested dictionaries", async () => {
-    const packagingModuleUrl = pathToFileURL(
-      path.join(process.cwd(), "scripts/package-macos-app.mjs")
-    ).href;
-    const packaging = await import(packagingModuleUrl) as {
-      setInfoPlistString: (plist: string, key: string, value: string) => string;
-    };
+    const packaging = await loadPackagingModule();
     const plist = `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0">
 <dict>
@@ -165,12 +125,7 @@ describe("Electron build wiring", () => {
   });
 
   it("removes Info.plist string entries by key", async () => {
-    const packagingModuleUrl = pathToFileURL(
-      path.join(process.cwd(), "scripts/package-macos-app.mjs")
-    ).href;
-    const packaging = await import(packagingModuleUrl) as {
-      removeInfoPlistString: (plist: string, key: string) => string;
-    };
+    const packaging = await loadPackagingModule();
     const plist = `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0">
 <dict>
@@ -188,3 +143,9 @@ describe("Electron build wiring", () => {
     expect(next).toContain("<key>CFBundleName</key>");
   });
 });
+
+async function loadPackagingModule() {
+  return import(pathToFileURL(
+    path.join(process.cwd(), "scripts/package-macos-app.mjs")
+  ).href);
+}

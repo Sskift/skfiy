@@ -244,41 +244,9 @@ describe("desktop session preflight script", () => {
 });
 
 async function importPreflightScript() {
-  return await import(
+  return import(
     pathToFileURL(path.join(process.cwd(), "scripts", "desktop-session-preflight.mjs")).href
-  ) as {
-    analyzePngImage: (buffer: Buffer) => {
-      width: number;
-      height: number;
-      isLikelyBlack: boolean;
-      nonBlackCount: number;
-    };
-    createGenericDesktopCapabilityReadiness: (input: Record<string, unknown>) => {
-      target: string;
-      status: string;
-      capabilities: Array<{
-        id: string;
-        status: string;
-        blockers: Array<Record<string, unknown>>;
-      }>;
-    };
-    classifyDesktopSessionPreflight: (report: Record<string, unknown>) => string;
-    explainDesktopSessionPreflight: (report: Record<string, unknown>) => string;
-    runDesktopSessionPreflight: (options: {
-      appPath: string;
-      helperPath: string;
-      screenshotOutputPath: string;
-    }, io: {
-      mkdir: (path: string, options: { recursive: boolean }) => Promise<void>;
-      execFile: (file: string, args: string[], options: { maxBuffer: number }) => Promise<{
-        stdout: string;
-        stderr: string;
-      }>;
-      exists: (path: string) => boolean;
-      stat: (path: string) => Promise<{ size: number }>;
-      readFile: (path: string) => Promise<Buffer>;
-    }) => Promise<Record<string, unknown>>;
-  };
+  );
 }
 
 function createPng({
