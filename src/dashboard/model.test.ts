@@ -45,7 +45,7 @@ describe("readChromeControlState", () => {
         extension: {
           ...extension,
           browserContext: {
-            state: "blocked_by_chrome_host_permission",
+            state: "blocked",
             source: "extension.connection.pageControl",
             reason: "Chrome host permission missing.",
             nextAction: "Grant site access"
@@ -132,7 +132,7 @@ describe("readUserAttentionSummary", () => {
         extension: {
           ...extension,
           browserContext: {
-            state: "blocked_by_chrome_host_permission",
+            state: "blocked",
             source: "runtime-health",
             reason: "Chrome host permission missing.",
             nextAction: "Grant site access"

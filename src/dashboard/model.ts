@@ -195,7 +195,10 @@ function readDashboardBrowserContextSummary(
   browserContext: Record<string, unknown> | undefined,
   pageControl: Record<string, unknown> | undefined
 ): DashboardBrowserContextSummary {
-  const state = readBrowserContextState(readString(browserContext?.state), pageControl);
+  const rawState = readString(browserContext?.state);
+  const state: DashboardBrowserContextState = (
+    rawState === "ready" || rawState === "blocked" || rawState === "stale" || rawState === "missing" || rawState === "not-probed"
+  ) ? rawState : rawState ? "not-probed" : "missing";
   const title = readString(browserContext?.title);
   const url = readString(browserContext?.url);
   const nextAction = readString(browserContext?.nextAction);
@@ -220,42 +223,6 @@ function readDashboardBrowserContextSummary(
     reason,
     nextAction
   };
-}
-
-function readBrowserContextState(
-  rawState: string | undefined,
-  pageControl: Record<string, unknown> | undefined
-): DashboardBrowserContextState {
-  if (!rawState) {
-    return "missing";
-  }
-  if (rawState === "partial") {
-    return "ready";
-  }
-  if (
-    rawState === "ready"
-    || rawState === "stale"
-    || rawState === "missing"
-    || rawState === "not-probed"
-  ) {
-    return rawState;
-  }
-  if (
-    rawState.startsWith("blocked")
-    || [
-      "unavailable",
-      "active_tab_unavailable",
-      "content_script_not_loaded",
-      "not_loaded",
-      "sensitive-paused",
-      "needs_confirmation"
-    ].includes(rawState)
-    || isChromePageControlUnsupportedPage(pageControl)
-  ) {
-    return "blocked";
-  }
-
-  return readString(pageControl?.state) === "stale" ? "stale" : "not-probed";
 }
 
 function readChromeExtensionId(

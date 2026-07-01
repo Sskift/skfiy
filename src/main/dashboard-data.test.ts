@@ -452,6 +452,12 @@ describe("dashboard snapshot data", () => {
       state: "blocked_by_host_policy",
       nextAction: "Allow the current host in dashboard Chrome policy, then rerun diagnostics."
     }));
+    expect(snapshot.runtimeHealth.extension).toMatchObject({
+      browserContext: {
+        state: "blocked",
+        reason: "Host policy has not allowed this page."
+      }
+    });
     expect(snapshot.alerts).not.toContainEqual(expect.objectContaining({
       code: "page-control-missing"
     }));

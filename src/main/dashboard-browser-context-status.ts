@@ -79,7 +79,7 @@ export function createDashboardBrowserContextSummary(
   const context = normalizeBrowserPageContext(raw);
   return {
     schemaVersion: 1,
-    state: context.state,
+    state: readDashboardBrowserContextProductState(context.state),
     source,
     ...(context.url ? { url: context.url } : {}),
     ...(context.title ? { title: context.title } : {}),
@@ -87,6 +87,25 @@ export function createDashboardBrowserContextSummary(
     ...(context.reason ? { reason: context.reason } : {}),
     ...(context.nextAction ? { nextAction: context.nextAction } : {})
   };
+}
+
+function readDashboardBrowserContextProductState(state: string): string {
+  if (state === "partial") {
+    return "ready";
+  }
+  if (["ready", "stale", "missing", "not-probed"].includes(state)) {
+    return state;
+  }
+  return [
+    "blocked",
+    "blocked_by_chrome_host_permission",
+    "blocked_by_host_policy",
+    "active_tab_unavailable",
+    "content_script_not_loaded",
+    "not_loaded",
+    "sensitive-paused",
+    "unavailable"
+  ].includes(state) ? "blocked" : "not-probed";
 }
 
 function createDashboardBrowserContextMissingSummary(source: string): Record<string, unknown> {

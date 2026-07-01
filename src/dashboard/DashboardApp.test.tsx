@@ -57,7 +57,7 @@ describe("DashboardApp", () => {
     const blockedSnapshot = createDashboardSnapshotFixture({
       extension: {
         browserContext: {
-          state: "blocked_by_chrome_host_permission",
+          state: "blocked",
           source: "runtime-health",
           reason: "Chrome host permission missing",
           nextAction: "Grant site access"
@@ -115,7 +115,7 @@ describe("DashboardApp", () => {
           }
         },
         browserContext: {
-          state: "blocked_by_chrome_host_permission",
+          state: "blocked",
           source: "extension.connection.pageControl",
           reason: "Chrome host permission missing",
           nextAction: "Open the skfiy extension popup and click Grant https://mew-test.bytedance.net/* + <all_urls> and observe."
