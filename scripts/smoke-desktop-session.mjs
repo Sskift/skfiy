@@ -5,13 +5,11 @@ import { acquireSmokeLock } from "./smoke-lock.mjs";
 import {
   createDefaultDesktopSessionPreflightOptions,
   createDesktopSessionPreflightHelpText,
+  createGenericDesktopCapabilityReadiness,
   explainDesktopSessionPreflightEvidence,
   parseDesktopSessionPreflightArgs,
   runDesktopSessionPreflight
 } from "./desktop-session-preflight.mjs";
-import {
-  createGenericDesktopCapabilityReadiness
-} from "./smoke-desktop-preflight.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(SCRIPT_DIR, "..");

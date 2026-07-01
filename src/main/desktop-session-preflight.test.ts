@@ -90,7 +90,7 @@ describe("desktop session preflight script", () => {
   it("creates generic desktop app capability readiness", async () => {
     const {
       createGenericDesktopCapabilityReadiness
-    } = await importSmokePreflightScript();
+    } = await importPreflightScript();
 
     const readiness = createGenericDesktopCapabilityReadiness({
       permissions: {
@@ -254,6 +254,15 @@ async function importPreflightScript() {
       isLikelyBlack: boolean;
       nonBlackCount: number;
     };
+    createGenericDesktopCapabilityReadiness: (input: Record<string, unknown>) => {
+      target: string;
+      status: string;
+      capabilities: Array<{
+        id: string;
+        status: string;
+        blockers: Array<Record<string, unknown>>;
+      }>;
+    };
     classifyDesktopSessionPreflightEvidence: (evidence: Record<string, unknown>) => string;
     explainDesktopSessionPreflightEvidence: (evidence: Record<string, unknown>) => string;
     runDesktopSessionPreflight: (options: {
@@ -271,22 +280,6 @@ async function importPreflightScript() {
       stat: (path: string) => Promise<{ size: number }>;
       readFile: (path: string) => Promise<Buffer>;
     }) => Promise<Record<string, unknown>>;
-  };
-}
-
-async function importSmokePreflightScript() {
-  return await import(
-    pathToFileURL(path.join(process.cwd(), "scripts", "smoke-desktop-preflight.mjs")).href
-  ) as {
-    createGenericDesktopCapabilityReadiness: (input: Record<string, unknown>) => {
-      target: string;
-      status: string;
-      capabilities: Array<{
-        id: string;
-        status: string;
-        blockers: Array<Record<string, unknown>>;
-      }>;
-    };
   };
 }
 

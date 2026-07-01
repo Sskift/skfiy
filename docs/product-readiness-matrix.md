@@ -1,243 +1,63 @@
 # skfiy Product Readiness Matrix
 
-Updated: 2026-06-27
-Cleanup baseline commit: `d97f542`
+Updated: 2026-07-01
 
-This document is the supervisor-facing convergence checklist for the active
-agent and Computer Use work. It does not replace
-`docs/superpowers/plans/2026-06-23-pet-agent-browser-dashboard.md`; it turns that plan
-into grouped ownership, QA/SRE gates, and real-scenario acceptance checks.
-
-## Supervisor Workflow
-
-1. Keep work grouped by independent product lines:
-   - Agent and routing
-   - Dashboard and settings
-   - Computer Use adapters
-   - Browser bridge
-   - Build and smoke validation
-   - Product experience and visual hierarchy
-   - Product boundary and capability matrix
-2. Use subagents for independent audit or implementation slices with disjoint
-   write ownership.
-3. The supervisor reviews every subagent result for:
-   - product-boundary fit
-   - changed files and conflict risk
-   - focused test results
-   - real-scenario result or a recorded manual-authorization skip
-4. Do not mark a feature ready because unit tests pass alone. A feature is ready
-   only when its product-path smoke or equivalent real scenario is either
-   passing or explicitly blocked by a manual macOS authorization/preflight state.
-5. Keep exactly one active plan under `docs/superpowers/plans/`. Fold durable
-   decisions back into that plan or canonical docs so stale handoffs do not
-   compete with current direction.
+This matrix is a short companion to the active Repair Gate plan:
+`docs/superpowers/plans/2026-06-23-pet-agent-browser-dashboard.md`.
+The active plan remains the source of truth for task order and verification.
 
 ## Product Boundary
 
-skfiy is a local-first macOS desktop pet that fronts a Background Agent. The pet
-opens the assistant turn; Computer Use is a permissioned tool layer the agent can
-call after skfiy validates policy, permissions, risk, and approval.
+skfiy is a local-first macOS desktop pet for a Background Agent. Computer Use is
+the permissioned tool layer the agent can request after skfiy checks policy,
+permissions, risk, and approval.
 
-In scope:
+The final product goal is broad Computer Use across desktop apps. The current
+Repair Gate only treats these routes as validated enough for regression work:
 
-- Text-based assistant turns.
-- Codex, Claude Code, and Hermes Background Agent provider configuration.
-- Permissioned desktop observation and action through the packaged app.
-- Ghostty, Chromium/Chrome, Finder, screenshot, replay, approval, stop, and
-  verification results.
-- Local dashboard for status, settings, readiness, replay.
+- Ghostty terminal turns.
+- Chrome/Chromium Browser Context and page-control bridge.
+- Finder file workflows with explicit macOS Automation permission.
+- tmux money-run supervision through read-only probes.
 
-Out of scope:
+Generic visible-app control is a staged readiness gap, not a permanent product
+boundary. New app routes need an adapter contract, policy checks, and quiet
+validation before they become product claims.
 
-- Owned audio capture.
-- Dictation.
-- Speech recognition providers.
-- Input-method integration.
-- Hidden desktop mutation without visible approval/risk state.
-- Product claims that require `npm start`, Vite, tmux, or helper-only paths.
-- The final Computer Use goal is broad desktop/app control. Ghostty,
-  Chromium/Chrome, Finder, and tmux are the verified routes in the current
-  Repair Gate; unknown or not-yet-adapted app requests must clarify or refuse
-  until a named adapter contract, policy checks, and explicit smoke verification exist.
-  Generic visible-app control remains a staged readiness gap, not a permanent
-  Computer Use boundary. Shared action-runner primitives are internal building
-  blocks until a route has an adapter contract and explicit verification.
+## Status Rules
 
-Manual blocker policy:
+- `status`, `doctor`, and Dashboard must show current live state.
+- Historical `.skfiy-smoke` JSON is debugging output only.
+- Old smoke output must not decide readiness, current turn state, Finder
+  Automation status, Browser Context readiness, or Dashboard next action.
+- Manual macOS authorization, locked desktop sessions, provider auth/quota
+  failures, Chrome host-policy blockers, Chrome optional-permission blockers,
+  and money-run inspection failures are typed blockers.
 
-- Skip and record when macOS requires Screen Recording, Accessibility, Finder
-  Automation, an unlocked desktop session, or browser extension authorization.
-- Do not replace skipped real checks with dev-server or helper-only checks.
-- Rerun the same smoke after authorization is available.
-- Keep provider auth/quota failures, stale dashboard build identity, Chrome
-  host-policy or optional-permission failures, and money-run inspection failures
-  as typed blockers rather than folding them into generic readiness failures.
+## Readiness Matrix
 
-## Capability Matrix
+| Area | Current contract | Verification |
+| --- | --- | --- |
+| Background Agent | Codex, Claude Code, and Hermes readiness distinguish binary discovery, version probe, bounded chat dry-run, and typed auth/quota/permission blockers. | `src/main/assistant-agent.test.ts`, `src/main/provider-readiness-smoke-script.test.ts`, `npm run smoke:provider-readiness -- --output .skfiy-smoke/provider-readiness-current.json` |
+| Runtime status | CLI and Dashboard separate live runtime/current-turn/permission/extension/dashboard state from historical smoke output and stale snapshots. | `src/main/cli-command-surface.test.ts`, `src/main/dashboard-data.test.ts`, `src/main/runtime-evidence.test.ts` |
+| Dashboard first scan | First screen answers: can skfiy chat, can it see Browser Context, and is anything waiting on the user. Operator detail stays secondary. | `src/dashboard/DashboardApp.test.tsx`, `src/main/dashboard-smoke-script.test.ts`, `npm run smoke:dashboard -- --cli dist/skfiy --require-passed --output .skfiy-smoke/dashboard-current.json` |
+| Browser Context | Host policy, Chrome optional host permission, content script state, capture permission, and current-tab state are reported separately. CLI and Dashboard next action point to the same recovery path. | Chrome extension/native-host/page-control tests, `npm run smoke:chrome -- --app dist/skfiy.app --require-passed --output .skfiy-smoke/chrome-current.json` |
+| Desktop session | Screen Recording gates screenshots; Accessibility gates activation, pointer, and keyboard actions; locked or sleeping desktops block control. | `src/main/permissions.test.ts`, `src/main/desktop-session-preflight.test.ts`, `npm run smoke:desktop-session -- --output .skfiy-smoke/desktop-session-current.json` |
+| Ghostty and Finder field lanes | Default field smokes stay quiet and return typed blockers when they would require manual desktop control. | `src/main/smoke-script.test.ts`, `src/main/finder-smoke-script.test.ts` |
+| money-run | Default supervision uses read-only tmux probes and does not mutate sessions. | `npm run smoke:money-run -- --direct-tmux --session money-run --output .skfiy-smoke/money-run-current.json` |
+| Product boundary | Docs do not describe Computer Use as a chat mode and do not treat generic visible-app control as permanently out of scope. | Boundary `rg` over README, docs, source, and scripts |
 
-| Capability | Expected behavior | Boundary | Verification |
-| --- | --- | --- | --- |
-| Agent-first assistant turn | User input enters an assistant turn first. The agent may answer, clarify, refuse, request confirmation, or call Computer Use. | Computer Use is not a separate user mode. CLI providers must not directly execute desktop actions from pet chat. | `src/main/assistant-agent.test.ts`, `src/main/assistant-chat.test.ts`, `src/main/task-routing.test.ts`. |
-| External text input | skfiy can process text produced elsewhere as a normal assistant turn. | skfiy does not own audio capture, dictation, speech recognition, transcript collection, or input-method wrapping. | Boundary `rg` over README, docs, and source. |
-| Desktop Computer Use | Observe verified app routes, capture screenshots, activate apps through route policy, click, type, drag, scroll, press keys, wait, and write replay state. | No permission means no desktop control. The helper must not silently send screenshots or command output to remote services. Shared primitives are reusable internals; route readiness requires a named adapter contract and explicit verification. | `src/main/computer-use/*` tests, packaged UI smoke, and route-specific typed blockers. |
-| Permission and session gate | Screen Recording gates screenshots; Accessibility gates activation, pointer, and keyboard actions; loginwindow or sleeping display blocks control. | Approval bypass never bypasses macOS TCC. Finder Automation and browser permissions are separate integration gates. | `src/main/permissions.test.ts`, `src/main/desktop-session-preflight.test.ts`, `npm run smoke:desktop-session`. |
-| Ghostty, Chromium, and Finder fixtures | These are the first real regression targets. Ghostty handles terminal turns, Chromium/Chrome handles browser bridge turns, Finder handles file organization and drag/drop. | These fixtures do not define the permanent product boundary. Routes that need manual desktop control return typed blockers until their adapter and quiet validation are ready. | Focused adapter tests plus `smoke:chrome`; Ghostty and Finder field smokes report typed blockers. |
-| Browser bridge | Chromium/Chrome bridge provides DOM/current-tab observation, page actions, native-host heartbeat, and host policy. | Browser bridge is not a substitute for Screen Recording/Accessibility. Default field validation should avoid the user's daily Chrome profile; desktop screenshot fallback remains a lower-level Computer Use recovery path, not a `smoke:chrome` product lane. | Chrome extension/native host tests and `smoke:chrome`. |
-| Approval and risk | Read-only actions can proceed; local mutation requires approval; destructive, privileged, installer-pipe, credential, payment, or external-message workflows require stronger gates or refusal. | Approval bypass is for reducing test friction only; strict/ask mode is required when validating safety behavior. | Risk-policy, orchestrator tests, and smoke lanes that exercise approval state. |
-| Stop and replay | Escape/global stop cancels the current turn where possible, shows `Task stopped.`, and preserves replay/current-turn state. | Stop is not an undo mechanism for already executed external side effects. Replay is an audit log, not continuous screen recording. | Stop-hotkey, runtime snapshot, UI smoke, and dashboard tests. |
-| money-run supervision | Long-horizon supervision uses read-only tmux probes and explicit approval before mutation. | skfiy product path must not depend on tmux. Direct tmux mode is diagnostic only and must not drive Dashboard first-scan state. | `smoke:money-run -- --direct-tmux`. |
+## Default Verification
 
-## Workstream Matrix
-
-| Workstream | Expected capability | Code to inspect | Real acceptance |
-| --- | --- | --- | --- |
-| Agent and routing | Every user request enters an assistant turn; the agent can answer, clarify, refuse, request confirmation, or call Computer Use tools. | `src/main/assistant-agent.ts`, `src/main/task-routing.ts`, `src/main/main.ts`, focused agent/routing tests. | Chat request stays in agent; Ghostty/Chrome/Finder requests produce structured turn/tool state; stop cancels queued work. |
-| Dashboard and settings | Dashboard answers whether skfiy can chat, see Browser Context, and needs user attention before exposing deeper operator details. It also exposes provider readiness, permission state, current turn, replay, Browser Context, Computer Use tool status, and dashboard build identity. | `src/dashboard/*`, `src/main/dashboard-server.ts`, `src/main/dashboard-provider-settings.ts`, `src/main/dashboard-data.ts`, dashboard tests. | `npm run smoke:dashboard -- --cli dist/skfiy --require-passed --output .skfiy-smoke/dashboard-<commit>.json`; `npm run smoke:provider-readiness -- --output .skfiy-smoke/provider-readiness-<commit>.json`. |
-| Computer Use adapters | Agent tool layer can observe, act, verify, stop, and replay for currently verified routes such as Ghostty, Finder, Chromium/Chrome, and future routes after contract, policy, and quiet route validation. | `src/main/computer-use/*`, `src/main/task-routing.ts`, adapter tests, smoke scripts. | UI and Chrome packaged smokes pass; Ghostty and Finder field smokes report typed blockers until quiet route validation exists. |
-| Browser bridge | Chromium extension and native host can observe, navigate, click, type, scroll, reload, and report permission/host failures. | `chrome-extension/*`, `src/main/chrome-native-host.ts`, `src/main/chrome-extension-page-control.ts`, Chrome tests. | `npm run smoke:chrome -- --app dist/skfiy.app --require-passed --output .skfiy-smoke/chrome-<commit>.json`. |
-| Product experience | The pet and Dashboard are useful without making the user parse operator details first. | `src/renderer/App.tsx`, `src/renderer/styles.css`, `src/dashboard/DashboardApp.tsx`, `src/dashboard/styles.css`, active plan Task 12. | First scan answers chat readiness, Browser Context, and user attention; smoke detail stays reachable but secondary. |
-| Product boundary | Docs, tests, UI, and templates do not reintroduce obsolete audio/dictation/input-method product paths. | README, canonical docs, issue templates, package scripts, negative tests. | Boundary `rg` is manually reviewed; allowed hits are boundary docs, negative tests, Chrome's `Google Network Speech` diagnostic name, packaging removal of old macOS permission keys, and turn replay transcript context. |
-
-## Audit Queue
-
-These items are the current supervisor queue. A subagent audit can add items,
-but implementation should stay in disjoint work packages.
-
-## Product/UX Consolidation Plan
-
-The 2026-06-26 product review found that skfiy's core direction is now clear:
-local-first desktop pet, Background Agent first, Browser Context as an
-enhancement, and Computer Use as a permissioned tool layer. The remaining gap is
-not raw capability; it is default product hierarchy.
-
-The current implementation package is active plan Task 12:
-`Product Surface Simplification And Evidence Integrity`.
-
-Acceptance for that package:
-
-- Dashboard first scan answers exactly the operational questions a normal user
-  has before reading operator details: can skfiy chat, can it see the current
-  browser page, and is anything waiting for approval or inspection.
-- Pet right-click settings stay lightweight: Background Agent choice, app policy
-  summary, and permissions. Dense replay and Computer Use Planner settings are
-  hidden under the existing advanced disclosure; smoke output stays command-line
-  debugging data instead of Dashboard product state.
-- Radar, flow, and graph views are no longer Dashboard surfaces or readiness
-  requirements.
-- Malformed runtime snapshot state is surfaced as
-  `runtime-snapshot-invalid` in Dashboard while current-turn data falls
-  back to `unknown` before UI presents replay/current-turn data as trustworthy.
-- Quiet validation remains the default. Smoke lanes that need manual desktop
-  control should report typed blockers instead of becoming automated gates.
-
-Documentation cleanup rule for this package: delete or fold short research
-notes once their contract is represented by code tests and canonical docs.
-The old Chrome extension architecture note was removed after its durable setup,
-permission, and Browser Context recovery details were folded into
-`docs/chrome-extension-setup.md`, Browser Context tests, and the active plan.
-
-Task 12 remains bounded to first-scan product hierarchy: Dashboard must answer
-chat readiness, Browser Context readiness, and user attention before showing
-operator detail. `npm run build`, UI smoke, Dashboard smoke, and focused
-React/model tests are the relevant checks. If macOS or browser permissions block
-one of those checks, report the typed blocker instead of preserving old smoke
-filenames as product state.
-
-## Current Branch Hardening
-
-The current branch focuses on runtime truthfulness and local verification rather
-than release status.
-
-- UI smoke is valid as `no-onboarding` when Screen Recording and Accessibility
-  are already granted; it still checks pet drag, stop hotkey, and stop behavior.
-- Chrome smoke passes through strict app-policy approval, CDP extraction,
-  native-host heartbeat, installed-extension Native Messaging, and current-page
-  checks.
-- Ghostty failures caused by `frontmostBundleId=com.apple.loginwindow` or display
-  sleep remain desktop-session blockers, not adapter regressions.
-- Finder blockers must distinguish desktop preflight, TCC Screen
-  Recording/Accessibility, and AppleEvents/Finder Automation.
-- Dashboard runtime readiness now records a build identity. A reachable
-  loopback dashboard with an older descriptor is
-  `stale-dashboard-build-mismatch`, not ready.
-- Background Agent readiness distinguishes executable discovery, version probe,
-  bounded dry-run chat check, and auth/quota/permission failure. Only a dry-run
-  chat pass is `chat-ready`.
-- Hidden UI smoke uses a smoke-only deterministic assistant reply so provider
-  quota does not mask renderer, pet drag, or stop-turn behavior.
-  Provider auth/quota failures still remain real typed blockers for Background
-  Agent readiness dry-runs.
-- money-run read-only probes are diagnostic status data, not Dashboard first-scan
-  state. They may be inspected through the money-run route, but they must not
-  create a default Dashboard user-action item.
-- money-run supervision is still non-mutating. If pane output contains an error
-  marker such as an `AttributeError`, status and Dashboard should report
-  `money-run-needs-attention` with recommendation action `inspect_output`.
-
-## Subagent Convergence
-
-Long-horizon subagent audits converged on the same boundary: the cleanup
-baseline is usable as a development starting point, but the product is not
-ready for broad rollout. The remaining blockers are split between manual
-desktop-session authorization and product design gaps.
-
-- Agent and tool ownership: `src/main/assistant-computer-use-executor.ts` now
-  defines an agent-owned Computer Use tool continuation contract and exercises one
-  `{turnId, toolCallId}` through approval, denial, bypass, cancellation,
-  completion, replay, turn replay transcript, and runtime snapshot state. `main.ts` now
-  stores pending approvals by that identity and resumes approval through the
-  existing continuation instead of re-entering the command route. Main, preload,
-  and renderer task status contracts now carry `planned`, `running`, `denied`,
-  `blocked`, and `cancelled` without collapsing them into idle or failed UI.
-- Dashboard parity: React now renders app readiness lanes for Chrome, Finder,
-  and Ghostty, provider details, replay state, and Browser Context recovery.
-  Current readiness comes from runtime, permission, and extension state rather
-  than historical smoke output. `smoke:dashboard` still checks React asset
-  content markers for readiness and Browser Context recovery controls rather than
-  accepting a bare shell. Chrome page actions and host-policy controls are now
-  available in the React dashboard.
-  Installed-extension execution stays in `smoke:chrome`; dashboard smoke stays
-  focused on the operator recovery path and CLI status alignment.
-- Real Computer Use: pet drag/click/stop, Ghostty recovery, Chrome CDP/native
-  host paths, Finder Automation, and money-run read-only supervision are the
-  current verified routes. Frontmost or other-app routing remains future adapter
-  work and is not yet a readiness signal.
-
-| Priority | Workstream | Finding | First implementation package | Focused acceptance |
-| --- | --- | --- | --- | --- |
-| P0 | Agent and routing | Runtime approval now preserves a single `{turnId, toolCallId}` through app-policy approval, orchestrator approval, denial, stop, bypass, completion, replay, turn replay transcript, and runtime snapshot state. Main/preload/renderer now share canonical `planned`, `running`, `denied`, `blocked`, `failed`, `cancelled`, and `completed` task states. | Keep route, replay, preload, renderer, and pet status contracts aligned as more terminal states are added. | `npx vitest run src/main/assistant-computer-use-executor.test.ts src/main/approval-bypass.test.ts src/main/runtime-snapshot.test.ts src/main/computer-use/turn-replay-store.test.ts src/main/computer-use/turn-transcript.test.ts src/renderer/App.test.tsx --reporter=dot` |
-| P0 | Dashboard and settings | React now owns provider, Computer Use, Browser Context recovery controls, Chrome host-policy controls, and dashboard build identity. Provider settings expose Codex/Claude Code/Hermes readiness without leaking cwd/token-like paths, Computer Use Planner settings live under Agent tools as advanced tool-layer settings, and the overview leads with chat readiness, Browser Context, and user attention. Dashboard current state now comes from live runtime, permission, and extension state; historical smoke JSON is command output only. | Keep dashboard smoke focused on the built CLI loopback Dashboard, descriptor/snapshot/events, build identity, and React first-scan content markers; keep installed-extension action verification in `smoke:chrome`. | `npx vitest run src/dashboard/DashboardApp.test.tsx src/main/dashboard-data.test.ts src/main/dashboard-server.test.ts src/main/dashboard-status.test.ts src/main/dashboard-smoke-script.test.ts --reporter=dot` and `npm run smoke:dashboard -- --cli dist/skfiy --require-passed --output .skfiy-smoke/dashboard-<commit>.json` |
-| P0 | Computer Use adapters | Unknown-app routing must clarify until a named adapter contract and packaged smoke verification exist. Route selection is based on current verified adapters, not a permanent app list. | Keep not-yet-adapted visible-app detection returning `needs_clarification`; Ghostty, Chrome/Chromium, Finder, and money-run supervision are the current verified routes while broader Computer Use adapter work continues after the Repair Gate. | `npx vitest run src/main/task-routing.test.ts src/main/plan-doc-status.test.ts --reporter=dot` plus boundary `rg` |
-| P0 | Computer Use adapters | Safety/status states are now less ambiguous in UI and replay, but route-level confirmation/denial semantics still need to remain distinct as more adapters are added. | Keep app-policy denial, user denial, blocked, confirmation, failure, cancellation, and completion distinct across adapter events, replay, dashboard, preload, and pet UI. | `npx vitest run src/main/task-routing.test.ts src/shared/risk-policy.test.ts src/main/assistant-computer-use-executor.test.ts src/renderer/App.test.tsx --reporter=dot` |
-| P1 | Dashboard and settings | Provider, Computer Use, Browser Context, and user-attention summaries now have first-class React sections, but some advanced operator controls still live in fallback/server-only paths. | Continue moving advanced controls from fallback/server-only paths into the React dashboard while keeping provider secrets redacted and route-level app readiness out of the first-scan surface. | `npx vitest run src/main/dashboard-data.test.ts src/main/dashboard-server.test.ts src/main/dashboard-status.test.ts src/dashboard/DashboardApp.test.tsx --reporter=dot` |
-| P1 | Browser bridge | Chrome CDP/native-host checks pass, installed-extension Native Messaging passes with a real Chromium id, and installed-extension action smoke now passes. Screenshot fallback is still not a complete action path when Chrome capture permission is unavailable. | Keep extension action verification in the Chrome smoke/readiness contract; treat desktop screenshot fallback as separate Computer Use recovery work after the Mac desktop permissions are available. | `npm run smoke:chrome -- --app dist/skfiy.app --extension-chrome-app "Chromium" --extension-id <id> --require-passed --output .skfiy-smoke/chrome-<commit>.json` |
-| P1 | Agent and routing | Route states now have first-class clarification, confirmation, user denial, and route-policy blocked outcomes before Computer Use continuation. | Keep app-policy denial, route-level denial, blocked, confirmation, cancellation, failure, and completion distinct as each supported adapter adds richer safety cases. | `npx vitest run src/main/task-routing.test.ts src/main/assistant-agent.test.ts src/main/approval-bypass.test.ts src/main/assistant-computer-use-executor.test.ts --reporter=dot` |
-| P1 | Computer Use adapters | Workstream D calls for menu actions, but the current shared action schema has no menu primitive. | Add a menu action primitive only after a supported adapter route and safety/status model are in place. | Computer Use action schema tests plus a supported-route smoke case. |
-| P1 | Product boundary | Docs must distinguish current fixtures from permanent scope. | Keep docs explicit that shared primitives and frontmost-app concepts are internal design pieces; new app routes become product claims only after adapter, policy, and smoke verification. | `npx vitest run src/main/plan-doc-status.test.ts --reporter=dot` plus boundary `rg` |
-| P1 | Product boundary | `transcript` can mean turn replay or obsolete audio transcription. | Use “turn replay transcript” for replay in product-facing docs and keep “audio transcription” out of product claims. Existing code identifiers may remain `transcript` when the surrounding type/module is explicitly turn replay. | Boundary `rg -n "audio|dictation|input-method|transcript-entry|smoke:voice|transcription|transcript" README.md docs src` |
-
-## Default QA Gate
-
-Run this gate before accepting an integration batch:
+Run focused tests for touched modules first, then:
 
 ```bash
 git diff --check
 npm run typecheck -- --pretty false
 npx vitest run --reporter=dot
 npm run build
-npm run smoke:ui -- --output .skfiy-smoke/ui-current.json
-npm run smoke:dashboard -- --output .skfiy-smoke/dashboard-current.json
 ```
 
-Add focused tests for the touched workstream before the full gate. Add packaged
-smokes when product behavior changes:
-
-```bash
-npm run smoke:ui -- --app dist/skfiy.app --require-passed --output .skfiy-smoke/ui-<commit>.json
-npm run smoke:chrome -- --app dist/skfiy.app --extension-chrome-app "Chromium" --extension-id <id> --require-passed --output .skfiy-smoke/chrome-<commit>.json
-npm run smoke:dashboard -- --cli dist/skfiy --require-passed --output .skfiy-smoke/dashboard-<commit>.json
-npm run smoke:money-run -- --direct-tmux --session money-run --output .skfiy-smoke/money-run-<commit>.json
-```
-
-If a field lane returns a typed manual-control blocker, report the blocker
-without turning it into release state.
+Run packaged smoke only for touched product surfaces. If a smoke lane would
+require manual desktop control or missing authorization, report its typed
+blocker and continue unrelated Repair Gate work.

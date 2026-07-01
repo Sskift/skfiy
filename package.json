@@ -37,7 +37,6 @@
     "package:mac": "node scripts/package-macos-app.mjs",
     "smoke:ghostty": "node scripts/smoke-ghostty-product.mjs",
     "smoke:chrome": "node scripts/smoke-chrome-product.mjs",
-    "smoke:cli": "node scripts/smoke-cli-product.mjs",
     "smoke:dashboard": "node scripts/smoke-dashboard-product.mjs",
     "smoke:provider-readiness": "node scripts/smoke-provider-readiness-product.mjs",
     "smoke:finder": "node scripts/smoke-finder-product.mjs",

@@ -43,7 +43,7 @@ Repair Gate checks.
 2. Run UI, Dashboard, Chrome, and quiet money-run diagnostics when those
    surfaces changed.
 3. Keep smoke JSON only while it is useful for debugging the current change.
-4. Do not create release, cohort, or tester artifacts from local smoke output.
+4. Do not promote local smoke output into release, cohort, or tester status.
 
 ## Dashboard
 

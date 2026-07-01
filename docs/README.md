@@ -21,8 +21,6 @@ their contracts have been folded into the active plan, canonical docs, or tests.
 
 ## Reference Docs
 
-- `decisions/`: durable decision records that should stay stable unless the
-  decision changes.
 - Dated research notes are temporary. Keep them out of git once their product
   value has been folded into the active plan, canonical docs, and tests.
 - `superpowers/plans/`: active implementation plans for agentic work. Keep
@@ -40,7 +38,7 @@ their contracts have been folded into the active plan, canonical docs, or tests.
 
 ## Local Artifact Hygiene
 
-Generated directories such as `.skfiy-smoke/`, `.skfiy-cli-smoke/`, `dist/`,
-and `macos-helper/.build/` are ignored by git. Preserve current smoke output
-only while it is useful for debugging the active change. Stale local smoke
-copies, `.DS_Store`, and helper build caches can be deleted locally.
+Generated directories such as `.skfiy-smoke/`, `dist/`, and
+`macos-helper/.build/` are ignored by git. Preserve current smoke output only
+while it is useful for debugging the active change. Stale local smoke copies,
+`.DS_Store`, and helper build caches can be deleted locally.

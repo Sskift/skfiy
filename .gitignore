@@ -2,12 +2,6 @@ node_modules/
 dist/
 macos-helper/.build/
 .skfiy-smoke/
-.skfiy-alpha/
-.skfiy-dogfood/
-.skfiy-release/
-.skfiy-cli-smoke/
-.skfiy-cli-policy-test/
-.chromium-skfiy-profile/
 .DS_Store
 *.log
 .env

@@ -155,6 +155,35 @@ export function interpretPermissionEvidence(permissions) {
   };
 }
 
+export function createGenericDesktopCapabilityReadiness({
+  permissions,
+  desktopSession
+} = {}) {
+  const capabilities = [
+    createCapability("observe_screenshot", [
+      ...createDesktopSessionBlockers(desktopSession),
+      ...createPermissionBlockers(permissions, "screenRecording")
+    ]),
+    ...[
+      "observe_accessibility",
+      "activate_app",
+      "pointer_input",
+      "keyboard_input"
+    ].map((id) => createCapability(id, [
+      ...createDesktopSessionBlockers(desktopSession),
+      ...createPermissionBlockers(permissions, "accessibility")
+    ]))
+  ];
+
+  return {
+    target: "generic-desktop-app",
+    status: capabilities.every((capability) => capability.status === "ready")
+      ? "ready"
+      : "blocked",
+    capabilities
+  };
+}
+
 export function classifyDesktopSessionPreflightEvidence(evidence) {
   if (evidence.activeApp?.bundleId === LOGINWINDOW_BUNDLE_ID) {
     return "blocked";
@@ -331,6 +360,60 @@ function readConsoleLocked(evidence) {
     || evidence?.consoleLock?.cgSessionScreenIsLocked === true
     || evidence?.desktopSessionStatus?.ioConsoleLocked === true
     || evidence?.desktopSessionStatus?.cgSessionScreenIsLocked === true;
+}
+
+function createCapability(id, blockers) {
+  return {
+    id,
+    status: blockers.length === 0 ? "ready" : "blocked",
+    blockers
+  };
+}
+
+function createPermissionBlockers(permissions, permission) {
+  if (!permissions) {
+    return [];
+  }
+
+  const status = readPermissionStatus(permissions[permission]);
+  if (isGrantedPermissionStatus(permissions[permission], status)) {
+    return [];
+  }
+
+  return [{
+    type: "permission",
+    permission,
+    state: status,
+    message: `${permission === "screenRecording" ? "Screen Recording" : "Accessibility"} permission is required for this app capability.`
+  }];
+}
+
+function createDesktopSessionBlockers(desktopSession) {
+  if (!desktopSession || desktopSession.controllable === true) {
+    return [];
+  }
+
+  if (desktopSession.mainDisplayAsleep === true) {
+    return [{
+      type: "desktop_session",
+      reason: "display_asleep",
+      message: "Main display is asleep. Wake and unlock the Mac, then retry."
+    }];
+  }
+
+  if (desktopSession.frontmostBundleId === LOGINWINDOW_BUNDLE_ID) {
+    return [{
+      type: "desktop_session",
+      reason: "loginwindow",
+      message: "Desktop session is locked by loginwindow. Unlock the Mac, then retry."
+    }];
+  }
+
+  return [{
+    type: "desktop_session",
+    reason: "not_controllable",
+    message: "Desktop session is not controllable. Keep the display awake and unlocked, then retry."
+  }];
 }
 
 function readPermissionStatus(permission) {

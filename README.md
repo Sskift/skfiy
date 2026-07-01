@@ -345,7 +345,6 @@ npm run build
 npm run smoke:desktop-session -- --output .skfiy-smoke/desktop-session.json
 npm run smoke:ui -- --output .skfiy-smoke/ui-permission-onboarding.json
 npm run smoke:chrome -- --output .skfiy-smoke/chrome-page.json
-npm run smoke:cli -- --output .skfiy-smoke/cli-command-matrix.json
 npm run smoke:dashboard -- --output .skfiy-smoke/dashboard.json
 npm run smoke:money-run -- --direct-tmux --json-output .skfiy-smoke/money-run-supervision.json
 ```
