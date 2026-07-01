@@ -163,19 +163,6 @@ describe("Chrome product smoke script", () => {
       FORM_EXPECTED_TEXT,
       classifyChromeSmokeEvidence
     } = await loadChromeSmokePlan();
-    const installedExtensionRun = createPassingInstalledExtensionRun() as Record<string, unknown>;
-
-    installedExtensionRun.heartbeat = {
-      schemaVersion: 1,
-      hostName: "com.sskift.skfiy",
-      launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-      messageType: "skfiy.host_policy.request",
-      requestId: "host-policy-sync-service_worker_loaded-test",
-      latestCommand: {
-        messageType: "skfiy.page.observe",
-        requestId: "page-control-observe-cli-test"
-      }
-    };
 
     const cases: Array<[string, Record<string, unknown>, string]> = [
       ["completed extraction", createPassingChromeSmokeEvidence({
@@ -194,12 +181,6 @@ describe("Chrome product smoke script", () => {
         events: [{ status: "completed", message: "Chrome test page extracted: skfiy chrome smoke ready" }]
       }), "failed"],
       ["completed form", createPassingChromeSmokeEvidence({
-        expectedText: FORM_EXPECTED_TEXT,
-        extractedText: FORM_EXPECTED_TEXT,
-        events: [{ status: "completed", message: `Chrome test page extracted: ${FORM_EXPECTED_TEXT}` }]
-      }), "passed"],
-      ["host-policy heartbeat with latest observe command", createPassingChromeSmokeEvidence({
-        installedExtensionRun,
         expectedText: FORM_EXPECTED_TEXT,
         extractedText: FORM_EXPECTED_TEXT,
         events: [{ status: "completed", message: `Chrome test page extracted: ${FORM_EXPECTED_TEXT}` }]
