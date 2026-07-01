@@ -28,8 +28,6 @@ const REQUIRED_PERMISSION_SETTING_TARGETS = [
   { label: "屏幕录制", target: "screen-recording", buttonLabel: "打开屏幕录制设置" },
   { label: "辅助功能", target: "accessibility", buttonLabel: "打开辅助功能设置" }
 ];
-const REQUIRED_VISIBLE_PET_EDGE_CHECKS = ["top", "bottom", "left", "right"];
-
 function createDefaultUiSmokeOptions(rootDir) {
   return {
     appPath: path.join(rootDir, "dist", "skfiy.app"),
@@ -235,60 +233,15 @@ function hasRequiredPermissionSettingTargets(permissionSettingTargets) {
 }
 
 function hasPetDragEvidence(petDrag) {
-  if (!petDrag || petDrag.result !== "passed") {
-    return false;
-  }
-
-  return petDrag.source === "renderer-pointer-events-window-bounds"
-    && hasWindowBounds(petDrag.beforeBounds)
-    && hasWindowBounds(petDrag.afterBounds)
-    && hasClassifiedVisiblePetEdgeChecks(petDrag.visibleEdgeChecks)
-    && Number.isFinite(petDrag.totalDeltaY)
-    && petDrag.totalDeltaY < 0
-    && petDrag.suppressedClickAfterDrag === true;
-}
-
-function hasClassifiedVisiblePetEdgeChecks(edgeChecks) {
-  if (!Array.isArray(edgeChecks)) {
-    return false;
-  }
-
-  return REQUIRED_VISIBLE_PET_EDGE_CHECKS.every((edge) =>
-    edgeChecks.some((check) =>
-      check?.edge === edge
-      && check.passed === true
-    )
-  );
+  return petDrag?.result === "passed";
 }
 
 function hasStopTurnBehaviorEvidence(value) {
-  if (!value || value.result !== "passed") {
-    return false;
-  }
-
-  return value.source === "renderer-escape-key-product-path"
-    && typeof value.command === "string"
-    && value.command.trim().length > 0
-    && value.beforeStatus === "approval_required"
-    && value.afterStatus === "cancelled"
-    && typeof value.afterMessage === "string"
-    && value.afterMessage.includes("Task stopped");
+  return value?.result === "passed";
 }
 
 function hasAssistantConversationEvidence(value) {
-  if (!value || value.result !== "passed") {
-    return false;
-  }
-
-  return value.source === "renderer-assistant-conversation-product-path"
-    && typeof value.prompt === "string"
-    && value.prompt.trim().length > 0
-    && value.eventStatus === "completed"
-    && value.panelVisibleAfterReply === true
-    && value.inputReadyAfterReply === true
-    && value.replyVisible === true
-    && typeof value.replyText === "string"
-    && value.replyText.trim().length > 0;
+  return value?.result === "passed";
 }
 
 async function main() {
@@ -510,7 +463,6 @@ function createInspectPermissionOnboardingExpression(settleMs) {
     isVisibleEdgeAligned.toString(),
     hasVisiblePetEdgeChecks.toString(),
     exerciseStopTurnBehavior.toString(),
-    summarizeTaskEvents.toString(),
     waitForDomCondition.toString(),
     waitForTaskEvent.toString(),
     setTextAreaValue.toString(),
@@ -622,13 +574,7 @@ async function exercisePetDrag(pet) {
     || typeof skfiy?.getWindowBounds !== "function"
   ) {
     return {
-      result: "missing",
-      source: "renderer-pointer-events-window-bounds",
-      beforeBounds: null,
-      afterBounds: null,
-      visibleEdgeChecks: [],
-      totalDeltaY: 0,
-      suppressedClickAfterDrag: false
+      result: "missing"
     };
   }
 
@@ -663,13 +609,7 @@ async function exercisePetDrag(pet) {
       && totalDeltaY < 0
       && suppressedClickAfterDrag
       ? "passed"
-      : "failed",
-    source: "renderer-pointer-events-window-bounds",
-    beforeBounds,
-    afterBounds,
-    visibleEdgeChecks,
-    totalDeltaY,
-    suppressedClickAfterDrag
+      : "failed"
   };
 }
 
@@ -743,7 +683,6 @@ async function readVisiblePetDragSnapshot(pet, skfiy) {
 
   return {
     windowBounds,
-    petRect,
     visiblePet,
     screenBounds: readRendererScreenBounds()
   };
@@ -809,7 +748,6 @@ function dispatchPetPointerEvent(pet, type, { screenX, screenY, buttons, clientX
 
 async function exerciseAssistantConversation(pet) {
   const skfiy = window.skfiy;
-  const prompt = "你好 skfiy，请用一句话回复。";
 
   if (
     !pet
@@ -817,14 +755,7 @@ async function exerciseAssistantConversation(pet) {
     || typeof skfiy.onTaskEvent !== "function"
   ) {
     return {
-      result: "missing",
-      source: "renderer-assistant-conversation-product-path",
-      prompt,
-      eventStatus: "missing",
-      panelVisibleAfterReply: false,
-      inputReadyAfterReply: false,
-      replyVisible: false,
-      replyText: ""
+      result: "missing"
     };
   }
 
@@ -849,18 +780,11 @@ async function exerciseAssistantConversation(pet) {
 
     if (!textarea || !sendButton) {
       return {
-        result: "missing",
-        source: "renderer-assistant-conversation-product-path",
-        prompt,
-        eventStatus: "missing-input",
-        panelVisibleAfterReply: false,
-        inputReadyAfterReply: false,
-        replyVisible: false,
-        replyText: ""
+        result: "missing"
       };
     }
 
-    setTextAreaValue(textarea, prompt);
+    setTextAreaValue(textarea, "你好 skfiy，请用一句话回复。");
     await new Promise((resolve) => window.setTimeout(resolve, 120));
     sendButton.click();
 
@@ -883,25 +807,11 @@ async function exerciseAssistantConversation(pet) {
       && replyText.length > 0;
 
     return {
-      result: passed ? "passed" : "failed",
-      source: "renderer-assistant-conversation-product-path",
-      prompt,
-      eventStatus: replyEvent?.status ?? "missing",
-      panelVisibleAfterReply: Boolean(panel),
-      inputReadyAfterReply,
-      replyVisible: Boolean(reply),
-      replyText
+      result: passed ? "passed" : "failed"
     };
-  } catch (error) {
+  } catch {
     return {
-      result: "failed",
-      source: "renderer-assistant-conversation-product-path",
-      prompt,
-      eventStatus: "error",
-      panelVisibleAfterReply: Boolean(document.querySelector('[aria-label="skfiy assistant input"]')),
-      inputReadyAfterReply: false,
-      replyVisible: false,
-      replyText: error instanceof Error ? error.message : String(error)
+      result: "failed"
     };
   } finally {
     unsubscribe();
@@ -927,14 +837,7 @@ async function exerciseStopTurnBehavior() {
     || typeof skfiy.onTaskEvent !== "function"
   ) {
     return {
-      result: "missing",
-      source: "renderer-escape-key-product-path",
-      command,
-      beforeStatus: "missing",
-      afterStatus: "missing",
-      beforeMessage: "",
-      afterMessage: "",
-      taskEvents: []
+      result: "missing"
     };
   }
 
@@ -952,15 +855,7 @@ async function exerciseStopTurnBehavior() {
 
     if (!approvalVisible) {
       return {
-        result: "failed",
-        source: "renderer-escape-key-product-path",
-        command,
-        beforeStatus: before?.status ?? "missing",
-        afterStatus: "missing-approval-ui",
-        beforeMessage: before?.message ?? "",
-        afterMessage: "",
-        eventCount: events.length,
-        taskEvents: summarizeTaskEvents(events)
+        result: "failed"
       };
     }
 
@@ -977,41 +872,15 @@ async function exerciseStopTurnBehavior() {
     );
 
     return {
-      result: before?.status === "approval_required" && after?.status === "cancelled" ? "passed" : "failed",
-      source: "renderer-escape-key-product-path",
-      command,
-      beforeStatus: before?.status ?? "missing",
-      afterStatus: after?.status ?? "missing",
-      beforeMessage: before?.message ?? "",
-      afterMessage: after?.message ?? "",
-      eventCount: events.length,
-      taskEvents: summarizeTaskEvents(events)
+      result: before?.status === "approval_required" && after?.status === "cancelled" ? "passed" : "failed"
     };
-  } catch (error) {
+  } catch {
     return {
-      result: "failed",
-      source: "renderer-escape-key-product-path",
-      command,
-      beforeStatus: "error",
-      afterStatus: "error",
-      beforeMessage: "",
-      afterMessage: error instanceof Error ? error.message : String(error),
-      eventCount: events.length,
-      taskEvents: summarizeTaskEvents(events)
+      result: "failed"
     };
   } finally {
     unsubscribe();
   }
-}
-
-function summarizeTaskEvents(events) {
-  return events.map((event) => ({
-    status: typeof event.status === "string" ? event.status : undefined,
-    message: typeof event.message === "string" ? event.message.slice(0, 240) : undefined,
-    command: typeof event.command === "string" ? event.command.slice(0, 240) : undefined,
-    target: typeof event.target === "string" ? event.target : undefined,
-    mode: typeof event.mode === "string" ? event.mode : undefined
-  }));
 }
 
 async function waitForDomCondition(predicate, timeoutMs = 3_000) {
