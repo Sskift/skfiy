@@ -1263,43 +1263,6 @@ describe("Chrome extension popup policy sync status", () => {
     });
   });
 
-  it("auto-schedules extension context reload from dev-reload wake URLs", async () => {
-    window.history.replaceState(
-      {},
-      "",
-      "/popup.html?skfiyWake=1&skfiyWakeAction=dev-reload&skfiyTargetTabId=42"
-    );
-    installPopupDocument();
-    const policy = createPolicy();
-    const mock = createPopupChromeMock({
-      policy,
-      onSendMessage: (message) => {
-        if (message.type === DEV_RELOAD_REQUEST) {
-          return createDevReloadScheduledResponse({
-            requestId: message.requestId,
-            policy
-          });
-        }
-
-        return createPopupStatusResponse({ policy });
-      }
-    });
-    globalThis.chrome = mock.chrome;
-
-    await importPopup();
-
-    await waitForAssertion(() => {
-      expect(mock.sendMessage).toHaveBeenCalledWith(expect.objectContaining({
-        type: DEV_RELOAD_REQUEST,
-        schemaVersion: 1
-      }));
-      expect(mock.sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({
-        type: NATIVE_HEARTBEAT,
-        schemaVersion: 1
-      }));
-    });
-  });
-
   it("auto-schedules dev reload before status rendering can block wake handling", async () => {
     window.history.replaceState(
       {},
@@ -1330,6 +1293,10 @@ describe("Chrome extension popup policy sync status", () => {
         type: DEV_RELOAD_REQUEST,
         schemaVersion: 1,
         requestId: "dev-reload-render-fails"
+      }));
+      expect(mock.sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({
+        type: NATIVE_HEARTBEAT,
+        schemaVersion: 1
       }));
     });
   });

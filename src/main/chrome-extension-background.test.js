@@ -188,6 +188,45 @@ function sendPageControlWake(mock, directive) {
   return sendResponse;
 }
 
+function expectWakeExecuted(sendResponse, requestId) {
+  expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
+    type: PAGE_CONTROL_WAKE,
+    result: "executed",
+    requestId
+  }));
+}
+
+function expectSinglePassedFillWake(mock, requestId) {
+  expect(mock.chrome.tabs.sendMessage).toHaveBeenCalledTimes(1);
+  if (requestId) {
+    expect(mock.chrome.tabs.sendMessage).toHaveBeenCalledWith(42, expect.objectContaining({
+      type: PAGE_ACTION,
+      requestId,
+      payload: {
+        action: {
+          kind: "fill",
+          selector: "#name",
+          value: "skfiy"
+        }
+      }
+    }));
+  }
+  expect(mock.postedMessages).toHaveLength(1);
+  expect(mock.postedMessages[0]).toMatchObject({
+    type: PAGE_ACTION,
+    ...(requestId ? { requestId } : {}),
+    payload: {
+      pageActionResult: {
+        ...(requestId ? { requestId } : {}),
+        result: "passed",
+        action: "fill",
+        targetTabId: 42,
+        selector: "#name"
+      }
+    }
+  });
+}
+
 function sendAsyncRuntimeMessage(mock, message) {
   const sendResponse = vi.fn();
   const keepChannelOpen = mock.chrome.runtime.onMessage.listeners[0](message, {}, sendResponse);
@@ -1924,40 +1963,11 @@ describe("Chrome extension background policy sync", () => {
     const sendResponse = sendPageControlWake(mock, directive);
 
     await waitForAssertion(() => {
-      expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
-        type: PAGE_CONTROL_WAKE,
-        result: "executed",
-        requestId: "page-control-fill-cli-1"
-      }));
+      expectWakeExecuted(sendResponse, "page-control-fill-cli-1");
     });
     await new Promise((resolve) => setTimeout(resolve, 200));
 
-    expect(mock.chrome.tabs.sendMessage).toHaveBeenCalledTimes(1);
-    expect(mock.chrome.tabs.sendMessage).toHaveBeenCalledWith(42, expect.objectContaining({
-      type: PAGE_ACTION,
-      requestId: "page-control-fill-cli-1",
-      payload: {
-        action: {
-          kind: "fill",
-          selector: "#name",
-          value: "skfiy"
-        }
-      }
-    }));
-    expect(mock.postedMessages).toHaveLength(1);
-    expect(mock.postedMessages[0]).toMatchObject({
-      type: PAGE_ACTION,
-      requestId: "page-control-fill-cli-1",
-      payload: {
-        pageActionResult: {
-          requestId: "page-control-fill-cli-1",
-          result: "passed",
-          action: "fill",
-          targetTabId: 42,
-          selector: "#name"
-        }
-      }
-    });
+    expectSinglePassedFillWake(mock, "page-control-fill-cli-1");
 
     sendPageControlWake(mock, directive);
     await new Promise((resolve) => setTimeout(resolve, 200));
@@ -1977,29 +1987,11 @@ describe("Chrome extension background policy sync", () => {
     );
 
     await waitForAssertion(() => {
-      expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
-        type: PAGE_CONTROL_WAKE,
-        result: "executed",
-        requestId: "page-control-fill-cli-race"
-      }));
+      expectWakeExecuted(sendResponse, "page-control-fill-cli-race");
     });
     await new Promise((resolve) => setTimeout(resolve, 200));
 
-    expect(mock.chrome.tabs.sendMessage).toHaveBeenCalledTimes(1);
-    expect(mock.postedMessages).toHaveLength(1);
-    expect(mock.postedMessages[0]).toMatchObject({
-      type: PAGE_ACTION,
-      requestId: "page-control-fill-cli-race",
-      payload: {
-        pageActionResult: {
-          requestId: "page-control-fill-cli-race",
-          result: "passed",
-          action: "fill",
-          targetTabId: 42,
-          selector: "#name"
-        }
-      }
-    });
+    expectSinglePassedFillWake(mock, "page-control-fill-cli-race");
   });
 
   it("deduplicates repeated tab update events for the same action wake URL", async () => {
@@ -2021,18 +2013,7 @@ describe("Chrome extension background policy sync", () => {
     });
     await new Promise((resolve) => setTimeout(resolve, 250));
 
-    expect(mock.chrome.tabs.sendMessage).toHaveBeenCalledTimes(1);
-    expect(mock.postedMessages).toHaveLength(1);
-    expect(mock.postedMessages[0]).toMatchObject({
-      type: PAGE_ACTION,
-      payload: {
-        pageActionResult: {
-          action: "fill",
-          targetTabId: 42,
-          selector: "#name"
-        }
-      }
-    });
+    expectSinglePassedFillWake(mock);
   });
 
   it("ignores stale timestamped action wake URLs when old extension tabs are still open", async () => {
