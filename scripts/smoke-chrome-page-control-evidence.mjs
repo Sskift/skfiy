@@ -59,8 +59,6 @@ export function createChromeSmokePageControlEvidence(evidence) {
     };
   }
 
-  const nativeHostState = evidence.readinessDiagnostics?.nativeHost?.state;
-  const liveConnection = evidence.readinessDiagnostics?.liveConnection?.liveConnection;
   return {
     schemaVersion: 1,
     capability: "chrome-extension-page-control",
@@ -69,11 +67,7 @@ export function createChromeSmokePageControlEvidence(evidence) {
     reason: "Chrome smoke did not receive pageControl readiness from an installed skfiy extension.",
     nextAction: "Load the skfiy extension in Chrome for Testing, Chromium, or a manually installed Chrome extension session, then rerun `npm run smoke:chrome`.",
     source: "chrome-smoke",
-    capabilities: {},
-    evidence: {
-      ...(typeof nativeHostState === "string" ? { nativeHostState } : {}),
-      ...(typeof liveConnection === "string" ? { liveConnection } : {})
-    }
+    capabilities: {}
   };
 }
 

@@ -334,6 +334,10 @@ describe("Chrome product smoke script", () => {
     expect(evidence).not.toHaveProperty("extractedText");
     expect(evidence).not.toHaveProperty("runtimeStatus");
     expect(JSON.stringify(evidence)).not.toContain("skfiy-test-secret");
+    const {
+      createChromeSmokePageControlEvidence
+    } = await import(pathToFileURL(path.join(process.cwd(), "scripts/smoke-chrome-page-control-evidence.mjs")).href);
+    expect(createChromeSmokePageControlEvidence({})).not.toHaveProperty("evidence");
   });
 
 });
