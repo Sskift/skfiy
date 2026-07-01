@@ -214,7 +214,6 @@ async function main() {
       }
     });
     dashboardProcess = launched.child;
-    evidence.pid = dashboardProcess.pid;
     evidence.cliOutput = launched.cliOutput;
     const providerSettingsResponse = await readJsonResponse(
       new URL("/api/provider-settings", launched.cliOutput.url).toString(),

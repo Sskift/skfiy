@@ -208,7 +208,6 @@ async function main() {
       includeOutput: true
     });
     dashboardProcess = launched.child;
-    evidence.pid = dashboardProcess.pid;
     evidence.cliOutput = launched.cliOutput;
     evidence.descriptorResponse = await readJsonResponse(
       new URL("/descriptor.json", launched.cliOutput.url).toString(),

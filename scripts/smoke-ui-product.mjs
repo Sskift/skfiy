@@ -95,10 +95,6 @@ export function parseUiSmokeArgs(argv, defaults) {
 }
 
 function classifyUiSmokeEvidence(evidence) {
-  if (!evidence?.appLaunchViaOpen) {
-    return "failed";
-  }
-
   if (!evidence.petClicked) {
     return "failed";
   }
@@ -343,10 +339,6 @@ async function main() {
   }
 
   const evidence = {
-    appPath: options.appPath,
-    launch: formatUiLaunchCommand(options),
-    launchMode: options.launchMode,
-    appLaunchViaOpen: true,
     requiredPermissionLabels: options.requiredPermissionLabels,
     petClicked: false,
     onboardingVisible: false,

@@ -25,9 +25,6 @@ async function main() {
 
   let smokeLock;
   let report = {
-    appPath: options.appPath,
-    helperPath: options.helperPath,
-    screenshotOutputPath: options.screenshotOutputPath,
     result: "not-run"
   };
 
