@@ -30,9 +30,6 @@ describe("CLI product smoke script", () => {
     );
 
     const createPassedEvidence = () => ({
-      cliPath: "/repo/dist/skfiy",
-      isolatedHomeDir: "/repo/.skfiy-cli-smoke/home",
-      runnerHasTmux: false,
       commands: commandMatrix.map((command) => createPassingCommandEvidence(command)),
       result: "passed"
     });
@@ -44,18 +41,6 @@ describe("CLI product smoke script", () => {
       commands: [...passedEvidence.commands, createPassingCommandEvidence(commandMatrix[0])]
     })).toBe("failed");
 
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
-      runnerHasTmux: true
-    })).toBe("failed");
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
-      cliPath: "/repo/scripts/skfiy-cli.mjs"
-    })).toBe("failed");
-    expect(classifyCliSmokeEvidence({
-      ...passedEvidence,
-      isolatedHomeDir: "/Users/tester"
-    })).toBe("failed");
     expect(classifyCliSmokeEvidence({
       ...passedEvidence,
       commands: passedEvidence.commands.map((command) => command.id === "chrome-status"

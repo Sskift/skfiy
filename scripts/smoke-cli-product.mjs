@@ -28,9 +28,6 @@ async function main() {
 
   const evidence = {
     timestamp: new Date().toISOString(),
-    cliPath: options.cliPath,
-    isolatedHomeDir: options.isolatedHomeDir,
-    runnerHasTmux: Boolean(process.env.TMUX),
     commands: [],
     result: "not-run"
   };

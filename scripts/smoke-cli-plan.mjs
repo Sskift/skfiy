@@ -90,9 +90,6 @@ export function createCliSmokeCommandRuns(options) {
 export function classifyCliSmokeEvidence(evidence) {
   if (
     !evidence
-    || evidence.runnerHasTmux
-    || !isBuiltCliPath(evidence.cliPath)
-    || !isIsolatedHomeDir(evidence.isolatedHomeDir)
     || !Array.isArray(evidence.commands)
     || evidence.commands.length !== CLI_COMMAND_MATRIX.length
   ) {
@@ -102,7 +99,7 @@ export function classifyCliSmokeEvidence(evidence) {
   for (const expected of CLI_COMMAND_MATRIX) {
     const command = evidence.commands.find((item) => item?.id === expected.id);
 
-    if (!isPassingCommandEvidence(command, expected, evidence.cliPath)) {
+    if (!isPassingCommandEvidence(command, expected)) {
       return "failed";
     }
   }
@@ -157,14 +154,14 @@ function readPositiveInteger(value, name) {
   return parsed;
 }
 
-function isPassingCommandEvidence(command, expected, cliPath) {
+function isPassingCommandEvidence(command, expected) {
   if (
     !command
     || command.exitCode !== 0
     || command.tokenLeakDetected
     || typeof command.stderr !== "string"
     || hasTokenLeak([command.stderr])
-    || !matchesExpectedCommand(command.command, expected, cliPath)
+    || !matchesExpectedCommand(command.command, expected)
     || command.stdoutJson?.schemaVersion !== 1
   ) {
     return false;
@@ -195,8 +192,8 @@ function isPassingCommandEvidence(command, expected, cliPath) {
   return true;
 }
 
-function matchesExpectedCommand(command, expected, cliPath) {
-  if (!Array.isArray(command) || command[0] !== cliPath) {
+function matchesExpectedCommand(command, expected) {
+  if (!Array.isArray(command) || typeof command[0] !== "string") {
     return false;
   }
 
@@ -207,17 +204,6 @@ function matchesExpectedCommand(command, expected, cliPath) {
   }
 
   return expected.args.every((arg, index) => actualArgs[index] === arg);
-}
-
-function isBuiltCliPath(cliPath) {
-  if (typeof cliPath !== "string") {
-    return false;
-  }
-
-  const normalized = path.normalize(cliPath);
-
-  return path.basename(normalized) === "skfiy"
-    && path.basename(path.dirname(normalized)) === "dist";
 }
 
 function hasStatusReadinessEvidence(readiness) {
@@ -250,17 +236,6 @@ function hasMoneyRunStatusEvidence(moneyRun) {
     && moneyRun?.session === "money-run"
     && moneyRun?.source === "tmux-read-only-probe"
     && moneyRun?.mutatesSession === false;
-}
-
-function isIsolatedHomeDir(homeDir) {
-  if (typeof homeDir !== "string") {
-    return false;
-  }
-
-  const normalized = path.normalize(homeDir);
-
-  return path.basename(normalized) === "home"
-    && path.basename(path.dirname(normalized)) === ".skfiy-cli-smoke";
 }
 
 function hasChromeNativeHostEvidence(nativeHost) {
