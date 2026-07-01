@@ -140,7 +140,7 @@ function classifyDashboardSmokeEvidence(evidence) {
 
   if (
     evidence.shellResponse?.status !== 200
-    || !hasDashboardShellEvidence(shellBody, evidence.reactContentEvidence)
+    || !hasDashboardShellEvidence(shellBody, evidence.reactContentReady)
   ) {
     return "failed";
   }
@@ -217,7 +217,7 @@ async function main() {
       options.timeoutMs
     );
     const shellResponse = await readTextResponse(launched.cliOutput.url, options.timeoutMs);
-    const reactContentEvidence = await collectReactDashboardContentEvidence({
+    const reactContentReady = await readReactDashboardContentReady({
       dashboardUrl: launched.cliOutput.url,
       shellBody: shellResponse?.body,
       timeoutMs: options.timeoutMs
@@ -227,7 +227,6 @@ async function main() {
       launched.stderr,
       JSON.stringify(descriptorResponse),
       JSON.stringify(snapshotResponse),
-      JSON.stringify(reactContentEvidence),
       shellResponse?.body ?? ""
     ]);
     evidence.result = classifyDashboardSmokeEvidence({
@@ -235,7 +234,7 @@ async function main() {
       descriptorResponse,
       snapshotResponse,
       shellResponse,
-      reactContentEvidence,
+      reactContentReady,
       tokenLeakDetected
     });
 
@@ -264,31 +263,22 @@ async function main() {
   }
 }
 
-async function collectReactDashboardContentEvidence({
+async function readReactDashboardContentReady({
   dashboardUrl,
   shellBody,
   timeoutMs
 }) {
   const assetPath = readReactDashboardAssetPath(shellBody);
   if (!assetPath) {
-    return {
-      status: "skipped",
-      foundMarkers: [],
-      reason: "Dashboard shell did not reference a React module asset."
-    };
+    return false;
   }
 
   const assetUrl = new URL(assetPath, dashboardUrl).toString();
   const response = await readTextResponse(assetUrl, timeoutMs);
   const body = response.body ?? "";
-  const foundMarkers = REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS.filter((marker) =>
-    body.includes(marker)
-  );
 
-  return {
-    status: response.status,
-    foundMarkers
-  };
+  return response.status === 200
+    && REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS.every((marker) => body.includes(marker));
 }
 
 function readReactDashboardAssetPath(shellBody) {
@@ -337,9 +327,9 @@ function sameBind(left, right) {
   return left?.host === right?.host && left?.port === right?.port;
 }
 
-function hasDashboardShellEvidence(shellBody, reactContentEvidence) {
+function hasDashboardShellEvidence(shellBody, reactContentReady) {
   return hasReactDashboardShellEvidence(shellBody)
-    && hasReactDashboardContentEvidence(reactContentEvidence);
+    && reactContentReady === true;
 }
 
 function hasReactDashboardShellEvidence(shellBody) {
@@ -349,14 +339,6 @@ function hasReactDashboardShellEvidence(shellBody) {
     && shellBody.includes('type="module"')
     && shellBody.includes("/assets/")
     && shellBody.includes(".js");
-}
-
-function hasReactDashboardContentEvidence(reactContentEvidence) {
-  return reactContentEvidence?.status === 200
-    && Array.isArray(reactContentEvidence?.foundMarkers)
-    && REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS.every((marker) =>
-      reactContentEvidence.foundMarkers.includes(marker)
-    );
 }
 
 async function removeIsolatedHomeWithRetry(targetPath) {

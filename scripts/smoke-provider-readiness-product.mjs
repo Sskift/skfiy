@@ -4,7 +4,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { acquireSmokeLock } from "./smoke-lock.mjs";
 import {
-  compactRecord,
   launchDashboardCli,
   readJsonResponse,
   readPositiveInteger,
@@ -16,12 +15,6 @@ const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(SCRIPT_DIR, "..");
 const DEFAULT_TIMEOUT_MS = 20_000;
 const REQUIRED_PROVIDER_IDS = ["codex", "claude-code", "hermes"];
-const TYPED_BLOCKER_READINESS = new Set([
-  "auth-or-permission-blocked",
-  "unconfigured",
-  "unavailable",
-  "version-check-failed"
-]);
 
 function createDefaultProviderReadinessSmokeOptions(rootDir) {
   return {
@@ -84,57 +77,26 @@ function classifyProviderReadinessResult(result) {
     || result.cliOutput?.tokenPrinted !== false
     || typeof result.cliOutput?.url !== "string"
     || result.providerSettingsStatus !== 200
-    || result.providerReadiness?.result !== "collected"
+    || !hasRequiredProviderReadiness(result.providerSettingsBody)
   ) {
     return "failed";
   }
 
-  const providerIds = new Set(
-    Array.isArray(result.providerReadiness?.providers)
-      ? result.providerReadiness.providers.map((provider) => provider?.id)
-      : []
-  );
-
-  return REQUIRED_PROVIDER_IDS.every((id) => providerIds.has(id))
-    ? "collected"
-    : "failed";
+  return "collected";
 }
 
-function createProviderReadinessSummary(body) {
+function hasRequiredProviderReadiness(body) {
   const providers = Array.isArray(body?.providers?.assistant?.providers)
     ? body.providers.assistant.providers
     : [];
-  const normalizedProviders = providers
-    .map(normalizeProviderReadiness)
-    .filter(Boolean);
-  const missingProviderIds = REQUIRED_PROVIDER_IDS.filter(
-    (id) => !normalizedProviders.some((provider) => provider.id === id)
+
+  return REQUIRED_PROVIDER_IDS.every((id) =>
+    providers.some((provider) =>
+      provider?.id === id
+      && typeof provider?.readiness === "string"
+      && provider.readiness.trim().length > 0
+    )
   );
-
-  return compactRecord({
-    result: missingProviderIds.length === 0 ? "collected" : "missing-provider",
-    missingProviderIds: missingProviderIds.length > 0 ? missingProviderIds : undefined,
-    providers: normalizedProviders
-  });
-}
-
-function normalizeProviderReadiness(provider) {
-  const id = readString(provider?.id);
-  const readiness = readString(provider?.readiness) ?? "unknown";
-
-  if (!id) {
-    return undefined;
-  }
-
-  const typedBlocker = TYPED_BLOCKER_READINESS.has(readiness)
-    ? readiness
-    : undefined;
-
-  return compactRecord({
-    id,
-    readiness,
-    typedBlocker
-  });
 }
 
 async function main() {
@@ -174,11 +136,10 @@ async function main() {
       new URL("/api/provider-settings", launched.cliOutput.url).toString(),
       options.timeoutMs
     );
-    evidence.providerReadiness = createProviderReadinessSummary(providerSettingsResponse?.body);
     evidence.result = classifyProviderReadinessResult({
       cliOutput,
       providerSettingsStatus: providerSettingsResponse?.status,
-      providerReadiness: evidence.providerReadiness
+      providerSettingsBody: providerSettingsResponse?.body
     });
 
     if (options.requireCollected && evidence.result !== "collected") {
@@ -202,10 +163,6 @@ function assertProviderReadinessSmokeReady(options) {
   if (!existsSync(options.cliPath)) {
     throw new Error(`Built skfiy CLI not found at ${options.cliPath}. Run npm run build first.`);
   }
-}
-
-function readString(value) {
-  return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
 
 await main();
