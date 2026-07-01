@@ -232,7 +232,7 @@ async function main() {
     process.exitCode = 1;
   } finally {
     if (dashboardProcess) {
-      evidence.cleanup = await terminateDashboardProcess(dashboardProcess);
+      await terminateDashboardProcess(dashboardProcess);
     }
     await smokeLock?.release();
     trimProviderReadinessSmokeEvidence(evidence);
@@ -262,8 +262,7 @@ function summarizeDashboardCliOutput(cliOutput) {
     result: cliOutput.result,
     url: cliOutput.url,
     shouldOpen: cliOutput.shouldOpen,
-    tokenPrinted: cliOutput.tokenPrinted,
-    serverPid: cliOutput.serverPid
+    tokenPrinted: cliOutput.tokenPrinted
   });
 }
 

@@ -242,12 +242,12 @@ async function main() {
     process.exitCode = 1;
   } finally {
     if (dashboardProcess) {
-      evidence.cleanup = await terminateDashboardProcess(dashboardProcess);
+      await terminateDashboardProcess(dashboardProcess);
     }
     if (isolatedHomeDir) {
-      evidence.isolatedHomeCleanup = await removeIsolatedHomeWithRetry(isolatedHomeDir);
-      if (evidence.isolatedHomeCleanup.result !== "passed") {
-        evidence.isolatedHomeCleanupError = evidence.isolatedHomeCleanup.error;
+      const isolatedHomeCleanup = await removeIsolatedHomeWithRetry(isolatedHomeDir);
+      if (isolatedHomeCleanup.result !== "passed") {
+        evidence.isolatedHomeCleanup = isolatedHomeCleanup;
         process.exitCode = process.exitCode ?? 1;
       }
     }
@@ -333,7 +333,6 @@ function summarizeDashboardCliOutput(cliOutput) {
     bind: cliOutput.bind,
     shouldOpen: cliOutput.shouldOpen,
     tokenPrinted: cliOutput.tokenPrinted,
-    serverPid: cliOutput.serverPid,
     statePath: cliOutput.statePath,
     descriptor: cliOutput.descriptor ? {
       bind: cliOutput.descriptor.bind,
