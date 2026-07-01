@@ -28,20 +28,14 @@ async function main() {
 
   const evidence = {
     timestamp: new Date().toISOString(),
-    sourcePluginRoot: options.pluginRoot,
-    installStagingDir: options.installStagingDir,
-    sourceMcpConfigPath: options.mcpConfigPath,
     mcpServerName: "skfiy",
     packagedCliPath: options.cliPath,
     codexCommand: options.codexCommand,
     cacheInstallRequested: options.cacheInstall,
     extensionIds: options.extensionIds,
     requests: [],
-    stdout: "",
-    stderr: "",
     stdoutJsonRpcOnly: false,
     tools: [],
-    responses: [],
     result: "not-run"
   };
 
@@ -50,18 +44,11 @@ async function main() {
 
     const stagedInstall = await stageCodexPluginInstall(options);
 
-    evidence.marketplaceRoot = stagedInstall.marketplaceRoot;
-    evidence.marketplaceManifestPath = stagedInstall.marketplaceManifestPath;
-    evidence.marketplaceManifest = stagedInstall.marketplaceManifest;
-    evidence.installedPluginRoot = stagedInstall.installedPluginRoot;
-    evidence.pluginRoot = stagedInstall.installedPluginRoot;
-    evidence.mcpConfigPath = stagedInstall.mcpConfigPath;
     evidence.repoCheckoutUsedForMcp = false;
 
     const mcpServer = await readCodexPluginMcpServer(stagedInstall.mcpConfigPath);
     evidence.configuredCommand = mcpServer.command;
     evidence.configuredArgs = mcpServer.args;
-    evidence.configuredEnv = mcpServer.env;
     evidence.command = [mcpServer.command, ...mcpServer.args];
 
     const session = await runCodexPluginMcpSession({
@@ -141,10 +128,6 @@ export async function stageCodexPluginInstall(options) {
 
   return {
     marketplaceRoot,
-    marketplaceManifestPath,
-    codexMarketplaceManifestPath,
-    marketplaceManifest,
-    installedPluginRoot,
     mcpConfigPath: path.join(installedPluginRoot, ".mcp.json")
   };
 }
@@ -156,17 +139,9 @@ async function runCodexPluginCacheInstallSmoke({
   const codexHomeDir = await mkdtemp(path.join(tmpdir(), "skfiy-codex-plugin-home-"));
   const evidence = {
     codexCommand: options.codexCommand,
-    codexHomeDir,
-    marketplaceRoot: stagedInstall.marketplaceRoot,
-    marketplaceManifestPath: stagedInstall.codexMarketplaceManifestPath,
-    marketplaceManifest: stagedInstall.marketplaceManifest,
-    sourcePluginRoot: options.pluginRoot,
     requests: [],
-    stdout: "",
-    stderr: "",
     stdoutJsonRpcOnly: false,
     tools: [],
-    responses: [],
     cleanup: {
       codexHomeRemoved: false
     },
@@ -174,26 +149,27 @@ async function runCodexPluginCacheInstallSmoke({
   };
 
   try {
-    evidence.marketplaceAdd = await runCodexCliCommand({
+    evidence.marketplaceAdd = summarizeCodexCliCommand(await runCodexCliCommand({
       command: options.codexCommand,
       args: ["plugin", "marketplace", "add", stagedInstall.marketplaceRoot],
       codexHomeDir,
       timeoutMs: options.timeoutMs
-    });
+    }));
     evidence.pluginList = summarizeCodexPluginListCommand(await runCodexCliCommand({
       command: options.codexCommand,
       args: ["plugin", "list", "--available", "--json"],
       codexHomeDir,
       timeoutMs: options.timeoutMs
     }));
-    evidence.pluginAdd = await runCodexCliCommand({
+    const pluginAdd = await runCodexCliCommand({
       command: options.codexCommand,
       args: ["plugin", "add", "skfiy@skfiy-local"],
       codexHomeDir,
       timeoutMs: options.timeoutMs
     });
+    evidence.pluginAdd = summarizeCodexCliCommand(pluginAdd);
 
-    const installedPluginRoot = parseInstalledPluginRoot(evidence.pluginAdd.stdout)
+    const installedPluginRoot = parseInstalledPluginRoot(pluginAdd.stdout)
       ?? path.join(
         codexHomeDir,
         "plugins",
@@ -202,15 +178,11 @@ async function runCodexPluginCacheInstallSmoke({
         "skfiy",
         await readCodexPluginVersion(options.pluginRoot)
       );
-    evidence.installedPluginRoot = installedPluginRoot;
-    evidence.pluginRoot = installedPluginRoot;
-    evidence.mcpConfigPath = path.join(installedPluginRoot, ".mcp.json");
     evidence.repoCheckoutUsedForMcp = false;
 
-    const mcpServer = await readCodexPluginMcpServer(evidence.mcpConfigPath);
+    const mcpServer = await readCodexPluginMcpServer(path.join(installedPluginRoot, ".mcp.json"));
     evidence.configuredCommand = mcpServer.command;
     evidence.configuredArgs = mcpServer.args;
-    evidence.configuredEnv = mcpServer.env;
     evidence.command = [mcpServer.command, ...mcpServer.args];
 
     const session = await runCodexPluginMcpSession({
@@ -321,9 +293,7 @@ function runCodexCliCommand({
 }
 
 function summarizeCodexPluginListCommand(commandEvidence) {
-  const summary = {
-    ...commandEvidence
-  };
+  const summary = summarizeCodexCliCommand(commandEvidence);
 
   try {
     const parsed = JSON.parse(commandEvidence.stdout);
@@ -356,6 +326,14 @@ function summarizeCodexPluginListCommand(commandEvidence) {
   }
 
   return summary;
+}
+
+function summarizeCodexCliCommand(commandEvidence) {
+  return {
+    exitCode: commandEvidence.exitCode,
+    signal: commandEvidence.signal,
+    ...(commandEvidence.error ? { error: commandEvidence.error } : {})
+  };
 }
 
 function parseInstalledPluginRoot(stdout) {
@@ -470,16 +448,11 @@ export function runCodexPluginMcpSession({
           resolvedCommandPath,
           configuredCommandUsed: true,
           requests: requests.map(summarizeRequest),
-          stdout,
-          stderr,
           stdoutJsonRpcOnly: parsed.ok,
-          stdoutLineCount: parsed.lineCount,
           mcpExit: { code, signal },
           initialize: initializeResponse?.result,
           tools,
-          status: statusResponse?.result?.structuredContent,
-          responses: responses.map(summarizeResponse),
-          parseErrors: parsed.errors
+          status: statusResponse?.result?.structuredContent
         });
       });
     });
@@ -563,9 +536,7 @@ function parseJsonRpcLines(stdout) {
 
   return {
     ok: lines.length > 0 && errors.length === 0,
-    lineCount: lines.length,
-    responses,
-    errors
+    responses
   };
 }
 
@@ -584,14 +555,6 @@ function summarizeRequest(request) {
     method: request.method,
     ...(request.method === "tools/call" ? { tool: request.params?.name } : {}),
     ...(extensionIds?.length ? { extensionIds } : {})
-  };
-}
-
-function summarizeResponse(response) {
-  return {
-    id: response.id,
-    ok: !response.error,
-    ...(response.error ? { error: response.error } : {})
   };
 }
 
