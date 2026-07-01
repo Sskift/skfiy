@@ -10,9 +10,9 @@ import {
   classifyDashboardSmokeEvidence,
   createDashboardHelpText,
   createDefaultDashboardSmokeOptions,
-  parseDashboardSmokeArgs,
-  writeDashboardSmokeEvidence
+  parseDashboardSmokeArgs
 } from "./smoke-dashboard-plan.mjs";
+import { writeSmokeOutput } from "./smoke-field-blocker.mjs";
 import { acquireSmokeLock } from "./smoke-lock.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -102,7 +102,7 @@ async function main() {
 
     if (options.outputPath) {
       try {
-        await writeDashboardSmokeEvidence(options.outputPath, evidence);
+        await writeSmokeOutput(options.outputPath, evidence);
       } catch (error) {
         evidence.outputError = error instanceof Error ? error.message : String(error);
         process.exitCode = process.exitCode ?? 1;

@@ -1,5 +1,4 @@
 import path from "node:path";
-import { mkdir, writeFile } from "node:fs/promises";
 
 export const DEFAULT_TIMEOUT_MS = 20_000;
 export const REQUIRED_PROVIDER_IDS = ["codex", "claude-code", "hermes"];
@@ -120,22 +119,6 @@ export function createProviderReadinessSummary(body) {
     })),
     providers: normalizedProviders
   };
-}
-
-export function createProviderSettingsResponseEvidence(response) {
-  return compactRecord({
-    status: response?.status,
-    jsonParseError: response?.jsonParseError
-  });
-}
-
-export async function writeProviderReadinessSmokeEvidence(
-  outputPath,
-  evidence,
-  io = { mkdir, writeFile }
-) {
-  await io.mkdir(path.dirname(outputPath), { recursive: true });
-  await io.writeFile(outputPath, `${JSON.stringify(evidence, null, 2)}\n`);
 }
 
 function normalizeProviderReadiness(provider) {

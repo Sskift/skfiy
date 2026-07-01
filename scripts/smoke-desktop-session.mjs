@@ -2,6 +2,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { acquireSmokeLock } from "./smoke-lock.mjs";
+import { writeSmokeOutput } from "./smoke-field-blocker.mjs";
 import {
   createDefaultDesktopSessionPreflightOptions,
   createDesktopSessionPreflightHelpText,
@@ -56,10 +57,7 @@ async function main() {
 
     if (options.outputPath) {
       try {
-        await import("node:fs/promises").then(({ mkdir, writeFile }) =>
-          mkdir(path.dirname(options.outputPath), { recursive: true })
-            .then(() => writeFile(options.outputPath, `${JSON.stringify(evidence, null, 2)}\n`))
-        );
+        await writeSmokeOutput(options.outputPath, evidence);
       } catch (error) {
         evidence.outputError = error instanceof Error ? error.message : String(error);
         process.exitCode = process.exitCode ?? 1;

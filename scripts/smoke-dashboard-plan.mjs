@@ -1,5 +1,4 @@
 import path from "node:path";
-import { mkdir, writeFile } from "node:fs/promises";
 
 export const DEFAULT_TIMEOUT_MS = 8_000;
 export const REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS = [
@@ -163,17 +162,6 @@ Options:
   --require-passed      Exit 2 unless the dashboard smoke result is passed.
   -h, --help            Show this help.
 `;
-}
-
-export async function writeDashboardSmokeEvidence(
-  outputPath,
-  evidence,
-  io = { mkdir, writeFile }
-) {
-  const resolvedOutputPath = path.resolve(outputPath);
-
-  await io.mkdir(path.dirname(resolvedOutputPath), { recursive: true });
-  await io.writeFile(resolvedOutputPath, `${JSON.stringify(evidence, null, 2)}\n`);
 }
 
 function readRequiredValue(argv, index, name) {

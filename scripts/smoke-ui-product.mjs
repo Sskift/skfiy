@@ -17,9 +17,9 @@ import {
   SMOKE_ASSISTANT_REPLY_ENV,
   isVisibleEdgeAligned,
   SMOKE_RUNTIME_ENV,
-  STRICT_APPROVAL_ENV,
-  writeUiSmokeEvidence
+  STRICT_APPROVAL_ENV
 } from "./smoke-ui-plan.mjs";
+import { writeSmokeOutput } from "./smoke-field-blocker.mjs";
 import { acquireSmokeLock } from "./smoke-lock.mjs";
 import {
   readProcessLines,
@@ -127,7 +127,7 @@ async function main() {
 
     if (options.outputPath) {
       try {
-        await writeUiSmokeEvidence(options.outputPath, evidence);
+        await writeSmokeOutput(options.outputPath, evidence);
       } catch (error) {
         evidence.outputError = error instanceof Error ? error.message : String(error);
         process.exitCode = process.exitCode ?? 1;

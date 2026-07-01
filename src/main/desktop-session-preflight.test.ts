@@ -13,7 +13,7 @@ describe("desktop session preflight script", () => {
     const evidence = await runDesktopSessionPreflight({
       appPath: "/repo/dist/skfiy.app",
       helperPath: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper",
-      outputPath: "/repo/.skfiy-smoke/session.json",
+      outputPath: "/tmp/skfiy-session.json",
       screenshotOutputPath: screenshotPath
     }, {
       exists() {

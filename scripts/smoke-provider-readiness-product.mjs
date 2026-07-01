@@ -8,10 +8,9 @@ import {
   createDefaultProviderReadinessSmokeOptions,
   createProviderReadinessHelpText,
   createProviderReadinessSummary,
-  createProviderSettingsResponseEvidence,
-  parseProviderReadinessSmokeArgs,
-  writeProviderReadinessSmokeEvidence
+  parseProviderReadinessSmokeArgs
 } from "./smoke-provider-readiness-plan.mjs";
+import { writeSmokeOutput } from "./smoke-field-blocker.mjs";
 import { acquireSmokeLock } from "./smoke-lock.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -53,7 +52,7 @@ async function main() {
       new URL("/api/provider-settings", launched.cliOutput.url).toString(),
       options.timeoutMs
     );
-    evidence.providerSettingsResponse = createProviderSettingsResponseEvidence(providerSettingsResponse);
+    evidence.providerSettingsResponse = summarizeProviderSettingsResponse(providerSettingsResponse);
     evidence.providerReadiness = createProviderReadinessSummary(providerSettingsResponse?.body);
     evidence.result = classifyProviderReadinessEvidence(evidence);
 
@@ -73,7 +72,7 @@ async function main() {
 
     if (options.outputPath) {
       try {
-        await writeProviderReadinessSmokeEvidence(options.outputPath, evidence);
+        await writeSmokeOutput(options.outputPath, evidence);
       } catch (error) {
         evidence.outputError = error instanceof Error ? error.message : String(error);
         process.exitCode = process.exitCode ?? 1;

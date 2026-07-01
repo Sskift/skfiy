@@ -1,4 +1,3 @@
-import fs from "node:fs/promises";
 import path from "node:path";
 
 export const STRICT_APPROVAL_ENV = "SKFIY_BYPASS_APPROVAL=strict";
@@ -131,11 +130,6 @@ export function classifyUiSmokeEvidence(evidence) {
   return hasRequiredPermissionSettingTargets(evidence.permissionSettingTargets)
     ? "passed"
     : "missing-permission-settings";
-}
-
-export async function writeUiSmokeEvidence(outputPath, evidence, io = fs) {
-  await io.mkdir(path.dirname(outputPath), { recursive: true });
-  await io.writeFile(outputPath, `${JSON.stringify(evidence, null, 2)}\n`);
 }
 
 export function formatUiLaunchCommand(options) {
