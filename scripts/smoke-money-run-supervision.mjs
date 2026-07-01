@@ -6,7 +6,10 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { acquireSmokeLock } from "./smoke-lock.mjs";
-import { SKFIY_APP_PROCESS_PATTERN } from "./skfiy-process-matching.mjs";
+import {
+  readProcessLines,
+  SKFIY_APP_PROCESS_PATTERN
+} from "./skfiy-process-matching.mjs";
 
 const execFileAsync = promisify(execFile);
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -731,11 +734,7 @@ export function readMoneyRunProcessExitCode(report, options = {}) {
 }
 
 async function readSkfiyProcesses() {
-  const { stdout } = await execFileAsync("ps", ["-axo", "pid=,command="]);
-  return stdout
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => new RegExp(SKFIY_APP_PROCESS_PATTERN).test(line));
+  return readProcessLines(SKFIY_APP_PROCESS_PATTERN);
 }
 
 function sleep(ms) {

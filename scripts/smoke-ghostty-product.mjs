@@ -27,6 +27,7 @@ import { acquireSmokeLock } from "./smoke-lock.mjs";
 import {
   filterSkfiyGhosttySessionProcessLines,
   parseProcessIds,
+  readProcessLines,
   SKFIY_APP_PROCESS_PATTERN,
   SKFIY_GHOSTTY_SESSION_PROCESS_PATTERN
 } from "./skfiy-process-matching.mjs";
@@ -464,15 +465,6 @@ async function readSkfiyGhosttyProcesses() {
   return filterSkfiyGhosttySessionProcessLines(
     await readProcessLines(SKFIY_GHOSTTY_SESSION_PROCESS_PATTERN)
   );
-}
-
-async function readProcessLines(pattern) {
-  try {
-    const { stdout } = await execFileAsync("pgrep", ["-fl", pattern]);
-    return stdout.trim().split("\n").filter(Boolean);
-  } catch {
-    return [];
-  }
 }
 
 async function waitForSkfiyGhosttySessionsExit(timeoutMs) {

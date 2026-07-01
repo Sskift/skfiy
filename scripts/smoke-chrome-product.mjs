@@ -48,6 +48,7 @@ import {
   createChromeSmokePageControlEvidence,
   hasInstalledExtensionHeartbeatEvidence
 } from "./smoke-chrome-page-control-evidence.mjs";
+import { readProcessLines } from "./skfiy-process-matching.mjs";
 
 const execFileAsync = promisify(execFile);
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -2239,15 +2240,6 @@ async function waitForChromeSmokeProcessesExit(chromeUserDataDir, timeoutMs = 5_
 
 async function readChromeSmokeProcesses(chromeUserDataDir) {
   return readProcessLines(chromeUserDataDir);
-}
-
-async function readProcessLines(pattern) {
-  try {
-    const { stdout } = await execFileAsync("pgrep", ["-fl", pattern]);
-    return stdout.trim().split("\n").filter(Boolean);
-  } catch {
-    return [];
-  }
 }
 
 function sleep(ms) {

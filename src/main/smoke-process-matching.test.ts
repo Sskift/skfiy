@@ -2,13 +2,11 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
-describe("smoke process matching", () => {
-  const modulePath = path.join(process.cwd(), "scripts", "skfiy-process-matching.mjs");
+const loadProcessMatching = () => import(pathToFileURL(path.join(process.cwd(), "scripts", "skfiy-process-matching.mjs")).href);
 
+describe("smoke process matching", () => {
   it("matches real skfiy app bundle processes without matching runner command arguments", async () => {
-    const { filterSkfiyAppProcessLines } = await import(pathToFileURL(modulePath).href) as {
-      filterSkfiyAppProcessLines: (lines: string[]) => string[];
-    };
+    const { filterSkfiyAppProcessLines } = await loadProcessMatching();
 
     expect(filterSkfiyAppProcessLines([
       "80605 npm run smoke:ui -- --app /repo/dist/skfiy.app --output ui.json",
@@ -25,10 +23,7 @@ describe("smoke process matching", () => {
     const {
       filterSkfiyGhosttySessionProcessLines,
       parseProcessIds
-    } = await import(pathToFileURL(modulePath).href) as {
-      filterSkfiyGhosttySessionProcessLines: (lines: string[]) => string[];
-      parseProcessIds: (lines: string[]) => number[];
-    };
+    } = await loadProcessMatching();
     const lines = [
       "24984 /Applications/Ghostty.app/Contents/MacOS/ghostty --title=skfiy-shell --shell-integration-features=no-title",
       "25020 /Applications/Ghostty.app/Contents/MacOS/ghostty --title=user-terminal",
@@ -43,6 +38,26 @@ describe("smoke process matching", () => {
       lines[3]
     ]);
     expect(parseProcessIds(matches)).toEqual([24984, 25022]);
+  });
+
+  it("reads pgrep process lines with an injectable runner", async () => {
+    const { readProcessLines } = await loadProcessMatching();
+
+    await expect(readProcessLines("skfiy.app", async (file: string, args: string[]) => ({
+      stdout: [
+        `${file} ${args.join(" ")}`,
+        "101 /repo/dist/skfiy.app/Contents/MacOS/skfiy",
+        "",
+        "102 /repo/dist/skfiy.app/Contents/Frameworks/Electron Helper"
+      ].join("\n")
+    }))).resolves.toEqual([
+      "pgrep -fl skfiy.app",
+      "101 /repo/dist/skfiy.app/Contents/MacOS/skfiy",
+      "102 /repo/dist/skfiy.app/Contents/Frameworks/Electron Helper"
+    ]);
+    await expect(readProcessLines("skfiy.app", async () => {
+      throw new Error("no matches");
+    })).resolves.toEqual([]);
   });
 
 });

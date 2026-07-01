@@ -26,7 +26,10 @@ import {
   isDesktopSessionPreflightBlocked
 } from "./smoke-desktop-preflight.mjs";
 import { acquireSmokeLock } from "./smoke-lock.mjs";
-import { SKFIY_APP_PROCESS_PATTERN } from "./skfiy-process-matching.mjs";
+import {
+  readProcessLines,
+  SKFIY_APP_PROCESS_PATTERN
+} from "./skfiy-process-matching.mjs";
 
 const execFileAsync = promisify(execFile);
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -877,15 +880,6 @@ async function quitSkfiy() {
 
 async function readSkfiyProcesses() {
   return readProcessLines(SKFIY_APP_PROCESS_PATTERN);
-}
-
-async function readProcessLines(pattern) {
-  try {
-    const { stdout } = await execFileAsync("pgrep", ["-fl", pattern]);
-    return stdout.trim().split("\n").filter(Boolean);
-  } catch {
-    return [];
-  }
 }
 
 async function waitForSkfiyExit(timeoutMs) {
