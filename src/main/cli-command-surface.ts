@@ -2218,6 +2218,47 @@ function createUnknownExtensionStatus(reason = "Runtime Chrome extension connect
   };
 }
 
+function sanitizeChromeExtensionStatusForOutput(
+  extension: Record<string, unknown>
+): Record<string, unknown> {
+  const {
+    smoke: _smoke,
+    smokeArtifact: _smokeArtifact,
+    pageObservation: _pageObservation,
+    pageActionResult: _pageActionResult,
+    pageScreenshot: _pageScreenshot,
+    pageTabs: _pageTabs,
+    latestCommand: _latestCommand,
+    connection,
+    ...safeExtension
+  } = extension;
+  const safeConnection = sanitizeChromeExtensionConnectionForOutput(readRecord(connection));
+
+  return compactRecord({
+    ...safeExtension,
+    ...(safeConnection ? { connection: safeConnection } : {})
+  });
+}
+
+function sanitizeChromeExtensionConnectionForOutput(
+  connection: ChromeExtensionConnectionStatus | Record<string, unknown> | undefined
+): Record<string, unknown> | undefined {
+  if (!connection) {
+    return undefined;
+  }
+
+  const {
+    pageObservation: _pageObservation,
+    pageActionResult: _pageActionResult,
+    pageScreenshot: _pageScreenshot,
+    pageTabs: _pageTabs,
+    latestCommand: _latestCommand,
+    ...safeConnection
+  } = connection;
+
+  return safeConnection;
+}
+
 function createChromeExtensionStatusWithPageCapabilities(
   extension: Record<string, unknown>,
   input: {
@@ -2230,7 +2271,7 @@ function createChromeExtensionStatusWithPageCapabilities(
     };
   }
 ): Record<string, unknown> {
-  const { smoke: _smoke, smokeArtifact: _smokeArtifact, ...currentExtension } = extension;
+  const currentExtension = sanitizeChromeExtensionStatusForOutput(extension);
   const capabilities = readRecord(extension.capabilities) ?? {};
   const pageSafety = readRecord(extension.pageSafety)
     ?? createChromePageSafetyCapability({
@@ -2538,7 +2579,9 @@ function createChromeExtensionAdapterStatus(
     nativeHostState: nativeHost.state,
     ...(typeof nativeHost.manifestPath === "string" ? { manifestPath: nativeHost.manifestPath } : {}),
     ...(allowedOrigins.length > 0 ? { allowedOrigins } : {}),
-    ...(connection && connection.state !== "unknown" ? { connection } : {}),
+    ...(connection && connection.state !== "unknown"
+      ? { connection: sanitizeChromeExtensionConnectionForOutput(connection) }
+      : {}),
     ...(hostPolicy ? { hostPolicy } : {})
   };
   const createSetupFields = (extensionState: string, nativeHostState: string) => createChromeSetupGuideFields({

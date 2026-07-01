@@ -1070,6 +1070,95 @@ describe("CLI command surface", () => {
     expect([...statusRun.stderr, ...doctorRun.stderr]).toEqual([]);
   });
 
+  it("omits stale Chrome command payloads from status JSON", async () => {
+    const statusReader = createInstalledChromeStatusReader({
+      hostPolicy: createChromeHostPolicy(),
+      extension: {
+        latestCommand: {
+          observedAt: "2026-06-19T00:00:00.000Z",
+          messageType: "skfiy.tabs.discover",
+          pageTabs: {
+            tabs: [
+              {
+                title: "old private tab",
+                url: "https://old.example.test/?token=old-secret"
+              }
+            ]
+          }
+        },
+        connection: createConnectedChromeExtensionConnection({
+          pageControl: {
+            state: "ready",
+            capabilities: {
+              observe: true,
+              domActions: true
+            }
+          },
+          pageObservation: {
+            title: "old observed page",
+            visibleText: "token=old-secret"
+          },
+          pageTabs: {
+            tabs: [
+              {
+                title: "stale tab discovery",
+                url: "https://stale.example.test/?token=old-secret"
+              }
+            ]
+          },
+          latestCommand: {
+            observedAt: "2026-06-18T00:00:00.000Z",
+            messageType: "skfiy.tabs.discover",
+            pageTabs: {
+              tabs: [
+                {
+                  title: "older tab discovery",
+                  url: "https://older.example.test/?token=old-secret"
+                }
+              ]
+            }
+          }
+        })
+      }
+    });
+
+    const { output, stdout } = await runCliJson({
+      argv: [
+        "status",
+        "--json",
+        "--extension-id",
+        CHROME_EXTENSION_ID,
+        "--dashboard-url",
+        DASHBOARD_URL
+      ],
+      rootDir: "/repo",
+      homeDir: "/Users/tester",
+      generatedAt: "2026-06-20T00:00:00.000Z",
+      statusReader
+    });
+
+    expect(output.extension).toMatchObject({
+      state: "connected",
+      connection: {
+        state: "connected",
+        messageType: "skfiy.page.observe",
+        pageControl: {
+          state: "ready"
+        }
+      }
+    });
+    const extension = output.extension as Record<string, any>;
+    expect(extension).not.toHaveProperty("latestCommand");
+    expect(extension).not.toHaveProperty("pageTabs");
+    expect(extension).not.toHaveProperty("pageObservation");
+    expect(extension.connection).not.toHaveProperty("latestCommand");
+    expect(extension.connection).not.toHaveProperty("pageTabs");
+    expect(extension.connection).not.toHaveProperty("pageObservation");
+    expect(stdout).not.toContain("old-secret");
+    expect(stdout).not.toContain("old private tab");
+    expect(stdout).not.toContain("stale.example.test");
+  });
+
   it.each([
     {
       name: "does not treat Chrome internal pages as actionable Browser Context readiness blockers",
