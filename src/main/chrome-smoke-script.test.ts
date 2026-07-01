@@ -142,11 +142,7 @@ describe("Chrome product smoke script", () => {
       [{ clickRun: { result: "blocked", reason: "chrome-active-tab-unavailable" } }, "blocked"],
       [{
         result: "blocked",
-        reason: "target-tab-unavailable-after-reload",
-        postReloadTabsRun: {
-          result: "verified",
-          tabs: [{ id: 8, url: "chrome://extensions/", eligible: false, state: "blocked" }]
-        }
+        reason: "target-tab-unavailable-after-reload"
       }, "blocked"],
       [{ clickRun: { result: "blocked", reason: "selector-not-found" } }, "failed"]
     ];
