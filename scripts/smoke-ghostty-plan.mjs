@@ -9,8 +9,7 @@ export const STRICT_APPROVAL_ENV = "SKFIY_BYPASS_APPROVAL=strict";
 export const SMOKE_RUNTIME_ENV = "SKFIY_SMOKE_RUNTIME=1";
 export const PLANNER_MODES = new Set(["local-deterministic", "external-cua", "disabled"]);
 export const GHOSTTY_FOCUS_STEAL_MESSAGE =
-  "smoke:ghostty foreground lane requires frontmost app control. "
-  + "Re-run with --allow-focus-steal only when it is acceptable to focus Ghostty/skfiy and use the active desktop.";
+  "smoke:ghostty field lane requires manual desktop control and is disabled in the quiet Repair Gate.";
 
 export const GHOSTTY_PRODUCT_SMOKE_MATRIX = [
   {
@@ -69,7 +68,6 @@ export function createDefaultSmokeOptions(rootDir) {
     matrix: false,
     keepExisting: false,
     keepOpen: false,
-    allowFocusSteal: false,
     requirePassed: false,
     outputPath: undefined,
     help: false
@@ -116,9 +114,6 @@ export function parseSmokeArgs(argv, defaults) {
       case "--keep-open":
         options.keepOpen = true;
         break;
-      case "--allow-focus-steal":
-        options.allowFocusSteal = true;
-        break;
       case "--require-passed":
         options.requirePassed = true;
         break;
@@ -138,20 +133,7 @@ export function parseSmokeArgs(argv, defaults) {
   return options;
 }
 
-export function assertGhosttyFocusStealAllowed(options) {
-  const blocker = readGhosttyFocusStealBlocker(options);
-  if (!blocker) {
-    return;
-  }
-
-  throw new Error(blocker);
-}
-
-export function readGhosttyFocusStealBlocker(options) {
-  if (options.allowFocusSteal === true) {
-    return null;
-  }
-
+export function readGhosttyFocusStealBlocker() {
   return GHOSTTY_FOCUS_STEAL_MESSAGE;
 }
 
@@ -327,13 +309,13 @@ export function summarizeSmokeRunArtifact(run) {
 }
 
 export function formatLaunchCommand(options) {
-  return `open -na ${options.appPath} --env ${STRICT_APPROVAL_ENV} --env ${SMOKE_RUNTIME_ENV} --args --remote-debugging-port=${options.port}`;
+  return `open -n -g -a ${options.appPath} --env ${STRICT_APPROVAL_ENV} --env ${SMOKE_RUNTIME_ENV} --args --remote-debugging-port=${options.port}`;
 }
 
 export function createHelpText(defaults) {
   return `Usage: npm run smoke:ghostty -- [options]
 
-Runs the packaged skfiy app through the Ghostty foreground smoke lane.
+Reports the Ghostty field lane as a typed Repair Gate blocker.
 
 Options:
   --app <path>          App bundle path. Default: dist/skfiy.app
@@ -345,7 +327,6 @@ Options:
   --planner-mode <mode> Set planner mode before running: local-deterministic, external-cua, disabled.
   --keep-existing       Do not quit an existing skfiy app before launch.
   --keep-open           Leave skfiy open after the smoke run.
-  --allow-focus-steal   Allow this field smoke to focus Ghostty/skfiy and use active keyboard input.
   --require-passed      Exit non-zero unless the task or matrix reaches passed.
   --output <path>       Write the complete smoke JSON evidence to this file.
   -h, --help            Show this help.

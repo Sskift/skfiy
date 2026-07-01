@@ -127,9 +127,8 @@ Acceptance for that package:
 - Malformed runtime snapshot state is surfaced as
   `runtime-snapshot-invalid` in Dashboard while current-turn data falls
   back to `unknown` before UI presents replay/current-turn data as trustworthy.
-- No-focus validation remains the default. Individual smoke lanes must stay
-  quiet unless the command explicitly opts into foreground control with
-  `--allow-focus-steal`.
+- Quiet validation remains the default. Smoke lanes that need manual desktop
+  control should report typed blockers instead of becoming automated gates.
 
 Documentation cleanup rule for this package: delete or fold short research
 notes once their contract is represented by code tests and canonical docs.

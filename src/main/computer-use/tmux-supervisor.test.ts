@@ -359,26 +359,25 @@ describe("createTmuxSupervisionReport", () => {
 });
 
 describe("money-run supervision smoke script", () => {
-  it("requires an explicit focus-steal opt-in for the packaged app money-run smoke", async () => {
+  it("blocks packaged app money-run smoke quietly instead of offering a focus-steal lane", async () => {
     const { stdout } = await runMoneyRunModuleExpression(`
       const defaults = moneyRun.createDefaultMoneyRunSupervisionOptions("/repo");
-      const parsed = moneyRun.parseMoneyRunSupervisionArgs(["--allow-focus-steal"], defaults);
       const checks = {
-        defaultAllowFocusSteal: defaults.allowFocusSteal,
-        parsedAllowFocusSteal: parsed.allowFocusSteal,
+        hasFocusKey: Object.keys(defaults).some((key) => /focus/i.test(key)),
+        helpMentionsFocus: /focus|foreground/i.test(moneyRun.createMoneyRunSupervisionHelpText(defaults)),
         directTmuxAllowed: moneyRun.readMoneyRunFocusStealBlocker({ ...defaults, directTmux: true }),
+        dryRunAllowed: moneyRun.readMoneyRunFocusStealBlocker({ ...defaults, dryRun: true }),
         productBlocked: moneyRun.readMoneyRunFocusStealBlocker(defaults),
-        productAllowed: moneyRun.readMoneyRunFocusStealBlocker(parsed)
       };
       console.log(JSON.stringify(checks));
     `);
 
     expect(JSON.parse(stdout)).toEqual({
-      defaultAllowFocusSteal: false,
-      parsedAllowFocusSteal: true,
+      hasFocusKey: false,
+      helpMentionsFocus: false,
       directTmuxAllowed: null,
-      productBlocked: "smoke:money-run foreground lane requires frontmost app control. Re-run with --allow-focus-steal only when it is acceptable to focus skfiy and use the active desktop.",
-      productAllowed: null
+      dryRunAllowed: null,
+      productBlocked: "smoke:money-run packaged app lane requires manual desktop control and is disabled in the quiet Repair Gate."
     });
   });
 
@@ -450,10 +449,12 @@ describe("money-run supervision smoke script", () => {
     expect(dryRun).toMatchObject({
       sessionName: "money-run",
       command: "监督 tmux money-run 这个 session",
-      launch: expect.stringContaining("open -na"),
-      appLaunchViaOpen: true,
+      appLaunchViaOpen: false,
+      launchSkipped: true,
       approvalRequired: true,
-      mutatesSession: false
+      mutatesSession: false,
+      result: "blocked",
+      reason: "smoke:money-run packaged app lane requires manual desktop control and is disabled in the quiet Repair Gate."
     });
     const probePlan = dryRun.probePlan as Array<{
       id: string;

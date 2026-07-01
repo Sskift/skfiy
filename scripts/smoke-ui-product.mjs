@@ -45,7 +45,6 @@ async function main() {
     appPath: options.appPath,
     launch: formatUiLaunchCommand(options),
     launchMode: options.launchMode,
-    stealsFocus: options.stealsFocus,
     appLaunchViaOpen: true,
     requiredPermissionLabels: options.requiredPermissionLabels,
     petClicked: false,

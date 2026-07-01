@@ -32,7 +32,6 @@ export function createDefaultUiSmokeOptions(rootDir) {
     smokeAssistantPrompt: DEFAULT_SMOKE_ASSISTANT_PROMPT,
     smokeAssistantReply: DEFAULT_SMOKE_ASSISTANT_REPLY,
     launchMode: "hidden",
-    stealsFocus: false,
     requirePassed: false,
     keepExisting: false,
     keepOpen: false,
@@ -67,11 +66,6 @@ export function parseUiSmokeArgs(argv, defaults) {
         break;
       case "--hidden":
         options.launchMode = "hidden";
-        options.stealsFocus = false;
-        break;
-      case "--visible":
-        options.launchMode = "visible";
-        options.stealsFocus = true;
         break;
       case "--keep-existing":
         options.keepExisting = true;
@@ -169,8 +163,7 @@ Options:
   --timeout-ms <ms>     Wait time for the renderer CDP page. Default: ${defaults.timeoutMs}
   --settle-ms <ms>      Wait after clicking the pet. Default: ${defaults.settleMs}
   --require-passed      Exit 2 unless the UI smoke result is passed.
-  --hidden              Launch skfiy hidden and without focusing the desktop. Default.
-  --visible             Launch skfiy visibly for frontmost app evidence.
+  --hidden              Launch skfiy hidden. Default.
   --keep-existing       Do not quit an existing skfiy app before launch.
   --keep-open           Leave skfiy open after the smoke run.
   -h, --help            Show this help.

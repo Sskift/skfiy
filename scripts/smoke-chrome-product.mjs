@@ -66,8 +66,6 @@ async function main() {
   const chromeEndpoint = options.currentPageEndpoint ?? `http://127.0.0.1:${options.chromePort}`;
   const evidence = {
     timestamp: new Date().toISOString(),
-    requiresFocusSteal: options.allowFocusSteal === true,
-    stealsFocus: options.allowFocusSteal === true,
     appLaunchViaOpen: true,
     chromeLaunchViaOpen: options.currentPageEndpoint ? false : true,
     result: "not-run"
@@ -413,7 +411,6 @@ async function runInstalledChromeExtensionSmoke(options) {
       chromeUserDataDir,
       chromePort,
       extensionPath,
-      allowFocusSteal: options.allowFocusSteal,
       timeoutMs: options.timeoutMs
     });
     if (!firstWorker.worker) {
@@ -423,7 +420,6 @@ async function runInstalledChromeExtensionSmoke(options) {
         chromePort,
         chromeUserDataDir,
         extensionPath,
-        allowFocusSteal: options.allowFocusSteal,
         heartbeatPath,
         diagnostic: firstWorker
       });
@@ -455,7 +451,6 @@ async function runInstalledChromeExtensionSmoke(options) {
       chromeUserDataDir,
       chromePort,
       extensionPath,
-      allowFocusSteal: options.allowFocusSteal,
       timeoutMs: options.timeoutMs
     });
     if (!secondWorker.worker) {
@@ -465,7 +460,6 @@ async function runInstalledChromeExtensionSmoke(options) {
         chromePort,
         chromeUserDataDir,
         extensionPath,
-        allowFocusSteal: options.allowFocusSteal,
         heartbeatPath,
         manifestPath,
         diagnostic: secondWorker
@@ -927,11 +921,7 @@ async function createInstalledExtensionActionFixture() {
 }
 
 async function openInstalledExtensionActionFixture(options, url) {
-  if (options.allowFocusSteal !== true) {
-    return openInstalledExtensionActionFixtureWithCdp(options, url);
-  }
-
-  return openInstalledExtensionActionFixtureWithAppleEvents(options, url);
+  return openInstalledExtensionActionFixtureWithCdp(options, url);
 }
 
 async function openInstalledExtensionActionFixtureWithCdp(options, url) {
@@ -979,61 +969,6 @@ async function openInstalledExtensionActionFixtureWithCdp(options, url) {
       error: error instanceof Error ? error.message : String(error)
     };
   }
-}
-
-async function openInstalledExtensionActionFixtureWithAppleEvents(options, url) {
-  const script = `
-tell application "${options.chromeAppName}"
-  if not running then launch
-  if (count of windows) = 0 then make new window
-  tell window 1
-    set skfiyNewTab to make new tab at end of tabs with properties {URL:${JSON.stringify(url)}}
-    set active tab index to (count of tabs)
-    delay 0.2
-    return ((id of skfiyNewTab) as string) & "\t" & (URL of skfiyNewTab) & "\t" & (title of skfiyNewTab)
-  end tell
-end tell
-`;
-  const command = ["osascript", "-e", script];
-
-  try {
-    const { stdout, stderr } = await execFileAsync(command[0], command.slice(1));
-    return {
-      command,
-      result: "launched",
-      launchStrategy: "apple-events-new-tab",
-      openedTab: parseInstalledExtensionActionOpenedTab(stdout, url),
-      stdout: stdout.trim(),
-      stderr: stderr.trim()
-    };
-  } catch (error) {
-    return {
-      command,
-      result: "error",
-      exitCode: typeof error.code === "number" ? error.code : 1,
-      stdout: typeof error.stdout === "string" ? error.stdout.trim() : "",
-      stderr: typeof error.stderr === "string" ? error.stderr.trim() : "",
-      error: error instanceof Error ? error.message : String(error)
-    };
-  }
-}
-
-function parseInstalledExtensionActionOpenedTab(stdout, expectedUrl) {
-  const [idText, url = "", title = ""] = String(stdout ?? "").trim().split("\t");
-  const id = Number(idText);
-
-  if (!Number.isFinite(id) || id <= 0) {
-    return undefined;
-  }
-
-  return {
-    id,
-    url: url || expectedUrl,
-    title,
-    eligible: true,
-    state: "eligible",
-    source: "apple-events-new-tab"
-  };
 }
 
 function readInstalledExtensionActionOpenedTab(openRun, fixtureUrl) {
@@ -1279,12 +1214,11 @@ async function launchChromeWithExtension({
   chromeAppName,
   chromeUserDataDir,
   chromePort,
-  extensionPath,
-  allowFocusSteal = false
+  extensionPath
 }) {
   await execFileAsync("open", [
     "-n",
-    ...(allowFocusSteal === true ? [] : ["-g"]),
+    "-g",
     "-a",
     chromeAppName,
     "--args",
@@ -1303,7 +1237,6 @@ async function launchChromeWithExtensionAndFindWorker({
   chromeUserDataDir,
   chromePort,
   extensionPath,
-  allowFocusSteal = false,
   timeoutMs
 }) {
   let diagnostic;
@@ -1313,8 +1246,7 @@ async function launchChromeWithExtensionAndFindWorker({
       chromeAppName,
       chromeUserDataDir,
       chromePort,
-      extensionPath,
-      allowFocusSteal
+      extensionPath
     });
     diagnostic = await findSkfiyExtensionWorker(chromePort, timeoutMs);
     if (diagnostic.worker) {
@@ -1380,7 +1312,6 @@ function createInstalledExtensionLoadBlockedRun({
   chromePort,
   chromeUserDataDir,
   extensionPath,
-  allowFocusSteal = false,
   heartbeatPath,
   manifestPath,
   diagnostic
@@ -1819,8 +1750,8 @@ function readNativeHostResponse(stdout) {
   return JSON.parse(stdout.subarray(4, 4 + payloadByteLength).toString("utf8"));
 }
 
-function createBackgroundOpenArgs(options) {
-  return options.allowFocusSteal === true ? [] : ["-g"];
+function createBackgroundOpenArgs() {
+  return ["-g"];
 }
 
 function createOpenEnvArgs() {
@@ -1886,7 +1817,7 @@ function formatFormAssignments(fields) {
 async function launchChrome(options, chromeUserDataDir) {
   await execFileAsync("open", [
     "-n",
-    ...createBackgroundOpenArgs(options),
+    ...createBackgroundOpenArgs(),
     "-a",
     options.chromeAppName,
     "--args",
@@ -1901,7 +1832,7 @@ async function launchChrome(options, chromeUserDataDir) {
 async function launchSkfiy(options, chromeEndpoint) {
   await execFileAsync("open", [
     "-n",
-    ...createBackgroundOpenArgs(options),
+    ...createBackgroundOpenArgs(),
     "-a",
     options.appPath,
     ...createOpenEnvArgs(),

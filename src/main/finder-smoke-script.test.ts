@@ -3,7 +3,6 @@ import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
 interface FinderSmokePlanModule {
-  assertFinderFocusStealAllowed: (options: Record<string, unknown>) => void;
   classifyFinderSmokeEvidence: (input: Record<string, unknown>) => string;
   createBlockedEnvironmentFinderEvidence: (
     events: Array<Record<string, unknown>>
@@ -16,10 +15,12 @@ interface FinderSmokePlanModule {
   createPermissionBlockedFinderEvidence: (
     permissions: Record<string, unknown>
   ) => Record<string, unknown> | undefined;
+  createHelpText: (defaults: Record<string, unknown>) => string;
   parseFinderSmokeArgs: (
     argv: string[],
     defaults: Record<string, unknown>
   ) => Record<string, unknown>;
+  readFinderFocusStealBlocker: (options: Record<string, unknown>) => string;
 }
 
 const DEFAULT_FIXTURE_ROOT = "/tmp/skfiy-finder-smoke";
@@ -128,23 +129,17 @@ function createCompletedFinderEvidence(
 }
 
 describe("Finder product smoke script", () => {
-  it("requires an explicit focus-steal opt-in before running Finder product smoke", async () => {
+  it("blocks Finder field smoke quietly instead of offering a focus-steal lane", async () => {
     const {
-      assertFinderFocusStealAllowed,
+      createHelpText,
       createDefaultFinderSmokeOptions,
-      parseFinderSmokeArgs
+      readFinderFocusStealBlocker
     } = await loadFinderSmokePlan();
     const defaults = createDefaultFinderSmokeOptions("/repo");
 
-    expect(defaults).toMatchObject({ allowFocusSteal: false });
-    expect(parseFinderSmokeArgs(["--allow-focus-steal"], defaults)).toMatchObject({
-      allowFocusSteal: true
-    });
-    expect(() => assertFinderFocusStealAllowed(defaults)).toThrow(/frontmost app control/i);
-    expect(() => assertFinderFocusStealAllowed({
-      ...defaults,
-      allowFocusSteal: true
-    })).not.toThrow();
+    expect(Object.keys(defaults).some((key) => /focus/i.test(key))).toBe(false);
+    expect(createHelpText(defaults)).not.toMatch(/focus|foreground/i);
+    expect(readFinderFocusStealBlocker(defaults)).toMatch(/quiet Repair Gate/i);
   });
 
   it("requires target-dir Finder evidence to use an isolated fixture inside the requested directory", async () => {

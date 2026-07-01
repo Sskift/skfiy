@@ -75,8 +75,8 @@ Finder Automation status, Browser Context readiness, or Dashboard next action.
 
 5. Foreground test protocol
    - Default smoke lanes must not steal focus.
-   - Foreground app control requires explicit opt-in such as
-     `--allow-focus-steal`.
+   - Smoke lanes that require manual desktop control should return a typed
+     blocker instead of adding another automated lane.
    - A skipped manual authorization is a typed blocker, not a reason to block
      unrelated repair work.
 

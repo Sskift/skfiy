@@ -5,8 +5,7 @@ export const DEFAULT_PORT = 9244;
 export const DEFAULT_TIMEOUT_MS = 70_000;
 export const DEFAULT_SETTLE_MS = 500;
 export const FINDER_FOCUS_STEAL_MESSAGE =
-  "smoke:finder foreground lane requires frontmost app control. "
-  + "Re-run with --allow-focus-steal only when it is acceptable to focus Finder/skfiy and use the active desktop.";
+  "smoke:finder field lane requires manual desktop control and is disabled in the quiet Repair Gate.";
 export const FINDER_TARGET_MODES = new Set([
   "explicit-path",
   "current-finder-folder",
@@ -28,7 +27,6 @@ export function createDefaultFinderSmokeOptions(rootDir) {
     settleMs: DEFAULT_SETTLE_MS,
     keepExisting: false,
     keepOpen: false,
-    allowFocusSteal: false,
     requirePassed: false,
     targetMode: "explicit-path",
     targetDir: undefined,
@@ -66,9 +64,6 @@ export function parseFinderSmokeArgs(argv, defaults) {
       case "--keep-open":
         options.keepOpen = true;
         break;
-      case "--allow-focus-steal":
-        options.allowFocusSteal = true;
-        break;
       case "--require-passed":
         options.requirePassed = true;
         break;
@@ -104,27 +99,14 @@ export function parseFinderSmokeArgs(argv, defaults) {
   return options;
 }
 
-export function assertFinderFocusStealAllowed(options) {
-  const blocker = readFinderFocusStealBlocker(options);
-  if (!blocker) {
-    return;
-  }
-
-  throw new Error(blocker);
-}
-
-export function readFinderFocusStealBlocker(options) {
-  if (options.allowFocusSteal === true) {
-    return null;
-  }
-
+export function readFinderFocusStealBlocker() {
   return FINDER_FOCUS_STEAL_MESSAGE;
 }
 
 export function createHelpText(defaults) {
   return `Usage: npm run smoke:finder -- [options]
 
-Runs the packaged skfiy app through a Finder test-folder organization smoke lane.
+Reports the Finder field lane as a typed Repair Gate blocker.
 
 Options:
   --app <path>          App bundle path. Default: ${defaults.appPath}
@@ -140,7 +122,6 @@ Options:
   --target-dir <path>   Create the isolated Finder fixture inside this existing directory.
   --keep-existing       Do not quit an existing skfiy app before launch.
   --keep-open           Leave skfiy open after the smoke run.
-  --allow-focus-steal   Allow this field smoke to focus Finder/skfiy and use active pointer/keyboard input.
   -h, --help            Show this help.
 `;
 }

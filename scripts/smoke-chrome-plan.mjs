@@ -14,7 +14,6 @@ export const INSTALLED_EXTENSION_CHROME_APP_CANDIDATES = [
   "Google Chrome for Testing"
 ];
 export const CHROME_QUIET_LAUNCH_MODE = "quiet-background";
-export const CHROME_FOCUS_STEAL_LAUNCH_MODE = "focus-stealing-field";
 
 export function createDefaultChromeSmokeOptions(rootDir) {
   return {
@@ -27,7 +26,6 @@ export function createDefaultChromeSmokeOptions(rootDir) {
     settleMs: DEFAULT_SETTLE_MS,
     keepExisting: false,
     keepOpen: false,
-    allowFocusSteal: false,
     launchMode: CHROME_QUIET_LAUNCH_MODE,
     requirePassed: false,
     help: false
@@ -83,10 +81,6 @@ export function parseChromeSmokeArgs(argv, defaults) {
       case "--keep-open":
         options.keepOpen = true;
         break;
-      case "--allow-focus-steal":
-        options.allowFocusSteal = true;
-        options.launchMode = CHROME_FOCUS_STEAL_LAUNCH_MODE;
-        break;
       case "--require-passed":
         options.requirePassed = true;
         break;
@@ -115,7 +109,7 @@ export function createHelpText(defaults) {
 
 Runs the packaged skfiy app through the Chrome smoke lanes.
 Chrome extension setup guide: ${CHROME_EXTENSION_SETUP_GUIDE_PATH}
-Default: quiet background Chromium/skfiy launch without focus or keyboard input.
+Default: quiet background Chromium/skfiy launch.
 
 Options:
   --app <path>          App bundle path. Default: ${defaults.appPath}
@@ -130,7 +124,6 @@ Options:
   --settle-ms <number>  Delay after renderer actions. Default: ${defaults.settleMs}
   --output <path>       Persist smoke evidence JSON.
   --require-passed      Exit non-zero unless the smoke result is passed.
-  --allow-focus-steal   Let open(1) bring Chrome/skfiy forward during the smoke run.
   --current-page-endpoint <url>
                         Attach to an existing Chrome CDP endpoint and observe the current page only.
   --keep-existing       Do not quit an existing skfiy app before launch.

@@ -29,8 +29,6 @@ async function main() {
 
   const evidence = {
     timestamp: new Date().toISOString(),
-    stealsFocus: false,
-    requiresFocusSteal: false,
     cliStdout: "",
     cliStderr: "",
     result: "not-run"

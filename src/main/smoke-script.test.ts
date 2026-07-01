@@ -29,23 +29,19 @@ describe("Ghostty product smoke script", () => {
     expect(formatLaunchCommand(defaults)).toContain("--env SKFIY_SMOKE_RUNTIME=1");
   });
 
-  it("requires an explicit focus-steal opt-in before running Ghostty product smoke", async () => {
+  it("blocks Ghostty field smoke quietly instead of offering a focus-steal lane", async () => {
     const {
-      assertGhosttyFocusStealAllowed,
+      createHelpText,
       createDefaultSmokeOptions,
-      parseSmokeArgs
+      formatLaunchCommand,
+      readGhosttyFocusStealBlocker
     } = await loadGhosttySmokePlan();
     const defaults = createDefaultSmokeOptions("/repo");
 
-    expect(defaults).toMatchObject({ allowFocusSteal: false });
-    expect(parseSmokeArgs(["--allow-focus-steal"], defaults)).toMatchObject({
-      allowFocusSteal: true
-    });
-    expect(() => assertGhosttyFocusStealAllowed(defaults)).toThrow(/frontmost app control/i);
-    expect(() => assertGhosttyFocusStealAllowed({
-      ...defaults,
-      allowFocusSteal: true
-    })).not.toThrow();
+    expect(Object.keys(defaults).some((key) => /focus/i.test(key))).toBe(false);
+    expect(createHelpText(defaults)).not.toMatch(/focus|foreground/i);
+    expect(readGhosttyFocusStealBlocker(defaults)).toMatch(/quiet Repair Gate/i);
+    expect(formatLaunchCommand(defaults)).toContain("open -n -g -a");
   });
 
   it("classifies required Computer Use permission failures as blocked", async () => {

@@ -7,6 +7,20 @@ async function loadChromeSmokePlan() {
 }
 
 describe("Chrome product smoke script", () => {
+  it("keeps Chrome smoke in the quiet launch lane", async () => {
+    const {
+      createHelpText,
+      createDefaultChromeSmokeOptions,
+    } = await loadChromeSmokePlan();
+    const defaults = createDefaultChromeSmokeOptions("/repo");
+
+    expect(defaults).toMatchObject({
+      launchMode: "quiet-background"
+    });
+    expect(Object.keys(defaults).some((key) => /focus/i.test(key))).toBe(false);
+    expect(createHelpText(defaults)).not.toMatch(/focus|foreground/i);
+  });
+
   it("classifies current-page smoke lanes", async () => {
     const {
       classifyChromeBringYourOwnCurrentPageEvidence,

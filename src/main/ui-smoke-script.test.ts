@@ -19,7 +19,6 @@ describe("packaged UI product smoke script", () => {
       appPath: path.join("/repo", "dist", "skfiy.app"),
       requiredPermissionLabels: ["屏幕录制", "辅助功能"],
       launchMode: "hidden",
-      stealsFocus: false,
       smokeAssistantPrompt: "你好 skfiy，请用一句话回复。",
       smokeAssistantReply: "你好，我是 skfiy。"
     });
@@ -28,13 +27,7 @@ describe("packaged UI product smoke script", () => {
     expect(formatUiLaunchCommand(defaults)).toContain("--env SKFIY_SMOKE_WINDOW_MODE=hidden");
     expect(formatUiLaunchCommand(defaults)).toContain("--env SKFIY_SMOKE_ASSISTANT_PROMPT=");
     expect(formatUiLaunchCommand(defaults)).toContain("--env SKFIY_SMOKE_ASSISTANT_REPLY=");
-    expect(parseUiSmokeArgs(["--visible"], defaults)).toMatchObject({
-      launchMode: "visible",
-      stealsFocus: true
-    });
-    expect(formatUiLaunchCommand(parseUiSmokeArgs(["--visible"], defaults))).toContain("open -n -a");
-    expect(formatUiLaunchCommand(parseUiSmokeArgs(["--visible"], defaults))).not.toContain("-g -a");
-    expect(formatUiLaunchCommand(parseUiSmokeArgs(["--visible"], defaults))).not.toContain("SKFIY_SMOKE_WINDOW_MODE=hidden");
+    expect(() => parseUiSmokeArgs(["--debug-window-mode"], defaults)).toThrow(/Unknown UI smoke option/);
   });
 
   it("classifies a real permission onboarding click by behavior", async () => {

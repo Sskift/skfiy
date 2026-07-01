@@ -1,27 +1,18 @@
 #!/usr/bin/env node
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { acquireSmokeLock } from "./smoke-lock.mjs";
-import {
-  readProcessLines,
-  SKFIY_APP_PROCESS_PATTERN
-} from "./skfiy-process-matching.mjs";
 
 const execFileAsync = promisify(execFile);
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT_DIR = path.resolve(SCRIPT_DIR, "..");
-const BUNDLE_IDENTIFIER = "com.sskift.skfiy";
-const SMOKE_RUNTIME_ENV = "SKFIY_SMOKE_RUNTIME=1";
 const DEFAULT_CDP_PORT = 9250;
 const WINDOW_FORMAT = "#{window_id}\t#{window_index}\t#{window_name}\t#{window_active}\t#{window_panes}";
 const PANE_FORMAT = "#{session_name}\t#{window_id}\t#{window_index}\t#{window_name}\t#{pane_id}\t#{pane_index}\t#{pane_active}\t#{pane_dead}\t#{pane_current_command}\t#{pane_title}";
 const MONEY_RUN_FOCUS_STEAL_MESSAGE =
-  "smoke:money-run foreground lane requires frontmost app control. "
-  + "Re-run with --allow-focus-steal only when it is acceptable to focus skfiy and use the active desktop.";
+  "smoke:money-run packaged app lane requires manual desktop control and is disabled in the quiet Repair Gate.";
 
 export function createDefaultMoneyRunSupervisionOptions(rootDir = DEFAULT_ROOT_DIR) {
   return {
@@ -36,7 +27,6 @@ export function createDefaultMoneyRunSupervisionOptions(rootDir = DEFAULT_ROOT_D
     jsonOutputPath: undefined,
     modulePath: path.join(rootDir, "dist/main/computer-use/tmux-supervisor.js"),
     requirePassed: false,
-    allowFocusSteal: false,
     directTmux: false,
     dryRun: false,
     help: false
@@ -82,9 +72,6 @@ export function parseMoneyRunSupervisionArgs(argv, defaults) {
         break;
       case "--require-passed":
         options.requirePassed = true;
-        break;
-      case "--allow-focus-steal":
-        options.allowFocusSteal = true;
         break;
       case "--module":
         options.modulePath = path.resolve(readValue(argv, index, arg));
@@ -155,11 +142,11 @@ export function createTmuxProbePlan(options) {
 
 export function createMoneyRunSupervisionHelpText(defaults) {
   return [
-    "Usage: npm run smoke:money-run -- [--session <name>] [--app <path>] [--tail-lines <count>] [--output <path>] [--require-passed] [--allow-focus-steal] [--direct-tmux] [--dry-run]",
+    "Usage: npm run smoke:money-run -- [--session <name>] [--app <path>] [--tail-lines <count>] [--output <path>] [--require-passed] [--direct-tmux] [--dry-run]",
     "",
     "Read-only supervision smoke for the money-run session.",
-    "By default it launches the compiled skfiy.app, sends the tmux supervision command through",
-    "renderer -> preload -> main, approves the read-only tmux probe, and records task events.",
+    "By default the packaged app lane reports a quiet Repair Gate blocker.",
+    "Use --direct-tmux for the read-only tmux diagnostic path without launching skfiy.app.",
     "",
     "Options:",
     `  --app <path>           Packaged app bundle. Default: ${defaults.appPath}`,
@@ -170,11 +157,10 @@ export function createMoneyRunSupervisionHelpText(defaults) {
     `  --tail-lines <count>   recent lines captured per pane (default: ${defaults.tailLines})`,
     "  --output <path>        write the report JSON to a file instead of stdout only",
     "  --json-output <path>   compatibility alias for --output",
-    "  --require-passed       exit non-zero unless the packaged-app smoke result is passed",
-    "  --allow-focus-steal    allow the packaged app smoke lane to focus skfiy and use the active desktop",
+    "  --require-passed       exit non-zero unless the selected lane result is passed",
     `  --module <path>        compiled supervisor module (default: ${defaults.modulePath})`,
-    "  --direct-tmux          run the old direct tmux diagnostic path without launching skfiy.app",
-    "  --dry-run              print the packaged-app probe plan without launching skfiy.app",
+    "  --direct-tmux          run the read-only tmux diagnostic path without launching skfiy.app",
+    "  --dry-run              print the selected probe plan without launching skfiy.app",
     "  --help, -h             show this help",
     "",
     "This script does not create sessions, send keys, kill panes, attach, detach, or otherwise mutate tmux."
@@ -186,15 +172,18 @@ export function createMoneyRunProductDryRun(options) {
     sessionName: readSessionName(options),
     command: options.command,
     appPath: options.appPath,
-    launch: formatLaunchCommand(options),
-    appLaunchViaOpen: true,
-    requiresFocusSteal: true,
-    stealsFocus: options.allowFocusSteal === true,
+    appLaunchViaOpen: false,
+    launchSkipped: true,
     approvalRequired: true,
     requirePassed: options.requirePassed === true,
-    allowFocusSteal: options.allowFocusSteal === true,
     mutatesSession: false,
-    probePlan: createTmuxProbePlan(options)
+    probePlan: createTmuxProbePlan(options),
+    result: "blocked",
+    reason: readMoneyRunFocusStealBlocker({
+      ...options,
+      directTmux: false,
+      dryRun: false
+    })
   };
 }
 
@@ -251,7 +240,7 @@ export async function runMoneyRunSupervision(options, io = createDefaultIo()) {
 }
 
 export function readMoneyRunFocusStealBlocker(options) {
-  if (options.directTmux === true || options.dryRun === true || options.allowFocusSteal === true) {
+  if (options.directTmux === true || options.dryRun === true) {
     return null;
   }
 
@@ -350,112 +339,26 @@ async function writeJsonOutput(outputPath, report) {
   await writeFile(outputPath, `${JSON.stringify(report, null, 2)}\n`);
 }
 
-function formatLaunchCommand(options) {
-  return `open -na ${options.appPath} --env ${SMOKE_RUNTIME_ENV} --args --remote-debugging-port=${options.port}`;
-}
-
 async function runMoneyRunProductSmoke(options) {
-  const evidence = {
+  return {
     timestamp: new Date().toISOString(),
     appPath: options.appPath,
     command: options.command,
     sessionName: readSessionName(options),
-    launch: formatLaunchCommand(options),
-    appLaunchViaOpen: true,
-    requiresFocusSteal: true,
-    stealsFocus: options.allowFocusSteal === true,
+    appLaunchViaOpen: false,
+    launchSkipped: true,
     approvalRequired: true,
     requirePassed: options.requirePassed === true,
     mutatesSession: false,
     probePlan: createTmuxProbePlan(options),
     approvalMode: "unknown",
-    result: "not-run"
-  };
-  const focusStealBlocker = readMoneyRunFocusStealBlocker(options);
-  if (focusStealBlocker) {
-    evidence.appLaunchViaOpen = false;
-    evidence.launchSkipped = true;
-    evidence.result = "blocked";
-    evidence.reason = focusStealBlocker;
-    evidence.cleanup = {
+    result: "blocked",
+    reason: readMoneyRunFocusStealBlocker(options),
+    cleanup: {
       attempted: false,
       result: "not-needed"
-    };
-    return evidence;
-  }
-  assertMoneyRunProductSmokeReady(options);
-  let smokeLock;
-  let launchedSkfiy = false;
-
-  try {
-    smokeLock = await acquireSmokeLock({
-      rootDir: options.rootDir,
-      scriptName: "smoke:money-run"
-    });
-    await quitSkfiy();
-    await sleep(700);
-    await launchSkfiy(options);
-    launchedSkfiy = true;
-
-    const page = await waitForRendererPage(options.port, options.timeoutMs);
-    const cdp = await createCdpClient(page.webSocketDebuggerUrl);
-
-    try {
-      await cdp.send("Runtime.enable");
-      await cdp.send("Runtime.addBinding", { name: "skfiyMoneyRunSmokeEvent" });
-      await cdp.send("Runtime.evaluate", {
-        expression: installEventSinkExpression(),
-        awaitPromise: true,
-        returnByValue: true
-      });
-      const startIndex = cdp.events.length;
-      try {
-        await cdp.send("Runtime.evaluate", {
-          expression: `window.skfiy.runCommand(${JSON.stringify(options.command)}, { mode: "active" })`,
-          awaitPromise: true,
-          returnByValue: true
-        });
-
-        const gateStatus = await waitForApprovalOrTerminalTaskEvent(cdp, options.timeoutMs);
-        if (gateStatus === "approval_required") {
-          await cdp.send("Runtime.evaluate", {
-            expression: "window.skfiy.approveTask()",
-            awaitPromise: true,
-            returnByValue: true
-          });
-          await waitForTerminalTaskEvent(cdp, options.timeoutMs);
-        }
-
-        Object.assign(evidence, createMoneyRunProductTaskEvidence({
-          events: cdp.events.slice(startIndex),
-          permissions: await evaluateValue(cdp, "window.skfiy.getPermissions()"),
-          turnReplay: await evaluateValue(cdp, "window.skfiy.getTurnReplay()")
-        }));
-      } catch (error) {
-        throw error;
-      }
-    } finally {
-      cdp.close();
     }
-  } catch (error) {
-    evidence.result = "error";
-    evidence.error = error instanceof Error ? error.message : String(error);
-  } finally {
-    let cleanupAttempted = false;
-    if (launchedSkfiy) {
-      cleanupAttempted = true;
-      await quitSkfiy();
-      await sleep(700);
-    }
-    const processesAfterCleanup = cleanupAttempted ? await readSkfiyProcesses() : undefined;
-    evidence.cleanup = createCleanupEvidence({
-      cleanupAttempted,
-      skfiyProcesses: processesAfterCleanup
-    });
-    await smokeLock?.release();
-  }
-
-  return evidence;
+  };
 }
 
 function readFinalTmuxSupervisionReport(events) {
@@ -484,196 +387,6 @@ export function createMoneyRunProductTaskEvidence({
       events
     })
   };
-}
-
-function assertMoneyRunProductSmokeReady(options) {
-  if (!existsSync(options.appPath)) {
-    throw new Error(`App bundle is missing at ${options.appPath}. Run npm run build first.`);
-  }
-
-  if (typeof WebSocket !== "function") {
-    throw new Error("This smoke script requires a Node runtime with global WebSocket support.");
-  }
-}
-
-function createCleanupEvidence({ cleanupAttempted, skfiyProcesses }) {
-  if (!cleanupAttempted) {
-    return {
-      attempted: false,
-      result: "not-needed"
-    };
-  }
-
-  const skfiyProcessCount = Array.isArray(skfiyProcesses) ? skfiyProcesses.length : undefined;
-
-  return {
-    attempted: true,
-    result: skfiyProcessCount === undefined || skfiyProcessCount === 0 ? "passed" : "needs-attention",
-    ...(skfiyProcessCount !== undefined ? { skfiyProcessCount } : {})
-  };
-}
-
-async function launchSkfiy(options) {
-  await execFileAsync("open", [
-    "-n",
-    "-a",
-    options.appPath,
-    "--env",
-    SMOKE_RUNTIME_ENV,
-    "--args",
-    `--remote-debugging-port=${options.port}`
-  ]);
-}
-
-async function quitSkfiy() {
-  await execFileAsync("osascript", [
-    "-e",
-    `tell application id "${BUNDLE_IDENTIFIER}" to quit`
-  ]).catch(() => undefined);
-}
-
-async function waitForRendererPage(port, timeoutMs) {
-  const deadline = Date.now() + timeoutMs;
-  let lastError;
-
-  while (Date.now() < deadline) {
-    try {
-      const pages = await fetch(`http://127.0.0.1:${port}/json/list`).then((response) => {
-        if (!response.ok) {
-          throw new Error(`CDP returned HTTP ${response.status}.`);
-        }
-
-        return response.json();
-      });
-      const page = pages.find((entry) => entry.type === "page" && entry.webSocketDebuggerUrl);
-
-      if (page) {
-        return page;
-      }
-    } catch (error) {
-      lastError = error;
-    }
-
-    await sleep(250);
-  }
-
-  throw new Error(
-    `Timed out waiting for skfiy renderer on CDP port ${port}.`
-      + (lastError instanceof Error ? ` Last error: ${lastError.message}` : "")
-  );
-}
-
-async function createCdpClient(webSocketDebuggerUrl) {
-  const ws = new WebSocket(webSocketDebuggerUrl);
-  const pending = new Map();
-  const events = [];
-  let nextId = 1;
-
-  ws.addEventListener("message", (raw) => {
-    const message = JSON.parse(raw.data.toString());
-
-    if (message.id && pending.has(message.id)) {
-      const { resolve, reject } = pending.get(message.id);
-      pending.delete(message.id);
-
-      if (message.error) {
-        reject(new Error(message.error.message));
-      } else {
-        resolve(message.result);
-      }
-
-      return;
-    }
-
-    if (
-      message.method === "Runtime.bindingCalled"
-      && message.params?.name === "skfiyMoneyRunSmokeEvent"
-    ) {
-      events.push(JSON.parse(message.params.payload));
-    }
-  });
-
-  await new Promise((resolve, reject) => {
-    ws.addEventListener("open", resolve, { once: true });
-    ws.addEventListener("error", reject, { once: true });
-  });
-
-  return {
-    events,
-    send(method, params = {}) {
-      const id = nextId;
-      nextId += 1;
-      ws.send(JSON.stringify({ id, method, params }));
-      return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
-    },
-    close() {
-      ws.close();
-    }
-  };
-}
-
-async function evaluateValue(cdp, expression) {
-  const response = await cdp.send("Runtime.evaluate", {
-    expression,
-    awaitPromise: true,
-    returnByValue: true
-  });
-
-  if (response.exceptionDetails) {
-    throw new Error(response.exceptionDetails.exception?.description ?? response.exceptionDetails.text);
-  }
-
-  return response.result?.value;
-}
-
-function installEventSinkExpression() {
-  return `(() => {
-    if (!window.skfiy) {
-      throw new Error("window.skfiy preload API is unavailable.");
-    }
-
-    if (!window.__skfiyMoneyRunSmokeInstalled) {
-      window.__skfiyMoneyRunSmokeInstalled = true;
-      window.skfiy.onTaskEvent((event) => {
-        globalThis.skfiyMoneyRunSmokeEvent(JSON.stringify(event));
-      });
-    }
-
-    return true;
-  })()`;
-}
-
-async function waitForApprovalOrTerminalTaskEvent(cdp, timeoutMs) {
-  const deadline = Date.now() + timeoutMs;
-
-  while (Date.now() < deadline) {
-    const status = cdp.events.at(-1)?.status;
-    if (
-      status === "approval_required"
-      || status === "completed"
-      || status === "failed"
-      || status === "needs_confirmation"
-    ) {
-      return status;
-    }
-    await sleep(100);
-  }
-
-  throw new Error("Timed out waiting for money-run approval or terminal task status.");
-}
-
-async function waitForTerminalTaskEvent(cdp, timeoutMs) {
-  const deadline = Date.now() + timeoutMs;
-
-  while (Date.now() < deadline) {
-    const status = cdp.events.at(-1)?.status;
-    if (status === "completed" || status === "failed" || status === "needs_confirmation") {
-      return;
-    }
-    await sleep(100);
-  }
-
-  throw new Error("Timed out waiting for money-run supervision to finish.");
 }
 
 export function readMoneyRunApprovalMode(events, turnReplay) {
@@ -735,14 +448,6 @@ export function readMoneyRunProcessExitCode(report, options = {}) {
   }
 
   return report?.status === "observing" || report?.result === "passed" ? 0 : 2;
-}
-
-async function readSkfiyProcesses() {
-  return readProcessLines(SKFIY_APP_PROCESS_PATTERN);
-}
-
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 async function main() {
