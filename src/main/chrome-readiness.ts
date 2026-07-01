@@ -12,7 +12,6 @@ import {
   createChromeNativeHostInstallPlan,
   readChromeExtensionConnectionStatus,
   readChromeNativeHostStatus,
-  type ChromeExtensionConnectionStatus,
   type ChromeNativeHostIo,
   type ChromeNativeHostStatus
 } from "./chrome-native-host.js";
@@ -27,27 +26,6 @@ export interface ChromeReadinessDiagnosticsInput {
 }
 
 export type ChromeReadinessState = "ready" | "needs_setup" | "blocked";
-
-export interface ChromeReadinessSetupAction {
-  id:
-    | "build-cli"
-    | "install-native-host"
-    | "repair-native-host-manifest"
-    | "repair-host-policy"
-    | "load-extension"
-    | "verify-live-connection";
-  state: "done" | "needed" | "blocked" | "waiting";
-  owner: "skfiy" | "user" | "browser";
-  title: string;
-  reason?: string;
-  command?: string[];
-}
-
-export interface ChromeReadinessSetupGuide {
-  schemaVersion: 1;
-  state: ChromeReadinessState;
-  nextActions: ChromeReadinessSetupAction[];
-}
 
 export interface ChromeReadinessDiagnostics {
   schemaVersion: 1;
@@ -93,7 +71,6 @@ export interface ChromeReadinessDiagnostics {
     messageType?: string;
     requestId?: string;
   };
-  setupGuide: ChromeReadinessSetupGuide;
 }
 
 export async function createChromeReadinessDiagnostics({
@@ -133,14 +110,6 @@ export async function createChromeReadinessDiagnostics({
   const state = deriveChromeReadinessState({
     nativeHostState: nativeHost.state,
     hostPolicyState: hostPolicyState.state
-  });
-  const setupGuide = createChromeReadinessSetupGuide({
-    state,
-    nativeHost,
-    hostPolicy: hostPolicyState,
-    liveConnection,
-    extensionIds,
-    cliShimPath
   });
 
   return {
@@ -186,67 +155,12 @@ export async function createChromeReadinessDiagnostics({
       ...(liveConnection.launchOrigin ? { launchOrigin: liveConnection.launchOrigin } : {}),
       ...(liveConnection.messageType ? { messageType: liveConnection.messageType } : {}),
       ...(liveConnection.requestId ? { requestId: liveConnection.requestId } : {})
-    },
-    setupGuide
+    }
   };
 }
 
 export function createChromeReadinessConnectionPath(homeDir: string): string {
   return createChromeExtensionConnectionStatePath(homeDir);
-}
-
-export function createChromeReadinessSetupGuide({
-  state,
-  nativeHost,
-  hostPolicy,
-  liveConnection,
-  extensionIds,
-  cliShimPath
-}: {
-  state?: ChromeReadinessState;
-  nativeHost: Pick<ChromeNativeHostStatus, "state" | "reason">;
-  hostPolicy: Pick<ChromeHostPolicyState, "state" | "reason">;
-  liveConnection?: Pick<ChromeExtensionConnectionStatus, "state" | "path" | "reason">;
-  extensionIds: string[];
-  cliShimPath: string;
-}): ChromeReadinessSetupGuide {
-  const readinessState = state ?? deriveChromeReadinessState({
-    nativeHostState: nativeHost.state,
-    hostPolicyState: hostPolicy.state
-  });
-  const extensionIdArgs = extensionIds.flatMap((extensionId) => ["--extension-id", extensionId]);
-  const installHostCommand = [
-    "skfiy",
-    "chrome",
-    "install-host",
-    "--cli",
-    cliShimPath,
-    ...extensionIdArgs
-  ];
-  const verifyStatusCommand = [
-    "skfiy",
-    "chrome",
-    "status",
-    "--cli",
-    cliShimPath,
-    ...extensionIdArgs
-  ];
-  const nextActions = createChromeReadinessSetupActions({
-    nativeHostState: nativeHost.state,
-    nativeHostReason: nativeHost.reason,
-    hostPolicyState: hostPolicy.state,
-    hostPolicyReason: hostPolicy.reason,
-    liveConnectionState: liveConnection?.state ?? "unknown",
-    liveConnectionReason: liveConnection?.reason,
-    installHostCommand,
-    verifyStatusCommand
-  });
-
-  return {
-    schemaVersion: 1,
-    state: readinessState,
-    nextActions
-  };
 }
 
 function deriveChromeReadinessState({
@@ -261,115 +175,4 @@ function deriveChromeReadinessState({
     : hostPolicyState === "invalid" || nativeHostState === "invalid"
       ? "blocked"
       : "needs_setup";
-}
-
-function createChromeReadinessSetupActions({
-  nativeHostState,
-  nativeHostReason,
-  hostPolicyState,
-  hostPolicyReason,
-  liveConnectionState,
-  liveConnectionReason,
-  installHostCommand,
-  verifyStatusCommand
-}: {
-  nativeHostState: ChromeNativeHostStatus["state"];
-  nativeHostReason?: string;
-  hostPolicyState: ChromeHostPolicyState["state"];
-  hostPolicyReason?: string;
-  liveConnectionState: ChromeExtensionConnectionStatus["state"];
-  liveConnectionReason?: string;
-  installHostCommand: string[];
-  verifyStatusCommand: string[];
-}): ChromeReadinessSetupAction[] {
-  const actions: ChromeReadinessSetupAction[] = [];
-
-  if (nativeHostState === "cli-missing") {
-    actions.push({
-      id: "build-cli",
-      state: "needed",
-      owner: "skfiy",
-      title: "Build the packaged skfiy CLI before installing the Chrome native host.",
-      reason: nativeHostReason,
-      command: ["npm", "run", "build"]
-    });
-  } else {
-    actions.push({
-      id: "build-cli",
-      state: "done",
-      owner: "skfiy",
-      title: "Packaged skfiy CLI is available for Native Messaging."
-    });
-  }
-
-  if (nativeHostState === "installed") {
-    actions.push({
-      id: "install-native-host",
-      state: "done",
-      owner: "skfiy",
-      title: "Chrome Native Messaging host manifest is installed.",
-      command: verifyStatusCommand
-    });
-  } else {
-    actions.push({
-      id: nativeHostState === "invalid" ? "repair-native-host-manifest" : "install-native-host",
-      state: nativeHostState === "cli-missing" ? "waiting" : "needed",
-      owner: "skfiy",
-      title: nativeHostState === "invalid"
-        ? "Repair the Chrome Native Messaging host manifest."
-        : "Install the Chrome Native Messaging host manifest.",
-      reason: nativeHostReason,
-      command: installHostCommand
-    });
-  }
-
-  if (hostPolicyState === "invalid") {
-    actions.push({
-      id: "repair-host-policy",
-      state: "blocked",
-      owner: "user",
-      title: "Reset or repair the Chrome host policy before browser actions can run.",
-      reason: hostPolicyReason,
-      command: ["skfiy", "chrome", "policy", "reset"]
-    });
-  } else {
-    actions.push({
-      id: "repair-host-policy",
-      state: "done",
-      owner: "skfiy",
-      title: "Chrome host policy is readable and fail-closed."
-    });
-  }
-
-  if (nativeHostState !== "installed" || hostPolicyState === "invalid") {
-    actions.push({
-      id: "load-extension",
-      state: "waiting",
-      owner: "browser",
-      title: "Load or refresh the skfiy Chrome extension after the native host and policy are ready.",
-      command: verifyStatusCommand
-    });
-    return actions;
-  }
-
-  if (liveConnectionState === "connected") {
-    actions.push({
-      id: "verify-live-connection",
-      state: "done",
-      owner: "browser",
-      title: "Chrome extension has recently connected to the native host.",
-      command: verifyStatusCommand
-    });
-  } else {
-    actions.push({
-      id: "load-extension",
-      state: "waiting",
-      owner: "browser",
-      title: "Load or refresh the skfiy Chrome extension and run one page observation to record a heartbeat.",
-      reason: liveConnectionReason,
-      command: verifyStatusCommand
-    });
-  }
-
-  return actions;
 }

@@ -43,9 +43,6 @@ import {
   type ChromeHostPolicyState
 } from "./chrome-host-policy.js";
 import {
-  createChromeReadinessSetupGuide
-} from "./chrome-readiness.js";
-import {
   readChromeExtensionOpenerAppName,
   reloadChromeExtensionWithDesktopControl,
   type ChromeExtensionReloadInput,
@@ -2565,43 +2562,17 @@ function createChromeRecoveryNextAction(input: ChromeSetupGuideInput): string {
   const extensionIds = dedupeStrings(input.extensionIds);
   const nativeHostState = readChromeNativeHostSetupState(input.nativeHostState);
   const hostPolicy = input.hostPolicy ?? createDefaultChromeHostPolicyForSetupGuide();
-  const liveConnection = input.connectionPath || input.connectionReason || input.connectionState || input.liveConnection !== "unknown"
-    ? {
-        state: readChromeConnectionSetupState(input.connectionState ?? input.liveConnection),
-        path: input.connectionPath ?? "",
-        reason: input.connectionReason
-      }
-    : undefined;
-  const setupGuide = nativeHostState
-    ? createChromeReadinessSetupGuide({
-        nativeHost: {
-          state: nativeHostState,
-          reason: input.nativeHostReason ?? "Chrome Native Messaging host status was read from CLI output."
-        },
-        hostPolicy,
-        liveConnection,
-        extensionIds,
-        cliShimPath: input.cliShimPath ?? ""
-      })
-    : createUnknownChromeSetupGuide({
-        input,
-        extensionIds
-      });
-  return createChromeNextAction(setupGuide);
-}
-
-function createUnknownChromeSetupGuide({
-  input,
-  extensionIds
-}: {
-  input: {
-    cliShimPath?: string;
-  };
-  extensionIds: string[];
-}): Record<string, unknown> {
   const extensionIdArgs = extensionIds.length > 0
     ? extensionIds.flatMap((extensionId) => ["--extension-id", extensionId])
     : ["--extension-id", "<extension-id>"];
+  const installHostCommand = [
+    "skfiy",
+    "chrome",
+    "install-host",
+    "--cli",
+    input.cliShimPath ?? "<path-to-skfiy-cli>",
+    ...extensionIdArgs
+  ];
   const verifyStatusCommand = [
     "skfiy",
     "chrome",
@@ -2611,17 +2582,30 @@ function createUnknownChromeSetupGuide({
     ...extensionIdArgs
   ];
 
-  return {
-    schemaVersion: 1,
-    state: "needs_setup",
-    nextActions: [{
-      id: "verify-live-connection",
-      state: "needed",
-      owner: "skfiy",
-      title: "Collect Chrome extension/native-host status with an extension id.",
-      command: verifyStatusCommand
-    }]
-  };
+  if (!nativeHostState) {
+    return `Collect Chrome extension/native-host status with an extension id. Run \`${formatCommandLine(verifyStatusCommand)}\`.`;
+  }
+
+  if (nativeHostState === "cli-missing") {
+    return "Build the packaged skfiy CLI before installing the Chrome native host. Run `npm run build`.";
+  }
+
+  if (nativeHostState !== "installed") {
+    const title = nativeHostState === "invalid"
+      ? "Repair the Chrome Native Messaging host manifest."
+      : "Install the Chrome Native Messaging host manifest.";
+    return `${title} Run \`${formatCommandLine(installHostCommand)}\`.`;
+  }
+
+  if (hostPolicy.state === "invalid") {
+    return "Reset or repair the Chrome host policy before browser actions can run. Run `skfiy chrome policy reset`.";
+  }
+
+  if (readChromeConnectionSetupState(input.connectionState ?? input.liveConnection) === "connected") {
+    return `Chrome extension has recently connected to the native host. Run \`${formatCommandLine(verifyStatusCommand)}\`.`;
+  }
+
+  return `Load or refresh the skfiy Chrome extension and run one page observation to record a heartbeat. Run \`${formatCommandLine(verifyStatusCommand)}\`.`;
 }
 
 function createDefaultChromeHostPolicyForSetupGuide(): Pick<ChromeHostPolicyState, "state" | "path" | "reason"> {
@@ -2646,34 +2630,6 @@ function readChromeConnectionSetupState(value: string): "connected" | "stale" | 
   return value === "connected" || value === "stale" || value === "invalid"
     ? value
     : "unknown";
-}
-
-function createChromeNextAction(setupGuide: {
-  nextActions?: unknown;
-}): string {
-  const actions = readChromeSetupActions(setupGuide);
-  const action = actions.find((item) => item.state !== "done")
-    ?? actions.find((item) => item.id === "verify-live-connection")
-    ?? actions[0];
-
-  if (!action) {
-    return "Run `skfiy chrome status --json --extension-id <extension-id>` to collect Chrome extension/native-host status.";
-  }
-
-  const title = readString(action.title) ?? "Collect Chrome extension/native-host status.";
-  const command = readStringArray(action.command);
-
-  return command.length > 0
-    ? `${title} Run \`${formatCommandLine(command)}\`.`
-    : title;
-}
-
-function readChromeSetupActions(setupGuide: {
-  nextActions?: unknown;
-}): Array<Record<string, unknown>> {
-  return Array.isArray(setupGuide.nextActions)
-    ? setupGuide.nextActions.filter((item): item is Record<string, unknown> => Boolean(readRecord(item)))
-    : [];
 }
 
 function formatCommandLine(commandLine: string[]): string {
