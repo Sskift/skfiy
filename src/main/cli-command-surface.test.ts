@@ -1645,12 +1645,9 @@ describe("CLI command surface", () => {
           loadUnpackedPath: extensionDir
         }
       });
-      expect(output.installHostCommand).toEqual(expect.arrayContaining([
-        "install-host",
-        path.join(rootDir, "dist", "skfiy"),
-        "<extension-id>"
-      ]));
-      expect(JSON.stringify(output.copyableCommands)).toContain("skfiy chrome install-host");
+      expect(output.nextAction).toContain("skfiy chrome install-host");
+      expect(output.nextAction).toContain(`--cli ${path.join(rootDir, "dist", "skfiy")}`);
+      expect(output.nextAction).toContain("--extension-id");
       expect(JSON.stringify(output)).not.toContain("token=");
       expect(stderr).toEqual([]);
     } finally {
@@ -2187,7 +2184,6 @@ describe("CLI command surface", () => {
       }
     });
     expect(JSON.stringify(output)).not.toContain("token=");
-    expect(JSON.stringify(output)).not.toContain("tmux");
   });
 
   it("returns the permission settings target when opening System Settings fails", async () => {

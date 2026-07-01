@@ -2648,28 +2648,6 @@ function readChromeConnectionSetupState(value: string): "connected" | "stale" | 
     : "unknown";
 }
 
-function createCopyableCommands(commandLines: string[][]): Array<Record<string, unknown>> {
-  const seen = new Set<string>();
-  const copyableCommands: Array<Record<string, unknown>> = [];
-
-  for (const commandLine of commandLines.filter((line) => line.length > 0)) {
-    const copyText = formatCommandLine(commandLine);
-
-    if (seen.has(copyText)) {
-      continue;
-    }
-    seen.add(copyText);
-    copyableCommands.push({
-      id: readCopyableCommandId(commandLine),
-      command: commandLine[0],
-      args: commandLine.slice(1),
-      copyText
-    });
-  }
-
-  return copyableCommands;
-}
-
 function createChromeNextAction(setupGuide: {
   nextActions?: unknown;
 }): string {
@@ -2696,13 +2674,6 @@ function readChromeSetupActions(setupGuide: {
   return Array.isArray(setupGuide.nextActions)
     ? setupGuide.nextActions.filter((item): item is Record<string, unknown> => Boolean(readRecord(item)))
     : [];
-}
-
-function readCopyableCommandId(commandLine: string[]): string {
-  const [, ...args] = commandLine;
-  const pathParts = args.filter((arg) => !arg.startsWith("-"));
-
-  return pathParts.length > 0 ? pathParts.join("-") : commandLine[0] ?? "command";
 }
 
 function formatCommandLine(commandLine: string[]): string {
@@ -3298,25 +3269,6 @@ function createChromeExtensionInfoOutput({
     invocation.options.cliShimPath,
     ...extensionIdArgs
   ];
-  const verifyStatusCommand = [
-    "skfiy",
-    "chrome",
-    "status",
-    "--cli",
-    invocation.options.cliShimPath,
-    ...extensionIdArgs
-  ];
-  const smokeCommand = [
-    "skfiy",
-    "smoke",
-    "chrome"
-  ];
-  const copyableCommands = createCopyableCommands([
-    installHostCommand,
-    verifyStatusCommand,
-    smokeCommand
-  ]);
-
   return {
     schemaVersion: 1,
     command: "chrome extension-info",
@@ -3340,11 +3292,7 @@ function createChromeExtensionInfoOutput({
       loadUnpackedPath: extensionPath,
       automationBoundary: "skfiy CLI does not mutate Chrome extension manager settings."
     },
-    installHostCommand,
-    verifyStatusCommand,
-    smokeCommand,
-    nextAction: `Open chrome://extensions/, load unpacked extension from ${extensionPath}, copy the extension id, then run \`${formatCommandLine(installHostCommand)}\`.`,
-    copyableCommands
+    nextAction: `Open chrome://extensions/, load unpacked extension from ${extensionPath}, copy the extension id, then run \`${formatCommandLine(installHostCommand)}\`.`
   };
 }
 
