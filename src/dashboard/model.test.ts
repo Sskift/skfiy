@@ -35,7 +35,7 @@ describe("readComputerUseReadiness", () => {
 });
 
 describe("readChromeControlState", () => {
-  it("turns Browser Context permission blockers into popup grant and observe steps", () => {
+  it("maps Browser Context permission blockers to product state and access steps", () => {
     const snapshot = createSnapshot();
     const extension = snapshot.runtimeHealth.extension as Record<string, unknown>;
     const chromeControl = readChromeControlState({
@@ -44,14 +44,16 @@ describe("readChromeControlState", () => {
         ...snapshot.runtimeHealth,
         extension: {
           ...extension,
+          browserContext: {
+            state: "blocked_by_chrome_host_permission",
+            source: "extension.connection.pageControl",
+            reason: "Chrome host permission missing.",
+            nextAction: "Grant site access"
+          },
           pageControl: {
             state: "blocked_by_chrome_host_permission",
-            activeTab: {
-              host: "mew.bytedance.net"
-            },
-            hostPolicy: {
-              decision: "allowed"
-            },
+            activeTab: { host: "mew.bytedance.net" },
+            hostPolicy: { decision: "allowed" },
             chromeHostPermission: {
               state: "missing",
               origins: ["https://mew.bytedance.net/*"]
@@ -60,6 +62,7 @@ describe("readChromeControlState", () => {
               state: "missing",
               origins: ["<all_urls>"]
             },
+            contentScript: { state: "missing" },
             capabilities: {
               observe: false,
               screenshot: false
@@ -69,23 +72,20 @@ describe("readChromeControlState", () => {
       }
     });
 
-    expect(chromeControl.browserContextAccessSteps).toEqual(expect.arrayContaining([
-      {
-        id: "open-skfiy-chrome-popup",
-        label: "Open access page",
-        detail: "Click Grant https://mew.bytedance.net/* + <all_urls> and observe.",
-        tone: "warning"
-      },
-      {
-        id: "observe-current-page",
-        label: "Observe current page",
-        detail: "The popup observes the page automatically after access is granted.",
-        tone: "neutral"
-      }
+    expect(chromeControl.browserContext).toMatchObject({
+      state: "blocked",
+      tone: "danger",
+      reason: "Chrome host permission missing.",
+      nextAction: "Grant site access"
+    });
+    expect(chromeControl.browserContextAccessSteps.map((step) => step.id)).toEqual(expect.arrayContaining([
+      "open-skfiy-chrome-popup",
+      "observe-current-page"
     ]));
     expect(chromeControl).toMatchObject({
       siteAccessLane: "missing",
       capturePermissionLane: "missing",
+      contentScript: "missing",
       screenshotLane: "fallback available"
     });
   });

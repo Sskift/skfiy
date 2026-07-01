@@ -79,7 +79,8 @@ describe("DashboardApp", () => {
     expect(within(overview).getAllByText("Codex").length).toBeGreaterThan(0);
     expect(within(overview).getAllByText("Grant site access").length).toBeGreaterThan(0);
     const browser = screen.getByRole("region", { name: "Browser" });
-    expect(within(browser).getAllByText("blocked_by_chrome_host_permission").length).toBeGreaterThan(0);
+    expect(within(browser).getAllByText("blocked").length).toBeGreaterThan(0);
+    expect(within(browser).queryByText("blocked_by_chrome_host_permission")).not.toBeInTheDocument();
     const activity = screen.getByRole("region", { name: "Activity" });
     expect(within(activity).getByRole("heading", { name: "Current turn" })).toBeInTheDocument();
     expect(within(activity).getByText("turn failed")).toBeInTheDocument();

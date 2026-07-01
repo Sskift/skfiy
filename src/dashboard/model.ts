@@ -62,8 +62,10 @@ export interface DashboardChromeHostPolicySummary {
   tone: Tone;
 }
 
+type DashboardBrowserContextState = "ready" | "blocked" | "missing" | "stale" | "not-probed";
+
 export interface DashboardBrowserContextSummary {
-  state: string;
+  state: DashboardBrowserContextState;
   label: string;
   tone: Tone;
   source?: string;
@@ -193,7 +195,7 @@ function readDashboardBrowserContextSummary(
   browserContext: Record<string, unknown> | undefined,
   pageControl: Record<string, unknown> | undefined
 ): DashboardBrowserContextSummary {
-  const state = readString(browserContext?.state) ?? "missing";
+  const state = readBrowserContextState(readString(browserContext?.state), pageControl);
   const title = readString(browserContext?.title);
   const url = readString(browserContext?.url);
   const nextAction = readString(browserContext?.nextAction);
@@ -204,7 +206,13 @@ function readDashboardBrowserContextSummary(
   return {
     state,
     label: title ?? url ?? titleize(state),
-    tone: readBrowserContextTone(state),
+    tone: state === "ready"
+      ? "success"
+      : state === "blocked"
+        ? "danger"
+        : state === "stale" || state === "not-probed"
+          ? "warning"
+          : "neutral",
     source: readString(browserContext?.source),
     url,
     title,
@@ -214,24 +222,40 @@ function readDashboardBrowserContextSummary(
   };
 }
 
-function readBrowserContextTone(state: string): Tone {
-  if (state === "ready") {
-    return "success";
+function readBrowserContextState(
+  rawState: string | undefined,
+  pageControl: Record<string, unknown> | undefined
+): DashboardBrowserContextState {
+  if (!rawState) {
+    return "missing";
   }
-  if (state === "partial" || state === "sensitive-paused" || state === "stale" || state === "not-probed") {
-    return "warning";
+  if (rawState === "partial") {
+    return "ready";
   }
   if (
-    state.startsWith("blocked")
-    || state === "unavailable"
-    || state === "active_tab_unavailable"
-    || state === "content_script_not_loaded"
-    || state === "not_loaded"
+    rawState === "ready"
+    || rawState === "stale"
+    || rawState === "missing"
+    || rawState === "not-probed"
   ) {
-    return "danger";
+    return rawState;
+  }
+  if (
+    rawState.startsWith("blocked")
+    || [
+      "unavailable",
+      "active_tab_unavailable",
+      "content_script_not_loaded",
+      "not_loaded",
+      "sensitive-paused",
+      "needs_confirmation"
+    ].includes(rawState)
+    || isChromePageControlUnsupportedPage(pageControl)
+  ) {
+    return "blocked";
   }
 
-  return "neutral";
+  return readString(pageControl?.state) === "stale" ? "stale" : "not-probed";
 }
 
 function readChromeExtensionId(
