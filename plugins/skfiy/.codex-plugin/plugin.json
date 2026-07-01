@@ -1,7 +1,7 @@
 {
   "name": "skfiy",
   "version": "0.1.0",
-  "description": "Voice-first desktop Computer Use runtime for permissioned macOS app control.",
+  "description": "Local-first macOS desktop Computer Use adapter for permissioned app control.",
   "author": {
     "name": "Sskift"
   },

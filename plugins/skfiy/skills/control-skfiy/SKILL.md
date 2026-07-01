@@ -5,7 +5,7 @@ description: Use when the user wants Codex to inspect or operate the installed s
 
 # Control skfiy
 
-Use the installed `skfiy` product runtime. Do not launch skfiy from tmux, a source-tree dev server, or a loose helper binary when collecting product evidence.
+Use the installed `skfiy` product runtime. Do not launch skfiy from tmux, a source-tree dev server, or a loose helper binary when checking product state.
 
 ## Readiness Checks
 
@@ -24,6 +24,5 @@ Use the installed `skfiy` product runtime. Do not launch skfiy from tmux, a sour
 
 - `skfiy dashboard --no-open --json` starts the local dashboard without opening a browser.
 - `skfiy chrome status --json` checks Chrome Native Messaging host state after an extension id is configured.
-- `skfiy smoke <target> --output <path> --json` collects product-path evidence for supported smoke targets.
 
-The expected successful path is always installed product runtime -> packaged CLI -> packaged app/helper -> replayable Computer Use evidence.
+The expected successful path is always installed product runtime -> packaged CLI -> packaged app/helper -> replayable Computer Use state.

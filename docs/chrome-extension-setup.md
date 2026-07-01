@@ -355,7 +355,7 @@ stays focused on the built loopback Dashboard and current snapshot shell.
 ## Common Blockers
 
 - Extension id not provided: pass `--extension-id <id>` to `chrome status`,
-  `doctor`, and plugin smoke commands.
+  `doctor`, and `npm run smoke:chrome`.
 - Native host missing: run `./dist/skfiy chrome install-host --extension-id <id>`.
 - Chromium native host missing: verify
   `~/Library/Application Support/Chromium/NativeMessagingHosts/com.sskift.skfiy.json`
