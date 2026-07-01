@@ -22,7 +22,10 @@ import {
   createDashboardServerState,
   createDashboardServerStatePath
 } from "./dashboard-server-state";
-import { createDashboardBuildIdentity } from "./dashboard-runtime-identity";
+import {
+  createDashboardBuildIdentity,
+  type DashboardBuildIdentity
+} from "./dashboard-runtime-identity";
 import type { ChromeExtensionReloadInput } from "./chrome-extension-reloader";
 import type {
   ChromeExtensionPageControlInput,
@@ -1494,138 +1497,115 @@ describe("CLI command surface", () => {
     expect(stderr).toEqual([]);
   });
 
-  it("keeps stale dashboard server state separate when the descriptor is reachable", async () => {
-    const homeDir = createTempRoot();
-    const dashboardBuildIdentity = createDashboardBuildIdentity({ rootDir: "/repo" });
-    const server = await startDashboardProbeServer(dashboardBuildIdentity);
-
-    try {
-      const startedAt = "2026-06-20T00:00:00.000Z";
-      writeDashboardServerStateFile(homeDir, {
-        pid: 99_999_999,
-        url: server.dashboardUrl,
-        bind: {
-          host: "127.0.0.1",
-          port: server.port
-        },
-        startedAt,
-        rootDir: "/repo"
-      });
-
-      const { output, stderr } = await runCliJson({
-        argv: ["status", "--json"],
-        rootDir: "/repo",
-        homeDir,
-        generatedAt: startedAt
-      });
-
-      expect(output).toMatchObject({
-        dashboard: {
-          state: "running",
-          source: "dashboard-probe",
-          url: server.dashboardUrl
-        }
-      });
-      expect((output.dashboard as Record<string, unknown>).pid).toBeUndefined();
-      expect((output.dashboard as Record<string, unknown>).stateEvidence).toBeUndefined();
-      expect(stderr).toEqual([]);
-    } finally {
-      rmSync(homeDir, { recursive: true, force: true });
-      await server.close();
-    }
-  });
-
-  it("keeps stale dashboard server state separate when the descriptor is not reachable", async () => {
-    const homeDir = createTempRoot();
-    const dashboardUrl = "http://127.0.0.1:45454/";
+  it("keeps stale dashboard descriptor state separate from live status", async () => {
     const startedAt = "2026-06-20T00:00:00.000Z";
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("connection refused"));
-
-    writeDashboardServerStateFile(homeDir, {
-      pid: 99_999_999,
-      url: dashboardUrl,
-      bind: {
-        host: "127.0.0.1",
-        port: 45_454
-      },
-      startedAt,
-      rootDir: "/repo"
-    });
-
-    try {
-      const { output, stderr } = await runCliJson({
-        argv: ["status", "--json"],
-        rootDir: "/repo",
-        homeDir,
-        generatedAt: startedAt
-      });
-
-      expect(output).toMatchObject({
-        dashboard: {
-          state: "not-running",
-          source: "dashboard-probe",
-          url: dashboardUrl,
-          api: {
-            chromeHostPolicy: {
-              state: "not-probed"
-            }
-          }
-        }
-      });
-      expect((output.dashboard as Record<string, unknown>).pid).toBeUndefined();
-      expect((output.dashboard as Record<string, unknown>).stateEvidence).toBeUndefined();
-      expect(stderr).toEqual([]);
-    } finally {
-      fetchMock.mockRestore();
-      rmSync(homeDir, { recursive: true, force: true });
-    }
-  });
-
-  it("does not treat a reachable dashboard from an older build as ready", async () => {
-    const homeDir = createTempRoot();
+    type DashboardDescriptorCase = {
+      name: string;
+      dashboardUrl?: string;
+      port?: number;
+      pid: number;
+      rejectFetch?: boolean;
+      serverBuildIdentity?: DashboardBuildIdentity;
+      stateBuildIdentity?: DashboardBuildIdentity;
+      expectedDashboard: (url: string) => Record<string, unknown>;
+    };
     const oldBuildIdentity = {
       schemaVersion: 1,
       rootDir: "/repo",
       packageVersion: "0.1.0",
       fingerprint: "old-dashboard-build"
     } as const;
-    const server = await startDashboardProbeServer(oldBuildIdentity);
-
-    try {
-      const startedAt = "2026-06-20T00:00:00.000Z";
-      writeDashboardServerStateFile(homeDir, {
+    const cases: DashboardDescriptorCase[] = [
+      {
+        name: "reachable current descriptor",
+        serverBuildIdentity: createDashboardBuildIdentity({ rootDir: "/repo" }),
+        pid: 99_999_999,
+        expectedDashboard: (url: string) => ({
+          state: "running",
+          source: "dashboard-probe",
+          url
+        })
+      },
+      {
+        name: "unreachable descriptor",
+        dashboardUrl: "http://127.0.0.1:45454/",
+        port: 45_454,
+        rejectFetch: true,
+        pid: 99_999_999,
+        expectedDashboard: (url: string) => ({
+          state: "not-running",
+          source: "dashboard-probe",
+          url,
+          api: {
+            chromeHostPolicy: {
+              state: "not-probed"
+            }
+          }
+        })
+      },
+      {
+        name: "reachable older build",
+        serverBuildIdentity: oldBuildIdentity,
+        stateBuildIdentity: oldBuildIdentity,
         pid: process.pid,
-        url: server.dashboardUrl,
-        bind: {
-          host: "127.0.0.1",
-          port: server.port
-        },
-        startedAt,
-        rootDir: "/repo",
-        buildIdentity: oldBuildIdentity
-      });
-
-      const { output, stderr } = await runCliJson({
-        argv: ["status", "--json"],
-        rootDir: "/repo",
-        homeDir,
-        generatedAt: startedAt
-      });
-
-      expect(output).toMatchObject({
-        dashboard: {
+        expectedDashboard: () => ({
           state: "stale",
           source: "dashboard-server-state",
           stale: true,
           blocker: {
             code: "stale-dashboard-build-mismatch"
           }
+        })
+      }
+    ];
+
+    for (const item of cases) {
+      const homeDir = createTempRoot();
+      const server = item.serverBuildIdentity
+        ? await startDashboardProbeServer(item.serverBuildIdentity)
+        : undefined;
+      const fetchMock = item.rejectFetch
+        ? vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("connection refused"))
+        : undefined;
+      const dashboardUrl = server?.dashboardUrl ?? item.dashboardUrl;
+
+      try {
+        if (!dashboardUrl) {
+          throw new Error(`Missing dashboard URL for ${item.name}.`);
         }
-      });
-      expect(stderr).toEqual([]);
-    } finally {
-      rmSync(homeDir, { recursive: true, force: true });
-      await server.close();
+
+        writeDashboardServerStateFile(homeDir, {
+          pid: item.pid,
+          url: dashboardUrl,
+          bind: {
+            host: "127.0.0.1",
+            port: server?.port ?? item.port ?? 0
+          },
+          startedAt,
+          rootDir: "/repo",
+          ...(item.stateBuildIdentity ? { buildIdentity: item.stateBuildIdentity } : {})
+        });
+
+        const { output, stderr } = await runCliJson({
+          argv: ["status", "--json"],
+          rootDir: "/repo",
+          homeDir,
+          generatedAt: startedAt
+        });
+
+        expect(output, item.name).toMatchObject({
+          dashboard: item.expectedDashboard(dashboardUrl)
+        });
+        if (item.pid !== process.pid) {
+          expect((output.dashboard as Record<string, unknown>).pid, item.name).toBeUndefined();
+          expect((output.dashboard as Record<string, unknown>).stateEvidence, item.name).toBeUndefined();
+        }
+        expect(stderr).toEqual([]);
+      } finally {
+        fetchMock?.mockRestore();
+        rmSync(homeDir, { recursive: true, force: true });
+        await server?.close();
+      }
     }
   });
 

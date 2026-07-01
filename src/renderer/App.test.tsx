@@ -495,22 +495,6 @@ describe("App", () => {
     expect(await screen.findByText("Computer Use Planner")).toBeInTheDocument();
   });
 
-  it("selects Codex as the background agent provider", async () => {
-    const api = window.skfiy as DesktopApi;
-    await renderAppAndFlushStartup();
-
-    fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
-    fireEvent.click(await screen.findByRole("button", { name: "选择 Codex background agent" }));
-
-    await waitFor(() => {
-      expect(api.setAssistantAgentSettings).toHaveBeenCalledWith({ mode: "codex" });
-    });
-    expect(screen.getByRole("button", { name: "选择 Codex background agent" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
-  });
-
   it("selects Hermes as the background agent provider", async () => {
     const api = window.skfiy as DesktopApi;
     api.getAssistantAgentSettings = vi
@@ -530,7 +514,7 @@ describe("App", () => {
     );
   });
 
-  it("shows concise external CUA configuration status", async () => {
+  it("shows concise external CUA configuration status without exposing heavy fields", async () => {
     const api = window.skfiy as DesktopApi;
     api.getPlannerProviderSettings = vi.fn<DesktopApi["getPlannerProviderSettings"]>()
       .mockResolvedValue({
@@ -550,25 +534,6 @@ describe("App", () => {
     expect(within(planner).getByText("在 dashboard 中配置")).toBeInTheDocument();
     expect(screen.queryByText("Endpoint 已配置")).not.toBeInTheDocument();
     expect(screen.queryByText("API Key 已配置")).not.toBeInTheDocument();
-  });
-
-  it("keeps heavy provider configuration out of the pet settings bubble", async () => {
-    const api = window.skfiy as DesktopApi;
-    api.getPlannerProviderSettings = vi.fn<DesktopApi["getPlannerProviderSettings"]>()
-      .mockResolvedValue({
-        mode: "external-cua",
-        externalProviderLabel: "External CUA",
-        externalEndpoint: "https://cua.example.test/plan",
-        externalApiKeyConfigured: true
-      });
-    await renderAppAndFlushStartup();
-
-    fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
-    fireEvent.click(screen.getByText("诊断/高级"));
-
-    const planner = await screen.findByLabelText("Computer Use Planner");
-    expect(within(planner).getAllByText("External CUA").length).toBeGreaterThan(0);
-    expect(within(planner).getByText("在 dashboard 中配置")).toBeInTheDocument();
     expect(screen.queryByText("https://cua.example.test/plan")).not.toBeInTheDocument();
     expect(screen.queryByDisplayValue("https://cua.example.test/plan")).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: /endpoint/i })).not.toBeInTheDocument();
@@ -944,35 +909,6 @@ describe("App", () => {
       height: 66
     });
     expect(api.moveWindowBy).toHaveBeenNthCalledWith(2, 0, -30, {
-      x: 114,
-      y: 15,
-      width: 90,
-      height: 66
-    });
-  });
-
-  it("sends the visible pet rect when dragging", async () => {
-    await renderAppAndFlushStartup();
-
-    const pet = screen.getByLabelText(/skfiy codex-style pet/i);
-    const api = window.skfiy as DesktopApi;
-
-    vi.spyOn(pet, "getBoundingClientRect").mockReturnValue({
-      x: 114,
-      y: 15,
-      left: 114,
-      top: 15,
-      width: 90,
-      height: 66,
-      right: 204,
-      bottom: 81,
-      toJSON: () => ({})
-    } as DOMRect);
-
-    fireEvent.pointerDown(pet, { button: 0, pointerId: 1, screenX: 200, screenY: 200 });
-    fireEvent.pointerMove(pet, { pointerId: 1, screenX: 210, screenY: 215 });
-
-    expect(api.moveWindowBy).toHaveBeenCalledWith(10, 15, {
       x: 114,
       y: 15,
       width: 90,

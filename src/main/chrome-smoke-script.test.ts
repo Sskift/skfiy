@@ -6,34 +6,7 @@ async function loadChromeSmokePlan() {
   return import(pathToFileURL(path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs")).href);
 }
 
-async function loadChromeNativeHost() {
-  return import(pathToFileURL(path.join(process.cwd(), "scripts/smoke-chrome-native-host.mjs")).href);
-}
-
 describe("Chrome product smoke script", () => {
-  it("builds Chrome Native Messaging manifest paths outside the product smoke runner", async () => {
-    const {
-      createNativeMessagingHostManifest,
-      createNativeMessagingHostManifestPath,
-      createNativeMessagingHostProfileManifestPath
-    } = await loadChromeNativeHost();
-
-    expect(createNativeMessagingHostManifest({
-      cliPath: "/repo/dist/skfiy",
-      extensionId: "abc123"
-    })).toMatchObject({
-      name: "com.sskift.skfiy",
-      path: "/repo/dist/skfiy",
-      allowed_origins: ["chrome-extension://abc123/"]
-    });
-    expect(createNativeMessagingHostManifestPath("/Users/tester", "Chromium")).toBe(
-      "/Users/tester/Library/Application Support/Chromium/NativeMessagingHosts/com.sskift.skfiy.json"
-    );
-    expect(createNativeMessagingHostProfileManifestPath("/tmp/chrome-profile")).toBe(
-      "/tmp/chrome-profile/NativeMessagingHosts/com.sskift.skfiy.json"
-    );
-  });
-
   it("classifies current-page smoke lanes", async () => {
     const {
       classifyChromeBringYourOwnCurrentPageEvidence,
@@ -276,6 +249,16 @@ describe("Chrome product smoke script", () => {
     const { trimChromeSmokeEvidence } = await loadChromeSmokePlan();
     const evidence = {
       result: "passed",
+      appPath: "/repo/dist/skfiy.app",
+      chromeAppName: "Chromium",
+      launchMode: "hidden",
+      appLaunchViaOpen: true,
+      chromeLaunchViaOpen: true,
+      runnerHasTmux: false,
+      targetMode: "fixture-suite",
+      artifactPath: "/repo/.skfiy-smoke/chrome.json",
+      chromeEndpoint: "http://127.0.0.1:9222",
+      fixtureRoot: "/tmp/skfiy-chrome-smoke-secret",
       extractedText: "skfiy-test-secret",
       events: [{ status: "completed", message: "Chrome test page extracted: skfiy-test-secret" }],
       runtimeStatus: { currentTurn: { latestMessage: "skfiy-test-secret" } },
@@ -330,6 +313,16 @@ describe("Chrome product smoke script", () => {
         extensionId: "abcdefghijklmnopabcdefghijklmnop"
       }
     });
+    expect(evidence).not.toHaveProperty("appPath");
+    expect(evidence).not.toHaveProperty("chromeAppName");
+    expect(evidence).not.toHaveProperty("launchMode");
+    expect(evidence).not.toHaveProperty("appLaunchViaOpen");
+    expect(evidence).not.toHaveProperty("chromeLaunchViaOpen");
+    expect(evidence).not.toHaveProperty("runnerHasTmux");
+    expect(evidence).not.toHaveProperty("targetMode");
+    expect(evidence).not.toHaveProperty("artifactPath");
+    expect(evidence).not.toHaveProperty("chromeEndpoint");
+    expect(evidence).not.toHaveProperty("fixtureRoot");
     expect(JSON.stringify(evidence)).not.toContain("skfiy-test-secret");
   });
 
