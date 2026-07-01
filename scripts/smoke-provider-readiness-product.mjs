@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -30,10 +29,6 @@ async function main() {
 
   const evidence = {
     timestamp: new Date().toISOString(),
-    cliPath: options.cliPath,
-    command: [options.cliPath, ...DASHBOARD_ARGS],
-    runnerHasTmux: Boolean(process.env.TMUX),
-    realHomeDir: os.homedir(),
     stealsFocus: false,
     requiresFocusSteal: false,
     cliStdout: "",

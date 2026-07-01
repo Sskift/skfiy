@@ -77,7 +77,6 @@ describe("provider readiness smoke script", () => {
       ]
     });
     expect(classifyProviderReadinessEvidence({
-      command: ["/repo/dist/skfiy", "dashboard", "--no-open", "--port", "0", "--json"],
       cliOutput: {
         command: "dashboard",
         result: "running",

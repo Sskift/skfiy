@@ -71,7 +71,6 @@ export function createProviderReadinessHelpText(defaults) {
 export function classifyProviderReadinessEvidence(evidence) {
   if (
     !evidence
-    || !isProviderReadinessDashboardCommand(evidence.command)
     || evidence.cliOutput?.command !== "dashboard"
     || evidence.cliOutput?.result !== "running"
     || evidence.cliOutput?.shouldOpen !== false
@@ -190,18 +189,6 @@ function sanitizeProviderLastError(value) {
   return text.length > 500
     ? `${text.slice(0, 497)}...`
     : text;
-}
-
-function isProviderReadinessDashboardCommand(command) {
-  return (
-    Array.isArray(command)
-    && command.length >= 5
-    && command[1] === "dashboard"
-    && command.includes("--no-open")
-    && command.includes("--port")
-    && command.includes("0")
-    && command.includes("--json")
-  );
 }
 
 function readRequiredValue(argv, index, flag) {
