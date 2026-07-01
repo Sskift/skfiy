@@ -12,5 +12,5 @@ export const RUNTIME_SNAPSHOT_MISSING_AFTER_STALE_TURN_REASON =
 export const RUNTIME_SNAPSHOT_STALE_AFTER_TURN_REASON =
   "Runtime snapshot is older than a recent app turn marker.";
 export const RUNTIME_SNAPSHOT_STALE_BY_AGE_REASON =
-  "Runtime snapshot is older than the live evidence freshness window.";
+  "Runtime snapshot is older than the live state freshness window.";
 export const RUNTIME_SNAPSHOT_STALE_EMPTY_REASON_CODE = "runtime-snapshot-stale-after-turn";

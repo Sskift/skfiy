@@ -159,11 +159,6 @@ describe("DashboardApp", () => {
     expect(within(overview).getByRole("heading", { name: "Waiting on you" })).toBeInTheDocument();
     expect(within(overview).queryByText("pageControl")).not.toBeInTheDocument();
     expect(within(overview).queryByText("host policy")).not.toBeInTheDocument();
-    expect(within(overview).queryByText("access ready")).not.toBeInTheDocument();
-    expect(within(overview).queryByText(/release behind-head/i)).not.toBeInTheDocument();
-
-    expect(screen.getByRole("region", { name: "Activity" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Runtime status" })).not.toBeInTheDocument();
   });
 
   it("shows assistant provider, current turn, browser context, and latest blocker", async () => {

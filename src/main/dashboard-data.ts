@@ -611,7 +611,7 @@ function createDashboardAlerts({
     alerts.push({
       code: "runtime-snapshot-invalid",
       severity: "warning",
-      message: "Runtime snapshot is invalid; run explicit runtime repair before trusting live turn evidence.",
+      message: "Runtime snapshot is invalid; run explicit runtime repair before trusting live turn state.",
       ...(typeof runtimeSnapshot.path === "string" ? { path: runtimeSnapshot.path } : {}),
       ...(typeof runtimeSnapshot.reason === "string" ? { reason: runtimeSnapshot.reason } : {})
     });
@@ -629,7 +629,7 @@ function createDashboardAlerts({
       severity: "warning",
       message: runtimeSnapshotState === "stale-after-turn"
         ? "Runtime snapshot is older than a recent runtime turn marker."
-        : "Runtime snapshot is missing even though app turn evidence exists.",
+        : "Runtime snapshot is missing even though an app turn marker exists.",
       ...(typeof runtimeSnapshot.path === "string" ? { path: runtimeSnapshot.path } : {}),
       ...(typeof runtimeSnapshot.markerPath === "string" ? { markerPath: runtimeSnapshot.markerPath } : {}),
       ...(typeof runtimeSnapshot.markerObservedAt === "string"

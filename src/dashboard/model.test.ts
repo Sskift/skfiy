@@ -92,7 +92,7 @@ describe("readChromeControlState", () => {
 });
 
 describe("readUserAttentionSummary", () => {
-  it("prioritizes invalid runtime snapshot evidence over generic next actions", () => {
+  it("prioritizes invalid runtime snapshot state over generic next actions", () => {
     const summary = readUserAttentionSummary({
       ...createSnapshot(),
       currentTurn: {
@@ -104,7 +104,7 @@ describe("readUserAttentionSummary", () => {
         {
           code: "runtime-snapshot-invalid",
           severity: "warning",
-          message: "Runtime snapshot is invalid; run explicit runtime repair before trusting live turn evidence."
+          message: "Runtime snapshot is invalid; run explicit runtime repair before trusting live turn state."
         }
       ]
     });
@@ -112,7 +112,7 @@ describe("readUserAttentionSummary", () => {
     expect(summary).toMatchObject({
       title: "Waiting on you",
       value: "runtime-snapshot-invalid",
-      detail: "Runtime snapshot is invalid; run explicit runtime repair before trusting live turn evidence.",
+      detail: "Runtime snapshot is invalid; run explicit runtime repair before trusting live turn state.",
       tone: "warning",
       source: "Runtime snapshot"
     });
