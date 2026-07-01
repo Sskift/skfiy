@@ -267,6 +267,16 @@ function createStaleChromeExtensionRegistrationFiles({
   };
 }
 
+function createChromeNativeHostManifestFixture(): string {
+  return JSON.stringify({
+    name: "com.sskift.skfiy",
+    description: "skfiy desktop Computer Use bridge",
+    path: "/repo/dist/skfiy",
+    type: "stdio",
+    allowed_origins: [`chrome-extension://${CHROME_EXTENSION_ID}/`]
+  });
+}
+
 async function startDashboardProbeServer(
   buildIdentity: unknown
 ): Promise<{
@@ -2283,15 +2293,7 @@ describe("CLI command surface", () => {
     const hostPolicyPath = "/Users/tester/Library/Application Support/skfiy/chrome-host-policy.json";
     const files: Record<string, string> = {
       "/repo/dist/skfiy": "#!/usr/bin/env node\n",
-      [manifestPath]: JSON.stringify({
-        name: "com.sskift.skfiy",
-        description: "skfiy desktop Computer Use bridge",
-        path: "/repo/dist/skfiy",
-        type: "stdio",
-        allowed_origins: [
-          "chrome-extension://abcdefghijklmnopabcdefghijklmnop/"
-        ]
-      }),
+      [manifestPath]: createChromeNativeHostManifestFixture(),
       [hostPolicyPath]: JSON.stringify({
         schemaVersion: 1,
         policy: {
@@ -2336,15 +2338,7 @@ describe("CLI command surface", () => {
     const heartbeatPath = "/Users/tester/Library/Application Support/skfiy/chrome-extension-connection.json";
     const files: Record<string, string> = {
       "/repo/dist/skfiy": "#!/usr/bin/env node\n",
-      [manifestPath]: JSON.stringify({
-        name: "com.sskift.skfiy",
-        description: "skfiy desktop Computer Use bridge",
-        path: "/repo/dist/skfiy",
-        type: "stdio",
-        allowed_origins: [
-          "chrome-extension://abcdefghijklmnopabcdefghijklmnop/"
-        ]
-      }),
+      [manifestPath]: createChromeNativeHostManifestFixture(),
       [heartbeatPath]: JSON.stringify({
         schemaVersion: 1,
         hostName: "com.sskift.skfiy",

@@ -79,6 +79,7 @@ import {
   readMoneyRunStatusForStatus
 } from "./cli-money-run-status.js";
 import {
+  createDashboardPageControlSummary,
   isDashboardPageControlUnsupportedPage,
   readDashboardPageControlOperatorNextAction,
   readDashboardPageControlBlockerCodes,
@@ -1415,10 +1416,10 @@ function createDoctorOutput({
       message: readString(pageControl?.reason)
         ?? "Chrome extension page control readiness has not been proven.",
       nextAction: readString(pageControl?.nextAction)
-        ?? createChromePageControlNextAction({
-          state: readString(pageControl?.state) ?? "not-probed",
-          extensionIds: statusInput.extensionIds
-        }),
+        ?? createChromePageControlFallbackNextAction(
+          readString(pageControl?.state) ?? "not-probed",
+          statusInput.extensionIds
+        ),
       details: {
         state: readString(pageControl?.state) ?? "not-probed",
         source: readString(pageControl?.source) ?? "not-probed"
@@ -1464,7 +1465,7 @@ function createDoctorOutput({
           extensionIds: statusInput.extensionIds,
           hostPolicy
         }),
-        pageControl: pageControl ?? createChromePageControlCapability({
+        pageControl: pageControl ?? createChromePageControlFallback({
           extensionState: "unknown",
           nativeHostState: readString(nativeHost?.state) ?? "unknown",
           liveConnection: "unknown",
@@ -2293,129 +2294,91 @@ function normalizeChromePageControlCapability({
     cliShimPath?: string;
   };
 }): Record<string, unknown> {
+  const extensionState = readString(extension.state) ?? "unknown";
+  const nativeHostState = readString(extension.nativeHostState)
+    ?? readString(nativeHost?.state)
+    ?? "unknown";
+  const liveConnection = readString(extension.liveConnection)
+    ?? readString(readRecord(extension.connection)?.liveConnection)
+    ?? readString(readRecord(extension.connection)?.state)
+    ?? readConnectionState(connection as ChromeExtensionConnectionStatus | undefined);
+  const extensionIds = context.extensionIds.length > 0
+    ? context.extensionIds
+    : readStringArray(nativeHost?.extensionIds);
   const existing = readDashboardPageControlRecordFromExtension(extension, readRecord(connection));
+
   if (existing) {
-    return createChromePageControlCapability({
-      reported: existing.record,
-      source: existing.source,
-      extensionState: readString(extension.state) ?? "unknown",
-      nativeHostState: readString(extension.nativeHostState)
-        ?? readString(nativeHost?.state)
-        ?? "unknown",
-      liveConnection: readString(extension.liveConnection)
-        ?? readString(readRecord(extension.connection)?.liveConnection)
-        ?? readString(readRecord(extension.connection)?.state)
-        ?? readConnectionState(connection as ChromeExtensionConnectionStatus | undefined),
-      extensionIds: context.extensionIds.length > 0
-        ? context.extensionIds
-        : readStringArray(nativeHost?.extensionIds)
-    });
+    const summary = createDashboardPageControlSummary(existing.record, existing.source) ?? {};
+    const { capable: _capable, ...reported } = {
+      ...existing.record,
+      ...summary
+    };
+    const state = readString(reported.state) ?? "not-probed";
+
+    return {
+      ...reported,
+      schemaVersion: 1,
+      capability: CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY,
+      state,
+      source: readString(reported.source) ?? existing.source,
+      nextAction: readDashboardPageControlOperatorNextAction(existing.record, {
+        state,
+        readyAction: "Chrome extension page control is ready for the current page.",
+        fallbackAction: `Refresh the skfiy Chrome extension, then rerun \`${formatCommandLine([
+          "skfiy",
+          "chrome",
+          "status",
+          "--json",
+          "--extension-id",
+          extensionIds[0] ?? "<extension-id>"
+        ])}\`.`
+      }) ?? readString(reported.nextAction) ?? createChromePageControlFallbackNextAction(state, extensionIds)
+    };
   }
 
-  return createChromePageControlCapability({
-    extensionState: readString(extension.state) ?? "unknown",
-    nativeHostState: readString(extension.nativeHostState)
-      ?? readString(nativeHost?.state)
-      ?? "unknown",
-    liveConnection: readString(extension.liveConnection)
-      ?? readString(readRecord(extension.connection)?.liveConnection)
-      ?? readString(readRecord(extension.connection)?.state)
-      ?? readConnectionState(connection as ChromeExtensionConnectionStatus | undefined),
-    extensionIds: context.extensionIds.length > 0
-      ? context.extensionIds
-      : readStringArray(nativeHost?.extensionIds)
+  return createChromePageControlFallback({
+    extensionState,
+    nativeHostState,
+    liveConnection,
+    extensionIds
   });
 }
 
-function createChromePageControlCapability({
-  reported,
-  source,
+function createChromePageControlFallback({
   extensionState,
   nativeHostState,
   liveConnection,
   extensionIds
 }: {
-  reported?: Record<string, unknown>;
-  source?: string;
   extensionState: string;
   nativeHostState: string;
   liveConnection: string;
   extensionIds: string[];
 }): Record<string, unknown> {
-  const reportedCapabilities = readRecord(reported?.capabilities);
-  const state = readString(reported?.state)
-    ?? (hasChromePageControlProbeEvidence({ extensionState, nativeHostState, liveConnection, extensionIds })
-      ? "needs-action"
-      : "not-probed");
-  const normalizedState = state;
-  const reason = readString(reported?.reason)
-    ?? createChromePageControlReason({
-      state: normalizedState,
-      extensionState,
-      nativeHostState,
-      liveConnection
-    });
-  const pageControl: Record<string, unknown> = {
-    ...reported,
-    schemaVersion: 1,
-    capability: CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY,
-    state: normalizedState,
-    reason,
-    capabilities: reportedCapabilities ?? {},
-    source: source ?? readString(reported?.source) ?? (
-      reported ? "extension.pageControl" : normalizedState === "not-probed" ? "not-probed" : "cli-status-derived"
-    ),
-    nextAction: readDashboardPageControlOperatorNextAction(reported ?? {}, {
-      state: normalizedState,
-      readyAction: "Chrome extension page control is ready for the current page.",
-      fallbackAction: `Refresh the skfiy Chrome extension, then rerun \`${formatCommandLine([
-        "skfiy",
-        "chrome",
-        "status",
-        "--json",
-        "--extension-id",
-        extensionIds[0] ?? "<extension-id>"
-      ])}\`.`
-    }) ?? createChromePageControlNextAction({
-        state: normalizedState,
-        extensionIds
-      })
-  };
-
-  return pageControl;
-}
-
-function hasChromePageControlProbeEvidence({
-  extensionState,
-  nativeHostState,
-  liveConnection,
-  extensionIds
-}: {
-  extensionState: string;
-  nativeHostState: string;
-  liveConnection: string;
-  extensionIds: string[];
-}): boolean {
-  return extensionState !== "unknown"
+  const state = extensionState !== "unknown"
     || nativeHostState !== "unknown"
     || liveConnection !== "unknown"
-    || extensionIds.length > 0;
+    || extensionIds.length > 0
+    ? "needs-action"
+    : "not-probed";
+
+  return {
+    schemaVersion: 1,
+    capability: CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY,
+    state,
+    reason: createChromePageControlFallbackReason(state, extensionState, nativeHostState, liveConnection),
+    capabilities: {},
+    source: state === "not-probed" ? "not-probed" : "cli-status-derived",
+    nextAction: createChromePageControlFallbackNextAction(state, extensionIds)
+  };
 }
 
-function createChromePageControlReason({
-  state,
-  extensionState,
-  nativeHostState,
-  liveConnection
-}: {
-  state: string;
-  extensionState: string;
-  nativeHostState: string;
-  liveConnection: string;
-}): string {
-  if (state === "ready") {
-    return "Chrome extension page control readiness was reported by the extension.";
-  }
+function createChromePageControlFallbackReason(
+  state: string,
+  extensionState: string,
+  nativeHostState: string,
+  liveConnection: string
+): string {
   if (state === "not-probed") {
     return "Chrome extension page control readiness has not been reported yet.";
   }
@@ -2425,16 +2388,11 @@ function createChromePageControlReason({
   if (extensionState !== "connected" || liveConnection !== "connected") {
     return "Chrome page control needs a live extension heartbeat plus page diagnostics.";
   }
+
   return "Chrome extension did not report pageControl readiness for the current page.";
 }
 
-function createChromePageControlNextAction({
-  state,
-  extensionIds
-}: {
-  state: string;
-  extensionIds: string[];
-}): string {
+function createChromePageControlFallbackNextAction(state: string, extensionIds: string[]): string {
   const extensionId = extensionIds[0] ?? "<extension-id>";
 
   if (state === "ready") {
