@@ -57,12 +57,9 @@ Options:
 `;
 }
 
-export function createFieldBlockerOutput(options, generatedAt = new Date().toISOString()) {
+export function createFieldBlockerOutput(options) {
   return {
-    timestamp: generatedAt,
     lane: options.lane,
-    appLaunchViaOpen: false,
-    launchSkipped: true,
     result: "blocked",
     reason: readFieldLaneBlocker(options.lane)
   };

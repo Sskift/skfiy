@@ -230,26 +230,19 @@ function readExitCode(error) {
 
 async function runMoneyRunProductSmoke(options) {
   return {
-    timestamp: new Date().toISOString(),
     sessionName: readSessionName(options),
-    appLaunchViaOpen: false,
-    launchSkipped: true,
-    approvalRequired: true,
-    requirePassed: options.requirePassed === true,
-    mutatesSession: false,
-    approvalMode: "unknown",
     result: "blocked",
-    reason: readMoneyRunPackagedAppBlocker(options),
-    cleanup: {
-      attempted: false,
-      result: "not-needed"
-    }
+    reason: readMoneyRunPackagedAppBlocker(options)
   };
 }
 
 export function readMoneyRunProcessExitCode(report, options = {}) {
   if (options.requirePassed === true) {
     return report?.result === "passed" ? 0 : 2;
+  }
+
+  if (report?.result === "blocked") {
+    return 0;
   }
 
   return report?.status === "observing" || report?.result === "passed" ? 0 : 2;

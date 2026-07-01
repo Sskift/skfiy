@@ -29,8 +29,7 @@ describe("product smoke scripts", () => {
       createDefaultFieldBlockerOptions,
       createFieldBlockerHelpText,
       createFieldBlockerOutput,
-      parseFieldBlockerArgs,
-      readFieldLaneBlocker
+      parseFieldBlockerArgs
     } = await loadFieldBlockerSmoke();
     const defaults = createDefaultFieldBlockerOptions();
     const ghostty = parseFieldBlockerArgs(["--lane", "ghostty"], defaults);
@@ -45,18 +44,17 @@ describe("product smoke scripts", () => {
     });
     expect(Object.keys(defaults).some((key) => /focus|matrix|planner|target|settle/i.test(key))).toBe(false);
     expect(createFieldBlockerHelpText(defaults)).not.toMatch(/focus|foreground|matrix|planner|drag|folder/i);
-    expect(readFieldLaneBlocker("ghostty")).toMatch(/quiet Repair Gate/i);
-    expect(readFieldLaneBlocker("finder")).toMatch(/quiet Repair Gate/i);
-    const ghosttyOutput = createFieldBlockerOutput(ghostty, "2026-07-01T00:00:00.000Z");
 
-    expect(ghosttyOutput).toMatchObject({
+    expect(createFieldBlockerOutput(ghostty)).toEqual({
       lane: "ghostty",
-      launchSkipped: true,
-      result: "blocked"
+      result: "blocked",
+      reason: "smoke:ghostty field lane requires manual desktop control and is disabled in the quiet Repair Gate."
     });
-    expect(ghosttyOutput).not.toHaveProperty("command");
-    expect(ghosttyOutput).not.toHaveProperty("appPath");
-    expect(createFieldBlockerOutput(finder, "2026-07-01T00:00:00.000Z")).not.toHaveProperty("command");
+    expect(createFieldBlockerOutput(finder)).toEqual({
+      lane: "finder",
+      result: "blocked",
+      reason: "smoke:finder field lane requires manual desktop control and is disabled in the quiet Repair Gate."
+    });
   });
 
   it("keeps Chrome smoke in the quiet launch lane", async () => {

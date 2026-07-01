@@ -360,6 +360,8 @@ describe("createTmuxSupervisionReport", () => {
 
 describe("money-run supervision smoke script", () => {
   it("blocks packaged app money-run smoke quietly", async () => {
+    const scriptPath = path.join(process.cwd(), "scripts/smoke-money-run-supervision.mjs");
+    const reportRun = await execFileAsync(process.execPath, [scriptPath, "--session", "money-run"]);
     const { stdout } = await runMoneyRunModuleExpression(`
       const defaults = moneyRun.createDefaultMoneyRunSupervisionOptions("/repo");
       const checks = {
@@ -371,6 +373,11 @@ describe("money-run supervision smoke script", () => {
       console.log(JSON.stringify(checks));
     `);
 
+    expect(JSON.parse(reportRun.stdout)).toEqual({
+      sessionName: "money-run",
+      result: "blocked",
+      reason: "smoke:money-run desktop-control lane requires manual control and is disabled in the quiet Repair Gate."
+    });
     expect(JSON.parse(stdout)).toEqual({
       hasDeadAppRuntimeKey: false,
       helpMentionsDeadAppRuntime: false,
@@ -384,13 +391,14 @@ describe("money-run supervision smoke script", () => {
       const checks = [
         moneyRun.readMoneyRunProcessExitCode({ result: "passed" }, { requirePassed: true }),
         moneyRun.readMoneyRunProcessExitCode({ status: "observing" }, { requirePassed: false }),
+        moneyRun.readMoneyRunProcessExitCode({ result: "blocked" }, { requirePassed: false }),
         moneyRun.readMoneyRunProcessExitCode({ status: "observing" }, { requirePassed: true }),
         moneyRun.readMoneyRunProcessExitCode({ result: "needs_attention" }, { requirePassed: true })
       ];
       console.log(JSON.stringify(checks));
     `);
 
-    expect(JSON.parse(stdout)).toEqual([0, 0, 2, 2]);
+    expect(JSON.parse(stdout)).toEqual([0, 0, 0, 2, 2]);
   });
 });
 
