@@ -10,7 +10,7 @@ function readExtensionFile(relativePath: string): string {
 
 describe("Chrome extension manifest", () => {
   it("declares MV3 wiring without broad default host permissions", () => {
-    const requiredFiles = ["manifest.json", "background.js", "content-script.js", "popup.html", "popup.js"];
+    const requiredFiles = ["manifest.json", "background.js", "content-script.js", "popup.html", "popup.js", "protocol.js"];
     const missingFiles = requiredFiles.filter((relativePath) => {
       return !existsSync(path.join(extensionRoot, relativePath));
     });
