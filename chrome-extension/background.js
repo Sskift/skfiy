@@ -2232,41 +2232,29 @@ async function handleRuntimeMessage(message) {
   return { ok: false, error: "unsupported_message" };
 }
 
+function sendDiagnosticRuntimeMessage(type, requestId) {
+  return handleRuntimeMessage({
+    type,
+    schemaVersion: MESSAGE_SCHEMA_VERSION,
+    requestId
+  });
+}
+
 globalThis.skfiyChromeAdapterDiagnostics = Object.freeze({
   readStatus(requestId = "extension-diagnostics") {
-    return handleRuntimeMessage({
-      type: MESSAGE_TYPES.HOST_POLICY_SYNC_STATUS,
-      schemaVersion: MESSAGE_SCHEMA_VERSION,
-      requestId
-    });
+    return sendDiagnosticRuntimeMessage(MESSAGE_TYPES.HOST_POLICY_SYNC_STATUS, requestId);
   },
   refreshHostPolicy(requestId = "extension-diagnostics-refresh") {
-    return handleRuntimeMessage({
-      type: MESSAGE_TYPES.HOST_POLICY_SYNC_REFRESH,
-      schemaVersion: MESSAGE_SCHEMA_VERSION,
-      requestId
-    });
+    return sendDiagnosticRuntimeMessage(MESSAGE_TYPES.HOST_POLICY_SYNC_REFRESH, requestId);
   },
   pingNativeHeartbeat(requestId = "extension-diagnostics-heartbeat") {
-    return handleRuntimeMessage({
-      type: MESSAGE_TYPES.NATIVE_HEARTBEAT,
-      schemaVersion: MESSAGE_SCHEMA_VERSION,
-      requestId
-    });
+    return sendDiagnosticRuntimeMessage(MESSAGE_TYPES.NATIVE_HEARTBEAT, requestId);
   },
   requestDevReload(requestId = "extension-diagnostics-dev-reload") {
-    return handleRuntimeMessage({
-      type: MESSAGE_TYPES.DEV_RELOAD_REQUEST,
-      schemaVersion: MESSAGE_SCHEMA_VERSION,
-      requestId
-    });
+    return sendDiagnosticRuntimeMessage(MESSAGE_TYPES.DEV_RELOAD_REQUEST, requestId);
   },
   readPageControlHealth(requestId = "extension-page-control-health") {
-    return handleRuntimeMessage({
-      type: MESSAGE_TYPES.PAGE_CONTROL_HEALTH,
-      schemaVersion: MESSAGE_SCHEMA_VERSION,
-      requestId
-    });
+    return sendDiagnosticRuntimeMessage(MESSAGE_TYPES.PAGE_CONTROL_HEALTH, requestId);
   }
 });
 
