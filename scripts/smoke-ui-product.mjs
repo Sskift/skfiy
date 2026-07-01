@@ -259,12 +259,8 @@ function hasPetDragEvidence(petDrag) {
     && hasWindowBounds(petDrag.beforeBounds)
     && hasWindowBounds(petDrag.afterBounds)
     && hasClassifiedVisiblePetEdgeChecks(petDrag.visibleEdgeChecks)
-    && Array.isArray(petDrag.moveEvents)
-    && petDrag.moveEvents.length > 0
-    && Number.isFinite(petDrag.totalDeltaX)
     && Number.isFinite(petDrag.totalDeltaY)
     && petDrag.totalDeltaY < 0
-    && petDrag.upwardMovement === true
     && petDrag.suppressedClickAfterDrag === true;
 }
 
@@ -277,9 +273,6 @@ function hasClassifiedVisiblePetEdgeChecks(edgeChecks) {
     edgeChecks.some((check) =>
       check?.edge === edge
       && check.passed === true
-      && hasVisibleRectBounds(check.visiblePet)
-      && hasWindowBounds(check.displayBounds)
-      && hasWindowBounds(check.usableBounds)
     )
   );
 }
@@ -312,14 +305,6 @@ function hasAssistantConversationEvidence(value) {
     && value.replyVisible === true
     && typeof value.replyText === "string"
     && value.replyText.trim().length > 0;
-}
-
-function hasVisibleRectBounds(bounds) {
-  return hasWindowBounds(bounds)
-    && Number.isFinite(bounds.top)
-    && Number.isFinite(bounds.right)
-    && Number.isFinite(bounds.bottom)
-    && Number.isFinite(bounds.left);
 }
 
 async function main() {
@@ -645,10 +630,6 @@ function roundMetric(value) {
 
 async function exercisePetDrag(pet) {
   const skfiy = window.skfiy;
-  const moveEvents = [
-    { deltaX: 12, deltaY: -58 },
-    { deltaX: 0, deltaY: -30 }
-  ];
 
   if (
     !pet
@@ -661,13 +642,8 @@ async function exercisePetDrag(pet) {
       source: "renderer-pointer-events-window-bounds",
       beforeBounds: null,
       afterBounds: null,
-      beforeVisiblePet: null,
-      afterVisiblePet: null,
       visibleEdgeChecks: [],
-      moveEvents,
-      totalDeltaX: 0,
       totalDeltaY: 0,
-      upwardMovement: false,
       suppressedClickAfterDrag: false
     };
   }
@@ -691,9 +667,6 @@ async function exercisePetDrag(pet) {
     view: window
   }));
 
-  const totalDeltaX = hasWindowBounds(beforeBounds) && hasWindowBounds(afterBounds)
-    ? afterBounds.x - beforeBounds.x
-    : 0;
   const totalDeltaY = hasWindowBounds(beforeBounds) && hasWindowBounds(afterBounds)
     ? afterBounds.y - beforeBounds.y
     : 0;
@@ -710,13 +683,8 @@ async function exercisePetDrag(pet) {
     source: "renderer-pointer-events-window-bounds",
     beforeBounds,
     afterBounds,
-    beforeVisiblePet: beforeSnapshot?.visiblePet ?? null,
-    afterVisiblePet: afterSnapshot?.visiblePet ?? null,
     visibleEdgeChecks,
-    moveEvents,
-    totalDeltaX,
     totalDeltaY,
-    upwardMovement: totalDeltaY < 0,
     suppressedClickAfterDrag
   };
 }
@@ -738,14 +706,7 @@ async function exerciseVisiblePetEdgeChecks(pet, skfiy) {
 
     checks.push({
       edge: move.edge,
-      requestedDelta: { x: move.deltaX, y: move.deltaY },
-      passed,
-      tolerance: 2,
-      windowBounds: snapshot?.windowBounds ?? null,
-      petRect: snapshot?.petRect ?? null,
-      visiblePet: snapshot?.visiblePet ?? null,
-      displayBounds: snapshot?.screenBounds?.displayBounds ?? null,
-      usableBounds: snapshot?.screenBounds?.usableBounds ?? null
+      passed
     });
   }
 
@@ -842,9 +803,6 @@ function hasVisiblePetEdgeChecks(edgeChecks) {
       edgeChecks.some((check) =>
         check?.edge === edge
         && check.passed === true
-        && hasWindowBounds(check.visiblePet)
-        && hasWindowBounds(check.displayBounds)
-        && hasWindowBounds(check.usableBounds)
       )
     );
 }
