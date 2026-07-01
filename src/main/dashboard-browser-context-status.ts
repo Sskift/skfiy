@@ -152,20 +152,6 @@ export function readDashboardPageControlRecordFromExtension(
   ]);
 }
 
-export function readDashboardPageControlFromCandidates(
-  candidates: unknown[],
-  source: string
-): Record<string, unknown> | undefined {
-  for (const candidate of candidates) {
-    const pageControl = createDashboardPageControlSummary(readRecord(candidate), source);
-    if (pageControl) {
-      return pageControl;
-    }
-  }
-
-  return undefined;
-}
-
 function readDashboardPageControlRecordFromCandidates(
   candidates: Array<{ value: unknown; source: string }>
 ): { record: Record<string, unknown>; source: string } | undefined {
