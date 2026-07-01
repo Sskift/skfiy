@@ -6,114 +6,8 @@ import type {
   DashboardSnapshot
 } from "./contracts";
 
-const snapshot: DashboardSnapshot = {
-  schemaVersion: 1,
-  generatedAt: "2026-06-22T08:00:00.000Z",
-  descriptor: {
-    schemaVersion: 1,
-    bind: { host: "127.0.0.1", port: 52363 },
-    url: "http://127.0.0.1:52363/",
-    auth: { mode: "optional-token", tokenPrinted: false }
-  },
-  runtimeHealth: {
-    app: { state: "installed" },
-    helper: { state: "installed" },
-    dashboard: { state: "running", url: "http://127.0.0.1:52363/" },
-    extension: {
-      state: "connected",
-      liveConnection: "connected",
-      extensionIds: ["plcpkkhlcacihjfohlojdknnkademlno"],
-      tabDiscovery: {
-        result: "verified",
-        discoveryMode: "chrome-apple-events",
-        tabs: [{ id: 42, host: "127.0.0.1:52363" }]
-      },
-      hostPolicy: {
-        schemaVersion: 1,
-        state: "configured",
-        reason: "Chrome host policy loaded from disk.",
-        policy: {
-          defaultMode: "ask",
-          allowedHosts: ["127.0.0.1"],
-          currentTurnAllowedHosts: ["turn.example"],
-          blockedHosts: ["blocked.example"]
-        },
-        entries: [
-          { decision: "allow", scope: "always", host: "127.0.0.1" },
-          { decision: "allow", scope: "current-turn", host: "turn.example" },
-          { decision: "block", scope: "host", host: "blocked.example" }
-        ]
-      },
-      pageControl: {
-        state: "ready",
-        activeTab: { host: "127.0.0.1:52363", tabId: 42, scheme: "http" },
-        contentScript: { state: "loaded" },
-        capabilities: {
-          domActions: true,
-          observe: true,
-          click: true,
-          fill: true,
-          submit: true,
-          scroll: true,
-          screenshot: "background_required"
-        }
-      },
-      browserContext: {
-        state: "ready",
-        source: "runtime-health",
-        url: "http://127.0.0.1:52363/dashboard",
-        title: "skfiy Dashboard",
-        observedAt: "2026-06-22T07:59:58.000Z",
-        reason: "Current Chrome page context is ready."
-      }
-    },
-    nativeHost: { state: "installed" },
-    desktopSession: { state: "controllable" },
-    cli: { state: "installed" }
-  },
-  permissions: {
-    screenRecording: "granted",
-    accessibility: "granted",
-    finderAutomation: "granted"
-  },
-  currentTurn: {
-    state: "idle",
-    latestMessage: "你好，我在。"
-  },
-  replay: {
-    state: "empty",
-    actionCount: 0
-  },
-  longHorizon: {
-    state: "observing",
-    session: "money-run"
-  },
-  alerts: [
-    {
-      code: "screen-recording-missing",
-      severity: "warning",
-      message: "Screen Recording is not granted."
-    }
-  ],
-  providers: {
-    assistant: {
-      provider: "assistant",
-      mode: "codex",
-      label: "Codex",
-      health: "available",
-      detail: "Codex assistant is selected."
-    },
-    planner: {
-      provider: "planner",
-      mode: "external-cua",
-      label: "OpenAI CUA",
-      health: "available",
-      detail: "External CUA endpoint and API key are configured.",
-      endpointConfigured: true,
-      externalApiKeyConfigured: true
-    }
-  }
-};
+const EXTENSION_ID = "plcpkkhlcacihjfohlojdknnkademlno";
+const snapshot = createDashboardSnapshotFixture();
 
 describe("DashboardApp", () => {
   afterEach(() => {
@@ -160,19 +54,13 @@ describe("DashboardApp", () => {
   });
 
   it("shows assistant provider, current turn, browser context, and latest blocker", async () => {
-    const extension = snapshot.runtimeHealth.extension as Record<string, unknown>;
-    const blockedSnapshot: DashboardSnapshot = {
-      ...snapshot,
-      runtimeHealth: {
-        ...snapshot.runtimeHealth,
-        extension: {
-          ...extension,
-          browserContext: {
-            state: "blocked_by_chrome_host_permission",
-            source: "runtime-health",
-            reason: "Chrome host permission missing",
-            nextAction: "Grant site access"
-          }
+    const blockedSnapshot = createDashboardSnapshotFixture({
+      extension: {
+        browserContext: {
+          state: "blocked_by_chrome_host_permission",
+          source: "runtime-health",
+          reason: "Chrome host permission missing",
+          nextAction: "Grant site access"
         }
       },
       currentTurn: {
@@ -180,7 +68,7 @@ describe("DashboardApp", () => {
         latestMessage: "Chrome host permission missing",
         command: "summarize current page"
       }
-    };
+    });
 
     render(<DashboardApp
       loadProviderSettings={vi.fn(async () => createProviderSettingsPayload())}
@@ -198,47 +86,41 @@ describe("DashboardApp", () => {
   });
 
   it("opens the target-tab Chrome extension access page from blocked Browser Context recovery", async () => {
-    const extension = snapshot.runtimeHealth.extension as Record<string, unknown>;
-    const blockedSnapshot: DashboardSnapshot = {
-      ...snapshot,
-      runtimeHealth: {
-        ...snapshot.runtimeHealth,
-        extension: {
-          ...extension,
-          pageControl: {
-            state: "blocked_by_chrome_host_permission",
-            reason: "Chrome host permission missing",
-            activeTab: {
-              host: "mew-test.bytedance.net",
-              tabId: 1782098572,
-              windowId: 1782098107
-            },
-            hostPolicy: {
-              decision: "allowed",
-              reason: "host_allowed"
-            },
-            chromeHostPermission: {
-              state: "missing",
-              origins: ["https://mew-test.bytedance.net/*"]
-            },
-            chromeCapturePermission: {
-              state: "missing",
-              origins: ["<all_urls>"]
-            },
-            capabilities: {
-              observe: false,
-              screenshot: false
-            }
+    const blockedSnapshot = createDashboardSnapshotFixture({
+      extension: {
+        pageControl: {
+          state: "blocked_by_chrome_host_permission",
+          reason: "Chrome host permission missing",
+          activeTab: {
+            host: "mew-test.bytedance.net",
+            tabId: 1782098572,
+            windowId: 1782098107
           },
-          browserContext: {
-            state: "blocked_by_chrome_host_permission",
-            source: "extension.connection.pageControl",
-            reason: "Chrome host permission missing",
-            nextAction: "Open the skfiy extension popup and click Grant https://mew-test.bytedance.net/* + <all_urls> and observe."
+          hostPolicy: {
+            decision: "allowed",
+            reason: "host_allowed"
+          },
+          chromeHostPermission: {
+            state: "missing",
+            origins: ["https://mew-test.bytedance.net/*"]
+          },
+          chromeCapturePermission: {
+            state: "missing",
+            origins: ["<all_urls>"]
+          },
+          capabilities: {
+            observe: false,
+            screenshot: false
           }
+        },
+        browserContext: {
+          state: "blocked_by_chrome_host_permission",
+          source: "extension.connection.pageControl",
+          reason: "Chrome host permission missing",
+          nextAction: "Open the skfiy extension popup and click Grant https://mew-test.bytedance.net/* + <all_urls> and observe."
         }
       }
-    };
+    });
     const runChromeAccessRecovery = vi.fn(async () => ({
       result: "verified",
       action: "open-popup",
@@ -417,6 +299,88 @@ describe("DashboardApp", () => {
   });
 });
 
+function createDashboardSnapshotFixture({
+  currentTurn = {},
+  extension = {}
+}: {
+  currentTurn?: Record<string, unknown>;
+  extension?: Record<string, unknown>;
+} = {}): DashboardSnapshot {
+  return {
+    schemaVersion: 1,
+    generatedAt: "2026-06-22T08:00:00.000Z",
+    descriptor: {
+      schemaVersion: 1,
+      bind: { host: "127.0.0.1", port: 52363 },
+      url: "http://127.0.0.1:52363/",
+      auth: { mode: "optional-token", tokenPrinted: false }
+    },
+    runtimeHealth: {
+      app: { state: "installed" },
+      helper: { state: "installed" },
+      dashboard: { state: "running", url: "http://127.0.0.1:52363/" },
+      extension: {
+        state: "connected",
+        liveConnection: "connected",
+        extensionIds: [EXTENSION_ID],
+        pageControl: {
+          state: "ready",
+          activeTab: { host: "127.0.0.1:52363", tabId: 42, scheme: "http" },
+          contentScript: { state: "loaded" },
+          capabilities: {
+            domActions: true,
+            observe: true,
+            click: true,
+            fill: true,
+            submit: true,
+            scroll: true,
+            screenshot: "background_required"
+          }
+        },
+        browserContext: {
+          state: "ready",
+          source: "runtime-health",
+          url: "http://127.0.0.1:52363/dashboard",
+          title: "skfiy Dashboard",
+          reason: "Current Chrome page context is ready."
+        },
+        ...extension
+      },
+      nativeHost: { state: "installed" },
+      desktopSession: { state: "controllable" },
+      cli: { state: "installed" }
+    },
+    permissions: {
+      screenRecording: "granted",
+      accessibility: "granted",
+      finderAutomation: "granted"
+    },
+    currentTurn: {
+      state: "idle",
+      latestMessage: "你好，我在。",
+      ...currentTurn
+    },
+    replay: {
+      state: "empty",
+      actionCount: 0
+    },
+    longHorizon: {
+      state: "observing",
+      session: "money-run"
+    },
+    alerts: [],
+    providers: {
+      assistant: {
+        provider: "assistant",
+        mode: "codex",
+        label: "Codex",
+        health: "available",
+        detail: "Codex assistant is selected."
+      }
+    }
+  };
+}
+
 function createProviderSettingsPayload(planner: {
   mode?: "local-deterministic" | "external-cua" | "disabled";
   externalProviderLabel?: string;
@@ -454,40 +418,7 @@ function createProviderSettingsPayload(planner: {
         selectedProvider: "codex",
         timeoutMs: 45_000,
         lastHealthAt: "2026-06-22T08:00:01.000Z",
-        providers: [
-          {
-            provider: "assistant",
-            id: "codex",
-            label: "Codex",
-            selected: true,
-            configured: true,
-            readiness: "chat-ready",
-            binaryPath: "/opt/homebrew/bin/codex",
-            binarySource: "env",
-            resolvedBinaryPath: "/opt/homebrew/bin/codex"
-          },
-          {
-            provider: "assistant",
-            id: "claude-code",
-            label: "Claude Code",
-            selected: false,
-            configured: true,
-            readiness: "unavailable",
-            binaryPath: "missing-claude",
-            binarySource: "default",
-            lastError: "missing-claude not found"
-          },
-          {
-            provider: "assistant",
-            id: "hermes",
-            label: "Hermes",
-            selected: false,
-            configured: true,
-            readiness: "chat-ready",
-            binaryPath: "/Users/tester/.local/bin/hermes",
-            binarySource: "default"
-          }
-        ]
+        providers: []
       },
       planner: {
         provider: "planner",
