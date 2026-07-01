@@ -163,8 +163,8 @@ helpers only.
 The local dashboard is an audit plane, not the primary pet UI. It binds to
 `127.0.0.1`, keeps tokens out of stdout by default, and its first screen answers
 three questions: can skfiy chat, can it see the current browser page, and is
-anything waiting on the user. Detailed runtime, replay, Browser Context, Chrome
-host-policy, and raw status data live below that first scan.
+anything waiting on the user. Runtime and recovery detail lives below that first
+scan.
 
 `skfiy status`, `skfiy doctor`, and Dashboard current state are based on live
 runtime, permission, provider, dashboard, extension, and read-only tmux probe

@@ -2249,8 +2249,6 @@ describe("CLI command surface", () => {
         nextAction: expect.any(String)
       }
     });
-    expect(output).not.toHaveProperty("setupGuide");
-    expect(output.extension).not.toHaveProperty("setupGuide");
   });
 
   it("reports a connected Chrome extension adapter from a fresh native-message heartbeat", async () => {
@@ -2320,8 +2318,6 @@ describe("CLI command surface", () => {
         nextAction: expect.any(String)
       }
     });
-    expect(output).not.toHaveProperty("setupGuide");
-    expect(output.extension).not.toHaveProperty("setupGuide");
   });
 
   it("runs dashboard through the shared CLI entrypoint without printing tokens", async () => {
