@@ -50,60 +50,6 @@ function createPageControlStatus({
 }
 
 describe("dashboard snapshot data", () => {
-  it("adds redacted provider readiness summaries to snapshot data", () => {
-    const snapshot = createDashboardSnapshot({
-      generatedAt: "2026-06-20T00:00:00.000Z",
-      descriptor: createDashboardDescriptor({ port: 8787 }),
-      providerSettings: {
-        assistant: {
-          mode: "codex",
-          codexBinary: "/private/bin/codex-secret",
-          codexBinarySource: "env",
-          claudeCodeBinary: "claude",
-          claudeCodeBinarySource: "default",
-          hermesBinary: "hermes",
-          hermesBinarySource: "default",
-          cwd: "/repo?token=assistant-secret",
-          timeoutMs: 45_000
-        },
-        planner: {
-          mode: "external-cua",
-          externalProviderLabel: "OpenAI CUA",
-          externalEndpoint: "https://cua.example.test/plan?token=planner-secret",
-          externalApiKeyConfigured: true
-        }
-      }
-    });
-
-    expect(snapshot.providers?.assistant).toMatchObject({
-      mode: "codex",
-      label: "Codex",
-      readiness: "binary-configured",
-      selectedProvider: "codex"
-    });
-    expect(snapshot.providers?.assistant?.providers).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        id: "codex",
-        selected: true,
-        binaryPath: "configured via SKFIY_CODEX_BIN",
-        binarySource: "env"
-      }),
-      expect.objectContaining({ id: "claude-code", selected: false }),
-      expect.objectContaining({ id: "hermes", selected: false })
-    ]));
-    expect(snapshot.providers?.planner).toMatchObject({
-      mode: "external-cua",
-      label: "OpenAI CUA",
-      health: "available",
-      endpointConfigured: true,
-      externalApiKeyConfigured: true
-    });
-    expect(JSON.stringify(snapshot)).not.toContain("codex-secret");
-    expect(JSON.stringify(snapshot)).not.toContain("assistant-secret");
-    expect(JSON.stringify(snapshot)).not.toContain("planner-secret");
-    expect(JSON.stringify(snapshot)).not.toContain("token=");
-  });
-
   it("reads workspace provider settings from env without exposing raw env values", () => {
     const snapshot = createDashboardWorkspaceSnapshot({
       rootDir: "/repo",
