@@ -132,11 +132,7 @@ describe("assistant-owned Computer Use executor", () => {
       decision: "approved",
       result: {
         status: "completed",
-        summary: "Chrome page opened and body text extracted.",
-        evidence: {
-          summary: "Screenshot and extracted text captured.",
-          artifacts: ["/tmp/skfiy/chrome-after.png"]
-        }
+        summary: "Chrome page opened and body text extracted."
       }
     });
 
@@ -151,11 +147,7 @@ describe("assistant-owned Computer Use executor", () => {
       },
       result: {
         status: "completed",
-        summary: "Chrome page opened and body text extracted.",
-        evidence: {
-          summary: "Screenshot and extracted text captured.",
-          artifacts: ["/tmp/skfiy/chrome-after.png"]
-        }
+        summary: "Chrome page opened and body text extracted."
       }
     } satisfies Partial<AssistantComputerUseToolCall>);
     expect(replayStore.getReplay()).toMatchObject({
@@ -173,9 +165,7 @@ describe("assistant-owned Computer Use executor", () => {
             turnId: "turn-agent-1",
             toolCallId: "turn-agent-1-tool-1",
             status: "completed",
-            summary: "Chrome page opened and body text extracted.",
-            evidenceSummary: "Screenshot and extracted text captured.",
-            artifactCount: 1
+            summary: "Chrome page opened and body text extracted."
           })
         ])
       },
@@ -262,10 +252,7 @@ describe("assistant-owned Computer Use executor", () => {
       toolCallId: "turn-agent-1-tool-1",
       result: {
         status: "completed",
-        summary: "Chrome page opened.",
-        evidence: {
-          summary: "Chrome orchestration completed with replay events."
-        }
+        summary: "Chrome page opened."
       }
     })).toMatchObject({
       turnId: "turn-agent-1",
@@ -301,8 +288,7 @@ describe("assistant-owned Computer Use executor", () => {
             turnId: "turn-agent-1",
             toolCallId: "turn-agent-1-tool-1",
             status: "completed",
-            summary: "Chrome page opened.",
-            evidenceSummary: "Chrome orchestration completed with replay events."
+            summary: "Chrome page opened."
           })
         ])
       },

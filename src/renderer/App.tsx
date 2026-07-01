@@ -134,62 +134,11 @@ export interface TurnTranscript {
     reason: string;
     requiresApproval: boolean;
   };
-  planner?: {
-    providerLabel: string;
-    input: string;
-    command: string;
-    rationale?: string;
-  };
-  approvalRequired: boolean;
-  apps: Array<{
-    name: string;
-    bundleId?: string;
-    pid?: number;
-  }>;
-  screenshots: Array<{
-    stage: "before" | "after";
-    path: string;
-    bundleId?: string;
-    pid?: number;
-    accessibilityTrusted?: boolean;
-    grounding?: {
-      recommendation: string;
-      sources: Array<{
-        source: string;
-        status: string;
-        observedElementCount: number;
-        labelCount: number;
-        notes?: string[];
-      }>;
-    };
-  }>;
-  actions: Array<{
-    type: string;
-    appName?: string;
-    bundleId?: string;
-    pid?: number;
-    text?: string;
-    key?: string;
-    action?: string;
-    actionType?: string;
-    status?: string;
-    stage?: string;
-    message?: string;
-    reason?: string;
-    providerLabel?: string;
-    command?: string;
-    rationale?: string;
-  }>;
   outcome: TurnTranscriptOutcome;
 }
 
 export interface TurnReplay {
   transcript: TurnTranscript;
-  timeline: Array<{
-    status: TaskStatus;
-    message?: string;
-    command?: string;
-  }>;
 }
 
 export interface PermissionSummary {
@@ -260,8 +209,6 @@ export interface TaskEvent {
   status: TaskStatus;
   message?: string;
   command?: string;
-  replayReset?: boolean;
-  replayRecord?: ObserveAppReplayRecord;
   finderSelection?: FinderSelectionResult;
   finderPlanPreview?: FinderPlanPreview;
   tmuxSupervisionReport?: unknown;
@@ -286,36 +233,6 @@ export interface FinderSelectionResult {
     path: string;
     name: string;
     kind: "file" | "directory" | "other";
-  }>;
-}
-
-export interface ObserveAppReplayRecord {
-  stage: "before" | "after";
-  bundleId: string;
-  isRunning: boolean;
-  isActive: boolean;
-  screenshotPath: string;
-  frontmostBundleId?: string;
-  accessibilityTrusted?: boolean;
-  windows?: Array<{
-    title?: string;
-    layer: number;
-    bounds: {
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-    };
-  }>;
-  ocrLabels?: Array<{
-    text: string;
-    confidence: number;
-    bounds: {
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-    };
   }>;
 }
 
@@ -682,66 +599,6 @@ function readAssistantAgentProviderDetail(
   ].join(" · ");
 }
 
-function mergeReplayRecord(
-  records: ObserveAppReplayRecord[],
-  nextRecord: ObserveAppReplayRecord
-): ObserveAppReplayRecord[] {
-  const byStage = new Map<ObserveAppReplayRecord["stage"], ObserveAppReplayRecord>();
-
-  for (const record of records) {
-    byStage.set(record.stage, record);
-  }
-
-  byStage.set(nextRecord.stage, nextRecord);
-  return ["before", "after"].flatMap((stage) => {
-    const record = byStage.get(stage as ObserveAppReplayRecord["stage"]);
-    return record ? [record] : [];
-  });
-}
-
-function getReplayAccessibilityLabel(record: ObserveAppReplayRecord): string {
-  if (record.accessibilityTrusted === true) {
-    return "AX ok";
-  }
-
-  if (record.accessibilityTrusted === false) {
-    return "AX denied";
-  }
-
-  return "AX unknown";
-}
-
-function getReplayOcrLabel(record: ObserveAppReplayRecord): string | null {
-  if (!record.ocrLabels) {
-    return null;
-  }
-
-  return `OCR ${record.ocrLabels.length}`;
-}
-
-function TaskReplay({ records }: { records: ObserveAppReplayRecord[] }) {
-  if (records.length === 0) {
-    return null;
-  }
-
-  return (
-    <div className="task-replay" aria-label="Computer Use replay">
-      {records.map((record) => (
-        <div className="task-replay-row" key={record.stage}>
-          <strong>{record.stage}</strong>
-          <span title={record.screenshotPath}>{record.screenshotPath}</span>
-          <em data-state={record.accessibilityTrusted === false ? "denied" : "ok"}>
-            {getReplayAccessibilityLabel(record)}
-          </em>
-          {getReplayOcrLabel(record) ? (
-            <em data-state="ok">{getReplayOcrLabel(record)}</em>
-          ) : null}
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function FinderPlanPreviewSummary({ preview }: { preview: FinderPlanPreview }) {
   return (
     <div className="finder-plan-preview" aria-label="Finder plan preview">
@@ -774,98 +631,6 @@ function readPathPreview(filePath: string, rootPath: string): string {
   return filePath.startsWith(normalizedRoot)
     ? filePath.slice(normalizedRoot.length)
     : filePath.split("/").filter(Boolean).at(-1) ?? filePath;
-}
-
-function LocalReplayViewer({ replay }: { replay: TurnReplay | null }) {
-  const transcript = replay?.transcript;
-
-  return (
-    <div className="turn-replay-panel" aria-label="本地回放">
-      <div className="turn-replay-heading">
-        <strong>本地回放</strong>
-        <span>{transcript?.outcome ?? "empty"}</span>
-      </div>
-      {transcript ? (
-        <>
-          <div className="turn-replay-summary">
-            <span>命令</span>
-            <strong>{transcript.command ?? "未记录"}</strong>
-            <span>风险</span>
-            <strong>{transcript.risk?.level ?? "unknown"}</strong>
-          </div>
-          <ReplayList
-            title="规划"
-            items={transcript.planner ? [formatReplayPlanner(transcript.planner)] : []}
-          />
-          <ReplayList title="动作" items={transcript.actions.map(formatReplayAction)} />
-          <ReplayList
-            title="截图"
-            items={transcript.screenshots.map((screenshot) =>
-              `${screenshot.stage}: ${screenshot.path}`
-                + (screenshot.grounding ? ` (${screenshot.grounding.recommendation})` : "")
-            )}
-          />
-          <ReplayList
-            title="时间线"
-            items={(replay?.timeline ?? []).map((event) =>
-              `${event.status}: ${event.message ?? event.command ?? ""}`
-            )}
-          />
-        </>
-      ) : (
-        <p>暂无回放</p>
-      )}
-    </div>
-  );
-}
-
-function ReplayList({ title, items }: { title: string; items: string[] }) {
-  if (items.length === 0) {
-    return null;
-  }
-
-  return (
-    <div className="turn-replay-list">
-      <span>{title}</span>
-      {items.map((item, index) => (
-        <em key={`${title}-${index}`}>{item}</em>
-      ))}
-    </div>
-  );
-}
-
-function formatReplayPlanner(planner: NonNullable<TurnTranscript["planner"]>): string {
-  return `${planner.providerLabel}: ${planner.command}`
-    + (planner.rationale ? ` (${planner.rationale})` : "");
-}
-
-function formatReplayAction(action: TurnTranscript["actions"][number]): string {
-  if (action.type === "plan") {
-    return `${action.type}: ${action.providerLabel ?? ""} ${action.command ?? ""}`.trim();
-  }
-
-  if (action.type === "type_text") {
-    return `${action.type}: ${action.text ?? ""}`;
-  }
-
-  if (action.type === "press_key") {
-    return `${action.type}: ${action.key ?? ""}`;
-  }
-
-  if (action.type === "activate_app" || action.type === "open_session") {
-    return `${action.type}: ${action.appName ?? action.bundleId ?? ""}`;
-  }
-
-  if (action.type === "recover") {
-    return `${action.type}: ${action.action ?? ""} ${action.stage ?? ""}`.trim();
-  }
-
-  if (action.type === "verify") {
-    const detail = action.reason ?? action.message ?? "";
-    return `${action.type}: ${action.actionType ?? ""} ${action.status ?? ""} ${detail}`.trim();
-  }
-
-  return action.type;
 }
 
 function readRequiredPermissionKeys(): Array<keyof PermissionSummary> {
@@ -1295,7 +1060,6 @@ export default function App() {
     message: STATUS_COPY.idle.message,
     finderPlanPreview: undefined
   });
-  const [replayRecords, setReplayRecords] = useState<ObserveAppReplayRecord[]>([]);
   const assistantInputRef = useRef<HTMLTextAreaElement | null>(null);
   const petDragRef = useRef<PetDragState | null>(null);
   const pendingAssistantPromptRef = useRef<string | null>(null);
@@ -1312,17 +1076,6 @@ export default function App() {
         status: event.status,
         message: event.message ?? STATUS_COPY[event.status].message,
         finderPlanPreview: event.finderPlanPreview
-      });
-      setReplayRecords((records) => {
-        if (event.replayReset) {
-          return event.replayRecord ? [event.replayRecord] : [];
-        }
-
-        if (event.replayRecord) {
-          return mergeReplayRecord(records, event.replayRecord);
-        }
-
-        return event.status === "idle" ? [] : records;
       });
 
       if (assistantConversationReply) {
@@ -1739,7 +1492,6 @@ export default function App() {
         message: STATUS_COPY.idle.message,
         finderPlanPreview: undefined
       });
-      setReplayRecords([]);
       setDetailsOpen(false);
       setPermissionOnboardingOpen(false);
       setAssistantPanelOpen(true);
@@ -1890,7 +1642,7 @@ export default function App() {
                       <SlidersHorizontal size={13} aria-hidden="true" />
                       诊断/高级
                     </span>
-                    <em>回放与 Computer Use Planner</em>
+                    <em>规划设置</em>
                   </summary>
                   {advancedSettingsOpen ? (
                     <div className="advanced-panel-body">
@@ -1923,7 +1675,6 @@ export default function App() {
                           </div>
                         ) : null}
                       </div>
-                      <LocalReplayViewer replay={turnReplay} />
                     </div>
                   ) : null}
                 </details>
@@ -2076,10 +1827,7 @@ export default function App() {
               <span>{startupWarning.message}</span>
             </div>
           ) : (
-            <>
-              <p>{task.message}</p>
-              <TaskReplay records={replayRecords} />
-            </>
+            <p>{task.message}</p>
           )}
         </section>
       ) : null}

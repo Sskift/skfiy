@@ -118,11 +118,7 @@ describe("createTurnReplayStore", () => {
       command: "打开 Chrome 测试页面",
       route: "chrome",
       status: "completed",
-      summary: "Chrome page opened.",
-      evidence: {
-        summary: "Screenshot captured.",
-        artifacts: ["/tmp/chrome-after.png"]
-      }
+      summary: "Chrome page opened."
     });
     store.recordTaskEvent({
       status: "completed",
@@ -148,8 +144,7 @@ describe("createTurnReplayStore", () => {
             turnId: "turn-agent-1",
             toolCallId: "turn-agent-1-tool-1",
             status: "completed",
-            evidenceSummary: "Screenshot captured.",
-            artifactCount: 1
+            summary: "Chrome page opened."
           })
         ])
       },

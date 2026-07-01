@@ -168,9 +168,7 @@ describe("runtime snapshot", () => {
               toolCallId: "turn-agent-1-tool-1",
               route: "chrome",
               status: "completed",
-              summary: "Chrome page opened.",
-              evidenceSummary: "Screenshot captured.",
-              artifactCount: 1
+              summary: "Chrome page opened."
             }
           ],
           outcome: "completed"

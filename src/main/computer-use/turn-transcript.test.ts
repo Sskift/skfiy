@@ -200,8 +200,7 @@ describe("createTurnTranscript", () => {
           toolCallId: "turn-agent-1-tool-1",
           route: "chrome",
           status: "denied",
-          summary: "User denied browser mutation.",
-          artifactCount: 0
+          summary: "User denied browser mutation."
         }
       ]
     });

@@ -42,10 +42,6 @@ export type ComputerUseTurnEvent =
     route: string;
     status: "completed" | "denied" | "blocked" | "failed" | "cancelled";
     summary?: string;
-    evidence?: {
-      summary: string;
-      artifacts?: string[];
-    };
   }
   | {
     type: "planner_resolved";
@@ -134,8 +130,6 @@ export type TurnTranscriptAction =
     route: string;
     status: "completed" | "denied" | "blocked" | "failed" | "cancelled";
     summary?: string;
-    evidenceSummary?: string;
-    artifactCount: number;
   }
   | { type: "plan"; providerLabel: string; command: string; rationale?: string }
   | { type: "open_session"; appName: string; pid: number }
@@ -259,9 +253,7 @@ export function createTurnTranscript(
           toolCallId: event.toolCallId,
           route: event.route,
           status: event.status,
-          summary: event.summary,
-          evidenceSummary: event.evidence?.summary,
-          artifactCount: event.evidence?.artifacts?.length ?? 0
+          summary: event.summary
         });
         break;
       case "planner_resolved":

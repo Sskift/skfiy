@@ -34,7 +34,6 @@ import {
   createAssistantAgentSettingsStore,
   readInitialAssistantAgentSettingsFromConfig
 } from "./assistant-agent-settings.js";
-import { summarizeAssistantToolPlan } from "./assistant-tools.js";
 import {
   createBrowserPageContextFromConnection,
   type BrowserPageContext
@@ -616,23 +615,6 @@ function createAssistantAgentTaskMessage(turn: AssistantAgentTurnResult): string
   return `Assistant agent failed: ${turn.error?.message ?? "unknown error"}`;
 }
 
-function emitAssistantToolPlanTaskEvent(
-  window: BrowserWindow | null,
-  turn: AssistantAgentTurnResult,
-  command: string
-): void {
-  const summary = summarizeAssistantToolPlan(turn);
-  if (!summary) {
-    return;
-  }
-
-  emitTurnReplayTaskEvent(window, {
-    status: "observing",
-    message: summary.message,
-    command
-  });
-}
-
 function readAssistantComputerUseToolCall(turn: AssistantAgentTurnResult): AssistantAgentPlannedToolCall {
   const toolCall = turn.toolCalls.find((candidate) =>
     candidate.type === "computer-use" && candidate.name === "desktop-control"
@@ -743,20 +725,14 @@ function createToolResultFromTaskEvent(event: ComputerUseTaskEvent): AssistantCo
   if (event.type === "completed") {
     return {
       status: "completed",
-      summary: event.summary,
-      evidence: {
-        summary: "Computer Use route completed with replayed orchestration events."
-      }
+      summary: event.summary
     };
   }
 
   if (event.type === "verification_failed") {
     return {
       status: "failed",
-      summary: event.reason,
-      evidence: {
-        summary: `Computer Use route stopped during ${event.stage} verification.`
-      }
+      summary: event.reason
     };
   }
 
@@ -769,10 +745,7 @@ function createToolResult(
 ): AssistantComputerUseToolResult {
   return {
     status,
-    summary,
-    evidence: {
-      summary
-    }
+    summary
   };
 }
 
@@ -1261,9 +1234,6 @@ async function runCommandTask(
     route: plannedToolCall.input.route,
     createdAt: plannedToolCall.createdAt
   });
-
-  emitAssistantToolPlanTaskEvent(window, assistantTurn, command);
-
   if (route.kind === "needs_confirmation" && !approved) {
     activeTaskController?.abort();
     activeTaskController = null;

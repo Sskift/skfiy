@@ -24,15 +24,9 @@ export type AssistantComputerUseApprovalState =
   | "denied"
   | "bypassed";
 
-export interface AssistantComputerUseEvidenceSummary {
-  summary: string;
-  artifacts?: string[];
-}
-
 export interface AssistantComputerUseToolResult {
   status: AssistantComputerUseTerminalStatus;
   summary: string;
-  evidence?: AssistantComputerUseEvidenceSummary;
 }
 
 export interface AssistantComputerUseApproval {
@@ -313,8 +307,7 @@ function recordToolResult(
     command: toolCall.command,
     route: toolCall.route.kind,
     status: readTerminalStatus(toolCall),
-    summary: toolCall.result?.summary,
-    evidence: toolCall.result?.evidence
+    summary: toolCall.result?.summary
   });
   replayStore?.recordTaskEvent(createTaskEvent(toolCall, toolCall.status));
 }
@@ -360,22 +353,6 @@ function cloneToolCall(toolCall: AssistantComputerUseToolCall): AssistantCompute
     ...toolCall,
     route: { ...toolCall.route } as CommandRoute,
     approval: { ...toolCall.approval },
-    ...(toolCall.result
-      ? {
-        result: {
-          ...toolCall.result,
-          ...(toolCall.result.evidence
-            ? {
-              evidence: {
-                ...toolCall.result.evidence,
-                artifacts: toolCall.result.evidence.artifacts
-                  ? [...toolCall.result.evidence.artifacts]
-                  : undefined
-              }
-            }
-            : {})
-        }
-      }
-      : {})
+    ...(toolCall.result ? { result: { ...toolCall.result } } : {})
   };
 }

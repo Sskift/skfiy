@@ -153,7 +153,7 @@ describe("runtime evidence", () => {
     expect(JSON.stringify(evidence)).not.toContain("old dashboard smoke turn");
   });
 
-  it("does not project replay artifacts from older snapshot formats", () => {
+  it("does not project legacy replay detail tails from older snapshot formats", () => {
     const runtimePath = createRuntimeSnapshotStatePath("/Users/tester");
     const evidence = createRuntimeEvidence({
       homeDir: "/Users/tester",
@@ -172,15 +172,12 @@ describe("runtime evidence", () => {
             actionCount: 1,
             timelineCount: 1,
             latestToolCall: {
-              status: "completed",
-              evidenceSummary: "artifact token=old-secret",
-              artifactCount: 1
+              status: "completed"
             },
             actions: [
               {
                 type: "tool_result",
-                evidenceSummary: "artifact token=old-secret",
-                artifactCount: 1
+                command: "open page with token=old-secret"
               }
             ],
             timelineTail: [
