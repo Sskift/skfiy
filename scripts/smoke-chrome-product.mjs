@@ -116,15 +116,14 @@ async function main() {
         });
 
         await readRendererEvidence(cdp, evidence);
-        const realCurrentPageRun = await runChromeBringYourOwnCurrentPageCommand(
+        const currentPageRun = await runChromeBringYourOwnCurrentPageCommand(
           cdp,
           options,
           evidence
         );
-        evidence.realCurrentPageRun = summarizeChromeRun(realCurrentPageRun);
-        evidence.currentPageRun = evidence.realCurrentPageRun;
-        evidence.events = realCurrentPageRun.events;
-        evidence.result = realCurrentPageRun.result;
+        evidence.currentPageRun = { result: currentPageRun.result };
+        evidence.events = currentPageRun.events;
+        evidence.result = currentPageRun.result;
         if (
           evidence.result === "passed"
           && (
@@ -1991,10 +1990,6 @@ async function runChromeClassifiedSmokeRun(cdp, evidence, options, {
       ...(expectedText ? { expectedText } : {})
     })
   };
-}
-
-function summarizeChromeRun(run) {
-  return { result: run.result };
 }
 
 async function readRendererEvidence(cdp, evidence) {

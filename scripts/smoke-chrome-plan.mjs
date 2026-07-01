@@ -264,7 +264,6 @@ export function trimChromeSmokeEvidence(evidence) {
     "installedExtensionRun",
     "installedExtensionActionRun",
     "currentPageRun",
-    "realCurrentPageRun",
     "sensitiveRun",
     "formRun",
     "sensitiveFormRun"
