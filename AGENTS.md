@@ -35,8 +35,8 @@ npm run build
 For product-facing UI or macOS behavior, also run the relevant smoke command:
 
 ```bash
-npm run smoke:ui -- --output .skfiy-smoke/ui-product.json
-npm run smoke:dashboard -- --output .skfiy-smoke/dashboard-product.json
+npm run smoke:ui
+npm run smoke:dashboard
 ```
 
 ## Subagent Supervision
@@ -96,5 +96,5 @@ Before final handoff, report:
 
 - commits created,
 - verification commands run,
-- smoke artifacts produced,
+- smoke output produced only when explicitly requested,
 - remaining blockers with exact typed reason.
