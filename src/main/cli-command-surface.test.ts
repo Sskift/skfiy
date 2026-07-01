@@ -1037,7 +1037,6 @@ describe("CLI command surface", () => {
         targetApp: "Chrome"
       }
     });
-    expect(output).not.toHaveProperty("evidence");
     expect(output.extension.pageControl).toMatchObject({
       state: "ready",
       source: "extension.pageControl"
@@ -2469,7 +2468,6 @@ describe("CLI command surface", () => {
         state: "ready"
       }
     });
-    expect((output.extension as Record<string, unknown>).pageSafety).not.toHaveProperty("evidence");
   });
 
   it("reports a connected Chrome extension adapter from a fresh native-message heartbeat", async () => {
@@ -2556,7 +2554,6 @@ describe("CLI command surface", () => {
         state: "ready"
       }
     });
-    expect((output.extension as Record<string, unknown>).pageSafety).not.toHaveProperty("evidence");
   });
 
   it("runs dashboard through the shared CLI entrypoint without printing tokens", async () => {

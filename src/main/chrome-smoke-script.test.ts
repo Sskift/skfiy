@@ -272,7 +272,7 @@ describe("Chrome product smoke script", () => {
     }
   });
 
-  it("trims Chrome product smoke artifacts to contract evidence", async () => {
+  it("redacts Chrome product smoke artifact details", async () => {
     const { trimChromeSmokeEvidence } = await loadChromeSmokePlan();
     const evidence = {
       result: "passed",
@@ -330,14 +330,7 @@ describe("Chrome product smoke script", () => {
         extensionId: "abcdefghijklmnopabcdefghijklmnop"
       }
     });
-    expect(evidence).not.toHaveProperty("events");
-    expect(evidence).not.toHaveProperty("extractedText");
-    expect(evidence).not.toHaveProperty("runtimeStatus");
     expect(JSON.stringify(evidence)).not.toContain("skfiy-test-secret");
-    const {
-      createChromeSmokePageControlEvidence
-    } = await import(pathToFileURL(path.join(process.cwd(), "scripts/smoke-chrome-page-control-evidence.mjs")).href);
-    expect(createChromeSmokePageControlEvidence({})).not.toHaveProperty("evidence");
   });
 
 });

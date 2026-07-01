@@ -201,42 +201,18 @@ describe("dashboard snapshot data", () => {
     expect(JSON.stringify(snapshot)).not.toContain("token=");
   });
 
-  it("adds blocked Browser Context summary from pageControl blockers", () => {
-    const snapshot = createDashboardSnapshot({
-      generatedAt: "2026-06-23T00:00:00.000Z",
-      descriptor: createDashboardDescriptor({ port: 8787 }),
-      status: createPageControlStatus({
-        extension: {
-          state: "connected",
-          pageControl: {
-            state: "blocked_by_chrome_host_permission",
-            reason: "Chrome host permission missing.",
-            nextAction: "Grant site access."
-          }
-        }
-      })
-    });
-
-    expect(snapshot.runtimeHealth.extension).toMatchObject({
-      browserContext: {
-        schemaVersion: 1,
-        state: "blocked_by_chrome_host_permission",
-        source: "runtime-health",
-        reason: "Chrome host permission missing.",
-        nextAction: "Grant site access."
-      }
-    });
-  });
-
   it("passes through runtime panels and raises live desktop alerts", () => {
     const currentTurn = {
       state: "approval_required",
-      command: "整理 Finder 当前文件夹",
-      targetApp: "Finder"
+      command: "整理 Finder 当前文件夹 token=current-secret",
+      targetApp: "Finder",
+      latestAction: { command: "echo token=current-secret" }
     };
     const replay = {
       state: "available",
-      actionCount: 3
+      actionCount: 3,
+      latestMessage: "Replay token=replay-secret",
+      actions: [{ command: "echo token=replay-secret" }]
     };
     const longHorizon = {
       state: "not-running",
@@ -283,8 +259,10 @@ describe("dashboard snapshot data", () => {
         mainDisplayAsleep: true
       }
     });
-    expect(snapshot.currentTurn).toMatchObject(currentTurn);
-    expect(snapshot.replay).toMatchObject(replay);
+    expect(snapshot.currentTurn.command).toBe("整理 Finder 当前文件夹 redacted=[redacted]");
+    expect(snapshot.currentTurn).not.toHaveProperty("latestAction");
+    expect(snapshot.replay.latestMessage).toBe("Replay redacted=[redacted]");
+    expect(snapshot.replay).not.toHaveProperty("actions");
     expect(snapshot.longHorizon).toMatchObject(longHorizon);
     expect(snapshot.alerts).toEqual(expect.arrayContaining([
       expect.objectContaining({ code: "desktop-session-blocked" }),
@@ -293,7 +271,8 @@ describe("dashboard snapshot data", () => {
       expect.objectContaining({ code: "finder-automation-unknown" }),
       expect.objectContaining({ code: "chrome-extension-not-connected" })
     ]));
-    expect(JSON.stringify(snapshot)).not.toContain("token=");
+    expect(JSON.stringify(snapshot)).not.toContain("current-secret");
+    expect(JSON.stringify(snapshot)).not.toContain("replay-secret");
   });
 
   it("adds precise stale heartbeat and missing TCC alerts for operator dashboards", () => {

@@ -2,7 +2,11 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type { DashboardDescriptor } from "./dashboard-status.js";
-import { createRuntimeEvidence } from "./runtime-evidence.js";
+import {
+  createRuntimeEvidence,
+  summarizeRuntimeCurrentTurn,
+  summarizeRuntimeReplay
+} from "./runtime-evidence.js";
 import {
   readInitialAssistantAgentSettings,
   type AssistantAgentProviderId,
@@ -167,8 +171,8 @@ export function createDashboardSnapshot({
     descriptor,
     runtimeHealth,
     permissions,
-    currentTurn: cloneRecord(currentTurn),
-    replay: cloneRecord(replay),
+    currentTurn: summarizeRuntimeCurrentTurn(currentTurn),
+    replay: summarizeRuntimeReplay(replay),
     longHorizon: cloneRecord(longHorizon),
     ...(providerSettings ? { providers: createDashboardProviderSummaries(providerSettings, generatedAt) } : {}),
     alerts: createDashboardAlerts({

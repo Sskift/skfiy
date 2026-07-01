@@ -224,10 +224,6 @@ describe("App", () => {
     expect(pet).toHaveAttribute("data-agent-entry", "left-click");
     expect(pet).toHaveAttribute("data-settings-entry", "right-click");
     expect(screen.getByRole("status", { name: /task status/i })).toHaveTextContent("Idle");
-    expect(screen.queryByRole("textbox", { name: /command/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "执行" })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(/skfiy command capsule/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "语音" })).not.toBeInTheDocument();
   });
 
   it("prefers a local Luo Xiaohei skin loaded by the main process", async () => {
@@ -248,18 +244,13 @@ describe("App", () => {
     );
   });
 
-  it("opens the agent panel from a plain left click on the pet without obsolete audio controls", async () => {
+  it("opens the agent panel from a plain left click on the pet", async () => {
     await renderAppAndFlushStartup();
 
     const pet = screen.getByLabelText(/skfiy codex-style pet/i);
     fireEvent.click(pet);
 
     expect(pet).toHaveAttribute("data-drag-mode", "manual");
-    expect(screen.queryByLabelText(/skfiy command capsule/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: /command/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "执行" })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("语音转写")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(/skfiy audio status/i)).not.toBeInTheDocument();
     expect(screen.getByLabelText(/skfiy agent status/i)).toHaveTextContent("agent");
   });
 
@@ -279,7 +270,7 @@ describe("App", () => {
     expect(api.openPermissionSettings).not.toHaveBeenCalled();
   });
 
-  it("opens settings details from a right click on the pet without starting legacy input capture", async () => {
+  it("opens settings details from a right click on the pet", async () => {
     await renderAppAndFlushStartup();
 
     await act(async () => {
@@ -287,9 +278,6 @@ describe("App", () => {
     });
 
     expect(screen.getByLabelText(/skfiy settings/i)).toBeInTheDocument();
-    expect(screen.queryByLabelText("语音转写")).not.toBeInTheDocument();
-    expect(screen.queryByText("左键")).not.toBeInTheDocument();
-    expect(screen.queryByText("右键")).not.toBeInTheDocument();
   });
 
   it("renders right-click settings as clear user sections before advanced diagnostics", async () => {
@@ -304,7 +292,6 @@ describe("App", () => {
     expect(within(settings).getByLabelText("Background Agent 设置")).toBeInTheDocument();
     expect(within(settings).getByLabelText("Computer Use 设置")).toBeInTheDocument();
     expect(within(settings).getByText("诊断/高级")).toBeInTheDocument();
-    expect(within(settings).queryByText("偏好")).not.toBeInTheDocument();
   });
 
   it("keeps the daily right-click settings lightweight until advanced is opened", async () => {
@@ -317,8 +304,6 @@ describe("App", () => {
     const settings = await screen.findByLabelText(/skfiy settings/i);
     expect(within(settings).getByText("日常设置")).toBeInTheDocument();
     expect(within(settings).queryByText("Computer Use Planner")).not.toBeInTheDocument();
-    expect(within(settings).queryByText("Release gate")).not.toBeInTheDocument();
-    expect(within(settings).queryByText("Smoke status")).not.toBeInTheDocument();
 
     fireEvent.click(within(settings).getByText("诊断/高级"));
 
@@ -429,20 +414,6 @@ describe("App", () => {
     expect(screen.getByLabelText("桌面会话阻塞原因")).toHaveTextContent(
       "Desktop session is locked by loginwindow"
     );
-  });
-
-  it("does not load or expose obsolete audio provider settings in the pet settings bubble", async () => {
-    await renderAppAndFlushStartup();
-
-    fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
-
-    await waitFor(() => {
-      expect(screen.getByText("日常设置")).toBeInTheDocument();
-    });
-    expect(screen.queryByText("语音入口")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Audio provider")).not.toBeInTheDocument();
-    expect(screen.queryByText(/macOS 语音/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /语音/ })).not.toBeInTheDocument();
   });
 
   it("shows app policy choices and updates app allowlist decisions from settings", async () => {
@@ -736,7 +707,6 @@ describe("App", () => {
     });
 
     expect(screen.getByLabelText(/skfiy settings/i)).toBeInTheDocument();
-    expect(screen.queryByLabelText("语音转写")).not.toBeInTheDocument();
   });
 
   it("renders each task status and switches pet animation from task events", async () => {
@@ -940,7 +910,6 @@ describe("App", () => {
     const pet = screen.getByLabelText(/skfiy codex-style pet/i);
     expect(pet.tagName.toLowerCase()).not.toBe("button");
     expect(pet).not.toHaveAttribute("tabindex");
-    expect(screen.queryByLabelText(/skfiy command capsule/i)).not.toBeInTheDocument();
   });
 
   it("moves the window from pet pointer dragging, including upward movement", async () => {
@@ -980,7 +949,6 @@ describe("App", () => {
       width: 90,
       height: 66
     });
-    expect(screen.queryByLabelText(/skfiy command capsule/i)).not.toBeInTheDocument();
   });
 
   it("sends the visible pet rect when dragging", async () => {

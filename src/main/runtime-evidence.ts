@@ -395,7 +395,7 @@ function summarizeRuntimeTurnMarkerCurrentTurn(
   });
 }
 
-function summarizeRuntimeCurrentTurn(currentTurn: Record<string, unknown>): Record<string, unknown> {
+export function summarizeRuntimeCurrentTurn(currentTurn: Record<string, unknown>): Record<string, unknown> {
   return compactRecord({
     state: readSanitizedString(currentTurn.state) ?? "unknown",
     source: readSanitizedString(currentTurn.source) ?? "runtime-snapshot",
@@ -416,7 +416,7 @@ function summarizeRuntimeCurrentTurn(currentTurn: Record<string, unknown>): Reco
   });
 }
 
-function summarizeRuntimeReplay(replay: Record<string, unknown>): Record<string, unknown> {
+export function summarizeRuntimeReplay(replay: Record<string, unknown>): Record<string, unknown> {
   return compactRecord({
     state: readString(replay.state) ?? "unknown",
     source: readString(replay.source) ?? "runtime-snapshot",
