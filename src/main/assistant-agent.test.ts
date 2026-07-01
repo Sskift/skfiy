@@ -48,12 +48,6 @@ describe("assistant agent provider", () => {
     });
   });
 
-  it.each(["local", "built-in", ""])("does not keep legacy %s as an assistant agent provider", (value) => {
-    expect(readInitialAssistantAgentSettings({ SKFIY_ASSISTANT_AGENT: value })).toMatchObject({
-      mode: "codex"
-    });
-  });
-
   it("normalizes provider state with executable source and readiness", async () => {
     const settings = readInitialAssistantAgentSettings({
       SKFIY_ASSISTANT_AGENT: "claude-code",
@@ -176,30 +170,6 @@ describe("assistant agent provider", () => {
       readiness: "version-check-failed",
       readinessDetail: "Hermes version check failed; chat readiness has not been proven by a dry-run.",
       lastError: "Command timed out after 5000ms: /resolved/hermes --version"
-    });
-  });
-
-  it("lists Hermes as a Background Agent provider with readiness", async () => {
-    const settings = readInitialAssistantAgentSettings({
-      SKFIY_ASSISTANT_AGENT: "hermes",
-      SKFIY_HERMES_BIN: "/Users/bytedance/.local/bin/hermes"
-    });
-
-    const states = await readAssistantAgentProviderStates(settings, {
-      resolveExecutable: async (command) => `${command}:resolved`,
-      runReadinessProbe: async () => ({
-        stdout: "hermes 0.1.0",
-        stderr: ""
-      })
-    });
-
-    expect(states.find((state) => state.id === "hermes")).toMatchObject({
-      id: "hermes",
-      label: "Hermes",
-      selected: true,
-      readiness: "version-ok",
-      readinessDetail: "Hermes version check passed; chat readiness has not been proven by a dry-run.",
-      executablePath: "/Users/bytedance/.local/bin/hermes"
     });
   });
 

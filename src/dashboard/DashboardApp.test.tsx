@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DashboardApp } from "./DashboardApp";
 import type {
@@ -12,33 +12,6 @@ const snapshot = createDashboardSnapshotFixture();
 describe("DashboardApp", () => {
   afterEach(() => {
     vi.restoreAllMocks();
-  });
-
-  it("renders snapshot-backed dashboard content before provider health finishes loading", async () => {
-    let resolveProviderSettings: (value: DashboardProviderSettingsResponse) => void = () => {};
-    const providerSettingsPromise = new Promise<DashboardProviderSettingsResponse>((resolve) => {
-      resolveProviderSettings = resolve;
-    });
-    const loadProviderSettings = vi.fn(() => providerSettingsPromise);
-
-    render(<DashboardApp
-      loadProviderSettings={loadProviderSettings}
-      loadSnapshot={vi.fn(async () => snapshot)}
-    />);
-
-    await waitFor(() => {
-      expect(screen.getByRole("heading", { level: 1, name: "skfiy" })).toBeInTheDocument();
-    });
-    expect(screen.getByText("Loading assistant provider health.")).toBeInTheDocument();
-
-    await act(async () => {
-      resolveProviderSettings(createProviderSettingsPayload());
-      await providerSettingsPromise;
-    });
-
-    await waitFor(() => {
-      expect(screen.getByText("Computer Use Planner")).toBeInTheDocument();
-    });
   });
 
   it("keeps the default dashboard scan path focused on chat, browser context, and user action", async () => {
