@@ -84,7 +84,6 @@ export async function readJsonResponse(url, timeoutMs) {
 
   return {
     status: textResponse.status,
-    headers: textResponse.headers,
     body
   };
 }
@@ -105,7 +104,6 @@ export async function readTextResponse(url, timeoutMs, request = {}) {
 
     return {
       status: response.status,
-      headers: Object.fromEntries(response.headers.entries()),
       body: await response.text()
     };
   } finally {
