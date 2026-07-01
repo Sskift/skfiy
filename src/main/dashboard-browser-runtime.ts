@@ -141,15 +141,8 @@ export function createWorkspaceChromeExtensionStatus(
   connection?: Record<string, unknown>,
   hostPolicy?: DashboardChromeHostPolicyState
 ): Record<string, unknown> {
-  const allowedOrigins = Array.isArray(nativeHost.allowedOrigins)
-    ? nativeHost.allowedOrigins.filter((origin): origin is string => typeof origin === "string")
-    : [];
   const common = {
-    bridge: "native-messaging",
     liveConnection: readWorkspaceConnectionState(connection),
-    nativeHostState: nativeHost.state,
-    ...(typeof nativeHost.manifestPath === "string" ? { manifestPath: nativeHost.manifestPath } : {}),
-    ...(allowedOrigins.length > 0 ? { allowedOrigins } : {}),
     ...(readRecord(connection?.pageControl) ? { pageControl: readRecord(connection?.pageControl) } : {}),
     ...(readRecord(connection?.browserContext) ? { browserContext: readRecord(connection?.browserContext) } : {}),
     ...(connection && connection.state !== "unknown" ? { connection } : {}),

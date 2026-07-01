@@ -136,7 +136,6 @@ type ChromeSetupGuideInput = {
   connectionPath?: string;
   connectionState?: string;
   connectionReason?: string;
-  extensionPath?: string;
 };
 
 interface NormalizeCliCommandOptions {
@@ -1857,8 +1856,6 @@ function createExtensionReadiness(
     extensionIds,
     ...(pageSafety ? { pageSafety } : {}),
     ...(pageControl ? { pageControl } : {}),
-    ...(readString(nativeHost?.manifestPath) ? { manifestPath: readString(nativeHost?.manifestPath) } : {}),
-    ...(context.cliShimPath ? { cliShimPath: context.cliShimPath } : {}),
     blockers,
     ...recoveryFields
   };
@@ -2145,6 +2142,10 @@ function sanitizeChromeExtensionStatusForOutput(
   extension: Record<string, unknown>
 ): Record<string, unknown> {
   const {
+    bridge: _bridge,
+    nativeHostState: _nativeHostState,
+    manifestPath: _manifestPath,
+    allowedOrigins: _allowedOrigins,
     smoke: _smoke,
     pageObservation: _pageObservation,
     pageActionResult: _pageActionResult,
@@ -2484,24 +2485,15 @@ function createChromeExtensionAdapterStatus(
   nativeHost: {
     state?: unknown;
     reason?: unknown;
-    manifestPath?: unknown;
     cliShimPath?: unknown;
     extensionIds?: unknown;
     allowedOrigins?: unknown;
-    expectedAllowedOrigins?: unknown;
   },
   connection?: ChromeExtensionConnectionStatus,
   hostPolicy?: ChromeHostPolicyState
 ): Record<string, unknown> {
-  const allowedOrigins = Array.isArray(nativeHost.allowedOrigins)
-    ? nativeHost.allowedOrigins.filter((origin): origin is string => typeof origin === "string")
-    : [];
   const common = {
-    bridge: "native-messaging",
     liveConnection: readConnectionState(connection),
-    nativeHostState: nativeHost.state,
-    ...(typeof nativeHost.manifestPath === "string" ? { manifestPath: nativeHost.manifestPath } : {}),
-    ...(allowedOrigins.length > 0 ? { allowedOrigins } : {}),
     ...(connection && connection.state !== "unknown"
       ? { connection: sanitizeChromeExtensionConnectionForOutput(connection) }
       : {}),
@@ -2625,8 +2617,7 @@ function createChromeSetupGuideOutput(input: ChromeSetupGuideInput): Record<stri
         hostPolicy,
         liveConnection,
         extensionIds,
-        cliShimPath: input.cliShimPath ?? "",
-        extensionPath: input.extensionPath
+        cliShimPath: input.cliShimPath ?? ""
       })
     : createUnknownChromeSetupGuide({
         input,
@@ -3657,8 +3648,7 @@ async function runChromeNativeHostCli({
       hostPolicy,
       connectionPath: extensionConnection.path,
       connectionState: extensionConnection.state,
-      connectionReason: extensionConnection.reason,
-      extensionPath: path.join(rootDir, "chrome-extension")
+      connectionReason: extensionConnection.reason
     });
 
     stdout.write(`${JSON.stringify({

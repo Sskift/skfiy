@@ -14,7 +14,6 @@ describe("Chrome extension readiness diagnostics", () => {
   const homeDir = "/Users/tester";
   const cliShimPath = "/repo/dist/skfiy";
   const extensionIds = ["abcdefghijklmnopabcdefghijklmnop"];
-  const extensionPath = "/repo/chrome-extension";
   const manifestPath = "/Users/tester/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json";
   const hostPolicyPath = createChromeHostPolicyStatePath(homeDir);
   const connectionPath = createChromeExtensionConnectionStatePath(homeDir);
@@ -68,7 +67,6 @@ describe("Chrome extension readiness diagnostics", () => {
       homeDir,
       cliShimPath,
       extensionIds,
-      extensionPath,
       approvalProbeCommand: "打开 Chrome 测试页面 https://Example.com/path 并提取正文",
       generatedAt: "2026-06-20T00:02:00.000Z",
       io
@@ -117,7 +115,6 @@ describe("Chrome extension readiness diagnostics", () => {
       setupGuide: {
         schemaVersion: 1,
         state: "ready",
-        extensionPath,
         nextActions: [
           {
             id: "build-cli",

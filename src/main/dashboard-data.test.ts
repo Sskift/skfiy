@@ -26,9 +26,7 @@ function createPageControlStatus({
       hostName: "com.sskift.skfiy"
     },
     extension: {
-      bridge: "native-messaging",
       liveConnection: "connected",
-      nativeHostState: "installed",
       ...extension
     },
     cli: {
@@ -241,9 +239,7 @@ describe("dashboard snapshot data", () => {
         },
         extension: {
           state: "native-host-installed",
-          bridge: "native-messaging",
           liveConnection: "stale",
-          nativeHostState: "installed",
           connection: {
             state: "stale",
             liveConnection: "stale",

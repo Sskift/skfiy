@@ -92,9 +92,7 @@ function createInstalledChromeStatusReader({
   return createInstalledStatusReader(rootDir, {
     extension: {
       state: "connected",
-      bridge: "native-messaging",
       liveConnection: "connected",
-      nativeHostState: "installed",
       ...(hostPolicy ? { hostPolicy } : {}),
       ...(pageControl ? { pageControl } : {}),
       ...extension
@@ -657,9 +655,7 @@ describe("CLI command surface", () => {
     const statusReader = createInstalledStatusReader("/repo", {
       extension: {
         state: "connected",
-        bridge: "native-messaging",
         liveConnection: "connected",
-        nativeHostState: "installed",
         pageControl: {
           state: "ready",
           reason: "Current page is ready for Computer Use controls.",
@@ -790,7 +786,6 @@ describe("CLI command surface", () => {
         allowedOrigins: [`chrome-extension://${extensionId}/`]
       });
       expect(output.extension).toMatchObject({
-        nativeHostState: "installed",
         connection: {
           launchOrigin: `chrome-extension://${extensionId}/`
         },
@@ -1412,9 +1407,7 @@ describe("CLI command surface", () => {
           },
           extension: {
             state: "native-host-missing",
-            bridge: "native-messaging",
             liveConnection: "unknown",
-            nativeHostState: "missing",
             hostPolicy: {
               schemaVersion: 1,
               state: "default",
@@ -2270,7 +2263,6 @@ describe("CLI command surface", () => {
       },
       extension: {
         state: "native-host-installed",
-        nativeHostState: "installed",
         capabilities: {
           pageSafety: false
         },
@@ -2329,7 +2321,6 @@ describe("CLI command surface", () => {
       extension: {
         state: "connected",
         liveConnection: "connected",
-        nativeHostState: "installed",
         connection: {
           state: "connected",
           messageType: "skfiy.page.observe"

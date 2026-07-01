@@ -67,7 +67,7 @@ export function createDashboardAlerts({
       code: "chrome-extension-heartbeat-missing",
       severity: "warning",
       message: "Chrome Native Messaging host is installed, but no live extension heartbeat has been observed.",
-      ...stringFields(extension, ["manifestPath"])
+      ...stringFields(nativeHost, ["manifestPath"])
     });
   }
 

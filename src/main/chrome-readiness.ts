@@ -21,7 +21,6 @@ export interface ChromeReadinessDiagnosticsInput {
   homeDir: string;
   cliShimPath: string;
   extensionIds: string[];
-  extensionPath?: string;
   approvalProbeCommand?: string;
   generatedAt?: string;
   io?: ChromeNativeHostIo & ChromeHostPolicyIo;
@@ -47,7 +46,6 @@ export interface ChromeReadinessSetupAction {
 export interface ChromeReadinessSetupGuide {
   schemaVersion: 1;
   state: ChromeReadinessState;
-  extensionPath?: string;
   nextActions: ChromeReadinessSetupAction[];
 }
 
@@ -102,7 +100,6 @@ export async function createChromeReadinessDiagnostics({
   homeDir,
   cliShimPath,
   extensionIds,
-  extensionPath,
   approvalProbeCommand,
   generatedAt = new Date().toISOString(),
   io
@@ -144,8 +141,7 @@ export async function createChromeReadinessDiagnostics({
     hostPolicy: hostPolicyState,
     liveConnection,
     extensionIds,
-    cliShimPath,
-    extensionPath
+    cliShimPath
   });
 
   return {
@@ -206,8 +202,7 @@ export function createChromeReadinessSetupGuide({
   hostPolicy,
   liveConnection,
   extensionIds,
-  cliShimPath,
-  extensionPath
+  cliShimPath
 }: {
   state?: ChromeReadinessState;
   nativeHost: Pick<ChromeNativeHostStatus, "state" | "reason">;
@@ -215,7 +210,6 @@ export function createChromeReadinessSetupGuide({
   liveConnection?: Pick<ChromeExtensionConnectionStatus, "state" | "path" | "reason">;
   extensionIds: string[];
   cliShimPath: string;
-  extensionPath?: string;
 }): ChromeReadinessSetupGuide {
   const readinessState = state ?? deriveChromeReadinessState({
     nativeHostState: nativeHost.state,
@@ -252,7 +246,6 @@ export function createChromeReadinessSetupGuide({
   return {
     schemaVersion: 1,
     state: readinessState,
-    ...(extensionPath ? { extensionPath } : {}),
     nextActions
   };
 }
