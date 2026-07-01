@@ -37,8 +37,6 @@ import {
   readUserAttentionSummary,
   type DashboardChatReadinessSummary,
   type DashboardChromeControlState,
-  type DashboardComputerUseReadiness,
-  type DashboardRecentActivity,
   type DashboardUserAttentionSummary,
   type Tone
 } from "./model";

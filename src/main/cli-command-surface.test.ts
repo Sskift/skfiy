@@ -2428,7 +2428,7 @@ describe("CLI command surface", () => {
     const homeDir = createTempRoot();
     const started: Array<{ port: number; rootDir?: string }> = [];
 
-    const { output, stdout, stderr } = await runCliJson({
+    const { output, stderr } = await runCliJson({
       argv: ["dashboard", "--no-open", "--port", "0", "--json"],
       rootDir: "/repo",
       homeDir,

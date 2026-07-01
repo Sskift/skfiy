@@ -56,10 +56,7 @@ import {
   invokeChromeExtensionPageControl,
   type ChromeExtensionPageControlInput,
   type ChromeExtensionPageControlInvoker,
-  type ChromeExtensionPageControlResult,
-  type ChromeExtensionTabDiscoveryInput,
-  type ChromeExtensionTabDiscoveryInvoker,
-  type ChromeExtensionTabDiscoveryResult
+  type ChromeExtensionTabDiscoveryInvoker
 } from "./chrome-extension-page-control.js";
 import { createRuntimeEvidence } from "./runtime-evidence.js";
 import {
@@ -96,7 +93,6 @@ import {
   createCliCommandSurface,
   type ChromePolicySubcommand,
   type ChromeSubcommand,
-  type CliCommandSurface,
   type McpTransport,
   type PermissionSettingsTarget,
   type SkinSubcommand,
@@ -702,30 +698,6 @@ function createCliOutput(
   }
 
   throw new Error("Unsupported CLI invocation.");
-}
-
-function sanitizeTokenFree(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map((item) => sanitizeTokenFree(item));
-  }
-
-  const record = readRecord(value);
-  if (record) {
-    const sanitized: Record<string, unknown> = {};
-
-    for (const [key, item] of Object.entries(record)) {
-      if (item === undefined) {
-        continue;
-      }
-      sanitized[key] = isSensitiveFieldName(key)
-        ? "[redacted]"
-        : sanitizeTokenFree(item);
-    }
-
-    return sanitized;
-  }
-
-  return typeof value === "string" ? sanitizeSensitiveString(value) : value;
 }
 
 function sanitizeDashboardUrlForOutput(value: string): string {
@@ -2544,12 +2516,6 @@ function createChromePageSafetyNextAction({
   return `Run \`skfiy chrome status --json --extension-id ${extensionId}\` to refresh Chrome page-safety readiness.`;
 }
 
-function readRecordArray(value: unknown): Array<Record<string, unknown>> {
-  return Array.isArray(value)
-    ? value.filter((item): item is Record<string, unknown> => Boolean(readRecord(item)))
-    : [];
-}
-
 function createChromeExtensionAdapterStatus(
   nativeHost: {
     state?: unknown;
@@ -4235,7 +4201,7 @@ function createSmokeScriptPath(target: SmokeTarget, rootDir: string): string {
   return path.join(rootDir, ...SMOKE_SCRIPT_FILES[target].split("/"));
 }
 
-function createSmokeScriptArgs(target: SmokeTarget, argv: string[], rootDir: string): string[] {
+function createSmokeScriptArgs(_target: SmokeTarget, argv: string[], rootDir: string): string[] {
   const args: string[] = [];
 
   for (let index = 0; index < argv.length; index += 1) {

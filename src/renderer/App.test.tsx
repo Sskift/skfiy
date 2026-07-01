@@ -11,7 +11,6 @@ import App, {
 import type { PetAtlasManifest } from "./pet-atlas";
 
 let emitTaskEvent: (event: TaskEvent) => void;
-let emitStopTurnHotkey: () => void;
 
 const LOCAL_LUOXIAOHEI_SKIN = {
   displayName: "Luo Xiaohei local",
@@ -88,7 +87,6 @@ function createAssistantAgentFixture(mode: AssistantAgentMode): AssistantAgentSe
 
 beforeEach(() => {
   emitTaskEvent = () => undefined;
-  emitStopTurnHotkey = () => undefined;
   const appPolicySettings: AppPolicySettings = {
     apps: [
       { name: "Ghostty", bundleId: "com.mitchellh.ghostty", policy: "allow" },
@@ -187,8 +185,7 @@ beforeEach(() => {
     }),
     moveWindowBy: vi.fn<DesktopApi["moveWindowBy"]>(),
     setWindowMode: vi.fn<DesktopApi["setWindowMode"]>(),
-    onStopTurnHotkey: vi.fn((callback: () => void) => {
-      emitStopTurnHotkey = callback;
+    onStopTurnHotkey: vi.fn(() => {
       return vi.fn();
     }),
     onTaskEvent: vi.fn((callback: (event: TaskEvent) => void) => {

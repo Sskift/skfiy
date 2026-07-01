@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -14,7 +14,6 @@ import {
   startDashboardServer
 } from "./dashboard-server";
 import type { DashboardSnapshot } from "./dashboard-data";
-import { createDashboardBuildIdentity } from "./dashboard-runtime-identity";
 
 function readUrl(url: string): Promise<{
   status: number;

@@ -7,9 +7,6 @@ import {
   readRecord
 } from "./dashboard-record-utils.js";
 import {
-  isChromePageControlPolicyBlocked as isDashboardPageControlPolicyBlocked,
-  isChromePageControlUnsupportedPage as isDashboardPageControlUnsupportedPage,
-  readChromePageControlBlockerCodes as readDashboardPageControlBlockerCodes,
   readChromePageControlOperatorNextAction as readDashboardPageControlOperatorNextAction
 } from "../shared/chrome-page-control.js";
 

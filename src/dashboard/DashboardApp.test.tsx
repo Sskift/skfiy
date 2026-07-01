@@ -58,7 +58,7 @@ describe("DashboardApp", () => {
       mode: "local-deterministic",
       externalApiKeyConfigured: false
     });
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
       if (url === "/snapshot.json") {
         return createJsonResponse(snapshot);

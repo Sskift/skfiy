@@ -1,6 +1,5 @@
 import { app, BrowserWindow, globalShortcut, ipcMain, screen, systemPreferences } from "electron";
 import { randomUUID } from "node:crypto";
-import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -83,7 +82,6 @@ import {
 } from "./permissions.js";
 import {
   selectCommandRoute,
-  type CommandRoute,
   type ExecutableCommandRoute
 } from "./task-routing.js";
 import { readStartupWarnings } from "./startup-guard.js";
@@ -99,7 +97,6 @@ import {
   readWindowPositionOverride,
   resizePetWindowBoundsKeepingBottom,
   resizePetWindowBoundsKeepingPetAnchor,
-  type PetWindowBounds,
   type Point,
   type Size
 } from "./window-position.js";
@@ -448,10 +445,6 @@ function readMode(value: unknown): ManualMode {
   return value === "quiet" || value === "active" ? value : "active";
 }
 
-function isEnabledEnvFlag(value: string | undefined): boolean {
-  return value === "1" || value === "true" || value === "on";
-}
-
 function readPetWindowMode(value: unknown): PetWindowMode | undefined {
   return value === "compact" || value === "expanded" ? value : undefined;
 }
@@ -516,24 +509,6 @@ function readVisiblePetRect(value: unknown): VisiblePetRect | undefined {
   }
 
   return { x, y, width, height };
-}
-
-function clampWindowBoundsToNearestDisplay(bounds: PetWindowBounds): PetWindowBounds {
-  const display = screen.getDisplayNearestPoint({
-    x: bounds.x + bounds.width / 2,
-    y: bounds.y + bounds.height / 2
-  });
-  const displayBounds = display.bounds;
-
-  return {
-    ...bounds,
-    x: Math.round(clampNumber(bounds.x, displayBounds.x, displayBounds.x + displayBounds.width - bounds.width)),
-    y: Math.round(clampNumber(bounds.y, displayBounds.y, displayBounds.y + displayBounds.height - bounds.height))
-  };
-}
-
-function clampNumber(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(value, Math.max(min, max)));
 }
 
 async function readLatestBrowserPageContext(): Promise<BrowserPageContext> {
@@ -1569,7 +1544,7 @@ ipcMain.handle("skfiy:stop-task", async (event) => {
   });
 });
 
-ipcMain.handle("skfiy:get-permissions", async (event) => {
+ipcMain.handle("skfiy:get-permissions", async () => {
   return readPermissionsForRenderer({ helper: createDesktopHelper() });
 });
 
