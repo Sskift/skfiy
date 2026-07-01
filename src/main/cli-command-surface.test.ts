@@ -705,6 +705,37 @@ describe("CLI command surface", () => {
 
   it("runs status through concrete probes and keeps the output dashboard-safe", async () => {
     const statusInputs: unknown[] = [];
+    const statusReader = createInstalledStatusReader("/repo", {
+      extension: {
+        state: "connected",
+        bridge: "native-messaging",
+        liveConnection: "connected",
+        nativeHostState: "installed",
+        pageControl: {
+          state: "ready",
+          reason: "Current page is ready for Computer Use controls.",
+          capabilities: {
+            diagnostics: true,
+            observe: true,
+            domActions: true,
+            click: true,
+            fill: true,
+            scroll: true,
+            screenshot: true
+          },
+          source: "extension.pageControl"
+        }
+      },
+      nativeHost: {
+        state: "installed",
+        cliShimPath: "/repo/dist/skfiy",
+        extensionIds: ["abcdefghijklmnopabcdefghijklmnop"]
+      },
+      dashboard: {
+        state: "running",
+        url: "http://127.0.0.1:8787/"
+      }
+    });
 
     const { output, stdout, stderr } = await runCliJson({
       argv: [
@@ -720,70 +751,7 @@ describe("CLI command surface", () => {
       generatedAt: "2026-06-20T00:00:00.000Z",
       statusReader: async (input) => {
         statusInputs.push(input);
-        return {
-          app: { state: "installed", path: "/repo/dist/skfiy.app" },
-          cli: { state: "installed", path: "/repo/dist/skfiy" },
-          helper: {
-            state: "installed",
-            path: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper"
-          },
-          permissions: {
-            screenRecording: "granted",
-            accessibility: "granted",
-            finderAutomation: "unknown"
-          },
-          desktopSession: {
-            state: "controllable",
-            frontmostBundleId: "com.apple.finder",
-            controllable: true
-          },
-          extension: {
-            state: "connected",
-            bridge: "native-messaging",
-            liveConnection: "connected",
-            nativeHostState: "installed",
-            pageControl: {
-              state: "ready",
-              reason: "Current page is ready for Computer Use controls.",
-              capabilities: {
-                diagnostics: true,
-                observe: true,
-                domActions: true,
-                click: true,
-                fill: true,
-                scroll: true,
-                screenshot: true
-              },
-              source: "extension.pageControl"
-            }
-          },
-          nativeHost: {
-            state: "installed",
-            cliShimPath: "/repo/dist/skfiy",
-            extensionIds: ["abcdefghijklmnopabcdefghijklmnop"]
-          },
-          dashboard: {
-            state: "running",
-            url: "http://127.0.0.1:8787/"
-          },
-          moneyRun: {
-            state: "observing",
-            session: "money-run",
-            source: "tmux-read-only-probe",
-            mutatesSession: false,
-            summary: {
-              windowCount: 1,
-              paneCount: 1,
-              activePaneIds: ["%1"],
-              deadPaneIds: []
-            },
-            recommendation: {
-              action: "continue_observing",
-              reason: "money-run has 1 window, 1 pane, and no obvious block markers.",
-              mutatesSession: false
-            }
-          }
-        };
+        return statusReader();
       }
     });
 
@@ -1181,15 +1149,7 @@ describe("CLI command surface", () => {
       argv: ["status", "--json"],
       rootDir: "/repo",
       generatedAt: "2026-06-20T00:00:00.000Z",
-      statusReader: async () => ({
-        app: { state: "installed", path: "/repo/dist/skfiy.app" },
-        cli: { state: "installed", path: "/repo/dist/skfiy" },
-        helper: { state: "installed", path: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper" },
-        permissions: {
-          screenRecording: "granted",
-          accessibility: "granted",
-          finderAutomation: "granted"
-        },
+      statusReader: createInstalledStatusReader("/repo", {
         desktopSession: {
           state: "blocked",
           controllable: false,
@@ -1197,8 +1157,6 @@ describe("CLI command surface", () => {
           frontmostLocalizedName: "loginwindow",
           mainDisplayAsleep: false
         },
-        extension: { state: "unknown" },
-        nativeHost: { state: "unknown", extensionIds: [], cliShimPath: "/repo/dist/skfiy" },
         dashboard: { state: "running", url: "http://127.0.0.1:8787/" },
         moneyRun: {
           state: "observing",
@@ -1324,22 +1282,7 @@ describe("CLI command surface", () => {
       argv: ["status", "--json"],
       rootDir: "/repo",
       generatedAt: "2026-06-20T00:00:00.000Z",
-      statusReader: async () => ({
-        app: { state: "installed", path: "/repo/dist/skfiy.app" },
-        cli: { state: "installed", path: "/repo/dist/skfiy" },
-        helper: {
-          state: "installed",
-          path: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper"
-        },
-        permissions: {
-          screenRecording: "granted",
-          accessibility: "granted",
-          finderAutomation: "unknown"
-        },
-        desktopSession: { state: "controllable", controllable: true },
-        extension: { state: "unknown" },
-        nativeHost: { state: "unknown", extensionIds: [], cliShimPath: "/repo/dist/skfiy" },
-        dashboard: { state: "not-running" },
+      statusReader: createInstalledStatusReader("/repo", {
         moneyRun: {
           state: "needs_attention",
           session: "money-run",
@@ -1378,22 +1321,7 @@ describe("CLI command surface", () => {
       argv: ["status", "--json"],
       rootDir: "/repo",
       generatedAt: "2026-06-20T00:00:00.000Z",
-      statusReader: async () => ({
-        app: { state: "installed", path: "/repo/dist/skfiy.app" },
-        cli: { state: "installed", path: "/repo/dist/skfiy" },
-        helper: {
-          state: "installed",
-          path: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper"
-        },
-        permissions: {
-          screenRecording: "granted",
-          accessibility: "granted",
-          finderAutomation: "unknown"
-        },
-        desktopSession: { state: "controllable", controllable: true },
-        extension: { state: "unknown" },
-        nativeHost: { state: "unknown", extensionIds: [], cliShimPath: "/repo/dist/skfiy" },
-        dashboard: { state: "not-running" },
+      statusReader: createInstalledStatusReader("/repo", {
         moneyRun: {
           state: "observing",
           session: "money-run",
