@@ -44,15 +44,6 @@ has an explicit focus opt-in such as `--allow-focus-steal`.
 3. Keep smoke JSON only while it is useful for debugging the current change.
 4. Do not create release, cohort, or tester-proof artifacts from local smoke output.
 
-## Release Check
-
-Use the macOS release dry-run only to inspect signing and notarization
-readiness. It writes machine-readable JSON and does not publish anything:
-
-```bash
-npm run release:mac:check -- --json-output .skfiy-release/mac-release-check.json
-```
-
 ## Dashboard
 
 The dashboard is user-facing, not developer-only. It should show:

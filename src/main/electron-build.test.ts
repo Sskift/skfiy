@@ -53,6 +53,7 @@ describe("Electron build wiring", () => {
     expect(packageJson.scripts["package:mac"]).toBe("node scripts/package-macos-app.mjs");
     expect(packageJson.scripts["alpha:artifact"]).toBeUndefined();
     expect(packageJson.scripts["alpha:github-release"]).toBeUndefined();
+    expect(Object.keys(packageJson.scripts).some((script) => script.startsWith("release:"))).toBe(false);
     expect(Object.keys(packageJson.scripts).some((script) => script.startsWith("dogfood:"))).toBe(false);
     expect(packageJson.scripts.build).toContain("npm run package:mac");
     expect(packageJson.bin?.skfiy).toBe("bin/skfiy.mjs");

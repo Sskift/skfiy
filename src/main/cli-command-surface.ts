@@ -1313,7 +1313,7 @@ function createDoctorOutput({
       code: "code-signature",
       severity: "warning",
       message: signature.reason ?? "skfiy.app code signature could not be verified.",
-      nextAction: "Run `npm run release:mac:check` to inspect signing/notarization readiness."
+      nextAction: "Run `npm run build` to refresh the packaged app bundle and ad-hoc signature."
     });
   }
 
