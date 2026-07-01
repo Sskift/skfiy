@@ -20,7 +20,6 @@ interface FinderSmokePlanModule {
     argv: string[],
     defaults: Record<string, unknown>
   ) => Record<string, unknown>;
-  parseProcessIds: (lines: string[]) => number[];
   readFinderSmokeEventEvidence: (input: Record<string, unknown>) => {
     finderSemanticObservation: Record<string, unknown>;
     finderPlanPreview: Record<string, unknown>;
@@ -302,18 +301,6 @@ describe("Finder product smoke script", () => {
       1_000,
       "Finder quick command"
     )).resolves.toBe("ok");
-  });
-
-  it("parses process ids from pgrep output for smoke cleanup", async () => {
-    const {
-      parseProcessIds
-    } = await loadFinderSmokePlan();
-
-    expect(parseProcessIds([
-      "65362 /Users/bytedance/Desktop/test/skfiy/dist/skfiy.app/Contents/MacOS/skfiy --remote-debugging-port=9244",
-      "65373 /Users/bytedance/Desktop/test/skfiy/dist/skfiy.app/Contents/Frameworks/Electron Helper (GPU).app/Contents/MacOS/Electron Helper (GPU)",
-      "not-a-pid /bin/zsh"
-    ])).toEqual([65362, 65373]);
   });
 
   it("classifies a completed Finder organization with expected after tree as passed", async () => {
