@@ -177,6 +177,38 @@ Options:
 `;
 }
 
+export function isVisibleEdgeAligned(edge, snapshot) {
+  const tolerance = 2;
+  const pet = snapshot.visiblePet;
+  const { displayBounds, usableBounds } = snapshot.screenBounds;
+  const displayRight = displayBounds.x + displayBounds.width;
+  const displayBottom = displayBounds.y + displayBounds.height;
+  const usableRight = usableBounds.x + usableBounds.width;
+  const usableBottom = usableBounds.y + usableBounds.height;
+  const minLeft = Math.min(displayBounds.x, usableBounds.x);
+  const maxRight = Math.max(displayRight, usableRight);
+  const minTop = Math.min(displayBounds.y, usableBounds.y);
+  const maxBottom = Math.max(displayBottom, usableBottom);
+  const near = (a, b) => Math.abs(a - b) <= tolerance;
+
+  switch (edge) {
+    case "top":
+      return pet.top >= minTop - tolerance
+        && (near(pet.top, displayBounds.y) || near(pet.top, usableBounds.y));
+    case "bottom":
+      return pet.bottom <= maxBottom + tolerance
+        && (near(pet.bottom, displayBottom) || near(pet.bottom, usableBottom));
+    case "left":
+      return pet.left >= minLeft - tolerance
+        && (near(pet.left, displayBounds.x) || near(pet.left, usableBounds.x));
+    case "right":
+      return pet.right <= maxRight + tolerance
+        && (near(pet.right, displayRight) || near(pet.right, usableRight));
+    default:
+      return false;
+  }
+}
+
 function readRequiredValue(argv, index, flag) {
   const value = argv[index];
 

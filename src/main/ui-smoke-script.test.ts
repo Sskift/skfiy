@@ -147,6 +147,36 @@ describe("packaged UI product smoke script", () => {
     })).toBe("missing-onboarding");
   });
 
+  it("accepts visible pet edge checks when renderer display and usable bounds use different global origins", async () => {
+    const {
+      isVisibleEdgeAligned
+    } = await loadUiSmokePlan();
+    const snapshot = {
+      visiblePet: {
+        top: 2359,
+        right: 2129,
+        bottom: 2422,
+        left: 2042
+      },
+      screenBounds: {
+        displayBounds: {
+          x: 617,
+          y: 0,
+          width: 1512,
+          height: 982
+        },
+        usableBounds: {
+          x: 617,
+          y: 1473,
+          width: 1512,
+          height: 949
+        }
+      }
+    };
+
+    expect(isVisibleEdgeAligned("bottom", snapshot)).toBe(true);
+  });
+
 });
 
 function createPassedPetDragEvidence() {

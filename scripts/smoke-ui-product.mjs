@@ -15,6 +15,7 @@ import {
   SMOKE_ASSISTANT_COMPUTER_USE_ENV,
   SMOKE_ASSISTANT_PROMPT_ENV,
   SMOKE_ASSISTANT_REPLY_ENV,
+  isVisibleEdgeAligned,
   SMOKE_RUNTIME_ENV,
   STRICT_APPROVAL_ENV,
   writeUiSmokeEvidence
@@ -701,34 +702,6 @@ function readRendererScreenBounds() {
 
 function readFiniteMetric(value, fallback) {
   return Number.isFinite(value) ? Number(value) : fallback;
-}
-
-function isVisibleEdgeAligned(edge, snapshot) {
-  const tolerance = 2;
-  const pet = snapshot.visiblePet;
-  const { displayBounds, usableBounds } = snapshot.screenBounds;
-  const displayRight = displayBounds.x + displayBounds.width;
-  const displayBottom = displayBounds.y + displayBounds.height;
-  const usableRight = usableBounds.x + usableBounds.width;
-  const usableBottom = usableBounds.y + usableBounds.height;
-  const near = (a, b) => Math.abs(a - b) <= tolerance;
-
-  switch (edge) {
-    case "top":
-      return pet.top >= displayBounds.y - tolerance
-        && (near(pet.top, displayBounds.y) || near(pet.top, usableBounds.y));
-    case "bottom":
-      return pet.bottom <= displayBottom + tolerance
-        && (near(pet.bottom, displayBottom) || near(pet.bottom, usableBottom));
-    case "left":
-      return pet.left >= displayBounds.x - tolerance
-        && (near(pet.left, displayBounds.x) || near(pet.left, usableBounds.x));
-    case "right":
-      return pet.right <= displayRight + tolerance
-        && (near(pet.right, displayRight) || near(pet.right, usableRight));
-    default:
-      return false;
-  }
 }
 
 function hasVisiblePetEdgeChecks(edgeChecks) {
