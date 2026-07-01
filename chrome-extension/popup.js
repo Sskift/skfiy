@@ -594,6 +594,37 @@ function applySyncStatus(syncStatus, diagnostics) {
   }
 }
 
+function readErrorMessage(error, fallback) {
+  return error instanceof Error ? error.message : fallback;
+}
+
+function applySyncErrorStatus(error, fallback, source = "native_host") {
+  const message = readErrorMessage(error, fallback);
+  applySyncStatus({
+    state: "error",
+    source,
+    entryCount: 0,
+    updatedAt: new Date().toISOString(),
+    lastError: message,
+    error: message
+  }, undefined);
+  return message;
+}
+
+function applyNativeInteractionSyncStatus(snapshot, nativeMessageType, extra = {}) {
+  applySyncStatus({
+    state: snapshot?.result === "accepted" ? "synced" : "error",
+    source: "native_host",
+    entryCount: 0,
+    updatedAt: new Date().toISOString(),
+    nativeBridgeState: snapshot?.result === "accepted" ? "connected" : "unavailable",
+    nativeMessageType,
+    lastError: snapshot?.reason ?? snapshot?.error ?? null,
+    error: snapshot?.reason ?? snapshot?.error ?? null,
+    ...extra
+  }, undefined);
+}
+
 function applyGrantSiteAccessState(currentTab) {
   const button = document.getElementById("grant-site-access-button");
   const chromeHostPermission = currentTab?.chromeHostPermission;
@@ -728,14 +759,7 @@ async function refreshHostPolicy() {
     document.getElementById("host-policy").textContent = labelForPolicy(policy, host);
     applySyncStatus(snapshot?.syncStatus, snapshot?.diagnostics);
   } catch (error) {
-    applySyncStatus({
-      state: "error",
-      source: "native_host",
-      entryCount: 0,
-      updatedAt: new Date().toISOString(),
-      lastError: error instanceof Error ? error.message : "Unable to refresh policy",
-      error: error instanceof Error ? error.message : "Unable to refresh policy"
-    }, undefined);
+    applySyncErrorStatus(error, "Unable to refresh policy");
   } finally {
     button.disabled = false;
   }
@@ -756,14 +780,7 @@ async function checkHeartbeat() {
     });
     applySyncStatus(snapshot?.syncStatus, snapshot?.diagnostics);
   } catch (error) {
-    applySyncStatus({
-      state: "error",
-      source: "native_host",
-      entryCount: 0,
-      updatedAt: new Date().toISOString(),
-      lastError: error instanceof Error ? error.message : "Unable to check heartbeat",
-      error: error instanceof Error ? error.message : "Unable to check heartbeat"
-    }, undefined);
+    applySyncErrorStatus(error, "Unable to check heartbeat");
   } finally {
     button.disabled = false;
   }
@@ -807,26 +824,11 @@ async function observeCurrentPageFromWake(source = "popup_observe") {
         }
       }
     });
-    applySyncStatus({
-      state: snapshot?.result === "accepted" ? "synced" : "error",
-      source: "native_host",
-      entryCount: 0,
-      updatedAt: new Date().toISOString(),
-      nativeBridgeState: snapshot?.result === "accepted" ? "connected" : "unavailable",
+    applyNativeInteractionSyncStatus(snapshot, MESSAGE_TYPES.PAGE_OBSERVE, {
       nativeLaunchOrigin: snapshot?.syncStatus?.nativeLaunchOrigin ?? snapshot?.launchOrigin,
-      nativeMessageType: MESSAGE_TYPES.PAGE_OBSERVE,
-      lastError: snapshot?.reason ?? snapshot?.error ?? null,
-      error: snapshot?.reason ?? snapshot?.error ?? null
-    }, undefined);
+    });
   } catch (error) {
-    applySyncStatus({
-      state: "error",
-      source: "native_host",
-      entryCount: 0,
-      updatedAt: new Date().toISOString(),
-      lastError: error instanceof Error ? error.message : "Unable to observe page",
-      error: error instanceof Error ? error.message : "Unable to observe page"
-    }, undefined);
+    applySyncErrorStatus(error, "Unable to observe page");
   }
 }
 
@@ -1011,25 +1013,9 @@ async function runPageControlFromWake() {
         payload
       }
     });
-    applySyncStatus({
-      state: snapshot?.result === "accepted" ? "synced" : "error",
-      source: "native_host",
-      entryCount: 0,
-      updatedAt: new Date().toISOString(),
-      nativeBridgeState: snapshot?.result === "accepted" ? "connected" : "unavailable",
-      nativeMessageType: request.type,
-      lastError: snapshot?.reason ?? snapshot?.error ?? null,
-      error: snapshot?.reason ?? snapshot?.error ?? null
-    }, undefined);
+    applyNativeInteractionSyncStatus(snapshot, request.type);
   } catch (error) {
-    applySyncStatus({
-      state: "error",
-      source: "native_host",
-      entryCount: 0,
-      updatedAt: new Date().toISOString(),
-      lastError: error instanceof Error ? error.message : "Unable to run page action",
-      error: error instanceof Error ? error.message : "Unable to run page action"
-    }, undefined);
+    applySyncErrorStatus(error, "Unable to run page action");
   }
 }
 
@@ -1055,14 +1041,7 @@ async function delegatePageControlWakeToBackground() {
       error: snapshot?.reason ?? snapshot?.error ?? null
     }, undefined);
   } catch (error) {
-    applySyncStatus({
-      state: "error",
-      source: "extension_background",
-      entryCount: 0,
-      updatedAt: new Date().toISOString(),
-      lastError: error instanceof Error ? error.message : "Unable to delegate page action",
-      error: error instanceof Error ? error.message : "Unable to delegate page action"
-    }, undefined);
+    applySyncErrorStatus(error, "Unable to delegate page action", "extension_background");
   }
 }
 
@@ -1085,14 +1064,7 @@ async function runTabDiscoveryFromWake() {
       error: snapshot?.nativeHeartbeat?.reason ?? snapshot?.nativeHeartbeat?.error ?? null
     }, undefined);
   } catch (error) {
-    applySyncStatus({
-      state: "error",
-      source: "native_host",
-      entryCount: 0,
-      updatedAt: new Date().toISOString(),
-      lastError: error instanceof Error ? error.message : "Unable to discover tabs",
-      error: error instanceof Error ? error.message : "Unable to discover tabs"
-    }, undefined);
+    applySyncErrorStatus(error, "Unable to discover tabs");
   }
 }
 
@@ -1110,16 +1082,9 @@ async function reloadExtension() {
     document.getElementById("dev-reload-status").textContent =
       formatDevReload(snapshot?.devReload ?? snapshot?.diagnostics?.devReload);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unable to reload extension";
+    const message = readErrorMessage(error, "Unable to reload extension");
     document.getElementById("dev-reload-status").textContent = `Error: ${message}`;
-    applySyncStatus({
-      state: "error",
-      source: "native_host",
-      entryCount: 0,
-      updatedAt: new Date().toISOString(),
-      lastError: message,
-      error: message
-    }, undefined);
+    applySyncErrorStatus(error, "Unable to reload extension");
   } finally {
     button.disabled = false;
   }
@@ -1207,14 +1172,6 @@ void renderPopup()
     startAutoWakeAction();
   })
   .catch((error) => {
-    document.getElementById("connection-status").textContent =
-      error instanceof Error ? error.message : "Unable to read status";
-    applySyncStatus({
-      state: "error",
-      source: "local_storage",
-      entryCount: 0,
-      updatedAt: new Date().toISOString(),
-      lastError: error instanceof Error ? error.message : "Unable to read status",
-      error: error instanceof Error ? error.message : "Unable to read status"
-    }, undefined);
+    document.getElementById("connection-status").textContent = readErrorMessage(error, "Unable to read status");
+    applySyncErrorStatus(error, "Unable to read status", "local_storage");
   });

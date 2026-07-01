@@ -110,6 +110,16 @@ export type ChromeExtensionTabDiscoveryInvoker = (
   input: ChromeExtensionTabDiscoveryInput
 ) => Promise<ChromeExtensionTabDiscoveryResult>;
 
+type ChromeExtensionConnectionPollInput = {
+  homeDir: string;
+  generatedAt?: string;
+  io?: ChromeNativeHostIo;
+  wait: (ms: number) => Promise<void>;
+  intervalMs: number;
+  timeoutMs: number;
+  isReady: (connection: ChromeExtensionConnectionStatus, generatedAt: string) => boolean;
+};
+
 export async function invokeChromeExtensionPageControl({
   action,
   extensionId,
@@ -137,15 +147,14 @@ export async function invokeChromeExtensionPageControl({
   });
 
   await opener(wakeUrl);
-  const extensionConnection = await pollPageControlConnection({
-    action,
-    requestId,
+  const extensionConnection = await pollChromeExtensionConnection({
     homeDir,
     generatedAt: requestGeneratedAt,
     io,
     wait,
     intervalMs: pollIntervalMs,
-    timeoutMs: pollTimeoutMs
+    timeoutMs: pollTimeoutMs,
+    isReady: (latest, pollGeneratedAt) => isExpectedConnection(latest, action, pollGeneratedAt, requestId)
   });
   const verified = isExpectedConnection(extensionConnection, action, requestGeneratedAt, requestId);
   const blocker = verified ? undefined : createPageControlBlocker(action, extensionConnection);
@@ -186,14 +195,15 @@ export async function invokeChromeExtensionTabDiscovery({
   });
 
   await opener(wakeUrl);
-  const extensionConnection = await pollTabDiscoveryConnection({
-    requestId: discoveryRequestId,
+  const extensionConnection = await pollChromeExtensionConnection({
     homeDir,
     generatedAt: requestGeneratedAt,
     io,
     wait,
     intervalMs: pollIntervalMs,
-    timeoutMs: pollTimeoutMs
+    timeoutMs: pollTimeoutMs,
+    isReady: (latest, pollGeneratedAt) =>
+      readTabSummaries(readTabDiscoveryPayload(latest, pollGeneratedAt, discoveryRequestId)).length > 0
   });
   const pageTabs = readTabDiscoveryPayload(extensionConnection, requestGeneratedAt, discoveryRequestId);
   const tabs = readTabSummaries(pageTabs);
@@ -230,25 +240,15 @@ export async function invokeChromeExtensionTabDiscovery({
   };
 }
 
-async function pollPageControlConnection({
-  action,
-  requestId,
+async function pollChromeExtensionConnection({
   homeDir,
   generatedAt = new Date().toISOString(),
   io,
   wait,
   intervalMs,
-  timeoutMs
-}: {
-  action: ChromeExtensionPageControlAction;
-  requestId?: string;
-  homeDir: string;
-  generatedAt?: string;
-  io?: ChromeNativeHostIo;
-  wait: (ms: number) => Promise<void>;
-  intervalMs: number;
-  timeoutMs: number;
-}): Promise<ChromeExtensionConnectionStatus> {
+  timeoutMs,
+  isReady
+}: ChromeExtensionConnectionPollInput): Promise<ChromeExtensionConnectionStatus> {
   const deadline = Date.now() + timeoutMs;
   let latest = await readChromeExtensionConnectionStatus({
     homeDir,
@@ -257,46 +257,7 @@ async function pollPageControlConnection({
   });
 
   while (Date.now() <= deadline) {
-    if (isExpectedConnection(latest, action, generatedAt, requestId)) {
-      return latest;
-    }
-    await wait(intervalMs);
-    latest = await readChromeExtensionConnectionStatus({
-      homeDir,
-      generatedAt: generatedAt ?? new Date().toISOString(),
-      io
-    });
-  }
-
-  return latest;
-}
-
-async function pollTabDiscoveryConnection({
-  requestId,
-  homeDir,
-  generatedAt = new Date().toISOString(),
-  io,
-  wait,
-  intervalMs,
-  timeoutMs
-}: {
-  requestId?: string;
-  homeDir: string;
-  generatedAt?: string;
-  io?: ChromeNativeHostIo;
-  wait: (ms: number) => Promise<void>;
-  intervalMs: number;
-  timeoutMs: number;
-}): Promise<ChromeExtensionConnectionStatus> {
-  const deadline = Date.now() + timeoutMs;
-  let latest = await readChromeExtensionConnectionStatus({
-    homeDir,
-    generatedAt,
-    io
-  });
-
-  while (Date.now() <= deadline) {
-    if (readTabSummaries(readTabDiscoveryPayload(latest, generatedAt, requestId)).length > 0) {
+    if (isReady(latest, generatedAt)) {
       return latest;
     }
     await wait(intervalMs);

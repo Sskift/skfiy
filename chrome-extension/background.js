@@ -1139,20 +1139,23 @@ async function ensureHostPermission(tab) {
   };
 }
 
+function createHostPolicyResponse(message, host, policyDecision) {
+  return {
+    type: MESSAGE_TYPES.HOST_POLICY_RESPONSE,
+    schemaVersion: MESSAGE_SCHEMA_VERSION,
+    requestId: message.requestId,
+    host,
+    policyDecision
+  };
+}
+
 async function routePageMessage(message) {
   const tab = message.tabId ? await chrome.tabs.get(message.tabId) : await getActiveTab();
   const host = getHost(tab?.url ?? "");
-  const policy = await readHostPolicy();
-  const policyDecision = decideHostPolicy(policy, host);
+  const policyDecision = decideHostPolicy(await readHostPolicy(), host);
 
   if (!tab?.id || policyDecision.decision !== "allowed") {
-    return {
-      type: MESSAGE_TYPES.HOST_POLICY_RESPONSE,
-      schemaVersion: MESSAGE_SCHEMA_VERSION,
-      requestId: message.requestId,
-      host,
-      policyDecision
-    };
+    return createHostPolicyResponse(message, host, policyDecision);
   }
 
   const permissionDecision = await ensureHostPermission(tab);
@@ -1186,17 +1189,10 @@ async function routePageMessage(message) {
 async function routePageScreenshot(message) {
   const tab = message.tabId ? await chrome.tabs.get(message.tabId) : await getActiveTab();
   const host = getHost(tab?.url ?? "");
-  const policy = await readHostPolicy();
-  const policyDecision = decideHostPolicy(policy, host);
+  const policyDecision = decideHostPolicy(await readHostPolicy(), host);
 
   if (!tab?.id || policyDecision.decision !== "allowed") {
-    return {
-      type: MESSAGE_TYPES.HOST_POLICY_RESPONSE,
-      schemaVersion: MESSAGE_SCHEMA_VERSION,
-      requestId: message.requestId,
-      host,
-      policyDecision
-    };
+    return createHostPolicyResponse(message, host, policyDecision);
   }
 
   const format = message.payload?.format === "jpeg" ? "jpeg" : "png";

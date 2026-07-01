@@ -125,6 +125,23 @@ type ChromeExtensionRegistrationStatus = {
   reason?: string;
 };
 
+type ChromeSetupGuideInput = {
+  extensionState: string;
+  nativeHostState: string;
+  liveConnection: string;
+  extensionIds: string[];
+  cliShimPath?: string;
+  manifestPath?: string;
+  allowedOrigins?: string[];
+  expectedAllowedOrigins?: string[];
+  nativeHostReason?: string;
+  hostPolicy?: ChromeHostPolicyState;
+  connectionPath?: string;
+  connectionState?: string;
+  connectionReason?: string;
+  extensionPath?: string;
+};
+
 interface NormalizeCliCommandOptions {
   rootDir?: string;
 }
@@ -2602,22 +2619,7 @@ function createChromeExtensionAdapterStatus(
   ));
 }
 
-function createChromeSetupGuideFields(input: {
-  extensionState: string;
-  nativeHostState: string;
-  liveConnection: string;
-  extensionIds: string[];
-  cliShimPath?: string;
-  manifestPath?: string;
-  allowedOrigins?: string[];
-  expectedAllowedOrigins?: string[];
-  nativeHostReason?: string;
-  hostPolicy?: ChromeHostPolicyState;
-  connectionPath?: string;
-  connectionState?: string;
-  connectionReason?: string;
-  extensionPath?: string;
-}): Record<string, unknown> {
+function createChromeSetupGuideFields(input: ChromeSetupGuideInput): Record<string, unknown> {
   const setupGuide = createChromeSetupGuideOutput(input);
 
   return {
@@ -2627,22 +2629,7 @@ function createChromeSetupGuideFields(input: {
   };
 }
 
-function createChromeSetupGuideOutput(input: {
-  extensionState: string;
-  nativeHostState: string;
-  liveConnection: string;
-  extensionIds: string[];
-  cliShimPath?: string;
-  manifestPath?: string;
-  allowedOrigins?: string[];
-  expectedAllowedOrigins?: string[];
-  nativeHostReason?: string;
-  hostPolicy?: ChromeHostPolicyState;
-  connectionPath?: string;
-  connectionState?: string;
-  connectionReason?: string;
-  extensionPath?: string;
-}): Record<string, unknown> {
+function createChromeSetupGuideOutput(input: ChromeSetupGuideInput): Record<string, unknown> {
   const extensionIds = dedupeStrings(input.extensionIds);
   const nativeHostState = readChromeNativeHostSetupState(input.nativeHostState);
   const hostPolicy = input.hostPolicy ?? createDefaultChromeHostPolicyForSetupGuide();
