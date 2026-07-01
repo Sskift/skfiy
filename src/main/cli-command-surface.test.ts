@@ -244,6 +244,25 @@ async function runCliRaw(
   };
 }
 
+function expectDefaultStatusReaderInput(statusInputs: unknown[]): void {
+  expect(statusInputs).toEqual([{
+    rootDir: "/repo",
+    homeDir: "/Users/tester",
+    appPath: "/repo/dist/skfiy.app",
+    helperPath: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper",
+    cliShimPath: "/repo/dist/skfiy",
+    extensionIds: [CHROME_EXTENSION_ID],
+    dashboardUrl: DASHBOARD_URL
+  }]);
+}
+
+async function runChromeStatusWithFiles(files: Record<string, string>) {
+  return runCliJson({
+    argv: ["chrome", "status", "--extension-id", CHROME_EXTENSION_ID],
+    chromeNativeHostIo: createMemoryChromeIo(files)
+  });
+}
+
 function readCliReadinessCheck(output: Record<string, unknown>, check: string): unknown {
   return (output.readiness as { checks?: Record<string, unknown> } | undefined)?.checks?.[check];
 }
@@ -582,15 +601,7 @@ describe("CLI command surface", () => {
       }
     });
 
-    expect(statusInputs).toEqual([{
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
-      appPath: "/repo/dist/skfiy.app",
-      helperPath: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper",
-      cliShimPath: "/repo/dist/skfiy",
-      extensionIds: ["abcdefghijklmnopabcdefghijklmnop"],
-      dashboardUrl: "http://127.0.0.1:8787/"
-    }]);
+    expectDefaultStatusReaderInput(statusInputs);
     expect(stdoutChunks).toHaveLength(1);
     expect(JSON.parse(stdoutChunks[0])).toMatchObject({
       jsonrpc: "2.0",
@@ -705,15 +716,7 @@ describe("CLI command surface", () => {
       }
     });
 
-    expect(statusInputs).toEqual([{
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
-      appPath: "/repo/dist/skfiy.app",
-      helperPath: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper",
-      cliShimPath: "/repo/dist/skfiy",
-      extensionIds: ["abcdefghijklmnopabcdefghijklmnop"],
-      dashboardUrl: "http://127.0.0.1:8787/"
-    }]);
+    expectDefaultStatusReaderInput(statusInputs);
     expect(output).toMatchObject({
       command: "status",
       dashboard: { state: "running" },
@@ -1467,15 +1470,7 @@ describe("CLI command surface", () => {
       }
     });
 
-    expect(statusInputs).toEqual([{
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
-      appPath: "/repo/dist/skfiy.app",
-      helperPath: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper",
-      cliShimPath: "/repo/dist/skfiy",
-      extensionIds: ["abcdefghijklmnopabcdefghijklmnop"],
-      dashboardUrl: "http://127.0.0.1:8787/"
-    }]);
+    expectDefaultStatusReaderInput(statusInputs);
     expect(signatureInputs).toEqual([{
       appPath: "/repo/dist/skfiy.app"
     }]);
@@ -2280,10 +2275,7 @@ describe("CLI command surface", () => {
         }
       })
     };
-    const { output } = await runCliJson({
-      argv: ["chrome", "status", "--extension-id", "abcdefghijklmnopabcdefghijklmnop"],
-      chromeNativeHostIo: createMemoryChromeIo(files)
-    });
+    const { output } = await runChromeStatusWithFiles(files);
 
     expect(output).toMatchObject({
       command: "chrome status",
@@ -2340,10 +2332,7 @@ describe("CLI command surface", () => {
         }
       })
     };
-    const { output } = await runCliJson({
-      argv: ["chrome", "status", "--extension-id", "abcdefghijklmnopabcdefghijklmnop"],
-      chromeNativeHostIo: createMemoryChromeIo(files)
-    });
+    const { output } = await runChromeStatusWithFiles(files);
 
     expect(output).toMatchObject({
       command: "chrome status",

@@ -11,9 +11,14 @@ import {
 import { createDashboardDescriptor } from "./dashboard-status";
 import {
   createDashboardHttpResponse,
-  startDashboardServer
+  startDashboardServer,
+  type DashboardHttpResponseOptions
 } from "./dashboard-server";
 import type { DashboardSnapshot } from "./dashboard-data";
+
+type DashboardAssistantAgentSettings = NonNullable<
+  DashboardHttpResponseOptions["assistantAgentSettings"]
+>;
 
 function readUrl(url: string): Promise<{
   status: number;
@@ -163,6 +168,23 @@ function createChromeControlDashboardSnapshot({
   };
 }
 
+function createAssistantAgentSettings(
+  overrides: Partial<DashboardAssistantAgentSettings> = {}
+): DashboardAssistantAgentSettings {
+  return {
+    mode: "codex",
+    codexBinary: "codex",
+    codexBinarySource: "default",
+    claudeCodeBinary: "claude",
+    claudeCodeBinarySource: "default",
+    hermesBinary: "hermes",
+    hermesBinarySource: "default",
+    cwd: "/repo",
+    timeoutMs: 12_000,
+    ...overrides
+  };
+}
+
 describe("dashboard loopback HTTP response helper", () => {
   it("serves a minimal fallback shell when built dashboard assets are missing", () => {
     const response = createDashboardHttpResponse({
@@ -215,17 +237,11 @@ describe("dashboard loopback HTTP response helper", () => {
   it("serves and updates redacted provider settings for the dashboard", async () => {
     const server = await startDashboardServer({
       rootDir: process.cwd(),
-      assistantAgentSettings: {
-        mode: "codex",
-        codexBinary: "codex",
+      assistantAgentSettings: createAssistantAgentSettings({
         codexBinarySource: "env",
         claudeCodeBinary: "missing-claude",
-        claudeCodeBinarySource: "default",
-        hermesBinary: "hermes",
-        hermesBinarySource: "default",
         cwd: "/repo?token=assistant-secret",
-        timeoutMs: 12_000
-      },
+      }),
       assistantExecutableResolver: async (command) => {
         if (command === "codex") {
           return "/opt/homebrew/bin/codex";
@@ -277,17 +293,7 @@ describe("dashboard loopback HTTP response helper", () => {
     const probeCalls: Array<{ command: string; args: string[] }> = [];
     const server = await startDashboardServer({
       rootDir: process.cwd(),
-      assistantAgentSettings: {
-        mode: "codex",
-        codexBinary: "codex",
-        codexBinarySource: "default",
-        claudeCodeBinary: "claude",
-        claudeCodeBinarySource: "default",
-        hermesBinary: "hermes",
-        hermesBinarySource: "default",
-        cwd: "/repo",
-        timeoutMs: 12_000
-      },
+      assistantAgentSettings: createAssistantAgentSettings(),
       assistantExecutableResolver: async (command) => `/resolved/${command}`,
       assistantReadinessProbeRunner: async (command, args) => {
         probeCalls.push({ command, args });
@@ -352,17 +358,7 @@ describe("dashboard loopback HTTP response helper", () => {
     const probeCalls: Array<{ command: string; args: string[] }> = [];
     const server = await startDashboardServer({
       rootDir: process.cwd(),
-      assistantAgentSettings: {
-        mode: "codex",
-        codexBinary: "codex",
-        codexBinarySource: "default",
-        claudeCodeBinary: "claude",
-        claudeCodeBinarySource: "default",
-        hermesBinary: "hermes",
-        hermesBinarySource: "default",
-        cwd: "/repo",
-        timeoutMs: 12_000
-      },
+      assistantAgentSettings: createAssistantAgentSettings(),
       assistantExecutableResolver: async (command) => `/resolved/${command}`,
       assistantReadinessProbeRunner: async (command, args) => {
         probeCalls.push({ command, args });

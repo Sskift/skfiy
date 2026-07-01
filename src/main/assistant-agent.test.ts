@@ -22,6 +22,19 @@ describe("assistant agent provider", () => {
   };
   const fixedNow = () => new Date("2026-06-22T10:00:00.000Z");
 
+  function createComputerUseIntentReply(message: string, command: string): string {
+    return [
+      message,
+      "<skfiy-computer-use-intent>",
+      JSON.stringify({
+        tool: "computer-use",
+        action: "desktop-control",
+        command
+      }),
+      "</skfiy-computer-use-intent>"
+    ].join("\n");
+  }
+
   it("defaults the pet background agent to Codex", () => {
     expect(readInitialAssistantAgentSettings({})).toEqual({
       mode: "codex",
@@ -553,16 +566,7 @@ describe("assistant agent provider", () => {
   it("records planned Computer Use state only from a structured provider intent", async () => {
     const command = "打开 Chrome 测试页面 file:///tmp/skfiy-chrome.html 并提取正文";
     const runProcess = vi.fn(async () => ({
-      stdout: [
-        "我会通过 skfiy 请求受控的 Computer Use。",
-        "<skfiy-computer-use-intent>",
-        JSON.stringify({
-          tool: "computer-use",
-          action: "desktop-control",
-          command
-        }),
-        "</skfiy-computer-use-intent>"
-      ].join("\n"),
+      stdout: createComputerUseIntentReply("我会通过 skfiy 请求受控的 Computer Use。", command),
       stderr: ""
     }));
 
@@ -606,16 +610,7 @@ describe("assistant agent provider", () => {
   it("records route-level confirmation turns from a structured provider intent", async () => {
     const command = "在 Ghostty 执行 pwd，先等我确认";
     const runProcess = vi.fn(async () => ({
-      stdout: [
-        "这个桌面动作需要确认。",
-        "<skfiy-computer-use-intent>",
-        JSON.stringify({
-          tool: "computer-use",
-          action: "desktop-control",
-          command
-        }),
-        "</skfiy-computer-use-intent>"
-      ].join("\n"),
+      stdout: createComputerUseIntentReply("这个桌面动作需要确认。", command),
       stderr: ""
     }));
 
@@ -662,16 +657,7 @@ describe("assistant agent provider", () => {
 
   it("records route-level denial turns from a structured provider intent without planning Computer Use", async () => {
     const runProcess = vi.fn(async () => ({
-      stdout: [
-        "不会执行这个桌面动作。",
-        "<skfiy-computer-use-intent>",
-        JSON.stringify({
-          tool: "computer-use",
-          action: "desktop-control",
-          command: "不要在 Ghostty 执行 pwd"
-        }),
-        "</skfiy-computer-use-intent>"
-      ].join("\n"),
+      stdout: createComputerUseIntentReply("不会执行这个桌面动作。", "不要在 Ghostty 执行 pwd"),
       stderr: ""
     }));
 
@@ -703,16 +689,10 @@ describe("assistant agent provider", () => {
 
   it("records route-level blocked turns from a structured provider intent without planning Computer Use", async () => {
     const runProcess = vi.fn(async () => ({
-      stdout: [
+      stdout: createComputerUseIntentReply(
         "这个命令被 skfiy 安全策略挡住了。",
-        "<skfiy-computer-use-intent>",
-        JSON.stringify({
-          tool: "computer-use",
-          action: "desktop-control",
-          command: "在 Ghostty 执行 rm -rf ~/Desktop"
-        }),
-        "</skfiy-computer-use-intent>"
-      ].join("\n"),
+        "在 Ghostty 执行 rm -rf ~/Desktop"
+      ),
       stderr: ""
     }));
 

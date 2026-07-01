@@ -24,6 +24,45 @@ function createClientWithResponses(responses: DesktopHelperProcessResult[]) {
   };
 }
 
+function createFinderSelectionData() {
+  return {
+    source: "finder-applescript",
+    frontmostBundleId: "com.apple.finder",
+    targetPath: "/tmp/skfiy-finder-smoke",
+    selection: [
+      {
+        path: "/tmp/skfiy-finder-smoke/photo.png",
+        name: "photo.png",
+        kind: "file"
+      }
+    ]
+  };
+}
+
+function createFinderItemLayoutData() {
+  return {
+    source: "finder-applescript-layout",
+    frontmostBundleId: "com.apple.finder",
+    folderPath: "/tmp/skfiy-finder-smoke",
+    items: [
+      {
+        path: "/tmp/skfiy-finder-smoke/photo.png",
+        name: "photo.png",
+        kind: "file",
+        center: { x: 160, y: 220 },
+        bounds: { x: 128, y: 188, width: 64, height: 64 }
+      },
+      {
+        path: "/tmp/skfiy-finder-smoke/Images",
+        name: "Images",
+        kind: "directory",
+        center: { x: 360, y: 220 },
+        bounds: { x: 328, y: 188, width: 64, height: 64 }
+      }
+    ]
+  };
+}
+
 describe("DesktopHelperClient", () => {
   it("builds safe argument arrays for each helper command", async () => {
     const ok = { stdout: "{\"ok\":true}", stderr: "", exitCode: 0 };
@@ -364,36 +403,14 @@ describe("DesktopHelperClient", () => {
         stdout: JSON.stringify({
           ok: true,
           command: "get-finder-selection",
-          data: {
-            source: "finder-applescript",
-            frontmostBundleId: "com.apple.finder",
-            targetPath: "/tmp/skfiy-finder-smoke",
-            selection: [
-              {
-                path: "/tmp/skfiy-finder-smoke/photo.png",
-                name: "photo.png",
-                kind: "file"
-              }
-            ]
-          }
+          data: createFinderSelectionData()
         }),
         stderr: "",
         exitCode: 0
       }
     ]);
 
-    await expect(client.getFinderSelection()).resolves.toEqual({
-      source: "finder-applescript",
-      frontmostBundleId: "com.apple.finder",
-      targetPath: "/tmp/skfiy-finder-smoke",
-      selection: [
-        {
-          path: "/tmp/skfiy-finder-smoke/photo.png",
-          name: "photo.png",
-          kind: "file"
-        }
-      ]
-    });
+    await expect(client.getFinderSelection()).resolves.toEqual(createFinderSelectionData());
 
     expect(calls).toEqual([
       {
@@ -409,27 +426,7 @@ describe("DesktopHelperClient", () => {
         stdout: JSON.stringify({
           ok: true,
           command: "get-finder-item-layout",
-          data: {
-            source: "finder-applescript-layout",
-            frontmostBundleId: "com.apple.finder",
-            folderPath: "/tmp/skfiy-finder-smoke",
-            items: [
-              {
-                path: "/tmp/skfiy-finder-smoke/photo.png",
-                name: "photo.png",
-                kind: "file",
-                center: { x: 160, y: 220 },
-                bounds: { x: 128, y: 188, width: 64, height: 64 }
-              },
-              {
-                path: "/tmp/skfiy-finder-smoke/Images",
-                name: "Images",
-                kind: "directory",
-                center: { x: 360, y: 220 },
-                bounds: { x: 328, y: 188, width: 64, height: 64 }
-              }
-            ]
-          }
+          data: createFinderItemLayoutData()
         }),
         stderr: "",
         exitCode: 0
@@ -438,27 +435,7 @@ describe("DesktopHelperClient", () => {
 
     await expect(
       client.getFinderItemLayout("/tmp/skfiy-finder-smoke", ["photo.png", "Images"])
-    ).resolves.toEqual({
-      source: "finder-applescript-layout",
-      frontmostBundleId: "com.apple.finder",
-      folderPath: "/tmp/skfiy-finder-smoke",
-      items: [
-        {
-          path: "/tmp/skfiy-finder-smoke/photo.png",
-          name: "photo.png",
-          kind: "file",
-          center: { x: 160, y: 220 },
-          bounds: { x: 128, y: 188, width: 64, height: 64 }
-        },
-        {
-          path: "/tmp/skfiy-finder-smoke/Images",
-          name: "Images",
-          kind: "directory",
-          center: { x: 360, y: 220 },
-          bounds: { x: 328, y: 188, width: 64, height: 64 }
-        }
-      ]
-    });
+    ).resolves.toEqual(createFinderItemLayoutData());
 
     expect(calls).toEqual([
       {
