@@ -42,11 +42,19 @@ function installPopupDocument() {
   document.close();
 }
 
+function createCurrentTurnGrant(host = "turn.example") {
+  return {
+    host,
+    turnId: "turn-123",
+    expiresAt: "2099-01-01T00:00:00.000Z"
+  };
+}
+
 function createPolicy(overrides = {}) {
   return {
     defaultMode: "ask",
     allowedHosts: [],
-    currentTurnAllowedHosts: [],
+    currentTurnGrants: [],
     blockedHosts: [],
     ...overrides
   };
@@ -403,7 +411,7 @@ describe("Chrome extension popup policy sync status", () => {
     installPopupDocument();
     const policy = createPolicy({
       allowedHosts: ["example.com"],
-      currentTurnAllowedHosts: ["turn.example"],
+      currentTurnGrants: [createCurrentTurnGrant()],
       blockedHosts: ["blocked.example"]
     });
     const mock = createPopupChromeMock({
@@ -900,7 +908,7 @@ describe("Chrome extension popup policy sync status", () => {
                 defaultMode: "ask",
                 entryCount: 1,
                 allowedHosts: 1,
-                currentTurnAllowedHosts: 0,
+                currentTurnGrants: 0,
                 blockedHosts: 0
               }
             }
@@ -936,7 +944,7 @@ describe("Chrome extension popup policy sync status", () => {
               defaultMode: "ask",
               entryCount: 0,
               allowedHosts: 0,
-              currentTurnAllowedHosts: 0,
+              currentTurnGrants: 0,
               blockedHosts: 0
             }
           }
@@ -970,7 +978,7 @@ describe("Chrome extension popup policy sync status", () => {
       "/popup.html?skfiyWake=dashboard&skfiyTargetTabId=42"
     );
     const policy = createPolicy({
-      currentTurnAllowedHosts: ["target.example"]
+      currentTurnGrants: [createCurrentTurnGrant("target.example")]
     });
     const mock = createPopupChromeMock({
       policy,
@@ -1032,7 +1040,7 @@ describe("Chrome extension popup policy sync status", () => {
             defaultMode: "ask",
             entryCount: 1,
             allowedHosts: 0,
-            currentTurnAllowedHosts: 1,
+            currentTurnGrants: 1,
             blockedHosts: 0
           }
         }

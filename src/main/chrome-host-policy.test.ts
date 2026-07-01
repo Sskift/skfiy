@@ -21,7 +21,6 @@ describe("Chrome host policy", () => {
       defaultMode: "ask",
       allowedHosts: [],
       currentTurnGrants: [],
-      currentTurnAllowedHosts: [],
       blockedHosts: []
     });
     expect(decideChromeHostPolicy(policy, "https://example.com/docs")).toEqual({
@@ -45,7 +44,6 @@ describe("Chrome host policy", () => {
       host: "docs.example.com"
     });
 
-    expect(policy.currentTurnAllowedHosts).toEqual([]);
     expect(policy.currentTurnGrants).toEqual([{
       host: "example.com",
       turnId: "turn-123",
@@ -96,7 +94,6 @@ describe("Chrome host policy", () => {
     expect(blockedPolicy).toMatchObject({
       allowedHosts: ["docs.example.com"],
       currentTurnGrants: [],
-      currentTurnAllowedHosts: [],
       blockedHosts: ["example.com"]
     });
     expect(decideChromeHostPolicy(blockedPolicy, "example.com")).toEqual({
@@ -136,8 +133,11 @@ describe("Chrome host policy", () => {
       policy: {
         defaultMode: "ask",
         allowedHosts: ["Example.com", "bad host"],
-        currentTurnGrants: [],
-        currentTurnAllowedHosts: ["https://Turn.Example/path"],
+        currentTurnGrants: [{
+          host: "https://Turn.Example/path",
+          turnId: "turn-123",
+          expiresAt: "2026-06-20T00:05:00.000Z"
+        }],
         blockedHosts: ["blocked.example"]
       },
       io
@@ -148,8 +148,11 @@ describe("Chrome host policy", () => {
       policy: {
         defaultMode: "ask",
         allowedHosts: ["example.com"],
-        currentTurnGrants: [],
-        currentTurnAllowedHosts: ["turn.example"],
+        currentTurnGrants: [{
+          host: "turn.example",
+          turnId: "turn-123",
+          expiresAt: "2026-06-20T00:05:00.000Z"
+        }],
         blockedHosts: ["blocked.example"]
       }
     });
@@ -158,8 +161,11 @@ describe("Chrome host policy", () => {
       policy: {
         defaultMode: "ask",
         allowedHosts: ["example.com"],
-        currentTurnGrants: [],
-        currentTurnAllowedHosts: ["turn.example"],
+        currentTurnGrants: [{
+          host: "turn.example",
+          turnId: "turn-123",
+          expiresAt: "2026-06-20T00:05:00.000Z"
+        }],
         blockedHosts: ["blocked.example"]
       }
     });
@@ -173,7 +179,11 @@ describe("Chrome host policy", () => {
       path: statePath,
       policy: {
         allowedHosts: ["example.com"],
-        currentTurnAllowedHosts: ["turn.example"],
+        currentTurnGrants: [{
+          host: "turn.example",
+          turnId: "turn-123",
+          expiresAt: "2026-06-20T00:05:00.000Z"
+        }],
         blockedHosts: ["blocked.example"]
       }
     });
@@ -187,7 +197,7 @@ describe("Chrome host policy", () => {
         policy: {
           defaultMode: "ask",
           allowedHosts: ["example.com"],
-          currentTurnAllowedHosts: [],
+          currentTurnGrants: [],
           blockedHosts: []
         }
       })
@@ -228,13 +238,20 @@ describe("Chrome host policy", () => {
     expect(normalizeChromeHostPolicy({
       defaultMode: "allow",
       allowedHosts: ["Example.com", "bad host", "example.com"],
-      currentTurnAllowedHosts: ["https://Turn.Example:8443/path"],
+      currentTurnGrants: [{
+        host: "https://Turn.Example:8443/path",
+        turnId: "turn-123",
+        expiresAt: "2026-06-20T00:05:00.000Z"
+      }],
       blockedHosts: ["", "Blocked.Example"]
     })).toEqual({
       defaultMode: "ask",
       allowedHosts: ["example.com"],
-      currentTurnGrants: [],
-      currentTurnAllowedHosts: ["turn.example:8443"],
+      currentTurnGrants: [{
+        host: "turn.example:8443",
+        turnId: "turn-123",
+        expiresAt: "2026-06-20T00:05:00.000Z"
+      }],
       blockedHosts: ["blocked.example"]
     });
   });

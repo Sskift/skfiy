@@ -362,12 +362,6 @@ function createChromeHostPolicyEntries(policy: ChromeHostPolicy): Array<Record<s
       scope: "always",
       decision: "allow"
     })),
-    ...policy.currentTurnAllowedHosts.map((host) => ({
-      host,
-      scope: "current-turn",
-      legacy: true,
-      decision: "allow"
-    })),
     ...policy.currentTurnGrants.map((grant) => ({
       host: grant.host,
       scope: "current-turn",

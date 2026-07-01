@@ -6,7 +6,6 @@ export const HOST_POLICY_SHAPE = Object.freeze({
   defaultMode: "ask",
   allowedHosts: [],
   currentTurnGrants: [],
-  currentTurnAllowedHosts: [],
   blockedHosts: []
 });
 

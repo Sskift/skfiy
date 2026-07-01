@@ -49,7 +49,11 @@ describe("Chrome extension readiness diagnostics", () => {
         policy: {
           defaultMode: "ask",
           allowedHosts: ["always.example"],
-          currentTurnAllowedHosts: ["turn.example"],
+          currentTurnGrants: [{
+            host: "turn.example",
+            turnId: "turn-123",
+            expiresAt: "2026-06-20T00:05:00.000Z"
+          }],
           blockedHosts: []
         }
       }),

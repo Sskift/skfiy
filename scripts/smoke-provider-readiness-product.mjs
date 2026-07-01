@@ -9,7 +9,6 @@ import {
   readJsonResponse,
   readPositiveInteger,
   readRequiredValue,
-  summarizeDashboardCliOutput,
   terminateDashboardProcess
 } from "./smoke-dashboard-runtime.mjs";
 
@@ -182,7 +181,6 @@ async function main() {
       options.timeoutMs
     );
     evidence.providerReadiness = createProviderReadinessSummary(providerSettingsResponse?.body);
-    evidence.cliOutput = summarizeDashboardCliOutput(cliOutput);
     evidence.result = classifyProviderReadinessEvidence({
       cliOutput,
       providerSettingsStatus: providerSettingsResponse?.status,

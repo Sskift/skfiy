@@ -529,7 +529,7 @@ describe("dashboard loopback HTTP response helper", () => {
           policy: {
             defaultMode: "ask",
             allowedHosts: [],
-            currentTurnAllowedHosts: [],
+            currentTurnGrants: [],
             blockedHosts: []
           }
         }
@@ -557,7 +557,7 @@ describe("dashboard loopback HTTP response helper", () => {
           path: policyPath,
           policy: {
             allowedHosts: ["example.com"],
-            currentTurnAllowedHosts: [],
+            currentTurnGrants: [],
             blockedHosts: []
           }
         }

@@ -2775,7 +2775,6 @@ async function readChromeHostPolicyForStatus(
         defaultMode: "ask",
         allowedHosts: [],
         currentTurnGrants: [],
-        currentTurnAllowedHosts: [],
         blockedHosts: []
       },
       reason: readErrorMessage(error)

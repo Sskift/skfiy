@@ -172,7 +172,6 @@ function countHostPolicyEntries(policy) {
   return [
     policy?.allowedHosts,
     policy?.currentTurnGrants,
-    policy?.currentTurnAllowedHosts,
     policy?.blockedHosts
   ].reduce((count, entries) => {
     return count + (Array.isArray(entries) ? entries.length : 0);
@@ -1001,9 +1000,6 @@ function createDiagnostics(policy, syncStatus, currentTab, devReload) {
     currentTurnGrants: Array.isArray(policy.currentTurnGrants)
       ? policy.currentTurnGrants.length
       : 0,
-    currentTurnAllowedHosts: Array.isArray(policy.currentTurnAllowedHosts)
-      ? policy.currentTurnAllowedHosts.length
-      : 0,
     blockedHosts: Array.isArray(policy.blockedHosts) ? policy.blockedHosts.length : 0
   };
 
@@ -1066,7 +1062,6 @@ function decideHostPolicy(policy, host) {
   }
   if (
     policy.allowedHosts.includes(host)
-    || policy.currentTurnAllowedHosts.includes(host)
     || hasActiveCurrentTurnGrant(policy, host)
   ) {
     return { decision: "allowed", reason: "host_allowed" };

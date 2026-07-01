@@ -48,8 +48,7 @@ describe("Chrome approval host policy", () => {
               createdAt: expect.any(String),
               expiresAt: expect.any(String)
             }
-          ],
-          currentTurnAllowedHosts: []
+          ]
         }
       }
     });
@@ -67,7 +66,6 @@ describe("Chrome approval host policy", () => {
             expiresAt: expect.any(String)
           }
         ],
-        currentTurnAllowedHosts: [],
         blockedHosts: []
       }
     });
@@ -81,7 +79,7 @@ describe("Chrome approval host policy", () => {
         policy: {
           defaultMode: "ask",
           allowedHosts: ["example.com"],
-          currentTurnAllowedHosts: [],
+          currentTurnGrants: [],
           blockedHosts: []
         }
       })
@@ -100,7 +98,7 @@ describe("Chrome approval host policy", () => {
 
     expect(JSON.parse(io.files[statePath]).policy).toMatchObject({
       allowedHosts: ["example.com"],
-      currentTurnAllowedHosts: []
+      currentTurnGrants: []
     });
   });
 
@@ -112,7 +110,7 @@ describe("Chrome approval host policy", () => {
         policy: {
           defaultMode: "ask",
           allowedHosts: [],
-          currentTurnAllowedHosts: [],
+          currentTurnGrants: [],
           blockedHosts: ["example.com"]
         }
       })

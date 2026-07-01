@@ -128,7 +128,7 @@ function createChromeHostPolicy(
     policy: {
       defaultMode: "ask",
       allowedHosts: [],
-      currentTurnAllowedHosts: [],
+      currentTurnGrants: [],
       blockedHosts: [],
       ...policy
     }
@@ -1095,7 +1095,7 @@ describe("CLI command surface", () => {
       name: "does not keep a stale Browser Context host-policy blocker after the active host is allowed",
       input: {
         hostPolicy: createChromeHostPolicy({
-          currentTurnAllowedHosts: ["bytedance.larkoffice.com"]
+          allowedHosts: ["bytedance.larkoffice.com"]
         }),
         pageControl: createHostPolicyBlockedPageControl({
           host: "bytedance.larkoffice.com",
@@ -1392,7 +1392,7 @@ describe("CLI command surface", () => {
               policy: {
                 defaultMode: "ask",
                 allowedHosts: [],
-                currentTurnAllowedHosts: [],
+                currentTurnGrants: [],
                 blockedHosts: []
               }
             }
@@ -2143,7 +2143,6 @@ describe("CLI command surface", () => {
         defaultMode: "ask",
         allowedHosts: ["example.com"],
         currentTurnGrants: [],
-        currentTurnAllowedHosts: [],
         blockedHosts: []
       }
     });
@@ -2226,7 +2225,11 @@ describe("CLI command surface", () => {
         policy: {
           defaultMode: "ask",
           allowedHosts: ["Example.com"],
-          currentTurnAllowedHosts: ["turn.example"],
+          currentTurnGrants: [{
+            host: "turn.example",
+            turnId: "turn-123",
+            expiresAt: "2026-06-20T00:05:00.000Z"
+          }],
           blockedHosts: ["blocked.example"]
         }
       })

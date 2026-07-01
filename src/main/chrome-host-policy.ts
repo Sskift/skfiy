@@ -14,7 +14,6 @@ export interface ChromeHostPolicy {
   defaultMode: ChromeHostPolicyDefaultMode;
   allowedHosts: string[];
   currentTurnGrants: ChromeHostPolicyCurrentTurnGrant[];
-  currentTurnAllowedHosts: string[];
   blockedHosts: string[];
 }
 
@@ -96,7 +95,6 @@ export function createDefaultChromeHostPolicy(): ChromeHostPolicy {
     defaultMode: "ask",
     allowedHosts: [],
     currentTurnGrants: [],
-    currentTurnAllowedHosts: [],
     blockedHosts: []
   };
 }
@@ -244,8 +242,6 @@ export function normalizeChromeHostPolicy(value: unknown): ChromeHostPolicy {
   const allowedHosts = normalizeHostList(record.allowedHosts)
     .filter((host) => !blockedSet.has(host));
   const allowedSet = new Set(allowedHosts);
-  const currentTurnAllowedHosts = normalizeHostList(record.currentTurnAllowedHosts)
-    .filter((host) => !blockedSet.has(host) && !allowedSet.has(host));
   const currentTurnGrants = normalizeCurrentTurnGrants(record.currentTurnGrants)
     .filter((grant) => !blockedSet.has(grant.host) && !allowedSet.has(grant.host));
 
@@ -253,7 +249,6 @@ export function normalizeChromeHostPolicy(value: unknown): ChromeHostPolicy {
     defaultMode: "ask",
     allowedHosts,
     currentTurnGrants,
-    currentTurnAllowedHosts,
     blockedHosts
   };
 }
@@ -311,15 +306,6 @@ export function decideChromeHostPolicy(
     };
   }
 
-  if (normalizedPolicy.currentTurnAllowedHosts.includes(host)) {
-    return {
-      decision: "allow",
-      host,
-      reason: "current_turn_allowed_host",
-      scope: "current_turn"
-    };
-  }
-
   return {
     decision: "ask",
     host,
@@ -339,7 +325,6 @@ export function applyChromeHostPolicyAction(
   }
 
   const allowedHosts = removeHost(nextPolicy.allowedHosts, host);
-  const currentTurnAllowedHosts = removeHost(nextPolicy.currentTurnAllowedHosts, host);
   const currentTurnGrants = removeHostGrants(nextPolicy.currentTurnGrants, host);
   const blockedHosts = removeHost(nextPolicy.blockedHosts, host);
 
@@ -348,7 +333,6 @@ export function applyChromeHostPolicyAction(
       ...nextPolicy,
       allowedHosts: [...allowedHosts, host],
       currentTurnGrants,
-      currentTurnAllowedHosts,
       blockedHosts
     };
   }
@@ -359,7 +343,6 @@ export function applyChromeHostPolicyAction(
       ...nextPolicy,
       allowedHosts,
       currentTurnGrants: [...currentTurnGrants, grant],
-      currentTurnAllowedHosts,
       blockedHosts
     };
   }
@@ -369,7 +352,6 @@ export function applyChromeHostPolicyAction(
       ...nextPolicy,
       allowedHosts,
       currentTurnGrants,
-      currentTurnAllowedHosts,
       blockedHosts: [...blockedHosts, host]
     };
   }
@@ -378,7 +360,6 @@ export function applyChromeHostPolicyAction(
     ...nextPolicy,
     allowedHosts,
     currentTurnGrants,
-    currentTurnAllowedHosts,
     blockedHosts
   };
 }

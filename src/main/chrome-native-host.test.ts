@@ -785,8 +785,11 @@ describe("Chrome Native Messaging bridge runtime", () => {
         policy: {
           defaultMode: "ask",
           allowedHosts: ["Example.com"],
-          currentTurnGrants: [],
-          currentTurnAllowedHosts: ["turn.example"],
+          currentTurnGrants: [{
+            host: "turn.example",
+            turnId: "turn-123",
+            expiresAt: "2026-06-20T00:05:00.000Z"
+          }],
           blockedHosts: ["blocked.example"]
         }
       })
@@ -822,8 +825,11 @@ describe("Chrome Native Messaging bridge runtime", () => {
         policy: {
           defaultMode: "ask",
           allowedHosts: ["example.com"],
-          currentTurnGrants: [],
-          currentTurnAllowedHosts: ["turn.example"],
+          currentTurnGrants: [{
+            host: "turn.example",
+            turnId: "turn-123",
+            expiresAt: "2026-06-20T00:05:00.000Z"
+          }],
           blockedHosts: ["blocked.example"]
         }
       }

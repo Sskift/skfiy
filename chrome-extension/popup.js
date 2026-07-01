@@ -29,9 +29,6 @@ function labelForPolicy(policy, host) {
   if (policy?.allowedHosts?.includes(host)) {
     return "Always allowed";
   }
-  if (policy?.currentTurnAllowedHosts?.includes(host)) {
-    return "Allowed this turn";
-  }
   if (hasActiveCurrentTurnGrant(policy, host)) {
     return "Allowed this turn";
   }

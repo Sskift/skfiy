@@ -17,6 +17,14 @@ const LOCAL_TEST_ORIGIN = "http://127.0.0.1/*";
 const LOCAL_TEST_URL = `http://${LOCAL_TEST_HOST}/`;
 const EXTENSION_ORIGIN = "chrome-extension://abcdefghijklmnopabcdefghijklmnop/";
 
+function createCurrentTurnGrant(host = "turn.example") {
+  return {
+    host,
+    turnId: "turn-123",
+    expiresAt: "2099-01-01T00:00:00.000Z"
+  };
+}
+
 function createEvent() {
   const listeners = [];
   return {
@@ -64,7 +72,7 @@ function createPolicyResponse(policy = {}) {
       policy: {
         defaultMode: "ask",
         allowedHosts: ["example.com"],
-        currentTurnAllowedHosts: ["turn.example"],
+        currentTurnGrants: [createCurrentTurnGrant()],
         blockedHosts: ["blocked.example"],
         ...policy
       }
@@ -137,7 +145,7 @@ function setStoredHostPolicy(mock, policy = {}) {
   mock.storage[HOST_POLICY_STORAGE_KEY] = {
     defaultMode: "ask",
     allowedHosts: [],
-    currentTurnAllowedHosts: [],
+    currentTurnGrants: [],
     blockedHosts: [],
     ...policy
   };
@@ -205,7 +213,7 @@ function createLocalPageControlMock(options = {}) {
   return createChromeMock([
     createPolicyResponse({
       allowedHosts: [LOCAL_TEST_HOST],
-      currentTurnAllowedHosts: [],
+      currentTurnGrants: [],
       blockedHosts: []
     }),
     createPageObserveResponse()
@@ -624,7 +632,7 @@ describe("Chrome extension background page routing", () => {
     const mock = createChromeMock([
       createPolicyResponse({
         allowedHosts: ["allowed.example", "missing-permission.example", "content-missing.example"],
-        currentTurnAllowedHosts: [],
+        currentTurnGrants: [],
         blockedHosts: ["blocked.example"]
       }),
       createPageObserveResponse()
@@ -801,8 +809,7 @@ describe("Chrome extension background policy sync", () => {
     const mock = createChromeMock();
     setStoredHostPolicy(mock, {
       allowedHosts: ["example.com"],
-      currentTurnGrants: [],
-      currentTurnAllowedHosts: ["turn.example"],
+      currentTurnGrants: [createCurrentTurnGrant()],
       blockedHosts: ["blocked.example"]
     });
     mock.storage[HOST_POLICY_SYNC_STORAGE_KEY] = {
@@ -874,7 +881,7 @@ describe("Chrome extension background policy sync", () => {
             defaultMode: "ask",
             entryCount: 3,
             allowedHosts: 1,
-            currentTurnAllowedHosts: 1,
+            currentTurnGrants: 1,
             blockedHosts: 1
           })
         })
@@ -1310,8 +1317,7 @@ describe("Chrome extension background policy sync", () => {
     expect(mock.storage[HOST_POLICY_STORAGE_KEY]).toEqual({
       defaultMode: "ask",
       allowedHosts: ["example.com"],
-      currentTurnGrants: [],
-      currentTurnAllowedHosts: ["turn.example"],
+      currentTurnGrants: [createCurrentTurnGrant()],
       blockedHosts: ["blocked.example"]
     });
     expect(mock.storage[HOST_POLICY_SYNC_STORAGE_KEY]).toMatchObject({
@@ -1539,7 +1545,7 @@ describe("Chrome extension background policy sync", () => {
         schemaVersion: 1,
         defaultMode: "ask",
         allowedHosts: ["127.0.0.1:60329", "127.0.0.1:63852"],
-        currentTurnAllowedHosts: [],
+        currentTurnGrants: [],
         blockedHosts: []
       };
       await importBackgroundWithMock(mock);
@@ -1661,7 +1667,7 @@ describe("Chrome extension background policy sync", () => {
 
   it("routes extension wake tab heartbeats to the requested target tab", async () => {
     const mock = createChromeMock([
-      createPolicyResponse({ allowedHosts: ["127.0.0.1:63852"], currentTurnAllowedHosts: [], blockedHosts: [] }),
+      createPolicyResponse({ allowedHosts: ["127.0.0.1:63852"], currentTurnGrants: [], blockedHosts: [] }),
       createPageObserveResponse()
     ], {
       grantedOrigins: ["http://127.0.0.1/*", "<all_urls>"],
@@ -2113,7 +2119,7 @@ describe("Chrome extension background policy sync", () => {
         requestId: "popup-refresh",
         policy: expect.objectContaining({
           allowedHosts: ["manual.example"],
-          currentTurnAllowedHosts: ["turn.example"],
+          currentTurnGrants: [createCurrentTurnGrant()],
           blockedHosts: []
         }),
         syncStatus: expect.objectContaining({
@@ -2138,7 +2144,7 @@ describe("Chrome extension background policy sync", () => {
 
   it("lets the popup trigger a native heartbeat without changing the host protocol", async () => {
     const mock = createChromeMock([
-      createPolicyResponse({ allowedHosts: ["heartbeat.example"], currentTurnAllowedHosts: [], blockedHosts: [] }),
+      createPolicyResponse({ allowedHosts: ["heartbeat.example"], currentTurnGrants: [], blockedHosts: [] }),
       createPageObserveResponse()
     ]);
     await importBackgroundWithMock(mock);
@@ -2307,7 +2313,7 @@ describe("Chrome extension background policy sync", () => {
 
   it("schedules an extension reload after recording a diagnostic heartbeat", async () => {
     const mock = createChromeMock([
-      createPolicyResponse({ allowedHosts: ["reload.example"], currentTurnAllowedHosts: [], blockedHosts: [] }),
+      createPolicyResponse({ allowedHosts: ["reload.example"], currentTurnGrants: [], blockedHosts: [] }),
       createPageObserveResponse()
     ]);
     await importBackgroundWithMock(mock);
@@ -2432,7 +2438,7 @@ describe("Chrome extension background policy sync", () => {
         requestId: "malformed-policy",
         result: "accepted"
       },
-      createPolicyResponse({ allowedHosts: ["recovered.example"], currentTurnAllowedHosts: [], blockedHosts: [] })
+      createPolicyResponse({ allowedHosts: ["recovered.example"], currentTurnGrants: [], blockedHosts: [] })
     ]);
     const background = await importBackgroundWithMock(mock);
 

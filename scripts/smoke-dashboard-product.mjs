@@ -12,7 +12,6 @@ import {
   readTextResponse,
   readRequiredValue,
   sleep,
-  summarizeDashboardCliOutput,
   terminateDashboardProcess
 } from "./smoke-dashboard-runtime.mjs";
 
@@ -231,7 +230,6 @@ async function main() {
       JSON.stringify(reactContentEvidence),
       shellResponse?.body ?? ""
     ]);
-    evidence.cliOutput = summarizeDashboardCliOutput(cliOutput);
     evidence.result = classifyDashboardSmokeEvidence({
       cliOutput,
       descriptorResponse,
