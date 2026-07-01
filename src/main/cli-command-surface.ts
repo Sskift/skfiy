@@ -344,30 +344,26 @@ export function normalizeCliCommand(
     });
   }
 
-  if (command === "status") {
-    return ok({
-      kind: "status",
-      path: "status",
-      json: argv.includes("--json"),
-      options: {
-        extensionIds: readRepeatedOptionValues(argv, "--extension-id"),
-        cliShimPath: resolveOptionPath(argv, "--cli", rootDir, path.join(rootDir, "dist", "skfiy")),
-        dashboardUrl: readOptionValue(argv, "--dashboard-url")
-      }
-    });
-  }
+  if (command === "status" || command === "doctor") {
+    const options = {
+      extensionIds: readRepeatedOptionValues(argv, "--extension-id"),
+      cliShimPath: resolveOptionPath(argv, "--cli", rootDir, path.join(rootDir, "dist", "skfiy")),
+      dashboardUrl: readOptionValue(argv, "--dashboard-url")
+    };
 
-  if (command === "doctor") {
-    return ok({
-      kind: "doctor",
-      path: "doctor",
-      json: argv.includes("--json"),
-      options: {
-        extensionIds: readRepeatedOptionValues(argv, "--extension-id"),
-        cliShimPath: resolveOptionPath(argv, "--cli", rootDir, path.join(rootDir, "dist", "skfiy")),
-        dashboardUrl: readOptionValue(argv, "--dashboard-url")
-      }
-    });
+    return ok(command === "status"
+      ? {
+          kind: "status",
+          path: "status",
+          json: argv.includes("--json"),
+          options
+        }
+      : {
+          kind: "doctor",
+          path: "doctor",
+          json: argv.includes("--json"),
+          options
+        });
   }
 
   if (command === "dashboard") {
@@ -3293,14 +3289,6 @@ function readRecord(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === "object" && !Array.isArray(value)
     ? value as Record<string, unknown>
     : undefined;
-}
-
-function inferRootDirFromCliShimPath(cliShimPath: string): string {
-  const cliDir = path.dirname(cliShimPath);
-
-  return path.basename(cliDir) === "dist"
-    ? path.dirname(cliDir)
-    : process.cwd();
 }
 
 async function runMcpServeCli({
