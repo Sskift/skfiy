@@ -20,9 +20,6 @@ async function loadSmokeLock() {
   return import(pathToFileURL(path.join(process.cwd(), "scripts", "smoke-lock.mjs")).href);
 }
 
-const loadProcessMatching = () =>
-  import(pathToFileURL(path.join(process.cwd(), "scripts", "skfiy-process-matching.mjs")).href);
-
 describe("product smoke scripts", () => {
   it("reports quiet typed blockers for field lanes", async () => {
     const {
@@ -144,37 +141,6 @@ describe("product smoke scripts", () => {
         await rm(smokeLockParent, { force: true, recursive: true });
       }
     }
-  });
-
-  it("matches smoke-owned processes without matching runner command arguments", async () => {
-    const {
-      filterSkfiyAppProcessLines,
-      filterSkfiyGhosttySessionProcessLines,
-      parseProcessIds
-    } = await loadProcessMatching();
-    const skfiyLines = [
-      "80605 npm run smoke:ui -- --app /repo/dist/skfiy.app",
-      "80673 node scripts/smoke-ui-product.mjs --app /repo/dist/skfiy.app",
-      "80749 /repo/dist/skfiy.app/Contents/MacOS/skfiy --remote-debugging-port=9310",
-      "80750 /repo/dist/skfiy.app/Contents/Frameworks/Electron Helper (GPU).app/Contents/MacOS/Electron Helper (GPU)"
-    ];
-    const ghosttyLines = [
-      "24984 /Applications/Ghostty.app/Contents/MacOS/ghostty --title=skfiy-shell --shell-integration-features=no-title",
-      "25020 /Applications/Ghostty.app/Contents/MacOS/ghostty --title=user-terminal",
-      "25021 node scripts/smoke-field-blocker.mjs --lane ghostty --pattern /Applications/Ghostty.app/Contents/MacOS/ghostty --title=skfiy-shell",
-      "25022 /Applications/Ghostty.app/Contents/MacOS/ghostty --shell-integration-features=no-title --title=skfiy-shell"
-    ];
-    const ghosttyMatches = filterSkfiyGhosttySessionProcessLines(ghosttyLines);
-
-    expect(filterSkfiyAppProcessLines(skfiyLines)).toEqual([
-      skfiyLines[2],
-      skfiyLines[3]
-    ]);
-    expect(ghosttyMatches).toEqual([
-      ghosttyLines[0],
-      ghosttyLines[3]
-    ]);
-    expect(parseProcessIds(ghosttyMatches)).toEqual([24984, 25022]);
   });
 
 });

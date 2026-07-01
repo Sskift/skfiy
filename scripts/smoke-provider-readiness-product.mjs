@@ -75,23 +75,23 @@ function createProviderReadinessHelpText(defaults) {
   ].join("\n");
 }
 
-function classifyProviderReadinessEvidence(evidence) {
+function classifyProviderReadinessResult(result) {
   if (
-    !evidence
-    || evidence.cliOutput?.command !== "dashboard"
-    || evidence.cliOutput?.result !== "running"
-    || evidence.cliOutput?.shouldOpen !== false
-    || evidence.cliOutput?.tokenPrinted !== false
-    || typeof evidence.cliOutput?.url !== "string"
-    || evidence.providerSettingsStatus !== 200
-    || evidence.providerReadiness?.result !== "collected"
+    !result
+    || result.cliOutput?.command !== "dashboard"
+    || result.cliOutput?.result !== "running"
+    || result.cliOutput?.shouldOpen !== false
+    || result.cliOutput?.tokenPrinted !== false
+    || typeof result.cliOutput?.url !== "string"
+    || result.providerSettingsStatus !== 200
+    || result.providerReadiness?.result !== "collected"
   ) {
     return "failed";
   }
 
   const providerIds = new Set(
-    Array.isArray(evidence.providerReadiness?.providers)
-      ? evidence.providerReadiness.providers.map((provider) => provider?.id)
+    Array.isArray(result.providerReadiness?.providers)
+      ? result.providerReadiness.providers.map((provider) => provider?.id)
       : []
   );
 
@@ -126,18 +126,12 @@ function normalizeProviderReadiness(provider) {
     return undefined;
   }
 
-  const version = readString(provider?.version);
-  const resolvedBinaryPath = readString(provider?.resolvedBinaryPath);
-  const binaryPath = readString(provider?.binaryPath);
   const typedBlocker = TYPED_BLOCKER_READINESS.has(readiness)
     ? readiness
     : undefined;
 
   return compactRecord({
     id,
-    binaryPath,
-    resolvedBinaryPath,
-    version,
     readiness,
     typedBlocker
   });
@@ -181,7 +175,7 @@ async function main() {
       options.timeoutMs
     );
     evidence.providerReadiness = createProviderReadinessSummary(providerSettingsResponse?.body);
-    evidence.result = classifyProviderReadinessEvidence({
+    evidence.result = classifyProviderReadinessResult({
       cliOutput,
       providerSettingsStatus: providerSettingsResponse?.status,
       providerReadiness: evidence.providerReadiness
