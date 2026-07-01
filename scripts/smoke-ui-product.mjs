@@ -94,7 +94,7 @@ export function parseUiSmokeArgs(argv, defaults) {
   return options;
 }
 
-function classifyUiSmokeEvidence(evidence) {
+function classifyUiSmokeEvidence(evidence, requiredLabels = REQUIRED_PERMISSION_LABELS) {
   if (!evidence.petClicked) {
     return "failed";
   }
@@ -124,9 +124,6 @@ function classifyUiSmokeEvidence(evidence) {
       ? evidence.permissionRows.map((row) => row?.label).filter(Boolean)
       : []
   );
-  const requiredLabels = Array.isArray(evidence.requiredPermissionLabels)
-    ? evidence.requiredPermissionLabels
-    : REQUIRED_PERMISSION_LABELS;
   const missingLabels = requiredLabels.filter((label) => !rowLabels.has(label));
 
   if (missingLabels.length > 0) {
@@ -339,11 +336,6 @@ async function main() {
   }
 
   const evidence = {
-    requiredPermissionLabels: options.requiredPermissionLabels,
-    petClicked: false,
-    onboardingVisible: false,
-    permissionRows: [],
-    permissionSettingTargets: [],
     result: "not-run"
   };
   let smokeLock;
@@ -390,7 +382,7 @@ async function main() {
         cdp,
         createInspectSettingsLayoutExpression(options.settleMs)
       );
-      evidence.result = classifyUiSmokeEvidence(evidence);
+      evidence.result = classifyUiSmokeEvidence(evidence, options.requiredPermissionLabels);
     } finally {
       cdp.close();
     }
@@ -638,14 +630,10 @@ async function inspectPermissionOnboardingExpression(settleMs) {
   const permissionRows = onboarding
     ? Array.from(onboarding.querySelectorAll(".permission-row")).map((row) => {
         const label = row.querySelector("span")?.textContent?.trim() ?? "";
-        const stateText = row.querySelector("strong")?.textContent?.trim() ?? "";
-        const state = row.querySelector("strong")?.getAttribute("data-state") ?? "";
         const buttonLabel = row.querySelector("button")?.getAttribute("aria-label") ?? "";
 
         return {
           label,
-          state,
-          stateText,
           buttonLabel
         };
       })
@@ -667,8 +655,7 @@ async function inspectPermissionOnboardingExpression(settleMs) {
     stopTurnBehavior,
     onboardingVisible: Boolean(onboarding),
     permissionRows,
-    permissionSettingTargets,
-    visibleText: document.body.innerText.slice(0, 2_000)
+    permissionSettingTargets
   };
 }
 
@@ -695,8 +682,7 @@ async function inspectSettingsLayoutExpression(settleMs) {
   return {
     settingsVisible: Boolean(document.querySelector('[aria-label="skfiy settings"]')),
     permissionPanelVisible: Boolean(document.querySelector('[aria-label="权限"]')),
-    buttonIconAlignment: readButtonIconAlignmentDiagnostics(),
-    visibleText: document.body.innerText.slice(0, 2_000)
+    buttonIconAlignment: readButtonIconAlignmentDiagnostics()
   };
 }
 
