@@ -36,10 +36,10 @@ export type McpTransport = "stdio";
 export const SMOKE_SCRIPT_FILES: Record<SmokeTarget, string> = {
   ui: "scripts/smoke-ui-product.mjs",
   "desktop-session": "scripts/smoke-desktop-session.mjs",
-  ghostty: "scripts/smoke-ghostty-product.mjs",
+  ghostty: "scripts/smoke-field-blocker.mjs",
   chrome: "scripts/smoke-chrome-product.mjs",
   dashboard: "scripts/smoke-dashboard-product.mjs",
-  finder: "scripts/smoke-finder-product.mjs",
+  finder: "scripts/smoke-field-blocker.mjs",
   "money-run": "scripts/smoke-money-run-supervision.mjs"
 };
 

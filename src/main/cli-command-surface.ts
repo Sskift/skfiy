@@ -4244,8 +4244,12 @@ function createSmokeScriptPath(target: SmokeTarget, rootDir: string): string {
   return path.join(rootDir, ...SMOKE_SCRIPT_FILES[target].split("/"));
 }
 
-function createSmokeScriptArgs(_target: SmokeTarget, argv: string[], rootDir: string): string[] {
+function createSmokeScriptArgs(target: SmokeTarget, argv: string[], rootDir: string): string[] {
   const args: string[] = [];
+
+  if (target === "ghostty" || target === "finder") {
+    args.push("--lane", target);
+  }
 
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];

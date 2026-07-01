@@ -27,7 +27,7 @@ describe("smoke process matching", () => {
     const lines = [
       "24984 /Applications/Ghostty.app/Contents/MacOS/ghostty --title=skfiy-shell --shell-integration-features=no-title",
       "25020 /Applications/Ghostty.app/Contents/MacOS/ghostty --title=user-terminal",
-      "25021 node scripts/smoke-ghostty-product.mjs --pattern /Applications/Ghostty.app/Contents/MacOS/ghostty --title=skfiy-shell",
+      "25021 node scripts/smoke-field-blocker.mjs --lane ghostty --pattern /Applications/Ghostty.app/Contents/MacOS/ghostty --title=skfiy-shell",
       "25022 /Applications/Ghostty.app/Contents/MacOS/ghostty --shell-integration-features=no-title --title=skfiy-shell"
     ];
 

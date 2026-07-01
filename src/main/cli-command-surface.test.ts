@@ -486,7 +486,7 @@ describe("CLI command surface", () => {
   });
 
   it("runs product smoke scripts through the shared CLI entrypoint", async () => {
-    let smokeRun: unknown;
+    const smokeRuns: unknown[] = [];
 
     const { output } = await runCliJson({
       argv: [
@@ -500,7 +500,7 @@ describe("CLI command surface", () => {
       rootDir: "/repo",
       generatedAt: "2026-06-20T00:00:00.000Z",
       smokeRunner: async (input) => {
-        smokeRun = input;
+        smokeRuns.push(input);
         return {
           exitCode: 0,
           stdout: `${JSON.stringify({
@@ -509,11 +509,40 @@ describe("CLI command surface", () => {
         };
       }
     });
+    await runCliJson({
+      argv: [
+        "smoke",
+        "ghostty",
+        "--output",
+        ".skfiy-smoke/ghostty-cli.json",
+        "--json"
+      ],
+      rootDir: "/repo",
+      generatedAt: "2026-06-20T00:00:00.000Z",
+      smokeRunner: async (input) => {
+        smokeRuns.push(input);
+        return {
+          exitCode: 2,
+          stdout: `${JSON.stringify({
+            result: "blocked"
+          }, null, 2)}\n`
+        };
+      }
+    }, 2);
 
-    expect(smokeRun).toMatchObject({
+    expect(smokeRuns[0]).toMatchObject({
       target: "dashboard",
       scriptPath: "/repo/scripts/smoke-dashboard-product.mjs",
       args: expect.arrayContaining(["/repo/.skfiy-smoke/dashboard-cli.json"])
+    });
+    expect(smokeRuns[1]).toMatchObject({
+      target: "ghostty",
+      scriptPath: "/repo/scripts/smoke-field-blocker.mjs",
+      args: expect.arrayContaining([
+        "--lane",
+        "ghostty",
+        "/repo/.skfiy-smoke/ghostty-cli.json"
+      ])
     });
     expect(output).toMatchObject({
       command: "smoke dashboard",
