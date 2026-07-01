@@ -135,40 +135,12 @@ function normalizeProviderReadiness(provider) {
 
   return compactRecord({
     id,
-    label: readString(provider?.label) ?? id,
-    configured: provider?.configured === true,
     binaryPath,
     resolvedBinaryPath,
-    binaryVerified: Boolean(binaryPath || resolvedBinaryPath),
     version,
-    versionVerified: Boolean(version) && readiness !== "version-check-failed",
     readiness,
-    readinessDetail: readString(provider?.readinessDetail),
-    lastError: sanitizeProviderLastError(provider?.lastError),
-    chatReady: readiness === "chat-ready",
     typedBlocker
   });
-}
-
-function sanitizeProviderLastError(value) {
-  const text = readString(value);
-  if (!text) {
-    return undefined;
-  }
-
-  const markerIndexes = [
-    "You are skfiy",
-    "Reply exactly with skfiy-ready"
-  ].map((marker) => text.indexOf(marker)).filter((index) => index >= 0);
-  if (markerIndexes.length > 0) {
-    const promptIndex = Math.min(...markerIndexes);
-    const prefix = text.slice(0, promptIndex).trimEnd();
-    return `${prefix} [dry-run prompt omitted]`.trim();
-  }
-
-  return text.length > 500
-    ? `${text.slice(0, 497)}...`
-    : text;
 }
 
 async function main() {

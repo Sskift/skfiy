@@ -316,9 +316,10 @@ function hasTokenLeak(parts) {
 
 function trimDashboardSmokeEvidence(evidence) {
   evidence.cliOutput = summarizeDashboardCliOutput(evidence.cliOutput);
-  evidence.descriptorResponse = summarizeDescriptorResponse(evidence.descriptorResponse);
-  evidence.snapshotResponse = summarizeSnapshotResponse(evidence.snapshotResponse);
-  evidence.shellResponse = summarizeShellResponse(evidence.shellResponse);
+  evidence.descriptorResponse = summarizeResponse(evidence.descriptorResponse);
+  evidence.snapshotResponse = summarizeResponse(evidence.snapshotResponse);
+  evidence.shellResponse = summarizeResponse(evidence.shellResponse);
+  evidence.reactContentEvidence = summarizeResponse(evidence.reactContentEvidence);
 }
 
 function summarizeDashboardCliOutput(cliOutput) {
@@ -330,68 +331,19 @@ function summarizeDashboardCliOutput(cliOutput) {
     command: cliOutput.command,
     result: cliOutput.result,
     url: cliOutput.url,
-    bind: cliOutput.bind,
     shouldOpen: cliOutput.shouldOpen,
-    tokenPrinted: cliOutput.tokenPrinted,
-    statePath: cliOutput.statePath,
-    descriptor: cliOutput.descriptor ? {
-      bind: cliOutput.descriptor.bind,
-      url: cliOutput.descriptor.url,
-      auth: cliOutput.descriptor.auth,
-      runtime: cliOutput.descriptor.runtime
-    } : undefined
+    tokenPrinted: cliOutput.tokenPrinted
   });
 }
 
-function summarizeDescriptorResponse(response) {
-  const body = response?.body;
+function summarizeResponse(response) {
+  if (!response || typeof response !== "object") {
+    return response;
+  }
 
   return compactRecord({
-    status: response?.status,
-    jsonParseError: response?.jsonParseError,
-    body: body ? {
-      bind: body.bind,
-      url: body.url,
-      auth: body.auth,
-      runtime: body.runtime
-    } : undefined
-  });
-}
-
-function summarizeSnapshotResponse(response) {
-  const snapshot = response?.body;
-  const dashboard = snapshot?.runtimeHealth?.dashboard;
-
-  return compactRecord({
-    status: response?.status,
-    jsonParseError: response?.jsonParseError,
-    body: snapshot ? {
-      schemaVersion: snapshot.schemaVersion,
-      runtimeHealth: {
-        package: snapshot.runtimeHealth?.package,
-        app: {
-          state: snapshot.runtimeHealth?.app?.state,
-          signing: {
-            state: snapshot.runtimeHealth?.app?.signing?.state
-          }
-        },
-        cli: {
-          state: snapshot.runtimeHealth?.cli?.state
-        },
-        dashboard: dashboard ? {
-          state: dashboard.state,
-          url: dashboard.url,
-          buildIdentity: dashboard.buildIdentity,
-          runtimeIdentity: dashboard.runtimeIdentity
-        } : undefined
-      }
-    } : undefined
-  });
-}
-
-function summarizeShellResponse(response) {
-  return compactRecord({
-    status: response?.status
+    status: response.status,
+    jsonParseError: response.jsonParseError
   });
 }
 
