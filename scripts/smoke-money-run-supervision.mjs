@@ -20,12 +20,11 @@ export function createDefaultMoneyRunSupervisionOptions(rootDir = DEFAULT_ROOT_D
     modulePath: path.join(rootDir, "dist/main/computer-use/tmux-supervisor.js"),
     requirePassed: false,
     directTmux: false,
-    dryRun: false,
     help: false
   };
 }
 
-export function parseMoneyRunSupervisionArgs(argv, defaults) {
+function parseMoneyRunSupervisionArgs(argv, defaults) {
   const options = { ...defaults };
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -47,9 +46,6 @@ export function parseMoneyRunSupervisionArgs(argv, defaults) {
         options.modulePath = path.resolve(readValue(argv, index, arg));
         index += 1;
         break;
-      case "--dry-run":
-        options.dryRun = true;
-        break;
       case "--direct-tmux":
         options.directTmux = true;
         break;
@@ -65,54 +61,9 @@ export function parseMoneyRunSupervisionArgs(argv, defaults) {
   return options;
 }
 
-export function createTmuxProbePlan(options) {
-  const sessionName = readSessionName(options);
-  const tailLines = readTailLines(options);
-
-  return [
-    {
-      id: "has-session",
-      command: "tmux",
-      args: ["has-session", "-t", sessionName],
-      mutatesSession: false
-    },
-    {
-      id: "list-windows",
-      command: "tmux",
-      args: [
-        "list-windows",
-        "-t",
-        sessionName,
-        "-F",
-        WINDOW_FORMAT
-      ],
-      mutatesSession: false
-    },
-    {
-      id: "list-panes",
-      command: "tmux",
-      args: [
-        "list-panes",
-        "-t",
-        sessionName,
-        "-s",
-        "-F",
-        PANE_FORMAT
-      ],
-      mutatesSession: false
-    },
-    {
-      id: "capture-pane-template",
-      command: "tmux",
-      args: ["capture-pane", "-p", "-t", "<pane-id>", "-S", `-${tailLines}`],
-      mutatesSession: false
-    }
-  ];
-}
-
 export function createMoneyRunSupervisionHelpText(defaults) {
   return [
-    "Usage: npm run smoke:money-run -- [--session <name>] [--tail-lines <count>] [--require-passed] [--direct-tmux] [--dry-run]",
+    "Usage: npm run smoke:money-run -- [--session <name>] [--tail-lines <count>] [--require-passed] [--direct-tmux]",
     "",
     "Read-only supervision smoke for the money-run session.",
     "By default the desktop-control lane reports a quiet Repair Gate blocker.",
@@ -124,32 +75,13 @@ export function createMoneyRunSupervisionHelpText(defaults) {
     "  --require-passed       exit non-zero unless the selected lane result is passed",
     `  --module <path>        compiled supervisor module (default: ${defaults.modulePath})`,
     "  --direct-tmux          run the read-only tmux diagnostic path without launching skfiy.app",
-    "  --dry-run              print the selected probe plan without launching skfiy.app",
     "  --help, -h             show this help",
     "",
     "This script does not create sessions, send keys, kill panes, attach, detach, or otherwise mutate tmux."
   ].join("\n");
 }
 
-export function createMoneyRunProductDryRun(options) {
-  return {
-    sessionName: readSessionName(options),
-    appLaunchViaOpen: false,
-    launchSkipped: true,
-    approvalRequired: true,
-    requirePassed: options.requirePassed === true,
-    mutatesSession: false,
-    probePlan: createTmuxProbePlan(options),
-    result: "blocked",
-    reason: readMoneyRunPackagedAppBlocker({
-      ...options,
-      directTmux: false,
-      dryRun: false
-    })
-  };
-}
-
-export async function runMoneyRunSupervision(options, io = createDefaultIo()) {
+async function runMoneyRunSupervision(options, io = createDefaultIo()) {
   const supervisor = await loadSupervisorModule(options.modulePath);
   const sessionName = readSessionName(options);
   const tailLines = readTailLines(options);
@@ -202,7 +134,7 @@ export async function runMoneyRunSupervision(options, io = createDefaultIo()) {
 }
 
 export function readMoneyRunPackagedAppBlocker(options) {
-  if (options.directTmux === true || options.dryRun === true) {
+  if (options.directTmux === true) {
     return null;
   }
 
@@ -305,7 +237,6 @@ async function runMoneyRunProductSmoke(options) {
     approvalRequired: true,
     requirePassed: options.requirePassed === true,
     mutatesSession: false,
-    probePlan: createTmuxProbePlan(options),
     approvalMode: "unknown",
     result: "blocked",
     reason: readMoneyRunPackagedAppBlocker(options),
@@ -330,22 +261,6 @@ async function main() {
 
   if (options.help) {
     console.log(createMoneyRunSupervisionHelpText(defaults));
-    return;
-  }
-
-  if (options.dryRun) {
-    console.log(JSON.stringify(
-      options.directTmux
-        ? {
-            sessionName: options.sessionName,
-            mode: "direct-tmux",
-            mutatesSession: false,
-            probePlan: createTmuxProbePlan(options)
-          }
-        : createMoneyRunProductDryRun(options),
-      null,
-      2
-    ));
     return;
   }
 

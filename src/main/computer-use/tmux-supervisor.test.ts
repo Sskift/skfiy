@@ -366,7 +366,6 @@ describe("money-run supervision smoke script", () => {
         hasDeadAppRuntimeKey: Object.keys(defaults).some((key) => /focus|port|timeout|settle|command/i.test(key)),
         helpMentionsDeadAppRuntime: /focus|foreground|remote debugging|timeout|settle/i.test(moneyRun.createMoneyRunSupervisionHelpText(defaults)),
         directTmuxAllowed: moneyRun.readMoneyRunPackagedAppBlocker({ ...defaults, directTmux: true }),
-        dryRunAllowed: moneyRun.readMoneyRunPackagedAppBlocker({ ...defaults, dryRun: true }),
         productBlocked: moneyRun.readMoneyRunPackagedAppBlocker(defaults),
       };
       console.log(JSON.stringify(checks));
@@ -376,7 +375,6 @@ describe("money-run supervision smoke script", () => {
       hasDeadAppRuntimeKey: false,
       helpMentionsDeadAppRuntime: false,
       directTmuxAllowed: null,
-      dryRunAllowed: null,
       productBlocked: "smoke:money-run desktop-control lane requires manual control and is disabled in the quiet Repair Gate."
     });
   });
@@ -394,85 +392,7 @@ describe("money-run supervision smoke script", () => {
 
     expect(JSON.parse(stdout)).toEqual([0, 0, 2, 2]);
   });
-
-  it("describes the packaged app probe plan for dry runs", async () => {
-    const { stdout } = await runMoneyRunScript([
-      "--session",
-      "money-run",
-      "--tail-lines",
-      "80",
-      "--dry-run"
-    ]);
-    const dryRun = JSON.parse(stdout) as Record<string, unknown>;
-
-    expect(dryRun).toMatchObject({
-      sessionName: "money-run",
-      appLaunchViaOpen: false,
-      launchSkipped: true,
-      approvalRequired: true,
-      mutatesSession: false,
-      result: "blocked",
-      reason: "smoke:money-run desktop-control lane requires manual control and is disabled in the quiet Repair Gate."
-    });
-    const probePlan = dryRun.probePlan as Array<{
-      id: string;
-      args: string[];
-      mutatesSession: boolean;
-    }>;
-    expect(probePlan.map((probe) => probe.id)).toEqual([
-      "has-session",
-      "list-windows",
-      "list-panes",
-      "capture-pane-template"
-    ]);
-    expect(probePlan.every((probe) => probe.mutatesSession === false)).toBe(true);
-    expect(JSON.stringify(probePlan)).toContain("money-run");
-  });
-
-  it("keeps a direct tmux diagnostic dry-run for parser debugging", async () => {
-    const { stdout } = await runMoneyRunScript([
-      "--session",
-      "money-run",
-      "--tail-lines",
-      "80",
-      "--direct-tmux",
-      "--dry-run"
-    ]);
-    const dryRun = JSON.parse(stdout) as Record<string, unknown>;
-
-    expect(dryRun).toMatchObject({
-      sessionName: "money-run",
-      mode: "direct-tmux",
-      mutatesSession: false
-    });
-    expect((dryRun.probePlan as Array<{ mutatesSession: boolean }>).every((probe) => (
-      probe.mutatesSession === false
-    ))).toBe(true);
-  });
-
-  it("supports a custom session in dry-run mode", async () => {
-    const { stdout } = await runMoneyRunScript([
-      "--session",
-      "long-money-run",
-      "--dry-run"
-    ]);
-    const dryRun = JSON.parse(stdout) as {
-      sessionName: string;
-      probePlan: Array<{ args: string[] }>;
-    };
-
-    expect(dryRun.sessionName).toBe("long-money-run");
-    expect(JSON.stringify(dryRun.probePlan)).toContain("long-money-run");
-  });
 });
-
-function runMoneyRunScript(args: string[]): Promise<{ stdout: string; stderr: string }> {
-  return execFileAsync(
-    process.execPath,
-    [path.join(process.cwd(), "scripts/smoke-money-run-supervision.mjs"), ...args],
-    { cwd: process.cwd() }
-  );
-}
 
 function runMoneyRunModuleExpression(expression: string): Promise<{ stdout: string; stderr: string }> {
   const modulePath = path.join(process.cwd(), "scripts/smoke-money-run-supervision.mjs");
