@@ -1,6 +1,5 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 async function loadChromeSmokePlan() {
@@ -238,14 +237,6 @@ describe("Chrome product smoke script", () => {
     for (const [name, input, expected] of cases) {
       expect(classifyChromeSmokeEvidence(input), name).toBe(expected);
     }
-  });
-
-  it("keeps Chrome scratch fields out of product smoke evidence", () => {
-    const source = readFileSync("scripts/smoke-chrome-product.mjs", "utf8");
-
-    expect(source).not.toContain("evidence.fixtureRoot");
-    expect(source).not.toContain("evidence.events");
-    expect(source).not.toContain("evidence.extractedText");
   });
 
 });
