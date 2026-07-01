@@ -251,10 +251,11 @@ async function main() {
       await terminateDashboardProcess(dashboardProcess);
     }
     if (isolatedHomeDir) {
-      const isolatedHomeCleanup = await removeIsolatedHomeWithRetry(isolatedHomeDir);
-      if (isolatedHomeCleanup.result !== "passed") {
-        evidence.isolatedHomeCleanup = isolatedHomeCleanup;
-        process.exitCode = process.exitCode ?? 1;
+      const cleanupError = await removeIsolatedHomeWithRetry(isolatedHomeDir);
+      if (cleanupError) {
+        evidence.result = "error";
+        evidence.error = cleanupError;
+        process.exitCode = 1;
       }
     }
     await smokeLock?.release();
@@ -365,11 +366,7 @@ async function removeIsolatedHomeWithRetry(targetPath) {
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     try {
       await rm(targetPath, { recursive: true, force: true });
-      return {
-        result: "passed",
-        path: targetPath,
-        attempts: attempt
-      };
+      return undefined;
     } catch (error) {
       lastError = error;
       if (attempt < attempts) {
@@ -378,12 +375,9 @@ async function removeIsolatedHomeWithRetry(targetPath) {
     }
   }
 
-  return {
-    result: "failed",
-    path: targetPath,
-    attempts,
-    error: lastError instanceof Error ? lastError.message : String(lastError)
-  };
+  return `Unable to remove isolated dashboard smoke home after ${attempts} attempts: ${
+    lastError instanceof Error ? lastError.message : String(lastError)
+  }`;
 }
 
 main().catch((error) => {
