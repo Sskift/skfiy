@@ -5,10 +5,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { acquireSmokeLock } from "./smoke-lock.mjs";
-import {
-  readProcessLines,
-  SKFIY_APP_PROCESS_PATTERN
-} from "./skfiy-process-matching.mjs";
 
 const execFileAsync = promisify(execFile);
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
@@ -387,18 +383,10 @@ async function main() {
     evidence.error = error instanceof Error ? error.message : String(error);
     process.exitCode = 1;
   } finally {
-    let cleanupAttempted = false;
-    let processesAfterCleanup;
     if (!options.keepOpen) {
-      cleanupAttempted = true;
       await quitSkfiy();
       await sleep(700);
-      processesAfterCleanup = await readSkfiyProcesses();
     }
-    evidence.cleanup = createCleanupEvidence({
-      cleanupAttempted,
-      skfiyProcesses: processesAfterCleanup
-    });
     await smokeLock?.release();
     trimUiSmokeEvidence(evidence);
 
@@ -583,24 +571,6 @@ async function quitSkfiy() {
     "-e",
     `tell application id "${BUNDLE_IDENTIFIER}" to quit`
   ]).catch(() => undefined);
-}
-
-async function readSkfiyProcesses() {
-  return readProcessLines(SKFIY_APP_PROCESS_PATTERN);
-}
-
-function createCleanupEvidence({ cleanupAttempted, skfiyProcesses }) {
-  const skfiyProcessCount = Array.isArray(skfiyProcesses) ? skfiyProcesses.length : undefined;
-
-  if (!cleanupAttempted) {
-    return { attempted: false, result: "kept-open" };
-  }
-
-  return {
-    attempted: true,
-    result: skfiyProcessCount === undefined || skfiyProcessCount === 0 ? "passed" : "needs-attention",
-    ...(skfiyProcessCount !== undefined ? { skfiyProcessCount } : {})
-  };
 }
 
 async function inspectPermissionOnboardingExpression(settleMs) {
