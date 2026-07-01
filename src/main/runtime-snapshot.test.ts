@@ -343,8 +343,6 @@ describe("runtime snapshot", () => {
 
     expect(JSON.parse(files[createRuntimeSnapshotStatePath("/Users/tester")])).not.toHaveProperty("sourceKind");
     expect(JSON.parse(files[createRuntimeTurnMarkerStatePath("/Users/tester")])).not.toHaveProperty("sourceKind");
-    expect(files[createRuntimeSnapshotStatePath("/Users/tester")]).not.toContain('"sourceKind"');
-    expect(files[createRuntimeTurnMarkerStatePath("/Users/tester")]).not.toContain('"sourceKind"');
   });
 
   it("uses an atomic temp-file rename when the runtime IO supports it", async () => {

@@ -2689,22 +2689,11 @@ function readChromeConnectionSetupState(value: string): "connected" | "stale" | 
     : "unknown";
 }
 
-function createCopyableCommandsFromSetupGuide(setupGuide: {
-  installHostCommand?: unknown;
-  verifyStatusCommand?: unknown;
-  smokeCommand?: unknown;
-  nextActions?: unknown;
-}): Array<Record<string, unknown>> {
-  const commandLines = [
-    readStringArray(setupGuide.installHostCommand),
-    readStringArray(setupGuide.verifyStatusCommand),
-    readStringArray(setupGuide.smokeCommand),
-    ...readChromeSetupActions(setupGuide).map((action) => readStringArray(action.command))
-  ].filter((commandLine) => commandLine.length > 0);
+function createCopyableCommands(commandLines: string[][]): Array<Record<string, unknown>> {
   const seen = new Set<string>();
   const copyableCommands: Array<Record<string, unknown>> = [];
 
-  for (const commandLine of commandLines) {
+  for (const commandLine of commandLines.filter((line) => line.length > 0)) {
     const copyText = formatCommandLine(commandLine);
 
     if (seen.has(copyText)) {
@@ -3364,11 +3353,11 @@ function createChromeExtensionInfoOutput({
     "smoke",
     "chrome"
   ];
-  const copyableCommands = createCopyableCommandsFromSetupGuide({
+  const copyableCommands = createCopyableCommands([
     installHostCommand,
     verifyStatusCommand,
     smokeCommand
-  });
+  ]);
 
   return {
     schemaVersion: 1,

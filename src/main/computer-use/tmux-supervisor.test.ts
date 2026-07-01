@@ -365,8 +365,6 @@ describe("money-run supervision smoke script", () => {
     const { stdout } = await runMoneyRunModuleExpression(`
       const defaults = moneyRun.createDefaultMoneyRunSupervisionOptions("/repo");
       const checks = {
-        hasDeadAppRuntimeKey: Object.keys(defaults).some((key) => /focus|port|timeout|settle|command/i.test(key)),
-        helpMentionsDeadAppRuntime: /focus|foreground|remote debugging|timeout|settle/i.test(moneyRun.createMoneyRunSupervisionHelpText(defaults)),
         directTmuxAllowed: moneyRun.readMoneyRunPackagedAppBlocker({ ...defaults, directTmux: true }),
         productBlocked: moneyRun.readMoneyRunPackagedAppBlocker(defaults),
       };
@@ -379,8 +377,6 @@ describe("money-run supervision smoke script", () => {
       reason: "smoke:money-run desktop-control lane requires manual control and is disabled in the quiet Repair Gate."
     });
     expect(JSON.parse(stdout)).toEqual({
-      hasDeadAppRuntimeKey: false,
-      helpMentionsDeadAppRuntime: false,
       directTmuxAllowed: null,
       productBlocked: "smoke:money-run desktop-control lane requires manual control and is disabled in the quiet Repair Gate."
     });

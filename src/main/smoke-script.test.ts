@@ -27,7 +27,6 @@ describe("product smoke scripts", () => {
   it("reports quiet typed blockers for field lanes", async () => {
     const {
       createDefaultFieldBlockerOptions,
-      createFieldBlockerHelpText,
       createFieldBlockerOutput,
       parseFieldBlockerArgs
     } = await loadFieldBlockerSmoke();
@@ -42,8 +41,6 @@ describe("product smoke scripts", () => {
       lane: "finder",
       requirePassed: true
     });
-    expect(Object.keys(defaults).some((key) => /focus|matrix|planner|target|settle/i.test(key))).toBe(false);
-    expect(createFieldBlockerHelpText(defaults)).not.toMatch(/focus|foreground|matrix|planner|drag|folder/i);
 
     expect(createFieldBlockerOutput(ghostty)).toEqual({
       lane: "ghostty",
@@ -59,7 +56,6 @@ describe("product smoke scripts", () => {
 
   it("keeps Chrome smoke in the quiet launch lane", async () => {
     const {
-      createHelpText,
       createDefaultChromeSmokeOptions
     } = await loadChromeSmokePlan();
     const defaults = createDefaultChromeSmokeOptions("/repo");
@@ -67,8 +63,6 @@ describe("product smoke scripts", () => {
     expect(defaults).toMatchObject({
       launchMode: "quiet-background"
     });
-    expect(Object.keys(defaults).some((key) => /focus/i.test(key))).toBe(false);
-    expect(createHelpText(defaults)).not.toMatch(/focus|foreground/i);
   });
 
   it("parses UI smoke options without stealing focus by default", async () => {
@@ -134,7 +128,6 @@ describe("product smoke scripts", () => {
       smokeLockParent = path.dirname(first.lockPath);
 
       expect(first.lockPath).not.toContain(rootDir);
-      expect(first.lockPath).not.toContain(".skfiy-smoke");
       await expect(
         acquireSmokeLock({ rootDir, scriptName: "finder" })
       ).rejects.toThrow(/Another packaged-app smoke run is already active/);

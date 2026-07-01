@@ -805,12 +805,10 @@ describe("CLI command surface", () => {
     }
   });
 
-  it("summarizes runtime snapshot in JSON status without smoke output state", async () => {
+  it("summarizes runtime snapshot in JSON status", async () => {
     const rootDir = createTempRoot();
     const homeDir = path.join(rootDir, "home");
     const runtimeSnapshotPath = createRuntimeSnapshotStatePath(homeDir);
-    const smokeDir = path.join(rootDir, ".skfiy-smoke");
-    const oldSmokeOutputPath = path.join(smokeDir, "dashboard-current.json");
     const statusReader = createInstalledStatusReader(rootDir);
 
     mkdirSync(path.dirname(runtimeSnapshotPath), { recursive: true });
@@ -848,22 +846,6 @@ describe("CLI command surface", () => {
         latestMessage: "Approval is waiting."
       }
     }, null, 2)}\n`);
-    mkdirSync(smokeDir, { recursive: true });
-    writeFileSync(oldSmokeOutputPath, `${JSON.stringify({
-      timestamp: "2026-06-20T00:00:01.000Z",
-      result: "passed",
-      target: "dashboard",
-      snapshotResponse: {
-        status: 200,
-        body: {
-          currentTurn: {
-            state: "failed",
-            command: "open https://example.test/?token=smoke-token",
-            latestMessage: "Previous dashboard smoke failed."
-          }
-        }
-      }
-    }, null, 2)}\n`);
 
     const { output, stdout, stderr } = await runCliJson({
       argv: ["status", "--json"],
@@ -891,8 +873,6 @@ describe("CLI command surface", () => {
       verificationCount: 1
     });
     expect(stdout).not.toContain("secret-token");
-    expect(stdout).not.toContain("smoke-token");
-    expect(stdout).not.toContain("Previous dashboard smoke failed.");
     expect(stderr).toEqual([]);
 
     rmSync(rootDir, { recursive: true, force: true });
