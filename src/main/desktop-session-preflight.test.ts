@@ -86,55 +86,6 @@ describe("desktop session preflight script", () => {
     });
   });
 
-  it("creates generic desktop app capability readiness", async () => {
-    const {
-      createGenericDesktopCapabilityReadiness
-    } = await importPreflightScript();
-
-    const readiness = createGenericDesktopCapabilityReadiness({
-      permissions: {
-        screenRecording: { state: "granted" },
-        accessibility: { state: "denied" }
-      },
-      desktopSession: {
-        controllable: false,
-        frontmostBundleId: "com.apple.loginwindow",
-        frontmostProcessIdentifier: 591
-      }
-    });
-
-    expect(readiness).toMatchObject({
-      target: "generic-desktop-app",
-      status: "blocked"
-    });
-    expect(readiness.capabilities).toHaveLength(5);
-    expect(readiness.capabilities[0]).toMatchObject({
-      id: "observe_screenshot",
-      status: "blocked",
-      blockers: [
-        {
-          type: "desktop_session",
-          reason: "loginwindow"
-        }
-      ]
-    });
-    expect(readiness.capabilities[1]).toMatchObject({
-      id: "observe_accessibility",
-      status: "blocked",
-      blockers: [
-        {
-          type: "desktop_session",
-          reason: "loginwindow"
-        },
-        {
-          type: "permission",
-          permission: "accessibility",
-          state: "denied"
-        }
-      ]
-    });
-  });
-
   it("classifies loginwindow as blocked even when a screenshot exists", async () => {
     const {
       classifyDesktopSessionPreflight,

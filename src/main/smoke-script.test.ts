@@ -1,12 +1,12 @@
+import { execFile } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 
-async function loadFieldBlockerSmoke() {
-  return import(pathToFileURL(path.join(process.cwd(), "scripts/smoke-field-blocker.mjs")).href);
-}
+const execFileAsync = promisify(execFile);
 
 async function loadChromeSmokePlan() {
   return import(pathToFileURL(path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs")).href);
@@ -22,29 +22,18 @@ async function loadSmokeLock() {
 
 describe("product smoke scripts", () => {
   it("reports quiet typed blockers for field lanes", async () => {
-    const {
-      createDefaultFieldBlockerOptions,
-      createFieldBlockerOutput,
-      parseFieldBlockerArgs
-    } = await loadFieldBlockerSmoke();
-    const defaults = createDefaultFieldBlockerOptions();
-    const ghostty = parseFieldBlockerArgs(["--lane", "ghostty"], defaults);
-    const finder = parseFieldBlockerArgs(["--lane", "finder", "--require-passed"], defaults);
+    const scriptPath = path.join(process.cwd(), "scripts/smoke-field-blocker.mjs");
+    const [ghostty, finder] = await Promise.all([
+      execFileAsync(process.execPath, [scriptPath, "--lane", "ghostty"]),
+      execFileAsync(process.execPath, [scriptPath, "--lane", "finder"])
+    ]);
 
-    expect(ghostty).toMatchObject({
-      lane: "ghostty"
-    });
-    expect(finder).toMatchObject({
-      lane: "finder",
-      requirePassed: true
-    });
-
-    expect(createFieldBlockerOutput(ghostty)).toEqual({
+    expect(JSON.parse(ghostty.stdout)).toEqual({
       lane: "ghostty",
       result: "blocked",
       reason: "smoke:ghostty field lane requires manual desktop control and is disabled in the quiet Repair Gate."
     });
-    expect(createFieldBlockerOutput(finder)).toEqual({
+    expect(JSON.parse(finder.stdout)).toEqual({
       lane: "finder",
       result: "blocked",
       reason: "smoke:finder field lane requires manual desktop control and is disabled in the quiet Repair Gate."

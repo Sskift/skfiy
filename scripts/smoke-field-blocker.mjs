@@ -3,16 +3,12 @@ import { pathToFileURL } from "node:url";
 
 const FIELD_BLOCKER_TARGETS = ["ghostty", "finder"];
 
-export function createDefaultFieldBlockerOptions() {
-  return {
+function parseFieldBlockerArgs(argv) {
+  const options = {
     lane: undefined,
     requirePassed: false,
     help: false
   };
-}
-
-export function parseFieldBlockerArgs(argv, defaults) {
-  const options = { ...defaults };
 
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
@@ -45,28 +41,16 @@ export function parseFieldBlockerArgs(argv, defaults) {
   return options;
 }
 
-export function createFieldBlockerHelpText(defaults) {
+function createFieldBlockerHelpText() {
   return `Usage: npm run smoke:<ghostty|finder> -- [options]
 
 Reports the selected field lane as a typed Repair Gate blocker.
 
 Options:
-  --lane <ghostty|finder>  Field lane. Default: ${defaults.lane ?? "(required)"}
+  --lane <ghostty|finder>  Field lane. Default: (required)
   --require-passed         Exit non-zero unless the lane is passed.
   -h, --help               Show this help.
 `;
-}
-
-export function createFieldBlockerOutput(options) {
-  return {
-    lane: options.lane,
-    result: "blocked",
-    reason: readFieldLaneBlocker(options.lane)
-  };
-}
-
-export function readFieldLaneBlocker(lane) {
-  return `smoke:${lane} field lane requires manual desktop control and is disabled in the quiet Repair Gate.`;
 }
 
 function isFieldBlockerTarget(value) {
@@ -83,17 +67,18 @@ function readValue(argv, index, name) {
 }
 
 async function main() {
-  const defaults = createDefaultFieldBlockerOptions();
-  const options = parseFieldBlockerArgs(process.argv.slice(2), defaults);
+  const options = parseFieldBlockerArgs(process.argv.slice(2));
 
   if (options.help) {
-    process.stdout.write(createFieldBlockerHelpText(defaults));
+    process.stdout.write(createFieldBlockerHelpText());
     return;
   }
 
-  const output = createFieldBlockerOutput(options);
-
-  process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
+  process.stdout.write(`${JSON.stringify({
+    lane: options.lane,
+    result: "blocked",
+    reason: `smoke:${options.lane} field lane requires manual desktop control and is disabled in the quiet Repair Gate.`
+  }, null, 2)}\n`);
   if (options.requirePassed) {
     process.exitCode = 2;
   }

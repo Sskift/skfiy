@@ -5,7 +5,6 @@ import { acquireSmokeLock } from "./smoke-lock.mjs";
 import {
   createDefaultDesktopSessionPreflightOptions,
   createDesktopSessionPreflightHelpText,
-  createGenericDesktopCapabilityReadiness,
   explainDesktopSessionPreflight,
   parseDesktopSessionPreflightArgs,
   runDesktopSessionPreflight
@@ -24,7 +23,7 @@ async function main() {
   }
 
   let smokeLock;
-  let report = {
+  let output = {
     result: "not-run"
   };
 
@@ -33,24 +32,25 @@ async function main() {
       rootDir: ROOT_DIR,
       scriptName: "smoke:desktop-session"
     });
-    report = await runDesktopSessionPreflight(options);
-    report.reason = explainDesktopSessionPreflight(report);
-    report.capabilityReadiness = createGenericDesktopCapabilityReadiness({
-      permissions: report.permissions,
-      desktopSession: report.desktopSessionStatus
-    });
+    const report = await runDesktopSessionPreflight(options);
+    output = {
+      result: report.result,
+      reason: explainDesktopSessionPreflight(report)
+    };
 
     if (options.requirePassed && report.result !== "passed") {
       process.exitCode = 2;
     }
   } catch (error) {
-    report.result = "error";
-    report.error = error instanceof Error ? error.message : String(error);
+    output = {
+      result: "error",
+      error: error instanceof Error ? error.message : String(error)
+    };
     process.exitCode = 1;
   } finally {
     await smokeLock?.release();
 
-    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
   }
 }
 
