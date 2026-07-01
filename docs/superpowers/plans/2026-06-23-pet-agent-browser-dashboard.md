@@ -80,7 +80,7 @@ Finder Automation status, Browser Context readiness, or Dashboard next action.
    - A skipped manual authorization is a typed blocker, not a reason to block
      unrelated repair work.
 
-6. Provider dogfood
+6. Provider readiness
    - Codex, Claude Code, and Hermes readiness distinguish binary discovery,
      version probe, bounded chat dry-run, and auth/quota/permission blockers.
    - Fixtures may stabilize smoke tests but must not replace real provider
