@@ -1,19 +1,17 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  HOST_POLICY_STORAGE_KEY,
+  HOST_POLICY_SYNC_STORAGE_KEY,
+  MESSAGE_TYPES
+} from "../../chrome-extension/protocol.js";
 
-const HOST_POLICY_STORAGE_KEY = "skfiyHostPolicy";
-const HOST_POLICY_SYNC_STORAGE_KEY = "skfiyHostPolicySync";
-const HOST_POLICY_SYNC_STATUS = "skfiy.host_policy.sync_status";
-const HOST_POLICY_SYNC_REFRESH = "skfiy.host_policy.sync_refresh";
-const NATIVE_HEARTBEAT = "skfiy.native.heartbeat";
-const DEV_RELOAD_REQUEST = "skfiy.dev.reload";
-const PAGE_CONTROL_HEALTH = "skfiy.page_control.health";
-const PAGE_CONTROL_WAKE = "skfiy.page_control.wake";
-const PAGE_OBSERVE = "skfiy.page.observe";
-const PAGE_ACTION = "skfiy.page.action";
-const PAGE_SCREENSHOT = "skfiy.page.screenshot";
-const TABS_DISCOVER = "skfiy.tabs.discover";
+const {
+  DEV_RELOAD_REQUEST, HOST_POLICY_SYNC_REFRESH, HOST_POLICY_SYNC_STATUS, NATIVE_HEARTBEAT,
+  PAGE_ACTION, PAGE_CONTROL_HEALTH, PAGE_CONTROL_WAKE, PAGE_OBSERVE, PAGE_SCREENSHOT,
+  TABS_DISCOVER
+} = MESSAGE_TYPES;
 const LOCAL_TEST_HOST = "127.0.0.1:63852";
 const LOCAL_TEST_ORIGIN = "http://127.0.0.1/*";
 const LOCAL_TEST_URL = `http://${LOCAL_TEST_HOST}/`;

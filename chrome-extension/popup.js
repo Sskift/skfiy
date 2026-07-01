@@ -1,28 +1,13 @@
+import {
+  HOST_POLICY_SHAPE,
+  HOST_POLICY_STORAGE_KEY,
+  LAST_SENSITIVE_PAUSE_KEY,
+  MESSAGE_SCHEMA_VERSION,
+  MESSAGE_TYPES
+} from "./protocol.js";
+
 const DEFAULT_POLICY_LABEL = "Ask by default";
 const SENSITIVE_PAUSE_LABEL = "Sensitive content pause";
-const HOST_POLICY_STORAGE_KEY = "skfiyHostPolicy";
-const LAST_SENSITIVE_PAUSE_KEY = "lastSensitivePause";
-const MESSAGE_SCHEMA_VERSION = 1;
-const HOST_POLICY_SHAPE = Object.freeze({
-  defaultMode: "ask",
-  allowedHosts: [],
-  currentTurnGrants: [],
-  currentTurnAllowedHosts: [],
-  blockedHosts: []
-});
-
-const MESSAGE_TYPES = Object.freeze({
-  HOST_POLICY_SYNC_STATUS: "skfiy.host_policy.sync_status",
-  HOST_POLICY_SYNC_REFRESH: "skfiy.host_policy.sync_refresh",
-  NATIVE_HEARTBEAT: "skfiy.native.heartbeat",
-  DEV_RELOAD_REQUEST: "skfiy.dev.reload",
-  PAGE_OBSERVE: "skfiy.page.observe",
-  PAGE_ACTION: "skfiy.page.action",
-  PAGE_SCREENSHOT: "skfiy.page.screenshot",
-  PAGE_CONTROL_WAKE: "skfiy.page_control.wake",
-  TABS_DISCOVER: "skfiy.tabs.discover",
-  NATIVE_MESSAGE: "skfiy.native.message"
-});
 
 let pendingHostPermissionOrigins = [];
 

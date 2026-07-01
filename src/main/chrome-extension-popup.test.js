@@ -2,18 +2,14 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MESSAGE_TYPES } from "../../chrome-extension/protocol.js";
 
 const extensionRoot = path.join(process.cwd(), "chrome-extension");
-const HOST_POLICY_SYNC_STATUS = "skfiy.host_policy.sync_status";
-const HOST_POLICY_SYNC_REFRESH = "skfiy.host_policy.sync_refresh";
-const NATIVE_HEARTBEAT = "skfiy.native.heartbeat";
-const DEV_RELOAD_REQUEST = "skfiy.dev.reload";
-const PAGE_OBSERVE = "skfiy.page.observe";
-const PAGE_ACTION = "skfiy.page.action";
-const PAGE_SCREENSHOT = "skfiy.page.screenshot";
-const PAGE_CONTROL_WAKE = "skfiy.page_control.wake";
-const TABS_DISCOVER = "skfiy.tabs.discover";
-const NATIVE_MESSAGE = "skfiy.native.message";
+const {
+  DEV_RELOAD_REQUEST, HOST_POLICY_SYNC_REFRESH, HOST_POLICY_SYNC_STATUS, NATIVE_HEARTBEAT,
+  NATIVE_MESSAGE, PAGE_ACTION, PAGE_CONTROL_WAKE, PAGE_OBSERVE, PAGE_SCREENSHOT,
+  TABS_DISCOVER
+} = MESSAGE_TYPES;
 
 function readExtensionFile(relativePath) {
   return readFileSync(path.join(extensionRoot, relativePath), "utf8");
@@ -33,7 +29,7 @@ function readStorageSelection(storage, keys) {
 
 function installPopupDocument() {
   const html = readExtensionFile("popup.html").replace(
-    '<script src="popup.js"></script>',
+    '<script type="module" src="popup.js"></script>',
     ""
   );
   document.open();
