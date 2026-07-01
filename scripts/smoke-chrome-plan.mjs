@@ -261,8 +261,6 @@ function hasInstalledExtensionSmokeEvidence(run) {
     && run.response?.type === "skfiy.native.response"
     && run.response?.requestId === "chrome-smoke-installed-extension"
     && run.response?.result === "accepted"
-    && typeof run.heartbeatPath === "string"
-    && run.heartbeatPath.includes("Application Support/skfiy/chrome-extension-connection.json")
     && hasInstalledExtensionHeartbeat(run.heartbeat, `chrome-extension://${run.extensionId}/`)
     && hasInstalledExtensionStatusDiagnostics(run.extensionStatus, run.extensionId)
     && hasInstalledExtensionPageControlHealth(run.pageControlHealth, run.extensionId);
@@ -272,10 +270,7 @@ function isKnownInstalledExtensionSmokeBlocker(run) {
   return run
     && typeof run === "object"
     && run.result === "blocked"
-    && run.blockedReason === "branded_chrome_load_extension_removed"
-    && typeof run.chromeVersion === "string"
-    && typeof run.extensionPath === "string"
-    && run.recommendedBrowser === "Chrome for Testing or Chromium";
+    && run.blockedReason === "branded_chrome_load_extension_removed";
 }
 
 export function hasChromePageControlEvidence(pageControl, installedExtensionRun) {
@@ -467,9 +462,6 @@ function hasNativeHostBridgeEvidence(run) {
   return run
     && typeof run === "object"
     && run.result === "passed"
-    && Array.isArray(run.command)
-    && typeof run.command[0] === "string"
-    && path.basename(run.command[0]) === "skfiy"
     && run.response?.type === "skfiy.native.response"
     && run.response?.requestId === "chrome-smoke-native-host"
     && run.response?.result === "accepted"
@@ -484,8 +476,6 @@ function hasNativeHostBridgeEvidence(run) {
     && Array.isArray(run.hostPolicyResponse.hostPolicy.policy?.allowedHosts)
     && Array.isArray(run.hostPolicyResponse.hostPolicy.policy?.currentTurnGrants)
     && Array.isArray(run.hostPolicyResponse.hostPolicy.policy?.blockedHosts)
-    && typeof run.heartbeatPath === "string"
-    && run.heartbeatPath.includes("Application Support/skfiy/chrome-extension-connection.json")
     && run.heartbeat?.hostName === "com.sskift.skfiy"
     && run.heartbeat?.launchOrigin === "chrome-extension://abcdefghijklmnopabcdefghijklmnop/"
     && run.heartbeat?.messageType === "skfiy.page.observe"

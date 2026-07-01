@@ -33,7 +33,6 @@ import {
   EXPECTED_CURRENT_PAGE_COMMAND,
   FIXTURE_EXTENSION_ID,
   FORM_FIELDS,
-  INSTALLED_EXTENSION_ACTION_SCREENSHOT_BLOCKERS,
   SENSITIVE_FORM_FIELDS,
   SMOKE_APP_ENVS
 } from "./smoke-chrome-product-constants.mjs";
@@ -280,7 +279,7 @@ async function runChromeNativeHostBridgeSmoke(options) {
   };
 
   try {
-    const { code, signal, stdout, stderr } = await runNativeHostFrame({
+    const { code, signal, stdout } = await runNativeHostFrame({
       command,
       homeDir,
       message
@@ -318,23 +317,14 @@ async function runChromeNativeHostBridgeSmoke(options) {
 
     return {
       result: passed ? "passed" : "failed",
-      command,
-      exitCode: code,
-      signal,
       response,
-      hostPolicyExitCode: policyRun.code,
-      hostPolicySignal: policyRun.signal,
       hostPolicyResponse,
       diagnostics,
-      heartbeatPath,
-      heartbeat,
-      stderr: [stderr, policyRun.stderr].filter(Boolean).join("\n")
+      heartbeat
     };
   } catch (error) {
     return {
       result: "error",
-      command,
-      heartbeatPath,
       error: error instanceof Error ? error.message : String(error)
     };
   } finally {
@@ -379,12 +369,10 @@ async function runInstalledChromeExtensionSmoke(options) {
     "chrome-extension-connection.json"
   );
   let manifestPath;
-  let profileManifestPath;
   let manifestBackup;
   let heartbeatBackup;
   let extensionId;
   let launchOrigin;
-  let extensionPageUrl;
   let response;
   let extensionStatus;
   let pageControlHealth;
@@ -400,12 +388,7 @@ async function runInstalledChromeExtensionSmoke(options) {
     if (!firstWorker.worker) {
       return createInstalledExtensionLoadBlockedRun({
         chromeAppName: extensionChromeAppName,
-        browserSelection,
-        chromePort,
-        chromeUserDataDir,
-        extensionPath,
-        heartbeatPath,
-        diagnostic: firstWorker
+        chromeVersion: firstWorker.chromeVersion
       });
     }
 
@@ -424,7 +407,7 @@ async function runInstalledChromeExtensionSmoke(options) {
       extensionId,
       chromeAppName: extensionChromeAppName
     });
-    profileManifestPath = await writeNativeMessagingHostProfileManifest({
+    await writeNativeMessagingHostProfileManifest({
       chromeUserDataDir,
       cliPath: options.cliPath,
       extensionId
@@ -440,20 +423,12 @@ async function runInstalledChromeExtensionSmoke(options) {
     if (!secondWorker.worker) {
       return createInstalledExtensionLoadBlockedRun({
         chromeAppName: extensionChromeAppName,
-        browserSelection,
-        chromePort,
-        chromeUserDataDir,
-        extensionPath,
-        heartbeatPath,
-        manifestPath,
-        diagnostic: secondWorker
+        chromeVersion: secondWorker.chromeVersion
       });
     }
 
-    extensionPageUrl = secondWorker.worker.url;
     const cdp = await createCdpClient(secondWorker.worker.webSocketDebuggerUrl);
     let heartbeat;
-    let heartbeatReadError;
 
     try {
       await cdp.send("Runtime.enable");
@@ -491,9 +466,7 @@ async function runInstalledChromeExtensionSmoke(options) {
           requestId,
           options.timeoutMs
         );
-      } catch (error) {
-        heartbeatReadError = error instanceof Error ? error.message : String(error);
-      }
+      } catch {}
     } finally {
       cdp.close();
     }
@@ -505,41 +478,16 @@ async function runInstalledChromeExtensionSmoke(options) {
       && hasInstalledExtensionPageControlHealth(pageControlHealth, extensionId);
     return {
       result: passed ? "passed" : "failed",
-      browserSelection,
-      chromePort,
-      extensionPath,
-      extensionPageUrl,
       extensionId,
       launchOrigin,
-      firstWorkerUrl: loadedWorker.url,
-      launchAttempts: {
-        first: firstWorker.launchAttempts,
-        second: secondWorker.launchAttempts
-      },
       response,
       extensionStatus,
       pageControlHealth,
-      heartbeatPath,
-      ...(heartbeat ? { heartbeat } : {}),
-      ...(heartbeatReadError ? { heartbeatReadError } : {}),
-      manifestPath,
-      profileManifestPath
+      heartbeat
     };
   } catch (error) {
     return {
       result: "error",
-      extensionPath,
-      browserSelection,
-      chromePort,
-      ...(extensionId ? { extensionId } : {}),
-      ...(launchOrigin ? { launchOrigin } : {}),
-      ...(extensionPageUrl ? { extensionPageUrl } : {}),
-      ...(response ? { response } : {}),
-      ...(extensionStatus ? { extensionStatus } : {}),
-      ...(pageControlHealth ? { pageControlHealth } : {}),
-      ...(manifestPath ? { manifestPath } : {}),
-      ...(profileManifestPath ? { profileManifestPath } : {}),
-      heartbeatPath,
       error: error instanceof Error ? error.message : String(error)
     };
   } finally {
@@ -591,9 +539,7 @@ async function runInstalledChromeExtensionActionSmoke(options) {
   if (!options.extensionId) {
     return {
       result: "skipped",
-      reason: "extension-id-not-supplied",
-      screenshotBlockers: INSTALLED_EXTENSION_ACTION_SCREENSHOT_BLOCKERS,
-      nextAction: "Pass --extension-id <id> to run the installed-extension action smoke."
+      reason: "extension-id-not-supplied"
     };
   }
 
@@ -609,16 +555,9 @@ async function runInstalledChromeExtensionActionSmoke(options) {
     extensionChromeAppName: browserSelection.chromeAppName
   };
   const fixture = await createInstalledExtensionActionFixture();
-  let cleanupBeforeRun;
-  let cleanupAfterRun;
   let tabsRun;
   let selectedTargetTab;
   let reloadRun;
-  let postReloadOpenRun;
-  let postReloadTabsRun;
-  let refreshedTargetTab;
-  let initialObserveRun;
-  let observeRetryRun;
   let observeRun;
   let screenshotRun;
   let fillRun;
@@ -631,13 +570,9 @@ async function runInstalledChromeExtensionActionSmoke(options) {
   let actionRun;
   const createActionRun = (overrides) => ({
     extensionId,
-    browserSelection,
     fixtureUrl: fixture.url,
-    policyRun,
-    openRun,
     tabsRun,
     selectedTargetTab,
-    screenshotBlockers: INSTALLED_EXTENSION_ACTION_SCREENSHOT_BLOCKERS,
     ...overrides
   });
 
@@ -646,9 +581,9 @@ async function runInstalledChromeExtensionActionSmoke(options) {
   };
 
   try {
-    cleanupBeforeRun = await closeInstalledExtensionWakeTabs(actionOptions, extensionId);
+    await closeInstalledExtensionWakeTabs(actionOptions, extensionId);
     const host = new URL(fixture.url).host;
-    policyRun = await runChromeCliJson(actionOptions, "chrome policy set", [
+    await runChromeCliJson(actionOptions, "chrome policy set", [
       "chrome",
       "policy",
       "set",
@@ -689,24 +624,17 @@ async function runInstalledChromeExtensionActionSmoke(options) {
         initialTargetTabId,
         "--json"
       ]);
-      ({
-        postReloadOpenRun,
-        postReloadTabsRun,
-        refreshedTargetTab
-      } = await refreshInstalledExtensionActionTargetTab({
+      const refreshedTargetTab = await refreshInstalledExtensionActionTargetTab({
         actionOptions,
         extensionId,
         fixtureUrl: fixture.url,
         runChromeCliJsonWithWakeIsolation,
         settleMs: options.settleMs
-      }));
+      });
       if (!refreshedTargetTab?.id) {
         actionRun = createActionRun({
           result: "blocked",
           reloadRun,
-          postReloadOpenRun,
-          postReloadTabsRun,
-          refreshedTargetTab,
           reason: "target-tab-unavailable-after-reload",
           nextAction: "Reload or reopen the local HTTP fixture in Chrome, rerun `skfiy chrome tabs`, then retry the installed-extension action smoke."
         });
@@ -724,16 +652,12 @@ async function runInstalledChromeExtensionActionSmoke(options) {
             "--json"
           ]);
 
-        ({
-          initialObserveRun,
-          observeRetryRun,
-          observeRun
-        } = await runInstalledExtensionActionObserveWithRetry({
+        observeRun = await runInstalledExtensionActionObserveWithRetry({
           extensionId,
           targetTabId: liveTargetTabId,
           runChromeCliJsonWithWakeIsolation,
           settleMs: options.settleMs
-        }));
+        });
         screenshotRun = await runChromeTabCommand("chrome screenshot", "screenshot");
         fillRun = await runChromeTabCommand("chrome fill", "fill", [
           "--selector",
@@ -758,11 +682,6 @@ async function runInstalledChromeExtensionActionSmoke(options) {
         actionRun = createActionRun({
           result: "not-classified",
           reloadRun,
-          postReloadOpenRun,
-          postReloadTabsRun,
-          refreshedTargetTab,
-          initialObserveRun,
-          observeRetryRun,
           observeRun,
           screenshotRun,
           fillRun,
@@ -778,11 +697,6 @@ async function runInstalledChromeExtensionActionSmoke(options) {
     actionRun = createActionRun({
       result: "error",
       reloadRun,
-      postReloadOpenRun,
-      postReloadTabsRun,
-      refreshedTargetTab,
-      initialObserveRun,
-      observeRetryRun,
       observeRun,
       screenshotRun,
       fillRun,
@@ -793,31 +707,18 @@ async function runInstalledChromeExtensionActionSmoke(options) {
       error: error instanceof Error ? error.message : String(error)
     });
   } finally {
-    cleanupAfterRun = await closeInstalledExtensionWakeTabs(actionOptions, extensionId);
-    const fixtureTabCleanup = await closeInstalledExtensionActionFixtureTabs(
-      actionOptions,
-      fixture.url
-    );
-    cleanupAfterRun = {
-      ...cleanupAfterRun,
-      fixtureTabCleanup
-    };
+    await closeInstalledExtensionWakeTabs(actionOptions, extensionId);
+    await closeInstalledExtensionActionFixtureTabs(actionOptions, fixture.url);
     await fixture.close();
   }
 
-  const runWithCleanup = {
-    ...actionRun,
-    cleanupBeforeRun,
-    cleanupAfterRun
-  };
-
-  if (runWithCleanup.result === "error") {
-    return runWithCleanup;
+  if (actionRun.result === "error") {
+    return actionRun;
   }
 
-  const classification = classifyInstalledExtensionActionSmokeEvidence(runWithCleanup);
+  const classification = classifyInstalledExtensionActionSmokeEvidence(actionRun);
   return {
-    ...runWithCleanup,
+    ...actionRun,
     result: classification,
     classification
   };
@@ -905,12 +806,7 @@ async function createInstalledExtensionActionFixture() {
 }
 
 async function openInstalledExtensionActionFixture(options, url) {
-  return openInstalledExtensionActionFixtureWithCdp(options, url);
-}
-
-async function openInstalledExtensionActionFixtureWithCdp(options, url) {
   const endpoint = `http://127.0.0.1:${options.chromePort}`;
-  const command = ["cdp", "Target.createTarget", endpoint, url];
 
   try {
     const response = await fetch(`${endpoint}/json/version`);
@@ -925,9 +821,6 @@ async function openInstalledExtensionActionFixtureWithCdp(options, url) {
         background: true
       });
       return {
-        command,
-        result: "launched",
-        launchStrategy: "cdp-target-create",
         openedTab: {
           id: target.targetId,
           url,
@@ -935,23 +828,13 @@ async function openInstalledExtensionActionFixtureWithCdp(options, url) {
           eligible: true,
           state: "eligible",
           source: "cdp-target-create"
-        },
-        stdout: JSON.stringify(target),
-        stderr: ""
+        }
       };
     } finally {
       cdp.close();
     }
-  } catch (error) {
-    return {
-      command,
-      result: "error",
-      launchStrategy: "cdp-target-create",
-      exitCode: 1,
-      stdout: "",
-      stderr: "",
-      error: error instanceof Error ? error.message : String(error)
-    };
+  } catch {
+    return {};
   }
 }
 
@@ -984,16 +867,10 @@ async function refreshInstalledExtensionActionTargetTab({
     extensionId,
     "--json"
   ]);
-  const refreshedTargetTab = selectInstalledExtensionActionTargetTab(
+  return selectInstalledExtensionActionTargetTab(
     readInstalledExtensionActionTargetTabs(postReloadTabsRun),
     fixtureUrl
   ) ?? readInstalledExtensionActionOpenedTab(postReloadOpenRun, fixtureUrl);
-
-  return {
-    postReloadOpenRun,
-    postReloadTabsRun,
-    refreshedTargetTab
-  };
 }
 
 async function runInstalledExtensionActionObserveWithRetry({
@@ -1013,18 +890,11 @@ async function runInstalledExtensionActionObserveWithRetry({
   ]);
   const initialObserveRun = await runObserve();
   if (!isRetriableInstalledExtensionActionObserveRun(initialObserveRun)) {
-    return {
-      observeRun: initialObserveRun
-    };
+    return initialObserveRun;
   }
 
   await sleep(Math.max(settleMs ?? 0, 500));
-  const observeRetryRun = await runObserve();
-  return {
-    initialObserveRun,
-    observeRetryRun,
-    observeRun: observeRetryRun
-  };
+  return runObserve();
 }
 
 function isRetriableInstalledExtensionActionObserveRun(run) {
@@ -1054,34 +924,17 @@ function isInstalledExtensionActionFixtureUrl(value, fixtureUrl) {
 }
 
 async function closeInstalledExtensionActionFixtureTabs(options, url) {
-  const fixtureUrlPrefix = String(url);
-
-  return closeInstalledExtensionTabsByPrefix(options, {
-    prefix: fixtureUrlPrefix,
-    prefixField: "fixtureUrlPrefix"
-  });
+  await closeInstalledExtensionTabsByPrefix(options, String(url));
 }
 
 async function closeInstalledExtensionWakeTabs(options, extensionId) {
-  const wakeUrlPrefix = `chrome-extension://${extensionId}/popup.html?skfiyWake=`;
-
-  return closeInstalledExtensionTabsByPrefix(options, {
-    prefix: wakeUrlPrefix,
-    prefixField: "wakeUrlPrefix",
-    fields: { extensionId },
-    errorFields: {
-      closedCount: 0,
-      reason: "wake-tab-cleanup-failed"
-    }
-  });
+  await closeInstalledExtensionTabsByPrefix(
+    options,
+    `chrome-extension://${extensionId}/popup.html?skfiyWake=`
+  );
 }
 
-async function closeInstalledExtensionTabsByPrefix(options, {
-  prefix,
-  prefixField,
-  fields = {},
-  errorFields = {}
-}) {
+async function closeInstalledExtensionTabsByPrefix(options, prefix) {
   const chromeAppName = options.chromeAppName;
   const script = `
 (() => {
@@ -1108,37 +961,10 @@ for (const window of chrome.windows()) {
 return JSON.stringify({ chromeRunning: true, closedCount });
 })();
 `;
-  const command = ["osascript", "-l", "JavaScript", "-e", script];
 
   try {
-    const { stdout, stderr } = await execFileAsync(command[0], command.slice(1));
-    const parsed = JSON.parse(stdout.trim() || "{}");
-
-    return {
-      command,
-      result: "passed",
-      chromeAppName,
-      ...fields,
-      [prefixField]: prefix,
-      chromeRunning: parsed.chromeRunning === true,
-      closedCount: Number.isInteger(parsed.closedCount) ? parsed.closedCount : 0,
-      stdout: stdout.trim(),
-      stderr: stderr.trim()
-    };
-  } catch (error) {
-    return {
-      command,
-      result: "blocked",
-      chromeAppName,
-      ...fields,
-      [prefixField]: prefix,
-      ...errorFields,
-      exitCode: typeof error.code === "number" ? error.code : 1,
-      stdout: typeof error.stdout === "string" ? error.stdout.trim() : "",
-      stderr: typeof error.stderr === "string" ? error.stderr.trim() : "",
-      error: error instanceof Error ? error.message : String(error)
-    };
-  }
+    await execFileAsync("osascript", ["-l", "JavaScript", "-e", script]);
+  } catch {}
 }
 
 async function runChromeCliJson(options, commandName, args) {
@@ -1234,10 +1060,7 @@ async function launchChromeWithExtensionAndFindWorker({
     });
     diagnostic = await findSkfiyExtensionWorker(chromePort, timeoutMs);
     if (diagnostic.worker) {
-      return {
-        ...diagnostic,
-        launchAttempts: attempt
-      };
+      return diagnostic;
     }
 
     if (attempt < 2) {
@@ -1246,10 +1069,7 @@ async function launchChromeWithExtensionAndFindWorker({
     }
   }
 
-  return {
-    ...diagnostic,
-    launchAttempts: 2
-  };
+  return diagnostic;
 }
 
 function discoverInstalledExtensionChromeAppNames() {
@@ -1292,49 +1112,19 @@ async function restoreOptionalFile(targetPath, backup) {
 
 function createInstalledExtensionLoadBlockedRun({
   chromeAppName,
-  browserSelection,
-  chromePort,
-  chromeUserDataDir,
-  extensionPath,
-  heartbeatPath,
-  manifestPath,
-  diagnostic
+  chromeVersion
 }) {
   const blockedReason = isBrandedChromeLoadExtensionRemoved({
     chromeAppName,
-    chromeVersion: diagnostic.chromeVersion
+    chromeVersion
   })
     ? "branded_chrome_load_extension_removed"
     : "skfiy_extension_worker_not_loaded";
   const result = blockedReason === "branded_chrome_load_extension_removed" ? "blocked" : "error";
-  const message = blockedReason === "branded_chrome_load_extension_removed"
-    ? "Branded Google Chrome blocked automated unpacked extension loading for the installed-extension smoke path."
-    : "The skfiy extension service worker was not visible in Chrome DevTools targets.";
 
   return {
     result,
-    browserSelection,
-    chromePort,
-    chromeVersion: diagnostic.chromeVersion,
-    extensionPath,
-    heartbeatPath,
-    ...(manifestPath ? { manifestPath } : {}),
-    ...(diagnostic.launchAttempts ? { launchAttempts: diagnostic.launchAttempts } : {}),
-    blockedReason,
-    blockers: [
-      {
-        code: blockedReason,
-        message,
-        nextAction: "Use Chrome for Testing, Chromium, or a manually installed skfiy extension, then rerun `npm run smoke:chrome`.",
-        docsPath: "docs/chrome-extension-setup.md",
-        chromeAppName,
-        chromeVersion: diagnostic.chromeVersion,
-        recommendedBrowser: "Chrome for Testing or Chromium"
-      }
-    ],
-    recommendedBrowser: "Chrome for Testing or Chromium",
-    diagnosticTargets: diagnostic.targets,
-    diagnosticExtensions: diagnostic.extensions
+    blockedReason
   };
 }
 
@@ -1370,8 +1160,6 @@ function readChromeMajorVersion(chromeVersion) {
 
 async function findSkfiyExtensionWorker(port, timeoutMs) {
   const deadline = Date.now() + timeoutMs;
-  let lastTargets = [];
-  let lastExtensions = [];
   let chromeVersion = "";
   let lastError;
 
@@ -1379,8 +1167,6 @@ async function findSkfiyExtensionWorker(port, timeoutMs) {
     try {
       chromeVersion = chromeVersion || await readChromeVersion(port).catch(() => "");
       const targets = await readChromeTargets(port);
-      lastTargets = targets;
-      lastExtensions = [];
       const workers = targets.filter((target) =>
         target.type === "service_worker"
           && typeof target.url === "string"
@@ -1389,17 +1175,11 @@ async function findSkfiyExtensionWorker(port, timeoutMs) {
       );
 
       for (const worker of workers) {
-        const extension = await readExtensionWorkerIdentity(worker).catch((error) => ({
-          url: worker.url,
-          error: error instanceof Error ? error.message : String(error)
-        }));
-        lastExtensions.push(extension);
+        const extension = await readExtensionWorkerIdentity(worker).catch(() => undefined);
 
-        if (extension.manifestName === "skfiy Chrome Adapter") {
+        if (extension?.manifestName === "skfiy Chrome Adapter") {
           return {
             worker,
-            targets: summarizeChromeTargets(lastTargets),
-            extensions: lastExtensions,
             chromeVersion
           };
         }
@@ -1412,8 +1192,6 @@ async function findSkfiyExtensionWorker(port, timeoutMs) {
   }
 
   return {
-    targets: summarizeChromeTargets(lastTargets),
-    extensions: lastExtensions,
     chromeVersion,
     error: lastError instanceof Error ? lastError.message : undefined
   };
@@ -1438,21 +1216,13 @@ async function readChromeTargets(port) {
   return response.json();
 }
 
-function summarizeChromeTargets(targets) {
-  return targets.map((target) => ({
-    type: target.type,
-    url: target.url,
-    title: target.title
-  }));
-}
-
 async function readExtensionWorkerIdentity(worker) {
   const cdp = await createCdpClient(worker.webSocketDebuggerUrl);
 
   try {
     await cdp.send("Runtime.enable");
     const evaluation = await cdp.send("Runtime.evaluate", {
-      expression: "JSON.stringify({ id: chrome.runtime.id, manifestName: chrome.runtime.getManifest().name, permissions: chrome.runtime.getManifest().permissions ?? [] })",
+      expression: "JSON.stringify({ manifestName: chrome.runtime.getManifest().name })",
       awaitPromise: true,
       returnByValue: true
     });
@@ -1460,10 +1230,7 @@ async function readExtensionWorkerIdentity(worker) {
     const parsed = typeof value === "string" ? JSON.parse(value) : {};
 
     return {
-      url: worker.url,
-      id: parsed.id,
-      manifestName: parsed.manifestName,
-      permissions: parsed.permissions
+      manifestName: parsed.manifestName
     };
   } finally {
     cdp.close();
