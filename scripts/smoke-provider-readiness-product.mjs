@@ -187,8 +187,6 @@ async function main() {
 
   const evidence = {
     timestamp: new Date().toISOString(),
-    cliStdout: "",
-    cliStderr: "",
     result: "not-run"
   };
   let smokeLock;
@@ -205,8 +203,6 @@ async function main() {
     dashboardProcess = launched.child;
     evidence.pid = dashboardProcess.pid;
     evidence.cliOutput = launched.cliOutput;
-    evidence.cliStdout = launched.stdout;
-    evidence.cliStderr = launched.stderr;
     const providerSettingsResponse = await readJsonResponse(
       new URL("/api/provider-settings", launched.cliOutput.url).toString(),
       options.timeoutMs
@@ -278,9 +274,7 @@ function launchDashboardCli(options) {
 
         settle(() => resolve({
           child,
-          cliOutput,
-          stdout,
-          stderr
+          cliOutput
         }));
       } catch {
         // Pretty-printed JSON can arrive in multiple chunks while the dashboard stays running.
@@ -374,8 +368,6 @@ async function terminateDashboardProcess(child) {
 }
 
 function trimProviderReadinessSmokeEvidence(evidence) {
-  delete evidence.cliStdout;
-  delete evidence.cliStderr;
   evidence.cliOutput = summarizeDashboardCliOutput(evidence.cliOutput);
   evidence.providerSettingsResponse = summarizeProviderSettingsResponse(evidence.providerSettingsResponse);
 }

@@ -237,10 +237,7 @@ export function trimChromeSmokeEvidence(evidence) {
 
   for (const field of [
     "appLaunchViaOpen",
-    "chromeLaunchViaOpen",
-    "runtimeStatus",
-    "startupWarnings",
-    "appPolicySettings"
+    "chromeLaunchViaOpen"
   ]) {
     delete record[field];
   }
@@ -258,7 +255,6 @@ export function trimChromeSmokeEvidence(evidence) {
     record[field] = summarizeChromeSmokeRun(record[field]);
   }
 
-  record.permissions = summarizeChromeSmokePermissions(record.permissions);
   record.pageControl = summarizeChromeSmokePageControl(record.pageControl);
 }
 
@@ -308,26 +304,6 @@ function summarizeChromeSmokePageControl(pageControl) {
       ? record.blockers.map((blocker) => pickRecordFields(blocker, ["code", "reason", "message"])).filter(Boolean)
       : undefined
   });
-}
-
-function summarizeChromeSmokePermissions(permissions) {
-  const record = readRecord(permissions);
-  if (!record) {
-    return permissions;
-  }
-
-  return compactRecord({
-    screenRecording: readChromeSmokePermissionState(record.screenRecording),
-    accessibility: readChromeSmokePermissionState(record.accessibility),
-    finderAutomation: readChromeSmokePermissionState(record.finderAutomation)
-  });
-}
-
-function readChromeSmokePermissionState(value) {
-  const record = readRecord(value);
-  const state = record?.state ?? record?.status ?? value;
-
-  return typeof state === "string" ? state : undefined;
 }
 
 function summarizeChromeSmokePermission(permission) {

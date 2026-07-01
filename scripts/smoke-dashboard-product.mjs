@@ -179,8 +179,6 @@ async function main() {
 
   const evidence = {
     timestamp: new Date().toISOString(),
-    cliStdout: "",
-    cliStderr: "",
     tokenLeakDetected: false,
     result: "not-run"
   };
@@ -202,8 +200,6 @@ async function main() {
     dashboardProcess = launched.child;
     evidence.pid = dashboardProcess.pid;
     evidence.cliOutput = launched.cliOutput;
-    evidence.cliStdout = launched.stdout;
-    evidence.cliStderr = launched.stderr;
     evidence.descriptorResponse = await readJsonResponse(
       new URL("/descriptor.json", launched.cliOutput.url).toString(),
       options.timeoutMs
@@ -219,8 +215,8 @@ async function main() {
       timeoutMs: options.timeoutMs
     });
     evidence.tokenLeakDetected = hasTokenLeak([
-      evidence.cliStdout,
-      evidence.cliStderr,
+      launched.stdout,
+      launched.stderr,
       JSON.stringify(evidence.descriptorResponse),
       JSON.stringify(evidence.snapshotResponse),
       JSON.stringify(evidence.reactContentEvidence),
@@ -418,8 +414,6 @@ function hasTokenLeak(parts) {
 }
 
 function trimDashboardSmokeEvidence(evidence) {
-  delete evidence.cliStdout;
-  delete evidence.cliStderr;
   evidence.cliOutput = summarizeDashboardCliOutput(evidence.cliOutput);
   evidence.descriptorResponse = summarizeDescriptorResponse(evidence.descriptorResponse);
   evidence.snapshotResponse = summarizeSnapshotResponse(evidence.snapshotResponse);

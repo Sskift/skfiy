@@ -104,7 +104,6 @@ async function main() {
           returnByValue: true
         });
 
-        await readRendererEvidence(cdp, evidence);
         const currentPageRun = await runChromeBringYourOwnCurrentPageCommand(
           cdp,
           options,
@@ -171,7 +170,6 @@ async function main() {
         options
       );
 
-      await readRendererEvidence(cdp, evidence);
       evidence.result = classifyChromeSmokeEvidence({
         ...evidence,
         events: primaryEvents,
@@ -1885,22 +1883,6 @@ async function runChromeClassifiedSmokeRun(cdp, evidence, options, {
       ...(expectedText ? { expectedText } : {})
     })
   };
-}
-
-async function readRendererEvidence(cdp, evidence) {
-  for (const [field, expression] of Object.entries({
-    permissions: "window.skfiy.getPermissions()",
-    runtimeStatus: "window.skfiy.getRuntimeStatus()",
-    startupWarnings: "window.skfiy.getStartupWarnings()",
-    appPolicySettings: "window.skfiy.getAppPolicySettings()"
-  })) {
-    const result = await cdp.send("Runtime.evaluate", {
-      expression,
-      awaitPromise: true,
-      returnByValue: true
-    });
-    evidence[field] = result.result?.value;
-  }
 }
 
 async function waitForChromeEndpoint(port, timeoutMs) {
