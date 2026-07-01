@@ -126,7 +126,6 @@ type ChromeExtensionRegistrationStatus = {
 };
 
 type ChromeSetupGuideInput = {
-  extensionState: string;
   nativeHostState: string;
   liveConnection: string;
   extensionIds: string[];
@@ -2499,8 +2498,7 @@ function createChromeExtensionAdapterStatus(
       : {}),
     ...(hostPolicy ? { hostPolicy } : {})
   };
-  const createSetupFields = (extensionState: string, nativeHostState: string) => createChromeRecoveryFields({
-    extensionState,
+  const createSetupFields = (nativeHostState: string) => createChromeRecoveryFields({
     nativeHostState,
     liveConnection: readConnectionState(connection),
     extensionIds: readExtensionIdsFromAdapterInput(nativeHost),
@@ -2526,7 +2524,7 @@ function createChromeExtensionAdapterStatus(
     return withPageCapabilities({
       state: "connected",
       ...common,
-      ...createSetupFields("connected", readString(nativeHost.state) ?? "unknown")
+      ...createSetupFields(readString(nativeHost.state) ?? "unknown")
     });
   }
 
@@ -2534,7 +2532,7 @@ function createChromeExtensionAdapterStatus(
     return withPageCapabilities({
       state: "native-host-installed",
       ...common,
-      ...createSetupFields("native-host-installed", "installed"),
+      ...createSetupFields("installed"),
       reason: "Chrome extension native-message heartbeat is stale."
     });
   }
@@ -2543,7 +2541,7 @@ function createChromeExtensionAdapterStatus(
     return withPageCapabilities({
       state: "native-host-installed",
       ...common,
-      ...createSetupFields("native-host-installed", "installed"),
+      ...createSetupFields("installed"),
       reason: "Chrome Native Messaging host is installed; no live Chrome extension connection has been observed yet."
     });
   }
@@ -2552,7 +2550,7 @@ function createChromeExtensionAdapterStatus(
     return withPageCapabilities({
       state: "native-host-missing",
       ...common,
-      ...createSetupFields("native-host-missing", "missing"),
+      ...createSetupFields("missing"),
       reason: "Chrome Native Messaging host manifest is not installed."
     });
   }
@@ -2561,7 +2559,7 @@ function createChromeExtensionAdapterStatus(
     return withPageCapabilities({
       state: "native-host-cli-missing",
       ...common,
-      ...createSetupFields("native-host-cli-missing", "cli-missing"),
+      ...createSetupFields("cli-missing"),
       reason: "The Chrome Native Messaging host cannot run because the packaged skfiy CLI is missing."
     });
   }
@@ -2570,7 +2568,7 @@ function createChromeExtensionAdapterStatus(
     return withPageCapabilities({
       state: "native-host-mismatched",
       ...common,
-      ...createSetupFields("native-host-mismatched", "mismatched"),
+      ...createSetupFields("mismatched"),
       reason: "Chrome Native Messaging host manifest points at a different skfiy CLI."
     });
   }
@@ -2579,7 +2577,7 @@ function createChromeExtensionAdapterStatus(
     return withPageCapabilities({
       state: "native-host-invalid",
       ...common,
-      ...createSetupFields("native-host-invalid", "invalid"),
+      ...createSetupFields("invalid"),
       reason: "Chrome Native Messaging host manifest is invalid."
     });
   }
@@ -2593,11 +2591,11 @@ function createChromeExtensionAdapterStatus(
 
 function createChromeRecoveryFields(input: ChromeSetupGuideInput): Record<string, unknown> {
   return {
-    nextAction: createChromeSetupGuideOutput(input).nextAction
+    nextAction: createChromeRecoveryNextAction(input)
   };
 }
 
-function createChromeSetupGuideOutput(input: ChromeSetupGuideInput): Record<string, unknown> {
+function createChromeRecoveryNextAction(input: ChromeSetupGuideInput): string {
   const extensionIds = dedupeStrings(input.extensionIds);
   const nativeHostState = readChromeNativeHostSetupState(input.nativeHostState);
   const hostPolicy = input.hostPolicy ?? createDefaultChromeHostPolicyForSetupGuide();
@@ -2623,12 +2621,7 @@ function createChromeSetupGuideOutput(input: ChromeSetupGuideInput): Record<stri
         input,
         extensionIds
       });
-  const nextAction = createChromeNextAction(setupGuide);
-
-  return {
-    ...setupGuide,
-    nextAction
-  };
+  return createChromeNextAction(setupGuide);
 }
 
 function createUnknownChromeSetupGuide({
@@ -3627,8 +3620,7 @@ async function runChromeNativeHostCli({
       extensionIds: invocation.options.extensionIds
     }, io);
     const extension = createChromeExtensionAdapterStatus(nativeHost, extensionConnection, hostPolicy);
-    const setupGuide = createChromeSetupGuideOutput({
-      extensionState: readString(extension.state) ?? "unknown",
+    const nextAction = createChromeRecoveryNextAction({
       nativeHostState: nativeHost.state,
       liveConnection: readString(extension.liveConnection) ?? readConnectionState(extensionConnection),
       extensionIds: invocation.options.extensionIds,
@@ -3647,10 +3639,9 @@ async function runChromeNativeHostCli({
       executesSystemMutation: false,
       extension: {
         ...extension,
-        nextAction: setupGuide.nextAction
+        nextAction
       },
-      nativeHost,
-      setupGuide
+      nativeHost
     }, null, 2)}\n`);
     return 0;
   }

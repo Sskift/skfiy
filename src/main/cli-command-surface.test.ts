@@ -2248,12 +2248,11 @@ describe("CLI command surface", () => {
         },
         pageSafety: {
           state: "needs-action"
-        }
-      },
-      setupGuide: {
-        state: "ready"
+        },
+        nextAction: expect.any(String)
       }
     });
+    expect(output).not.toHaveProperty("setupGuide");
     expect(output.extension).not.toHaveProperty("setupGuide");
   });
 
@@ -2320,12 +2319,11 @@ describe("CLI command surface", () => {
         },
         pageSafety: {
           state: "ready"
-        }
-      },
-      setupGuide: {
-        state: "ready"
+        },
+        nextAction: expect.any(String)
       }
     });
+    expect(output).not.toHaveProperty("setupGuide");
     expect(output.extension).not.toHaveProperty("setupGuide");
   });
 
