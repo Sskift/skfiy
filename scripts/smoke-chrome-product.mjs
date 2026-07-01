@@ -63,8 +63,6 @@ async function main() {
 
   const chromeEndpoint = options.currentPageEndpoint ?? `http://127.0.0.1:${options.chromePort}`;
   const evidence = {
-    appLaunchViaOpen: true,
-    chromeLaunchViaOpen: options.currentPageEndpoint ? false : true,
     result: "not-run"
   };
   let smokeLock;
@@ -1834,13 +1832,10 @@ async function runChromeBringYourOwnCurrentPageCommand(cdp, options, evidence) {
   return {
     ...run,
     chromeEndpoint: options.currentPageEndpoint,
-    appLaunchViaOpen: true,
-    chromeLaunchViaOpen: false,
     result: classifyChromeBringYourOwnCurrentPageEvidence({
       ...evidence,
       ...run,
-      chromeEndpoint: options.currentPageEndpoint,
-      chromeLaunchViaOpen: false
+      chromeEndpoint: options.currentPageEndpoint
     })
   };
 }

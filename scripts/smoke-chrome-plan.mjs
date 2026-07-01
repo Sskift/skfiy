@@ -185,8 +185,6 @@ export function classifyChromeSmokeEvidence({
   events = [],
   extractedText = "",
   expectedText = EXPECTED_TEXT,
-  appLaunchViaOpen = false,
-  chromeLaunchViaOpen = false,
   nativeHostBridgeRun,
   installedExtensionRun,
   pageControl,
@@ -215,9 +213,7 @@ export function classifyChromeSmokeEvidence({
   }
 
   if (
-    appLaunchViaOpen !== true
-    || chromeLaunchViaOpen !== true
-    || !hasChromeReadinessDiagnostics(readinessDiagnostics)
+    !hasChromeReadinessDiagnostics(readinessDiagnostics)
     || !hasNativeHostBridgeEvidence(nativeHostBridgeRun)
     || !hasInstalledExtensionSmokeEvidence(installedExtensionRun)
     || !hasChromePageControlEvidence(pageControl, installedExtensionRun)
@@ -233,13 +229,6 @@ export function trimChromeSmokeEvidence(evidence) {
   const record = readRecord(evidence);
   if (!record) {
     return;
-  }
-
-  for (const field of [
-    "appLaunchViaOpen",
-    "chromeLaunchViaOpen"
-  ]) {
-    delete record[field];
   }
 
   for (const field of [
@@ -739,9 +728,7 @@ function hasChromeReadinessDiagnostics(diagnostics) {
 export function classifyChromeCurrentPageSmokeEvidence({
   events = [],
   pageSnapshot,
-  expectedText = EXPECTED_TEXT,
-  appLaunchViaOpen = false,
-  chromeLaunchViaOpen = false
+  expectedText = EXPECTED_TEXT
 }) {
   const last = events.at(-1);
 
@@ -762,9 +749,7 @@ export function classifyChromeCurrentPageSmokeEvidence({
   }
 
   if (
-    appLaunchViaOpen !== true
-    || chromeLaunchViaOpen !== true
-    || !hasChromeCurrentPageSnapshotEvidence(events, pageSnapshot, expectedText)
+    !hasChromeCurrentPageSnapshotEvidence(events, pageSnapshot, expectedText)
     || hasTaskEventMessage(events, "Verified navigate:")
   ) {
     return "failed";
@@ -776,8 +761,6 @@ export function classifyChromeCurrentPageSmokeEvidence({
 export function classifyChromeBringYourOwnCurrentPageEvidence({
   events = [],
   pageSnapshot,
-  appLaunchViaOpen = false,
-  chromeLaunchViaOpen = false,
   chromeEndpoint
 }) {
   const last = events.at(-1);
@@ -806,9 +789,7 @@ export function classifyChromeBringYourOwnCurrentPageEvidence({
   }
 
   if (
-    appLaunchViaOpen !== true
-    || chromeLaunchViaOpen !== false
-    || typeof chromeEndpoint !== "string"
+    typeof chromeEndpoint !== "string"
     || chromeEndpoint.length === 0
     || !hasBringYourOwnChromeCurrentPageSnapshotEvidence(events, pageSnapshot)
     || hasTaskEventMessage(events, "Verified navigate:")
