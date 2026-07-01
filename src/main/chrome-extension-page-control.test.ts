@@ -39,6 +39,17 @@ function createConnectionIo(record: Record<string, unknown> | (() => string)): C
   };
 }
 
+function createReadyPageControlIo(overrides: Record<string, unknown> = {}): ChromeNativeHostIo {
+  return createConnectionIo({
+    messageType: "skfiy.page.observe",
+    requestId: "page-control-health-tab_activated-1",
+    pageControl: {
+      state: "ready"
+    },
+    ...overrides
+  });
+}
+
 function invokePageControl(
   overrides: Partial<ChromeExtensionPageControlInput> & Pick<ChromeExtensionPageControlInput, "action">
 ) {
@@ -49,6 +60,21 @@ function invokePageControl(
     generatedAt: GENERATED_AT,
     opener: vi.fn(async () => undefined),
     wait: async () => undefined,
+    ...overrides
+  });
+}
+
+function invokeFillPageControl(
+  io: ChromeNativeHostIo,
+  overrides: Partial<ChromeExtensionPageControlInput> = {}
+) {
+  return invokePageControl({
+    action: "fill",
+    selector: "#name",
+    text: "skfiy",
+    requestId: "page-control-fill-cli-current",
+    io,
+    pollTimeoutMs: 1,
     ...overrides
   });
 }
@@ -138,12 +164,7 @@ describe("Chrome extension page control invoker", () => {
   });
 
   it("verifies a screenshot command preserved under a later readiness heartbeat", async () => {
-    const io = createConnectionIo({
-      messageType: "skfiy.page.observe",
-      requestId: "page-control-health-tab_activated-1",
-      pageControl: {
-        state: "ready"
-      },
+    const io = createReadyPageControlIo({
       latestCommand: {
         observedAt: "2026-06-21T10:10:00.100Z",
         messageType: "skfiy.page.screenshot",
@@ -184,12 +205,7 @@ describe("Chrome extension page control invoker", () => {
     const opener = vi.fn(async (url: string) => {
       openedUrls.push(url);
     });
-    const io = createConnectionIo({
-      messageType: "skfiy.page.observe",
-      requestId: "page-control-health-tab_activated-1",
-      pageControl: {
-        state: "ready"
-      },
+    const io = createReadyPageControlIo({
       latestCommand: {
         observedAt: "2026-06-21T10:10:00.100Z",
         messageType: "skfiy.page.action",
@@ -247,14 +263,7 @@ describe("Chrome extension page control invoker", () => {
       }
     });
 
-    const result = await invokePageControl({
-      action: "fill",
-      selector: "#name",
-      text: "skfiy",
-      requestId: "page-control-fill-cli-current",
-      io,
-      pollTimeoutMs: 1
-    });
+    const result = await invokeFillPageControl(io);
 
     expect(result).toMatchObject({
       result: "blocked",
@@ -303,14 +312,7 @@ describe("Chrome extension page control invoker", () => {
       }
     });
 
-    const result = await invokePageControl({
-      action: "fill",
-      selector: "#name",
-      text: "skfiy",
-      requestId: "page-control-fill-cli-current",
-      io,
-      pollTimeoutMs: 1
-    });
+    const result = await invokeFillPageControl(io);
 
     expect(result).toMatchObject({
       result: "blocked",
@@ -350,14 +352,7 @@ describe("Chrome extension page control invoker", () => {
       }
     });
 
-    const result = await invokePageControl({
-      action: "fill",
-      selector: "#name",
-      text: "skfiy",
-      requestId: "page-control-fill-cli-current",
-      io,
-      pollTimeoutMs: 1
-    });
+    const result = await invokeFillPageControl(io);
 
     expect(result).toMatchObject({
       result: "blocked",
@@ -407,12 +402,7 @@ describe("Chrome extension page control invoker", () => {
   });
 
   it("verifies preserved command payload for the current request id", async () => {
-    const io = createConnectionIo({
-      messageType: "skfiy.page.observe",
-      requestId: "page-control-health-tab_activated-1",
-      pageControl: {
-        state: "ready"
-      },
+    const io = createReadyPageControlIo({
       latestCommand: {
         observedAt: "2026-06-21T10:10:00.100Z",
         messageType: "skfiy.page.action",
@@ -446,12 +436,7 @@ describe("Chrome extension page control invoker", () => {
   });
 
   it("does not verify a preserved command recorded before the request started", async () => {
-    const io = createConnectionIo({
-      messageType: "skfiy.page.observe",
-      requestId: "page-control-health-tab_activated-1",
-      pageControl: {
-        state: "ready"
-      },
+    const io = createReadyPageControlIo({
       latestCommand: {
         observedAt: "2026-06-21T10:09:59.999Z",
         messageType: "skfiy.page.screenshot",
@@ -510,12 +495,7 @@ describe("Chrome extension page control invoker", () => {
   });
 
   it("maps preserved screenshot capture permission errors to an actionable blocker", async () => {
-    const io = createConnectionIo({
-      messageType: "skfiy.page.observe",
-      requestId: "page-control-health-tab_activated-1",
-      pageControl: {
-        state: "ready"
-      },
+    const io = createReadyPageControlIo({
       latestCommand: {
         observedAt: "2026-06-21T10:10:00.100Z",
         messageType: "skfiy.page.screenshot",

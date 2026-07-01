@@ -97,6 +97,30 @@ function expectPageControlHealthUnavailable(message) {
   });
 }
 
+function expectPostedTabsDiscovery(mock, host) {
+  expect(mock.postedMessages).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      schemaVersion: 1,
+      type: TABS_DISCOVER,
+      payload: expect.objectContaining({
+        pageTabs: expect.objectContaining({
+          result: "passed",
+          tabs: expect.arrayContaining([
+            expect.objectContaining({
+              id: 99,
+              blocker: "chrome_extension_page"
+            }),
+            expect.objectContaining({
+              id: 41,
+              host
+            })
+          ])
+        })
+      })
+    })
+  ]));
+}
+
 function createTabsDiscoverResponse(requestId = "tabs-discover-response") {
   return {
     schemaVersion: 1,
@@ -175,6 +199,24 @@ async function importActionWakeBackground({
   setLocalTargetTab(mock);
   await importBackgroundWithMock(mock);
   return mock;
+}
+
+function createLocalPageControlMock(options = {}) {
+  return createChromeMock([
+    createPolicyResponse({
+      allowedHosts: [LOCAL_TEST_HOST],
+      currentTurnAllowedHosts: [],
+      blockedHosts: []
+    }),
+    createPageObserveResponse()
+  ], {
+    activeTab: {
+      id: 42,
+      windowId: 7,
+      url: LOCAL_TEST_URL
+    },
+    ...options
+  });
 }
 
 function createFillWakeDirective(requestId, wakeId = requestId) {
@@ -1379,27 +1421,7 @@ describe("Chrome extension background policy sync", () => {
     await new Promise((resolve) => setTimeout(resolve, 200));
 
     await waitForAssertion(() => {
-      expect(mock.postedMessages).toEqual(expect.arrayContaining([
-        expect.objectContaining({
-          schemaVersion: 1,
-          type: TABS_DISCOVER,
-          payload: expect.objectContaining({
-            pageTabs: expect.objectContaining({
-              result: "passed",
-              tabs: expect.arrayContaining([
-                expect.objectContaining({
-                  id: 99,
-                  blocker: "chrome_extension_page"
-                }),
-                expect.objectContaining({
-                  id: 41,
-                  host: "loaded.example"
-                })
-              ])
-            })
-          })
-        })
-      ]));
+      expectPostedTabsDiscovery(mock, "loaded.example");
     });
   });
 
@@ -1582,41 +1604,12 @@ describe("Chrome extension background policy sync", () => {
     await new Promise((resolve) => setTimeout(resolve, 450));
 
     await waitForAssertion(() => {
-      expect(mock.postedMessages).toEqual(expect.arrayContaining([
-        expect.objectContaining({
-          schemaVersion: 1,
-          type: TABS_DISCOVER,
-          payload: expect.objectContaining({
-            pageTabs: expect.objectContaining({
-              result: "passed",
-              tabs: expect.arrayContaining([
-                expect.objectContaining({
-                  id: 99,
-                  blocker: "chrome_extension_page"
-                }),
-                expect.objectContaining({
-                  id: 41,
-                  host: "recovered.example"
-                })
-              ])
-            })
-          })
-        })
-      ]));
+      expectPostedTabsDiscovery(mock, "recovered.example");
     });
   });
 
   it("refreshes page-control heartbeat when the active tab finishes loading", async () => {
-    const mock = createChromeMock([
-      createPolicyResponse({ allowedHosts: ["127.0.0.1:63852"], currentTurnAllowedHosts: [], blockedHosts: [] }),
-      createPageObserveResponse()
-    ], {
-      activeTab: {
-        id: 42,
-        windowId: 7,
-        url: "http://127.0.0.1:63852/"
-      }
-    });
+    const mock = createLocalPageControlMock();
     await importBackgroundWithMock(mock);
 
     expect(mock.chrome.tabs.onUpdated.addListener).toHaveBeenCalledTimes(1);
@@ -2191,16 +2184,7 @@ describe("Chrome extension background policy sync", () => {
   });
 
   it("lets popup heartbeat target a specific Chrome tab id", async () => {
-    const mock = createChromeMock([
-      createPolicyResponse({ allowedHosts: ["127.0.0.1:63852"], currentTurnAllowedHosts: [], blockedHosts: [] }),
-      createPageObserveResponse()
-    ], {
-      activeTab: {
-        id: 42,
-        windowId: 7,
-        url: "http://127.0.0.1:63852/"
-      }
-    });
+    const mock = createLocalPageControlMock();
     await importBackgroundWithMock(mock);
 
     const sendResponse = sendAsyncRuntimeMessage(mock, {
@@ -2242,15 +2226,7 @@ describe("Chrome extension background policy sync", () => {
   });
 
   it("injects the content script before page-control heartbeat when a granted page has no receiver yet", async () => {
-    const mock = createChromeMock([
-      createPolicyResponse({ allowedHosts: ["127.0.0.1:63852"], currentTurnAllowedHosts: [], blockedHosts: [] }),
-      createPageObserveResponse()
-    ], {
-      activeTab: {
-        id: 42,
-        windowId: 7,
-        url: "http://127.0.0.1:63852/"
-      },
+    const mock = createLocalPageControlMock({
       grantedOrigins: ["http://127.0.0.1/*", "<all_urls>"],
       contentScriptSessions: [
         undefined,

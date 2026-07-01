@@ -65,6 +65,17 @@ async function runFramedNativeHost(
   return { exitCode, stdout, stderr, heartbeats };
 }
 
+function createReadyPageControl() {
+  return {
+    state: "ready",
+    capabilities: {
+      screenshot: true,
+      domActions: true
+    },
+    source: "extension.diagnostics.currentTab.pageControl"
+  };
+}
+
 describe("Chrome Native Messaging host plan", () => {
   it("creates the Chrome native host manifest for the packaged skfiy CLI", () => {
     expect(createChromeNativeHostManifest({
@@ -306,14 +317,7 @@ describe("Chrome Native Messaging host plan", () => {
       launchOrigin: EXTENSION_ORIGIN,
       messageType: "skfiy.page.observe",
       requestId: "request-heartbeat",
-      pageControl: {
-        state: "ready",
-        capabilities: {
-          screenshot: true,
-          domActions: true
-        },
-        source: "extension.diagnostics.currentTab.pageControl"
-      },
+      pageControl: createReadyPageControl(),
       io
     });
 
@@ -324,14 +328,7 @@ describe("Chrome Native Messaging host plan", () => {
       launchOrigin: EXTENSION_ORIGIN,
       messageType: "skfiy.page.observe",
       requestId: "request-heartbeat",
-      pageControl: {
-        state: "ready",
-        capabilities: {
-          screenshot: true,
-          domActions: true
-        },
-        source: "extension.diagnostics.currentTab.pageControl"
-      }
+      pageControl: createReadyPageControl()
     });
     await expect(readChromeExtensionConnectionStatus({
       homeDir: "/Users/tester",
@@ -346,14 +343,7 @@ describe("Chrome Native Messaging host plan", () => {
       launchOrigin: EXTENSION_ORIGIN,
       messageType: "skfiy.page.observe",
       requestId: "request-heartbeat",
-      pageControl: {
-        state: "ready",
-        capabilities: {
-          screenshot: true,
-          domActions: true
-        },
-        source: "extension.diagnostics.currentTab.pageControl"
-      }
+      pageControl: createReadyPageControl()
     });
     await expect(readChromeExtensionConnectionStatus({
       homeDir: "/Users/tester",
