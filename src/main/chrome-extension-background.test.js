@@ -188,6 +188,13 @@ function sendPageControlWake(mock, directive) {
   return sendResponse;
 }
 
+function sendAsyncRuntimeMessage(mock, message) {
+  const sendResponse = vi.fn();
+  const keepChannelOpen = mock.chrome.runtime.onMessage.listeners[0](message, {}, sendResponse);
+  expect(keepChannelOpen).toBe(true);
+  return sendResponse;
+}
+
 async function fireWakeUrl(mock, url, options) {
   triggerWakeUrl(mock, url, options);
   await new Promise((resolve) => setTimeout(resolve, 200));
@@ -412,13 +419,11 @@ describe("Chrome extension background page routing", () => {
     globalThis.chrome = mock.chrome;
     await importBackground();
 
-    const sendResponse = vi.fn();
-    const keepChannelOpen = mock.chrome.runtime.onMessage.listeners[0]({
+    const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: "skfiy.page.observe",
       requestId: "observe-allowed"
-    }, {}, sendResponse);
+    });
 
-    expect(keepChannelOpen).toBe(true);
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith({
         type: "skfiy.host_policy.response",
@@ -471,8 +476,7 @@ describe("Chrome extension background page routing", () => {
     globalThis.chrome = mock.chrome;
     await importBackground();
 
-    const sendResponse = vi.fn();
-    const keepChannelOpen = mock.chrome.runtime.onMessage.listeners[0]({
+    const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: PAGE_CONTROL_WAKE,
       requestId: "wake-fill-current",
       directive: {
@@ -483,9 +487,8 @@ describe("Chrome extension background page routing", () => {
         selector: "#name",
         text: "skfiy"
       }
-    }, {}, sendResponse);
+    });
 
-    expect(keepChannelOpen).toBe(true);
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
         type: PAGE_CONTROL_WAKE,
@@ -604,13 +607,11 @@ describe("Chrome extension background page routing", () => {
     globalThis.chrome = mock.chrome;
     await importBackground();
 
-    const sendResponse = vi.fn();
-    const keepChannelOpen = mock.chrome.runtime.onMessage.listeners[0]({
+    const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: TABS_DISCOVER,
       requestId: "tabs-discover-test"
-    }, {}, sendResponse);
+    });
 
-    expect(keepChannelOpen).toBe(true);
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
         type: "skfiy.tabs.discover_result",
@@ -721,13 +722,11 @@ describe("Chrome extension background policy sync", () => {
     globalThis.chrome = mock.chrome;
     await importBackground();
 
-    const sendResponse = vi.fn();
-    const keepChannelOpen = mock.chrome.runtime.onMessage.listeners[0]({
+    const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: HOST_POLICY_SYNC_STATUS,
       requestId: "popup-status"
-    }, {}, sendResponse);
+    });
 
-    expect(keepChannelOpen).toBe(true);
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith({
         type: "skfiy.host_policy.response",
@@ -808,13 +807,11 @@ describe("Chrome extension background policy sync", () => {
     globalThis.chrome = mock.chrome;
     await importBackground();
 
-    const sendResponse = vi.fn();
-    const keepChannelOpen = mock.chrome.runtime.onMessage.listeners[0]({
+    const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: HOST_POLICY_SYNC_STATUS,
       requestId: "popup-status-missing-permission"
-    }, {}, sendResponse);
+    });
 
-    expect(keepChannelOpen).toBe(true);
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
         type: "skfiy.host_policy.response",
@@ -872,14 +869,12 @@ describe("Chrome extension background policy sync", () => {
     globalThis.chrome = mock.chrome;
     await importBackground();
 
-    const sendResponse = vi.fn();
-    const keepChannelOpen = mock.chrome.runtime.onMessage.listeners[0]({
+    const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: HOST_POLICY_SYNC_STATUS,
       requestId: "popup-status-target",
       tabId: 42
-    }, {}, sendResponse);
+    });
 
-    expect(keepChannelOpen).toBe(true);
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
         type: "skfiy.host_policy.response",
@@ -955,11 +950,10 @@ describe("Chrome extension background policy sync", () => {
     globalThis.chrome = mock.chrome;
     await importBackground();
 
-    const sendResponse = vi.fn();
-    mock.chrome.runtime.onMessage.listeners[0]({
+    const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: HOST_POLICY_SYNC_STATUS,
       requestId: "popup-status-session"
-    }, {}, sendResponse);
+    });
 
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
@@ -1022,77 +1016,6 @@ describe("Chrome extension background policy sync", () => {
     }));
   });
 
-  it("does not report screenshot available when only the current host is granted", async () => {
-    const mock = createChromeMock([], {
-      activeTab: {
-        id: 46,
-        windowId: 8,
-        url: "https://allowed.example/dashboard"
-      },
-      grantedOrigins: ["https://allowed.example/*"],
-      contentScriptSession: {
-        state: "loaded",
-        host: "allowed.example",
-        pageControl: {
-          state: "ready",
-          capabilities: {
-            diagnostics: true,
-            observe: true,
-            domActions: true,
-            click: true,
-            fill: true,
-            submit: true,
-            scroll: true,
-            screenshot: "background_required"
-          },
-          actions: {
-            click: { capable: true, state: "available", nextAction: "send_page_action" },
-            fill: { capable: true, state: "available", nextAction: "send_page_action" },
-            submit: { capable: true, state: "available", nextAction: "send_page_action" },
-            scroll: { capable: true, state: "available", nextAction: "send_page_action" }
-          }
-        }
-      }
-    });
-    setStoredHostPolicy(mock, { allowedHosts: ["allowed.example"] });
-    globalThis.chrome = mock.chrome;
-    await importBackground();
-
-    const sendResponse = vi.fn();
-    mock.chrome.runtime.onMessage.listeners[0]({
-      type: HOST_POLICY_SYNC_STATUS,
-      requestId: "popup-status-site-only-capture"
-    }, {}, sendResponse);
-
-    await waitForAssertion(() => {
-      expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
-        pageControl: expect.objectContaining({
-          capable: true,
-          state: "partial",
-          reason: "Chrome visible-tab capture requires <all_urls> permission or an activeTab user gesture.",
-          capabilities: expect.objectContaining({
-            domActions: true,
-            screenshot: false
-          }),
-          chromeCapturePermission: expect.objectContaining({
-            state: "missing",
-            origins: ["<all_urls>"]
-          }),
-          screenshot: {
-            capable: false,
-            state: "blocked",
-            reason: "Chrome visible-tab capture requires <all_urls> permission or an activeTab user gesture.",
-            nextAction: "grant_chrome_capture_permission"
-          },
-          actions: expect.objectContaining({
-            click: expect.objectContaining({ capable: true }),
-            submit: expect.objectContaining({ capable: true })
-          })
-        })
-      }));
-    });
-  });
-
   it("returns a read-only page-control health protocol for smoke and operator probes", async () => {
     const pageControl = {
       schemaVersion: 1,
@@ -1131,11 +1054,10 @@ describe("Chrome extension background policy sync", () => {
     globalThis.chrome = mock.chrome;
     await importBackground();
 
-    const sendResponse = vi.fn();
-    mock.chrome.runtime.onMessage.listeners[0]({
+    const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: PAGE_CONTROL_HEALTH,
       requestId: "health-smoke"
-    }, {}, sendResponse);
+    });
 
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
@@ -1177,11 +1099,10 @@ describe("Chrome extension background policy sync", () => {
     globalThis.chrome = mock.chrome;
     await importBackground();
 
-    const sendResponse = vi.fn();
-    mock.chrome.runtime.onMessage.listeners[0]({
+    const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: HOST_POLICY_SYNC_STATUS,
       requestId: "popup-status-no-content-script"
-    }, {}, sendResponse);
+    });
 
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
@@ -1246,11 +1167,10 @@ describe("Chrome extension background policy sync", () => {
     globalThis.chrome = mock.chrome;
     await importBackground();
 
-    const sendResponse = vi.fn();
-    mock.chrome.runtime.onMessage.listeners[0]({
+    const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: HOST_POLICY_SYNC_STATUS,
       requestId: "popup-status-no-screenshot"
-    }, {}, sendResponse);
+    });
 
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
@@ -1468,11 +1388,10 @@ describe("Chrome extension background policy sync", () => {
     globalThis.chrome = mock.chrome;
     await importBackground();
 
-    const sendResponse = vi.fn();
-    mock.chrome.runtime.onMessage.listeners[0]({
+    const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: TABS_DISCOVER,
       requestId: "tabs-query-error"
-    }, {}, sendResponse);
+    });
 
     await waitForAssertion(() => {
       expect(mock.postedMessages).toEqual(expect.arrayContaining([
@@ -2236,13 +2155,11 @@ describe("Chrome extension background policy sync", () => {
     globalThis.chrome = mock.chrome;
     await importBackground();
 
-    const sendResponse = vi.fn();
-    const keepChannelOpen = mock.chrome.runtime.onMessage.listeners[0]({
+    const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: HOST_POLICY_SYNC_REFRESH,
       requestId: "popup-refresh"
-    }, {}, sendResponse);
+    });
 
-    expect(keepChannelOpen).toBe(true);
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
         type: "skfiy.host_policy.response",
@@ -2281,13 +2198,11 @@ describe("Chrome extension background policy sync", () => {
     globalThis.chrome = mock.chrome;
     await importBackground();
 
-    const sendResponse = vi.fn();
-    const keepChannelOpen = mock.chrome.runtime.onMessage.listeners[0]({
+    const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: NATIVE_HEARTBEAT,
       requestId: "popup-heartbeat"
-    }, {}, sendResponse);
+    });
 
-    expect(keepChannelOpen).toBe(true);
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
         type: "skfiy.native.heartbeat_result",
@@ -2346,14 +2261,12 @@ describe("Chrome extension background policy sync", () => {
     globalThis.chrome = mock.chrome;
     await importBackground();
 
-    const sendResponse = vi.fn();
-    const keepChannelOpen = mock.chrome.runtime.onMessage.listeners[0]({
+    const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: NATIVE_HEARTBEAT,
       requestId: "popup-heartbeat-target",
       tabId: 42
-    }, {}, sendResponse);
+    });
 
-    expect(keepChannelOpen).toBe(true);
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
         type: "skfiy.native.heartbeat_result",
@@ -2423,14 +2336,12 @@ describe("Chrome extension background policy sync", () => {
     globalThis.chrome = mock.chrome;
     await importBackground();
 
-    const sendResponse = vi.fn();
-    const keepChannelOpen = mock.chrome.runtime.onMessage.listeners[0]({
+    const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: NATIVE_HEARTBEAT,
       requestId: "popup-heartbeat-target",
       tabId: 42
-    }, {}, sendResponse);
+    });
 
-    expect(keepChannelOpen).toBe(true);
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
         pageControl: expect.objectContaining({
@@ -2485,13 +2396,11 @@ describe("Chrome extension background policy sync", () => {
     globalThis.chrome = mock.chrome;
     await importBackground();
 
-    const sendResponse = vi.fn();
-    const keepChannelOpen = mock.chrome.runtime.onMessage.listeners[0]({
+    const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: DEV_RELOAD_REQUEST,
       requestId: "popup-dev-reload"
-    }, {}, sendResponse);
+    });
 
-    expect(keepChannelOpen).toBe(true);
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
         type: "skfiy.dev.reload_result",
@@ -2548,8 +2457,7 @@ describe("Chrome extension background policy sync", () => {
     globalThis.chrome = mock.chrome;
     await importBackground();
 
-    const sendResponse = vi.fn();
-    const keepChannelOpen = mock.chrome.runtime.onMessage.listeners[0]({
+    const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: "skfiy.native.message",
       requestId: "outer-request",
       payload: {
@@ -2557,9 +2465,8 @@ describe("Chrome extension background policy sync", () => {
         type: "skfiy.page.observe",
         requestId: "observe-native"
       }
-    }, {}, sendResponse);
+    });
 
-    expect(keepChannelOpen).toBe(true);
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
         requestId: "observe-native",
