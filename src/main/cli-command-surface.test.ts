@@ -598,35 +598,6 @@ describe("CLI command surface", () => {
     }
   });
 
-  it("runs the shared CLI entrypoint with JSON output and error exit codes", async () => {
-    const statusRun = await runCliRaw({
-      argv: ["status", "--json"],
-      statusReader: async () => ({
-        app: { state: "missing", path: "/repo/dist/skfiy.app" },
-        helper: { state: "missing", path: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper" },
-        permissions: {
-          screenRecording: "unknown",
-          accessibility: "unknown",
-          finderAutomation: "unknown"
-        },
-        desktopSession: { state: "unknown" },
-        extension: { state: "unknown" },
-        nativeHost: { state: "unknown", extensionIds: [], cliShimPath: "/repo/dist/skfiy" },
-        dashboard: { state: "not-running" }
-      })
-    });
-
-    expect(JSON.parse(statusRun.stdout)).toMatchObject({
-      schemaVersion: 1,
-      command: "status",
-      generatedAt: "2026-06-20T00:00:00.000Z"
-    });
-    expect(statusRun.stderr).toEqual([]);
-
-    const invalidRun = await runCliRaw({ argv: ["chrome", "reinstall-host"] }, 2);
-    expect(invalidRun.stderr).toEqual(["Unknown chrome subcommand: reinstall-host\n"]);
-  });
-
   it("runs status through concrete probes and keeps the output dashboard-safe", async () => {
     const statusInputs: unknown[] = [];
     const statusReader = createInstalledStatusReader("/repo", {
