@@ -1121,72 +1121,66 @@ describe("CLI command surface", () => {
     });
   });
 
-  it("reports money-run attention state with inspectable non-mutating blocker details", async () => {
-    const { output } = await runCliJson({
-      argv: ["status", "--json"],
-      statusReader: createInstalledStatusReader("/repo", {
-        moneyRun: {
-          state: "needs_attention",
-          session: "money-run",
-          source: "tmux-read-only-probe",
-          mutatesSession: false,
-          activePane: {
-            id: "%4"
-          },
-          recommendation: {
-            action: "inspect_output",
-            reason: "money-run recent output contains an obvious error marker in pane %4.",
-            mutatesSession: false
-          }
+  it.each([
+    {
+      name: "reports money-run attention state with inspectable non-mutating blocker details",
+      moneyRun: {
+        state: "needs_attention",
+        session: "money-run",
+        source: "tmux-read-only-probe",
+        mutatesSession: false,
+        activePane: {
+          id: "%4"
+        },
+        recommendation: {
+          action: "inspect_output",
+          reason: "money-run recent output contains an obvious error marker in pane %4.",
+          mutatesSession: false
         }
-      })
-    });
-
-    expect(readCliReadinessCheck(output, "moneyRun")).toMatchObject({
-      state: "needs-action",
-      ready: false,
-      mutatesSession: false,
-      blockers: [
-        {
+      },
+      expected: {
+        state: "needs-action",
+        ready: false,
+        mutatesSession: false,
+        blockers: [{
           code: "money-run-needs-attention",
           state: "needs_attention",
           action: "inspect_output",
           mutatesSession: false,
           paneId: "%4"
+        }]
+      }
+    },
+    {
+      name: "treats mutating money-run probes as a readiness blocker",
+      moneyRun: {
+        state: "observing",
+        session: "money-run",
+        source: "tmux-read-only-probe",
+        mutatesSession: true,
+        recommendation: {
+          action: "continue_observing",
+          reason: "unexpected mutating probe",
+          mutatesSession: false
         }
-      ]
-    });
-  });
-
-  it("treats mutating money-run probes as a readiness blocker", async () => {
-    const { output } = await runCliJson({
-      argv: ["status", "--json"],
-      statusReader: createInstalledStatusReader("/repo", {
-        moneyRun: {
-          state: "observing",
-          session: "money-run",
-          source: "tmux-read-only-probe",
-          mutatesSession: true,
-          recommendation: {
-            action: "continue_observing",
-            reason: "unexpected mutating probe",
-            mutatesSession: false
-          }
-        }
-      })
-    });
-
-    expect(readCliReadinessCheck(output, "moneyRun")).toMatchObject({
-      state: "needs-action",
-      ready: false,
-      mutatesSession: true,
-      blockers: [
-        {
+      },
+      expected: {
+        state: "needs-action",
+        ready: false,
+        mutatesSession: true,
+        blockers: [{
           code: "money-run-mutating-probe",
           mutatesSession: true
-        }
-      ]
+        }]
+      }
+    }
+  ])("$name", async ({ moneyRun, expected }) => {
+    const { output } = await runCliJson({
+      argv: ["status", "--json"],
+      statusReader: createInstalledStatusReader("/repo", { moneyRun })
     });
+
+    expect(readCliReadinessCheck(output, "moneyRun")).toMatchObject(expected);
   });
 
   it("runs doctor diagnostics from status and signing probes", async () => {
