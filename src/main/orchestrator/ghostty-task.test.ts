@@ -16,6 +16,13 @@ const SHELL_TITLE = "skfiy-shell";
 const SHELL_PID = 54502;
 const GHOSTTY_WINDOW_BOUNDS: DesktopWindowBounds = { x: 10, y: 20, width: 640, height: 480 };
 
+type MockDesktopClient = DesktopClient & {
+  executeAction: ReturnType<typeof vi.fn>;
+  getDesktopSessionStatus: ReturnType<typeof vi.fn<() => Promise<DesktopSessionStatus>>>;
+  getPermissions: ReturnType<typeof vi.fn<() => Promise<PermissionSummary>>>;
+  ocrImage: ReturnType<typeof vi.fn>;
+};
+
 async function collectEvents(
   task: AsyncGenerator<{ type: string }>
 ): Promise<Array<{ type: string }>> {
@@ -64,18 +71,24 @@ function createGhosttyObservation(
   };
 }
 
-function createDesktopClient(): DesktopClient & {
-  executeAction: ReturnType<typeof vi.fn>;
-  getDesktopSessionStatus: ReturnType<typeof vi.fn<() => Promise<DesktopSessionStatus>>>;
-  getPermissions: ReturnType<typeof vi.fn<() => Promise<PermissionSummary>>>;
-  ocrImage: ReturnType<typeof vi.fn>;
-} {
-  const client: DesktopClient & {
-    executeAction: ReturnType<typeof vi.fn>;
-    getDesktopSessionStatus: ReturnType<typeof vi.fn<() => Promise<DesktopSessionStatus>>>;
-    getPermissions: ReturnType<typeof vi.fn<() => Promise<PermissionSummary>>>;
-    ocrImage: ReturnType<typeof vi.fn>;
-  } = {
+function createReadyLabel() {
+  return {
+    text: "SKFIY_READY",
+    confidence: 0.92,
+    bounds: { x: 36, y: 120, width: 120, height: 18 }
+  };
+}
+
+function createCompletionLabel(calls: unknown[][]) {
+  return {
+    text: readLatestCompletionMarker(calls) ?? "SKFIY_DONE_A",
+    confidence: 0.93,
+    bounds: { x: 36, y: 420, width: 180, height: 18 }
+  };
+}
+
+function createDesktopClient(): MockDesktopClient {
+  const client: MockDesktopClient = {
     listApps: vi.fn(async () => [
       { name: "Ghostty", bundleId: GHOSTTY_BUNDLE_ID }
     ]),
@@ -92,17 +105,9 @@ function createDesktopClient(): DesktopClient & {
     })),
     ocrImage: vi.fn(async (inputPath: string) => ({
       labels: inputPath.includes("after")
-        ? [{
-            text: readLatestCompletionMarker(client.executeAction.mock.calls) ?? "SKFIY_DONE_A",
-            confidence: 0.93,
-            bounds: { x: 36, y: 420, width: 180, height: 18 }
-          }]
+        ? [createCompletionLabel(client.executeAction.mock.calls)]
         : inputPath.includes("before")
-          ? [{
-              text: "SKFIY_READY",
-              confidence: 0.92,
-              bounds: { x: 36, y: 120, width: 120, height: 18 }
-            }]
+          ? [createReadyLabel()]
         : []
     })),
     executeAction: vi.fn(async (action: DesktopExecutableAction): Promise<DesktopActionResult> => {
@@ -273,17 +278,9 @@ describe("runGhosttyCommandTask", () => {
     const client = createDesktopClient();
     client.ocrImage.mockImplementation(async (inputPath: string) => ({
       labels: inputPath.includes("after")
-        ? [{
-            text: readLatestCompletionMarker(client.executeAction.mock.calls) ?? "SKFIY_DONE_A",
-            confidence: 0.93,
-            bounds: { x: 36, y: 420, width: 180, height: 18 }
-          }]
+        ? [createCompletionLabel(client.executeAction.mock.calls)]
         : [
-            {
-              text: "SKFIY_READY",
-              confidence: 0.92,
-              bounds: { x: 36, y: 120, width: 120, height: 18 }
-            },
+            createReadyLabel(),
             {
               text: "pwd",
               confidence: 0.88,
@@ -297,11 +294,7 @@ describe("runGhosttyCommandTask", () => {
     expect(events.find((event) => event.type === "screenshot_before")).toMatchObject({
       observation: {
         ocrLabels: [
-          {
-            text: "SKFIY_READY",
-            confidence: 0.92,
-            bounds: { x: 36, y: 120, width: 120, height: 18 }
-          },
+          createReadyLabel(),
           {
             text: "pwd",
             confidence: 0.88,
@@ -366,13 +359,13 @@ describe("runGhosttyCommandTask", () => {
   it.each([
     [
       "without a ready marker",
-      (client: ReturnType<typeof createDesktopClient>) => {
+      (client: MockDesktopClient) => {
         client.ocrImage.mockResolvedValue({ labels: [] });
       }
     ],
     [
       "when OCR only sees an unsubmitted initialization command",
-      (client: ReturnType<typeof createDesktopClient>) => {
+      (client: MockDesktopClient) => {
         client.ocrImage.mockImplementation(async (inputPath: string) => ({
           labels: inputPath.includes("before")
             ? [{
@@ -413,20 +406,12 @@ describe("runGhosttyCommandTask", () => {
         return {
           labels: initTypeCount < 2
             ? []
-            : [{
-                text: "SKFIY_READY",
-                confidence: 0.92,
-                bounds: { x: 36, y: 120, width: 120, height: 18 }
-              }]
+            : [createReadyLabel()]
         };
       }
 
       return {
-        labels: [{
-          text: readLatestCompletionMarker(client.executeAction.mock.calls) ?? "SKFIY_DONE_A",
-          confidence: 0.93,
-          bounds: { x: 36, y: 420, width: 180, height: 18 }
-        }]
+        labels: [createCompletionLabel(client.executeAction.mock.calls)]
       };
     });
 
@@ -480,11 +465,7 @@ describe("runGhosttyCommandTask", () => {
     client.ocrImage.mockImplementation(async (inputPath: string) => {
       if (inputPath.includes("after")) {
         return {
-          labels: [{
-            text: readLatestCompletionMarker(client.executeAction.mock.calls) ?? "SKFIY_DONE_A",
-            confidence: 0.93,
-            bounds: { x: 36, y: 420, width: 180, height: 18 }
-          }]
+          labels: [createCompletionLabel(client.executeAction.mock.calls)]
         };
       }
 
@@ -495,11 +476,7 @@ describe("runGhosttyCommandTask", () => {
 
       return {
         labels: initTypeCount >= 2
-          ? [{
-              text: "SKFIY_READY",
-              confidence: 0.92,
-              bounds: { x: 36, y: 120, width: 120, height: 18 }
-            }]
+          ? [createReadyLabel()]
           : []
       };
     });
@@ -569,11 +546,7 @@ describe("runGhosttyCommandTask", () => {
     const client = createDesktopClient();
     client.ocrImage.mockImplementation(async (inputPath: string) => ({
       labels: inputPath.includes("before")
-        ? [{
-            text: "SKFIY_READY",
-            confidence: 0.92,
-            bounds: { x: 36, y: 120, width: 120, height: 18 }
-          }]
+        ? [createReadyLabel()]
         : []
     }));
 
@@ -607,11 +580,7 @@ describe("runGhosttyCommandTask", () => {
     client.ocrImage.mockImplementation(async (inputPath: string) => {
       if (inputPath.includes("before")) {
         return {
-          labels: [{
-            text: "SKFIY_READY",
-            confidence: 0.92,
-            bounds: { x: 36, y: 120, width: 120, height: 18 }
-          }]
+          labels: [createReadyLabel()]
         };
       }
 
@@ -621,11 +590,7 @@ describe("runGhosttyCommandTask", () => {
       }
 
       return {
-        labels: [{
-          text: readLatestCompletionMarker(client.executeAction.mock.calls) ?? "SKFIY_DONE_A",
-          confidence: 0.93,
-          bounds: { x: 36, y: 420, width: 180, height: 18 }
-        }]
+        labels: [createCompletionLabel(client.executeAction.mock.calls)]
       };
     });
 
@@ -642,11 +607,7 @@ describe("runGhosttyCommandTask", () => {
     const client = createDesktopClient();
     client.ocrImage.mockImplementation(async (inputPath: string) => ({
       labels: inputPath.includes("before")
-        ? [{
-            text: "SKFIY_READY",
-            confidence: 0.92,
-            bounds: { x: 36, y: 120, width: 120, height: 18 }
-          }]
+        ? [createReadyLabel()]
         : (() => {
             const markerSuffix =
               readLatestCompletionMarker(client.executeAction.mock.calls)?.replace(/^SKFIY_DONE_/, "")
@@ -1032,11 +993,7 @@ describe("runGhosttyCommandTask", () => {
     client.ocrImage.mockImplementation(async (inputPath: string) => {
       if (inputPath.includes("after")) {
         return {
-          labels: [{
-            text: readLatestCompletionMarker(client.executeAction.mock.calls) ?? "SKFIY_DONE_A",
-            confidence: 0.93,
-            bounds: { x: 36, y: 420, width: 180, height: 18 }
-          }]
+          labels: [createCompletionLabel(client.executeAction.mock.calls)]
         };
       }
 
@@ -1047,11 +1004,7 @@ describe("runGhosttyCommandTask", () => {
 
       return {
         labels: observedBeforeCount >= 2
-          ? [{
-              text: "SKFIY_READY",
-              confidence: 0.92,
-              bounds: { x: 36, y: 120, width: 120, height: 18 }
-            }]
+          ? [createReadyLabel()]
           : []
       };
     });
