@@ -5,7 +5,6 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { acquireSmokeLock } from "./smoke-lock.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(SCRIPT_DIR, "..");
@@ -277,16 +276,11 @@ async function main() {
   const output = {
     result: "not-run"
   };
-  let smokeLock;
   let dashboardProcess;
   let isolatedHomeDir;
 
   try {
     assertDashboardSmokeReady(options);
-    smokeLock = await acquireSmokeLock({
-      rootDir: ROOT_DIR,
-      scriptName: "smoke:dashboard"
-    });
     isolatedHomeDir = await mkdtemp(path.join(tmpdir(), "skfiy-dashboard-smoke-home-"));
 
     const launched = await launchDashboardCli({
@@ -346,7 +340,6 @@ async function main() {
         process.exitCode = 1;
       }
     }
-    await smokeLock?.release();
 
     process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
   }

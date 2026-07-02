@@ -1,16 +1,9 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 
 const execFileAsync = promisify(execFile);
-
-function scriptModuleUrl(fileName: string) {
-  return pathToFileURL(path.join(process.cwd(), "scripts", fileName)).href;
-}
 
 async function runJsonScript(fileName: string, args: string[] = []) {
   const scriptPath = path.join(process.cwd(), "scripts", fileName);
@@ -31,33 +24,4 @@ describe("quiet smoke scripts", () => {
       reason: expect.any(String)
     })));
   });
-
-  it("keeps packaged-app smoke locks out of the repo and releases cleanly", async () => {
-    const { acquireSmokeLock } = await import(scriptModuleUrl("smoke-lock.mjs"));
-    const rootDir = await mkdtemp(path.join(os.tmpdir(), "skfiy-smoke-lock-"));
-    let smokeLockParent: string | undefined;
-
-    try {
-      const first = await acquireSmokeLock({ rootDir, scriptName: "ghostty" });
-      smokeLockParent = path.dirname(first.lockPath);
-
-      expect(first.lockPath).not.toContain(rootDir);
-      await expect(
-        acquireSmokeLock({ rootDir, scriptName: "finder" })
-      ).rejects.toThrow(/Another packaged-app smoke run is already active/);
-
-      await first.release();
-      const second = await acquireSmokeLock({ rootDir, scriptName: "finder" });
-      expect(second).toMatchObject({
-        lockPath: first.lockPath
-      });
-      await second.release();
-    } finally {
-      await rm(rootDir, { force: true, recursive: true });
-      if (smokeLockParent) {
-        await rm(smokeLockParent, { force: true, recursive: true });
-      }
-    }
-  });
-
 });

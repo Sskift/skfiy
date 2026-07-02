@@ -5,7 +5,6 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { acquireSmokeLock } from "./smoke-lock.mjs";
 
 const execFileAsync = promisify(execFile);
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -303,16 +302,11 @@ async function main() {
     return;
   }
 
-  let smokeLock;
   let output = {
     result: "not-run"
   };
 
   try {
-    smokeLock = await acquireSmokeLock({
-      rootDir: ROOT_DIR,
-      scriptName: "smoke:desktop-session"
-    });
     const report = await runDesktopSessionPreflight(options);
     output = {
       result: report.result,
@@ -326,7 +320,6 @@ async function main() {
     };
     process.exitCode = 1;
   } finally {
-    await smokeLock?.release();
     process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
   }
 }
