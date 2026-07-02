@@ -1,111 +1,89 @@
-# Chrome Extension Setup And Diagnostics
+# Chrome Extension Setup
 
-This guide is for a local skfiy operator who wants to install the unpacked
-Chrome adapter, register the Native Messaging host, and confirm that the current
-tab is ready for skfiy browser control.
+Use this guide when manually installing the unpacked Browser Context adapter for
+local validation.
 
-## What Gets Installed
+## Installed Pieces
 
 - Extension source: `chrome-extension/`
-- Extension manifest: `chrome-extension/manifest.json`
 - Native host name: `com.sskift.skfiy`
 - Packaged native host executable: `dist/skfiy`
-- Chrome Native Messaging manifest for Google Chrome:
-  `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json`
-- Chrome Native Messaging manifest for Chromium validation:
-  `~/Library/Application Support/Chromium/NativeMessagingHosts/com.sskift.skfiy.json`
+- Native host manifest:
+  `~/Library/Application Support/<Chrome app>/NativeMessagingHosts/com.sskift.skfiy.json`
 - Extension heartbeat:
   `~/Library/Application Support/skfiy/chrome-extension-connection.json`
 - Host policy:
   `~/Library/Application Support/skfiy/chrome-host-policy.json`
 
-The extension uses Manifest V3, `nativeMessaging`, `activeTab`, `scripting`,
-`storage`, `tabs`, and `downloads`. It keeps `host_permissions` empty and uses
-optional `http://*/*` and `https://*/*` permissions, so skfiy can ask for a host
-before page observation or actions run.
+The extension keeps `host_permissions` empty and requests site access through
+optional host permissions. Browser Context is an enhancement channel for Chrome;
+it does not replace macOS Accessibility or Screen Recording for Computer Use.
 
-The extension is a browser-control enhancement channel. It gives skfiy
-structured access to Chrome-specific surfaces such as the current tab, DOM
-readiness, safe page actions, visible-tab screenshots, downloads metadata, and
-Native Messaging host policy. It does not replace the OS Computer Use path:
-non-browser apps, window management, global screenshots, pointer/keyboard input,
-and cross-app workflows still require macOS Accessibility and Screen Recording
-through the packaged app/helper.
+## Install
 
-## Install The Extension
-
-1. Build the packaged app and CLI:
+Build the app and CLI:
 
 ```bash
 npm run build
 ```
 
-2. Print the local extension path, manifest summary, and follow-up commands:
+Print the extension path and manifest summary:
 
 ```bash
 ./dist/skfiy chrome extension-info --json
 ```
 
-3. Open Chromium or Chrome for Testing for disposable manual validation. Use
-   branded Chrome only when explicitly testing a manually installed extension in
-   that browser.
+Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and
+select `chrome-extension/`. Copy the generated 32-character extension id.
 
-4. Go to `chrome://extensions`, enable Developer mode, choose **Load unpacked**,
-   and select the repository's `chrome-extension/` folder.
-
-5. Copy the 32-character extension id from the extension card. Use that exact id
-   in all native-host commands. If you reload the unpacked extension from a
-   different path and Chrome assigns a new id, reinstall the native host.
-
-## Install The Native Messaging Host
-
-Register the packaged `dist/skfiy` binary for the extension id:
+Register the native host for that id:
 
 ```bash
 ./dist/skfiy chrome install-host --extension-id <extension-id>
 ```
 
-Check the installed manifest:
+Check the bridge:
 
 ```bash
 ./dist/skfiy chrome status --extension-id <extension-id>
 ```
 
-A healthy manifest reports `nativeHost.state: installed` with the expected
-`chrome-extension://<extension-id>/` origin. If `nativeHost.state` is `missing`,
-run `chrome install-host`. If it is `mismatched`, `invalid`, or `cli-missing`,
-rebuild and reinstall:
+If `nativeHost.state` is `missing`, reinstall the host. If it is `mismatched`,
+`invalid`, or `cli-missing`, rebuild and reinstall:
 
 ```bash
 npm run build
 ./dist/skfiy chrome install-host --extension-id <extension-id>
 ```
 
-The manifest must point at an absolute `dist/skfiy` path and include the loaded
-extension origin in `allowed_origins`.
+## Current Tab Readiness
 
-## Confirm The Bridge
+Browser Context is ready only when all four checks pass:
 
-Open the extension popup and click **Refresh host policy** to sync local policy,
-or **Observe current page** to collect the current tab and send Browser Context
-state through the installed Native Messaging host. A healthy popup shows the
-bridge connected, policy synced, launch origin matching the extension id, and no
-last error. The same native-message exchange writes the heartbeat file:
+- host policy allows the current host;
+- Chrome optional host permission is granted;
+- the content script is loaded in the target tab;
+- screenshot/capture permission is granted when capture is needed.
+
+Allow a host for the current turn:
 
 ```bash
-cat "$HOME/Library/Application Support/skfiy/chrome-extension-connection.json"
+./dist/skfiy chrome policy set --host example.com --action allow-current-turn
 ```
 
-`./dist/skfiy chrome status --extension-id <extension-id>` classifies this as
-`extension.liveConnection: connected`, `stale`, `unknown`, or `invalid`.
-Heartbeat state is fresh for five minutes. A stale or unknown heartbeat means
-the native host may be installed but the extension has not talked to it recently.
+If optional host permission or capture permission is missing, use the extension
+popup on the target tab, or open Dashboard > Browser > Open access page. The
+access page keeps the original tab id in `skfiyTargetTabId`, so it does not
+replace the page being diagnosed.
 
-## Development Reload
+Browser Context sends only bounded current-tab URL, title, timestamp, state, and
+visible text to the Background Agent prompt. When blocked, stale, or missing,
+chat continues without page text and CLI/Dashboard show the typed next action.
 
-After the first **Load unpacked** install, use the popup's **Reload extension**
-button for ordinary source edits. For CLI validation against a real tab, pass
-the tab id:
+## Reload During Development
+
+For normal source edits, use the popup's **Reload extension** button. For CLI
+validation against a real tab:
 
 ```bash
 ./dist/skfiy chrome reload-extension \
@@ -113,88 +91,39 @@ the tab id:
   --target-tab-id <chrome-tab-id>
 ```
 
-The command tries extension-context reload before any desktop fallback. The
-desktop fallback requires an unlocked display for OCR/click control and reports
-a typed blocker when unavailable. Missing site access after reload remains
-`chrome_host_permission_missing` until the operator grants Chrome optional
-permission for that origin.
+The command prefers extension-context reload. Any desktop fallback reports a
+typed blocker when the display is locked or focus-stealing control is disabled.
 
-If Chrome keeps an older MV3 service worker active, reload the extension card in
+If Chrome keeps an old service worker alive, reload the extension card in
 `chrome://extensions`, then rerun:
 
 ```bash
 ./dist/skfiy chrome tabs --extension-id <id> --json
 ```
 
-`chrome tabs` reports this as `extension-registration-stale`; `chrome
-reload-extension` reports `extension-card-reload-required`. Do not bypass
-Chrome's extension security model with private browser files or unsupported
-automation.
-
-## Check Current Tab Readiness
-
-For a normal `http:` or `https:` page, Browser Context is ready only when skfiy
-host policy allows the host, Chrome optional site permission is granted, and the
-content-script session is loaded. If the host policy blocks the page, approve
-the host in skfiy or add a temporary policy entry:
-
-```bash
-./dist/skfiy chrome policy set --host example.com --action allow-current-turn
-```
-
-If `Host permission` says `Missing optional Chrome host permission`, open the
-skfiy extension popup on the current tab and click **Grant ... and observe**.
-From the local Dashboard, the Browser Context checklist can also open a
-target-tab recovery page with **Open access page**. That page keeps diagnostics
-and the Grant button pointed at the original Chrome tab through
-`skfiyTargetTabId`, so the extension page itself does not become the page being
-diagnosed.
-
-Screenshot capture is separate from DOM actions. Current-site permission is not
-capture permission; health/status can show DOM actions ready while screenshot is
-blocked with `chrome-capture-permission-missing`. On `chrome://`, `file://`,
-extension pages, or other non-HTTP pages, structured page actions may remain
-unavailable.
-
-When Browser Context is ready, the Background Agent prompt receives the current
-page URL, title, observed timestamp, state, and a bounded visible-text excerpt.
-When it is blocked, stale, missing, or unavailable, pet chat continues without
-page text and Dashboard reports the typed state, blocker reason, and next
-action. For machine probes, `skfiy.page_control.health` is read-only and never
-calls `chrome.permissions.request`; missing site access remains a typed blocker
-until the operator grants it.
-
 ## Diagnostics
 
-Use `doctor` before a real desktop test:
+Run:
 
 ```bash
 ./dist/skfiy doctor --json --extension-id <extension-id>
 ```
 
-The Chrome section reports the native host manifest, extension heartbeat, host
-policy file, and dashboard Chrome host-policy API when `--dashboard-url` is
-provided. `readiness.checks.extension.ready` is true only when the native host
-is installed and the extension heartbeat is connected.
-
-Use Chromium or Chrome for Testing with a disposable page for manual Browser
-Context validation. Install the Native Messaging host for that extension id,
-grant site access, approve the skfiy host policy, and verify with `chrome
-status`, `chrome tabs`, or `chrome observe`.
+The Chrome section separates native host manifest, extension heartbeat, host
+policy, content-script state, optional host permission, and capture permission.
 
 ## Reset
 
-Uninstall only the Native Messaging manifest:
+Remove the native host manifest:
 
 ```bash
 ./dist/skfiy chrome uninstall-host --extension-id <extension-id>
 ```
 
-Reset skfiy's host policy to ask by default:
+Reset host policy:
 
 ```bash
 ./dist/skfiy chrome policy reset
 ```
 
-Then reload the extension from `chrome://extensions` and reinstall the native
-host if the extension id changed.
+Reload the extension and reinstall the native host if the extension id changed.
