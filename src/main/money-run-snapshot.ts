@@ -7,11 +7,9 @@ export const MONEY_RUN_SESSION_NAME = "money-run";
 const MONEY_RUN_STATUS_SOURCE = "tmux-read-only-probe";
 
 export function createMoneyRunProbeFailure({
-  probeCommands,
   reason,
   sessionName = MONEY_RUN_SESSION_NAME
 }: {
-  probeCommands: string[];
   reason: string;
   sessionName?: string;
 }): Record<string, unknown> {
@@ -38,7 +36,6 @@ export function createMoneyRunProbeFailure({
       reason,
       mutatesSession: false
     },
-    probeCommands,
     probeError: reason
   };
 }
@@ -46,7 +43,6 @@ export function createMoneyRunProbeFailure({
 export function createMoneyRunSnapshot({
   activeTailPreview = {},
   extra = {},
-  probeCommands,
   report
 }: {
   activeTailPreview?: {
@@ -54,7 +50,6 @@ export function createMoneyRunSnapshot({
     trim?: boolean;
   };
   extra?: Record<string, unknown>;
-  probeCommands: string[];
   report: TmuxSupervisionReport;
 }): Record<string, unknown> {
   const activePane = report.panes.find((pane) => pane.active);
@@ -68,7 +63,6 @@ export function createMoneyRunSnapshot({
     ...(activePane ? { activePane: createActivePaneSummary(activePane, activeTailPreview) } : {}),
     signals: report.signals,
     recommendation: report.recommendation,
-    probeCommands,
     ...extra
   };
 }

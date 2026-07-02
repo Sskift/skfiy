@@ -1,4 +1,4 @@
-import { formatCommandArg, readErrorMessage, runCommand } from "./cli-process.js";
+import { readErrorMessage, runCommand } from "./cli-process.js";
 import {
   createMoneyRunProbeFailure,
   createMoneyRunSnapshot,
@@ -83,10 +83,8 @@ export function createUnknownMoneyRunStatus(): Record<string, unknown> {
 }
 
 export async function readMoneyRunStatusForStatus(): Promise<Record<string, unknown>> {
-  const probeCommands: string[] = [];
   let noSessionProbeError: string | undefined;
   const runTmux: RunTmuxCommand = async (args, options = {}) => {
-    probeCommands.push(formatTmuxCommand(args));
     try {
       const result = await runCommand("tmux", args, { timeoutMs: TMUX_PROBE_TIMEOUT_MS });
       if (args[0] === "has-session" && result.exitCode !== 0) {
@@ -129,12 +127,10 @@ export async function readMoneyRunStatusForStatus(): Promise<Record<string, unkn
               ?? report.signals.find((signal) => signal.type === "no-session")?.message
           }
         : {},
-      probeCommands,
       report,
     });
   } catch (error) {
     return createMoneyRunProbeFailure({
-      probeCommands,
       reason: readErrorMessage(error)
     });
   }
@@ -142,10 +138,6 @@ export async function readMoneyRunStatusForStatus(): Promise<Record<string, unkn
 
 function readTmuxResultMessage(result: { stdout: string; stderr: string }): string | undefined {
   return (result.stderr || result.stdout || "").trim() || undefined;
-}
-
-function formatTmuxCommand(args: string[]): string {
-  return ["tmux", ...args.map(formatCommandArg)].join(" ");
 }
 
 function readRecord(value: unknown): Record<string, unknown> | undefined {

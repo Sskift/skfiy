@@ -18,9 +18,7 @@ const TMUX_WINDOW_FORMAT = "#{window_id}\t#{window_index}\t#{window_name}\t#{win
 const TMUX_PANE_FORMAT = "#{session_name}\t#{window_id}\t#{window_index}\t#{window_name}\t#{pane_id}\t#{pane_index}\t#{pane_active}\t#{pane_dead}\t#{pane_current_command}\t#{pane_title}";
 
 export function readWorkspaceLongHorizon(io: DashboardWorkspaceIo): Record<string, unknown> {
-  const probeCommands: string[] = [];
   const runTmux = (args: string[]): DashboardTmuxResult => {
-    probeCommands.push(formatTmuxCommand(args));
     return normalizeTmuxResult(
       io.tmux ? io.tmux(args) : readTmuxSync(args)
     );
@@ -33,7 +31,6 @@ export function readWorkspaceLongHorizon(io: DashboardWorkspaceIo): Record<strin
         extra: {
           probeError: readTmuxResultMessage(hasSession, "tmux session was not found.")
         },
-        probeCommands,
         report: createTmuxSupervisionReport({
           sessionName: MONEY_RUN_SESSION_NAME,
           hasSession: false,
@@ -62,7 +59,6 @@ export function readWorkspaceLongHorizon(io: DashboardWorkspaceIo): Record<strin
     const panesStatus = readTmuxExitStatus(panes);
     if (windowsStatus !== 0 || panesStatus !== 0) {
       return createMoneyRunProbeFailure({
-        probeCommands,
         reason: readTmuxResultMessage(
           windowsStatus !== 0 ? windows : panes,
           "tmux session state could not be listed."
@@ -85,7 +81,6 @@ export function readWorkspaceLongHorizon(io: DashboardWorkspaceIo): Record<strin
 
     return createMoneyRunSnapshot({
       activeTailPreview: { maxLength: 1_000, trim: false },
-      probeCommands,
       report: createTmuxSupervisionReport({
         sessionName: MONEY_RUN_SESSION_NAME,
         hasSession: true,
@@ -96,7 +91,6 @@ export function readWorkspaceLongHorizon(io: DashboardWorkspaceIo): Record<strin
     });
   } catch (error) {
     return createMoneyRunProbeFailure({
-      probeCommands,
       reason: error instanceof Error ? error.message : String(error)
     });
   }
@@ -145,8 +139,4 @@ function readTmuxResultMessage(result: DashboardTmuxResult, fallback: string): s
   ].filter((value): value is string => typeof value === "string" && value.trim().length > 0)
     .map((value) => value.trim())
     .join("\n") || fallback;
-}
-
-function formatTmuxCommand(args: string[]): string {
-  return `tmux ${args.join(" ")}`;
 }

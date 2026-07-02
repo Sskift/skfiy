@@ -31,7 +31,7 @@ automated gate.
 - `npm run smoke:dashboard`
 - `npm run smoke:desktop-session`
 - `npm run smoke:chrome`
-- `npm run smoke:money-run -- --direct-tmux`
+- `npm run smoke:money-run`
 
 UI, Chrome, Ghostty, Finder, and packaged-app money-run control lanes currently
 return typed blockers when they would need app, browser, or manual desktop
