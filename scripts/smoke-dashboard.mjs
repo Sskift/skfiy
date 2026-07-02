@@ -1,23 +1,16 @@
 #!/usr/bin/env node
+import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { acquireSmokeLock } from "./smoke-lock.mjs";
-import {
-  launchDashboardCli,
-  readJsonResponse,
-  readPositiveInteger,
-  readTextResponse,
-  readRequiredValue,
-  sleep,
-  terminateDashboardProcess
-} from "./smoke-dashboard-runtime.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(SCRIPT_DIR, "..");
 const DEFAULT_TIMEOUT_MS = 8_000;
+const DASHBOARD_ARGS = ["dashboard", "--no-open", "--port", "0", "--json"];
 const REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS = [
   "Chat readiness",
   "Browser Context",
@@ -141,6 +134,137 @@ function hasDashboardBuildIdentity(value) {
     && value.fingerprint !== "unknown";
 }
 
+function launchDashboardCli({
+  cliPath,
+  rootDir,
+  timeoutMs,
+  homeDir
+}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cliPath, DASHBOARD_ARGS, {
+      cwd: rootDir,
+      env: {
+        ...process.env,
+        ...(homeDir ? { HOME: homeDir } : {})
+      },
+      stdio: ["ignore", "pipe", "pipe"]
+    });
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+    const timeout = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        child.kill("SIGTERM");
+        reject(new Error(`Timed out waiting for dashboard CLI JSON after ${timeoutMs}ms.`));
+      }
+    }, timeoutMs);
+    const settle = (callback) => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timeout);
+        callback();
+      }
+    };
+
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk;
+
+      try {
+        const cliOutput = JSON.parse(stdout);
+        settle(() => resolve({
+          child,
+          cliOutput,
+          stdout,
+          stderr
+        }));
+      } catch {
+        // Pretty-printed JSON can arrive over multiple chunks while the server keeps running.
+      }
+    });
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk;
+    });
+    child.once("error", (error) => {
+      settle(() => reject(error));
+    });
+    child.once("exit", (code, signal) => {
+      settle(() => reject(new Error(
+        `Dashboard CLI exited before printing JSON: code=${code ?? "null"} signal=${signal ?? "null"} stderr=${stderr.trim()}`
+      )));
+    });
+  });
+}
+
+async function readJsonResponse(url, timeoutMs) {
+  const textResponse = await readTextResponse(url, timeoutMs);
+
+  try {
+    return {
+      status: textResponse.status,
+      body: JSON.parse(textResponse.body)
+    };
+  } catch (error) {
+    return {
+      ...textResponse,
+      jsonParseError: error instanceof Error ? error.message : String(error)
+    };
+  }
+}
+
+async function readTextResponse(url, timeoutMs) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    return {
+      status: response.status,
+      body: await response.text()
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function terminateDashboardProcess(child) {
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return;
+  }
+
+  child.kill("SIGTERM");
+
+  await Promise.race([
+    waitForExit(child),
+    sleep(1_000).then(async () => {
+      child.kill("SIGKILL");
+      await waitForExit(child);
+    })
+  ]);
+}
+
+function readRequiredValue(argv, index, name) {
+  const value = argv[index + 1];
+
+  if (!value || value.startsWith("--")) {
+    throw new Error(`${name} requires a value.`);
+  }
+
+  return value;
+}
+
+function readPositiveInteger(value, name) {
+  const parsed = Number.parseInt(value, 10);
+
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+    throw new Error(`${name} must be a positive integer.`);
+  }
+
+  return parsed;
+}
+
 async function main() {
   const defaults = createDefaultDashboardSmokeOptions(ROOT_DIR);
   const options = parseDashboardSmokeArgs(process.argv.slice(2), defaults);
@@ -169,8 +293,7 @@ async function main() {
       cliPath: options.cliPath,
       rootDir: ROOT_DIR,
       timeoutMs: options.timeoutMs,
-      homeDir: isolatedHomeDir,
-      includeOutput: true
+      homeDir: isolatedHomeDir
     });
     dashboardProcess = launched.child;
     const cliOutput = launched.cliOutput;
@@ -317,6 +440,21 @@ async function removeIsolatedHomeWithRetry(targetPath) {
   return `Unable to remove isolated dashboard smoke home after ${attempts} attempts: ${
     lastError instanceof Error ? lastError.message : String(lastError)
   }`;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function waitForExit(child) {
+  return new Promise((resolve) => {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      resolve();
+      return;
+    }
+
+    child.once("exit", () => resolve());
+  });
 }
 
 main().catch((error) => {
