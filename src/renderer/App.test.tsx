@@ -836,7 +836,6 @@ describe("App", () => {
     await renderAppAndFlushStartup();
 
     const api = window.skfiy as DesktopApi;
-    expect(screen.getByLabelText(/skfiy desktop pet/i)).not.toHaveClass("panel-open");
     expect(api.setWindowMode).toHaveBeenLastCalledWith("compact");
 
     fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
@@ -844,14 +843,12 @@ describe("App", () => {
     await waitFor(() => {
       expect(api.setWindowMode).toHaveBeenLastCalledWith("expanded");
     });
-    expect(screen.getByLabelText(/skfiy desktop pet/i)).toHaveClass("panel-open");
 
     fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
 
     await waitFor(() => {
       expect(api.setWindowMode).toHaveBeenLastCalledWith("compact");
     });
-    expect(screen.getByLabelText(/skfiy desktop pet/i)).not.toHaveClass("panel-open");
 
     fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
 

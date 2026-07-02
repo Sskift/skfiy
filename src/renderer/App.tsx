@@ -1536,7 +1536,7 @@ export default function App() {
 
   return (
     <main
-      className={`pet-stage status-${task.status}${showPanel ? " panel-open" : ""}`}
+      className="pet-stage"
       aria-label="skfiy desktop pet"
     >
       <div className="status-orb" role="status" aria-label="Task status">
