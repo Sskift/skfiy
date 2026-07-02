@@ -153,7 +153,7 @@ describe("runtime state summary", () => {
     expect(JSON.stringify(summary)).not.toContain("old dashboard smoke turn");
   });
 
-  it("does not project legacy replay detail tails from older snapshot formats", () => {
+  it("does not project older replay detail tails from older snapshot formats", () => {
     const runtimePath = createRuntimeSnapshotStatePath("/Users/tester");
     const summary = createRuntimeState({
       homeDir: "/Users/tester",

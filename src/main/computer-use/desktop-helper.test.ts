@@ -647,7 +647,7 @@ describe("DesktopHelperClient", () => {
     expect(calls).toEqual([]);
   });
 
-  it("rejects invalid legacy helper method inputs before invoking the helper", async () => {
+  it("rejects invalid helper method inputs before invoking the helper", async () => {
     const { calls, client } = createClientWithResponses([]);
 
     await expect(client.click(Number.POSITIVE_INFINITY, 1)).rejects.toThrow(

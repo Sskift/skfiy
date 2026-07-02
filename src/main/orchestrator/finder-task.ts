@@ -575,7 +575,7 @@ async function* performFinderItemDragDrop(
     yield {
       type: "verification_failed",
       stage: "file_operation",
-      reason: "Finder item drag/drop requires a photo.png -> Images/photo.png fixture move."
+      reason: "Finder item drag/drop requires a photo.png -> Images/photo.png move."
     };
     return { ok: false, precreatedFolders };
   }

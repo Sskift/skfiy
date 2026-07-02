@@ -785,8 +785,6 @@ a:focus-visible {
   }
 }
 
-/* Productized control-room layer. Keep this after the base component styles so
-   legacy white card surfaces resolve into one dashboard material system. */
 :root {
   --skfiy-bg: #0b0912;
   --skfiy-bg-2: #111018;

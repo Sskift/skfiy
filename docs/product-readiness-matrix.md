@@ -55,6 +55,6 @@ npx vitest run --reporter=dot
 npm run build
 ```
 
-Run packaged smoke only for quiet touched surfaces. If a smoke lane would
+Run smoke commands only for quiet touched surfaces. If a smoke lane would
 require app/browser control, manual desktop control, or missing
 authorization, report its typed blocker and continue unrelated Repair Gate work.

@@ -97,8 +97,8 @@ npm run build
 ```
 
 For product-facing UI, Chrome, or macOS behavior, run only quiet smoke lanes.
-Foreground lanes are typed blockers in the Repair Gate and are not required
-release gates:
+Control lanes that would launch app/browser sessions are typed blockers in the
+Repair Gate and are not required release gates:
 
 ```bash
 npm run smoke:ui

@@ -1551,13 +1551,13 @@ describe("Chrome extension background policy sync", () => {
           {
             id: 41,
             windowId: 7,
-            title: "Stalled fixture",
+            title: "Stalled tab",
             url: "http://127.0.0.1:60329/?skfiy_action_live=smoke"
           },
           {
             id: 42,
             windowId: 7,
-            title: "Ready fixture",
+            title: "Ready tab",
             url: "http://127.0.0.1:63852/?skfiy_action_live=smoke"
           }
         ]

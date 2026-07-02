@@ -18,7 +18,7 @@ skfiy only handles agent requests and authorized desktop actions. OS-level input
 2. Run `npm run typecheck -- --pretty false`.
 3. Run focused Vitest suites for touched modules.
 4. For UI changes, use React/unit coverage by default; run manual packaged-app checks only when explicitly needed.
-5. For Computer Use changes, use quiet packaged smoke or focused unit coverage by default.
+5. For Computer Use changes, use quiet smoke commands or focused unit coverage by default.
 
 ## Smoke Tests
 

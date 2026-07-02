@@ -905,7 +905,7 @@ describe("Chrome Native Messaging bridge runtime", () => {
             {
               id: 41,
               windowId: 7,
-              title: "Ready fixture",
+              title: "Ready tab",
               url: "http://127.0.0.1:63852/?skfiy_action_live=smoke",
               host: "127.0.0.1:63852",
               scheme: "http",

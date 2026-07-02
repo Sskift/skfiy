@@ -557,7 +557,7 @@ function createSmokeAssistantAgentTaskTurn(input: string): AssistantAgentTurnRes
       && route.kind !== "ghostty"
       && route.kind !== "tmux_supervision"
     ) {
-      // Let the deterministic chat fixture handle ordinary smoke prompts.
+      // Let the deterministic chat route handle ordinary smoke prompts.
     } else {
       const createdAt = new Date().toISOString();
       const id = `assistant-smoke-turn-${randomUUID()}`;
