@@ -45,7 +45,6 @@ import {
 } from "./assistant-computer-use-executor.js";
 import { applyApprovedChromeTaskHostPolicy } from "./chrome-approval-policy.js";
 import { createChromeCdpClient } from "./chrome-cdp-client.js";
-import { readChromeCdpEndpoint } from "./chrome-cdp-settings.js";
 import { readChromeExtensionConnectionStatus } from "./chrome-native-host.js";
 import { createTmuxSupervisionClient } from "./tmux-supervision-client.js";
 import {
@@ -153,13 +152,11 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const devServerUrl = process.env.SKFIY_DEV_SERVER_URL;
 app.setName("skfiy");
+const CHROME_CDP_ARG = "--skfiy-chrome-cdp-endpoint";
 const COMPACT_WINDOW_SIZE: Size = { width: 90, height: 66 };
 const EXPANDED_WINDOW_SIZE: Size = { width: 320, height: 500 };
 const appPolicySettingsStore = createAppPolicySettingsStore(readInitialAppPolicySettings());
-const chromeCdpEndpoint = readChromeCdpEndpoint({
-  argv: process.argv,
-  env: process.env
-});
+const chromeCdpEndpoint = readChromeCdpEndpoint(process.argv, process.env);
 const plannerProviderSettingsStore = createPlannerProviderSettingsStore(
   readInitialPlannerProviderSettings(process.env)
 );
@@ -434,6 +431,32 @@ function readDefaultApprovalBypass(env: NodeJS.ProcessEnv): boolean {
     && value !== "false"
     && value !== "strict"
     && value !== "ask";
+}
+
+function readChromeCdpEndpoint(argv: string[], env: NodeJS.ProcessEnv): string | undefined {
+  const cliEndpoint = readCliChromeCdpEndpoint(argv);
+
+  return cliEndpoint ?? readNonEmptyString(env.SKFIY_CHROME_CDP_ENDPOINT);
+}
+
+function readCliChromeCdpEndpoint(argv: string[]): string | undefined {
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+
+    if (arg === CHROME_CDP_ARG) {
+      return readNonEmptyString(argv[index + 1]);
+    }
+
+    if (arg.startsWith(`${CHROME_CDP_ARG}=`)) {
+      return readNonEmptyString(arg.slice(CHROME_CDP_ARG.length + 1));
+    }
+  }
+
+  return undefined;
+}
+
+function readNonEmptyString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
 
 function readPetWindowMode(value: unknown): PetWindowMode | undefined {
