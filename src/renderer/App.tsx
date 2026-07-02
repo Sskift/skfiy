@@ -626,15 +626,9 @@ function readPathPreview(filePath: string, rootPath: string): string {
     : filePath.split("/").filter(Boolean).at(-1) ?? filePath;
 }
 
-function readRequiredPermissionKeys(): Array<keyof PermissionSummary> {
-  return ["screenRecording", "accessibility"];
-}
-
 function readMissingPermissionRows(permissions: PermissionSummary): typeof PERMISSION_ROWS {
-  const requiredKeys = new Set(readRequiredPermissionKeys());
   return PERMISSION_ROWS.filter((permission) =>
-    requiredKeys.has(permission.key)
-    && BLOCKING_PERMISSION_STATES.includes(permissions[permission.key].state)
+    BLOCKING_PERMISSION_STATES.includes(permissions[permission.key].state)
   );
 }
 
