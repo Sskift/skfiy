@@ -86,7 +86,10 @@ async function runFramedNativeHost(
     dispatch: async () => dispatchResult
   });
 
-  return { exitCode, stdout, stderr, heartbeats };
+  expect(exitCode).toBe(0);
+  expect(stderr).toEqual([]);
+
+  return { stdout, heartbeats };
 }
 
 function createReadyPageControl() {
@@ -769,13 +772,11 @@ describe("Chrome Native Messaging bridge runtime", () => {
         }
       }
     });
-    const { exitCode, stdout, stderr, heartbeats } = await runFramedNativeHost(
+    const { stdout, heartbeats } = await runFramedNativeHost(
       [inputFrame.subarray(0, 3), inputFrame.subarray(3)],
       { result: "accepted", observationMode: "extension-structured" }
     );
 
-    expect(exitCode).toBe(0);
-    expect(stderr).toEqual([]);
     expect(stdout).toHaveLength(1);
     expect(decodeChromeNativeMessageFrame(stdout[0])).toEqual({
       schemaVersion: 1,
@@ -843,12 +844,10 @@ describe("Chrome Native Messaging bridge runtime", () => {
         }
       }
     });
-    const { exitCode, stdout, stderr, heartbeats } = await runFramedNativeHost([
+    const { stdout, heartbeats } = await runFramedNativeHost([
       Buffer.concat([actionFrame, screenshotFrame])
     ]);
 
-    expect(exitCode).toBe(0);
-    expect(stderr).toEqual([]);
     expect(stdout).toHaveLength(2);
     expect(decodeChromeNativeMessageFrame(stdout[0])).toMatchObject({
       requestId: "request-action",
@@ -928,10 +927,8 @@ describe("Chrome Native Messaging bridge runtime", () => {
         }
       }
     });
-    const { exitCode, stdout, stderr, heartbeats } = await runFramedNativeHost([tabsFrame]);
+    const { stdout, heartbeats } = await runFramedNativeHost([tabsFrame]);
 
-    expect(exitCode).toBe(0);
-    expect(stderr).toEqual([]);
     expect(stdout).toHaveLength(1);
     expect(decodeChromeNativeMessageFrame(stdout[0])).toMatchObject({
       requestId: "request-tabs",

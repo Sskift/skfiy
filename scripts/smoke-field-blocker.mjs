@@ -26,23 +26,6 @@ function parseFieldBlockerArgs(argv) {
       case "--require-passed":
         options.requirePassed = true;
         break;
-      case "--app":
-      case "--cli":
-      case "--chrome-app":
-      case "--extension-chrome-app":
-      case "--extension-id":
-      case "--port":
-      case "--chrome-port":
-      case "--timeout-ms":
-      case "--settle-ms":
-      case "--current-page-endpoint":
-        readValue(argv, index, arg);
-        index += 1;
-        break;
-      case "--hidden":
-      case "--keep-existing":
-      case "--keep-open":
-        break;
       case "--help":
       case "-h":
         options.help = true;

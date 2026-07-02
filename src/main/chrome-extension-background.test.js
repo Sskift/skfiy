@@ -8,7 +8,7 @@ import {
 } from "../../chrome-extension/protocol.js";
 
 const {
-  DEV_RELOAD_REQUEST, HOST_POLICY_SYNC_REFRESH, HOST_POLICY_SYNC_STATUS, NATIVE_HEARTBEAT,
+  DEV_RELOAD_REQUEST, HOST_POLICY_REQUEST, HOST_POLICY_SYNC_REFRESH, HOST_POLICY_SYNC_STATUS, NATIVE_HEARTBEAT,
   PAGE_ACTION, PAGE_CONTROL_HEALTH, PAGE_CONTROL_WAKE, PAGE_OBSERVE, PAGE_SCREENSHOT,
   TABS_DISCOVER
 } = MESSAGE_TYPES;
@@ -103,6 +103,10 @@ function expectPageControlHealthUnavailable(message) {
       })
     })
   });
+}
+
+function expectPostedMessageTypes(mock, types) {
+  expect(mock.postedMessages.map((message) => message.type)).toEqual(types);
 }
 
 function expectPostedTabsDiscovery(mock, host) {
@@ -1388,12 +1392,7 @@ describe("Chrome extension background policy sync", () => {
       });
     });
 
-    expect(mock.postedMessages.map((message) => message.type)).toEqual([
-      "skfiy.host_policy.request",
-      "skfiy.page.observe",
-      "skfiy.host_policy.request",
-      "skfiy.page.observe"
-    ]);
+    expectPostedMessageTypes(mock, [HOST_POLICY_REQUEST, PAGE_OBSERVE, HOST_POLICY_REQUEST, PAGE_OBSERVE]);
     expect(mock.postedMessages[0].requestId).toMatch(/^host-policy-sync-runtime_installed-/);
     expectPageControlHealthUnavailable(mock.postedMessages[1]);
     expect(mock.postedMessages[2].requestId).toMatch(/^host-policy-sync-runtime_startup-/);
@@ -1414,10 +1413,7 @@ describe("Chrome extension background policy sync", () => {
       });
     });
 
-    expect(mock.postedMessages.map((message) => message.type)).toEqual([
-      "skfiy.host_policy.request",
-      "skfiy.page.observe"
-    ]);
+    expectPostedMessageTypes(mock, [HOST_POLICY_REQUEST, PAGE_OBSERVE]);
     expect(mock.postedMessages[0].requestId).toMatch(/^host-policy-sync-service_worker_loaded-/);
     expectPageControlHealthUnavailable(mock.postedMessages[1]);
     expect(mock.storage[HOST_POLICY_STORAGE_KEY].allowedHosts).toEqual(["loaded.example"]);
@@ -1644,10 +1640,7 @@ describe("Chrome extension background policy sync", () => {
     await new Promise((resolve) => setTimeout(resolve, 200));
 
     await waitForAssertion(() => {
-      expect(mock.postedMessages.map((message) => message.type)).toEqual([
-        "skfiy.host_policy.request",
-        "skfiy.page.observe"
-      ]);
+      expectPostedMessageTypes(mock, [HOST_POLICY_REQUEST, PAGE_OBSERVE]);
     });
 
     expect(mock.postedMessages[1]).toMatchObject({
