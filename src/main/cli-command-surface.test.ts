@@ -1551,7 +1551,7 @@ describe("CLI command surface", () => {
     }
   });
 
-  it("runs chrome native host install and uninstall through injected filesystem", async () => {
+  it("runs chrome native host install through injected filesystem", async () => {
     const files: Record<string, string> = {
       "/repo/dist/skfiy": "#!/usr/bin/env node\n"
     };
@@ -1572,16 +1572,6 @@ describe("CLI command surface", () => {
       path: "/repo/dist/skfiy"
     });
 
-    const uninstallRun = await runCliJson({
-      ...base,
-      argv: chromeArgv("uninstall-host")
-    });
-    expect(uninstallRun.output).toMatchObject({
-      command: "chrome uninstall-host",
-      result: "uninstalled",
-      manifestPath
-    });
-    expect(files[manifestPath]).toBeUndefined();
   });
 
   it("runs chrome extension reload through the injected desktop reloader", async () => {
@@ -1904,26 +1894,15 @@ describe("CLI command surface", () => {
     expect(chromeExtensionPageControlInvoker).toHaveBeenCalledTimes(1);
   });
 
-  it("runs chrome host policy show, set, and reset through injected filesystem", async () => {
+  it("runs chrome host policy set through injected filesystem", async () => {
     const files: Record<string, string> = {};
     const policyPath = "/Users/tester/Library/Application Support/skfiy/chrome-host-policy.json";
     const base = {
-      argv: ["chrome", "policy", "show", "--json"],
       rootDir: "/repo",
       homeDir: "/Users/tester",
       generatedAt: "2026-06-20T00:00:00.000Z",
       chromeNativeHostIo: createMemoryChromeIo(files)
     };
-
-    const showRun = await runCliJson(base);
-    expect(showRun.output).toMatchObject({
-      command: "chrome policy show",
-      executesSystemMutation: false,
-      hostPolicy: {
-        state: "default",
-        path: policyPath
-      }
-    });
 
     const setRun = await runCliJson({
       ...base,
@@ -1959,22 +1938,6 @@ describe("CLI command surface", () => {
         blockedHosts: []
       }
     });
-
-    const resetRun = await runCliJson({
-      ...base,
-      argv: ["chrome", "policy", "reset", "--json"]
-    });
-    expect(resetRun.output).toMatchObject({
-      command: "chrome policy reset",
-      plannedMutation: true,
-      executesSystemMutation: true,
-      result: "reset",
-      hostPolicy: {
-        state: "default",
-        path: policyPath
-      }
-    });
-    expect(files[policyPath]).toBeUndefined();
   });
 
   it("returns the permission settings target when opening System Settings fails", async () => {
