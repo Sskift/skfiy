@@ -535,6 +535,7 @@ describe("CLI command surface", () => {
 
   it("runs MCP stdio through the shared CLI entrypoint without requiring tmux", async () => {
     let start: unknown;
+    let closed = false;
 
     const { output } = await runCliJson({
       argv: ["mcp", "serve", "--stdio", "--json"],
@@ -543,7 +544,9 @@ describe("CLI command surface", () => {
         return {
           transport: "stdio",
           tools: ["skfiy.status", "skfiy.doctor"],
-          close: async () => undefined
+          close: async () => {
+            closed = true;
+          }
         };
       },
     });
@@ -559,32 +562,7 @@ describe("CLI command surface", () => {
       result: "running",
       tools: ["skfiy.status", "skfiy.doctor"]
     });
-  });
-
-  it("lets MCP JSON diagnostics exit instead of waiting for a long-running stdio session", async () => {
-    let closed = false;
-    const run = runCliRaw({
-      argv: ["mcp", "serve", "--stdio", "--json"],
-      mcpServerStarter: async () => ({
-        transport: "stdio",
-        tools: ["skfiy.status", "skfiy.doctor"],
-        close: async () => {
-          closed = true;
-        }
-      })
-    });
-
-    await expect(Promise.race([
-      run.then(() => "completed"),
-      new Promise((resolve) => setTimeout(() => resolve("timeout"), 25))
-    ])).resolves.toBe("completed");
-    const { stdout } = await run;
-
     expect(closed).toBe(true);
-    expect(JSON.parse(stdout)).toMatchObject({
-      command: "mcp serve",
-      result: "running"
-    });
   });
 
   it("runs real MCP stdio transport for non-json sessions", async () => {
