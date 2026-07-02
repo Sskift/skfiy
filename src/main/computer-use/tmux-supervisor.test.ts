@@ -1,6 +1,3 @@
-import { execFile } from "node:child_process";
-import path from "node:path";
-import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import {
   createTmuxSupervisionReport,
@@ -12,7 +9,6 @@ const WINDOW_LINES = [
   "@1\t0\tagent\t1\t2",
   "@2\t1\tlogs\t0\t1"
 ].join("\n");
-const execFileAsync = promisify(execFile);
 
 const PANE_LINES = [
   "money-run\t@1\t0\tagent\t%1\t0\t1\t0\tzsh\tmain",
@@ -357,49 +353,3 @@ describe("createTmuxSupervisionReport", () => {
     });
   });
 });
-
-describe("money-run supervision smoke script", () => {
-  it("blocks packaged app money-run smoke quietly", async () => {
-    const scriptPath = path.join(process.cwd(), "scripts/smoke-money-run-supervision.mjs");
-    const reportRun = await execFileAsync(process.execPath, [scriptPath, "--session", "money-run"]);
-
-    expect(JSON.parse(reportRun.stdout)).toEqual({
-      sessionName: "money-run",
-      result: "blocked",
-      reason: "smoke:money-run desktop-control lane requires manual control and is disabled in the quiet Repair Gate."
-    });
-  });
-
-  it("does not let direct tmux diagnostics satisfy require-passed", async () => {
-    const { stdout } = await runMoneyRunModuleExpression(`
-      const checks = [
-        moneyRun.readMoneyRunProcessExitCode({ result: "passed" }, { requirePassed: true }),
-        moneyRun.readMoneyRunProcessExitCode({ status: "observing" }, { requirePassed: false }),
-        moneyRun.readMoneyRunProcessExitCode({ result: "blocked" }, { requirePassed: false }),
-        moneyRun.readMoneyRunProcessExitCode({ status: "observing" }, { requirePassed: true }),
-        moneyRun.readMoneyRunProcessExitCode({ result: "needs_attention" }, { requirePassed: true })
-      ];
-      console.log(JSON.stringify(checks));
-    `);
-
-    expect(JSON.parse(stdout)).toEqual([0, 0, 0, 2, 2]);
-  });
-});
-
-function runMoneyRunModuleExpression(expression: string): Promise<{ stdout: string; stderr: string }> {
-  const modulePath = path.join(process.cwd(), "scripts/smoke-money-run-supervision.mjs");
-
-  return execFileAsync(
-    process.execPath,
-    [
-      "--input-type=module",
-      "-e",
-      [
-        "import { pathToFileURL } from 'node:url';",
-        `const moneyRun = await import(pathToFileURL(${JSON.stringify(modulePath)}).href);`,
-        expression
-      ].join("\n")
-    ],
-    { cwd: process.cwd() }
-  );
-}

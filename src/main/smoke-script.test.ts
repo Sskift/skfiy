@@ -12,12 +12,33 @@ function scriptModuleUrl(fileName: string) {
   return pathToFileURL(path.join(process.cwd(), "scripts", fileName)).href;
 }
 
+async function runScriptModuleExpression(fileName: string, expression: string) {
+  const modulePath = path.join(process.cwd(), "scripts", fileName);
+  const { stdout } = await execFileAsync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      [
+        "import { pathToFileURL } from 'node:url';",
+        `const module = await import(pathToFileURL(${JSON.stringify(modulePath)}).href);`,
+        expression
+      ].join("\n")
+    ],
+    { cwd: process.cwd() }
+  );
+
+  return stdout;
+}
+
 describe("product smoke scripts", () => {
-  it("reports quiet typed blockers for field lanes", async () => {
+  it("reports quiet typed blockers for field lanes and money-run", async () => {
     const scriptPath = path.join(process.cwd(), "scripts/smoke-field-blocker.mjs");
-    const [ghostty, finder] = await Promise.all([
+    const moneyRunScriptPath = path.join(process.cwd(), "scripts/smoke-money-run-supervision.mjs");
+    const [ghostty, finder, moneyRun] = await Promise.all([
       execFileAsync(process.execPath, [scriptPath, "--lane", "ghostty"]),
-      execFileAsync(process.execPath, [scriptPath, "--lane", "finder"])
+      execFileAsync(process.execPath, [scriptPath, "--lane", "finder"]),
+      execFileAsync(process.execPath, [moneyRunScriptPath, "--session", "money-run"])
     ]);
 
     expect(JSON.parse(ghostty.stdout)).toEqual({
@@ -30,6 +51,26 @@ describe("product smoke scripts", () => {
       result: "blocked",
       reason: "smoke:finder field lane requires manual desktop control and is disabled in the quiet Repair Gate."
     });
+    expect(JSON.parse(moneyRun.stdout)).toEqual({
+      sessionName: "money-run",
+      result: "blocked",
+      reason: "smoke:money-run desktop-control lane requires manual control and is disabled in the quiet Repair Gate."
+    });
+  });
+
+  it("does not let direct tmux diagnostics satisfy require-passed", async () => {
+    const stdout = await runScriptModuleExpression("smoke-money-run-supervision.mjs", `
+      const checks = [
+        module.readMoneyRunProcessExitCode({ result: "passed" }, { requirePassed: true }),
+        module.readMoneyRunProcessExitCode({ status: "observing" }, { requirePassed: false }),
+        module.readMoneyRunProcessExitCode({ result: "blocked" }, { requirePassed: false }),
+        module.readMoneyRunProcessExitCode({ status: "observing" }, { requirePassed: true }),
+        module.readMoneyRunProcessExitCode({ result: "needs_attention" }, { requirePassed: true })
+      ];
+      console.log(JSON.stringify(checks));
+    `);
+
+    expect(JSON.parse(stdout)).toEqual([0, 0, 0, 2, 2]);
   });
 
   it("keeps Chrome smoke in the quiet launch lane", async () => {
