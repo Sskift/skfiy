@@ -13,6 +13,11 @@ export function createChromeExtensionWakeUrl(
     dy?: number;
   } = {}
 ): string {
+  const normalizedExtensionId = extensionId.trim();
+  if (!/^[a-p]{32}$/.test(normalizedExtensionId)) {
+    throw new Error("Chrome extension id must be 32 characters in the range a-p.");
+  }
+
   const params = new URLSearchParams({
     skfiyWake: String(Date.now())
   });
@@ -36,7 +41,7 @@ export function createChromeExtensionWakeUrl(
     params.set("skfiyDy", String(options.dy));
   }
 
-  return `chrome-extension://${requireChromeExtensionId(extensionId)}/popup.html?${params.toString()}`;
+  return `chrome-extension://${normalizedExtensionId}/popup.html?${params.toString()}`;
 }
 
 export async function openChromeExtensionUrl(url: string): Promise<void> {
@@ -54,14 +59,4 @@ export async function openChromeExtensionUrl(url: string): Promise<void> {
       resolve();
     });
   });
-}
-
-function requireChromeExtensionId(value: string): string {
-  const extensionId = value.trim();
-
-  if (!/^[a-p]{32}$/.test(extensionId)) {
-    throw new Error("Chrome extension id must be 32 characters in the range a-p.");
-  }
-
-  return extensionId;
 }
