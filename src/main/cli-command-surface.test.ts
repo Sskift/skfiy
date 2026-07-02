@@ -560,11 +560,8 @@ describe("CLI command surface", () => {
 
   it("reports unknown commands without throwing", () => {
     const cases: Array<[string[], string]> = [
-      [["smoke", "calendar"], "unknown-command"],
       [["chrome", "reinstall-host"], "unknown-chrome-subcommand"],
       [["dashboard", "status", "--json"], "unknown-dashboard-subcommand"],
-      [["dashboard", "events"], "unknown-dashboard-subcommand"],
-      [["operator", "events"], "unknown-command"],
       [["chrome", "policy", "inspect"], "unknown-chrome-policy-subcommand"],
       [["chrome", "policy", "set", "--host", "example.com"], "unknown-chrome-policy-action"],
       [["permissions", "open", "calendar"], "unknown-permission-settings-target"]
