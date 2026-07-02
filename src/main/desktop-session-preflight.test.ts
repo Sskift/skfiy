@@ -27,45 +27,39 @@ describe("desktop session preflight script", () => {
     });
   });
 
-  it("classifies loginwindow as blocked even when a screenshot exists", async () => {
-    const {
-      explainDesktopSessionPreflight
-    } = await importPreflightScript();
-
-    const report = await runPreflightReport({
-      desktopSessionStatus: {
+  it.each([
+    [
+      "loginwindow even when a screenshot exists",
+      {
         frontmostBundleId: "com.apple.loginwindow",
         frontmostProcessIdentifier: 591,
         mainDisplayAsleep: true
-      }
-    });
-
-    expect(report.result).toBe("blocked");
-    expect(explainDesktopSessionPreflight(report)).toBe(
+      },
       "Main display is asleep and loginwindow is active (pid 591). Wake and unlock the Mac, then retry."
-    );
-  });
-
-  it("classifies a console-locked session as blocked even when frontmost app is visible", async () => {
-    const {
-      explainDesktopSessionPreflight
-    } = await importPreflightScript();
-
-    const report = await runPreflightReport({
-      desktopSessionStatus: {
+    ],
+    [
+      "console lock even when frontmost app is visible",
+      {
         frontmostBundleId: "com.openai.codex",
         frontmostLocalizedName: "Codex",
         frontmostProcessIdentifier: 4744,
         mainDisplayAsleep: false,
         ioConsoleLocked: true,
         cgSessionScreenIsLocked: true
-      }
+      },
+      "Desktop console is locked. Unlock the Mac and keep the display awake, then retry."
+    ]
+  ])("classifies %s as blocked", async (_name, desktopSessionStatus, expectedReason) => {
+    const {
+      explainDesktopSessionPreflight
+    } = await importPreflightScript();
+
+    const report = await runPreflightReport({
+      desktopSessionStatus
     });
 
     expect(report.result).toBe("blocked");
-    expect(explainDesktopSessionPreflight(report)).toBe(
-      "Desktop console is locked. Unlock the Mac and keep the display awake, then retry."
-    );
+    expect(explainDesktopSessionPreflight(report)).toBe(expectedReason);
   });
 });
 

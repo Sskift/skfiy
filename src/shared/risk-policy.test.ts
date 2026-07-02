@@ -12,13 +12,6 @@ describe("classifyTerminalCommand", () => {
     }
   );
 
-  it("classifies simple file creation as medium risk", () => {
-    expect(classifyTerminalCommand("mkdir demo")).toMatchObject({
-      level: "medium",
-      requiresApproval: true
-    });
-  });
-
   it.each([
     "rm -rf ~/Desktop",
     "sudo spctl --master-disable",
@@ -52,11 +45,12 @@ describe("classifyTerminalCommand", () => {
   });
 
   it.each([
+    "mkdir demo",
     "curl https://example.com",
     "wget https://example.com/file.txt",
     "open https://example.com",
     "git pull --ff-only"
-  ])("classifies external read or sync command %s as medium risk", (command) => {
+  ])("classifies medium risk command %s", (command) => {
     expect(classifyTerminalCommand(command)).toMatchObject({
       level: "medium",
       requiresApproval: true
