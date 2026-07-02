@@ -28,26 +28,22 @@ Computer Use boundary.
 ## Current Scope
 
 - Floating desktop companion with active and quiet modes.
-- Manifest-driven pixel pet skins, with a local `luoxiaohei-local` origin skin
-  preferred when installed and the bundled black-cat skin as the fallback.
+- Manifest-driven pixel pet skins; local `luoxiaohei-local` wins when present,
+  otherwise the bundled black-cat skin is used.
 - App-agnostic macOS helper primitives for app listing, app activation,
   screenshots/OCR, clicks, drags, scrolls, text input, hotkeys, and key presses.
 - Target-specific adapters for validated routes: Ghostty terminal turns, Chrome
   page observation/actions, Finder file operations, and tmux supervision.
-- App policy and action risk gates before execution.
-- Explicit approval for risky actions or actions that can modify local state.
-- Local-only execution. The helper does not send screenshots or command output
-  to a remote service by itself.
+- App policy, risk gates, and explicit approval for risky or mutating actions.
+- Local-only execution; the helper does not send screenshots or command output
+  to remote services by itself.
 
 ## Desktop Pet Skins
 
-The desktop pet renderer is intentionally independent from the backend. The
-main process emits task status such as `idle`, `executing`, `waiting`, or
-`failed`; the renderer maps those states to the selected skin manifest and atlas.
-At startup, the packaged app asks the main process for the local
-`luoxiaohei-local` skin. If present, that user-owned skin wins. If it is missing
-or invalid, the renderer falls back to the bundled original `skfiy-black-cat`
-skin.
+The renderer maps main-process task states such as `idle`, `executing`,
+`waiting`, and `failed` to the selected skin manifest and atlas. The packaged app
+prefers a valid user-owned `luoxiaohei-local` skin and falls back to bundled
+`skfiy-black-cat`.
 
 Use `./dist/skfiy skin import --source <image> --slug <slug> --json` to install
 a local-only skin under `~/Library/Application Support/skfiy/skins/`. Keep
@@ -77,9 +73,9 @@ globally, to stop the current task turn.
 
 ## Background Agent
 
-The pet opens the background agent. The agent can answer, clarify, refuse, or
-ask skfiy to run a desktop-control intent. Computer Use is not a competing
-mode; it is the permissioned tool layer the agent calls for app control.
+The pet opens the Background Agent. The agent can answer, clarify, refuse, or
+ask skfiy to run a desktop-control intent. Computer Use is not a competing mode;
+it is the permissioned tool layer the agent calls for app control.
 
 By default the Background Agent uses Codex through `codex exec`. Configure the
 provider explicitly when testing another CLI:
@@ -94,13 +90,12 @@ provider explicitly when testing another CLI:
   directory.
 - `SKFIY_ASSISTANT_AGENT_TIMEOUT_MS=45000` to tune the bounded response wait.
 
-CLI providers are invoked as bounded, non-interactive background answerers with
-the skfiy identity prompt injected. Codex runs with a read-only sandbox and
-`approval_policy="never"`; Claude Code runs in print mode with tools disabled;
-Hermes uses bounded chat settings and must not use `--oneshot` or `--yolo`.
-They must not directly execute desktop actions from the pet chat path. Explicit
-app-control intents are still admitted by skfiy, checked against app policy, and
-executed by skfiy's Computer Use orchestrators.
+CLI providers are bounded, non-interactive answerers with the skfiy identity
+prompt injected. Codex runs read-only with `approval_policy="never"`, Claude
+Code runs in print mode with tools disabled, and Hermes uses bounded chat
+settings without `--oneshot` or `--yolo`. Providers must not execute desktop
+actions directly from pet chat; explicit app-control intents are admitted,
+checked, and executed by skfiy Computer Use orchestrators.
 
 Provider readiness is deliberately conservative. A discovered binary or version
 probe is reported as `version-ok`; only a bounded dry-run chat response is
@@ -129,10 +124,9 @@ operator command shipped beside it. Source-tree launchers are development
 helpers only.
 
 The local dashboard is an audit plane, not the primary pet UI. It binds to
-`127.0.0.1`, keeps tokens out of stdout by default, and its first screen answers
-three questions: can skfiy chat, can it see the current browser page, and is
-anything waiting on the user. Runtime and recovery detail lives below that first
-scan.
+`127.0.0.1`, keeps tokens out of stdout by default, and first answers: can
+skfiy chat, can it see the current browser page, and is anything waiting on the
+user. Runtime and recovery detail lives below that scan.
 
 `skfiy status`, `skfiy doctor`, and Dashboard current state are based on live
 runtime, permission, provider, dashboard, extension, and read-only tmux probe
