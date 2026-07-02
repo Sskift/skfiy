@@ -98,7 +98,6 @@ export interface DashboardServer {
   close: () => Promise<void>;
 }
 
-const DASHBOARD_EVENT_REFRESH_MS = 2_000;
 type DashboardApiHandler = (
   request: DashboardHttpRequest,
   options: DashboardHttpResponseOptions
@@ -149,7 +148,6 @@ export async function startDashboardServer(
   options: DashboardHttpResponseOptions = {}
 ): Promise<DashboardServer> {
   const requestedPort = options.port ?? 0;
-  const eventStreams = new Set<http.ServerResponse>();
   const serverOptions: DashboardHttpResponseOptions = {
     ...options,
     assistantAgentSettings: options.assistantAgentSettings
@@ -162,8 +160,7 @@ export async function startDashboardServer(
       request,
       response,
       server,
-      options: serverOptions,
-      eventStreams
+      options: serverOptions
     }).catch((error) => {
       const dashboardResponse = jsonResponse({
         schemaVersion: 1,
@@ -200,10 +197,6 @@ export async function startDashboardServer(
     },
     url: `http://127.0.0.1:${port}/`,
     close: () => new Promise<void>((resolve, reject) => {
-      for (const eventStream of eventStreams) {
-        eventStream.end();
-      }
-
       server.close((error) => {
         if (error) {
           reject(error);
@@ -219,24 +212,17 @@ async function handleDashboardServerRequest({
   request,
   response,
   server,
-  options,
-  eventStreams
+  options
 }: {
   request: http.IncomingMessage;
   response: http.ServerResponse;
   server: http.Server;
   options: DashboardHttpResponseOptions;
-  eventStreams: Set<http.ServerResponse>;
 }): Promise<void> {
   const requestUrl = request.url ?? "/";
   const requestMethod = (request.method ?? "GET").toUpperCase();
   const url = parseDashboardRequestUrl(requestUrl);
   const liveOptions = createLiveDashboardOptions(options, server);
-
-  if (requestMethod === "GET" && url.pathname === "/events") {
-    streamDashboardEvents(response, liveOptions, eventStreams);
-    return;
-  }
 
   const apiHandler = DASHBOARD_API_HANDLERS[url.pathname];
   if (apiHandler) {
@@ -551,14 +537,6 @@ function jsonResponse(
   };
 }
 
-function createEventStreamHeaders(): Record<string, string> {
-  return {
-    "content-type": "text/event-stream; charset=utf-8",
-    "cache-control": "no-store, no-transform",
-    "connection": "keep-alive"
-  };
-}
-
 function htmlResponse(html: string, bodyOverride?: string): DashboardHttpResponse {
   return {
     status: 200,
@@ -584,34 +562,6 @@ function textResponse(
     },
     body: bodyOverride ?? text
   };
-}
-
-function streamDashboardEvents(
-  response: http.ServerResponse,
-  options: DashboardHttpResponseOptions,
-  eventStreams: Set<http.ServerResponse>
-): void {
-  eventStreams.add(response);
-  response.writeHead(200, createEventStreamHeaders());
-
-  const writeSnapshot = () => {
-    const descriptor = createDescriptorFromOptions(options);
-    const snapshot = createSnapshotFromOptions(options, descriptor);
-
-    response.write(formatServerSentEvent("snapshot", snapshot));
-  };
-  const refresh = setInterval(writeSnapshot, DASHBOARD_EVENT_REFRESH_MS);
-
-  refresh.unref();
-  response.on("close", () => {
-    clearInterval(refresh);
-    eventStreams.delete(response);
-  });
-  writeSnapshot();
-}
-
-function formatServerSentEvent(eventName: string, value: unknown): string {
-  return `event: ${eventName}\ndata: ${JSON.stringify(value)}\n\n`;
 }
 
 function renderDashboardHtml(): string {
