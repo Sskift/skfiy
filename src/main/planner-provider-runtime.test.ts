@@ -26,26 +26,22 @@ describe("planner provider runtime gate", () => {
     });
   });
 
-  it("fails closed when external CUA endpoint is missing", () => {
-    expect(decidePlannerProviderRuntime(plannerSettings({
-      mode: "external-cua",
-      externalApiKeyConfigured: true
-    }))).toEqual({
+  it.each([
+    [
+      "endpoint",
+      { mode: "external-cua", externalApiKeyConfigured: true },
+      "External CUA endpoint is not configured. Set SKFIY_EXTERNAL_CUA_ENDPOINT."
+    ],
+    [
+      "API key",
+      { mode: "external-cua", externalEndpoint: "https://cua.example.test/plan", externalApiKeyConfigured: false },
+      "External CUA API key is not configured. Set SKFIY_EXTERNAL_CUA_API_KEY."
+    ]
+  ] satisfies Array<[string, Partial<PlannerProviderSettings>, string]>)("fails closed when external CUA %s is missing", (_name, settings, message) => {
+    expect(decidePlannerProviderRuntime(plannerSettings(settings))).toEqual({
       decision: "unavailable",
       status: "failed",
-      message: "External CUA endpoint is not configured. Set SKFIY_EXTERNAL_CUA_ENDPOINT."
-    });
-  });
-
-  it("fails closed when external CUA API key is missing", () => {
-    expect(decidePlannerProviderRuntime(plannerSettings({
-      mode: "external-cua",
-      externalEndpoint: "https://cua.example.test/plan",
-      externalApiKeyConfigured: false
-    }))).toEqual({
-      decision: "unavailable",
-      status: "failed",
-      message: "External CUA API key is not configured. Set SKFIY_EXTERNAL_CUA_API_KEY."
+      message
     });
   });
 
