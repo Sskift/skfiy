@@ -35,14 +35,12 @@ describe("product smoke scripts", () => {
   it("reports quiet typed blockers for foreground lanes", async () => {
     const scriptPath = path.join(process.cwd(), "scripts/smoke-field-blocker.mjs");
     const moneyRunScriptPath = path.join(process.cwd(), "scripts/smoke-money-run-supervision.mjs");
-    const uiScriptPath = path.join(process.cwd(), "scripts/smoke-ui-product.mjs");
-    const chromeScriptPath = path.join(process.cwd(), "scripts/smoke-chrome-product.mjs");
     const [ghostty, finder, moneyRun, ui, chrome] = await Promise.all([
       execFileAsync(process.execPath, [scriptPath, "--lane", "ghostty"]),
       execFileAsync(process.execPath, [scriptPath, "--lane", "finder"]),
       execFileAsync(process.execPath, [moneyRunScriptPath, "--session", "money-run"]),
-      execFileAsync(process.execPath, [uiScriptPath]),
-      execFileAsync(process.execPath, [chromeScriptPath, "--app", "dist/skfiy.app", "--extension-chrome-app", "Chromium"])
+      execFileAsync(process.execPath, [scriptPath, "--lane", "ui"]),
+      execFileAsync(process.execPath, [scriptPath, "--lane", "chrome", "--app", "dist/skfiy.app", "--extension-chrome-app", "Chromium"])
     ]);
 
     expect(JSON.parse(ghostty.stdout)).toEqual({

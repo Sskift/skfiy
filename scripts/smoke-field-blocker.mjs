@@ -1,7 +1,12 @@
 #!/usr/bin/env node
 import { pathToFileURL } from "node:url";
 
-const FIELD_BLOCKER_TARGETS = ["ghostty", "finder"];
+const BLOCKER_REASONS = {
+  chrome: "smoke:chrome foreground Chrome/skfiy lane is disabled in the quiet Repair Gate.",
+  finder: "smoke:finder field lane requires manual desktop control and is disabled in the quiet Repair Gate.",
+  ghostty: "smoke:ghostty field lane requires manual desktop control and is disabled in the quiet Repair Gate.",
+  ui: "smoke:ui foreground packaged-app lane is disabled in the quiet Repair Gate."
+};
 
 function parseFieldBlockerArgs(argv) {
   const options = {
@@ -21,6 +26,23 @@ function parseFieldBlockerArgs(argv) {
       case "--require-passed":
         options.requirePassed = true;
         break;
+      case "--app":
+      case "--cli":
+      case "--chrome-app":
+      case "--extension-chrome-app":
+      case "--extension-id":
+      case "--port":
+      case "--chrome-port":
+      case "--timeout-ms":
+      case "--settle-ms":
+      case "--current-page-endpoint":
+        readValue(argv, index, arg);
+        index += 1;
+        break;
+      case "--hidden":
+      case "--keep-existing":
+      case "--keep-open":
+        break;
       case "--help":
       case "-h":
         options.help = true;
@@ -34,22 +56,22 @@ function parseFieldBlockerArgs(argv) {
     return options;
   }
 
-  if (!FIELD_BLOCKER_TARGETS.includes(options.lane)) {
-    throw new Error(`Unknown field blocker lane: ${options.lane ?? ""}`);
+  if (!Object.hasOwn(BLOCKER_REASONS, options.lane)) {
+    throw new Error(`Unknown quiet smoke lane: ${options.lane ?? ""}`);
   }
 
   return options;
 }
 
 function createFieldBlockerHelpText() {
-  return `Usage: npm run smoke:<ghostty|finder> -- [options]
+  return `Usage: npm run smoke:<chrome|finder|ghostty|ui> -- [options]
 
-Reports the selected field lane as a typed Repair Gate blocker.
+Reports the selected quiet smoke lane as a typed Repair Gate blocker.
 
 Options:
-  --lane <ghostty|finder>  Field lane. Default: (required)
-  --require-passed         Exit non-zero unless the lane is passed.
-  -h, --help               Show this help.
+  --lane <chrome|finder|ghostty|ui>  Quiet lane. Default: (required)
+  --require-passed                  Exit non-zero unless the lane is passed.
+  -h, --help                        Show this help.
 `;
 }
 
@@ -73,7 +95,7 @@ async function main() {
   process.stdout.write(`${JSON.stringify({
     lane: options.lane,
     result: "blocked",
-    reason: `smoke:${options.lane} field lane requires manual desktop control and is disabled in the quiet Repair Gate.`
+    reason: BLOCKER_REASONS[options.lane]
   }, null, 2)}\n`);
   if (options.requirePassed) {
     process.exitCode = 2;

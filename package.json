@@ -36,11 +36,11 @@
     "build:helper": "bash scripts/build-helper.sh",
     "package:mac": "node scripts/package-macos-app.mjs",
     "smoke:ghostty": "node scripts/smoke-field-blocker.mjs --lane ghostty",
-    "smoke:chrome": "node scripts/smoke-chrome-product.mjs",
+    "smoke:chrome": "node scripts/smoke-field-blocker.mjs --lane chrome",
     "smoke:dashboard": "node scripts/smoke-dashboard-product.mjs",
     "smoke:provider-readiness": "node scripts/smoke-provider-readiness-product.mjs",
     "smoke:finder": "node scripts/smoke-field-blocker.mjs --lane finder",
-    "smoke:ui": "node scripts/smoke-ui-product.mjs",
+    "smoke:ui": "node scripts/smoke-field-blocker.mjs --lane ui",
     "smoke:desktop-session": "node scripts/smoke-desktop-session.mjs",
     "smoke:money-run": "node scripts/smoke-money-run-supervision.mjs"
   },

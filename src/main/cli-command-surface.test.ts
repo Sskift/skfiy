@@ -1775,55 +1775,6 @@ describe("CLI command surface", () => {
     expect(stderr).toEqual([]);
   });
 
-  it("runs chrome observe through the extension page-control invoker", async () => {
-    const chromeExtensionPageControlInvoker = vi.fn(async (input) => {
-      expect(input).toMatchObject({
-        action: "observe",
-        extensionId: CHROME_EXTENSION_ID,
-        homeDir: "/Users/tester",
-        targetTabId: 42
-      });
-
-      return {
-        schemaVersion: 1 as const,
-        result: "verified" as const,
-        action: "observe" as const,
-        extensionId: CHROME_EXTENSION_ID,
-        wakeUrl: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=observe",
-        extensionConnection: createConnectedChromeExtensionConnection({
-          messageType: "skfiy.page.observe",
-          requestId: "popup-observe-native-1",
-          pageObservation: {
-            title: "skfiy page control live test",
-            url: "http://127.0.0.1:63852/",
-            visibleText: "skfiy chrome smoke ready"
-          }
-        })
-      };
-    });
-
-    const { output, stderr } = await runCliJson({
-      argv: chromeArgv("observe", "--target-tab-id", "42"),
-      chromeExtensionPageControlInvoker
-    });
-
-    expect(output).toMatchObject({
-      command: "chrome observe",
-      result: "verified",
-      executesSystemMutation: true,
-      action: "observe",
-      extensionConnection: {
-        messageType: "skfiy.page.observe",
-        pageObservation: {
-          title: "skfiy page control live test",
-          visibleText: "skfiy chrome smoke ready"
-        }
-      }
-    });
-    expect(chromeExtensionPageControlInvoker).toHaveBeenCalledTimes(1);
-    expect(stderr).toEqual([]);
-  });
-
   it("runs chrome tabs through the extension tab-discovery invoker", async () => {
     const chromeExtensionTabDiscoveryInvoker = vi.fn(async (input: ChromeExtensionTabDiscoveryInput) => {
       expect(input).toMatchObject({
@@ -1953,6 +1904,12 @@ describe("CLI command surface", () => {
   });
 
   it.each([
+    {
+      subcommand: "observe",
+      argv: chromeArgv("observe", "--target-tab-id", "42"),
+      expectedInput: { action: "observe", targetTabId: 42 },
+      expectedOutputShape: { action: "observe" }
+    },
     {
       subcommand: "screenshot",
       argv: chromeArgv("screenshot", "--target-tab-id", "42"),
