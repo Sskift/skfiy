@@ -1,13 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_PET_SKIN_ID,
   PET_ATLAS,
   getPetSpriteStyle
 } from "./pet-atlas";
 
 describe("pet atlas", () => {
-  it("uses the black cat as the default bundled skin", () => {
-    expect(DEFAULT_PET_SKIN_ID).toBe("skfiy-black-cat");
+  it("uses the bundled black cat atlas", () => {
     expect(PET_ATLAS.slug).toBe("skfiy-black-cat");
     expect(PET_ATLAS.assetUrl).toContain("skfiy-black-cat-atlas.svg");
   });

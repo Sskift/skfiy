@@ -55,10 +55,6 @@ export interface PetAtlas extends PetAtlasManifest {
 
 type PetSpriteStyle = CSSProperties & Record<`--${string}`, string>;
 
-export type BundledPetSkinId = "skfiy-black-cat";
-
-export const DEFAULT_PET_SKIN_ID: BundledPetSkinId = "skfiy-black-cat";
-
 function createBundledPetAtlas(manifest: PetAtlasManifest, assetUrl: string): PetAtlas {
   return {
     ...manifest,
@@ -66,14 +62,10 @@ function createBundledPetAtlas(manifest: PetAtlasManifest, assetUrl: string): Pe
   };
 }
 
-export const BUNDLED_PET_SKINS: Record<BundledPetSkinId, PetAtlas> = {
-  "skfiy-black-cat": createBundledPetAtlas(
-    blackCatManifest as PetAtlasManifest,
-    new URL("./assets/skfiy-black-cat-atlas.svg", import.meta.url).href
-  )
-};
-
-export const PET_ATLAS = BUNDLED_PET_SKINS[DEFAULT_PET_SKIN_ID];
+export const PET_ATLAS = createBundledPetAtlas(
+  blackCatManifest as PetAtlasManifest,
+  new URL("./assets/skfiy-black-cat-atlas.svg", import.meta.url).href
+);
 const PRODUCT_PET_DISPLAY_SCALE = 0.48;
 
 const TASK_STATUS_TO_PET_STATE: Record<TaskStatusName, PetAtlasState> = {

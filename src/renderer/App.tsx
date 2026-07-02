@@ -1019,7 +1019,6 @@ function DesktopPet({
 
 export default function App() {
   const api = useMemo(getDesktopApi, []);
-  const petAtlas = PET_ATLAS;
   const [assistantPanelOpen, setAssistantPanelOpen] = useState(false);
   const [assistantInput, setAssistantInput] = useState("");
   const [assistantInputSubmitting, setAssistantInputSubmitting] = useState(false);
@@ -1800,7 +1799,7 @@ export default function App() {
 
       <DesktopPet
         state={petState}
-        atlas={petAtlas}
+        atlas={PET_ATLAS}
         onClick={openAssistantPanelFromPet}
         onContextMenu={toggleDetailsFromPet}
         onPointerDown={startPetDrag}
