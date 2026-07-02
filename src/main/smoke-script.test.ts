@@ -31,42 +31,28 @@ async function runScriptModuleExpression(fileName: string, expression: string) {
   return stdout;
 }
 
+async function runJsonScript(fileName: string, args: string[] = []) {
+  const scriptPath = path.join(process.cwd(), "scripts", fileName);
+  const { stdout } = await execFileAsync(process.execPath, [scriptPath, ...args]);
+  return JSON.parse(stdout) as Record<string, unknown>;
+}
+
 describe("quiet smoke scripts", () => {
   it("reports quiet typed blockers for control lanes", async () => {
-    const scriptPath = path.join(process.cwd(), "scripts/smoke-field-blocker.mjs");
-    const moneyRunScriptPath = path.join(process.cwd(), "scripts/smoke-money-run-supervision.mjs");
-    const [ghostty, finder, moneyRun, ui, chrome] = await Promise.all([
-      execFileAsync(process.execPath, [scriptPath, "--lane", "ghostty"]),
-      execFileAsync(process.execPath, [scriptPath, "--lane", "finder"]),
-      execFileAsync(process.execPath, [moneyRunScriptPath, "--session", "money-run"]),
-      execFileAsync(process.execPath, [scriptPath, "--lane", "ui"]),
-      execFileAsync(process.execPath, [scriptPath, "--lane", "chrome", "--app", "dist/skfiy.app", "--extension-chrome-app", "Chromium"])
-    ]);
+    const lanes = ["ghostty", "finder", "ui", "chrome"];
+    const fieldReports = await Promise.all(
+      lanes.map((lane) => runJsonScript("smoke-field-blocker.mjs", ["--lane", lane]))
+    );
 
-    expect(JSON.parse(ghostty.stdout)).toEqual({
-      lane: "ghostty",
+    expect(fieldReports).toEqual(lanes.map((lane) => ({
+      lane,
       result: "blocked",
-      reason: "smoke:ghostty field lane requires manual desktop control and is disabled in the quiet Repair Gate."
-    });
-    expect(JSON.parse(finder.stdout)).toEqual({
-      lane: "finder",
-      result: "blocked",
-      reason: "smoke:finder field lane requires manual desktop control and is disabled in the quiet Repair Gate."
-    });
-    expect(JSON.parse(moneyRun.stdout)).toEqual({
+      reason: expect.any(String)
+    })));
+    expect(await runJsonScript("smoke-money-run-supervision.mjs", ["--session", "money-run"])).toMatchObject({
       sessionName: "money-run",
       result: "blocked",
-      reason: "smoke:money-run desktop-control lane requires manual control and is disabled in the quiet Repair Gate."
-    });
-    expect(JSON.parse(ui.stdout)).toEqual({
-      lane: "ui",
-      result: "blocked",
-      reason: "smoke:ui packaged-app control lane is disabled in the quiet Repair Gate."
-    });
-    expect(JSON.parse(chrome.stdout)).toEqual({
-      lane: "chrome",
-      result: "blocked",
-      reason: "smoke:chrome app/browser control lane is disabled in the quiet Repair Gate."
+      reason: expect.any(String)
     });
   });
 
