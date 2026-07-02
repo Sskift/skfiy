@@ -1,6 +1,31 @@
 import { describe, expect, it } from "vitest";
 import { readPermissionDiagnosticsForRenderer, readPermissionsForRenderer } from "./permissions";
+import type { PermissionDiagnosticsIdentity } from "./permissions";
 import type { PermissionSummary } from "./computer-use/types";
+
+const GRANTED_PERMISSIONS: PermissionSummary = {
+  screenRecording: { state: "granted" },
+  accessibility: { state: "granted" },
+};
+
+const DENIED_PERMISSIONS: PermissionSummary = {
+  screenRecording: { state: "denied" },
+  accessibility: { state: "denied" },
+};
+
+const APP_IDENTITY: PermissionDiagnosticsIdentity = {
+  appPath: "/repo/dist/skfiy.app/Contents/Resources/app",
+  executablePath: "/repo/dist/skfiy.app/Contents/MacOS/skfiy",
+  helperPath: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper",
+  resourcesPath: "/repo/dist/skfiy.app/Contents/Resources",
+  isPackaged: false
+};
+
+function createPermissionHelper(summary: PermissionSummary) {
+  return {
+    getPermissions: async () => summary
+  };
+}
 
 describe("readPermissionsForRenderer", () => {
   it("returns unknown permission states without escalating to a task failure", async () => {
@@ -25,93 +50,39 @@ describe("readPermissionsForRenderer", () => {
   it("passes Computer Use permissions through to the renderer summary", async () => {
     await expect(
       readPermissionsForRenderer({
-        helper: {
-          getPermissions: async (): Promise<PermissionSummary> => ({
-            screenRecording: { state: "granted" },
-            accessibility: { state: "granted" },
-          })
-        }
+        helper: createPermissionHelper(GRANTED_PERMISSIONS)
       })
-    ).resolves.toEqual({
-      screenRecording: { state: "granted" },
-      accessibility: { state: "granted" },
-    });
+    ).resolves.toEqual(GRANTED_PERMISSIONS);
   });
 
   it("reports app-process and helper-process permission attribution separately", async () => {
     await expect(
       readPermissionDiagnosticsForRenderer({
-        active: {
-          screenRecording: { state: "denied" },
-          accessibility: { state: "denied" },
-        },
-        appProcess: {
-          screenRecording: { state: "granted" },
-          accessibility: { state: "granted" },
-        },
-        helper: {
-          getPermissions: async (): Promise<PermissionSummary> => ({
-            screenRecording: { state: "denied" },
-            accessibility: { state: "denied" },
-          })
-        },
-        identity: {
-          appPath: "/repo/dist/skfiy.app/Contents/Resources/app",
-          executablePath: "/repo/dist/skfiy.app/Contents/MacOS/skfiy",
-          helperPath: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper",
-          resourcesPath: "/repo/dist/skfiy.app/Contents/Resources",
-          isPackaged: false
-        }
+        active: DENIED_PERMISSIONS,
+        appProcess: GRANTED_PERMISSIONS,
+        helper: createPermissionHelper(DENIED_PERMISSIONS),
+        identity: APP_IDENTITY
       })
     ).resolves.toEqual({
-      active: {
-        screenRecording: { state: "denied" },
-        accessibility: { state: "denied" },
-      },
-      appProcess: {
-        screenRecording: { state: "granted" },
-        accessibility: { state: "granted" },
-      },
-      helperProcess: {
-        screenRecording: { state: "denied" },
-        accessibility: { state: "denied" },
-      },
+      active: DENIED_PERMISSIONS,
+      appProcess: GRANTED_PERMISSIONS,
+      helperProcess: DENIED_PERMISSIONS,
       mismatches: [
         { permission: "screenRecording", appProcess: "granted", helperProcess: "denied" },
         { permission: "accessibility", appProcess: "granted", helperProcess: "denied" }
       ],
-      identity: {
-        appPath: "/repo/dist/skfiy.app/Contents/Resources/app",
-        executablePath: "/repo/dist/skfiy.app/Contents/MacOS/skfiy",
-        helperPath: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper",
-        resourcesPath: "/repo/dist/skfiy.app/Contents/Resources",
-        isPackaged: false
-      }
+      identity: APP_IDENTITY
     });
   });
 
   it("does not report a mismatch when the app process cannot read a permission state", async () => {
     await expect(
       readPermissionDiagnosticsForRenderer({
-        active: {
-          screenRecording: { state: "granted" },
-          accessibility: { state: "granted" },
-        },
-        appProcess: {
-          screenRecording: { state: "granted" },
-          accessibility: { state: "granted" },
-        },
-        helper: {
-          getPermissions: async (): Promise<PermissionSummary> => ({
-            screenRecording: { state: "granted" },
-            accessibility: { state: "granted" },
-          })
-        },
+        active: GRANTED_PERMISSIONS,
+        appProcess: GRANTED_PERMISSIONS,
+        helper: createPermissionHelper(GRANTED_PERMISSIONS),
         identity: {
-          appPath: "/repo/dist/skfiy.app/Contents/Resources/app",
-          executablePath: "/repo/dist/skfiy.app/Contents/MacOS/skfiy",
-          helperPath: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper",
-          resourcesPath: "/repo/dist/skfiy.app/Contents/Resources",
+          ...APP_IDENTITY,
           isPackaged: true
         }
       })
