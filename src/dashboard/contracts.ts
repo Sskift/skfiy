@@ -67,12 +67,6 @@ export interface DashboardChromeHostPolicyActionRequest {
 }
 
 export interface DashboardChromeHostPolicyResponse {
-  schemaVersion?: number;
-  command?: string;
-  generatedAt?: string;
-  source?: string;
-  plannedMutation?: boolean;
-  executesSystemMutation?: boolean;
   result?: string;
   action?: DashboardChromeHostPolicyAction;
   host?: string;
@@ -121,13 +115,6 @@ export interface DashboardProviderSettingsAssistant {
 }
 
 export interface DashboardProviderSettingsResponse {
-  schemaVersion: number;
-  command: string;
-  generatedAt: string;
-  source: string;
-  plannedMutation: boolean;
-  executesSystemMutation: boolean;
-  result: string;
   providers: {
     assistant?: DashboardProviderSettingsAssistant;
     planner: DashboardProviderSettingsPlanner;

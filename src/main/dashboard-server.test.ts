@@ -518,8 +518,6 @@ describe("dashboard loopback HTTP response helper", () => {
       expect(showDefault.status).toBe(200);
       expect(showDefault.headers["cache-control"]).toBe("no-store");
       expect(JSON.parse(showDefault.body)).toMatchObject({
-        command: "dashboard chrome policy show",
-        executesSystemMutation: false,
         hostPolicy: {
           state: "default",
           path: policyPath,
@@ -542,10 +540,6 @@ describe("dashboard loopback HTTP response helper", () => {
 
       expect(setResponse.status).toBe(200);
       expect(JSON.parse(setResponse.body)).toMatchObject({
-        command: "dashboard chrome policy set",
-        source: "dashboard",
-        plannedMutation: true,
-        executesSystemMutation: true,
         result: "configured",
         action: "always_allow",
         host: "example.com",
@@ -575,10 +569,6 @@ describe("dashboard loopback HTTP response helper", () => {
 
       expect(resetResponse.status).toBe(200);
       expect(JSON.parse(resetResponse.body)).toMatchObject({
-        command: "dashboard chrome policy reset",
-        source: "dashboard",
-        plannedMutation: true,
-        executesSystemMutation: true,
         result: "reset",
         hostPolicy: {
           state: "default",
@@ -697,7 +687,6 @@ describe("dashboard loopback HTTP response helper", () => {
 
       expect(response.status).toBe(400);
       expect(JSON.parse(response.body)).toMatchObject({
-        command: "dashboard chrome access recovery",
         result: "blocked",
         error: {
           code: "unsupported-page",

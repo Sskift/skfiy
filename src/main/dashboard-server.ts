@@ -326,7 +326,6 @@ async function createDashboardChromeHostPolicyResponse(
   options: DashboardHttpResponseOptions = {}
 ): Promise<DashboardHttpResponse> {
   const method = (request.method ?? "GET").toUpperCase();
-  const generatedAt = new Date().toISOString();
 
   if (method !== "GET" && method !== "HEAD" && method !== "POST") {
     return textResponse(405, "Method Not Allowed\n", {
@@ -337,10 +336,6 @@ async function createDashboardChromeHostPolicyResponse(
   const homeDir = options.homeDir ?? process.env.HOME ?? "";
   if (!homeDir) {
     return jsonResponse({
-      schemaVersion: 1,
-      command: "dashboard chrome policy",
-      generatedAt,
-      executesSystemMutation: false,
       result: "error",
       error: {
         code: "home-dir-required",
@@ -356,10 +351,6 @@ async function createDashboardChromeHostPolicyResponse(
     });
 
     return jsonResponse({
-      schemaVersion: 1,
-      command: "dashboard chrome policy show",
-      generatedAt,
-      executesSystemMutation: false,
       hostPolicy
     }, method === "HEAD" ? "" : undefined);
   }
@@ -367,7 +358,6 @@ async function createDashboardChromeHostPolicyResponse(
   const body = parseJsonObject(request.body ?? "");
   if (!body.ok) {
     return createDashboardChromePolicyErrorResponse({
-      generatedAt,
       code: "invalid-json",
       message: body.error
     });
@@ -376,7 +366,6 @@ async function createDashboardChromeHostPolicyResponse(
   const action = normalizeDashboardChromePolicyAction(body.value.action);
   if (!action) {
     return createDashboardChromePolicyErrorResponse({
-      generatedAt,
       code: "unknown-action",
       message: "Chrome host policy action must be always-allow, allow-current-turn, block, ask, or reset."
     });
@@ -389,12 +378,6 @@ async function createDashboardChromeHostPolicyResponse(
     });
 
     return jsonResponse({
-      schemaVersion: 1,
-      command: "dashboard chrome policy reset",
-      generatedAt,
-      source: "dashboard",
-      plannedMutation: true,
-      executesSystemMutation: true,
       result: "reset",
       hostPolicy
     });
@@ -403,7 +386,6 @@ async function createDashboardChromeHostPolicyResponse(
   const host = normalizeDashboardChromePolicyHost(body.value.host);
   if (!host) {
     return createDashboardChromePolicyErrorResponse({
-      generatedAt,
       code: "host-required",
       message: "Chrome host policy set requires a valid host."
     });
@@ -413,6 +395,7 @@ async function createDashboardChromeHostPolicyResponse(
     homeDir,
     io: options.chromeHostPolicyIo
   });
+  const generatedAt = new Date().toISOString();
   const policy = applyChromeHostPolicyAction(current.policy, {
     action,
     host,
@@ -425,12 +408,6 @@ async function createDashboardChromeHostPolicyResponse(
   });
 
   return jsonResponse({
-    schemaVersion: 1,
-    command: "dashboard chrome policy set",
-    generatedAt,
-    source: "dashboard",
-    plannedMutation: true,
-    executesSystemMutation: true,
     result: "configured",
     action,
     host,
@@ -443,7 +420,6 @@ async function createDashboardChromeAccessRecoveryResponse(
   options: DashboardHttpResponseOptions = {}
 ): Promise<DashboardHttpResponse> {
   const method = (request.method ?? "GET").toUpperCase();
-  const generatedAt = new Date().toISOString();
 
   if (method !== "POST") {
     return textResponse(405, "Method Not Allowed\n", {
@@ -454,7 +430,6 @@ async function createDashboardChromeAccessRecoveryResponse(
   const body = parseJsonObject(request.body ?? "");
   if (!body.ok) {
     return createDashboardChromeAccessRecoveryErrorResponse({
-      generatedAt,
       code: "invalid-json",
       message: body.error
     });
@@ -463,7 +438,6 @@ async function createDashboardChromeAccessRecoveryResponse(
   const action = normalizeDashboardChromeAccessRecoveryAction(body.value.action);
   if (!action) {
     return createDashboardChromeAccessRecoveryErrorResponse({
-      generatedAt,
       code: "unknown-action",
       message: "Dashboard Chrome recovery only supports open-popup."
     });
@@ -472,7 +446,6 @@ async function createDashboardChromeAccessRecoveryResponse(
   const extensionId = normalizeDashboardChromeExtensionId(body.value.extensionId);
   if (!extensionId) {
     return createDashboardChromeAccessRecoveryErrorResponse({
-      generatedAt,
       code: "extension-id-required",
       message: "Chrome access recovery requires a valid extension id."
     });
@@ -481,7 +454,6 @@ async function createDashboardChromeAccessRecoveryResponse(
   const targetTabId = normalizeDashboardChromeTargetTabId(body.value.targetTabId);
   if (targetTabId === undefined) {
     return createDashboardChromeAccessRecoveryErrorResponse({
-      generatedAt,
       code: "target-tab-id-required",
       message: "Chrome access recovery requires a numeric target tab id."
     });
@@ -498,7 +470,6 @@ async function createDashboardChromeAccessRecoveryResponse(
   });
   if (!eligibility.ok) {
     return createDashboardChromeAccessRecoveryErrorResponse({
-      generatedAt,
       code: eligibility.code,
       message: eligibility.message
     });
@@ -516,12 +487,6 @@ async function createDashboardChromeAccessRecoveryResponse(
   }
 
   return jsonResponse({
-    schemaVersion: 1,
-    command: "dashboard chrome access recovery",
-    generatedAt,
-    source: "dashboard",
-    plannedMutation: true,
-    executesSystemMutation: true,
     result,
     action,
     chromeAppName,
@@ -776,54 +741,37 @@ function readErrorMessage(error: unknown): string {
 }
 
 function createDashboardChromePolicyErrorResponse({
-  generatedAt,
   code,
   message
 }: {
-  generatedAt: string;
   code: string;
   message: string;
 }): DashboardHttpResponse {
-  return createDashboardErrorResponse("dashboard chrome policy", "error", { generatedAt, code, message });
+  return createDashboardErrorResponse("error", { code, message });
 }
 
 function createDashboardChromeAccessRecoveryErrorResponse({
-  generatedAt,
   code,
   message
 }: {
-  generatedAt: string;
   code: string;
   message: string;
 }): DashboardHttpResponse {
-  return createDashboardErrorResponse(
-    "dashboard chrome access recovery",
-    "blocked",
-    { generatedAt, code, message }
-  );
+  return createDashboardErrorResponse("blocked", { code, message });
 }
 
 function createDashboardErrorResponse(
-  command: string,
   result: "error" | "blocked",
   {
-    generatedAt,
     code,
     message
   }: {
-    generatedAt: string;
     code: string;
     message: string;
   },
   status = 400
 ): DashboardHttpResponse {
   return jsonResponse({
-    schemaVersion: 1,
-    command,
-    generatedAt,
-    source: "dashboard",
-    plannedMutation: false,
-    executesSystemMutation: false,
     result,
     error: {
       code,

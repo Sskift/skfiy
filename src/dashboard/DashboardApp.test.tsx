@@ -153,13 +153,6 @@ function createProviderSettingsPayload(planner: {
   };
 
   return {
-    schemaVersion: 1,
-    command: "dashboard provider settings",
-    generatedAt: "2026-06-22T08:00:01.000Z",
-    source: "dashboard",
-    plannedMutation: false,
-    executesSystemMutation: false,
-    result: "ok",
     providers: {
       assistant: {
         provider: "assistant",

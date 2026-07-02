@@ -61,13 +61,6 @@ export async function createDashboardProviderSettingsResponse(
   });
 
   return jsonResponse({
-    schemaVersion: 1,
-    command: "dashboard provider settings",
-    generatedAt,
-    source: "dashboard",
-    plannedMutation: false,
-    executesSystemMutation: false,
-    result: "ok",
     providers: {
       assistant: summarizeAssistantAgentSettings({
         generatedAt,
