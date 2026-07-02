@@ -23,8 +23,6 @@ export const MESSAGE_TYPES = Object.freeze({
   TABS_DISCOVER_RESULT: "skfiy.tabs.discover_result",
   PAGE_CONTROL_HEALTH: "skfiy.page_control.health",
   PAGE_CONTROL_HEALTH_RESULT: "skfiy.page_control.health_result",
-  DOWNLOADS_STATUS: "skfiy.downloads.status",
-  DOWNLOADS_STATUS_RESULT: "skfiy.downloads.status_result",
   PAGE_SENSITIVE_PAUSE: "skfiy.page.sensitive_pause",
   HOST_POLICY_REQUEST: "skfiy.host_policy.request",
   HOST_POLICY_RESPONSE: "skfiy.host_policy.response",
@@ -32,13 +30,9 @@ export const MESSAGE_TYPES = Object.freeze({
   HOST_POLICY_SYNC_REFRESH: "skfiy.host_policy.sync_refresh",
   NATIVE_HEARTBEAT: "skfiy.native.heartbeat",
   NATIVE_HEARTBEAT_RESULT: "skfiy.native.heartbeat_result",
-  DEV_RELOAD_STATUS: "skfiy.dev.reload_status",
-  DEV_RELOAD_REQUEST: "skfiy.dev.reload",
-  DEV_RELOAD_RESULT: "skfiy.dev.reload_result",
   NATIVE_MESSAGE: "skfiy.native.message"
 });
 
 export const HOST_POLICY_STORAGE_KEY = "skfiyHostPolicy";
 export const HOST_POLICY_SYNC_STORAGE_KEY = "skfiyHostPolicySync";
-export const DEV_RELOAD_STORAGE_KEY = "skfiyDevReload";
 export const LAST_SENSITIVE_PAUSE_KEY = "lastSensitivePause";

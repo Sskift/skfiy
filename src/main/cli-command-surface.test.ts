@@ -506,58 +506,6 @@ describe("CLI command surface", () => {
     });
   });
 
-  it("runs real MCP stdio transport for non-json sessions", async () => {
-    const statusInputs: unknown[] = [];
-
-    const { stdoutChunks } = await runCliRaw({
-      argv: ["mcp", "serve", "--stdio"],
-      mcpStdin: [
-        `${JSON.stringify({
-          jsonrpc: "2.0",
-          id: 1,
-          method: "tools/call",
-          params: {
-            name: "skfiy.status",
-            arguments: {
-              extensionIds: [CHROME_EXTENSION_ID],
-              dashboardUrl: DASHBOARD_URL
-            }
-          }
-        })}\n`
-      ],
-      statusReader: async (input) => {
-        statusInputs.push(input);
-        return {
-          app: { state: "installed", path: "/repo/dist/skfiy.app" },
-          helper: { state: "installed", path: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper" },
-          permissions: {
-            screenRecording: "granted",
-            accessibility: "granted",
-            finderAutomation: "unknown"
-          },
-          desktopSession: { state: "controllable" },
-          extension: { state: "unknown" },
-          nativeHost: { state: "installed" },
-          dashboard: { state: "running" }
-        };
-      }
-    });
-
-    expectDefaultStatusReaderInput(statusInputs);
-    expect(stdoutChunks).toHaveLength(1);
-    expect(JSON.parse(stdoutChunks[0])).toMatchObject({
-      jsonrpc: "2.0",
-      id: 1,
-      result: {
-        structuredContent: {
-          schemaVersion: 1,
-          command: "status",
-          app: { state: "installed" }
-        }
-      }
-    });
-  });
-
   it("runs status through concrete probes and keeps the output dashboard-safe", async () => {
     const statusInputs: unknown[] = [];
     const statusReader = createInstalledStatusReader("/repo", {

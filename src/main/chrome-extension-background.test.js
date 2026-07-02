@@ -8,9 +8,8 @@ import {
 } from "../../chrome-extension/protocol.js";
 
 const {
-  DEV_RELOAD_REQUEST, HOST_POLICY_REQUEST, HOST_POLICY_SYNC_REFRESH, HOST_POLICY_SYNC_STATUS, NATIVE_HEARTBEAT,
-  PAGE_ACTION, PAGE_CONTROL_HEALTH, PAGE_CONTROL_WAKE, PAGE_OBSERVE, PAGE_SCREENSHOT,
-  TABS_DISCOVER
+  HOST_POLICY_REQUEST, HOST_POLICY_SYNC_REFRESH, HOST_POLICY_SYNC_STATUS, NATIVE_HEARTBEAT,
+  PAGE_ACTION, PAGE_CONTROL_HEALTH, PAGE_CONTROL_WAKE, PAGE_OBSERVE, PAGE_SCREENSHOT, TABS_DISCOVER
 } = MESSAGE_TYPES;
 const LOCAL_TEST_HOST = "127.0.0.1:63852";
 const LOCAL_TEST_ORIGIN = "http://127.0.0.1/*";
@@ -348,13 +347,12 @@ function createChromeMock(nativeResponses = [], options = {}) {
     onMessage: createEvent(),
     onInstalled: createEvent(),
     onStartup: createEvent(),
-    ...(options.reloadUnavailable ? {} : { reload: options.reload ?? vi.fn() }),
     getManifest: vi.fn(() => ({
       manifest_version: 3,
       name: "skfiy Chrome Adapter",
       version: "0.0.1",
       minimum_chrome_version: "116",
-      permissions: ["activeTab", "downloads", "nativeMessaging", "scripting", "storage", "tabs"],
+      permissions: ["activeTab", "nativeMessaging", "scripting", "storage", "tabs"],
       optional_host_permissions: ["http://*/*", "https://*/*"],
       ...(options.manifest ?? {})
     })),
@@ -494,9 +492,6 @@ function createChromeMock(nativeResponses = [], options = {}) {
       },
       scripting: {
         executeScript: vi.fn()
-      },
-      downloads: {
-        search: vi.fn()
       }
     },
     ports,
@@ -2078,12 +2073,10 @@ describe("Chrome extension background policy sync", () => {
           result: "accepted"
         }),
         diagnostics: expect.objectContaining({
-          devReload: expect.objectContaining({
-            state: "idle",
-            heartbeat: expect.objectContaining({
-              state: "connected",
-              trigger: "popup_heartbeat"
-            })
+          nativeHost: expect.objectContaining({
+            bridgeState: "connected",
+            messageType: "skfiy.host_policy.request",
+            responseResult: "accepted"
           })
         })
       }));
@@ -2210,52 +2203,6 @@ describe("Chrome extension background policy sync", () => {
         })
       })
     });
-  });
-
-  it("schedules an extension reload after recording a diagnostic heartbeat", async () => {
-    const mock = createChromeMock([
-      createPolicyResponse({ allowedHosts: ["reload.example"], currentTurnGrants: [], blockedHosts: [] }),
-      createPageObserveResponse()
-    ]);
-    await importBackgroundWithMock(mock);
-
-    const sendResponse = sendAsyncRuntimeMessage(mock, {
-      type: DEV_RELOAD_REQUEST,
-      requestId: "popup-dev-reload"
-    });
-
-    await waitForAssertion(() => {
-      expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
-        type: "skfiy.dev.reload_result",
-        schemaVersion: 1,
-        requestId: "popup-dev-reload",
-        heartbeat: expect.objectContaining({
-          state: "connected",
-          trigger: "popup_dev_reload"
-        }),
-        pageControlHeartbeat: expect.objectContaining({
-          state: "recorded",
-          result: "accepted"
-        }),
-        devReload: expect.objectContaining({
-          state: "scheduled",
-          reloadAvailable: true,
-          reason: "heartbeat_connected",
-          browserPolicy: "extension_context_reload"
-        })
-      }));
-    });
-
-    expect(mock.postedMessages).toHaveLength(2);
-    expect(mock.postedMessages[0]).toMatchObject({
-      schemaVersion: 1,
-      type: "skfiy.host_policy.request"
-    });
-    expectPageControlHealthUnavailable(mock.postedMessages[1]);
-    expect(mock.chrome.runtime.reload).not.toHaveBeenCalled();
-
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(mock.chrome.runtime.reload).toHaveBeenCalledTimes(1);
   });
 
   it("schedules a host policy sync when forwarding a native host message", async () => {

@@ -6,9 +6,8 @@ import { MESSAGE_TYPES } from "../../chrome-extension/protocol.js";
 
 const extensionRoot = path.join(process.cwd(), "chrome-extension");
 const {
-  DEV_RELOAD_REQUEST, HOST_POLICY_SYNC_REFRESH, HOST_POLICY_SYNC_STATUS, NATIVE_HEARTBEAT,
-  NATIVE_MESSAGE, PAGE_ACTION, PAGE_CONTROL_WAKE, PAGE_OBSERVE, PAGE_SCREENSHOT,
-  TABS_DISCOVER
+  HOST_POLICY_SYNC_REFRESH, HOST_POLICY_SYNC_STATUS, NATIVE_HEARTBEAT, NATIVE_MESSAGE,
+  PAGE_ACTION, PAGE_CONTROL_WAKE, PAGE_OBSERVE, PAGE_SCREENSHOT, TABS_DISCOVER
 } = MESSAGE_TYPES;
 const EXTENSION_ORIGIN = "chrome-extension://abcdefghijklmnopabcdefghijklmnop/";
 const EXAMPLE_HOST_PERMISSION_MESSAGE =
@@ -86,11 +85,6 @@ function createPopupStatusResponse({
       bridgeState: "unknown",
       syncState: "unknown",
       lastError: null
-    },
-    devReload: {
-      state: "idle",
-      reloadAvailable: true,
-      heartbeat: { state: "unknown" }
     }
   };
 
@@ -116,71 +110,6 @@ function createPopupStatusResponse({
       nativeHost: {
         ...defaultDiagnostics.nativeHost,
         ...diagnostics.nativeHost
-      },
-      devReload: {
-        ...defaultDiagnostics.devReload,
-        ...diagnostics.devReload,
-        heartbeat: {
-          ...defaultDiagnostics.devReload.heartbeat,
-          ...diagnostics.devReload?.heartbeat
-        }
-      }
-    }
-  };
-}
-
-function createDevReloadScheduledResponse({
-  requestId,
-  policy,
-  completedAt = "2026-06-21T08:02:00.000Z"
-}) {
-  return {
-    type: "skfiy.dev.reload_result",
-    schemaVersion: 1,
-    requestId,
-    policy,
-    syncStatus: {
-      schemaVersion: 1,
-      state: "synced",
-      source: "native_host",
-      completedAt,
-      entryCount: 0,
-      nativeBridgeState: "connected",
-      nativeLaunchOrigin: EXTENSION_ORIGIN,
-      nativeMessageType: "skfiy.host_policy.request",
-      nativeResponseType: "skfiy.native.response",
-      nativeResponseResult: "accepted"
-    },
-    devReload: {
-      schemaVersion: 1,
-      state: "scheduled",
-      reloadAvailable: true,
-      reason: "heartbeat_connected",
-      browserPolicy: "extension_context_reload",
-      heartbeat: {
-        state: "connected",
-        completedAt,
-        messageType: "skfiy.host_policy.request",
-        responseResult: "accepted"
-      }
-    },
-    diagnostics: {
-      schemaVersion: 1,
-      capabilities: { nativeMessaging: true },
-      nativeHost: {
-        name: "com.sskift.skfiy",
-        bridgeState: "connected",
-        syncState: "synced",
-        launchOrigin: EXTENSION_ORIGIN,
-        lastError: null
-      },
-      devReload: {
-        state: "scheduled",
-        reloadAvailable: true,
-        heartbeat: {
-          state: "connected",
-          completedAt
-        }
       }
     }
   };
@@ -791,8 +720,7 @@ describe("Chrome extension popup policy sync status", () => {
             nativeMessaging: true,
             scripting: true,
             storage: true,
-            tabs: true,
-            downloads: true
+            tabs: true
           },
           nativeHost: {
             name: "com.sskift.skfiy",
@@ -885,8 +813,7 @@ describe("Chrome extension popup policy sync status", () => {
               capabilities: {
                 nativeMessaging: true,
                 scripting: true,
-                tabs: true,
-                downloads: true
+                tabs: true
               },
               nativeHost: {
                 bridgeState: "connected",
@@ -1110,17 +1037,6 @@ describe("Chrome extension popup policy sync status", () => {
                 connectionState: "connected",
                 bridgeState: "connected",
                 launchOrigin: EXTENSION_ORIGIN
-              },
-              devReload: {
-                state: "idle",
-                reloadAvailable: true,
-                heartbeat: {
-                  state: "connected",
-                  completedAt: "2026-06-21T08:00:00.000Z",
-                  launchOrigin: EXTENSION_ORIGIN,
-                  messageType: "skfiy.host_policy.request",
-                  responseResult: "accepted"
-                }
               }
             }
           });
@@ -1138,73 +1054,6 @@ describe("Chrome extension popup policy sync status", () => {
       }));
       expect(document.getElementById("native-heartbeat").textContent).toContain("Connected");
       expect(document.getElementById("native-bridge-state").textContent).toBe("Connected");
-    });
-  });
-
-  it("auto-schedules dev reload before status rendering can block wake handling", async () => {
-    const policy = createPolicy();
-    const mock = createPopupChromeMock({
-      policy,
-      onSendMessage: (message) => {
-        if (message.type === DEV_RELOAD_REQUEST) {
-          return createDevReloadScheduledResponse({
-            requestId: message.requestId,
-            policy
-          });
-        }
-
-        throw new Error("status unavailable before wake");
-      }
-    });
-    await renderPopupWithMock(
-      mock,
-      "/popup.html?skfiyWake=1&skfiyWakeAction=dev-reload&skfiyTargetTabId=42&skfiyRequestId=dev-reload-render-fails"
-    );
-
-    await waitForAssertion(() => {
-      expect(mock.sendMessage).toHaveBeenCalledWith(expect.objectContaining({
-        type: DEV_RELOAD_REQUEST,
-        schemaVersion: 1,
-        requestId: "dev-reload-render-fails"
-      }));
-      expect(mock.sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({
-        type: NATIVE_HEARTBEAT,
-        schemaVersion: 1
-      }));
-    });
-  });
-
-  it("lets the user schedule an extension reload from the popup", async () => {
-    const policy = createPolicy();
-    const mock = createPopupChromeMock({
-      policy,
-      onSendMessage: (message) => {
-        if (message.type === DEV_RELOAD_REQUEST) {
-          return createDevReloadScheduledResponse({
-            requestId: "popup-dev-reload",
-            policy,
-            completedAt: "2026-06-21T08:01:00.000Z"
-          });
-        }
-
-        return createPopupStatusResponse({ policy });
-      }
-    });
-    await renderPopupWithMock(mock);
-    await waitForAssertion(() => {
-      expect(document.getElementById("dev-reload-status").textContent).toBe("Idle");
-    });
-
-    document.getElementById("dev-reload-button").click();
-
-    await waitForAssertion(() => {
-      expect(mock.sendMessage).toHaveBeenCalledWith(expect.objectContaining({
-        type: DEV_RELOAD_REQUEST,
-        schemaVersion: 1
-      }));
-      expect(document.getElementById("dev-reload-status").textContent)
-        .toContain("Reload scheduled");
-      expect(document.getElementById("native-heartbeat").textContent).toContain("Connected");
     });
   });
 

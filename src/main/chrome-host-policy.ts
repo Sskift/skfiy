@@ -8,7 +8,6 @@ export type ChromeHostPolicyAction =
   | "always_allow"
   | "block_host"
   | "ask_host";
-export type ChromeBrowserDataExposure = "browser_history" | "download_filename";
 
 export interface ChromeHostPolicy {
   defaultMode: ChromeHostPolicyDefaultMode;
@@ -76,18 +75,6 @@ export type ChromeHostPolicyDecision =
       decision: "block";
       host: string;
       reason: "blocked_host" | "missing_host";
-    };
-
-export type ChromeBrowserDataExposureDecision =
-  | {
-      decision: "allow";
-      reason: "explicitly_confirmed";
-    }
-  | {
-      decision: "block";
-      reason:
-        | "browser_history_exposure_requires_confirmation"
-        | "download_filename_exposure_requires_confirmation";
     };
 
 export function createDefaultChromeHostPolicy(): ChromeHostPolicy {
@@ -381,28 +368,6 @@ export function createChromeHostPolicyActionGrantMetadata(
     turnId: `${source}:${safeCreatedAt}`,
     createdAt: safeCreatedAt,
     expiresAt: new Date(safeCreatedAtMs + 5 * 60 * 1000).toISOString()
-  };
-}
-
-export function decideChromeBrowserDataExposure({
-  exposure,
-  confirmed
-}: {
-  exposure: ChromeBrowserDataExposure;
-  confirmed?: unknown;
-}): ChromeBrowserDataExposureDecision {
-  if (confirmed === true) {
-    return {
-      decision: "allow",
-      reason: "explicitly_confirmed"
-    };
-  }
-
-  return {
-    decision: "block",
-    reason: exposure === "browser_history"
-      ? "browser_history_exposure_requires_confirmation"
-      : "download_filename_exposure_requires_confirmation"
   };
 }
 

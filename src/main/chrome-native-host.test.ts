@@ -622,7 +622,7 @@ describe("Chrome Native Messaging bridge runtime", () => {
     });
   });
 
-  it("dispatches screenshot and download status messages after browser schema normalization", async () => {
+  it("dispatches screenshot messages after browser schema normalization", async () => {
     const dispatched: unknown[] = [];
 
     await expect(handleChromeNativeBridgeMessage(
@@ -642,28 +642,6 @@ describe("Chrome Native Messaging bridge runtime", () => {
     )).resolves.toMatchObject({
       requestId: "screenshot-native",
       result: "accepted"
-    });
-
-    await expect(handleChromeNativeBridgeMessage(
-      {
-        schemaVersion: 1,
-        type: "skfiy.downloads.status",
-        requestId: "downloads-native",
-        payload: {
-          includeFilePaths: true
-        }
-      },
-      {
-        payloadByteLength: 128,
-        policy: { state: "allowed" },
-        dispatch: async () => ({ result: "unreachable" })
-      }
-    )).resolves.toEqual({
-      schemaVersion: 1,
-      type: "skfiy.native.response",
-      requestId: "downloads-native",
-      result: "blocked",
-      reason: "download_path_exposure_requires_confirmation"
     });
 
     expect(dispatched).toEqual([{

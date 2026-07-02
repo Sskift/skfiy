@@ -3,7 +3,6 @@ import {
   applyChromeHostPolicyAction,
   createChromeHostPolicyStatePath,
   createDefaultChromeHostPolicy,
-  decideChromeBrowserDataExposure,
   decideChromeHostPolicy,
   normalizeChromeHostPolicyAction,
   normalizeChromeHostPolicy,
@@ -254,16 +253,5 @@ describe("Chrome host policy", () => {
       }],
       blockedHosts: ["blocked.example"]
     });
-  });
-
-  it.each([
-    ["browser_history", false, "block", "browser_history_exposure_requires_confirmation"],
-    ["download_filename", undefined, "block", "download_filename_exposure_requires_confirmation"],
-    ["download_filename", true, "allow", "explicitly_confirmed"]
-  ] as const)("decides %s exposure with confirmed=%s", (exposure, confirmed, decision, reason) => {
-    expect(decideChromeBrowserDataExposure({
-      exposure,
-      ...(confirmed === undefined ? {} : { confirmed })
-    })).toEqual({ decision, reason });
   });
 });

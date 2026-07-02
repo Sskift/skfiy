@@ -146,7 +146,6 @@ state, and capture permission. For install and recovery details, see
 ./dist/skfiy doctor --json
 ./dist/skfiy dashboard --no-open --port 0 --json
 ./dist/skfiy chrome extension-info --json
-./dist/skfiy mcp serve --stdio
 ```
 
 Use `./dist/skfiy doctor --json --extension-id <id>` before real desktop tests;

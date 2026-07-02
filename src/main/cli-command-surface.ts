@@ -56,12 +56,6 @@ import {
   importPetSkin
 } from "./pet-skin.js";
 import {
-  SKFIY_MCP_TOOL_NAMES,
-  runSkfiyMcpStdioServer,
-  type SkfiyMcpProviders,
-  type SkfiyMcpToolCallInput
-} from "./skfiy-mcp-server.js";
-import {
   createMoneyRunReadiness,
   createUnknownMoneyRunStatus,
   readMoneyRunStatusForStatus
@@ -82,7 +76,6 @@ import {
   createCliCommandSurface,
   type ChromePolicySubcommand,
   type ChromeSubcommand,
-  type McpTransport,
   type PermissionSettingsTarget,
   type SkinSubcommand
 } from "./cli-command-definitions.js";
@@ -204,14 +197,7 @@ type CliCommandInvocation =
         licenseSource: string;
       };
     }
-  | {
-      kind: "mcp-serve";
-      path: "mcp serve";
-      json: boolean;
-      options: {
-        transport: McpTransport;
-      };
-    };
+  ;
 
 type NormalizeCliCommandResult =
   | {
@@ -257,22 +243,6 @@ interface SignatureStatus {
 
 type SignatureReader = (input: SignatureReaderInput) => Promise<SignatureStatus>;
 
-interface SkfiyMcpServer {
-  transport: McpTransport;
-  tools: string[];
-  close: () => Promise<void>;
-}
-
-interface SkfiyMcpServerStarterInput {
-  rootDir: string;
-  homeDir: string;
-  transport: McpTransport;
-}
-
-type SkfiyMcpServerStarter = (
-  input: SkfiyMcpServerStarterInput
-) => Promise<SkfiyMcpServer>;
-
 interface RunSkfiyCliInput {
   argv: string[];
   rootDir?: string;
@@ -283,8 +253,6 @@ interface RunSkfiyCliInput {
   signatureReader?: SignatureReader;
   chromeExtensionPageControlInvoker?: ChromeExtensionPageControlInvoker;
   chromeExtensionTabDiscoveryInvoker?: ChromeExtensionTabDiscoveryInvoker;
-  mcpStdin?: AsyncIterable<Buffer | Uint8Array | string> | Iterable<Buffer | Uint8Array | string>;
-  mcpServerStarter?: SkfiyMcpServerStarter;
   dashboardServerStarter?: (input: { port: number; rootDir?: string }) => Promise<DashboardServer>;
   dashboardOpener?: (url: string) => Promise<void>;
   permissionSettingsOpener?: (url: string) => Promise<void>;
@@ -514,26 +482,6 @@ function normalizeCliCommand(
     });
   }
 
-  if (command === "mcp") {
-    const subcommand = argv[1];
-
-    if (subcommand !== "serve") {
-      return error("unknown-mcp-subcommand", `Unknown mcp subcommand: ${subcommand ?? ""}`);
-    }
-    if (!argv.includes("--stdio")) {
-      return error("missing-mcp-transport", "MCP serve requires --stdio.");
-    }
-
-    return ok({
-      kind: "mcp-serve",
-      path: "mcp serve",
-      json: argv.includes("--json"),
-      options: {
-        transport: "stdio"
-      }
-    });
-  }
-
   return error("unknown-command", `Unknown command: ${command ?? ""}`);
 }
 
@@ -613,19 +561,6 @@ function createCliOutput(
         dashboardUrl: invocation.options.dashboardUrl,
         capabilities: [CHROME_EXTENSION_PAGE_SAFETY_CAPABILITY, CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY]
       }
-    };
-  }
-
-  if (invocation.kind === "mcp-serve") {
-    return {
-      schemaVersion: 1,
-      command: "mcp serve",
-      generatedAt,
-      transport: invocation.options.transport,
-      result: "not-started",
-      plannedMutation: false,
-      executesSystemMutation: false,
-      tools: [...SKFIY_MCP_TOOL_NAMES]
     };
   }
 
@@ -721,8 +656,6 @@ export async function runSkfiyCli({
   signatureReader = readCodeSignatureStatus,
   chromeExtensionPageControlInvoker = invokeChromeExtensionPageControl,
   chromeExtensionTabDiscoveryInvoker = invokeChromeExtensionTabDiscovery,
-  mcpStdin = process.stdin,
-  mcpServerStarter = startSkfiyMcpServer,
   dashboardServerStarter = startDashboardServer,
   dashboardOpener = openDashboardUrl,
   permissionSettingsOpener = openPermissionSettingsUrl,
@@ -839,21 +772,6 @@ export async function runSkfiyCli({
       }, null, 2)}\n`);
       return 1;
     }
-  }
-
-  if (result.invocation.kind === "mcp-serve") {
-    return runMcpServeCli({
-      invocation: result.invocation,
-      generatedAt,
-      rootDir: normalizedRootDir,
-      homeDir: effectiveHomeDir,
-      mcpServerStarter,
-      mcpStdin,
-      statusReader,
-      signatureReader,
-      stdout,
-      stderr
-    });
   }
 
   if (result.invocation.kind === "dashboard") {
@@ -2982,171 +2900,6 @@ function readRecord(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === "object" && !Array.isArray(value)
     ? value as Record<string, unknown>
     : undefined;
-}
-
-async function runMcpServeCli({
-  invocation,
-  generatedAt,
-  rootDir,
-  homeDir,
-  mcpServerStarter,
-  mcpStdin,
-  statusReader,
-  signatureReader,
-  stdout,
-  stderr
-}: {
-  invocation: Extract<CliCommandInvocation, { kind: "mcp-serve" }>;
-  generatedAt?: string;
-  rootDir: string;
-  homeDir: string;
-  mcpServerStarter: SkfiyMcpServerStarter;
-  mcpStdin: AsyncIterable<Buffer | Uint8Array | string> | Iterable<Buffer | Uint8Array | string>;
-  statusReader: StatusReader;
-  signatureReader: SignatureReader;
-  stdout: SkfiyCliIo;
-  stderr: SkfiyCliIo;
-}): Promise<number> {
-  if (!invocation.json) {
-    return runSkfiyMcpStdioServer({
-      stdin: mcpStdin,
-      stdout,
-      stderr,
-      providers: createMcpProviders({
-        rootDir,
-        homeDir,
-        generatedAt,
-        statusReader,
-        signatureReader
-      })
-    });
-  }
-
-  let server: SkfiyMcpServer;
-
-  try {
-    server = await mcpServerStarter({
-      rootDir,
-      homeDir,
-      transport: invocation.options.transport
-    });
-  } catch (error) {
-    stderr.write(`${readErrorMessage(error)}\n`);
-    stdout.write(`${JSON.stringify({
-      ...createCliOutput(invocation, { generatedAt }),
-      result: "error",
-      error: readErrorMessage(error)
-    }, null, 2)}\n`);
-    return 1;
-  }
-
-  stdout.write(`${JSON.stringify({
-    ...createCliOutput(invocation, { generatedAt }),
-    result: "running",
-    transport: server.transport,
-    tools: server.tools
-  }, null, 2)}\n`);
-
-  await server.close();
-  return 0;
-}
-
-function createMcpProviders({
-  rootDir,
-  homeDir,
-  generatedAt,
-  statusReader,
-  signatureReader
-}: {
-  rootDir: string;
-  homeDir: string;
-  generatedAt?: string;
-  statusReader: StatusReader;
-  signatureReader: SignatureReader;
-}): SkfiyMcpProviders {
-  return {
-    readStatus: async (input) => {
-      const invocation = createMcpStatusInvocation(rootDir, input);
-      const statusInput = createStatusReaderInput({
-        rootDir,
-        homeDir,
-        invocation
-      });
-      const status = withStatusReadiness(await statusReader(statusInput), statusInput);
-
-      return {
-        schemaVersion: 1,
-        command: "status",
-        generatedAt: generatedAt ?? new Date().toISOString(),
-        ...status
-      };
-    },
-    readDoctor: async (input) => {
-      const invocation = createMcpDoctorInvocation(rootDir, input);
-      const statusInput = createStatusReaderInput({
-        rootDir,
-        homeDir,
-        invocation
-      });
-      const [status, signature] = await Promise.all([
-        statusReader(statusInput),
-        signatureReader({ appPath: statusInput.appPath })
-      ]);
-
-      return {
-        schemaVersion: 1,
-        command: "doctor",
-        generatedAt: generatedAt ?? new Date().toISOString(),
-        ...createDoctorOutput({
-          status,
-          signature,
-          statusInput
-        })
-      };
-    }
-  };
-}
-
-function createMcpStatusInvocation(
-  rootDir: string,
-  input: SkfiyMcpToolCallInput
-): Extract<CliCommandInvocation, { kind: "status" }> {
-  return {
-    kind: "status",
-    path: "status",
-    json: true,
-    options: {
-      extensionIds: input.extensionIds ?? [],
-      cliShimPath: path.join(rootDir, "dist", "skfiy"),
-      ...(input.dashboardUrl ? { dashboardUrl: input.dashboardUrl } : {})
-    }
-  };
-}
-
-function createMcpDoctorInvocation(
-  rootDir: string,
-  input: SkfiyMcpToolCallInput
-): Extract<CliCommandInvocation, { kind: "doctor" }> {
-  return {
-    kind: "doctor",
-    path: "doctor",
-    json: true,
-    options: {
-      extensionIds: input.extensionIds ?? [],
-      cliShimPath: path.join(rootDir, "dist", "skfiy"),
-      ...(input.dashboardUrl ? { dashboardUrl: input.dashboardUrl } : {})
-    }
-  };
-}
-
-async function startSkfiyMcpServer(
-  input: SkfiyMcpServerStarterInput
-): Promise<SkfiyMcpServer> {
-  return {
-    transport: input.transport,
-    tools: [...SKFIY_MCP_TOOL_NAMES],
-    close: async () => undefined
-  };
 }
 
 function openDashboardUrl(url: string): Promise<void> {

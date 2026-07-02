@@ -163,31 +163,6 @@ function formatHeartbeat(heartbeat, syncStatus = {}) {
   }
 }
 
-function formatDevReload(devReload = {}) {
-  const lastError = devReload.lastError;
-
-  switch (devReload.state) {
-    case "checking":
-      return "Checking heartbeat";
-    case "scheduled":
-      return devReload.reloadAt
-        ? `Reload scheduled for ${formatUpdatedAt(devReload.reloadAt)}`
-        : "Reload scheduled";
-    case "blocked":
-      return devReload.message ?? "Reload blocked";
-    case "error":
-      return lastError ? `Error: ${lastError}` : "Error";
-    case "idle":
-    case undefined:
-    case null:
-      return devReload.reloadAvailable === false
-        ? "Unavailable in this browser context"
-        : "Idle";
-    default:
-      return formatDiagnosticToken(devReload.state);
-  }
-}
-
 function formatCapabilities(capabilities) {
   if (!capabilities || typeof capabilities !== "object") {
     return "Unknown";
@@ -198,8 +173,7 @@ function formatCapabilities(capabilities) {
     ["nativeMessaging", "Native messaging"],
     ["scripting", "Scripting"],
     ["storage", "Storage"],
-    ["tabs", "Tabs"],
-    ["downloads", "Downloads"]
+    ["tabs", "Tabs"]
   ]
     .filter(([key]) => capabilities[key] === true)
     .map(([, label]) => label);
@@ -544,7 +518,6 @@ function formatUpdatedAt(updatedAt) {
 function applySyncStatus(syncStatus, diagnostics) {
   const nativeHost = diagnostics?.nativeHost ?? {};
   const currentTab = diagnostics?.currentTab ?? {};
-  const devReload = diagnostics?.devReload ?? {};
   const lastError = diagnostics?.lastError ?? nativeHost.lastError ?? syncStatus?.lastError ?? syncStatus?.error;
 
   document.getElementById("native-host").textContent = nativeHost.name ?? "com.sskift.skfiy";
@@ -572,8 +545,7 @@ function applySyncStatus(syncStatus, diagnostics) {
   );
   document.getElementById("policy-sync-state").textContent = formatSyncState(syncStatus?.state);
   document.getElementById("native-heartbeat").textContent =
-    formatHeartbeat(devReload.heartbeat, syncStatus);
-  document.getElementById("dev-reload-status").textContent = formatDevReload(devReload);
+    formatHeartbeat(undefined, syncStatus);
   document.getElementById("policy-sync-source").textContent = formatSource(syncStatus?.source);
   document.getElementById("policy-sync-entry-count").textContent = String(syncStatus?.entryCount ?? 0);
   document.getElementById("policy-sync-updated-at").textContent = formatUpdatedAt(syncStatus?.updatedAt);
@@ -1065,28 +1037,6 @@ async function runTabDiscoveryFromWake() {
   }
 }
 
-async function reloadExtension() {
-  const button = document.getElementById("dev-reload-button");
-  button.disabled = true;
-  document.getElementById("dev-reload-status").textContent = "Checking heartbeat";
-
-  try {
-    const snapshot = await requestPolicySnapshot(
-      MESSAGE_TYPES.DEV_RELOAD_REQUEST,
-      readWakeParam("skfiyRequestId") || `popup-${Date.now()}`
-    );
-    applySyncStatus(snapshot?.syncStatus, snapshot?.diagnostics);
-    document.getElementById("dev-reload-status").textContent =
-      formatDevReload(snapshot?.devReload ?? snapshot?.diagnostics?.devReload);
-  } catch (error) {
-    const message = readErrorMessage(error, "Unable to reload extension");
-    document.getElementById("dev-reload-status").textContent = `Error: ${message}`;
-    applySyncErrorStatus(error, "Unable to reload extension");
-  } finally {
-    button.disabled = false;
-  }
-}
-
 async function grantSiteAccess() {
   const button = document.getElementById("grant-site-access-button");
   const origins = [...pendingHostPermissionOrigins];
@@ -1126,10 +1076,6 @@ document.getElementById("heartbeat-button").addEventListener("click", () => {
   void observeCurrentPageFromWake();
 });
 
-document.getElementById("dev-reload-button").addEventListener("click", () => {
-  void reloadExtension();
-});
-
 let autoWakeActionStarted = false;
 
 function startAutoWakeAction() {
@@ -1145,10 +1091,6 @@ function startAutoWakeAction() {
   }
   if (wakeAction === "tabs") {
     void runTabDiscoveryFromWake();
-    return true;
-  }
-  if (wakeAction === "dev-reload") {
-    void reloadExtension();
     return true;
   }
   if (["screenshot", "click", "fill", "submit", "scroll"].includes(wakeAction)) {

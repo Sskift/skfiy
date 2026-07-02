@@ -1,6 +1,5 @@
 import {
   CONTENT_SCRIPT_FILE,
-  DEV_RELOAD_STORAGE_KEY,
   HOST_POLICY_SHAPE,
   HOST_POLICY_STORAGE_KEY,
   HOST_POLICY_SYNC_STORAGE_KEY,
@@ -10,7 +9,6 @@ import {
   NATIVE_MESSAGING_HOST_NAME
 } from "./protocol.js";
 const HOST_POLICY_SYNC_REQUEST_PREFIX = "host-policy-sync";
-const DEV_RELOAD_DELAY_MS = 250;
 const NATIVE_MESSAGE_TIMEOUT_MS = 3_000;
 const CONTENT_SCRIPT_DIAGNOSTICS_TIMEOUT_MS = 750;
 const MAX_WAKE_DIRECTIVE_AGE_MS = 30_000;
@@ -19,7 +17,7 @@ const FALLBACK_EXTENSION_MANIFEST = Object.freeze({
   name: "skfiy Chrome Adapter",
   version: "0.0.16",
   minimum_chrome_version: "116",
-  permissions: ["activeTab", "downloads", "nativeMessaging", "scripting", "storage", "tabs"],
+  permissions: ["activeTab", "nativeMessaging", "scripting", "storage", "tabs"],
   optional_host_permissions: ["http://*/*", "https://*/*", "<all_urls>"]
 });
 
@@ -62,7 +60,6 @@ function readExtensionDiagnostics() {
     minimumChromeVersion: manifest.minimum_chrome_version ?? null,
     capabilities: {
       activeTab: permissions.includes("activeTab"),
-      downloads: permissions.includes("downloads"),
       nativeMessaging: permissions.includes("nativeMessaging"),
       scripting: permissions.includes("scripting"),
       storage: permissions.includes("storage"),
@@ -94,7 +91,6 @@ function readPageControlProtocol() {
       screenshot: MESSAGE_TYPES.PAGE_SCREENSHOT,
       wake: MESSAGE_TYPES.PAGE_CONTROL_WAKE,
       tabs: MESSAGE_TYPES.TABS_DISCOVER,
-      downloads: MESSAGE_TYPES.DOWNLOADS_STATUS,
       hostPolicy: MESSAGE_TYPES.HOST_POLICY_REQUEST
     },
     permissionModel: {
@@ -108,7 +104,6 @@ function readPageControlProtocol() {
       observe: permissions.includes("scripting"),
       domActions: permissions.includes("scripting"),
       screenshot: permissions.includes("activeTab") && permissions.includes("tabs"),
-      downloads: permissions.includes("downloads"),
       nativeMessaging: permissions.includes("nativeMessaging"),
       hostPolicy: true
     }
@@ -146,13 +141,6 @@ function createHostPermissionMessage(permissionDetails) {
 
 function readErrorMessage(error) {
   return error instanceof Error ? error.message : String(error);
-}
-
-function clampDownloadsLimit(value) {
-  if (!Number.isFinite(value)) {
-    return 20;
-  }
-  return Math.max(1, Math.min(50, Math.trunc(value)));
 }
 
 async function getActiveTab() {
@@ -215,18 +203,6 @@ async function readHostPolicySyncStatus(policyOverride) {
   };
 }
 
-async function writeDevReloadStatus(status) {
-  await chrome.storage.local.set({
-    [DEV_RELOAD_STORAGE_KEY]: {
-      schemaVersion: MESSAGE_SCHEMA_VERSION,
-      updatedAt: new Date().toISOString(),
-      reloadAvailable: typeof chrome.runtime.reload === "function",
-      reloadDelayMs: DEV_RELOAD_DELAY_MS,
-      ...status
-    }
-  });
-}
-
 function summarizeHeartbeatFromSyncStatus(syncStatus) {
   const lastError = syncStatus?.lastError ?? syncStatus?.error ?? null;
   const state = syncStatus?.state === "synced"
@@ -251,33 +227,6 @@ function summarizeHeartbeatFromSyncStatus(syncStatus) {
     responseType: syncStatus?.nativeResponseType ?? null,
     responseResult: syncStatus?.nativeResponseResult ?? null,
     lastError
-  };
-}
-
-async function readDevReloadStatus(syncStatusOverride) {
-  const stored = await chrome.storage.local.get(DEV_RELOAD_STORAGE_KEY);
-  const status = stored[DEV_RELOAD_STORAGE_KEY] ?? {};
-  const heartbeat = syncStatusOverride
-    ? summarizeHeartbeatFromSyncStatus(syncStatusOverride)
-    : status.heartbeat ?? null;
-
-  return {
-    schemaVersion: MESSAGE_SCHEMA_VERSION,
-    state: status.state ?? "idle",
-    source: status.source ?? "extension",
-    reloadAvailable: typeof chrome.runtime.reload === "function",
-    reloadDelayMs: status.reloadDelayMs ?? DEV_RELOAD_DELAY_MS,
-    requestedAt: status.requestedAt ?? null,
-    completedAt: status.completedAt ?? null,
-    reloadAt: status.reloadAt ?? null,
-    updatedAt: status.updatedAt ?? null,
-    requestId: status.requestId ?? null,
-    trigger: status.trigger ?? null,
-    reason: status.reason ?? null,
-    message: status.message ?? null,
-    browserPolicy: status.browserPolicy ?? null,
-    heartbeat,
-    lastError: status.lastError ?? null
   };
 }
 
@@ -561,11 +510,10 @@ async function readHostPolicySnapshot(tabId, options = {}) {
   const policy = await readHostPolicy();
   const syncStatus = await readHostPolicySyncStatus(policy);
   const currentTab = await readCurrentTabDiagnostics(policy, tabId, options);
-  const devReload = await readDevReloadStatus(syncStatus);
   return {
     policy,
     syncStatus,
-    diagnostics: createDiagnostics(policy, syncStatus, currentTab, devReload)
+    diagnostics: createDiagnostics(policy, syncStatus, currentTab)
   };
 }
 
@@ -969,8 +917,7 @@ function createPageControlReadiness(capabilities, currentTab) {
       fill: actions.fill.capable,
       submit: actions.submit.capable,
       scroll: actions.scroll.capable,
-      screenshot: screenshotAvailable,
-      downloads: capabilities?.downloads === true
+      screenshot: screenshotAvailable
     },
     screenshot: createControlReadiness(screenshotAvailable, screenshotReason, screenshotNextAction),
     actions,
@@ -988,7 +935,7 @@ function createPageControlReadiness(capabilities, currentTab) {
   };
 }
 
-function createDiagnostics(policy, syncStatus, currentTab, devReload) {
+function createDiagnostics(policy, syncStatus, currentTab) {
   const extension = readExtensionDiagnostics();
   const pageControl = createPageControlReadiness(extension.capabilities, currentTab);
   const currentTabWithPageControl = currentTab
@@ -1036,7 +983,6 @@ function createDiagnostics(policy, syncStatus, currentTab, devReload) {
       entryCount: countHostPolicyEntries(policy),
       ...hostPolicyEntryCounts
     },
-    devReload: devReload ?? null,
     currentTab: currentTabWithPageControl,
     session: {
       state: currentTab?.contentScript?.state ?? "not_queried",
@@ -1244,47 +1190,6 @@ async function routePageScreenshot(message) {
   };
 }
 
-async function readDownloadsStatus(message) {
-  const limit = clampDownloadsLimit(message.payload?.limit);
-  const includeFilePaths = message.payload?.includeFilePaths === true;
-
-  if (includeFilePaths && message.payload?.confirmed !== true) {
-    return {
-      type: MESSAGE_TYPES.DOWNLOADS_STATUS_RESULT,
-      schemaVersion: MESSAGE_SCHEMA_VERSION,
-      requestId: message.requestId,
-      result: "blocked",
-      reason: "download_path_exposure_requires_confirmation"
-    };
-  }
-
-  const downloads = await chrome.downloads.search({
-    limit,
-    orderBy: ["-startTime"]
-  });
-
-  return {
-    type: MESSAGE_TYPES.DOWNLOADS_STATUS_RESULT,
-    schemaVersion: MESSAGE_SCHEMA_VERSION,
-    requestId: message.requestId,
-    downloads: downloads.map((download) => ({
-      id: download.id,
-      state: download.state,
-      danger: download.danger,
-      paused: download.paused,
-      exists: download.exists,
-      canResume: download.canResume,
-      mime: download.mime,
-      bytesReceived: download.bytesReceived,
-      totalBytes: download.totalBytes,
-      startTime: download.startTime,
-      endTime: download.endTime,
-      urlHost: getHost(download.url ?? ""),
-      ...(includeFilePaths ? { filename: download.filename } : {})
-    }))
-  };
-}
-
 function unwrapNativeMessage(message) {
   const shouldUnwrap = message?.type === MESSAGE_TYPES.NATIVE_MESSAGE;
   const payload = shouldUnwrap && message?.payload && typeof message.payload === "object" && !Array.isArray(message.payload)
@@ -1460,84 +1365,6 @@ async function sendPageControlNativeHeartbeat(trigger, pageControl) {
       reason: readErrorMessage(error)
     };
   }
-}
-
-export async function requestDevReload(requestId = `dev-reload-${Date.now()}`) {
-  const requestedAt = new Date().toISOString();
-  const reloadAvailable = typeof chrome.runtime.reload === "function";
-  const trigger = "popup_dev_reload";
-
-  await writeDevReloadStatus({
-    state: "checking",
-    source: "extension",
-    trigger,
-    requestId,
-    requestedAt,
-    message: "Checking Native Messaging heartbeat before reload."
-  });
-
-  const heartbeatSnapshot = await pingNativeHeartbeat(trigger);
-  const completedAt = new Date().toISOString();
-  const heartbeat = heartbeatSnapshot.heartbeat;
-  const reloadAt = reloadAvailable
-    ? new Date(Date.now() + DEV_RELOAD_DELAY_MS).toISOString()
-    : null;
-  const devReload = {
-    schemaVersion: MESSAGE_SCHEMA_VERSION,
-    state: reloadAvailable ? "scheduled" : "blocked",
-    source: "extension",
-    reloadAvailable,
-    reloadDelayMs: DEV_RELOAD_DELAY_MS,
-    requestedAt,
-    completedAt,
-    reloadAt,
-    updatedAt: completedAt,
-    requestId,
-    trigger,
-    reason: reloadAvailable
-      ? (heartbeat.state === "connected" ? "heartbeat_connected" : "heartbeat_not_connected")
-      : "runtime_reload_unavailable",
-    message: reloadAvailable
-      ? (heartbeat.state === "connected"
-        ? "Reload scheduled after a connected Native Messaging heartbeat."
-        : "Reload scheduled, but the Native Messaging heartbeat is not connected. Check Last error before relying on liveConnection.")
-      : "Chrome runtime.reload is unavailable in this browser context. Reload from chrome://extensions.",
-    browserPolicy: reloadAvailable ? "extension_context_reload" : "chrome_runtime_reload_unavailable",
-    heartbeat,
-    lastError: reloadAvailable ? null : "runtime_reload_unavailable"
-  };
-
-  await writeDevReloadStatus(devReload);
-  const { policy, syncStatus, diagnostics } = await readHostPolicySnapshot();
-
-  if (reloadAvailable) {
-    globalThis.setTimeout(() => {
-      try {
-        chrome.runtime.reload();
-      } catch (error) {
-        void writeDevReloadStatus({
-          ...devReload,
-          state: "error",
-          updatedAt: new Date().toISOString(),
-          lastError: readErrorMessage(error),
-          message: readErrorMessage(error)
-        });
-      }
-    }, DEV_RELOAD_DELAY_MS);
-  }
-
-  return {
-    type: MESSAGE_TYPES.DEV_RELOAD_RESULT,
-    schemaVersion: MESSAGE_SCHEMA_VERSION,
-    requestId,
-    policy,
-    syncStatus,
-    heartbeat,
-    pageControlHeartbeat: heartbeatSnapshot.pageControlHeartbeat,
-    devReload,
-    pageControl: diagnostics.session.pageControl,
-    diagnostics
-  };
 }
 
 function scheduleHostPolicySync(trigger) {
@@ -2146,10 +1973,6 @@ async function handleRuntimeMessage(message) {
     };
   }
 
-  if (message?.type === MESSAGE_TYPES.DOWNLOADS_STATUS) {
-    return readDownloadsStatus(message);
-  }
-
   if (
     message?.type === MESSAGE_TYPES.HOST_POLICY_REQUEST
     || message?.type === MESSAGE_TYPES.HOST_POLICY_SYNC_STATUS
@@ -2188,24 +2011,6 @@ async function handleRuntimeMessage(message) {
     };
   }
 
-  if (message?.type === MESSAGE_TYPES.DEV_RELOAD_STATUS) {
-    const { policy, syncStatus, diagnostics } = await readHostPolicySnapshot(message.tabId);
-    return {
-      type: MESSAGE_TYPES.DEV_RELOAD_STATUS,
-      schemaVersion: MESSAGE_SCHEMA_VERSION,
-      requestId: message.requestId,
-      policy,
-      syncStatus,
-      devReload: diagnostics.devReload,
-      pageControl: diagnostics.session.pageControl,
-      diagnostics
-    };
-  }
-
-  if (message?.type === MESSAGE_TYPES.DEV_RELOAD_REQUEST) {
-    return requestDevReload(message.requestId);
-  }
-
   if (message?.type === MESSAGE_TYPES.PAGE_SENSITIVE_PAUSE) {
     await chrome.storage.local.set({
       [LAST_SENSITIVE_PAUSE_KEY]: {
@@ -2240,9 +2045,6 @@ globalThis.skfiyChromeAdapterDiagnostics = Object.freeze({
   },
   pingNativeHeartbeat(requestId = "extension-diagnostics-heartbeat") {
     return sendDiagnosticRuntimeMessage(MESSAGE_TYPES.NATIVE_HEARTBEAT, requestId);
-  },
-  requestDevReload(requestId = "extension-diagnostics-dev-reload") {
-    return sendDiagnosticRuntimeMessage(MESSAGE_TYPES.DEV_RELOAD_REQUEST, requestId);
   },
   readPageControlHealth(requestId = "extension-page-control-health") {
     return sendDiagnosticRuntimeMessage(MESSAGE_TYPES.PAGE_CONTROL_HEALTH, requestId);

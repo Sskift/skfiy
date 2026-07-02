@@ -82,9 +82,9 @@ chat continues without page text and CLI/Dashboard show the typed next action.
 
 ## Reload During Development
 
-For source edits, use the popup's **Reload extension** button or reload the
-extension card in `chrome://extensions`. If Chrome keeps an old service worker
-alive, reload the extension card manually, then rerun:
+For source edits, reload the extension card in `chrome://extensions`. If Chrome
+keeps an old service worker alive, reload the extension card manually, then
+rerun:
 
 ```bash
 ./dist/skfiy chrome tabs --extension-id <id> --json

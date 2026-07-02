@@ -27,8 +27,9 @@ describe("Chrome extension manifest", () => {
     expect(manifest.action).toMatchObject({ default_popup: "popup.html" });
     expect(manifest.version).toBe("0.0.16");
     expect(manifest.permissions).toEqual(
-      expect.arrayContaining(["activeTab", "downloads", "nativeMessaging", "scripting", "storage", "tabs"])
+      expect.arrayContaining(["activeTab", "nativeMessaging", "scripting", "storage", "tabs"])
     );
+    expect(manifest.permissions).not.toContain("downloads");
     expect(manifest.host_permissions ?? []).toEqual([]);
     expect(manifest.optional_host_permissions).toEqual(expect.arrayContaining(["http://*/*", "https://*/*", "<all_urls>"]));
   });

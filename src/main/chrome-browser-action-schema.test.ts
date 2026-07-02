@@ -40,31 +40,6 @@ describe("Chrome browser action schema", () => {
           format: "png"
         }
       }
-    ],
-    [
-      "downloads default without local paths",
-      message("skfiy.downloads.status", "downloads-1"),
-      {
-        payload: {
-          limit: 20,
-          includeFilePaths: false
-        }
-      }
-    ],
-    [
-      "confirmed downloads path exposure is bounded",
-      message("skfiy.downloads.status", "downloads-confirmed", {
-        includeFilePaths: true,
-        confirmed: true,
-        limit: 999
-      }),
-      {
-        payload: {
-          limit: 50,
-          includeFilePaths: true,
-          confirmed: true
-        }
-      }
     ]
   ])("normalizes %s", (_name, input, expected) => {
     expect(normalizeChromeBrowserMessage(input)).toEqual({
@@ -122,22 +97,6 @@ describe("Chrome browser action schema", () => {
       }),
       "blocked",
       "form_submission_requires_confirmation"
-    ],
-    [
-      "unconfirmed download path exposure",
-      message("skfiy.downloads.status", "downloads-paths", {
-        includeFilePaths: true
-      }),
-      "blocked",
-      "download_path_exposure_requires_confirmation"
-    ],
-    [
-      "unconfirmed browser history exposure",
-      message("skfiy.history.query", "history-unconfirmed", {
-        text: "example"
-      }),
-      "blocked",
-      "browser_history_exposure_requires_confirmation"
     ]
   ])("rejects %s", (_name, input, result, reason) => {
     expect(normalizeChromeBrowserMessage(input)).toEqual({

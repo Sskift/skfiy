@@ -18,7 +18,6 @@ const CHROME_NATIVE_BRIDGE_MESSAGE_TYPES = new Set([
   "skfiy.page.action",
   "skfiy.page.screenshot",
   "skfiy.tabs.discover",
-  "skfiy.downloads.status",
   "skfiy.host_policy.request",
   "skfiy.host_policy.response"
 ]);
