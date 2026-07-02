@@ -511,32 +511,30 @@ describe("DesktopHelperClient", () => {
     });
   });
 
-  it("explains activate-app failures when macOS keeps loginwindow frontmost", async () => {
-    const { client } = createClientWithResponses([
-      activateAppResponse({
+  it.each([
+    {
+      name: "macOS keeps loginwindow frontmost",
+      response: {
         requestedActivation: false,
         frontmostBundleId: "com.apple.loginwindow"
-      })
-    ]);
-
-    await expect(client.activateApp("com.mitchellh.ghostty", 54502)).resolves.toEqual({
-      ok: false,
+      },
       message: "Desktop session is not controllable because loginwindow is frontmost. Unlock the Mac and keep the display awake, then try again."
-    });
-  });
-
-  it("explains activate-app failures with the app that stayed frontmost", async () => {
-    const { client } = createClientWithResponses([
-      activateAppResponse({
+    },
+    {
+      name: "another app stayed frontmost",
+      response: {
         requestedActivation: true,
         frontmostBundleId: "com.apple.finder",
         frontmostProcessIdentifier: 4312
-      })
-    ]);
+      },
+      message: "Target app did not become frontmost; current frontmost app is com.apple.finder (pid 4312)."
+    }
+  ])("explains activate-app failures when $name", async ({ response, message }) => {
+    const { client } = createClientWithResponses([activateAppResponse(response)]);
 
     await expect(client.activateApp("com.mitchellh.ghostty", 54502)).resolves.toEqual({
       ok: false,
-      message: "Target app did not become frontmost; current frontmost app is com.apple.finder (pid 4312)."
+      message
     });
   });
 

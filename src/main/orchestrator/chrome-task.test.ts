@@ -155,13 +155,41 @@ describe("runChromePageTask", () => {
     expect(client.sendCdpCommand).not.toHaveBeenCalled();
   });
 
-  it("captures a screenshot fallback observation when CDP is unavailable", async () => {
+  it.each([
+    {
+      name: "CDP is unavailable",
+      createClient: () => undefined,
+      stage: "connection",
+      switchReason: "Chrome CDP endpoint is not configured.",
+      finalReasonParts: ["screenshot fallback observation captured"]
+    },
+    {
+      name: "the configured CDP endpoint fails",
+      createClient: () => {
+        const client = createChromeClient();
+        client.sendCdpCommand.mockRejectedValueOnce(
+          new Error("Chrome CDP endpoint has no controllable page target.")
+        );
+        return client;
+      },
+      stage: "navigation",
+      switchReason: "Chrome CDP navigation failed",
+      finalReasonParts: [
+        "Chrome CDP navigation failed",
+        "screenshot fallback observation captured"
+      ]
+    }
+  ])("captures a screenshot fallback observation when $name", async ({
+    createClient,
+    finalReasonParts,
+    stage,
+    switchReason
+  }) => {
     const desktopClient = createChromeDesktopClient();
-
     const events = await collectEvents(
       runChromePageTask(
         "打开 Chrome 测试页面 file:///tmp/skfiy-chrome.html 并提取正文",
-        undefined,
+        createClient(),
         {
           approved: true,
           desktopClient,
@@ -183,8 +211,8 @@ describe("runChromePageTask", () => {
       type: "fallback_switch",
       from: "cdp",
       to: "screenshot_fallback",
-      stage: "connection",
-      reason: "Chrome CDP endpoint is not configured."
+      stage,
+      reason: expect.stringContaining(switchReason)
     });
     expect(desktopClient.executeAction).toHaveBeenNthCalledWith(1, {
       type: "activate_app",
@@ -195,56 +223,13 @@ describe("runChromePageTask", () => {
       bundleId: "com.google.Chrome",
       screenshotOutputPath: "/tmp/chrome-fallback.png"
     });
-    expect(events.at(-1)).toMatchObject({
-      type: "verification_failed",
-      stage: "connection",
-      reason: expect.stringContaining("screenshot fallback observation captured")
-    });
-  });
-
-  it("captures a screenshot fallback observation when the configured CDP endpoint fails", async () => {
-    const client = createChromeClient();
-    const desktopClient = createChromeDesktopClient();
-    client.sendCdpCommand.mockRejectedValueOnce(
-      new Error("Chrome CDP endpoint has no controllable page target.")
-    );
-
-    const events = await collectEvents(
-      runChromePageTask(
-        "打开 Chrome 测试页面 file:///tmp/skfiy-chrome.html 并提取正文",
-        client,
-        {
-          approved: true,
-          desktopClient,
-          createScreenshotPath: () => "/tmp/chrome-fallback.png"
-        }
-      )
-    );
-
-    expect(events.map((event) => event.type)).toEqual([
-      "started",
-      "approval_required",
-      "locating_app",
-      "fallback_switch",
-      "app_activated",
-      "screenshot_before",
-      "verification_failed"
-    ]);
-    expect(events[3]).toMatchObject({
-      type: "fallback_switch",
-      from: "cdp",
-      to: "screenshot_fallback",
-      stage: "navigation",
-      reason: expect.stringContaining("Chrome CDP navigation failed")
-    });
-    expect(events.at(-1)).toMatchObject({
-      type: "verification_failed",
-      stage: "navigation",
-      reason: expect.stringContaining("Chrome CDP navigation failed")
-    });
-    expect(events.at(-1)).toMatchObject({
-      reason: expect.stringContaining("screenshot fallback observation captured")
-    });
+    for (const reason of finalReasonParts) {
+      expect(events.at(-1)).toMatchObject({
+        type: "verification_failed",
+        stage,
+        reason: expect.stringContaining(reason)
+      });
+    }
   });
 
   it("navigates to the test page and extracts text after approval", async () => {
