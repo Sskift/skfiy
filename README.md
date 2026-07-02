@@ -24,18 +24,6 @@ manifest-driven and separate from the backend: skfiy first looks for a local
 then falls back to bundled original skins when no local origin art has been
 imported.
 
-## Current Local Status
-
-Smoke commands are local checks, not release status. Live status comes from
-current runtime, permission, provider, dashboard, and extension state.
-Provider readiness must come from real binary/version and dry-run probes, or from
-typed auth/quota/permission blockers.
-
-Finder desktop-session blockers are separate from Screen Recording,
-Accessibility, and Finder Automation. Unlock the Mac for `loginwindow` or display
-sleep blockers; grant the compiled `skfiy.app` Finder Automation permission only
-for Automation blockers.
-
 ## Documentation Map
 
 - [docs/README.md](docs/README.md): repository documentation index, archive
@@ -160,10 +148,10 @@ scan.
 
 `skfiy status`, `skfiy doctor`, and Dashboard current state are based on live
 runtime, permission, provider, dashboard, extension, and read-only tmux probe
-state. Historical smoke JSON is not loaded into current readiness. Stale
-dashboard PID/build identity, stale runtime snapshots, stale Chrome heartbeats,
-locked sessions, missing TCC grants, Browser Context permission blockers, and
-provider auth blockers stay typed rather than becoming generic failures.
+state. Stale dashboard PID/build identity, stale runtime snapshots, stale Chrome
+heartbeats, locked sessions, missing TCC grants, Browser Context permission
+blockers, and provider auth blockers stay typed rather than becoming generic
+failures.
 
 The Chrome extension path is an enhanced Browser Context and browser-control
 channel, not a replacement for OS Accessibility or Screen Recording. The MV3
@@ -182,8 +170,6 @@ npm run smoke:money-run -- --direct-tmux
 
 Use `./dist/skfiy doctor --json --extension-id <id>` before real desktop tests;
 add `--dashboard-url <url>` only when overriding dashboard auto-discovery.
-Finder readiness comes from the current macOS permission check rather than
-local smoke output.
 
 ## Development
 

@@ -1,7 +1,5 @@
 # skfiy Product Readiness Matrix
 
-Updated: 2026-07-01
-
 This matrix is a short companion to the active Repair Gate plan:
 `docs/superpowers/plans/2026-06-23-pet-agent-browser-dashboard.md`.
 The active plan remains the source of truth for task order and verification.
@@ -27,7 +25,6 @@ validation before they become product claims.
 ## Status Rules
 
 - `status`, `doctor`, and Dashboard must show current live state.
-- Smoke JSON is optional debugging output only.
 - Old smoke output must not decide readiness, current turn state, Finder
   Automation status, Browser Context readiness, or Dashboard next action.
 - Manual macOS authorization, locked desktop sessions, provider auth/quota
