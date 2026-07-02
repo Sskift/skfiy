@@ -1,16 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { createExternalCuaTerminalPlanner } from "./external-cua-planner";
 
-function createResponse(body: unknown, ok = true, status = 200): Response {
-  return {
+function createTestPlanner(body: unknown, ok = true, status = 200) {
+  const fetchImpl = vi.fn(async () => ({
     ok, status,
     json: vi.fn(async () => body),
     text: vi.fn(async () => JSON.stringify(body))
-  } as unknown as Response;
-}
-
-function createTestPlanner(body: unknown, ok = true, status = 200) {
-  const fetchImpl = vi.fn(async () => createResponse(body, ok, status));
+  }) as unknown as Response);
   const planner = createExternalCuaTerminalPlanner({
     endpoint: "https://cua.example.test/plan",
     apiKey: "sk-test",

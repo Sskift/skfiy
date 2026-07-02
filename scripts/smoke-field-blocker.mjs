@@ -23,7 +23,14 @@ try {
   if (args.includes("--help") || args.includes("-h")) {
     process.stdout.write(HELP_TEXT);
   } else {
-    const lane = readLane(args);
+    if (args.length !== 2 || args[0] !== "--lane") {
+      throw new Error("Usage requires --lane <chrome|finder|ghostty|money-run|ui>.");
+    }
+
+    const lane = args[1];
+    if (!Object.hasOwn(BLOCKER_REASONS, lane)) {
+      throw new Error(`Unknown quiet smoke lane: ${lane ?? ""}`);
+    }
 
     process.stdout.write(`${JSON.stringify({
       lane,
@@ -34,17 +41,4 @@ try {
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exitCode = 1;
-}
-
-function readLane(args) {
-  if (args.length !== 2 || args[0] !== "--lane") {
-    throw new Error("Usage requires --lane <chrome|finder|ghostty|money-run|ui>.");
-  }
-
-  const lane = args[1];
-  if (!Object.hasOwn(BLOCKER_REASONS, lane)) {
-    throw new Error(`Unknown quiet smoke lane: ${lane ?? ""}`);
-  }
-
-  return lane;
 }

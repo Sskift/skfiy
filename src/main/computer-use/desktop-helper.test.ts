@@ -38,14 +38,6 @@ function helperOk(payload: Record<string, unknown> = { ok: true }): DesktopHelpe
   return helperJson(payload);
 }
 
-function activateAppResponse(data: Record<string, unknown>): DesktopHelperProcessResult {
-  return helperJson({
-    ok: true,
-    command: "activate-app",
-    data: { bundleId: "com.mitchellh.ghostty", processIdentifier: 54502, activated: false, ...data }
-  });
-}
-
 function createFinderSelectionData() {
   return {
     source: "finder-applescript",
@@ -530,7 +522,13 @@ describe("DesktopHelperClient", () => {
       message: "Target app did not become frontmost; current frontmost app is com.apple.finder (pid 4312)."
     }
   ])("explains activate-app failures when $name", async ({ response, message }) => {
-    const { client } = createClientWithResponses([activateAppResponse(response)]);
+    const { client } = createClientWithResponses([
+      helperJson({
+        ok: true,
+        command: "activate-app",
+        data: { bundleId: "com.mitchellh.ghostty", processIdentifier: 54502, activated: false, ...response }
+      })
+    ]);
 
     await expect(client.activateApp("com.mitchellh.ghostty", 54502)).resolves.toEqual({
       ok: false,
