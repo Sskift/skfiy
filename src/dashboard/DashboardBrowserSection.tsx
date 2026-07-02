@@ -1,6 +1,6 @@
 import { Chrome, RefreshCw, RotateCcw, ShieldCheck, TriangleAlert } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
-import { Card } from "@heroui/react";
+import { Card } from "./DashboardPrimitives";
 import type {
   DashboardChromeAccessRecoveryRequest,
   DashboardChromeHostPolicyAction,

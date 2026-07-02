@@ -1,4 +1,3 @@
-import { Card } from "@heroui/react";
 import { Bot, TriangleAlert } from "lucide-react";
 import type {
   DashboardAssistantProviderStatus,
@@ -7,6 +6,7 @@ import type {
   DashboardProviderSettingsResponse
 } from "./contracts";
 import type { Tone } from "./model";
+import { Card } from "./DashboardPrimitives";
 import { StatusChip } from "./DashboardStatusChip";
 
 export function AssistantProviderSettingsPanel({

@@ -44,8 +44,6 @@
     "smoke:money-run": "node scripts/smoke-field-blocker.mjs --lane money-run"
   },
   "dependencies": {
-    "@heroui/react": "^3.0.4",
-    "@heroui/styles": "^3.0.4",
     "@vitejs/plugin-react": "^5.1.2",
     "electron": "^39.2.7",
     "lucide-react": "^0.562.0",

@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Button, Card, Skeleton } from "@heroui/react";
+import { Button, Card, Skeleton } from "./DashboardPrimitives";
 import {
   fetchChromeHostPolicy,
   fetchDashboardSnapshot,
