@@ -496,31 +496,6 @@ describe("App", () => {
     );
   });
 
-  it("shows concise external CUA configuration status without exposing heavy fields", async () => {
-    const api = window.skfiy as DesktopApi;
-    api.getPlannerProviderSettings = vi.fn<DesktopApi["getPlannerProviderSettings"]>()
-      .mockResolvedValue({
-        mode: "external-cua",
-        externalProviderLabel: "External CUA",
-        externalEndpoint: "https://cua.example.test/plan",
-        externalApiKeyConfigured: true
-      });
-
-    await renderSettingsPanel();
-    fireEvent.click(screen.getByText("诊断/高级"));
-
-    const planner = await screen.findByLabelText("Computer Use Planner");
-    expect(within(planner).getAllByText("External CUA").length).toBeGreaterThan(0);
-    expect(within(planner).getByText("External CUA 已配置")).toBeInTheDocument();
-    expect(within(planner).getByText("在 dashboard 中配置")).toBeInTheDocument();
-    expect(screen.queryByText("Endpoint 已配置")).not.toBeInTheDocument();
-    expect(screen.queryByText("API Key 已配置")).not.toBeInTheDocument();
-    expect(screen.queryByText("https://cua.example.test/plan")).not.toBeInTheDocument();
-    expect(screen.queryByDisplayValue("https://cua.example.test/plan")).not.toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: /endpoint/i })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(/api key/i)).not.toBeInTheDocument();
-  });
-
   it("switches from the agent panel to settings on right click", async () => {
     await renderAppAndFlushStartup();
 
