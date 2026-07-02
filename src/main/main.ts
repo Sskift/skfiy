@@ -52,7 +52,6 @@ import {
   readInitialPlannerProviderSettings
 } from "./planner-provider-settings.js";
 import { decidePlannerProviderRuntime } from "./planner-provider-runtime.js";
-import { resolvePlannerCommand } from "./planner-command.js";
 import { createExternalCuaTerminalPlannerFromEnv } from "./external-cua-planner.js";
 import { readDesktopSessionDiagnosticsForRenderer } from "./desktop-session-diagnostics.js";
 import { resolveHelperPath as resolveDesktopHelperPath } from "./helper-path.js";
@@ -959,12 +958,21 @@ async function continueComputerUseTask({
       return;
     }
 
-    const plannedCommand = await resolvePlannerCommand({
-      input: command,
-      runtime: plannerRuntime,
-      signal: controller.signal,
-      createExternalPlanner: () => createExternalCuaTerminalPlannerFromEnv(process.env)
-    });
+    let plannedCommand: {
+      command: string;
+      providerLabel?: string;
+      rationale?: string;
+    } = { command };
+
+    if (plannerRuntime.decision === "run-external-cua") {
+      const plan = await createExternalCuaTerminalPlannerFromEnv(process.env)
+        .planTerminalCommand({ input: command, signal: controller.signal });
+      plannedCommand = {
+        command: plan.command,
+        providerLabel: plannerRuntime.label,
+        ...(plan.rationale ? { rationale: plan.rationale } : {})
+      };
+    }
 
     if (plannedCommand.providerLabel) {
       turnReplayStore.recordComputerUseEvent({
