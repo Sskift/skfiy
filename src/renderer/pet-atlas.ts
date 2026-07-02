@@ -96,7 +96,7 @@ export const BUNDLED_PET_SKINS: Record<BundledPetSkinId, PetAtlas> = {
 export const PET_ATLAS = BUNDLED_PET_SKINS[DEFAULT_PET_SKIN_ID];
 const PRODUCT_PET_DISPLAY_SCALE = 0.48;
 
-export const TASK_STATUS_TO_PET_STATE: Record<TaskStatusName, PetAtlasState> = {
+const TASK_STATUS_TO_PET_STATE: Record<TaskStatusName, PetAtlasState> = {
   idle: "idle",
   planned: "review",
   observing: "review",

@@ -14,11 +14,7 @@ describe("planner provider settings", () => {
     });
   });
 
-  it.each([
-    ["local-deterministic"],
-    ["external-cua"],
-    ["disabled"]
-  ])("reads %s from the environment", (mode) => {
+  it.each(["local-deterministic", "external-cua", "disabled"])("reads %s from the environment", (mode) => {
     expect(readInitialPlannerProviderSettings({ SKFIY_PLANNER_MODE: mode })).toMatchObject({
       mode
     });

@@ -306,7 +306,7 @@ interface RunSkfiyCliInput {
   stderr: SkfiyCliIo;
 }
 
-export function normalizeCliCommand(
+function normalizeCliCommand(
   argv: string[],
   options: NormalizeCliCommandOptions = {}
 ): NormalizeCliCommandResult {
