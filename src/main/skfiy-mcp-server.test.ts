@@ -7,6 +7,11 @@ import {
   runSkfiyMcpStdioServer
 } from "./skfiy-mcp-server";
 
+const emptyProviders = {
+  readStatus: async () => ({}),
+  readDoctor: async () => ({})
+};
+
 describe("skfiy MCP server contract", () => {
   it("advertises status and doctor as read-only MCP tools", () => {
     expect(SKFIY_MCP_TOOL_NAMES).toEqual([
@@ -43,10 +48,7 @@ describe("skfiy MCP server contract", () => {
       jsonrpc: "2.0",
       id: 1,
       method: "initialize"
-    }, {
-      readStatus: async () => ({}),
-      readDoctor: async () => ({})
-    })).resolves.toMatchObject({
+    }, emptyProviders)).resolves.toMatchObject({
       jsonrpc: "2.0",
       id: 1,
       result: {
@@ -67,10 +69,7 @@ describe("skfiy MCP server contract", () => {
       jsonrpc: "2.0",
       id: 2,
       method: "tools/list"
-    }, {
-      readStatus: async () => ({}),
-      readDoctor: async () => ({})
-    })).resolves.toMatchObject({
+    }, emptyProviders)).resolves.toMatchObject({
       jsonrpc: "2.0",
       id: 2,
       result: {
@@ -93,6 +92,7 @@ describe("skfiy MCP server contract", () => {
         }
       }
     }, {
+      ...emptyProviders,
       readStatus: async (input) => {
         calls.push(input);
         return {
@@ -100,8 +100,7 @@ describe("skfiy MCP server contract", () => {
           command: "status",
           app: { state: "installed" }
         };
-      },
-      readDoctor: async () => ({})
+      }
     })).resolves.toMatchObject({
       jsonrpc: "2.0",
       id: 3,
@@ -136,7 +135,7 @@ describe("skfiy MCP server contract", () => {
         arguments: {}
       }
     }, {
-      readStatus: async () => ({}),
+      ...emptyProviders,
       readDoctor: async () => ({
         schemaVersion: 1,
         command: "doctor",
@@ -162,10 +161,7 @@ describe("skfiy MCP server contract", () => {
         name: "skfiy.write-file",
         arguments: {}
       }
-    }, {
-      readStatus: async () => ({}),
-      readDoctor: async () => ({})
-    })).resolves.toEqual({
+    }, emptyProviders)).resolves.toEqual({
       jsonrpc: "2.0",
       id: 4,
       error: {
@@ -187,10 +183,7 @@ describe("skfiy MCP server contract", () => {
       stdin,
       stdout: { write: (chunk: string) => stdout.push(chunk) },
       stderr: { write: (chunk: string) => stderr.push(chunk) },
-      providers: {
-        readStatus: async () => ({}),
-        readDoctor: async () => ({})
-      }
+      providers: emptyProviders
     })).resolves.toBe(0);
 
     const messages = stdout.join("").trim().split("\n").map((line) => JSON.parse(line));
@@ -225,10 +218,7 @@ describe("skfiy MCP server contract", () => {
       stdin: ["not-json\n"],
       stdout: { write: (chunk: string) => stdout.push(chunk) },
       stderr: { write: (chunk: string) => stderr.push(chunk) },
-      providers: {
-        readStatus: async () => ({}),
-        readDoctor: async () => ({})
-      }
+      providers: emptyProviders
     })).resolves.toBe(1);
 
     expect(stdout).toEqual([]);
