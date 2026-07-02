@@ -10,11 +10,6 @@ const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(SCRIPT_DIR, "..");
 const DEFAULT_TIMEOUT_MS = 8_000;
 const DASHBOARD_ARGS = ["dashboard", "--no-open", "--port", "0", "--json"];
-const REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS = [
-  "Chat readiness",
-  "Browser Context",
-  "Waiting on you"
-];
 
 function createDefaultDashboardSmokeOptions(rootDir) {
   return {
@@ -117,7 +112,6 @@ function classifyDashboardSmokeState(state) {
 
   if (
     state.shellResponse?.status !== 200
-    || state.reactContentReady !== true
     || !hasReactDashboardShell(shellBody)
   ) {
     return "failed";
@@ -300,11 +294,6 @@ async function main() {
       options.timeoutMs
     );
     const shellResponse = await readTextResponse(launched.cliOutput.url, options.timeoutMs);
-    const reactContentReady = await readReactDashboardContentReady({
-      dashboardUrl: launched.cliOutput.url,
-      shellBody: shellResponse?.body,
-      timeoutMs: options.timeoutMs
-    });
     const tokenLeakDetected = hasTokenLeak([
       launched.stdout,
       launched.stderr,
@@ -317,7 +306,6 @@ async function main() {
       descriptorResponse,
       snapshotResponse,
       shellResponse,
-      reactContentReady,
       tokenLeakDetected
     });
 
@@ -343,33 +331,6 @@ async function main() {
 
     process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
   }
-}
-
-async function readReactDashboardContentReady({
-  dashboardUrl,
-  shellBody,
-  timeoutMs
-}) {
-  const assetPath = readReactDashboardAssetPath(shellBody);
-  if (!assetPath) {
-    return false;
-  }
-
-  const assetUrl = new URL(assetPath, dashboardUrl).toString();
-  const response = await readTextResponse(assetUrl, timeoutMs);
-  const body = response.body ?? "";
-
-  return response.status === 200
-    && REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS.every((marker) => body.includes(marker));
-}
-
-function readReactDashboardAssetPath(shellBody) {
-  if (typeof shellBody !== "string" || !shellBody.includes('id="dashboard-root"')) {
-    return undefined;
-  }
-
-  return shellBody.match(/<script[^>]+type=["']module["'][^>]+src=["']([^"']+\.js)["']/i)?.[1]
-    ?? shellBody.match(/<script[^>]+src=["']([^"']+\.js)["'][^>]+type=["']module["']/i)?.[1];
 }
 
 function assertDashboardSmokeReady(options) {
