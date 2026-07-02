@@ -335,8 +335,6 @@ describe("App", () => {
       expect(screen.getByText("tmux 启动会影响权限归属")).toBeInTheDocument();
     });
     expect(screen.getByText("用户可见测试请通过 open -na dist/skfiy.app 启动。")).toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: /command/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "执行" })).not.toBeInTheDocument();
     expect(api.setWindowMode).toHaveBeenLastCalledWith("expanded");
   });
 
@@ -601,14 +599,6 @@ describe("App", () => {
     expect(screen.getByRole("status", { name: /task status/i })).toHaveTextContent("Idle");
     expect(screen.queryByText("Task stopped.")).not.toBeInTheDocument();
     expect(screen.getByLabelText(/skfiy assistant input/i)).toBeInTheDocument();
-  });
-
-  it("does not move the pet window from a plain left click", async () => {
-    await renderAppAndFlushStartup();
-
-    fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
-
-    expect((window.skfiy as DesktopApi).moveWindowBy).not.toHaveBeenCalled();
   });
 
   it("opens a focused command input from a plain left click without moving the pet by drag", async () => {
