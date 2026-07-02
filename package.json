@@ -40,7 +40,6 @@
     "smoke:dashboard": "node scripts/smoke-dashboard.mjs",
     "smoke:finder": "node scripts/smoke-field-blocker.mjs --lane finder",
     "smoke:ui": "node scripts/smoke-field-blocker.mjs --lane ui",
-    "smoke:desktop-session": "node scripts/desktop-session-preflight.mjs",
     "smoke:money-run": "node scripts/smoke-field-blocker.mjs --lane money-run"
   },
   "dependencies": {

@@ -867,7 +867,7 @@ describe("CLI command surface", () => {
     });
   });
 
-  it("reports locked desktop sessions with the same blocker code as quiet smoke lanes", async () => {
+  it("reports locked desktop sessions with a typed blocker code", async () => {
     const { output } = await runCliJson({
       argv: ["status", "--json"],
       statusReader: createInstalledStatusReader("/repo", {

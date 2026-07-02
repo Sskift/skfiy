@@ -30,7 +30,6 @@ automated gate.
 
 - `npm run smoke:ui`
 - `npm run smoke:dashboard`
-- `npm run smoke:desktop-session`
 - `npm run smoke:chrome`
 - `npm run smoke:money-run`
 

@@ -300,7 +300,7 @@ describe("DesktopHelperClient", () => {
     });
   });
 
-  it("reads desktop session preflight diagnostics from the helper", async () => {
+  it("reads desktop session diagnostics from the helper", async () => {
     const { calls, client } = createClientWithResponses([
       helperJson({
         ok: true,
