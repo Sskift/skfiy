@@ -42,4 +42,4 @@ validation before they become product claims.
 | Desktop session | Screen Recording gates screenshots; Accessibility gates activation, pointer, and keyboard actions; locked or sleeping desktops block control. |
 | UI, Chrome, Ghostty, and Finder control lanes | Default smoke commands stay quiet and return typed blockers when they would require app or browser control. |
 | money-run | Default supervision uses read-only tmux probes and does not mutate sessions. |
-| Product boundary | Docs do not describe Computer Use as a chat mode and do not treat generic visible-app control as permanently out of scope. |
+| Product boundary | Docs do not describe Computer Use as a chat mode and do not treat generic visible-app control as a closed product category. |

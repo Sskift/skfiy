@@ -47,7 +47,7 @@ The dashboard is user-facing, not developer-only. It should show:
 - Long-horizon money-run supervision status.
 
 Default Dashboard UX should lead with chat readiness, Browser Context, and
-anything waiting for the user. Smoke detail, planner settings, and the Knowledge
-graph stay in secondary operator areas, not the ordinary first decision path.
+anything waiting for the user. Planner settings stay outside the ordinary first
+decision path.
 
 Do not add in-app audio input, input-method provider, or transcript panels.

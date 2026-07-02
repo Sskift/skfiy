@@ -46,7 +46,7 @@ Finder Automation status, Browser Context readiness, or Dashboard next action.
    - Keep README, product readiness matrix, and this plan aligned with the
      boundary above.
    - Do not describe Computer Use as a competing chat mode.
-   - Do not describe generic visible-app control as permanently out of scope.
+   - Do not describe generic visible-app control as a closed product category.
 
 2. Runtime/status correctness
    - CLI status text and JSON show current binary/runtime/current-turn/Chrome
@@ -98,7 +98,7 @@ npm run build
 
 For product-facing UI, Chrome, or macOS behavior, run only quiet smoke lanes.
 Control lanes that would launch app/browser sessions are typed blockers in the
-Repair Gate and are not required release gates:
+Repair Gate and are not required Repair Gate checks:
 
 ```bash
 npm run smoke:ui
