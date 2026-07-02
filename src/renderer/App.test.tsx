@@ -249,12 +249,8 @@ describe("App", () => {
 
     const pet = getPet();
     expect(pet).toBeInTheDocument();
-    expect(pet).toHaveAttribute("data-pet-skin", "skfiy-black-cat");
-    expect(pet).toHaveAttribute("data-atlas-state", "idle");
-    expect(pet).toHaveAttribute("data-frame-count", "6");
+    expect(pet).toHaveClass("skfiy-pet", "pet-state-idle");
     expect(pet.getAttribute("style")).toContain("--pet-frame-width: 192px");
-    expect(pet).toHaveAttribute("data-agent-entry", "left-click");
-    expect(pet).toHaveAttribute("data-settings-entry", "right-click");
     expect(screen.getByRole("status", { name: /task status/i })).toHaveTextContent("Idle");
   });
 
@@ -266,14 +262,8 @@ describe("App", () => {
     await renderAppAndFlushStartup();
 
     await waitFor(() => {
-      expect(getPet()).toHaveAttribute(
-        "data-pet-skin",
-        "luoxiaohei-local"
-      );
+      expect(getPet().getAttribute("style")).toContain("source.png");
     });
-    expect(getPet().getAttribute("style")).toContain(
-      "source.png"
-    );
   });
 
   it("opens the agent panel from a plain left click on the pet", async () => {
@@ -282,7 +272,6 @@ describe("App", () => {
     const pet = getPet();
     fireEvent.click(pet);
 
-    expect(pet).toHaveAttribute("data-drag-mode", "manual");
     expect(screen.getByLabelText(/skfiy agent status/i)).toHaveTextContent("agent");
   });
 
@@ -562,7 +551,7 @@ describe("App", () => {
     expect(screen.getByRole("status", { name: /task status/i })).toHaveTextContent("Idle");
 
     const pet = screen.getByLabelText(/skfiy codex-style pet/i);
-    expect(pet).toHaveAttribute("data-atlas-state", "idle");
+    expect(pet).toHaveClass("pet-state-idle");
 
     const cases: Array<[TaskEvent["status"], string, string, string]> = [
       ["observing", "Observing", "Reading the screen", "review"],
@@ -578,7 +567,7 @@ describe("App", () => {
 
       expect(screen.getByRole("status", { name: /task status/i })).toHaveTextContent(label);
       expect(screen.getByText(message)).toBeInTheDocument();
-      expect(pet).toHaveAttribute("data-atlas-state", animation);
+      expect(pet).toHaveClass(`pet-state-${animation}`);
     }
   });
 
@@ -717,11 +706,11 @@ describe("App", () => {
 
     act(() => emitTaskEvent({ status: "planned" }));
     expect(screen.getByRole("status", { name: /task status/i })).toHaveTextContent("Planned");
-    expect(pet).not.toHaveAttribute("data-atlas-state", "idle");
+    expect(pet).toHaveClass("pet-state-review");
 
     act(() => emitTaskEvent({ status: "running" }));
     expect(screen.getByRole("status", { name: /task status/i })).toHaveTextContent("Running");
-    expect(pet).not.toHaveAttribute("data-atlas-state", "idle");
+    expect(pet).toHaveClass("pet-state-running");
   });
 
   it("does not show a focusable box around the pet", async () => {
@@ -756,7 +745,6 @@ describe("App", () => {
     fireEvent.pointerUp(pet, { pointerId: 7, screenX: 112, screenY: 12 });
     fireEvent.click(pet);
 
-    expect(pet).toHaveAttribute("data-drag-mode", "manual");
     expect(api.moveWindowBy).toHaveBeenNthCalledWith(1, 12, -58, {
       x: 114,
       y: 15,

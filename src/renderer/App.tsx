@@ -1007,18 +1007,10 @@ function DesktopPet({
   onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void;
   onPointerUp: (event: ReactPointerEvent<HTMLDivElement>) => void;
 }) {
-  const animation = atlas.states[state];
-
   return (
     <div
       aria-label="skfiy Codex-style pet"
       className={`skfiy-pet pet-state-${state}`}
-      data-pet-skin={atlas.slug}
-      data-atlas-state={state}
-      data-frame-count={animation.frames}
-      data-drag-mode="manual"
-      data-agent-entry="left-click"
-      data-settings-entry="right-click"
       onClick={onClick}
       onContextMenu={onContextMenu}
       onPointerDown={onPointerDown}
