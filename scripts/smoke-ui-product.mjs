@@ -88,34 +88,34 @@ function parseUiSmokeArgs(argv, defaults) {
   return options;
 }
 
-function classifyUiSmokeEvidence(evidence, requiredLabels = REQUIRED_PERMISSION_LABELS) {
-  if (!evidence.petClicked) {
+function classifyUiSmokeState(state, requiredLabels = REQUIRED_PERMISSION_LABELS) {
+  if (!state.petClicked) {
     return "failed";
   }
 
-  if (!hasPetDragEvidence(evidence.petDrag)) {
+  if (!hasPetDragEvidence(state.petDrag)) {
     return "missing-pet-drag";
   }
 
-  if (hasBlockedDesktopSessionEvidence(evidence.desktopSessionDiagnostics)) {
+  if (hasBlockedDesktopSessionEvidence(state.desktopSessionDiagnostics)) {
     return "desktop-session-blocked";
   }
 
-  if (!hasStopTurnBehaviorEvidence(evidence.stopTurnBehavior)) {
+  if (!hasStopTurnBehaviorEvidence(state.stopTurnBehavior)) {
     return "missing-stop-turn-behavior";
   }
 
-  if (!hasAssistantConversationEvidence(evidence.assistantConversation)) {
+  if (!hasAssistantConversationEvidence(state.assistantConversation)) {
     return "missing-assistant-conversation";
   }
 
-  if (!evidence.onboardingVisible) {
-    return hasAllRequiredPermissionsGranted(evidence.permissions) ? "no-onboarding" : "missing-onboarding";
+  if (!state.onboardingVisible) {
+    return hasAllRequiredPermissionsGranted(state.permissions) ? "no-onboarding" : "missing-onboarding";
   }
 
   const rowLabels = new Set(
-    Array.isArray(evidence.permissionRows)
-      ? evidence.permissionRows.map((row) => row?.label).filter(Boolean)
+    Array.isArray(state.permissionRows)
+      ? state.permissionRows.map((row) => row?.label).filter(Boolean)
       : []
   );
   const missingLabels = requiredLabels.filter((label) => !rowLabels.has(label));
@@ -124,7 +124,7 @@ function classifyUiSmokeEvidence(evidence, requiredLabels = REQUIRED_PERMISSION_
     return "missing-permission-rows";
   }
 
-  return hasRequiredPermissionSettingTargets(evidence.permissionSettingTargets)
+  return hasRequiredPermissionSettingTargets(state.permissionSettingTargets)
     ? "passed"
     : "missing-permission-settings";
 }
@@ -253,7 +253,7 @@ async function main() {
     return;
   }
 
-  const evidence = {
+  const output = {
     result: "not-run"
   };
   let smokeLock;
@@ -279,30 +279,30 @@ async function main() {
       await cdp.send("Runtime.enable");
       await cdp.send("Page.enable");
 
-      evidence.permissions = await evaluateValue(cdp, "window.skfiy.getPermissions()");
-      evidence.desktopSessionDiagnostics = await evaluateValue(
+      const permissions = await evaluateValue(cdp, "window.skfiy.getPermissions()");
+      const desktopSessionDiagnostics = await evaluateValue(
         cdp,
         "window.skfiy.getDesktopSessionDiagnostics()"
       );
-
-      Object.assign(
-        evidence,
-      await evaluateValue(
+      const inspection = await evaluateValue(
         cdp,
         createInspectPermissionOnboardingExpression(options.settleMs)
-        )
       );
-      evidence.result = classifyUiSmokeEvidence(evidence, options.requiredPermissionLabels);
+      output.result = classifyUiSmokeState({
+        permissions,
+        desktopSessionDiagnostics,
+        ...inspection
+      }, options.requiredPermissionLabels);
     } finally {
       cdp.close();
     }
 
-    if (options.requirePassed && !["passed", "no-onboarding"].includes(evidence.result)) {
+    if (options.requirePassed && !["passed", "no-onboarding"].includes(output.result)) {
       process.exitCode = 2;
     }
   } catch (error) {
-    evidence.result = "error";
-    evidence.error = error instanceof Error ? error.message : String(error);
+    output.result = "error";
+    output.error = error instanceof Error ? error.message : String(error);
     process.exitCode = 1;
   } finally {
     if (!options.keepOpen) {
@@ -310,9 +310,8 @@ async function main() {
       await sleep(700);
     }
     await smokeLock?.release();
-    trimUiSmokeEvidence(evidence);
 
-    process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
   }
 }
 
@@ -323,22 +322,6 @@ function assertUiSmokeReady(options) {
 
   if (typeof WebSocket !== "function") {
     throw new Error("This smoke script requires a Node runtime with global WebSocket support.");
-  }
-}
-
-function trimUiSmokeEvidence(evidence) {
-  for (const field of [
-    "permissions",
-    "desktopSessionDiagnostics",
-    "petClicked",
-    "petDrag",
-    "assistantConversation",
-    "stopTurnBehavior",
-    "onboardingVisible",
-    "permissionRows",
-    "permissionSettingTargets"
-  ]) {
-    delete evidence[field];
   }
 }
 
