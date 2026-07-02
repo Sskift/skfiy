@@ -164,18 +164,16 @@ describe("runDesktopActionPlan", () => {
   it("rejects invalid wait durations before invoking later actions", async () => {
     const executor = createExecutor();
 
-    await expect(
-      runDesktopActionPlan(executor, [
-        { type: "wait", ms: Number.NaN },
+    for (const [ms, message] of [
+      [Number.NaN, "wait.ms must be a finite number."],
+      [-1, "wait.ms must be greater than or equal to 0."],
+      [30001, "wait.ms must be less than or equal to 30000."]
+    ] as const) {
+      await expect(runDesktopActionPlan(executor, [
+        { type: "wait", ms },
         { type: "press_key", key: "enter" }
-      ])
-    ).rejects.toThrow("wait.ms must be a finite number.");
-    await expect(runDesktopActionPlan(executor, [{ type: "wait", ms: -1 }])).rejects.toThrow(
-      "wait.ms must be greater than or equal to 0."
-    );
-    await expect(runDesktopActionPlan(executor, [{ type: "wait", ms: 30001 }])).rejects.toThrow(
-      "wait.ms must be less than or equal to 30000."
-    );
+      ])).rejects.toThrow(message);
+    }
     expect(executor.calls).toEqual([]);
   });
 

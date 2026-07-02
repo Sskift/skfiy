@@ -8,6 +8,14 @@ const TARGET = {
   marker: "skfiy"
 };
 
+function createWindow(title = "skfiy-shell", layer = 0) {
+  return {
+    title,
+    layer,
+    bounds: { x: 10, y: 20, width: 640, height: 480 }
+  };
+}
+
 function createState(update: Partial<DesktopAppState> = {}): DesktopAppState {
   return {
     bundleId: "com.mitchellh.ghostty",
@@ -16,13 +24,7 @@ function createState(update: Partial<DesktopAppState> = {}): DesktopAppState {
     isActive: true,
     screenshotPath: "/tmp/ghostty.png",
     frontmostBundleId: "com.mitchellh.ghostty",
-    windows: [
-      {
-        title: "skfiy-shell",
-        layer: 0,
-        bounds: { x: 10, y: 20, width: 640, height: 480 }
-      }
-    ],
+    windows: [createWindow()],
     ...update
   };
 }
@@ -58,87 +60,53 @@ describe("decideAppRecovery", () => {
 
   it("asks the user when duplicate marked target windows are observed", () => {
     expect(decideAppRecovery(createState({
-      windows: [
-        {
-          title: "skfiy-shell",
-          layer: 0,
-          bounds: { x: 10, y: 20, width: 640, height: 480 }
-        },
-        {
-          title: "skfiy-shell",
-          layer: 1,
-          bounds: { x: 30, y: 40, width: 640, height: 480 }
-        }
-      ]
+      windows: [createWindow(), createWindow("skfiy-shell", 1)]
     }), TARGET)).toEqual({
       type: "ask_user",
       reason: "Multiple marked target windows were observed."
     });
   });
 
-  it("pauses on common sensitive window titles by default", () => {
-    expect(decideAppRecovery(createState({
-      windows: [
-        {
-          title: "Keychain Access wants to use your confidential information",
-          layer: 0,
-          bounds: { x: 10, y: 20, width: 640, height: 480 }
-        }
-      ]
-    }), TARGET)).toEqual({
-      type: "pause",
-      reason: "Sensitive UI is visible."
-    });
-  });
-
-  it("pauses on common sensitive OCR labels by default", () => {
-    expect(decideAppRecovery(createState({
-      ocrLabels: [
-        {
+  it.each([
+    [
+      "default sensitive window title",
+      createState({
+        windows: [createWindow("Keychain Access wants to use your confidential information")]
+      }),
+      TARGET,
+      "Sensitive UI is visible."
+    ],
+    [
+      "default sensitive OCR label",
+      createState({
+        ocrLabels: [{
           text: "Enter credit card CVV",
           confidence: 0.94,
           bounds: { x: 40, y: 180, width: 220, height: 24 }
-        }
-      ]
-    }), TARGET)).toEqual({
-      type: "pause",
-      reason: "Sensitive UI text is visible."
-    });
-  });
-
-  it("pauses when a sensitive window title is visible", () => {
-    expect(decideAppRecovery(createState({
-      windows: [
-        {
-          title: "Password Required",
-          layer: 0,
-          bounds: { x: 10, y: 20, width: 640, height: 480 }
-        }
-      ]
-    }), {
-      ...TARGET,
-      sensitiveTitlePatterns: [/password/i]
-    })).toEqual({
-      type: "pause",
-      reason: "Sensitive UI is visible."
-    });
-  });
-
-  it("pauses when OCR labels reveal sensitive UI content", () => {
-    expect(decideAppRecovery(createState({
-      ocrLabels: [
-        {
+        }]
+      }),
+      TARGET,
+      "Sensitive UI text is visible."
+    ],
+    [
+      "custom sensitive window title",
+      createState({ windows: [createWindow("Password Required")] }),
+      { ...TARGET, sensitiveTitlePatterns: [/password/i] },
+      "Sensitive UI is visible."
+    ],
+    [
+      "custom sensitive OCR label",
+      createState({
+        ocrLabels: [{
           text: "Enter API token",
           confidence: 0.91,
           bounds: { x: 40, y: 180, width: 220, height: 24 }
-        }
-      ]
-    }), {
-      ...TARGET,
-      sensitiveTextPatterns: [/api token/i]
-    })).toEqual({
-      type: "pause",
-      reason: "Sensitive UI text is visible."
-    });
+        }]
+      }),
+      { ...TARGET, sensitiveTextPatterns: [/api token/i] },
+      "Sensitive UI text is visible."
+    ]
+  ])("pauses for %s", (_name, state, target, reason) => {
+    expect(decideAppRecovery(state, target)).toEqual({ type: "pause", reason });
   });
 });

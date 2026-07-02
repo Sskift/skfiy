@@ -256,26 +256,14 @@ describe("Chrome host policy", () => {
     });
   });
 
-  it("blocks browser history and download filename exposure without explicit confirmation", () => {
+  it.each([
+    ["browser_history", false, "block", "browser_history_exposure_requires_confirmation"],
+    ["download_filename", undefined, "block", "download_filename_exposure_requires_confirmation"],
+    ["download_filename", true, "allow", "explicitly_confirmed"]
+  ] as const)("decides %s exposure with confirmed=%s", (exposure, confirmed, decision, reason) => {
     expect(decideChromeBrowserDataExposure({
-      exposure: "browser_history",
-      confirmed: false
-    })).toEqual({
-      decision: "block",
-      reason: "browser_history_exposure_requires_confirmation"
-    });
-    expect(decideChromeBrowserDataExposure({
-      exposure: "download_filename"
-    })).toEqual({
-      decision: "block",
-      reason: "download_filename_exposure_requires_confirmation"
-    });
-    expect(decideChromeBrowserDataExposure({
-      exposure: "download_filename",
-      confirmed: true
-    })).toEqual({
-      decision: "allow",
-      reason: "explicitly_confirmed"
-    });
+      exposure,
+      ...(confirmed === undefined ? {} : { confirmed })
+    })).toEqual({ decision, reason });
   });
 });
