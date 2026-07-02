@@ -32,6 +32,10 @@ import { createMemoryChromeIo } from "../test/chrome-memory-io";
 
 const CHROME_EXTENSION_ID = "abcdefghijklmnopabcdefghijklmnop";
 const DASHBOARD_URL = "http://127.0.0.1:8787/";
+const REPO_CLI_PATH = "/repo/dist/skfiy";
+const CHROME_NATIVE_HOST_MANIFEST_PATH = "/Users/tester/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json";
+const CHROME_EXTENSION_HEARTBEAT_PATH = "/Users/tester/Library/Application Support/skfiy/chrome-extension-connection.json";
+const CHROME_HOST_POLICY_PATH = "/Users/tester/Library/Application Support/skfiy/chrome-host-policy.json";
 
 function chromeArgv(command: string, ...args: string[]): string[] {
   return ["chrome", command, "--extension-id", CHROME_EXTENSION_ID, ...args];
@@ -273,7 +277,7 @@ function expectDefaultStatusReaderInput(statusInputs: unknown[]): void {
     homeDir: "/Users/tester",
     appPath: "/repo/dist/skfiy.app",
     helperPath: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper",
-    cliShimPath: "/repo/dist/skfiy",
+    cliShimPath: REPO_CLI_PATH,
     extensionIds: [CHROME_EXTENSION_ID],
     dashboardUrl: DASHBOARD_URL
   }]);
@@ -335,7 +339,7 @@ function createChromeNativeHostManifestFixture(): string {
   return JSON.stringify({
     name: "com.sskift.skfiy",
     description: "skfiy desktop Computer Use bridge",
-    path: "/repo/dist/skfiy",
+    path: REPO_CLI_PATH,
     type: "stdio",
     allowed_origins: [`chrome-extension://${CHROME_EXTENSION_ID}/`]
   });
@@ -565,7 +569,7 @@ describe("CLI command surface", () => {
       },
       nativeHost: {
         state: "installed",
-        cliShimPath: "/repo/dist/skfiy",
+        cliShimPath: REPO_CLI_PATH,
         extensionIds: [CHROME_EXTENSION_ID]
       },
       dashboard: {
@@ -1188,15 +1192,13 @@ describe("CLI command surface", () => {
   it("runs doctor diagnostics from status and signing probes", async () => {
     const statusInputs: unknown[] = [];
     const signatureInputs: unknown[] = [];
-    const hostPolicyPath = "/Users/tester/Library/Application Support/skfiy/chrome-host-policy.json";
-
     const { output } = await runCliJson({
       argv: doctorWithChromeArgv("--dashboard-url", DASHBOARD_URL),
       statusReader: async (input) => {
         statusInputs.push(input);
         return {
           app: { state: "installed", path: "/repo/dist/skfiy.app" },
-          cli: { state: "installed", path: "/repo/dist/skfiy" },
+          cli: { state: "installed", path: REPO_CLI_PATH },
           helper: {
             state: "missing",
             path: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper"
@@ -1217,7 +1219,7 @@ describe("CLI command surface", () => {
             hostPolicy: {
               schemaVersion: 1,
               state: "default",
-              path: hostPolicyPath,
+              path: CHROME_HOST_POLICY_PATH,
               policy: {
                 defaultMode: "ask",
                 allowedHosts: [],
@@ -1228,7 +1230,7 @@ describe("CLI command surface", () => {
           },
           nativeHost: {
             state: "missing",
-            cliShimPath: "/repo/dist/skfiy",
+            cliShimPath: REPO_CLI_PATH,
             extensionIds: [CHROME_EXTENSION_ID],
             reason: "Chrome Native Messaging host manifest is not installed."
           },
@@ -1275,7 +1277,7 @@ describe("CLI command surface", () => {
       chrome: {
         extension: { state: "native-host-missing" },
         nativeHost: { state: "missing" },
-        hostPolicy: { path: hostPolicyPath },
+        hostPolicy: { path: CHROME_HOST_POLICY_PATH },
         pageSafety: { state: "needs-action" }
       }
     });
@@ -1481,9 +1483,8 @@ describe("CLI command surface", () => {
 
   it("runs chrome native host install through injected filesystem", async () => {
     const files: Record<string, string> = {
-      "/repo/dist/skfiy": "#!/usr/bin/env node\n"
+      [REPO_CLI_PATH]: "#!/usr/bin/env node\n"
     };
-    const manifestPath = "/Users/tester/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json";
     const base = {
       argv: chromeArgv("install-host"),
       chromeNativeHostIo: createMemoryChromeIo(files)
@@ -1493,11 +1494,11 @@ describe("CLI command surface", () => {
     expect(installRun.output).toMatchObject({
       command: "chrome install-host",
       result: "installed",
-      manifestPath
+      manifestPath: CHROME_NATIVE_HOST_MANIFEST_PATH
     });
-    expect(JSON.parse(files[manifestPath])).toMatchObject({
+    expect(JSON.parse(files[CHROME_NATIVE_HOST_MANIFEST_PATH])).toMatchObject({
       name: "com.sskift.skfiy",
-      path: "/repo/dist/skfiy"
+      path: REPO_CLI_PATH
     });
 
   });
@@ -1824,7 +1825,6 @@ describe("CLI command surface", () => {
 
   it("runs chrome host policy set through injected filesystem", async () => {
     const files: Record<string, string> = {};
-    const policyPath = "/Users/tester/Library/Application Support/skfiy/chrome-host-policy.json";
     const base = {
       rootDir: "/repo",
       homeDir: "/Users/tester",
@@ -1854,10 +1854,10 @@ describe("CLI command surface", () => {
       host: "example.com",
       hostPolicy: {
         state: "configured",
-        path: policyPath
+        path: CHROME_HOST_POLICY_PATH
       }
     });
-    expect(JSON.parse(files[policyPath])).toEqual({
+    expect(JSON.parse(files[CHROME_HOST_POLICY_PATH])).toEqual({
       schemaVersion: 1,
       policy: {
         defaultMode: "ask",
@@ -1893,12 +1893,10 @@ describe("CLI command surface", () => {
   });
 
   it("reports Chrome extension adapter state from native host status", async () => {
-    const manifestPath = "/Users/tester/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json";
-    const hostPolicyPath = "/Users/tester/Library/Application Support/skfiy/chrome-host-policy.json";
     const files: Record<string, string> = {
-      "/repo/dist/skfiy": "#!/usr/bin/env node\n",
-      [manifestPath]: createChromeNativeHostManifestFixture(),
-      [hostPolicyPath]: JSON.stringify({
+      [REPO_CLI_PATH]: "#!/usr/bin/env node\n",
+      [CHROME_NATIVE_HOST_MANIFEST_PATH]: createChromeNativeHostManifestFixture(),
+      [CHROME_HOST_POLICY_PATH]: JSON.stringify({
         schemaVersion: 1,
         policy: {
           defaultMode: "ask",
@@ -1933,12 +1931,10 @@ describe("CLI command surface", () => {
   });
 
   it("reports a connected Chrome extension adapter from a fresh native-message heartbeat", async () => {
-    const manifestPath = "/Users/tester/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json";
-    const heartbeatPath = "/Users/tester/Library/Application Support/skfiy/chrome-extension-connection.json";
     const files: Record<string, string> = {
-      "/repo/dist/skfiy": "#!/usr/bin/env node\n",
-      [manifestPath]: createChromeNativeHostManifestFixture(),
-      [heartbeatPath]: JSON.stringify({
+      [REPO_CLI_PATH]: "#!/usr/bin/env node\n",
+      [CHROME_NATIVE_HOST_MANIFEST_PATH]: createChromeNativeHostManifestFixture(),
+      [CHROME_EXTENSION_HEARTBEAT_PATH]: JSON.stringify({
         schemaVersion: 1,
         hostName: "com.sskift.skfiy",
         observedAt: "2026-06-19T23:59:00.000Z",

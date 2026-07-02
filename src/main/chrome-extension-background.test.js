@@ -1618,12 +1618,7 @@ describe("Chrome extension background policy sync", () => {
     });
     await importBackgroundWithMock(mock);
 
-    mock.chrome.tabs.onUpdated.listeners[0](99, { status: "complete" }, {
-      id: 99,
-      windowId: 7,
-      active: true,
-      url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html"
-    });
+    triggerWakeUrl(mock, "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html");
     await new Promise((resolve) => setTimeout(resolve, 450));
 
     await waitForAssertion(() => {
@@ -1666,13 +1661,7 @@ describe("Chrome extension background policy sync", () => {
     await importBackgroundWithMock(mock);
 
     expect(mock.chrome.tabs.onUpdated.addListener).toHaveBeenCalledTimes(1);
-    mock.chrome.tabs.onUpdated.listeners[0](99, {
-      status: "complete"
-    }, {
-      id: 99,
-      windowId: 7,
-      url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1"
-    });
+    triggerWakeUrl(mock, "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1");
 
     await new Promise((resolve) => setTimeout(resolve, 200));
 
@@ -1949,16 +1938,8 @@ describe("Chrome extension background policy sync", () => {
     const staleUrl = `${EXTENSION_ORIGIN}popup.html?skfiyWake=${now - 600_000}&skfiyTargetTabId=42&skfiyWakeAction=click&skfiyRequestId=page-control-click-cli-stale&skfiySelector=%23click-only`;
     const currentUrl = `${EXTENSION_ORIGIN}popup.html?skfiyWake=${now}&skfiyTargetTabId=42&skfiyWakeAction=fill&skfiyRequestId=page-control-fill-cli-current&skfiySelector=%23name&skfiyText=skfiy`;
 
-    mock.chrome.tabs.onUpdated.listeners[0](99, { status: "complete" }, {
-      id: 99,
-      windowId: 7,
-      url: staleUrl
-    });
-    mock.chrome.tabs.onUpdated.listeners[0](100, { status: "complete" }, {
-      id: 100,
-      windowId: 7,
-      url: currentUrl
-    });
+    triggerWakeUrl(mock, staleUrl);
+    triggerWakeUrl(mock, currentUrl, { tabId: 100 });
     await new Promise((resolve) => setTimeout(resolve, 250));
 
     expect(mock.chrome.tabs.sendMessage).toHaveBeenCalledTimes(1);
