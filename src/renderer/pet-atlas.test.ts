@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   CUSTOM_PET_SKIN_STORAGE_KEY,
   DEFAULT_PET_SKIN_ID,
@@ -64,32 +64,11 @@ const ANIMATED_RASTER_MANIFEST: PetAtlasManifest = {
   }
 };
 
-function createMemoryStorage(): Storage {
-  const values = new Map<string, string>();
-
-  return {
-    get length() {
-      return values.size;
-    },
-    clear() {
-      values.clear();
-    },
-    getItem(key: string) {
-      return values.get(key) ?? null;
-    },
-    key(index: number) {
-      return Array.from(values.keys())[index] ?? null;
-    },
-    removeItem(key: string) {
-      values.delete(key);
-    },
-    setItem(key: string, value: string) {
-      values.set(key, value);
-    }
-  };
-}
-
 describe("pet atlas", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
   it("uses the black cat as the default bundled skin", () => {
     expect(DEFAULT_PET_SKIN_ID).toBe("skfiy-black-cat");
     expect(PET_ATLAS.slug).toBe("skfiy-black-cat");
@@ -140,7 +119,7 @@ describe("pet atlas", () => {
   });
 
   it("reads a user-selected custom skin from storage when the manifest is complete", () => {
-    const storage = createMemoryStorage();
+    const storage = window.localStorage;
     storage.setItem(SELECTED_PET_SKIN_STORAGE_KEY, CUSTOM_MANIFEST.slug);
     storage.setItem(CUSTOM_PET_SKIN_STORAGE_KEY, JSON.stringify(CUSTOM_MANIFEST));
 
@@ -149,7 +128,7 @@ describe("pet atlas", () => {
   });
 
   it("falls back to the default skin when custom storage is incomplete", () => {
-    const storage = createMemoryStorage();
+    const storage = window.localStorage;
     storage.setItem(SELECTED_PET_SKIN_STORAGE_KEY, "broken-skin");
     storage.setItem(CUSTOM_PET_SKIN_STORAGE_KEY, JSON.stringify({ slug: "broken-skin" }));
 
