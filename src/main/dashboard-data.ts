@@ -12,10 +12,7 @@ import {
   createDashboardBuildIdentity,
   normalizeDashboardBuildIdentity
 } from "./dashboard-runtime-identity.js";
-import {
-  cloneRecord,
-  readRecord
-} from "./dashboard-record-utils.js";
+import { readRecord } from "./dashboard-record-utils.js";
 import {
   readDashboardBrowserContextStatus,
   readDashboardPageControlStatus
@@ -351,7 +348,7 @@ function readWorkspaceDesktopSession(
       };
     }
 
-    const status = cloneRecord(desktopSession);
+    const status = { ...desktopSession };
     return {
       ...status,
       state: readDesktopSessionState(status)

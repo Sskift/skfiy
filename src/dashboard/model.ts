@@ -4,7 +4,6 @@ import type {
   DashboardSnapshot
 } from "./contracts";
 import {
-  readNumber,
   readRecord,
   readString
 } from "./dashboard-model-utils";
@@ -55,9 +54,6 @@ export interface DashboardRecentActivity {
   replayState: string;
   command?: string;
   targetApp?: string;
-  actionCount?: number;
-  screenshotCount?: number;
-  verificationCount?: number;
 }
 
 export interface DashboardComputerUseAccessStep {
@@ -268,10 +264,7 @@ export function readRecentActivity(snapshot: DashboardSnapshot): DashboardRecent
     turnState: readString(snapshot.currentTurn.state) ?? "idle",
     replayState: readString(snapshot.replay.state) ?? "empty",
     command: readString(snapshot.currentTurn.command),
-    targetApp: readString(snapshot.currentTurn.targetApp),
-    actionCount: readNumber(snapshot.replay.actionCount),
-    screenshotCount: readNumber(snapshot.replay.screenshotCount),
-    verificationCount: readNumber(snapshot.replay.verificationCount)
+    targetApp: readString(snapshot.currentTurn.targetApp)
   };
 }
 

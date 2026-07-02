@@ -187,8 +187,7 @@ function createSnapshot(): DashboardSnapshot {
       latestMessage: "Approval required."
     },
     replay: {
-      state: "available",
-      actionCount: 1
+      state: "available"
     },
     alerts: [
       {

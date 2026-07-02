@@ -361,11 +361,6 @@ function DashboardContent({
               {activity.command ? <StatusChip tone="neutral">{activity.command}</StatusChip> : null}
               {activity.targetApp ? <StatusChip tone="neutral">{activity.targetApp}</StatusChip> : null}
             </div>
-            <div className="skfiy-dashboard-activity-counts">
-              <ActivityCount label="Actions" value={activity.actionCount} />
-              <ActivityCount label="Screenshots" value={activity.screenshotCount} />
-              <ActivityCount label="Checks" value={activity.verificationCount} />
-            </div>
           </Card.Content>
         </Card.Root>
       </section>
@@ -466,15 +461,6 @@ function StatusRow({
         {detail ? <span>{detail}</span> : null}
       </div>
       <StatusChip tone={tone}>{value}</StatusChip>
-    </div>
-  );
-}
-
-function ActivityCount({ label, value }: { label: string; value?: number }) {
-  return (
-    <div>
-      <span>{label}</span>
-      <strong>{value ?? 0}</strong>
     </div>
   );
 }

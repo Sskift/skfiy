@@ -52,8 +52,7 @@ function createDashboardSnapshotFixture(): DashboardSnapshot {
       latestMessage: "你好，我在。"
     },
     replay: {
-      state: "empty",
-      actionCount: 0
+      state: "empty"
     },
     alerts: []
   };
