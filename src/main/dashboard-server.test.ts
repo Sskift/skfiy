@@ -167,7 +167,6 @@ function createChromeControlDashboardSnapshot({
     permissions: {},
     currentTurn: { state: "idle" },
     replay: { state: "empty" },
-    longHorizon: { state: "unknown" },
     alerts: []
   };
 }
@@ -458,7 +457,6 @@ describe("dashboard loopback HTTP response helper", () => {
         permissions: {},
         currentTurn: { state: "idle" },
         replay: { state: "empty" },
-        longHorizon: { state: "unknown" },
         alerts: []
       })
     });

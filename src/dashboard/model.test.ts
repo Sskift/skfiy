@@ -190,7 +190,6 @@ function createSnapshot(): DashboardSnapshot {
       state: "available",
       actionCount: 1
     },
-    longHorizon: {},
     alerts: [
       {
         code: "screen-recording-missing",

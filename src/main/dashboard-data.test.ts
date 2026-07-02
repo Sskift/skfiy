@@ -93,10 +93,6 @@ describe("dashboard snapshot data", () => {
       latestMessage: "Replay token=replay-secret",
       actions: [{ command: "echo token=replay-secret" }]
     };
-    const longHorizon = {
-      state: "not-running",
-      session: "money-run"
-    };
     const snapshot = createDashboardSnapshot({
       generatedAt: "2026-06-20T00:00:00.000Z",
       descriptor: createDashboardDescriptor({ port: 8787 }),
@@ -122,8 +118,7 @@ describe("dashboard snapshot data", () => {
         }
       },
       currentTurn,
-      replay,
-      longHorizon
+      replay
     });
 
     expect(snapshot.runtimeHealth).toMatchObject({
@@ -140,7 +135,6 @@ describe("dashboard snapshot data", () => {
     });
     expect(snapshot.currentTurn.command).toBe("整理 Finder 当前文件夹 redacted=[redacted]");
     expect(snapshot.replay.latestMessage).toBe("Replay redacted=[redacted]");
-    expect(snapshot.longHorizon).toMatchObject(longHorizon);
     expect(snapshot.alerts).toEqual(expect.arrayContaining([
       expect.objectContaining({ code: "desktop-session-blocked" }),
       expect.objectContaining({ code: "desktop-session-loginwindow" }),

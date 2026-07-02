@@ -27,10 +27,6 @@ import {
   readWorkspaceChromeHostPolicy,
   readWorkspaceChromeNativeHost
 } from "./dashboard-browser-runtime.js";
-import {
-  readTmuxSync,
-  readWorkspaceLongHorizon
-} from "./dashboard-long-horizon.js";
 
 export interface DashboardSnapshotInput {
   generatedAt?: string;
@@ -38,7 +34,6 @@ export interface DashboardSnapshotInput {
   status?: Record<string, unknown>;
   currentTurn?: Record<string, unknown>;
   replay?: Record<string, unknown>;
-  longHorizon?: Record<string, unknown>;
 }
 
 export interface DashboardWorkspaceIo {
@@ -55,15 +50,6 @@ export interface DashboardWorkspaceIo {
   permissions?: (helperPath: string) => Record<string, unknown>;
   desktopSession?: (helperPath: string) => Record<string, unknown>;
   gitHead?: (rootDir: string) => Record<string, unknown>;
-  tmux?: (args: string[]) => DashboardTmuxResult;
-}
-
-export interface DashboardTmuxResult {
-  status?: number | null;
-  exitCode?: number | null;
-  stdout?: string;
-  stderr?: string;
-  error?: string;
 }
 
 export interface DashboardWorkspaceSnapshotInput {
@@ -81,7 +67,6 @@ export interface DashboardSnapshot {
   permissions: Record<string, unknown>;
   currentTurn: Record<string, unknown>;
   replay: Record<string, unknown>;
-  longHorizon: Record<string, unknown>;
   alerts: Array<Record<string, unknown>>;
 }
 
@@ -90,8 +75,7 @@ export function createDashboardSnapshot({
   descriptor,
   status = {},
   currentTurn = { state: "idle" },
-  replay = { state: "empty" },
-  longHorizon = { state: "unknown", session: "money-run" }
+  replay = { state: "empty" }
 }: DashboardSnapshotInput): DashboardSnapshot {
   const permissions = readRecord(status.permissions) ?? createUnknownPermissions();
   const runtimeSnapshot = readRecord(status.runtimeSnapshot);
@@ -135,7 +119,6 @@ export function createDashboardSnapshot({
     permissions,
     currentTurn: summarizeRuntimeCurrentTurn(currentTurn),
     replay: summarizeRuntimeReplay(replay),
-    longHorizon: cloneRecord(longHorizon),
     alerts: createDashboardAlerts({
       permissions,
       runtimeHealth
@@ -216,8 +199,7 @@ export function createDashboardWorkspaceSnapshot({
       runtimeSnapshot: runtimeSnapshot.status
     },
     currentTurn: runtimeSnapshot.currentTurn,
-    replay: runtimeSnapshot.replay,
-    longHorizon: readWorkspaceLongHorizon(io)
+    replay: runtimeSnapshot.replay
   });
 
   return snapshot;
@@ -278,8 +260,7 @@ function createDefaultDashboardWorkspaceIo(): DashboardWorkspaceIo {
     uptimeSeconds: () => Math.max(0, Math.round(process.uptime())),
     codeSignature: readCodeSignatureSync,
     permissions: readHelperPermissionsSync,
-    desktopSession: readHelperDesktopSessionSync,
-    tmux: readTmuxSync
+    desktopSession: readHelperDesktopSessionSync
   };
 }
 

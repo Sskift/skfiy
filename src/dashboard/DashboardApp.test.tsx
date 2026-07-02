@@ -55,7 +55,6 @@ function createDashboardSnapshotFixture(): DashboardSnapshot {
       state: "empty",
       actionCount: 0
     },
-    longHorizon: {},
     alerts: []
   };
 }

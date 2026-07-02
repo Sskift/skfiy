@@ -43,7 +43,6 @@ export interface DashboardSnapshot {
   permissions: Record<string, unknown>;
   currentTurn: Record<string, unknown>;
   replay: Record<string, unknown>;
-  longHorizon: Record<string, unknown>;
   alerts: Array<Record<string, unknown>>;
 }
 

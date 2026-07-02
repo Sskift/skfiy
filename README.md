@@ -120,11 +120,11 @@ skfiy chat, can it see the current browser page, and is anything waiting on the
 user. Runtime and recovery detail lives below that scan.
 
 `skfiy status`, `skfiy doctor`, and Dashboard current state are based on live
-runtime, permission, provider, dashboard, extension, and read-only tmux probe
-state. Stale dashboard PID/build identity, stale runtime snapshots, stale Chrome
-heartbeats, locked sessions, missing TCC grants, Browser Context permission
-blockers, and provider auth blockers stay typed rather than becoming generic
-failures.
+runtime, permission, provider, dashboard, and extension state. `skfiy status`
+also reports money-run readiness through a read-only tmux probe. Stale dashboard
+PID/build identity, stale runtime snapshots, stale Chrome heartbeats, locked
+sessions, missing TCC grants, Browser Context permission blockers, and provider
+auth blockers stay typed rather than becoming generic failures.
 
 The Chrome extension path is an enhanced Browser Context and browser-control
 channel, not a replacement for OS Accessibility or Screen Recording. The MV3
