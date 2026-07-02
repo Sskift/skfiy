@@ -124,111 +124,94 @@ describe("createTmuxSupervisionReport", () => {
     });
   });
 
-  it("blocks when the money-run session does not exist", () => {
-    expect(createTmuxSupervisionReport({
-      sessionName: "money-run",
-      hasSession: false,
-      commandError: "can't find session: money-run"
-    })).toMatchObject({
-      status: "blocked",
-      summary: {
-        windowCount: 0,
-        paneCount: 0,
-        activePaneIds: [],
-        deadPaneIds: []
+  it.each([
+    {
+      name: "session does not exist",
+      input: {
+        hasSession: false,
+        commandError: "can't find session: money-run"
       },
-      signals: [
-        {
-          type: "no-session",
-          severity: "blocked",
-          message: "tmux session money-run was not found."
-        }
-      ],
-      recommendation: {
-        action: "manual_recovery",
-        reason: "Start or attach the money-run tmux session before supervision can continue.",
-        mutatesSession: false
-      }
-    });
-  });
-
-  it("blocks when the session has no panes to supervise", () => {
-    expect(createTmuxSupervisionReport({
-      sessionName: "money-run",
-      hasSession: true,
-      windowsOutput: "@1\t0\tagent\t1\t0",
-      panesOutput: ""
-    })).toMatchObject({
-      status: "blocked",
-      signals: [
-        {
-          type: "no-panes",
-          severity: "blocked",
-          message: "tmux session money-run has no panes."
-        }
-      ],
-      recommendation: {
-        action: "manual_recovery",
-        reason: "Create or restore a pane in money-run before supervision can continue.",
-        mutatesSession: false
-      }
-    });
-  });
-
-  it("blocks when no pane is active", () => {
-    expect(createTmuxSupervisionReport({
-      sessionName: "money-run",
-      hasSession: true,
-      windowsOutput: "@1\t0\tagent\t1\t1",
-      panesOutput: "money-run\t@1\t0\tagent\t%1\t0\t0\t0\tzsh\tmain"
-    })).toMatchObject({
-      status: "blocked",
-      signals: [
-        {
-          type: "no-active-pane",
-          severity: "blocked",
-          message: "tmux session money-run has no active panes."
-        }
-      ],
-      recommendation: {
-        action: "inspect_state",
-        reason: "Inspect money-run pane focus/state before deciding whether to recover it.",
-        mutatesSession: false
-      }
-    });
-  });
-
-  it("blocks when the active pane is dead", () => {
-    expect(createTmuxSupervisionReport({
-      sessionName: "money-run",
-      hasSession: true,
-      windowsOutput: "@1\t0\tagent\t1\t1",
-      panesOutput: "money-run\t@1\t0\tagent\t%1\t0\t1\t1\tzsh\tmain"
-    })).toMatchObject({
-      status: "blocked",
-      summary: {
-        activePaneIds: ["%1"],
-        deadPaneIds: ["%1"]
-      },
-      signals: [
-        {
-          type: "dead-pane",
-          severity: "blocked",
-          paneId: "%1",
-          message: "tmux pane %1 is dead."
+      expected: {
+        summary: {
+          windowCount: 0,
+          paneCount: 0,
+          activePaneIds: [],
+          deadPaneIds: []
         },
-        {
-          type: "active-pane-dead",
-          severity: "blocked",
-          paneId: "%1",
-          message: "tmux active pane %1 is dead."
+        signals: [{ type: "no-session", message: "tmux session money-run was not found." }],
+        recommendation: {
+          action: "manual_recovery",
+          reason: "Start or attach the money-run tmux session before supervision can continue."
         }
-      ],
-      recommendation: {
-        action: "manual_recovery",
-        reason: "Recover the dead money-run pane before supervision can continue.",
-        mutatesSession: false
       }
+    },
+    {
+      name: "session has no panes to supervise",
+      input: {
+        hasSession: true,
+        windowsOutput: "@1\t0\tagent\t1\t0",
+        panesOutput: ""
+      },
+      expected: {
+        signals: [{ type: "no-panes", message: "tmux session money-run has no panes." }],
+        recommendation: {
+          action: "manual_recovery",
+          reason: "Create or restore a pane in money-run before supervision can continue."
+        }
+      }
+    },
+    {
+      name: "no pane is active",
+      input: {
+        hasSession: true,
+        windowsOutput: "@1\t0\tagent\t1\t1",
+        panesOutput: "money-run\t@1\t0\tagent\t%1\t0\t0\t0\tzsh\tmain"
+      },
+      expected: {
+        signals: [{ type: "no-active-pane", message: "tmux session money-run has no active panes." }],
+        recommendation: {
+          action: "inspect_state",
+          reason: "Inspect money-run pane focus/state before deciding whether to recover it."
+        }
+      }
+    },
+    {
+      name: "active pane is dead",
+      input: {
+        hasSession: true,
+        windowsOutput: "@1\t0\tagent\t1\t1",
+        panesOutput: "money-run\t@1\t0\tagent\t%1\t0\t1\t1\tzsh\tmain"
+      },
+      expected: {
+        summary: {
+          activePaneIds: ["%1"],
+          deadPaneIds: ["%1"]
+        },
+        signals: [
+          { type: "dead-pane", paneId: "%1", message: "tmux pane %1 is dead." },
+          { type: "active-pane-dead", paneId: "%1", message: "tmux active pane %1 is dead." }
+        ],
+        recommendation: {
+          action: "manual_recovery",
+          reason: "Recover the dead money-run pane before supervision can continue."
+        }
+      }
+    }
+  ])("blocks when the money-run $name", ({ input, expected }) => {
+    expect(createTmuxSupervisionReport({
+      sessionName: "money-run",
+      ...input
+    })).toMatchObject({
+      status: "blocked",
+      signals: expected.signals.map((signal) => ({
+        severity: "blocked",
+        ...signal
+      })),
+      recommendation: {
+        ...expected.recommendation,
+        mutatesSession: false
+      },
+      ...(expected.summary ? { summary: expected.summary } : {})
     });
   });
 
