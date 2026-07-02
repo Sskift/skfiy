@@ -141,24 +141,9 @@ the native host may be installed but the extension has not talked to it recently
 
 ## Development Reload
 
-After the first **Load unpacked** install, day-to-day extension source edits do
-not require returning to `chrome://extensions` for the reload button. Open the
-skfiy extension popup and click **Reload extension**. The background worker will:
-
-1. send a Native Messaging heartbeat using the existing
-   `skfiy.host_policy.request` frame,
-2. write diagnostic state into `chrome.storage.local` so the popup can show
-   whether the heartbeat connected or failed,
-3. call Chrome's `chrome.runtime.reload()` API from the extension context.
-
-If the Native Messaging host is still unavailable, the popup keeps the reload
-diagnostic visible and still schedules the browser reload when
-`chrome.runtime.reload()` is available. This helps apply local JavaScript and
-manifest-adjacent edits even while `extension.liveConnection` is `unknown`; use
-the `Heartbeat` and `Last error` rows to diagnose the bridge separately.
-
-For development loops that need to prove page control against a real tab, pass
-the Chrome tab id into the desktop reload command:
+After the first **Load unpacked** install, use the popup's **Reload extension**
+button for ordinary source edits. For CLI validation against a real tab, pass
+the tab id:
 
 ```bash
 ./dist/skfiy chrome reload-extension \
@@ -166,38 +151,22 @@ the Chrome tab id into the desktop reload command:
   --target-tab-id <chrome-tab-id>
 ```
 
-The command first opens an extension-context wake URL with
-`skfiyWakeAction=dev-reload`, then reopens a page-control wake URL that includes
-`skfiyTargetTabId`. The popup/background path asks Chrome to reload the
-extension from inside the extension context and then verifies the requested tab.
-Only if that path cannot verify does skfiy fall back to the
-`chrome://extensions` card reload path, which requires an unlocked desktop for
-OCR/click control. A resulting `chrome_host_permission_missing` state is
-expected until the user grants the extension optional site access for that
-origin.
+The command tries extension-context reload before any desktop fallback. The
+desktop fallback requires an unlocked display for OCR/click control and reports
+a typed blocker when unavailable. Missing site access after reload remains
+`chrome_host_permission_missing` until the operator grants Chrome optional
+permission for that origin.
 
-Some MV3 edits require Chrome to re-register the background service worker. If
-the local `chrome-extension/manifest.json` version is newer than Chrome's stored
-`service_worker_registration_info.version`, `chrome.runtime.reload()` may still
-leave the old worker active. In that case, use the extension card's reload
-button in `chrome://extensions`, then rerun:
+If Chrome keeps an older MV3 service worker active, reload the extension card in
+`chrome://extensions`, then rerun:
 
 ```bash
 ./dist/skfiy chrome tabs --extension-id <id> --json
 ```
 
-`skfiy chrome tabs` reports this as `extension-registration-stale` with the
-local manifest version, registered service-worker version, extension path, and
-next action instead of a generic tab-discovery failure. `skfiy chrome
-reload-extension` reports the same condition as
-`extension-card-reload-required` and preserves the desktop fallback blocker under
-`desktopFallback` when the screen is locked or unavailable.
-
-Chrome does not let an unpacked MV3 extension watch arbitrary local source files
-or silently reload itself from outside the extension context. If
-`Dev reload` says the reload API is unavailable, use the normal
-`chrome://extensions` reload button for that browser/context. Do not bypass
-Chrome's extension security policy with private browser files or unsupported
+`chrome tabs` reports this as `extension-registration-stale`; `chrome
+reload-extension` reports `extension-card-reload-required`. Do not bypass
+Chrome's extension security model with private browser files or unsupported
 automation.
 
 ## Check Current Tab Readiness

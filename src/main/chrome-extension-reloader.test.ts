@@ -18,6 +18,21 @@ import type { ObservedElement } from "./computer-use/observed-elements";
 
 const EXTENSION_ID = "plcpkkhlcacihjfohlojdknnkademlno";
 const GENERATED_AT = "2026-06-21T00:00:10.000Z";
+const HOME_DIR = "/Users/tester";
+const CONNECTION_PATH = createChromeExtensionConnectionStatePath(HOME_DIR);
+
+function writeConnectionRecord(
+  files: Record<string, string>,
+  overrides: Record<string, unknown>
+) {
+  files[CONNECTION_PATH] = `${JSON.stringify({
+    schemaVersion: 1,
+    hostName: "com.sskift.skfiy",
+    observedAt: GENERATED_AT,
+    launchOrigin: `chrome-extension://${EXTENSION_ID}/`,
+    ...overrides
+  }, null, 2)}\n`;
+}
 
 function createTextElement(
   id: string,
@@ -153,19 +168,13 @@ describe("Chrome extension reloader", () => {
   });
 
   it("tries extension-context dev reload before desktop clicking when target tab is provided", async () => {
-    const homeDir = "/Users/tester";
     const files: Record<string, string> = {};
-    const connectionPath = createChromeExtensionConnectionStatePath(homeDir);
     const opener = vi.fn(async (url: string) => {
       if (
         url.includes("skfiyTargetTabId=42")
         && !url.includes("skfiyWakeAction=dev-reload")
       ) {
-        files[connectionPath] = `${JSON.stringify({
-          schemaVersion: 1,
-          hostName: "com.sskift.skfiy",
-          observedAt: GENERATED_AT,
-          launchOrigin: `chrome-extension://${EXTENSION_ID}/`,
+        writeConnectionRecord(files, {
           messageType: "skfiy.host_policy.request",
           requestId: "host-policy-sync-target-tab-42",
           pageControl: {
@@ -185,7 +194,7 @@ describe("Chrome extension reloader", () => {
               screenshot: true
             }
           }
-        }, null, 2)}\n`;
+        });
       }
     });
     const helper = {
@@ -197,7 +206,7 @@ describe("Chrome extension reloader", () => {
 
     await expect(reloadChromeExtensionWithDesktopControl({
       extensionId: EXTENSION_ID,
-      homeDir,
+      homeDir: HOME_DIR,
       targetTabId: 42,
       generatedAt: GENERATED_AT,
       helper,
@@ -237,19 +246,13 @@ describe("Chrome extension reloader", () => {
   });
 
   it("does not verify an extension-context reload when the target tab is not ready for page control", async () => {
-    const homeDir = "/Users/tester";
     const files: Record<string, string> = {};
-    const connectionPath = createChromeExtensionConnectionStatePath(homeDir);
     const opener = vi.fn(async (url: string) => {
       if (
         url.includes("skfiyTargetTabId=42")
         && !url.includes("skfiyWakeAction=dev-reload")
       ) {
-        files[connectionPath] = `${JSON.stringify({
-          schemaVersion: 1,
-          hostName: "com.sskift.skfiy",
-          observedAt: GENERATED_AT,
-          launchOrigin: `chrome-extension://${EXTENSION_ID}/`,
+        writeConnectionRecord(files, {
           messageType: "skfiy.page.observe",
           requestId: "popup-wake-extension-page",
           pageControl: {
@@ -260,7 +263,7 @@ describe("Chrome extension reloader", () => {
               host: "extensions"
             }
           }
-        }, null, 2)}\n`;
+        });
       }
     });
     const lockedState = {
@@ -277,7 +280,7 @@ describe("Chrome extension reloader", () => {
 
     await expect(reloadChromeExtensionWithDesktopControl({
       extensionId: EXTENSION_ID,
-      homeDir,
+      homeDir: HOME_DIR,
       targetTabId: 42,
       generatedAt: GENERATED_AT,
       helper,
@@ -309,9 +312,7 @@ describe("Chrome extension reloader", () => {
   });
 
   it("clicks reload and verifies the native host heartbeat", async () => {
-    const homeDir = "/Users/tester";
     const files: Record<string, string> = {};
-    const connectionPath = createChromeExtensionConnectionStatePath(homeDir);
     const opener = vi.fn(async () => undefined);
     const appState = createAppState("/tmp/list.png");
     const labels: OcrLabelObservation[] = [
@@ -336,21 +337,17 @@ describe("Chrome extension reloader", () => {
       getAppState: vi.fn(async () => appState),
       ocrImage: vi.fn(async () => ({ labels })),
       click: vi.fn(async () => {
-        files[connectionPath] = `${JSON.stringify({
-          schemaVersion: 1,
-          hostName: "com.sskift.skfiy",
-          observedAt: GENERATED_AT,
-          launchOrigin: `chrome-extension://${EXTENSION_ID}/`,
+        writeConnectionRecord(files, {
           messageType: "skfiy.host_policy.request",
           requestId: "host-policy-sync-service_worker_loaded-1"
-        }, null, 2)}\n`;
+        });
         return { ok: true };
       })
     };
 
     await expect(reloadChromeExtensionWithDesktopControl({
       extensionId: EXTENSION_ID,
-      homeDir,
+      homeDir: HOME_DIR,
       generatedAt: GENERATED_AT,
       helper,
       opener,
@@ -396,7 +393,7 @@ describe("Chrome extension reloader", () => {
 
     await expect(reloadChromeExtensionWithDesktopControl({
       extensionId: EXTENSION_ID,
-      homeDir,
+      homeDir: HOME_DIR,
       generatedAt: GENERATED_AT,
       helper,
       opener: vi.fn(async () => undefined),
@@ -438,7 +435,7 @@ describe("Chrome extension reloader", () => {
 
     await expect(reloadChromeExtensionWithDesktopControl({
       extensionId: EXTENSION_ID,
-      homeDir: "/Users/tester",
+      homeDir: HOME_DIR,
       generatedAt: GENERATED_AT,
       helper,
       opener: vi.fn(async () => undefined),
