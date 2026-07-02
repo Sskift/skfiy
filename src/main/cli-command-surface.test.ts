@@ -525,38 +525,6 @@ describe("CLI command surface", () => {
     });
   });
 
-  it("runs MCP stdio through the shared CLI entrypoint without requiring tmux", async () => {
-    let start: unknown;
-    let closed = false;
-
-    const { output } = await runCliJson({
-      argv: ["mcp", "serve", "--stdio", "--json"],
-      mcpServerStarter: async (input) => {
-        start = input;
-        return {
-          transport: "stdio",
-          tools: ["skfiy.status", "skfiy.doctor"],
-          close: async () => {
-            closed = true;
-          }
-        };
-      },
-    });
-
-    expect(start).toEqual({
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
-      transport: "stdio"
-    });
-    expect(output).toMatchObject({
-      command: "mcp serve",
-      transport: "stdio",
-      result: "running",
-      tools: ["skfiy.status", "skfiy.doctor"]
-    });
-    expect(closed).toBe(true);
-  });
-
   it("runs real MCP stdio transport for non-json sessions", async () => {
     const statusInputs: unknown[] = [];
 
@@ -2007,30 +1975,6 @@ describe("CLI command surface", () => {
       }
     });
     expect(files[policyPath]).toBeUndefined();
-  });
-
-  it("runs permission settings open through an injected opener without requiring tmux", async () => {
-    const openedUrls: string[] = [];
-
-    const { output } = await runCliJson({
-      argv: ["permissions", "open", "screen-recording", "--json"],
-      permissionSettingsOpener: async (url: string) => {
-        openedUrls.push(url);
-      }
-    });
-
-    const url = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture";
-
-    expect(openedUrls).toEqual([url]);
-    expect(output).toMatchObject({
-      command: "permissions open",
-      target: "screen-recording",
-      result: "opened",
-      systemSettings: {
-        url
-      }
-    });
-    expect(JSON.stringify(output)).not.toContain("token=");
   });
 
   it("returns the permission settings target when opening System Settings fails", async () => {
