@@ -80,9 +80,7 @@ function createProviderSettingsPayload(): DashboardProviderSettingsResponse {
         mode: "external-cua",
         label: "OpenAI CUA",
         health: "available",
-        endpoint: "https://cua.example.test/plan",
         externalProviderLabel: "OpenAI CUA",
-        externalEndpoint: "https://cua.example.test/plan",
         externalApiKeyConfigured: false
       }
     }
