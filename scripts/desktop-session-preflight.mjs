@@ -76,20 +76,12 @@ function createDesktopSessionPreflightHelpText(defaults) {
 export async function runDesktopSessionPreflight(options, io = defaultIo) {
   assertDesktopSessionPreflightReady(options, io);
 
-  const report = {
-    result: "not-run"
-  };
-
   await io.mkdir(path.dirname(options.screenshotOutputPath), { recursive: true });
   const desktopSessionStatus = await runHelperJson(
     options.helperPath,
     ["desktop-session-status"],
     io
   );
-  report.desktopSessionStatus = desktopSessionStatus;
-  report.display = readDisplayStatusFromDesktopSessionStatus(desktopSessionStatus);
-  report.consoleLock = readConsoleLockStatusFromDesktopSessionStatus(desktopSessionStatus);
-  report.activeApp = readActiveAppFromDesktopSessionStatus(desktopSessionStatus);
   const screenshotPayload = await runHelperJson(
     options.helperPath,
     ["screenshot", "--output", options.screenshotOutputPath],
@@ -99,25 +91,23 @@ export async function runDesktopSessionPreflight(options, io = defaultIo) {
   const screenshotStats = await io.stat(screenshotPath);
   await io.rm?.(screenshotPath, { force: true });
 
-  report.screenshot = {
-    bytes: screenshotStats.size,
-    cleanedUp: Boolean(io.rm)
+  return {
+    result: classifyDesktopSessionPreflight(desktopSessionStatus, screenshotStats.size),
+    desktopSessionStatus,
+    screenshotBytes: screenshotStats.size
   };
-  report.result = classifyDesktopSessionPreflight(report);
-
-  return report;
 }
 
-function classifyDesktopSessionPreflight(report) {
-  if (report.activeApp?.bundleId === LOGINWINDOW_BUNDLE_ID) {
+function classifyDesktopSessionPreflight(desktopSessionStatus, screenshotBytes) {
+  if (desktopSessionStatus?.frontmostBundleId === LOGINWINDOW_BUNDLE_ID) {
     return "blocked";
   }
 
-  if (readConsoleLocked(report)) {
+  if (readConsoleLocked(desktopSessionStatus)) {
     return "blocked";
   }
 
-  if (report.screenshot?.bytes > 0) {
+  if (screenshotBytes > 0) {
     return "passed";
   }
 
@@ -125,10 +115,13 @@ function classifyDesktopSessionPreflight(report) {
 }
 
 export function explainDesktopSessionPreflight(report) {
-  const mainDisplayAsleep = readMainDisplayAsleep(report);
+  const desktopSessionStatus = report?.desktopSessionStatus;
+  const mainDisplayAsleep = desktopSessionStatus?.mainDisplayAsleep === true;
 
-  if (report.activeApp?.bundleId === LOGINWINDOW_BUNDLE_ID) {
-    const pid = Number.isInteger(report.activeApp.pid) ? ` (pid ${report.activeApp.pid})` : "";
+  if (desktopSessionStatus?.frontmostBundleId === LOGINWINDOW_BUNDLE_ID) {
+    const pid = Number.isInteger(desktopSessionStatus.frontmostProcessIdentifier)
+      ? ` (pid ${desktopSessionStatus.frontmostProcessIdentifier})`
+      : "";
 
     if (mainDisplayAsleep) {
       return `Main display is asleep and loginwindow is active${pid}. Wake and unlock the Mac, then retry.`;
@@ -137,7 +130,7 @@ export function explainDesktopSessionPreflight(report) {
     return `Desktop session is not controllable because loginwindow is active${pid}. Unlock the Mac and keep the display awake, then retry.`;
   }
 
-  if (readConsoleLocked(report)) {
+  if (readConsoleLocked(desktopSessionStatus)) {
     return "Desktop console is locked. Unlock the Mac and keep the display awake, then retry.";
   }
 
@@ -177,51 +170,9 @@ function assertDesktopSessionPreflightReady(options, io) {
   }
 }
 
-function readActiveAppFromDesktopSessionStatus(status) {
-  return {
-    bundleId: typeof status?.frontmostBundleId === "string"
-      ? status.frontmostBundleId
-      : undefined,
-    name: typeof status?.frontmostLocalizedName === "string"
-      ? status.frontmostLocalizedName
-      : undefined,
-    pid: Number.isInteger(status?.frontmostProcessIdentifier)
-      ? status.frontmostProcessIdentifier
-      : undefined,
-    controllable: status?.controllable === true
-  };
-}
-
-function readDisplayStatusFromDesktopSessionStatus(status) {
-  return typeof status?.mainDisplayAsleep === "boolean"
-    ? { mainDisplayAsleep: status.mainDisplayAsleep }
-    : undefined;
-}
-
-function readConsoleLockStatusFromDesktopSessionStatus(status) {
-  const hasIoConsoleLocked = typeof status?.ioConsoleLocked === "boolean";
-  const hasCgSessionScreenIsLocked = typeof status?.cgSessionScreenIsLocked === "boolean";
-
-  if (!hasIoConsoleLocked && !hasCgSessionScreenIsLocked) {
-    return undefined;
-  }
-
-  return {
-    ioConsoleLocked: hasIoConsoleLocked ? status.ioConsoleLocked : undefined,
-    cgSessionScreenIsLocked: hasCgSessionScreenIsLocked ? status.cgSessionScreenIsLocked : undefined
-  };
-}
-
-function readMainDisplayAsleep(report) {
-  return report?.display?.mainDisplayAsleep === true
-    || report?.desktopSessionStatus?.mainDisplayAsleep === true;
-}
-
-function readConsoleLocked(report) {
-  return report?.consoleLock?.ioConsoleLocked === true
-    || report?.consoleLock?.cgSessionScreenIsLocked === true
-    || report?.desktopSessionStatus?.ioConsoleLocked === true
-    || report?.desktopSessionStatus?.cgSessionScreenIsLocked === true;
+function readConsoleLocked(desktopSessionStatus) {
+  return desktopSessionStatus?.ioConsoleLocked === true
+    || desktopSessionStatus?.cgSessionScreenIsLocked === true;
 }
 
 function readScreenshotOutput(payload, fallback) {
