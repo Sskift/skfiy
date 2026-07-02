@@ -203,10 +203,14 @@ async function importActionWakeBackground({
     grantedOrigins,
     pageActionResults
   });
+  await importLocalTargetBackground(mock);
+  return mock;
+}
+
+async function importLocalTargetBackground(mock) {
   setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
   setLocalTargetTab(mock);
   await importBackgroundWithMock(mock);
-  return mock;
 }
 
 function createLocalPageControlMock(options = {}) {
@@ -296,9 +300,26 @@ function sendAsyncRuntimeMessage(mock, message) {
   return sendResponse;
 }
 
+function sendNativeHeartbeat(mock, requestId = "popup-heartbeat-target", tabId = 42) {
+  return sendAsyncRuntimeMessage(mock, {
+    type: NATIVE_HEARTBEAT,
+    requestId,
+    tabId
+  });
+}
+
 async function fireWakeUrl(mock, url, options) {
   triggerWakeUrl(mock, url, options);
   await new Promise((resolve) => setTimeout(resolve, 200));
+}
+
+async function fireWakeUrls(mock, wakeUrls) {
+  for (const [index, url] of wakeUrls.entries()) {
+    await fireWakeUrl(mock, url);
+    await waitForAssertion(() => {
+      expect(mock.postedMessages).toHaveLength(index + 1);
+    });
+  }
 }
 
 function createChromeMock(nativeResponses = [], options = {}) {
@@ -1781,9 +1802,7 @@ describe("Chrome extension background policy sync", () => {
         { result: "passed", action: "scroll" }
       ]
     });
-    setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
-    setLocalTargetTab(mock);
-    await importBackgroundWithMock(mock);
+    await importLocalTargetBackground(mock);
 
     const wakeUrls = [
       `${EXTENSION_ORIGIN}popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=screenshot&skfiyRequestId=cli-screenshot-current`,
@@ -1793,12 +1812,7 @@ describe("Chrome extension background policy sync", () => {
       `${EXTENSION_ORIGIN}popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=scroll&skfiyDy=600&skfiyRequestId=cli-scroll-current`
     ];
 
-    for (const [index, url] of wakeUrls.entries()) {
-      await fireWakeUrl(mock, url);
-      await waitForAssertion(() => {
-        expect(mock.postedMessages).toHaveLength(index + 1);
-      });
-    }
+    await fireWakeUrls(mock, wakeUrls);
 
     expect(mock.chrome.tabs.captureVisibleTab).toHaveBeenCalledWith(7, {
       format: "png"
@@ -1881,21 +1895,14 @@ describe("Chrome extension background policy sync", () => {
     ], {
       grantedOrigins: [LOCAL_TEST_ORIGIN]
     });
-    setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
-    setLocalTargetTab(mock);
-    await importBackgroundWithMock(mock);
+    await importLocalTargetBackground(mock);
 
     const wakeUrls = [
       `${EXTENSION_ORIGIN}popup.html?skfiyWake=submit-no-response&skfiyTargetTabId=42&skfiyWakeAction=submit&skfiyRequestId=page-control-submit-cli-1&skfiySelector=form`,
       `${EXTENSION_ORIGIN}popup.html?skfiyWake=scroll-no-response&skfiyTargetTabId=42&skfiyWakeAction=scroll&skfiyRequestId=page-control-scroll-cli-2&skfiyDy=600`
     ];
 
-    for (const [index, url] of wakeUrls.entries()) {
-      await fireWakeUrl(mock, url);
-      await waitForAssertion(() => {
-        expect(mock.postedMessages).toHaveLength(index + 1);
-      });
-    }
+    await fireWakeUrls(mock, wakeUrls);
 
     expect(mock.postedMessages[0]).toMatchObject({
       type: PAGE_ACTION,
@@ -2031,9 +2038,7 @@ describe("Chrome extension background policy sync", () => {
       grantedOrigins: [LOCAL_TEST_ORIGIN, "<all_urls>"],
       captureVisibleTabError: "The active tab cannot be captured"
     });
-    setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
-    setLocalTargetTab(mock);
-    await importBackgroundWithMock(mock);
+    await importLocalTargetBackground(mock);
 
     await fireWakeUrl(
       mock,
@@ -2066,9 +2071,7 @@ describe("Chrome extension background policy sync", () => {
     ], {
       grantedOrigins: [LOCAL_TEST_ORIGIN]
     });
-    setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
-    setLocalTargetTab(mock);
-    await importBackgroundWithMock(mock);
+    await importLocalTargetBackground(mock);
 
     await fireWakeUrl(
       mock,
@@ -2193,11 +2196,7 @@ describe("Chrome extension background policy sync", () => {
     const mock = createLocalPageControlMock();
     await importBackgroundWithMock(mock);
 
-    const sendResponse = sendAsyncRuntimeMessage(mock, {
-      type: NATIVE_HEARTBEAT,
-      requestId: "popup-heartbeat-target",
-      tabId: 42
-    });
+    const sendResponse = sendNativeHeartbeat(mock);
 
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
@@ -2259,11 +2258,7 @@ describe("Chrome extension background policy sync", () => {
     });
     await importBackgroundWithMock(mock);
 
-    const sendResponse = sendAsyncRuntimeMessage(mock, {
-      type: NATIVE_HEARTBEAT,
-      requestId: "popup-heartbeat-target",
-      tabId: 42
-    });
+    const sendResponse = sendNativeHeartbeat(mock);
 
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({

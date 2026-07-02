@@ -60,6 +60,17 @@ function createPolicy(overrides = {}) {
   };
 }
 
+function createNativeSyncStatus(overrides = {}) {
+  return {
+    state: "synced",
+    source: "native_host",
+    entryCount: 1,
+    nativeBridgeState: "connected",
+    nativeLaunchOrigin: EXTENSION_ORIGIN,
+    ...overrides
+  };
+}
+
 function createPopupStatusResponse({
   type = "skfiy.host_policy.response",
   requestId = "popup-status",
@@ -280,14 +291,10 @@ function createObservePageMock({
           result: "accepted",
           schemaVersion: 1,
           requestId: message.requestId,
-          syncStatus: {
-            state: "synced",
-            source: "native_host",
+          syncStatus: createNativeSyncStatus({
             entryCount: 0,
-            nativeBridgeState: "connected",
-            nativeLaunchOrigin: EXTENSION_ORIGIN,
             nativeMessageType: PAGE_OBSERVE
-          }
+          })
         };
       }
 
@@ -675,13 +682,7 @@ describe("Chrome extension popup policy sync status", () => {
     });
     const baseSnapshot = createPopupStatusResponse({
       policy,
-      syncStatus: {
-        state: "synced",
-        source: "native_host",
-        entryCount: 1,
-        nativeBridgeState: "connected",
-        nativeLaunchOrigin: EXTENSION_ORIGIN
-      },
+      syncStatus: createNativeSyncStatus(),
       diagnostics: {
         nativeHost: {
           connectionState: "connected"
@@ -771,19 +772,14 @@ describe("Chrome extension popup policy sync status", () => {
       policy,
       snapshot: createPopupStatusResponse({
         policy,
-        syncStatus: {
-          state: "synced",
-          source: "native_host",
+        syncStatus: createNativeSyncStatus({
           updatedAt: "2026-06-20T10:04:00.000Z",
-          entryCount: 1,
           hostPolicyState: "configured",
           nativeHostPolicyState: "configured",
-          nativeBridgeState: "connected",
-          nativeLaunchOrigin: EXTENSION_ORIGIN,
           nativeMessageType: "skfiy.host_policy.request",
           lastError: null,
           error: null
-        },
+        }),
         diagnostics: {
           extension: {
             version: "0.0.1",
@@ -874,19 +870,14 @@ describe("Chrome extension popup policy sync status", () => {
           return createPopupStatusResponse({
             requestId: "popup-refresh",
             policy: refreshedPolicy,
-            syncStatus: {
-              state: "synced",
-              source: "native_host",
+            syncStatus: createNativeSyncStatus({
               updatedAt: "2026-06-20T10:02:00.000Z",
-              entryCount: 1,
               hostPolicyState: "configured",
               nativeHostPolicyState: "configured",
-              nativeBridgeState: "connected",
-              nativeLaunchOrigin: EXTENSION_ORIGIN,
               nativeMessageType: "skfiy.host_policy.request",
               lastError: null,
               error: null
-            },
+            }),
             diagnostics: {
               extension: {
                 version: "0.0.1"
@@ -995,17 +986,12 @@ describe("Chrome extension popup policy sync status", () => {
       onSendMessage: (message) => createPopupStatusResponse({
         requestId: message.requestId,
         policy,
-        syncStatus: {
-          state: "synced",
-          source: "native_host",
+        syncStatus: createNativeSyncStatus({
           updatedAt: "2026-06-20T10:02:00.000Z",
-          entryCount: 1,
-          nativeBridgeState: "connected",
-          nativeLaunchOrigin: EXTENSION_ORIGIN,
           nativeMessageType: message.type,
           lastError: null,
           error: null
-        },
+        }),
         diagnostics: {
           extension: {
             version: "0.0.1"
@@ -1120,18 +1106,14 @@ describe("Chrome extension popup policy sync status", () => {
             type: "skfiy.native.heartbeat_result",
             requestId: "popup-wake-heartbeat",
             policy,
-            syncStatus: {
-              state: "synced",
-              source: "native_host",
+            syncStatus: createNativeSyncStatus({
               updatedAt: "2026-06-21T08:00:00.000Z",
               completedAt: "2026-06-21T08:00:00.000Z",
               entryCount: 0,
-              nativeBridgeState: "connected",
-              nativeLaunchOrigin: EXTENSION_ORIGIN,
               nativeMessageType: "skfiy.host_policy.request",
               nativeResponseType: "skfiy.native.response",
               nativeResponseResult: "accepted"
-            },
+            }),
             diagnostics: {
               nativeHost: {
                 connectionState: "connected",
