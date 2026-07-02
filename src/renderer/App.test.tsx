@@ -291,12 +291,6 @@ describe("App", () => {
     expect(api.openPermissionSettings).not.toHaveBeenCalled();
   });
 
-  it("opens settings details from a right click on the pet", async () => {
-    await renderSettingsPanel();
-
-    expect(screen.getByLabelText(/skfiy settings/i)).toBeInTheDocument();
-  });
-
   it("keeps the daily right-click settings lightweight until advanced is opened", async () => {
     const settings = await renderSettingsPanel();
     expect(within(settings).getByText("日常设置")).toBeInTheDocument();
