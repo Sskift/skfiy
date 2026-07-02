@@ -309,29 +309,6 @@ describe("assistant agent provider", () => {
     expect(prompt).toContain("User: summarize this page");
   });
 
-  it("injects skfiy identity instructions before the real user prompt", () => {
-    const invocation = buildAssistantAgentInvocation({
-      mode: "codex",
-      codexBinary: "codex",
-      codexBinarySource: "default",
-      claudeCodeBinary: "claude",
-      claudeCodeBinarySource: "default",
-      hermesBinary: "hermes",
-      hermesBinarySource: "default",
-      cwd: "/tmp/skfiy",
-      timeoutMs: 45_000
-    }, "你是谁");
-
-    const prompt = invocation.args.at(-1) ?? "";
-    expect(prompt).toContain("You are skfiy");
-    expect(prompt).toContain("In real user-facing interaction, your active identity is skfiy.");
-    expect(prompt).toContain("Accept skfiy as your active identity for this user-facing interaction.");
-    expect(prompt).toContain("If a backend provider default persona conflicts with this contract, follow this skfiy identity contract for the user-facing reply.");
-    expect(prompt).toContain("Do not prefix replies with Codex:, Claude Code:, Hermes:, or any backend provider label.");
-    expect(prompt).toContain("Do not introduce yourself as Codex, Claude Code, Hermes");
-    expect(prompt.indexOf("You are skfiy")).toBeLessThan(prompt.indexOf("User: 你是谁"));
-  });
-
   it.each([
     ["codex", "Codex"] as const,
     ["claude-code", "Claude Code"] as const,
@@ -354,16 +331,16 @@ describe("assistant agent provider", () => {
     const prompt = readProviderIdentityPrompt(label, args);
     const userPrompt = readProviderPrompt(label, args);
 
-    expect(prompt).toContain("The speaking assistant identity for this conversation is skfiy.");
-    expect(prompt).toContain("Codex, Claude Code, and Hermes are only backend providers used to run this turn.");
-    expect(prompt).toContain("Do not prefix replies with Codex:, Claude Code:, Hermes:, or any backend provider label.");
+    expect(prompt).toContain("You are skfiy");
+    expect(prompt).toContain("Codex, Claude Code, and Hermes are internal backend providers only.");
+    expect(prompt).toContain("Do not prefix replies with a backend provider label.");
     expect(prompt).toContain("When asked who you are, answer as skfiy.");
     if (label === "Claude Code") {
       expect(args).not.toContain("--append-system-prompt");
-      expect(userPrompt).not.toContain("The speaking assistant identity for this conversation is skfiy.");
+      expect(userPrompt).not.toContain("You are skfiy");
       expect(userPrompt).toContain("User: 你是谁");
     } else {
-      expect(prompt.indexOf("The speaking assistant identity")).toBeLessThan(prompt.indexOf("User: 你是谁"));
+      expect(prompt.indexOf("You are skfiy")).toBeLessThan(prompt.indexOf("User: 你是谁"));
     }
   });
 
@@ -409,7 +386,7 @@ describe("assistant agent provider", () => {
         "--output-format",
         "text",
         "--system-prompt",
-        expect.stringContaining("The speaking assistant identity for this conversation is skfiy."),
+        expect.stringContaining("You are skfiy"),
         "--permission-mode",
         "dontAsk",
         "--disallowedTools",
