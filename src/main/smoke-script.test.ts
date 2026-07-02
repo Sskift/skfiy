@@ -20,7 +20,7 @@ async function runJsonScript(fileName: string, args: string[] = []) {
 
 describe("quiet smoke scripts", () => {
   it("reports quiet typed blockers for control lanes", async () => {
-    const lanes = ["ghostty", "finder", "ui", "chrome"];
+    const lanes = ["ghostty", "finder", "ui", "chrome", "money-run"];
     const fieldReports = await Promise.all(
       lanes.map((lane) => runJsonScript("smoke-field-blocker.mjs", ["--lane", lane]))
     );
@@ -30,11 +30,6 @@ describe("quiet smoke scripts", () => {
       result: "blocked",
       reason: expect.any(String)
     })));
-    expect(await runJsonScript("smoke-money-run-supervision.mjs", ["--session", "money-run"])).toMatchObject({
-      sessionName: "money-run",
-      result: "blocked",
-      reason: expect.any(String)
-    });
   });
 
   it("keeps packaged-app smoke locks out of the repo and releases cleanly", async () => {

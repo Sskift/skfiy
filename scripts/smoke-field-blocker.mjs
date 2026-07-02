@@ -5,17 +5,18 @@ const BLOCKER_REASONS = {
   chrome: "smoke:chrome app/browser control lane is disabled in the quiet Repair Gate.",
   finder: "smoke:finder field lane requires manual desktop control and is disabled in the quiet Repair Gate.",
   ghostty: "smoke:ghostty field lane requires manual desktop control and is disabled in the quiet Repair Gate.",
+  "money-run": "smoke:money-run packaged-app control lane is disabled in the quiet Repair Gate.",
   ui: "smoke:ui packaged-app control lane is disabled in the quiet Repair Gate."
 };
 
-const HELP_TEXT = `Usage: npm run smoke:<chrome|finder|ghostty|ui> -- [options]
+const HELP_TEXT = `Usage: npm run smoke:<chrome|finder|ghostty|money-run|ui> -- [options]
 
 Reports the selected quiet smoke lane as a typed Repair Gate blocker.
 
 Options:
-  --lane <chrome|finder|ghostty|ui>  Quiet lane. Default: (required)
-  --require-passed                  Exit non-zero unless the lane is passed.
-  -h, --help                        Show this help.
+  --lane <chrome|finder|ghostty|money-run|ui>  Quiet lane. Default: (required)
+  --require-passed                            Exit non-zero unless the lane is passed.
+  -h, --help                                  Show this help.
 `;
 
 function parseFieldBlockerArgs(argv) {

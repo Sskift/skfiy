@@ -42,7 +42,7 @@
     "smoke:finder": "node scripts/smoke-field-blocker.mjs --lane finder",
     "smoke:ui": "node scripts/smoke-field-blocker.mjs --lane ui",
     "smoke:desktop-session": "node scripts/desktop-session-preflight.mjs",
-    "smoke:money-run": "node scripts/smoke-money-run-supervision.mjs"
+    "smoke:money-run": "node scripts/smoke-field-blocker.mjs --lane money-run"
   },
   "dependencies": {
     "@heroui/react": "^3.0.4",
