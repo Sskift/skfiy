@@ -48,22 +48,26 @@ function requestUrl(
   url: string,
   {
     method = "GET",
-    body
+    body,
+    json
   }: {
     method?: string;
     body?: string;
+    json?: unknown;
   } = {}
 ): Promise<{
   status: number;
   headers: http.IncomingHttpHeaders;
   body: string;
 }> {
+  const requestBody = body ?? (json === undefined ? undefined : JSON.stringify(json));
+
   return new Promise((resolve, reject) => {
     const request = http.request(url, {
       method,
-      headers: body ? {
+      headers: requestBody ? {
         "content-type": "application/json",
-        "content-length": Buffer.byteLength(body)
+        "content-length": Buffer.byteLength(requestBody)
       } : undefined
     }, (response) => {
       let responseBody = "";
@@ -82,8 +86,8 @@ function requestUrl(
     });
 
     request.on("error", reject);
-    if (body) {
-      request.write(body);
+    if (requestBody) {
+      request.write(requestBody);
     }
     request.end();
   });
@@ -265,13 +269,13 @@ describe("dashboard loopback HTTP response helper", () => {
 
       const writeAttempt = await requestUrl(`${server.url}api/provider-settings`, {
         method: "POST",
-        body: JSON.stringify({
+        json: {
           planner: {
             mode: "external-cua",
             externalProviderLabel: "OpenAI CUA",
             externalEndpoint: " https://cua.example.test/plan "
           }
-        })
+        }
       });
 
       expect(writeAttempt.status).toBe(405);
@@ -369,11 +373,11 @@ describe("dashboard loopback HTTP response helper", () => {
     try {
       const response = await requestUrl(`${server.url}api/provider-settings`, {
         method: "POST",
-        body: JSON.stringify({
+        json: {
           planner: {
             mode: "disabled"
           }
-        })
+        }
       });
 
       expect(response.status).toBe(405);
@@ -537,10 +541,10 @@ describe("dashboard loopback HTTP response helper", () => {
 
       const setResponse = await requestUrl(`${dashboard.url}api/chrome-host-policy`, {
         method: "POST",
-        body: JSON.stringify({
+        json: {
           action: "always-allow",
           host: "https://Example.com/docs"
-        })
+        }
       });
 
       expect(setResponse.status).toBe(200);
@@ -571,9 +575,9 @@ describe("dashboard loopback HTTP response helper", () => {
 
       const resetResponse = await requestUrl(`${dashboard.url}api/chrome-host-policy`, {
         method: "POST",
-        body: JSON.stringify({
+        json: {
           action: "reset"
-        })
+        }
       });
 
       expect(resetResponse.status).toBe(200);
@@ -639,12 +643,12 @@ describe("dashboard loopback HTTP response helper", () => {
     try {
       const response = await requestUrl(`${dashboard.url}api/chrome-control-action`, {
         method: "POST",
-        body: JSON.stringify({
+        json: {
           action: "open-popup",
           extensionId: "plcpkkhlcacihjfohlojdknnkademlno",
           chromeAppName: "Chromium",
           targetTabId: 1782096947
-        })
+        }
       });
 
       expect(response.status).toBe(200);
@@ -691,11 +695,11 @@ describe("dashboard loopback HTTP response helper", () => {
     try {
       const response = await requestUrl(`${dashboard.url}api/chrome-control-action`, {
         method: "POST",
-        body: JSON.stringify({
+        json: {
           action: "open-popup",
           extensionId: "plcpkkhlcacihjfohlojdknnkademlno",
           targetTabId: 1782096947
-        })
+        }
       });
 
       expect(response.status).toBe(400);

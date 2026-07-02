@@ -22,41 +22,20 @@ describe("desktop session preflight script", () => {
       async execFile(_file: string, args: string[]) {
         switch (args[0]) {
           case "permissions-status":
-            return {
-              stdout: JSON.stringify({
-                ok: true,
-                command: "permissions-status",
-                data: {
-                  screenRecording: { status: "authorized", granted: true },
-                  accessibility: { status: "authorized", granted: true }
-                }
-              }),
-              stderr: ""
-            };
+            return helperEnvelope("permissions-status", {
+              screenRecording: { status: "authorized", granted: true },
+              accessibility: { status: "authorized", granted: true }
+            });
           case "desktop-session-status":
-            return {
-              stdout: JSON.stringify({
-                ok: true,
-                command: "desktop-session-status",
-                data: {
-                  controllable: true,
-                  frontmostBundleId: "com.openai.codex",
-                  frontmostLocalizedName: "Codex",
-                  frontmostProcessIdentifier: 4744,
-                  mainDisplayAsleep: false
-                }
-              }),
-              stderr: ""
-            };
+            return helperEnvelope("desktop-session-status", {
+              controllable: true,
+              frontmostBundleId: "com.openai.codex",
+              frontmostLocalizedName: "Codex",
+              frontmostProcessIdentifier: 4744,
+              mainDisplayAsleep: false
+            });
           case "screenshot":
-            return {
-              stdout: JSON.stringify({
-                ok: true,
-                command: "screenshot",
-                data: { output: screenshotPath }
-              }),
-              stderr: ""
-            };
+            return helperEnvelope("screenshot", { output: screenshotPath });
           default:
             throw new Error(`unexpected helper command: ${args[0]}`);
         }
@@ -198,6 +177,10 @@ async function importPreflightScript() {
   return import(
     pathToFileURL(path.join(process.cwd(), "scripts", "desktop-session-preflight.mjs")).href
   );
+}
+
+function helperEnvelope(command: string, data: unknown) {
+  return { stdout: JSON.stringify({ ok: true, command, data }), stderr: "" };
 }
 
 function createPng({
