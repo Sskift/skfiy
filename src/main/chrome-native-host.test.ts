@@ -158,51 +158,54 @@ describe("Chrome Native Messaging host plan", () => {
   it("reports installed, missing, and mismatched native host status", async () => {
     const manifest = createManifest();
 
-    await expect(readHostStatus({
-      io: createIoWithCli({
-        [MANIFEST_PATH]: JSON.stringify(manifest)
-      })
-    })).resolves.toMatchObject({
-      state: "installed",
-      hostName: "com.sskift.skfiy",
-      manifestPath: MANIFEST_PATH,
-      cliShimPath: CLI_SHIM_PATH,
-      allowedOrigins: [EXTENSION_ORIGIN],
-      manifestDiagnostics: {
-        manifestMatches: true,
-        missingAllowedOrigins: [],
-        extraAllowedOrigins: [],
-        mismatchedFields: []
-      },
-      reason: "Chrome Native Messaging host is installed."
-    });
-
-    await expect(readHostStatus({
-      io: createIoWithCli()
-    })).resolves.toMatchObject({
-      state: "missing",
-      reason: "Chrome Native Messaging host manifest is not installed."
-    });
-
-    await expect(readHostStatus({
-      io: createIoWithCli({
-        [MANIFEST_PATH]: JSON.stringify({
-          ...manifest,
-          path: "/tmp/old-skfiy"
-        })
-      })
-    })).resolves.toMatchObject({
-      state: "mismatched",
-      reason: "Chrome Native Messaging host manifest does not match the current skfiy CLI.",
-      installedCliShimPath: "/tmp/old-skfiy",
-      manifestDiagnostics: expect.objectContaining({
-        manifestMatches: false,
-        installedPath: "/tmp/old-skfiy",
-        mismatchedFields: ["path"],
-        missingAllowedOrigins: [],
-        missingExtensionIds: []
-      })
-    });
+    for (const [name, io, expected] of [
+      [
+        "installed",
+        createIoWithCli({ [MANIFEST_PATH]: JSON.stringify(manifest) }),
+        {
+          state: "installed",
+          hostName: "com.sskift.skfiy",
+          manifestPath: MANIFEST_PATH,
+          cliShimPath: CLI_SHIM_PATH,
+          allowedOrigins: [EXTENSION_ORIGIN],
+          manifestDiagnostics: {
+            manifestMatches: true,
+            missingAllowedOrigins: [],
+            extraAllowedOrigins: [],
+            mismatchedFields: []
+          },
+          reason: "Chrome Native Messaging host is installed."
+        }
+      ],
+      [
+        "missing",
+        createIoWithCli(),
+        {
+          state: "missing",
+          reason: "Chrome Native Messaging host manifest is not installed."
+        }
+      ],
+      [
+        "mismatched",
+        createIoWithCli({
+          [MANIFEST_PATH]: JSON.stringify({ ...manifest, path: "/tmp/old-skfiy" })
+        }),
+        {
+          state: "mismatched",
+          reason: "Chrome Native Messaging host manifest does not match the current skfiy CLI.",
+          installedCliShimPath: "/tmp/old-skfiy",
+          manifestDiagnostics: expect.objectContaining({
+            manifestMatches: false,
+            installedPath: "/tmp/old-skfiy",
+            mismatchedFields: ["path"],
+            missingAllowedOrigins: [],
+            missingExtensionIds: []
+          })
+        }
+      ]
+    ] as const) {
+      await expect(readHostStatus({ io }), name).resolves.toMatchObject(expected);
+    }
   });
 
   it("pinpoints native host manifest extension origin drift", async () => {
@@ -470,62 +473,42 @@ describe("Chrome Native Messaging bridge runtime", () => {
     });
   });
 
-  it("rejects malformed, oversized, or policy-blocked native bridge messages before dispatch", async () => {
-    await expect(handleChromeNativeBridgeMessage(
+  it.each([
+    [
+      "missing request id",
       { schemaVersion: 1, type: "skfiy.page.observe" },
+      128,
+      { state: "allowed" },
+      { requestId: "unknown", result: "invalid", reason: "missing_request_id" }
+    ],
+    [
+      "oversized payload",
+      { schemaVersion: 1, type: "skfiy.page.observe", requestId: "request-oversized" },
+      CHROME_NATIVE_MESSAGE_MAX_BYTES + 1,
+      { state: "allowed" },
+      { requestId: "request-oversized", result: "invalid", reason: "payload_too_large" }
+    ],
+    [
+      "policy-blocked message",
+      { schemaVersion: 1, type: "skfiy.page.action", requestId: "request-blocked" },
+      128,
+      { state: "blocked", reason: "host_policy_blocked", details: { host: "example.com" } },
       {
-        payloadByteLength: 128,
-        policy: { state: "allowed" },
-        dispatch: async () => ({ result: "unreachable" })
+        requestId: "request-blocked",
+        result: "blocked",
+        reason: "host_policy_blocked",
+        details: { host: "example.com" }
       }
-    )).resolves.toEqual({
+    ]
+  ] as const)("rejects %s before dispatch", async (_name, message, payloadByteLength, policy, expected) => {
+    await expect(handleChromeNativeBridgeMessage(message, {
+      payloadByteLength,
+      policy,
+      dispatch: async () => ({ result: "unreachable" })
+    })).resolves.toMatchObject({
       schemaVersion: 1,
       type: "skfiy.native.response",
-      requestId: "unknown",
-      result: "invalid",
-      reason: "missing_request_id"
-    });
-
-    await expect(handleChromeNativeBridgeMessage(
-      {
-        schemaVersion: 1,
-        type: "skfiy.page.observe",
-        requestId: "request-oversized"
-      },
-      {
-        payloadByteLength: CHROME_NATIVE_MESSAGE_MAX_BYTES + 1,
-        policy: { state: "allowed" },
-        dispatch: async () => ({ result: "unreachable" })
-      }
-    )).resolves.toMatchObject({
-      type: "skfiy.native.response",
-      requestId: "request-oversized",
-      result: "invalid",
-      reason: "payload_too_large"
-    });
-
-    await expect(handleChromeNativeBridgeMessage(
-      {
-        schemaVersion: 1,
-        type: "skfiy.page.action",
-        requestId: "request-blocked"
-      },
-      {
-        payloadByteLength: 128,
-        policy: {
-          state: "blocked",
-          reason: "host_policy_blocked",
-          details: { host: "example.com" }
-        },
-        dispatch: async () => ({ result: "unreachable" })
-      }
-    )).resolves.toEqual({
-      schemaVersion: 1,
-      type: "skfiy.native.response",
-      requestId: "request-blocked",
-      result: "blocked",
-      reason: "host_policy_blocked",
-      details: { host: "example.com" }
+      ...expected
     });
   });
 
