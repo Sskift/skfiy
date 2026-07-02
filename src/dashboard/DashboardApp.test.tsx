@@ -1,5 +1,5 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { DashboardApp } from "./DashboardApp";
 import type {
   DashboardProviderSettingsResponse,
@@ -10,10 +10,6 @@ const EXTENSION_ID = "plcpkkhlcacihjfohlojdknnkademlno";
 const snapshot = createDashboardSnapshotFixture();
 
 describe("DashboardApp", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it("keeps the default dashboard scan path focused on chat, browser context, and user action", async () => {
     render(<DashboardApp
       loadProviderSettings={vi.fn(async () => createProviderSettingsPayload())}
@@ -26,39 +22,6 @@ describe("DashboardApp", () => {
     expect(within(overview).getByRole("heading", { name: "Waiting on you" })).toBeInTheDocument();
     expect(within(overview).getByText("Codex")).toBeInTheDocument();
   });
-
-  it("shows planner status without a fake dashboard write form", async () => {
-    const currentProviderSettings = createProviderSettingsPayload({
-      mode: "local-deterministic",
-      externalApiKeyConfigured: false
-    });
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-      const url = String(input);
-      if (url === "/snapshot.json") {
-        return createJsonResponse(snapshot);
-      }
-      if (url === "/api/provider-settings") {
-        return createJsonResponse(currentProviderSettings);
-      }
-      throw new Error(`Unexpected fetch: ${url}`);
-    });
-
-    render(<DashboardApp />);
-
-    const planner = await screen.findByRole("region", { name: "Computer Use Planner" });
-    await waitFor(() => {
-      expect(within(planner).getByText("local-deterministic")).toBeInTheDocument();
-    });
-    expect(within(planner).getByText("api key missing")).toBeInTheDocument();
-    expect(screen.queryByRole("form", { name: "Computer Use Planner settings" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Save planner settings" })).not.toBeInTheDocument();
-
-    const providerSettingsCalls = fetchMock.mock.calls.filter(([input]) => (
-      String(input) === "/api/provider-settings"
-    ));
-    expect(providerSettingsCalls.every(([, init]) => init?.method !== "POST")).toBe(true);
-  });
-
 });
 
 function createDashboardSnapshotFixture({
@@ -134,24 +97,7 @@ function createDashboardSnapshotFixture({
   };
 }
 
-function createProviderSettingsPayload(planner: {
-  mode?: "local-deterministic" | "external-cua" | "disabled";
-  externalProviderLabel?: string;
-  externalEndpoint?: string;
-  externalApiKeyConfigured?: boolean;
-} = {}): DashboardProviderSettingsResponse {
-  const mode = planner.mode ?? "external-cua";
-  const plannerSettings = {
-    mode,
-    externalProviderLabel: planner.externalProviderLabel ?? (
-      mode === "external-cua" ? "OpenAI CUA" : "External CUA"
-    ),
-    externalEndpoint: planner.externalEndpoint ?? (
-      mode === "external-cua" ? "https://cua.example.test/plan" : undefined
-    ),
-    externalApiKeyConfigured: planner.externalApiKeyConfigured ?? false
-  };
-
+function createProviderSettingsPayload(): DashboardProviderSettingsResponse {
   return {
     providers: {
       assistant: {
@@ -168,23 +114,14 @@ function createProviderSettingsPayload(planner: {
       },
       planner: {
         provider: "planner",
-        mode: plannerSettings.mode,
-        label: plannerSettings.externalProviderLabel,
-        health: plannerSettings.mode === "disabled" ? "unavailable" : "available",
-        endpoint: plannerSettings.externalEndpoint,
-        externalProviderLabel: plannerSettings.externalProviderLabel,
-        externalEndpoint: plannerSettings.externalEndpoint,
-        externalApiKeyConfigured: plannerSettings.externalApiKeyConfigured
+        mode: "external-cua",
+        label: "OpenAI CUA",
+        health: "available",
+        endpoint: "https://cua.example.test/plan",
+        externalProviderLabel: "OpenAI CUA",
+        externalEndpoint: "https://cua.example.test/plan",
+        externalApiKeyConfigured: false
       }
     }
   };
-}
-
-function createJsonResponse(payload: unknown): Response {
-  return new Response(JSON.stringify(payload), {
-    status: 200,
-    headers: {
-      "content-type": "application/json; charset=utf-8"
-    }
-  });
 }

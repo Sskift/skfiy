@@ -15,4 +15,4 @@ plan remains the source of truth for task order and detailed status rules.
 | Browser Context | Host policy, Chrome optional host permission, content script state, capture permission, and current-tab state are reported separately. CLI and Dashboard next action point to the same recovery path. |
 | Desktop session | Screen Recording gates screenshots; Accessibility gates activation, pointer, and keyboard actions; locked or sleeping desktops block control. |
 | UI, Chrome, Ghostty, Finder, and money-run control lanes | Default smoke commands stay quiet and return typed blockers when they would require app, browser, or manual desktop control. |
-| money-run | CLI and Dashboard status use read-only tmux probes and do not mutate sessions; smoke does not produce a separate evidence lane. |
+| money-run | CLI and Dashboard status use read-only tmux probes and do not mutate sessions. |
