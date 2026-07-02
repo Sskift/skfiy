@@ -1,6 +1,5 @@
 import { Chrome, RefreshCw, RotateCcw, ShieldCheck, TriangleAlert } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
-import { Card } from "./DashboardPrimitives";
 import type {
   DashboardChromeAccessRecoveryRequest,
   DashboardChromeHostPolicyAction,
@@ -35,15 +34,15 @@ export function DashboardBrowserSection({ chromeControl, onLoadChromeHostPolicy,
         </div>
       </div>
       <div className="skfiy-dashboard-grid skfiy-dashboard-grid--main">
-        <Card.Root className="skfiy-dashboard-card skfiy-dashboard-readiness-card" variant="secondary">
-          <Card.Header className="skfiy-dashboard-card-header">
+        <div className="skfiy-dashboard-card skfiy-dashboard-readiness-card card" data-variant="secondary">
+          <div className="skfiy-dashboard-card-header">
             <div>
-              <Card.Description>Apps and sites</Card.Description>
-              <Card.Title>Browser control</Card.Title>
+              <p className="card__description">Apps and sites</p>
+              <h3 className="card__title">Browser control</h3>
             </div>
             <Chrome size={18} aria-hidden="true" />
-          </Card.Header>
-          <Card.Content className="skfiy-dashboard-card-content">
+          </div>
+          <div className="skfiy-dashboard-card-content">
             <BrowserControlKeyValues chromeControl={chromeControl} />
             {[chromeControl.reason, chromeControl.browserContext.reason, chromeControl.browserContext.nextAction, chromeControl.nextAction, chromeControl.tabDiscoveryReason]
               .filter((message): message is string => Boolean(message))
@@ -73,8 +72,8 @@ export function DashboardBrowserSection({ chromeControl, onLoadChromeHostPolicy,
               onRefresh={onRefresh}
               onSavePolicyAction={onSaveChromeHostPolicyAction}
             />
-          </Card.Content>
-        </Card.Root>
+          </div>
+        </div>
       </div>
     </section>
   );

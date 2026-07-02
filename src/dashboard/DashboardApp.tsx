@@ -13,7 +13,6 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Card } from "./DashboardPrimitives";
 import {
   fetchChromeHostPolicy,
   fetchDashboardSnapshot,
@@ -267,15 +266,15 @@ function DashboardContent({
           </div>
         </div>
         <div className="skfiy-dashboard-grid skfiy-dashboard-grid--two">
-          <Card.Root className="skfiy-dashboard-card skfiy-dashboard-readiness-card" variant="secondary">
-            <Card.Header className="skfiy-dashboard-card-header">
+          <div className="skfiy-dashboard-card skfiy-dashboard-readiness-card card" data-variant="secondary">
+            <div className="skfiy-dashboard-card-header">
               <div>
-                <Card.Description>Computer Use</Card.Description>
-                <Card.Title>Computer Use tool</Card.Title>
+                <p className="card__description">Computer Use</p>
+                <h3 className="card__title">Computer Use tool</h3>
               </div>
               <MonitorCog size={18} aria-hidden="true" />
-            </Card.Header>
-            <Card.Content className="skfiy-dashboard-card-content">
+            </div>
+            <div className="skfiy-dashboard-card-content">
               <p className="skfiy-dashboard-muted-message">
                 Permissioned desktop/app-control tool invoked by the selected Background Agent.
               </p>
@@ -311,8 +310,8 @@ function DashboardContent({
                   </ul>
                 </div>
               ) : null}
-            </Card.Content>
-          </Card.Root>
+            </div>
+          </div>
           <PlannerProviderStatusCard
             settings={providerSettings}
             error={providerSettingsError}
@@ -340,15 +339,15 @@ function DashboardContent({
             <h2>Activity</h2>
           </div>
         </div>
-        <Card.Root className="skfiy-dashboard-card skfiy-dashboard-card--wide" variant="secondary">
-          <Card.Header className="skfiy-dashboard-card-header">
+        <div className="skfiy-dashboard-card skfiy-dashboard-card--wide card" data-variant="secondary">
+          <div className="skfiy-dashboard-card-header">
             <div>
-              <Card.Title>Current turn</Card.Title>
-              <Card.Description>Latest user-facing runtime state</Card.Description>
+              <h3 className="card__title">Current turn</h3>
+              <p className="card__description">Latest user-facing runtime state</p>
             </div>
             <History size={18} aria-hidden="true" />
-          </Card.Header>
-          <Card.Content className="skfiy-dashboard-card-content">
+          </div>
+          <div className="skfiy-dashboard-card-content">
             <p className="skfiy-dashboard-message">{activity.latestMessage}</p>
             <div className="skfiy-dashboard-inline-list">
               <StatusChip tone={activity.turnState === "failed" ? "danger" : "neutral"}>
@@ -360,8 +359,8 @@ function DashboardContent({
               {activity.command ? <StatusChip tone="neutral">{activity.command}</StatusChip> : null}
               {activity.targetApp ? <StatusChip tone="neutral">{activity.targetApp}</StatusChip> : null}
             </div>
-          </Card.Content>
-        </Card.Root>
+          </div>
+        </div>
       </section>
 
     </div>
@@ -416,24 +415,24 @@ function FirstScanCard({
   summary: DashboardChatReadinessSummary | DashboardUserAttentionSummary;
 }) {
   return (
-    <Card.Root className="skfiy-dashboard-card skfiy-dashboard-first-card" variant="secondary">
-      <Card.Header className="skfiy-dashboard-card-header skfiy-dashboard-first-card-header">
+    <div className="skfiy-dashboard-card skfiy-dashboard-first-card card" data-variant="secondary">
+      <div className="skfiy-dashboard-card-header skfiy-dashboard-first-card-header">
         <div>
-          <Card.Description>{description}</Card.Description>
-          <Card.Title>{summary.title}</Card.Title>
+          <p className="card__description">{description}</p>
+          <h3 className="card__title">{summary.title}</h3>
         </div>
         <div className="skfiy-dashboard-first-card-icon" data-tone={summary.tone}>
           {icon}
         </div>
-      </Card.Header>
-      <Card.Content className="skfiy-dashboard-card-content skfiy-dashboard-first-card-content">
+      </div>
+      <div className="skfiy-dashboard-card-content skfiy-dashboard-first-card-content">
         <div className="skfiy-dashboard-first-card-value">
           <strong>{summary.value}</strong>
           <StatusChip tone={summary.tone}>{summary.tone}</StatusChip>
         </div>
         <p className="skfiy-dashboard-message">{summary.detail}</p>
-      </Card.Content>
-    </Card.Root>
+      </div>
+    </div>
   );
 }
 

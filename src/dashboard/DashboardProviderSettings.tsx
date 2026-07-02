@@ -6,7 +6,6 @@ import type {
   DashboardProviderSettingsResponse
 } from "./contracts";
 import type { Tone } from "./model";
-import { Card } from "./DashboardPrimitives";
 import { StatusChip } from "./DashboardStatusChip";
 
 export function AssistantProviderSettingsPanel({
@@ -23,20 +22,20 @@ export function AssistantProviderSettingsPanel({
   const lastHealthAt = Number.isNaN(lastHealthDate.getTime()) ? "unknown" : lastHealthDate.toLocaleString();
 
   return (
-    <Card.Root
+    <div
       aria-label="Assistant provider health"
-      className="skfiy-dashboard-card skfiy-dashboard-assistant-provider-card"
+      className="skfiy-dashboard-card skfiy-dashboard-assistant-provider-card card"
+      data-variant="secondary"
       role="region"
-      variant="secondary"
     >
-      <Card.Header className="skfiy-dashboard-card-header">
+      <div className="skfiy-dashboard-card-header">
         <div>
-          <Card.Description>Assistant settings</Card.Description>
-          <Card.Title>Assistant providers</Card.Title>
+          <p className="card__description">Assistant settings</p>
+          <h3 className="card__title">Assistant providers</h3>
         </div>
         <Bot size={18} aria-hidden="true" />
-      </Card.Header>
-      <Card.Content className="skfiy-dashboard-card-content">
+      </div>
+      <div className="skfiy-dashboard-card-content">
         <div className="skfiy-dashboard-inline-list" aria-label="Assistant provider settings status">
           <StatusChip tone={readHealthTone(assistant?.health ?? "unknown")}>
             {assistant?.health ?? (isLoading ? "loading settings" : "unknown")}
@@ -64,8 +63,8 @@ export function AssistantProviderSettingsPanel({
             {error}
           </div>
         ) : null}
-      </Card.Content>
-    </Card.Root>
+      </div>
+    </div>
   );
 }
 
@@ -83,20 +82,20 @@ export function PlannerProviderStatusCard({
   const plannerDetail = planner ? readPlannerProviderSettingsDetail(planner) : undefined;
 
   return (
-    <Card.Root
+    <div
       aria-label="Computer Use Planner"
-      className="skfiy-dashboard-card skfiy-dashboard-provider-settings-card"
+      className="skfiy-dashboard-card skfiy-dashboard-provider-settings-card card"
+      data-variant="secondary"
       role="region"
-      variant="secondary"
     >
-      <Card.Header className="skfiy-dashboard-card-header">
+      <div className="skfiy-dashboard-card-header">
         <div>
-          <Card.Description>Computer Use advanced</Card.Description>
-          <Card.Title>Computer Use Planner</Card.Title>
+          <p className="card__description">Computer Use advanced</p>
+          <h3 className="card__title">Computer Use Planner</h3>
         </div>
         <Bot size={18} aria-hidden="true" />
-      </Card.Header>
-      <Card.Content className="skfiy-dashboard-card-content">
+      </div>
+      <div className="skfiy-dashboard-card-content">
         <p className="skfiy-dashboard-muted-message">
           Advanced Computer Use tool-layer planner. Not a Background Agent chat provider.
         </p>
@@ -124,8 +123,8 @@ export function PlannerProviderStatusCard({
             {error}
           </div>
         ) : null}
-      </Card.Content>
-    </Card.Root>
+      </div>
+    </div>
   );
 }
 
