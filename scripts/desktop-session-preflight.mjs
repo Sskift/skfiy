@@ -3,13 +3,17 @@ import { existsSync } from "node:fs";
 import { mkdir, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { acquireSmokeLock } from "./smoke-lock.mjs";
 
 const execFileAsync = promisify(execFile);
+const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const ROOT_DIR = path.resolve(SCRIPT_DIR, "..");
 const LOGINWINDOW_BUNDLE_ID = "com.apple.loginwindow";
 const COMPUTER_USE_REQUIRED_PERMISSIONS = ["screenRecording", "accessibility"];
 
-export function createDefaultDesktopSessionPreflightOptions(rootDir) {
+function createDefaultDesktopSessionPreflightOptions(rootDir) {
   const appPath = path.join(rootDir, "dist", "skfiy.app");
   return {
     appPath,
@@ -24,7 +28,7 @@ export function createDefaultDesktopSessionPreflightOptions(rootDir) {
   };
 }
 
-export function parseDesktopSessionPreflightArgs(argv, defaults) {
+function parseDesktopSessionPreflightArgs(argv, defaults) {
   const options = { ...defaults };
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -59,7 +63,7 @@ export function parseDesktopSessionPreflightArgs(argv, defaults) {
   return options;
 }
 
-export function createDesktopSessionPreflightHelpText(defaults) {
+function createDesktopSessionPreflightHelpText(defaults) {
   return [
     "Usage: npm run smoke:desktop-session -- [options]",
     "",
@@ -293,3 +297,50 @@ const defaultIo = {
   mkdir,
   stat
 };
+
+async function main() {
+  const defaults = createDefaultDesktopSessionPreflightOptions(ROOT_DIR);
+  const options = parseDesktopSessionPreflightArgs(process.argv.slice(2), defaults);
+
+  if (options.help) {
+    process.stdout.write(`${createDesktopSessionPreflightHelpText(defaults)}\n`);
+    return;
+  }
+
+  let smokeLock;
+  let output = {
+    result: "not-run"
+  };
+
+  try {
+    smokeLock = await acquireSmokeLock({
+      rootDir: ROOT_DIR,
+      scriptName: "smoke:desktop-session"
+    });
+    const report = await runDesktopSessionPreflight(options);
+    output = {
+      result: report.result,
+      reason: explainDesktopSessionPreflight(report)
+    };
+
+    if (options.requirePassed && report.result !== "passed") {
+      process.exitCode = 2;
+    }
+  } catch (error) {
+    output = {
+      result: "error",
+      error: error instanceof Error ? error.message : String(error)
+    };
+    process.exitCode = 1;
+  } finally {
+    await smokeLock?.release();
+    process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((error) => {
+    process.stderr.write(`${error instanceof Error ? error.stack : String(error)}\n`);
+    process.exit(1);
+  });
+}

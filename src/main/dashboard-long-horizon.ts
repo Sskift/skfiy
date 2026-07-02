@@ -5,16 +5,15 @@ import {
   type TmuxPaneSummary,
   type TmuxSupervisionReport
 } from "./computer-use/tmux-supervisor.js";
-import {
-  MONEY_RUN_SESSION_NAME,
-  TMUX_PANE_FORMAT,
-  TMUX_TAIL_LINES,
-  TMUX_WINDOW_FORMAT
-} from "./dashboard-data-constants.js";
 import type {
   DashboardTmuxResult,
   DashboardWorkspaceIo
 } from "./dashboard-data.js";
+
+const MONEY_RUN_SESSION_NAME = "money-run";
+const TMUX_TAIL_LINES = 120;
+const TMUX_WINDOW_FORMAT = "#{window_id}\t#{window_index}\t#{window_name}\t#{window_active}\t#{window_panes}";
+const TMUX_PANE_FORMAT = "#{session_name}\t#{window_id}\t#{window_index}\t#{window_name}\t#{pane_id}\t#{pane_index}\t#{pane_active}\t#{pane_dead}\t#{pane_current_command}\t#{pane_title}";
 
 export function readWorkspaceLongHorizon(io: DashboardWorkspaceIo): Record<string, unknown> {
   const probeCommands: string[] = [];

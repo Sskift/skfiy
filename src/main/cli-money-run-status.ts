@@ -1,16 +1,16 @@
 import {
-  createTmuxSupervisionReport,
-  parseTmuxPaneList,
   type TmuxPaneSummary,
   type TmuxSupervisionReport
 } from "./computer-use/tmux-supervisor.js";
 import { formatCommandArg, readErrorMessage, runCommand } from "./cli-process.js";
+import {
+  createTmuxSupervisionClient,
+  type RunTmuxCommand
+} from "./tmux-supervision-client.js";
 
 const MONEY_RUN_SESSION_NAME = "money-run";
 const TMUX_TAIL_LINES = 120;
 const TMUX_PROBE_TIMEOUT_MS = 1_500;
-const TMUX_WINDOW_FORMAT = "#{window_id}\t#{window_index}\t#{window_name}\t#{window_active}\t#{window_panes}";
-const TMUX_PANE_FORMAT = "#{session_name}\t#{window_id}\t#{window_index}\t#{window_name}\t#{pane_id}\t#{pane_index}\t#{pane_active}\t#{pane_dead}\t#{pane_current_command}\t#{pane_title}";
 
 export function createMoneyRunReadiness(status: Record<string, unknown>): Record<string, unknown> {
   const moneyRun = readRecord(status.moneyRun);
@@ -84,84 +84,52 @@ export function createUnknownMoneyRunStatus(): Record<string, unknown> {
 
 export async function readMoneyRunStatusForStatus(): Promise<Record<string, unknown>> {
   const probeCommands: string[] = [];
-  const runTmux = async (args: string[]) => {
+  let noSessionProbeError: string | undefined;
+  const runTmux: RunTmuxCommand = async (args, options = {}) => {
     probeCommands.push(formatTmuxCommand(args));
     try {
-      return await runCommand("tmux", args, { timeoutMs: TMUX_PROBE_TIMEOUT_MS });
-    } catch (error) {
+      const result = await runCommand("tmux", args, { timeoutMs: TMUX_PROBE_TIMEOUT_MS });
+      if (args[0] === "has-session" && result.exitCode !== 0) {
+        noSessionProbeError = readTmuxResultMessage(result);
+      }
       return {
+        exitCode: result.exitCode,
+        stdout: result.stdout,
+        stderr: result.stderr
+      };
+    } catch (error) {
+      const failure = {
         exitCode: 1,
         stdout: "",
         stderr: readErrorMessage(error)
       };
+      if (args[0] === "has-session") {
+        noSessionProbeError = failure.stderr;
+      }
+
+      if (options.allowFailure) {
+        return failure;
+      }
+
+      throw error;
     }
   };
 
   try {
-    const hasSession = await runTmux(["has-session", "-t", MONEY_RUN_SESSION_NAME]);
-    if (hasSession.exitCode !== 0) {
-      const message = readCommandResultMessage(hasSession, "tmux session was not found.");
-
-      return createMoneyRunSnapshot(
-        createTmuxSupervisionReport({
-          sessionName: MONEY_RUN_SESSION_NAME,
-          hasSession: false,
-          commandError: message
-        }),
-        probeCommands,
-        { probeError: message }
-      );
-    }
-
-    const [windows, panes] = await Promise.all([
-      runTmux([
-        "list-windows",
-        "-t",
-        MONEY_RUN_SESSION_NAME,
-        "-F",
-        TMUX_WINDOW_FORMAT
-      ]),
-      runTmux([
-        "list-panes",
-        "-t",
-        MONEY_RUN_SESSION_NAME,
-        "-s",
-        "-F",
-        TMUX_PANE_FORMAT
-      ])
-    ]);
-
-    if (windows.exitCode !== 0 || panes.exitCode !== 0) {
-      const failed = windows.exitCode !== 0 ? windows : panes;
-
-      return createMoneyRunProbeFailure(
-        probeCommands,
-        readCommandResultMessage(failed, "tmux session state could not be listed.")
-      );
-    }
-
-    const paneTails: Record<string, string> = {};
-    for (const pane of parseTmuxPaneList(panes.stdout)) {
-      const tail = await runTmux([
-        "capture-pane",
-        "-p",
-        "-t",
-        pane.id,
-        "-S",
-        `-${TMUX_TAIL_LINES}`
-      ]);
-      paneTails[pane.id] = tail.stdout || tail.stderr;
-    }
+    const report = await createTmuxSupervisionClient({
+      tailLines: TMUX_TAIL_LINES,
+      runTmux
+    }).observeSession(MONEY_RUN_SESSION_NAME);
 
     return createMoneyRunSnapshot(
-      createTmuxSupervisionReport({
-        sessionName: MONEY_RUN_SESSION_NAME,
-        hasSession: true,
-        windowsOutput: windows.stdout,
-        panesOutput: panes.stdout,
-        paneTails
-      }),
-      probeCommands
+      report,
+      probeCommands,
+      report.signals.some((signal) => signal.type === "no-session")
+        ? {
+            probeError: noSessionProbeError
+              ?? report.signals.find((signal) => signal.type === "no-session")?.message
+          }
+        : {}
     );
   } catch (error) {
     return createMoneyRunProbeFailure(probeCommands, readErrorMessage(error));
@@ -237,16 +205,8 @@ function createTailPreview(value: string): string {
   return trimmed.length > 240 ? `${trimmed.slice(0, 240)}...` : trimmed;
 }
 
-function readCommandResultMessage(
-  result: {
-    stdout: string;
-    stderr: string;
-  },
-  fallback: string
-): string {
-  const message = (result.stderr || result.stdout || "").trim();
-
-  return message || fallback;
+function readTmuxResultMessage(result: { stdout: string; stderr: string }): string | undefined {
+  return (result.stderr || result.stdout || "").trim() || undefined;
 }
 
 function formatTmuxCommand(args: string[]): string {

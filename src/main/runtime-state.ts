@@ -5,18 +5,20 @@ import {
   RUNTIME_SNAPSHOT_SCHEMA_VERSION,
   RUNTIME_TURN_MARKER_SCHEMA_VERSION
 } from "./runtime-snapshot.js";
-import {
-  RECENT_RUNTIME_TURN_MARKER_SECONDS,
-  RUNTIME_SNAPSHOT_MISSING_AFTER_STALE_TURN_REASON,
-  RUNTIME_SNAPSHOT_MISSING_AFTER_TURN_REASON,
-  RUNTIME_SNAPSHOT_MISSING_EMPTY_REASON_CODE,
-  RUNTIME_SNAPSHOT_MISSING_REASON,
-  RUNTIME_SNAPSHOT_STALE_AFTER_TURN_REASON,
-  RUNTIME_SNAPSHOT_STALE_BY_AGE_REASON,
-  RUNTIME_SNAPSHOT_STALE_EMPTY_REASON_CODE
-} from "./dashboard-data-constants.js";
 
 const RUNTIME_STATE_SKEW_SECONDS = 5;
+const RECENT_RUNTIME_TURN_MARKER_SECONDS = 300;
+const RUNTIME_SNAPSHOT_MISSING_REASON = "Runtime snapshot has not been recorded yet.";
+const RUNTIME_SNAPSHOT_MISSING_EMPTY_REASON_CODE = "runtime-snapshot-missing";
+const RUNTIME_SNAPSHOT_MISSING_AFTER_TURN_REASON =
+  "Runtime snapshot is missing after a recent app turn was observed.";
+const RUNTIME_SNAPSHOT_MISSING_AFTER_STALE_TURN_REASON =
+  "Runtime snapshot is missing after an older app turn marker was observed.";
+const RUNTIME_SNAPSHOT_STALE_AFTER_TURN_REASON =
+  "Runtime snapshot is older than a recent app turn marker.";
+const RUNTIME_SNAPSHOT_STALE_BY_AGE_REASON =
+  "Runtime snapshot is older than the live state freshness window.";
+const RUNTIME_SNAPSHOT_STALE_EMPTY_REASON_CODE = "runtime-snapshot-stale-after-turn";
 
 export interface RuntimeStateIo {
   exists: (targetPath: string) => boolean;

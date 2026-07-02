@@ -41,7 +41,7 @@
     "smoke:provider-readiness": "node scripts/smoke-provider-readiness.mjs",
     "smoke:finder": "node scripts/smoke-field-blocker.mjs --lane finder",
     "smoke:ui": "node scripts/smoke-field-blocker.mjs --lane ui",
-    "smoke:desktop-session": "node scripts/smoke-desktop-session.mjs",
+    "smoke:desktop-session": "node scripts/desktop-session-preflight.mjs",
     "smoke:money-run": "node scripts/smoke-money-run-supervision.mjs"
   },
   "dependencies": {
