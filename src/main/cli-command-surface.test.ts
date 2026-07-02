@@ -259,6 +259,9 @@ async function runCliRaw(
   });
 
   expect(exitCode).toBe(expectedExitCode);
+  if (expectedExitCode === 0) {
+    expect(stderr).toEqual([]);
+  }
 
   return {
     stdout: stdout.join(""),
@@ -407,12 +410,10 @@ function writeDashboardServerStateFile(
 
 describe("CLI command surface", () => {
   it("prints explicit command safety metadata as a read-only command surface", async () => {
-    const { output, stderr } = await runCliJson({
+    const { output } = await runCliJson({
       argv: ["commands", "--json"],
       keepDashboardAlive: false
     });
-
-    expect(stderr).toEqual([]);
     expect(output.command).toBe("commands");
     const surface = output.surface as {
       schemaVersion: number;
@@ -438,7 +439,7 @@ describe("CLI command surface", () => {
     const sourcePath = path.join(rootDir, "luoxiaohei official.png");
     writeFileSync(sourcePath, "fake image");
 
-    const { stdout, stderr } = await runCliRaw({
+    const { stdout } = await runCliRaw({
       argv: [
         "skin",
         "import",
@@ -455,8 +456,6 @@ describe("CLI command surface", () => {
       rootDir,
       homeDir
     });
-
-    expect(stderr).toEqual([]);
     const output = JSON.parse(stdout);
     expect(output).toMatchObject({
       command: "skin import",
@@ -500,7 +499,7 @@ describe("CLI command surface", () => {
     const sourcePath = path.join(rootDir, "luoxiaohei-local.webp");
     writeFileSync(sourcePath, "fake animated webp");
 
-    const { stdout, stderr } = await runCliRaw({
+    const { stdout } = await runCliRaw({
       argv: [
         "skin",
         "import",
@@ -513,8 +512,6 @@ describe("CLI command surface", () => {
       rootDir,
       homeDir
     });
-
-    expect(stderr).toEqual([]);
     const output = JSON.parse(stdout);
     const manifest = JSON.parse(readFileSync(output.manifestPath, "utf8"));
     expect(manifest).toMatchObject({
@@ -568,7 +565,7 @@ describe("CLI command surface", () => {
   it("runs real MCP stdio transport for non-json sessions", async () => {
     const statusInputs: unknown[] = [];
 
-    const { stdoutChunks, stderr } = await runCliRaw({
+    const { stdoutChunks } = await runCliRaw({
       argv: ["mcp", "serve", "--stdio"],
       mcpStdin: [
         `${JSON.stringify({
@@ -615,7 +612,6 @@ describe("CLI command surface", () => {
         }
       }
     });
-    expect(stderr).toEqual([]);
   });
 
   it("reports unknown commands without throwing", () => {
@@ -687,7 +683,7 @@ describe("CLI command surface", () => {
       }
     });
 
-    const { output, stdout, stderr } = await runCliJson({
+    const { output, stdout } = await runCliJson({
       argv: statusWithChromeArgv("--dashboard-url", DASHBOARD_URL),
       statusReader: async (input) => {
         statusInputs.push(input);
@@ -723,7 +719,6 @@ describe("CLI command surface", () => {
       mutatesSession: false
     });
     expect(stdout).not.toContain("token=");
-    expect(stderr).toEqual([]);
   });
 
   it("infers the Chrome extension id from the latest heartbeat when status is run without an explicit id", async () => {
@@ -769,7 +764,7 @@ describe("CLI command surface", () => {
         requestId: "page-control-health-tab_updated-1"
       }, null, 2)}\n`);
 
-      const { output, stderr } = await runCliJson({
+      const { output } = await runCliJson({
         argv: ["status", "--json"],
         rootDir,
         homeDir,
@@ -796,7 +791,6 @@ describe("CLI command surface", () => {
         extensionIds: [extensionId]
       });
       expect(JSON.stringify(output)).not.toContain("--extension-id <extension-id>");
-      expect(stderr).toEqual([]);
     } finally {
       rmSync(rootDir, { recursive: true, force: true });
       rmSync(homeDir, { recursive: true, force: true });
@@ -845,7 +839,7 @@ describe("CLI command surface", () => {
       }
     }, null, 2)}\n`);
 
-    const { output, stdout, stderr } = await runCliJson({
+    const { output, stdout } = await runCliJson({
       argv: ["status", "--json"],
       rootDir,
       homeDir,
@@ -871,7 +865,6 @@ describe("CLI command surface", () => {
       verificationCount: 1
     });
     expect(stdout).not.toContain("secret-token");
-    expect(stderr).toEqual([]);
 
     rmSync(rootDir, { recursive: true, force: true });
   });
@@ -939,7 +932,6 @@ describe("CLI command surface", () => {
       ])
     });
     expect(JSON.stringify(statusOutput)).not.toContain("old-smoke");
-    expect([...statusRun.stderr, ...doctorRun.stderr]).toEqual([]);
   });
 
   it("omits stale Chrome command payloads from status JSON", async () => {
@@ -1088,7 +1080,7 @@ describe("CLI command surface", () => {
     expectedState,
     input
   }) => {
-    const { output, stderr } = await runCliJson({
+    const { output } = await runCliJson({
       argv: statusWithChromeArgv(),
       statusReader: createInstalledChromeStatusReader(input)
     });
@@ -1099,11 +1091,10 @@ describe("CLI command surface", () => {
     if (expectedPageControl) {
       expect(readiness.checks.extension.pageControl).toMatchObject(expectedPageControl);
     }
-    expect(stderr).toEqual([]);
   });
 
   it("does not ask for page-control recovery in doctor for unsupported Chrome pages", async () => {
-    const { output, stderr } = await runCliJson({
+    const { output } = await runCliJson({
       argv: doctorWithChromeArgv(),
       statusReader: createInstalledChromeStatusReader({
         pageControl: createHostPolicyBlockedPageControl({
@@ -1130,7 +1121,6 @@ describe("CLI command surface", () => {
         }
       }
     });
-    expect(stderr).toEqual([]);
   });
 
   it("reports locked desktop sessions with the same blocker code as quiet smoke lanes", async () => {
@@ -1234,7 +1224,6 @@ describe("CLI command surface", () => {
       },
       diagnostics: []
     });
-    expect([...statusRun.stderr, ...doctorRun.stderr]).toEqual([]);
   });
 
   it("reports money-run attention state with inspectable non-mutating blocker details", async () => {
@@ -1310,7 +1299,7 @@ describe("CLI command surface", () => {
     const signatureInputs: unknown[] = [];
     const hostPolicyPath = "/Users/tester/Library/Application Support/skfiy/chrome-host-policy.json";
 
-    const { output, stderr } = await runCliJson({
+    const { output } = await runCliJson({
       argv: doctorWithChromeArgv("--dashboard-url", DASHBOARD_URL),
       statusReader: async (input) => {
         statusInputs.push(input);
@@ -1417,7 +1406,6 @@ describe("CLI command surface", () => {
       "Start the dashboard with `skfiy dashboard --no-open --json` or pass the current dashboard URL."
     ]));
     expect(JSON.stringify(output)).not.toContain("token=");
-    expect(stderr).toEqual([]);
   });
 
   it("keeps stale dashboard descriptor state separate from live status", async () => {
@@ -1509,7 +1497,7 @@ describe("CLI command surface", () => {
           ...(item.stateBuildIdentity ? { buildIdentity: item.stateBuildIdentity } : {})
         });
 
-        const { output, stderr } = await runCliJson({
+        const { output } = await runCliJson({
           argv: ["status", "--json"],
           homeDir,
           generatedAt: startedAt
@@ -1521,7 +1509,6 @@ describe("CLI command surface", () => {
         if (item.pid !== process.pid) {
           expect((output.dashboard as Record<string, unknown>).pid, item.name).toBeUndefined();
         }
-        expect(stderr).toEqual([]);
       } finally {
         fetchMock?.mockRestore();
         rmSync(homeDir, { recursive: true, force: true });
@@ -1531,7 +1518,7 @@ describe("CLI command surface", () => {
   });
 
   it("keeps invalid dashboard URLs as status data instead of CLI failures", async () => {
-    const { output, stderr } = await runCliJson({
+    const { output } = await runCliJson({
       argv: ["status", "--json", "--dashboard-url", "not a url"],
       homeDir: "",
     });
@@ -1549,7 +1536,6 @@ describe("CLI command surface", () => {
         }
       }
     });
-    expect(stderr).toEqual([]);
   });
 
   it("prints Chrome unpacked extension setup info without requiring an extension id", async () => {
@@ -1576,7 +1562,7 @@ describe("CLI command surface", () => {
         optional_host_permissions: ["http://*/*", "https://*/*"]
       })}\n`);
 
-      const { output, stderr } = await runCliJson({
+      const { output } = await runCliJson({
         argv: ["chrome", "extension-info", "--json"],
         rootDir,
       });
@@ -1597,7 +1583,6 @@ describe("CLI command surface", () => {
       expect(output.nextAction).toContain(`--cli ${path.join(rootDir, "dist", "skfiy")}`);
       expect(output.nextAction).toContain("--extension-id");
       expect(JSON.stringify(output)).not.toContain("token=");
-      expect(stderr).toEqual([]);
     } finally {
       rmSync(rootDir, { recursive: true, force: true });
     }
@@ -1634,7 +1619,6 @@ describe("CLI command surface", () => {
       manifestPath
     });
     expect(files[manifestPath]).toBeUndefined();
-    expect([...installRun.stderr, ...uninstallRun.stderr]).toEqual([]);
   });
 
   it("runs chrome extension reload through the injected desktop reloader", async () => {
@@ -1671,7 +1655,7 @@ describe("CLI command surface", () => {
       };
     });
 
-    const { output, stderr } = await runCliJson({
+    const { output } = await runCliJson({
       argv: chromeArgv("reload-extension", "--target-tab-id", "42"),
       chromeExtensionReloader
     });
@@ -1692,7 +1676,6 @@ describe("CLI command surface", () => {
       wakeUrl: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyTargetTabId=42"
     });
     expect(chromeExtensionReloader).toHaveBeenCalledTimes(1);
-    expect(stderr).toEqual([]);
   });
 
   it("reports an extension card reload requirement when reload is blocked by stale service worker registration", async () => {
@@ -1726,7 +1709,7 @@ describe("CLI command surface", () => {
       nextAction: "Unlock the desktop, keep the display awake, then retry `skfiy chrome reload-extension`."
     }));
 
-    const { output, stderr } = await runCliJson({
+    const { output } = await runCliJson({
       argv: chromeArgv("reload-extension", "--target-tab-id", "42"),
       generatedAt: "2026-06-21T12:00:00.000Z",
       chromeNativeHostIo: createMemoryChromeIo(files),
@@ -1750,7 +1733,6 @@ describe("CLI command surface", () => {
       nextAction: "Open chrome://extensions on an unlocked desktop, click the skfiy extension reload button, then retry `skfiy chrome reload-extension`."
     });
     expect(chromeExtensionReloader).toHaveBeenCalledTimes(1);
-    expect(stderr).toEqual([]);
   });
 
   it("runs chrome tabs through the extension tab-discovery invoker", async () => {
@@ -1801,7 +1783,7 @@ describe("CLI command surface", () => {
       };
     });
 
-    const { output, stdout, stderr } = await runCliJson({
+    const { output, stdout } = await runCliJson({
       argv: chromeArgv("tabs"),
       generatedAt: "2026-06-21T12:00:00.000Z",
       chromeExtensionTabDiscoveryInvoker
@@ -1835,7 +1817,6 @@ describe("CLI command surface", () => {
     expect(output).not.toHaveProperty("cookies");
     expect(stdout).not.toContain("visibleText");
     expect(chromeExtensionTabDiscoveryInvoker).toHaveBeenCalledTimes(1);
-    expect(stderr).toEqual([]);
   });
 
   it("reports stale Chrome extension registration when chrome tabs cannot verify fresh discovery", async () => {
@@ -1858,7 +1839,7 @@ describe("CLI command surface", () => {
       nextAction: "Reload the skfiy Chrome extension, ensure Native Messaging is connected, then retry `skfiy chrome tabs`."
     }));
 
-    const { output, stderr } = await runCliJson({
+    const { output } = await runCliJson({
       argv: chromeArgv("tabs"),
       generatedAt: "2026-06-21T12:00:00.000Z",
       chromeNativeHostIo: createMemoryChromeIo(files),
@@ -1878,7 +1859,6 @@ describe("CLI command surface", () => {
       nextAction: "Reload the skfiy extension card in Chrome Extension Manager so Chrome re-registers the MV3 service worker, then retry `skfiy chrome tabs`."
     });
     expect(chromeExtensionTabDiscoveryInvoker).toHaveBeenCalledTimes(1);
-    expect(stderr).toEqual([]);
   });
 
   it.each([
@@ -1947,7 +1927,7 @@ describe("CLI command surface", () => {
       };
     });
 
-    const { output, stderr } = await runCliJson({
+    const { output } = await runCliJson({
       argv,
       chromeExtensionPageControlInvoker
     });
@@ -1959,7 +1939,6 @@ describe("CLI command surface", () => {
       ...expectedOutputShape
     });
     expect(chromeExtensionPageControlInvoker).toHaveBeenCalledTimes(1);
-    expect(stderr).toEqual([]);
   });
 
   it("runs chrome host policy show, set, and reset through injected filesystem", async () => {
@@ -2033,7 +2012,6 @@ describe("CLI command surface", () => {
       }
     });
     expect(files[policyPath]).toBeUndefined();
-    expect([...showRun.stderr, ...setRun.stderr, ...resetRun.stderr]).toEqual([]);
   });
 
   it("runs permission settings open through an injected opener without requiring tmux", async () => {
@@ -2186,7 +2164,7 @@ describe("CLI command surface", () => {
     const homeDir = createTempRoot();
     const started: Array<{ port: number; rootDir?: string }> = [];
 
-    const { output, stderr } = await runCliJson({
+    const { output } = await runCliJson({
       argv: ["dashboard", "--no-open", "--port", "0", "--json"],
       homeDir,
       keepDashboardAlive: false,
@@ -2229,7 +2207,6 @@ describe("CLI command surface", () => {
       rootDir: "/repo"
     });
     expect(JSON.stringify(output)).not.toContain("token=");
-    expect(stderr).toEqual([]);
     rmSync(homeDir, { recursive: true, force: true });
   });
 
