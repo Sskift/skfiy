@@ -383,7 +383,6 @@ describe("Chrome extension reloader", () => {
   });
 
   it("blocks reload without clicking when screen observation is empty", async () => {
-    const homeDir = "/Users/tester";
     const helper = {
       activateApp: vi.fn(async () => ({ ok: true })),
       getAppState: vi.fn(async () => createAppState("/tmp/black.png")),
