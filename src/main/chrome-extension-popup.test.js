@@ -15,10 +15,6 @@ const EXAMPLE_HOST_PERMISSION_MESSAGE =
 const CAPTURE_PERMISSION_MESSAGE =
   "Chrome visible-tab capture requires <all_urls> permission or an activeTab user gesture.";
 
-function readExtensionFile(relativePath) {
-  return readFileSync(path.join(extensionRoot, relativePath), "utf8");
-}
-
 function readStorageSelection(storage, keys) {
   if (Array.isArray(keys)) {
     return Object.fromEntries(keys.map((key) => [key, storage[key]]));
@@ -32,7 +28,7 @@ function readStorageSelection(storage, keys) {
 }
 
 function installPopupDocument() {
-  const html = readExtensionFile("popup.html").replace(
+  const html = readFileSync(path.join(extensionRoot, "popup.html"), "utf8").replace(
     '<script type="module" src="popup.js"></script>',
     ""
   );

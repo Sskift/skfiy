@@ -12,14 +12,6 @@ const LOGINWINDOW_STATUS: DesktopSessionStatus = {
   frontmostProcessIdentifier: 591
 };
 
-function readDiagnosticsForStatus(status: DesktopSessionStatus) {
-  return readDesktopSessionDiagnosticsForRenderer({
-    helper: {
-      getDesktopSessionStatus: async () => status
-    }
-  });
-}
-
 describe("readDesktopSessionDiagnosticsForRenderer", () => {
   it.each([
     [
@@ -35,7 +27,11 @@ describe("readDesktopSessionDiagnosticsForRenderer", () => {
   ] satisfies Array<[string, DesktopSessionStatus, string]>)(
     "classifies %s as a desktop-session blocker",
     async (_name, status, reason) => {
-      await expect(readDiagnosticsForStatus(status)).resolves.toEqual({
+      await expect(readDesktopSessionDiagnosticsForRenderer({
+        helper: {
+          getDesktopSessionStatus: async () => status
+        }
+      })).resolves.toEqual({
         state: "blocked",
         status,
         reason

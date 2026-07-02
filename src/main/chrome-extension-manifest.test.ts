@@ -4,10 +4,6 @@ import { describe, expect, it } from "vitest";
 
 const extensionRoot = path.join(process.cwd(), "chrome-extension");
 
-function readExtensionFile(relativePath: string): string {
-  return readFileSync(path.join(extensionRoot, relativePath), "utf8");
-}
-
 describe("Chrome extension manifest", () => {
   it("declares MV3 wiring without broad default host permissions", () => {
     const requiredFiles = ["manifest.json", "background.js", "content-script.js", "popup.html", "popup.js", "protocol.js"];
@@ -17,7 +13,7 @@ describe("Chrome extension manifest", () => {
 
     expect(missingFiles).toEqual([]);
 
-    const manifest = JSON.parse(readExtensionFile("manifest.json"));
+    const manifest = JSON.parse(readFileSync(path.join(extensionRoot, "manifest.json"), "utf8"));
 
     expect(manifest.manifest_version).toBe(3);
     expect(manifest.background).toMatchObject({

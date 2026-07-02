@@ -6,12 +6,68 @@ import type {
   DashboardSnapshot
 } from "./contracts";
 
-const snapshot = createDashboardSnapshotFixture();
+const snapshot: DashboardSnapshot = {
+  schemaVersion: 1,
+  generatedAt: "2026-06-22T08:00:00.000Z",
+  descriptor: {
+    schemaVersion: 1,
+    bind: { host: "127.0.0.1", port: 52363 },
+    url: "http://127.0.0.1:52363/",
+    auth: {}
+  },
+  runtimeHealth: {
+    extension: {
+      browserContext: {
+        state: "ready",
+        title: "skfiy Dashboard"
+      }
+    },
+    desktopSession: { state: "controllable" }
+  },
+  permissions: {
+    screenRecording: "granted",
+    accessibility: "granted",
+    finderAutomation: "granted"
+  },
+  currentTurn: {
+    state: "idle",
+    latestMessage: "你好，我在。"
+  },
+  replay: {
+    state: "empty"
+  },
+  alerts: []
+};
+
+const providerSettings: DashboardProviderSettingsResponse = {
+  providers: {
+    assistant: {
+      provider: "assistant",
+      mode: "codex",
+      label: "Codex",
+      health: "available",
+      configured: true,
+      readiness: "chat-ready",
+      selectedProvider: "codex",
+      timeoutMs: 45_000,
+      lastHealthAt: "2026-06-22T08:00:01.000Z",
+      providers: []
+    },
+    planner: {
+      provider: "planner",
+      mode: "external-cua",
+      label: "OpenAI CUA",
+      health: "available",
+      externalProviderLabel: "OpenAI CUA",
+      externalApiKeyConfigured: false
+    }
+  }
+};
 
 describe("DashboardApp", () => {
   it("keeps the default dashboard scan path focused on chat, browser context, and user action", async () => {
     render(<DashboardApp
-      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload())}
+      loadProviderSettings={vi.fn(async () => providerSettings)}
       loadSnapshot={vi.fn(async () => snapshot)}
     />);
 
@@ -22,65 +78,3 @@ describe("DashboardApp", () => {
     expect(within(overview).getByText("Codex")).toBeInTheDocument();
   });
 });
-
-function createDashboardSnapshotFixture(): DashboardSnapshot {
-  return {
-    schemaVersion: 1,
-    generatedAt: "2026-06-22T08:00:00.000Z",
-    descriptor: {
-      schemaVersion: 1,
-      bind: { host: "127.0.0.1", port: 52363 },
-      url: "http://127.0.0.1:52363/",
-      auth: {}
-    },
-    runtimeHealth: {
-      extension: {
-        browserContext: {
-          state: "ready",
-          title: "skfiy Dashboard"
-        }
-      },
-      desktopSession: { state: "controllable" }
-    },
-    permissions: {
-      screenRecording: "granted",
-      accessibility: "granted",
-      finderAutomation: "granted"
-    },
-    currentTurn: {
-      state: "idle",
-      latestMessage: "你好，我在。"
-    },
-    replay: {
-      state: "empty"
-    },
-    alerts: []
-  };
-}
-
-function createProviderSettingsPayload(): DashboardProviderSettingsResponse {
-  return {
-    providers: {
-      assistant: {
-        provider: "assistant",
-        mode: "codex",
-        label: "Codex",
-        health: "available",
-        configured: true,
-        readiness: "chat-ready",
-        selectedProvider: "codex",
-        timeoutMs: 45_000,
-        lastHealthAt: "2026-06-22T08:00:01.000Z",
-        providers: []
-      },
-      planner: {
-        provider: "planner",
-        mode: "external-cua",
-        label: "OpenAI CUA",
-        health: "available",
-        externalProviderLabel: "OpenAI CUA",
-        externalApiKeyConfigured: false
-      }
-    }
-  };
-}
