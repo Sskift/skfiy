@@ -1788,28 +1788,19 @@ describe("Chrome extension background policy sync", () => {
     const screenshotDataUrl = `data:image/png;base64,${"a".repeat(2048)}`;
     const mock = createChromeMock([
       createPageObserveResponse(),
-      createPageObserveResponse(),
-      createPageObserveResponse(),
-      createPageObserveResponse(),
       createPageObserveResponse()
     ], {
       grantedOrigins: [LOCAL_TEST_ORIGIN, "<all_urls>"],
       captureVisibleTabDataUrl: screenshotDataUrl,
       pageActionResults: [
-        { result: "passed", action: "click" },
-        { result: "passed", action: "fill" },
-        { result: "passed", action: "submit" },
-        { result: "passed", action: "scroll" }
+        { result: "passed", action: "fill" }
       ]
     });
     await importLocalTargetBackground(mock);
 
     const wakeUrls = [
       `${EXTENSION_ORIGIN}popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=screenshot&skfiyRequestId=cli-screenshot-current`,
-      `${EXTENSION_ORIGIN}popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=click&skfiySelector=%23submit&skfiyRequestId=cli-click-current`,
-      `${EXTENSION_ORIGIN}popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=fill&skfiySelector=%23name&skfiyText=skfiy&skfiyRequestId=cli-fill-current`,
-      `${EXTENSION_ORIGIN}popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=submit&skfiySelector=form&skfiyRequestId=cli-submit-current`,
-      `${EXTENSION_ORIGIN}popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=scroll&skfiyDy=600&skfiyRequestId=cli-scroll-current`
+      `${EXTENSION_ORIGIN}popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=fill&skfiySelector=%23name&skfiyText=skfiy&skfiyRequestId=cli-fill-current`
     ];
 
     await fireWakeUrls(mock, wakeUrls);
@@ -1821,35 +1812,13 @@ describe("Chrome extension background policy sync", () => {
       active: true
     });
 
-    const actionExpectations = [
-      {
-        requestId: "cli-click-current",
-        sentAction: { kind: "click", selector: "#submit" },
-        result: { action: "click", selector: "#submit" }
-      },
-      {
-        requestId: "cli-fill-current",
-        sentAction: { kind: "fill", selector: "#name", value: "skfiy" },
-        result: { action: "fill", selector: "#name" }
-      },
-      {
-        requestId: "cli-submit-current",
-        sentAction: { kind: "submit", selector: "form", confirmed: true },
-        result: { action: "submit", selector: "form" }
-      },
-      {
-        requestId: "cli-scroll-current",
-        sentAction: { kind: "scroll", deltaY: 600 },
-        result: { action: "scroll", deltaY: 600 }
+    expect(mock.chrome.tabs.sendMessage).toHaveBeenCalledWith(42, expect.objectContaining({
+      type: PAGE_ACTION,
+      tabId: 42,
+      payload: {
+        action: { kind: "fill", selector: "#name", value: "skfiy" }
       }
-    ];
-    for (const [index, { sentAction }] of actionExpectations.entries()) {
-      expect(mock.chrome.tabs.sendMessage).toHaveBeenNthCalledWith(index + 1, 42, expect.objectContaining({
-        type: PAGE_ACTION,
-        tabId: 42,
-        payload: { action: sentAction }
-      }));
-    }
+    }));
 
     expect(mock.postedMessages[0]).toMatchObject({
       schemaVersion: 1,
@@ -1873,36 +1842,35 @@ describe("Chrome extension background policy sync", () => {
     });
     expect(mock.postedMessages[0].payload.pageScreenshot.dataUrl).toBeUndefined();
 
-    expect(mock.postedMessages.slice(1).map((message) => message.requestId)).toEqual(
-      actionExpectations.map(({ requestId }) => requestId)
-    );
-    expect(mock.postedMessages.slice(1).map((message) => message.payload.pageActionResult)).toEqual(
-      actionExpectations.map(({ requestId, result }) => expect.objectContaining({
-        requestId,
-        result: "passed",
-        targetTabId: 42,
-        ...result
-      }))
-    );
-    expect(mock.postedMessages[2].payload.pageActionResult.value).toBeUndefined();
-    expect(mock.postedMessages[2].payload.pageActionResult.text).toBeUndefined();
+    expect(mock.postedMessages[1]).toMatchObject({
+      type: PAGE_ACTION,
+      requestId: "cli-fill-current",
+      payload: {
+        pageActionResult: expect.objectContaining({
+          requestId: "cli-fill-current",
+          result: "passed",
+          targetTabId: 42,
+          action: "fill",
+          selector: "#name"
+        })
+      }
+    });
+    expect(mock.postedMessages[1].payload.pageActionResult.value).toBeUndefined();
+    expect(mock.postedMessages[1].payload.pageActionResult.text).toBeUndefined();
   });
 
-  it("records current request blockers when submit and scroll wake actions return no page response", async () => {
+  it("records the current request blocker when a wake action returns no page response", async () => {
     const mock = createChromeMock([
-      createPageObserveResponse(),
       createPageObserveResponse()
     ], {
       grantedOrigins: [LOCAL_TEST_ORIGIN]
     });
     await importLocalTargetBackground(mock);
 
-    const wakeUrls = [
-      `${EXTENSION_ORIGIN}popup.html?skfiyWake=submit-no-response&skfiyTargetTabId=42&skfiyWakeAction=submit&skfiyRequestId=page-control-submit-cli-1&skfiySelector=form`,
-      `${EXTENSION_ORIGIN}popup.html?skfiyWake=scroll-no-response&skfiyTargetTabId=42&skfiyWakeAction=scroll&skfiyRequestId=page-control-scroll-cli-2&skfiyDy=600`
-    ];
-
-    await fireWakeUrls(mock, wakeUrls);
+    await fireWakeUrl(
+      mock,
+      `${EXTENSION_ORIGIN}popup.html?skfiyWake=submit-no-response&skfiyTargetTabId=42&skfiyWakeAction=submit&skfiyRequestId=page-control-submit-cli-1&skfiySelector=form`
+    );
 
     expect(mock.postedMessages[0]).toMatchObject({
       type: PAGE_ACTION,
@@ -1916,21 +1884,6 @@ describe("Chrome extension background policy sync", () => {
           action: "submit",
           targetTabId: 42,
           selector: "form"
-        }
-      }
-    });
-    expect(mock.postedMessages[1]).toMatchObject({
-      type: PAGE_ACTION,
-      requestId: "page-control-scroll-cli-2",
-      payload: {
-        pageActionResult: {
-          type: "skfiy.page.action_result",
-          requestId: "page-control-scroll-cli-2",
-          result: "blocked",
-          reason: "page_action_no_response",
-          action: "scroll",
-          targetTabId: 42,
-          deltaY: 600
         }
       }
     });

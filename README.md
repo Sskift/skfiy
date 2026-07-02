@@ -41,7 +41,7 @@ imported.
   preferred when installed and the bundled black-cat skin as the fallback.
 - App-agnostic macOS helper primitives for app listing, app activation,
   screenshots/OCR, clicks, drags, scrolls, text input, hotkeys, and key presses.
-- Target-specific adapters for early fixtures: Ghostty terminal turns, Chrome
+- Target-specific adapters for validated routes: Ghostty terminal turns, Chrome
   page observation/actions, Finder file operations, and tmux supervision.
 - App policy and action risk gates before execution.
 - Explicit approval for risky actions or actions that can modify local state.

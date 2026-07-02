@@ -566,7 +566,7 @@ function createSmokeAssistantAgentTaskTurn(input: string): AssistantAgentTurnRes
         createdAt,
         status: "completed",
         providerLabel: "Codex",
-        message: "我会通过 skfiy 的 smoke Background Agent fixture 请求受控的 Computer Use。",
+        message: "我会通过 skfiy 的 smoke Background Agent route 请求受控的 Computer Use。",
         route,
         toolCalls: [
           {
