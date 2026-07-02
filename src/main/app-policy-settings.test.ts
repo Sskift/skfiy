@@ -18,23 +18,17 @@ describe("app policy settings", () => {
 
   it("decides allow, ask, and deny policies by bundle id", () => {
     const settings = readInitialAppPolicySettings();
+    const deniedSettings = {
+      apps: [{ name: "Ghostty", bundleId: "com.mitchellh.ghostty", policy: "deny" as const }]
+    };
 
-    expect(decideAppPolicy(settings, "com.mitchellh.ghostty")).toEqual({
-      decision: "allow",
-      reason: "Ghostty is allowed by app policy."
-    });
-    expect(decideAppPolicy(settings, "com.google.Chrome")).toEqual({
-      decision: "ask",
-      reason: "Chrome requires approval by app policy."
-    });
-    expect(decideAppPolicy({
-      apps: [
-        { name: "Ghostty", bundleId: "com.mitchellh.ghostty", policy: "deny" }
-      ]
-    }, "com.mitchellh.ghostty")).toEqual({
-      decision: "deny",
-      reason: "Ghostty is denied by app policy."
-    });
+    for (const [inputSettings, bundleId, decision, reason] of [
+      [settings, "com.mitchellh.ghostty", "allow", "Ghostty is allowed by app policy."],
+      [settings, "com.google.Chrome", "ask", "Chrome requires approval by app policy."],
+      [deniedSettings, "com.mitchellh.ghostty", "deny", "Ghostty is denied by app policy."]
+    ] as const) {
+      expect(decideAppPolicy(inputSettings, bundleId)).toEqual({ decision, reason });
+    }
   });
 
   it("lets the runtime store update known app policies while ignoring invalid values", () => {

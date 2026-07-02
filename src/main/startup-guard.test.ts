@@ -23,26 +23,11 @@ describe("readStartupWarnings", () => {
     })).toEqual([]);
   });
 
-  it("warns when launched from tmux because permission attribution can be wrong", () => {
-    expect(readTestStartupWarnings({
-      env: { TMUX: "/tmp/tmux-501/default,1,0" }
-    })).toContainEqual(
-      expect.objectContaining({
-        id: "tmux-launch",
-        title: "tmux 启动会影响权限归属"
-      })
-    );
-  });
-
-  it("warns when using the Vite/Electron development entry", () => {
-    expect(readTestStartupWarnings({
-      devServerUrl: "http://127.0.0.1:5173"
-    })).toContainEqual(
-      expect.objectContaining({
-        id: "dev-server",
-        title: "正在使用开发入口"
-      })
-    );
+  it.each([
+    ["tmux launch", { env: { TMUX: "/tmp/tmux-501/default,1,0" } }, "tmux-launch", "tmux 启动会影响权限归属"],
+    ["Vite/Electron development entry", { devServerUrl: "http://127.0.0.1:5173" }, "dev-server", "正在使用开发入口"]
+  ])("warns for %s", (_name, options, id, title) => {
+    expect(readTestStartupWarnings(options)).toContainEqual(expect.objectContaining({ id, title }));
   });
 
   it("does not accept the obsolete Resources helper location as a bundled app", () => {
