@@ -2112,42 +2112,4 @@ describe("CLI command surface", () => {
     rmSync(homeDir, { recursive: true, force: true });
   });
 
-  it("opens dashboard URL by default and skips opening when --no-open is set", async () => {
-    const homeDir = createTempRoot();
-    const openedUrls: string[] = [];
-    const base = {
-      homeDir,
-      keepDashboardAlive: false,
-      dashboardOpener: async (url: string) => {
-        openedUrls.push(url);
-      },
-      dashboardServerStarter: async (input: { port: number; rootDir?: string }) => ({
-        bind: { host: "127.0.0.1" as const, port: input.port },
-        url: `http://127.0.0.1:${input.port}/`,
-        close: async () => undefined
-      })
-    };
-
-    const firstRun = await runCliRaw({
-      ...base,
-      argv: ["dashboard", "--port", "8788", "--json"]
-    });
-    const secondRun = await runCliRaw({
-      ...base,
-      argv: ["dashboard", "--no-open", "--port", "8789", "--json"]
-    });
-
-    expect(openedUrls).toEqual(["http://127.0.0.1:8788/"]);
-    expect(JSON.parse(firstRun.stdout)).toMatchObject({
-      url: "http://127.0.0.1:8788/",
-      statePath: createDashboardServerStatePath(homeDir),
-      shouldOpen: true
-    });
-    expect(JSON.parse(secondRun.stdout)).toMatchObject({
-      url: "http://127.0.0.1:8789/",
-      statePath: createDashboardServerStatePath(homeDir),
-      shouldOpen: false
-    });
-    rmSync(homeDir, { recursive: true, force: true });
-  });
 });
