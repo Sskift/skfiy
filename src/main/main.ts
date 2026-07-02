@@ -25,14 +25,13 @@ import {
 import {
   AssistantAgentTurnRuntimeError,
   readAssistantAgentProviderStates,
+  readInitialAssistantAgentSettings,
   runAssistantAgentTurn,
+  type AssistantAgentMode,
   type AssistantAgentPlannedToolCall,
+  type AssistantAgentSettings,
   type AssistantAgentTurnResult
 } from "./assistant-agent.js";
-import {
-  createAssistantAgentSettingsStore,
-  readInitialAssistantAgentSettingsFromConfig
-} from "./assistant-agent-settings.js";
 import {
   createBrowserPageContextFromConnection,
   type BrowserPageContext
@@ -160,7 +159,7 @@ const plannerProviderSettingsStore = createPlannerProviderSettingsStore(
   readInitialPlannerProviderSettings(process.env)
 );
 const assistantAgentSettingsStore = createAssistantAgentSettingsStore(
-  readInitialAssistantAgentSettingsFromConfig(process.env, { cwd: process.cwd() })
+  readInitialAssistantAgentSettings(process.env, { cwd: process.cwd() })
 );
 const turnReplayStore = createTurnReplayStore({
   onReplayChanged: (replay) => {
@@ -179,6 +178,28 @@ let activeTaskController: AbortController | null = null;
 let activeComputerUseToolIdentity: AssistantComputerUseToolIdentity | null = null;
 let pendingApproval: PendingApproval | null = null;
 let stopTurnHotkeyRegistered = false;
+
+function createAssistantAgentSettingsStore(initialSettings: AssistantAgentSettings) {
+  let settings = initialSettings;
+
+  return {
+    get(): AssistantAgentSettings {
+      return settings;
+    },
+    set(update: { mode?: unknown }): AssistantAgentSettings {
+      settings = {
+        ...settings,
+        mode: isAssistantAgentMode(update.mode) ? update.mode : settings.mode
+      };
+
+      return settings;
+    }
+  };
+}
+
+function isAssistantAgentMode(value: unknown): value is AssistantAgentMode {
+  return value === "codex" || value === "claude-code" || value === "hermes";
+}
 
 function persistRuntimeSnapshot(
   replay: TurnReplay | null,
