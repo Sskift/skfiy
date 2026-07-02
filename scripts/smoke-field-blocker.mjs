@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { pathToFileURL } from "node:url";
 
 const BLOCKER_REASONS = {
   chrome: "smoke:chrome app/browser control lane is disabled in the quiet Repair Gate.",
@@ -18,54 +17,34 @@ Options:
   -h, --help                                  Show this help.
 `;
 
-function parseFieldBlockerArgs(argv) {
-  let lane;
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index];
+const args = process.argv.slice(2);
 
-    switch (arg) {
-      case "--lane":
-        lane = argv[index + 1];
-        if (!lane || lane.startsWith("--")) {
-          throw new Error("--lane requires a value.");
-        }
-        index += 1;
-        break;
-      case "--help":
-      case "-h":
-        return { help: true, lane };
-      default:
-        throw new Error(`Unknown argument: ${arg}`);
-    }
+try {
+  if (args.includes("--help") || args.includes("-h")) {
+    process.stdout.write(HELP_TEXT);
+  } else {
+    const lane = readLane(args);
+
+    process.stdout.write(`${JSON.stringify({
+      lane,
+      result: "blocked",
+      reason: BLOCKER_REASONS[lane]
+    }, null, 2)}\n`);
+  }
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
+}
+
+function readLane(args) {
+  if (args.length !== 2 || args[0] !== "--lane") {
+    throw new Error("Usage requires --lane <chrome|finder|ghostty|money-run|ui>.");
   }
 
+  const lane = args[1];
   if (!Object.hasOwn(BLOCKER_REASONS, lane)) {
     throw new Error(`Unknown quiet smoke lane: ${lane ?? ""}`);
   }
 
-  return { lane };
-}
-
-function main() {
-  const options = parseFieldBlockerArgs(process.argv.slice(2));
-
-  if (options.help) {
-    process.stdout.write(HELP_TEXT);
-    return;
-  }
-
-  process.stdout.write(`${JSON.stringify({
-    lane: options.lane,
-    result: "blocked",
-    reason: BLOCKER_REASONS[options.lane]
-  }, null, 2)}\n`);
-}
-
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  try {
-    main();
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
-    process.exitCode = 1;
-  }
+  return lane;
 }
