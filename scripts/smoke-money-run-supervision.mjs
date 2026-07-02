@@ -7,8 +7,6 @@ import { promisify } from "node:util";
 const execFileAsync = promisify(execFile);
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT_DIR = path.resolve(SCRIPT_DIR, "..");
-const WINDOW_FORMAT = "#{window_id}\t#{window_index}\t#{window_name}\t#{window_active}\t#{window_panes}";
-const PANE_FORMAT = "#{session_name}\t#{window_id}\t#{window_index}\t#{window_name}\t#{pane_id}\t#{pane_index}\t#{pane_active}\t#{pane_dead}\t#{pane_current_command}\t#{pane_title}";
 const MONEY_RUN_PACKAGED_APP_BLOCKER =
   "smoke:money-run desktop-control lane requires manual control and is disabled in the quiet Repair Gate.";
 
@@ -17,7 +15,7 @@ function createDefaultMoneyRunSupervisionOptions(rootDir = DEFAULT_ROOT_DIR) {
     rootDir,
     sessionName: "money-run",
     tailLines: 120,
-    modulePath: path.join(rootDir, "dist/main/computer-use/tmux-supervisor.js"),
+    modulePath: path.join(rootDir, "dist/main/tmux-supervision-client.js"),
     requirePassed: false,
     directTmux: false,
     help: false
@@ -73,7 +71,7 @@ function createMoneyRunSupervisionHelpText(defaults) {
     `  --session <name>       tmux session to supervise (default: ${defaults.sessionName})`,
     `  --tail-lines <count>   recent lines captured per pane (default: ${defaults.tailLines})`,
     "  --require-passed       exit non-zero unless the selected lane result is passed",
-    `  --module <path>        compiled supervisor module (default: ${defaults.modulePath})`,
+    `  --module <path>        compiled tmux supervision client module (default: ${defaults.modulePath})`,
     "  --direct-tmux          run the read-only tmux diagnostic path without launching skfiy.app",
     "  --help, -h             show this help",
     "",
@@ -82,55 +80,13 @@ function createMoneyRunSupervisionHelpText(defaults) {
 }
 
 async function runMoneyRunSupervision(options, io = createDefaultIo()) {
-  const supervisor = await loadSupervisorModule(options.modulePath);
+  const { createTmuxSupervisionClient } = await loadSupervisionClientModule(options.modulePath);
   const sessionName = readSessionName(options);
   const tailLines = readTailLines(options);
-  const hasSessionResult = await io.tmux(
-    ["has-session", "-t", sessionName],
-    { allowFailure: true }
-  );
-
-  if (hasSessionResult.exitCode !== 0) {
-    return supervisor.createTmuxSupervisionReport({
-      sessionName,
-      hasSession: false,
-      commandError: hasSessionResult.stderr || hasSessionResult.stdout
-    });
-  }
-
-  const windowsResult = await io.tmux([
-    "list-windows",
-    "-t",
-    sessionName,
-    "-F",
-    WINDOW_FORMAT
-  ]);
-  const panesResult = await io.tmux([
-    "list-panes",
-    "-t",
-    sessionName,
-    "-s",
-    "-F",
-    PANE_FORMAT
-  ]);
-  const panes = supervisor.parseTmuxPaneList(panesResult.stdout);
-  const paneTails = {};
-
-  for (const pane of panes) {
-    const tailResult = await io.tmux(
-      ["capture-pane", "-p", "-t", pane.id, "-S", `-${tailLines}`],
-      { allowFailure: true }
-    );
-    paneTails[pane.id] = tailResult.stdout || tailResult.stderr || "";
-  }
-
-  return supervisor.createTmuxSupervisionReport({
-    sessionName,
-    hasSession: true,
-    windowsOutput: windowsResult.stdout,
-    panesOutput: panesResult.stdout,
-    paneTails
-  });
+  return createTmuxSupervisionClient({
+    tailLines,
+    runTmux: io.tmux
+  }).observeSession(sessionName);
 }
 
 function createDefaultIo() {
@@ -163,14 +119,14 @@ function createDefaultIo() {
   };
 }
 
-async function loadSupervisorModule(modulePath) {
+async function loadSupervisionClientModule(modulePath) {
   try {
     return await import(pathToFileURL(modulePath).href);
   } catch (error) {
     throw new Error(
-      `Unable to load compiled tmux supervisor module at ${modulePath}. `
+      `Unable to load compiled tmux supervision client module at ${modulePath}. `
       + "Run npm run build or tsc -p tsconfig.electron.json first, "
-      + "or pass --module <path> to a compiled tmux-supervisor.js. "
+      + "or pass --module <path> to a compiled tmux-supervision-client.js. "
       + `Original error: ${error instanceof Error ? error.message : String(error)}`
     );
   }
