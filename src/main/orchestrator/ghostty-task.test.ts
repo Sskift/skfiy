@@ -151,6 +151,22 @@ function readTypedTexts(calls: unknown[][]): string[] {
     .map((action) => action.text);
 }
 
+function readExecutedActions(client: MockDesktopClient): DesktopExecutableAction[] {
+  return client.executeAction.mock.calls.map(([action]) => action as DesktopExecutableAction);
+}
+
+function isShellInitializationText(text: string): boolean { return text.includes("SKFIY_SESSION=1"); }
+
+function isPwdCommandText(text: string): boolean { return text.startsWith("pwd; __skfiy_status="); }
+
+function countShellInitializations(client: MockDesktopClient): number {
+  return readTypedTexts(client.executeAction.mock.calls).filter(isShellInitializationText).length;
+}
+
+function findPwdCommandTypeIndex(actions: readonly DesktopExecutableAction[]): number {
+  return actions.findIndex((action) => action.type === "type_text" && isPwdCommandText(action.text));
+}
+
 function readLatestCompletionMarker(calls: unknown[][]): string | undefined {
   for (const text of readTypedTexts(calls).reverse()) {
     const match = text.match(/SKFIY DONE %s STATUS %s\\nSKFIY DONE %s STATUS %s\\n' '([A-Z]+)'/);
@@ -340,16 +356,14 @@ describe("runGhosttyCommandTask", () => {
 
     await runPwdTask(client);
 
-    const actions = client.executeAction.mock.calls.map(([action]) => action);
+    const actions = readExecutedActions(client);
     const initIndex = actions.findIndex(
-      (action) => action.type === "type_text" && action.text.includes("SKFIY_SESSION=1")
+      (action) => action.type === "type_text" && isShellInitializationText(action.text)
     );
     const beforeObserveIndex = actions.findIndex(
       (action) => action.type === "observe_app" && action.screenshotOutputPath === "/tmp/before.png"
     );
-    const userTypeIndex = actions.findIndex(
-      (action) => action.type === "type_text" && action.text.startsWith("pwd; __skfiy_status=")
-    );
+    const userTypeIndex = findPwdCommandTypeIndex(actions);
 
     expect(initIndex).toBeGreaterThan(-1);
     expect(beforeObserveIndex).toBeGreaterThan(initIndex);
@@ -397,10 +411,7 @@ describe("runGhosttyCommandTask", () => {
   it("reinitializes the skfiy shell once when the ready marker is missing after launch", async () => {
     const client = createDesktopClient();
     client.ocrImage.mockImplementation(async (inputPath: string) => {
-      const initTypeCount = client.executeAction.mock.calls
-        .map(([action]) => action as DesktopExecutableAction)
-        .filter((action) => action.type === "type_text" && action.text.includes("SKFIY_SESSION=1"))
-        .length;
+      const initTypeCount = countShellInitializations(client);
 
       if (inputPath.includes("before")) {
         return {
@@ -422,9 +433,9 @@ describe("runGhosttyCommandTask", () => {
       type: "completed",
       command: "pwd"
     });
-    expect(typedTexts.filter((text) => text.includes("SKFIY_SESSION=1"))).toHaveLength(2);
-    expect(typedTexts.findIndex((text) => text.startsWith("pwd; __skfiy_status="))).toBeGreaterThan(
-      typedTexts.findIndex((text) => text.includes("SKFIY_SESSION=1"))
+    expect(typedTexts.filter(isShellInitializationText)).toHaveLength(2);
+    expect(typedTexts.findIndex(isPwdCommandText)).toBeGreaterThan(
+      typedTexts.findIndex(isShellInitializationText)
     );
   });
 
@@ -440,12 +451,7 @@ describe("runGhosttyCommandTask", () => {
       }
 
       if (action.type === "observe_app") {
-        const initTypeCount = client.executeAction.mock.calls
-          .map(([recordedAction]) => recordedAction as DesktopExecutableAction)
-          .filter((recordedAction) =>
-            recordedAction.type === "type_text" && recordedAction.text.includes("SKFIY_SESSION=1")
-          )
-          .length;
+        const initTypeCount = countShellInitializations(client);
 
         if (openCount === 1 && initTypeCount >= 2 && !brokenReadyObservationSeen) {
           brokenReadyObservationSeen = true;
@@ -469,10 +475,7 @@ describe("runGhosttyCommandTask", () => {
         };
       }
 
-      const initTypeCount = client.executeAction.mock.calls
-        .map(([action]) => action as DesktopExecutableAction)
-        .filter((action) => action.type === "type_text" && action.text.includes("SKFIY_SESSION=1"))
-        .length;
+      const initTypeCount = countShellInitializations(client);
 
       return {
         labels: initTypeCount >= 2
@@ -482,11 +485,8 @@ describe("runGhosttyCommandTask", () => {
     });
 
     const events = await runPwdTask(client);
-    const actions = client.executeAction.mock.calls.map(([action]) => action as DesktopExecutableAction);
-    const userTypeIndex = actions.findIndex((action) =>
-      action.type === "type_text"
-      && action.text.startsWith("pwd; __skfiy_status=")
-    );
+    const actions = readExecutedActions(client);
+    const userTypeIndex = findPwdCommandTypeIndex(actions);
 
     expect(events.at(-1)).toMatchObject({
       type: "completed",
@@ -937,10 +937,7 @@ describe("runGhosttyCommandTask", () => {
         };
       }
 
-      const observedBeforeCount = client.executeAction.mock.calls
-        .map(([action]) => action as DesktopExecutableAction)
-        .filter((action) => action.type === "observe_app")
-        .length;
+      const observedBeforeCount = readExecutedActions(client).filter((action) => action.type === "observe_app").length;
 
       return {
         labels: observedBeforeCount >= 2
@@ -950,7 +947,7 @@ describe("runGhosttyCommandTask", () => {
     });
 
     const events = await runPwdTask(client);
-    const actions = client.executeAction.mock.calls.map(([action]) => action as DesktopExecutableAction);
+    const actions = readExecutedActions(client);
     let lastActivationBeforeTyping = -1;
     for (let index = actions.length - 1; index >= 0; index -= 1) {
       const action = actions[index];
@@ -963,10 +960,7 @@ describe("runGhosttyCommandTask", () => {
         break;
       }
     }
-    const userTypeIndex = actions.findIndex((action) =>
-      action.type === "type_text"
-      && action.text.startsWith("pwd; __skfiy_status=")
-    );
+    const userTypeIndex = findPwdCommandTypeIndex(actions);
 
     expect(events.at(-1)).toMatchObject({
       type: "completed",

@@ -35,6 +35,15 @@ async function createFixture() {
   return rootPath;
 }
 
+async function withFixture<T>(run: (rootPath: string) => Promise<T>): Promise<T> {
+  const rootPath = await createFixture();
+  try {
+    return await run(rootPath);
+  } finally {
+    await rm(rootPath, { recursive: true, force: true });
+  }
+}
+
 async function expectOrganizedFixture(rootPath: string) {
   for (const item of FIXTURE_ITEMS) {
     await expect(readFile(path.join(rootPath, item.folder, item.fileName), "utf8"))
@@ -160,24 +169,18 @@ describe("runFinderOrganizationTask", () => {
   });
 
   it("requires approval before organizing files", async () => {
-    const rootPath = await createFixture();
-
-    try {
+    await withFixture(async (rootPath) => {
       const events = await collectEvents(
         runFinderOrganizationTask(`整理 Finder 测试文件夹 ${rootPath}`)
       );
 
       expect(events.map((event) => event.type)).toEqual(["started", "approval_required"]);
       expect(await readdir(rootPath)).toEqual(ORIGINAL_FIXTURE_FILES);
-    } finally {
-      await rm(rootPath, { recursive: true, force: true });
-    }
+    });
   });
 
   it("previews the Finder organization plan before filesystem changes after approval", async () => {
-    const rootPath = await createFixture();
-
-    try {
+    await withFixture(async (rootPath) => {
       const task = runFinderOrganizationTask(`整理 Finder 测试文件夹 ${rootPath}`, { approved: true });
 
       expect(await task.next()).toMatchObject({
@@ -205,16 +208,12 @@ describe("runFinderOrganizationTask", () => {
       }
       await expect(readFile(path.join(rootPath, "Images", "photo.png"), "utf8"))
         .resolves.toBe("image");
-    } finally {
-      await rm(rootPath, { recursive: true, force: true });
-    }
+    });
   });
 
   it("requires a second confirmation after preview before changing the current Finder folder", async () => {
-    const rootPath = await createFixture();
-    const desktopClient = createFinderDesktopClient({ rootPath, targetPath: rootPath });
-
-    try {
+    await withFixture(async (rootPath) => {
+      const desktopClient = createFinderDesktopClient({ rootPath, targetPath: rootPath });
       const events = await collectEvents(
         runFinderOrganizationTask("整理 Finder 当前文件夹", {
           approved: true,
@@ -238,15 +237,11 @@ describe("runFinderOrganizationTask", () => {
         reason: "Finder current-folder organization needs confirmation after plan preview."
       });
       expect(await readdir(rootPath)).toEqual(ORIGINAL_FIXTURE_FILES);
-    } finally {
-      await rm(rootPath, { recursive: true, force: true });
-    }
+    });
   });
 
   it("organizes a test folder after approval without deleting files", async () => {
-    const rootPath = await createFixture();
-
-    try {
+    await withFixture(async (rootPath) => {
       const events = await collectEvents(
         runFinderOrganizationTask(`整理 Finder 测试文件夹 ${rootPath}`, { approved: true })
       );
@@ -257,26 +252,22 @@ describe("runFinderOrganizationTask", () => {
       });
       await expectOrganizedFixture(rootPath);
       await expectOriginalFilesRemoved(rootPath);
-    } finally {
-      await rm(rootPath, { recursive: true, force: true });
-    }
+    });
   });
 
   it("blocks before activating Finder when the desktop session is locked", async () => {
-    const rootPath = await createFixture();
-    const actions: DesktopExecutableAction[] = [];
-    const desktopClient = createFinderDesktopClient({
-      actions,
-      getDesktopSessionStatus: async (): Promise<DesktopSessionStatus> => ({
-        controllable: false,
-        frontmostBundleId: "com.apple.loginwindow",
-        frontmostLocalizedName: "loginwindow",
-        frontmostProcessIdentifier: 591,
-        mainDisplayAsleep: true
-      })
-    });
-
-    try {
+    await withFixture(async (rootPath) => {
+      const actions: DesktopExecutableAction[] = [];
+      const desktopClient = createFinderDesktopClient({
+        actions,
+        getDesktopSessionStatus: async (): Promise<DesktopSessionStatus> => ({
+          controllable: false,
+          frontmostBundleId: "com.apple.loginwindow",
+          frontmostLocalizedName: "loginwindow",
+          frontmostProcessIdentifier: 591,
+          mainDisplayAsleep: true
+        })
+      });
       const events = await collectEvents(
         runFinderOrganizationTask(`整理 Finder 测试文件夹 ${rootPath}`, {
           approved: true,
@@ -298,26 +289,22 @@ describe("runFinderOrganizationTask", () => {
       });
       expect(actions).toEqual([]);
       expect(await readdir(rootPath)).toEqual(ORIGINAL_FIXTURE_FILES);
-    } finally {
-      await rm(rootPath, { recursive: true, force: true });
-    }
+    });
   });
 
   it("organizes one selected Finder folder from semantic selection", async () => {
-    const rootPath = await createFixture();
-    const parentPath = path.dirname(rootPath);
-    const desktopClient = createFinderDesktopClient({
-      rootPath,
-      targetPath: parentPath,
-      windowTitle: path.basename(parentPath),
-      selection: [{
-        path: rootPath,
-        name: path.basename(rootPath),
-        kind: "directory"
-      }]
-    });
-
-    try {
+    await withFixture(async (rootPath) => {
+      const parentPath = path.dirname(rootPath);
+      const desktopClient = createFinderDesktopClient({
+        rootPath,
+        targetPath: parentPath,
+        windowTitle: path.basename(parentPath),
+        selection: [{
+          path: rootPath,
+          name: path.basename(rootPath),
+          kind: "directory"
+        }]
+      });
       const events = await collectEvents(
         runFinderOrganizationTask("整理 Finder 选中文件夹", {
           approved: true,
@@ -344,57 +331,53 @@ describe("runFinderOrganizationTask", () => {
         }
       });
       await expectOrganizedFixture(rootPath);
-    } finally {
-      await rm(rootPath, { recursive: true, force: true });
-    }
+    });
   });
 
   it("fails closed when selected Finder folder grounding has zero or multiple folders", async () => {
-    const rootPath = await createFixture();
-    const otherPath = await mkdtemp(path.join(os.tmpdir(), "skfiy-finder-other-"));
-    const desktopClient = createFinderDesktopClient({
-      targetPath: path.dirname(rootPath),
-      windows: [],
-      selection: [
-        {
-          path: rootPath,
-          name: path.basename(rootPath),
-          kind: "directory"
-        },
-        {
-          path: otherPath,
-          name: path.basename(otherPath),
-          kind: "directory"
-        }
-      ]
-    });
-
-    try {
-      const events = await collectEvents(
-        runFinderOrganizationTask("整理 Finder 选中文件夹", {
-          approved: true,
-          desktopClient
-        })
-      );
-
-      expect(events.at(-1)).toMatchObject({
-        type: "verification_failed",
-        stage: "selection",
-        reason: "Finder selected-folder organization needs exactly one selected folder."
+    await withFixture(async (rootPath) => {
+      const otherPath = await mkdtemp(path.join(os.tmpdir(), "skfiy-finder-other-"));
+      const desktopClient = createFinderDesktopClient({
+        targetPath: path.dirname(rootPath),
+        windows: [],
+        selection: [
+          {
+            path: rootPath,
+            name: path.basename(rootPath),
+            kind: "directory"
+          },
+          {
+            path: otherPath,
+            name: path.basename(otherPath),
+            kind: "directory"
+          }
+        ]
       });
-      expect(await readdir(rootPath)).toEqual(ORIGINAL_FIXTURE_FILES);
-    } finally {
-      await rm(rootPath, { recursive: true, force: true });
-      await rm(otherPath, { recursive: true, force: true });
-    }
+
+      try {
+        const events = await collectEvents(
+          runFinderOrganizationTask("整理 Finder 选中文件夹", {
+            approved: true,
+            desktopClient
+          })
+        );
+
+        expect(events.at(-1)).toMatchObject({
+          type: "verification_failed",
+          stage: "selection",
+          reason: "Finder selected-folder organization needs exactly one selected folder."
+        });
+        expect(await readdir(rootPath)).toEqual(ORIGINAL_FIXTURE_FILES);
+      } finally {
+        await rm(otherPath, { recursive: true, force: true });
+      }
+    });
   });
 
   it("organizes the current Finder folder from semantic Finder context", async () => {
-    const rootPath = await createFixture();
-    const actions: DesktopExecutableAction[] = [];
-    const desktopClient = createFinderDesktopClient({ rootPath, targetPath: rootPath, actions });
-
-    try {
+    await withFixture(async (rootPath) => {
+      const actions: DesktopExecutableAction[] = [];
+      const desktopClient = createFinderDesktopClient({ rootPath, targetPath: rootPath, actions });
       const events = await collectEvents(
         runFinderOrganizationTask("整理 Finder 当前文件夹", {
           approved: true,
@@ -424,48 +407,40 @@ describe("runFinderOrganizationTask", () => {
         }
       });
       await expectOrganizedFixture(rootPath);
-    } finally {
-      await rm(rootPath, { recursive: true, force: true });
-    }
+    });
   });
 
   it("does not execute a current-folder plan when the approved preview root changes before resume", async () => {
-    const approvedRoot = await createFixture();
-    const shiftedRoot = await createFixture();
-    const desktopClient = createFinderDesktopClient({
-      rootPath: shiftedRoot,
-      targetPath: shiftedRoot
-    });
+    await withFixture(async (approvedRoot) => {
+      await withFixture(async (shiftedRoot) => {
+        const desktopClient = createFinderDesktopClient({
+          rootPath: shiftedRoot,
+          targetPath: shiftedRoot
+        });
+        const events = await collectEvents(
+          runFinderOrganizationTask("整理 Finder 当前文件夹", {
+            approved: true,
+            planApproved: true,
+            desktopClient,
+            approvedPlanPreview: createPlanPreview(approvedRoot)
+          } as Parameters<typeof runFinderOrganizationTask>[1] & {
+            approvedPlanPreview: unknown;
+          })
+        );
 
-    try {
-      const events = await collectEvents(
-        runFinderOrganizationTask("整理 Finder 当前文件夹", {
-          approved: true,
-          planApproved: true,
-          desktopClient,
-          approvedPlanPreview: createPlanPreview(approvedRoot)
-        } as Parameters<typeof runFinderOrganizationTask>[1] & {
-          approvedPlanPreview: unknown;
-        })
-      );
-
-      expect(events.at(-1)).toMatchObject({
-        type: "verification_failed",
-        stage: "selection",
-        reason: "Finder approved plan no longer matches the current Finder target."
+        expect(events.at(-1)).toMatchObject({
+          type: "verification_failed",
+          stage: "selection",
+          reason: "Finder approved plan no longer matches the current Finder target."
+        });
+        expect(await readdir(shiftedRoot)).toEqual(ORIGINAL_FIXTURE_FILES);
       });
-      expect(await readdir(shiftedRoot)).toEqual(ORIGINAL_FIXTURE_FILES);
-    } finally {
-      await rm(approvedRoot, { recursive: true, force: true });
-      await rm(shiftedRoot, { recursive: true, force: true });
-    }
+    });
   });
 
   it("fails closed when the current Finder folder cannot be grounded semantically", async () => {
-    const rootPath = await createFixture();
-    const desktopClient = createFinderDesktopClient({ selection: [], windows: [] });
-
-    try {
+    await withFixture(async (rootPath) => {
+      const desktopClient = createFinderDesktopClient({ selection: [], windows: [] });
       const events = await collectEvents(
         runFinderOrganizationTask("整理 Finder 当前文件夹", {
           approved: true,
@@ -479,17 +454,13 @@ describe("runFinderOrganizationTask", () => {
         reason: "Finder current-folder organization needs a Finder window target path or one selected folder."
       });
       expect(await readdir(rootPath)).toEqual(ORIGINAL_FIXTURE_FILES);
-    } finally {
-      await rm(rootPath, { recursive: true, force: true });
-    }
+    });
   });
 
   it("activates and observes Finder before moving files when a desktop client is available", async () => {
-    const rootPath = await createFixture();
-    const actions: DesktopExecutableAction[] = [];
-    const desktopClient = createFinderDesktopClient({ actions });
-
-    try {
+    await withFixture(async (rootPath) => {
+      const actions: DesktopExecutableAction[] = [];
+      const desktopClient = createFinderDesktopClient({ actions });
       const events = await collectEvents(
         runFinderOrganizationTask(`整理 Finder 测试文件夹 ${rootPath}`, {
           approved: true,
@@ -519,22 +490,18 @@ describe("runFinderOrganizationTask", () => {
           accessibilityTrusted: true
         }
       });
-    } finally {
-      await rm(rootPath, { recursive: true, force: true });
-    }
+    });
   });
 
   it("performs a Finder drag probe through the desktop client before filesystem organization", async () => {
-    const rootPath = await createFixture();
-    const actions: DesktopExecutableAction[] = [];
-    const desktopClient = createFinderDesktopClient({
-      rootPath,
-      targetPath: rootPath,
-      actions,
-      windowBounds: { x: 100, y: 120, width: 640, height: 480 }
-    });
-
-    try {
+    await withFixture(async (rootPath) => {
+      const actions: DesktopExecutableAction[] = [];
+      const desktopClient = createFinderDesktopClient({
+        rootPath,
+        targetPath: rootPath,
+        actions,
+        windowBounds: { x: 100, y: 120, width: 640, height: 480 }
+      });
       const events = await collectEvents(
         runFinderOrganizationTask(`探测 Finder 拖拽测试文件夹 ${rootPath}`, {
           approved: true,
@@ -573,58 +540,54 @@ describe("runFinderOrganizationTask", () => {
       });
       await expect(readFile(path.join(rootPath, "Images", "photo.png"), "utf8"))
         .resolves.toBe("image");
-    } finally {
-      await rm(rootPath, { recursive: true, force: true });
-    }
+    });
   });
 
   it("performs a Finder item drag/drop and verifies the file moved before organizing the rest", async () => {
-    const rootPath = await createFixture();
-    const actions: DesktopExecutableAction[] = [];
-    const layoutRequests: Array<{ folderPath: string; itemNames: readonly string[] }> = [];
-    const desktopClient = createFinderDesktopClient({
-      rootPath,
-      targetPath: rootPath,
-      actions,
-      windowBounds: { x: 100, y: 120, width: 640, height: 480 },
-      onExecuteAction: async (action) => {
-        if (action.type !== "drag") {
-          return undefined;
+    await withFixture(async (rootPath) => {
+      const actions: DesktopExecutableAction[] = [];
+      const layoutRequests: Array<{ folderPath: string; itemNames: readonly string[] }> = [];
+      const desktopClient = createFinderDesktopClient({
+        rootPath,
+        targetPath: rootPath,
+        actions,
+        windowBounds: { x: 100, y: 120, width: 640, height: 480 },
+        onExecuteAction: async (action) => {
+          if (action.type !== "drag") {
+            return undefined;
+          }
+          await rename(path.join(rootPath, "photo.png"), path.join(rootPath, "Images", "photo.png"));
+          return { ok: true };
+        },
+        async getFinderItemLayout(folderPath: string, itemNames: readonly string[]) {
+          layoutRequests.push({ folderPath, itemNames: [...itemNames] });
+          await expect(stat(path.join(rootPath, "Images"))).resolves.toMatchObject({
+            isDirectory: expect.any(Function)
+          });
+
+          return {
+            source: "finder-applescript-layout" as const,
+            frontmostBundleId: "com.apple.finder",
+            folderPath,
+            items: [
+              {
+                path: path.join(rootPath, "photo.png"),
+                name: "photo.png",
+                kind: "file" as const,
+                center: { x: 160, y: 220 },
+                bounds: { x: 128, y: 188, width: 64, height: 64 }
+              },
+              {
+                path: path.join(rootPath, "Images"),
+                name: "Images",
+                kind: "directory" as const,
+                center: { x: 360, y: 220 },
+                bounds: { x: 328, y: 188, width: 64, height: 64 }
+              }
+            ]
+          };
         }
-        await rename(path.join(rootPath, "photo.png"), path.join(rootPath, "Images", "photo.png"));
-        return { ok: true };
-      },
-      async getFinderItemLayout(folderPath: string, itemNames: readonly string[]) {
-        layoutRequests.push({ folderPath, itemNames: [...itemNames] });
-        await expect(stat(path.join(rootPath, "Images"))).resolves.toMatchObject({
-          isDirectory: expect.any(Function)
-        });
-
-        return {
-          source: "finder-applescript-layout" as const,
-          frontmostBundleId: "com.apple.finder",
-          folderPath,
-          items: [
-            {
-              path: path.join(rootPath, "photo.png"),
-              name: "photo.png",
-              kind: "file" as const,
-              center: { x: 160, y: 220 },
-              bounds: { x: 128, y: 188, width: 64, height: 64 }
-            },
-            {
-              path: path.join(rootPath, "Images"),
-              name: "Images",
-              kind: "directory" as const,
-              center: { x: 360, y: 220 },
-              bounds: { x: 328, y: 188, width: 64, height: 64 }
-            }
-          ]
-        };
-      }
-    });
-
-    try {
+      });
       const events = await collectEvents(
         runFinderOrganizationTask(`拖放 Finder 测试文件夹 ${rootPath}`, {
           approved: true,
@@ -650,23 +613,19 @@ describe("runFinderOrganizationTask", () => {
       });
       await expectOrganizedFixture(rootPath);
       await expectOriginalFilesRemoved(rootPath, ["photo.png"]);
-    } finally {
-      await rm(rootPath, { recursive: true, force: true });
-    }
+    });
   });
 
   it("fails closed without organizing files when Finder item layout is blocked", async () => {
-    const rootPath = await createFixture();
-    const desktopClient = createFinderDesktopClient({
-      rootPath,
-      targetPath: rootPath,
-      windowBounds: { x: 100, y: 120, width: 640, height: 480 },
-      async getFinderItemLayout() {
-        throw new Error("Automation permission is required to read Finder item layout.");
-      }
-    });
-
-    try {
+    await withFixture(async (rootPath) => {
+      const desktopClient = createFinderDesktopClient({
+        rootPath,
+        targetPath: rootPath,
+        windowBounds: { x: 100, y: 120, width: 640, height: 480 },
+        async getFinderItemLayout() {
+          throw new Error("Automation permission is required to read Finder item layout.");
+        }
+      });
       const events = await collectEvents(
         runFinderOrganizationTask(`拖放 Finder 测试文件夹 ${rootPath}`, {
           approved: true,
@@ -686,25 +645,21 @@ describe("runFinderOrganizationTask", () => {
         actionType: "move_file"
       }));
       expect(await readdir(rootPath)).toEqual(ORIGINAL_FIXTURE_FILES);
-    } finally {
-      await rm(rootPath, { recursive: true, force: true });
-    }
+    });
   });
 
   it("records a permission-blocked Finder drag probe without skipping safe organization", async () => {
-    const rootPath = await createFixture();
-    const desktopClient = createFinderDesktopClient({
-      rootPath,
-      targetPath: rootPath,
-      windowBounds: { x: 100, y: 120, width: 640, height: 480 },
-      onExecuteAction: async (action) => (
-        action.type === "drag"
-          ? { ok: false, message: "Accessibility permission is required for skfiy." }
-          : undefined
-      )
-    });
-
-    try {
+    await withFixture(async (rootPath) => {
+      const desktopClient = createFinderDesktopClient({
+        rootPath,
+        targetPath: rootPath,
+        windowBounds: { x: 100, y: 120, width: 640, height: 480 },
+        onExecuteAction: async (action) => (
+          action.type === "drag"
+            ? { ok: false, message: "Accessibility permission is required for skfiy." }
+            : undefined
+        )
+      });
       const events = await collectEvents(
         runFinderOrganizationTask(`探测 Finder 拖拽测试文件夹 ${rootPath}`, {
           approved: true,
@@ -723,23 +678,19 @@ describe("runFinderOrganizationTask", () => {
       });
       await expect(readFile(path.join(rootPath, "Images", "photo.png"), "utf8"))
         .resolves.toBe("image");
-    } finally {
-      await rm(rootPath, { recursive: true, force: true });
-    }
+    });
   });
 
   it("emits Finder semantic selection context when the desktop client can read it", async () => {
-    const rootPath = await createFixture();
-    const desktopClient = createFinderDesktopClient({
-      targetPath: rootPath,
-      selection: [{
-        path: path.join(rootPath, "photo.png"),
-        name: "photo.png",
-        kind: "file"
-      }]
-    });
-
-    try {
+    await withFixture(async (rootPath) => {
+      const desktopClient = createFinderDesktopClient({
+        targetPath: rootPath,
+        selection: [{
+          path: path.join(rootPath, "photo.png"),
+          name: "photo.png",
+          kind: "file"
+        }]
+      });
       const events = await collectEvents(
         runFinderOrganizationTask(`整理 Finder 测试文件夹 ${rootPath}`, {
           approved: true,
@@ -762,15 +713,11 @@ describe("runFinderOrganizationTask", () => {
           ]
         }
       });
-    } finally {
-      await rm(rootPath, { recursive: true, force: true });
-    }
+    });
   });
 
   it("fails closed instead of overwriting an existing destination file", async () => {
-    const rootPath = await createFixture();
-
-    try {
+    await withFixture(async (rootPath) => {
       await mkdir(path.join(rootPath, "Images"), { recursive: true });
       await writeFile(path.join(rootPath, "Images", "photo.png"), "existing");
 
@@ -787,8 +734,6 @@ describe("runFinderOrganizationTask", () => {
         .resolves.toBe("existing");
       await expect(readFile(path.join(rootPath, "photo.png"), "utf8"))
         .resolves.toBe("image");
-    } finally {
-      await rm(rootPath, { recursive: true, force: true });
-    }
+    });
   });
 });
