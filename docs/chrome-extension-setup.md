@@ -314,41 +314,20 @@ the heartbeat file matches the loaded `chrome-extension://.../` origin, and the
 read-only `skfiy.page_control.health` protocol is available when the extension
 lane runs.
 
-## Chromium Dashboard Validation
+## Chromium Validation
 
-Use Chromium for dashboard web-control validation. Do not run this path against
-the user's primary branded Chrome profile unless the test is explicitly scoped
-to that browser.
-
-The current manually installed Chromium extension id used for validation is:
-
-```text
-plcpkkhlcacihjfohlojdknnkademlno
-```
-
-Before launching dashboard actions, verify Chromium has a Native Messaging
-manifest for that id. This check is read-only:
+Use Chromium and a disposable `http://127.0.0.1` or `https://` page for Chrome
+smoke validation. Install the Native Messaging host for that local extension id,
+grant site access for the disposable host, approve the skfiy host policy, and
+run:
 
 ```bash
-CHROMIUM_HOST="$HOME/Library/Application Support/Chromium/NativeMessagingHosts/com.sskift.skfiy.json" node -e 'const fs=require("fs"); const id="plcpkkhlcacihjfohlojdknnkademlno"; const p=process.env.CHROMIUM_HOST; const m=JSON.parse(fs.readFileSync(p,"utf8")); if (m.name!=="com.sskift.skfiy" || m.type!=="stdio" || !String(m.path||"").endsWith("/dist/skfiy") || !Array.isArray(m.allowed_origins) || !m.allowed_origins.includes(`chrome-extension://${id}/`)) { throw new Error(`Chromium native host manifest does not match ${id}: ${p}`); } console.log(`Chromium native host manifest ok: ${p}`);'
+npm run smoke:chrome -- --app dist/skfiy.app --extension-id <extension-id> --extension-chrome-app "Chromium"
 ```
 
-Open a disposable `http://127.0.0.1` or `https://` test page in Chromium, grant
-the skfiy extension site access for that host, approve the skfiy host policy for
-the current turn, and click **Refresh host policy** or **Check heartbeat** in
-the extension popup. Then run the Chrome smoke with Chromium selected:
-
-```bash
-npm run smoke:chrome -- \
-  --app dist/skfiy.app \
-  --extension-id plcpkkhlcacihjfohlojdknnkademlno \
-  --extension-chrome-app "Chromium"
-```
-
-Add `--require-passed` only after the active Chromium tab is a disposable page
-that can safely receive observe, fill, click, submit, and scroll actions. The
-dashboard smoke no longer performs this installed-extension action loop; it
-stays focused on the built loopback Dashboard and current snapshot shell.
+Add `--require-passed` only after the active tab is safe to observe and receive
+page actions. Do not run this path against the user's primary branded Chrome
+profile unless that browser is the explicit target.
 
 ## Common Blockers
 

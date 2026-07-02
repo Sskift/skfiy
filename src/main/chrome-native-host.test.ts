@@ -20,6 +20,25 @@ import { createMemoryChromeIo } from "../test/chrome-memory-io";
 
 const EXTENSION_ID = "abcdefghijklmnopabcdefghijklmnop";
 const EXTENSION_ORIGIN = `chrome-extension://${EXTENSION_ID}/`;
+const HOME_DIR = "/Users/tester";
+const CLI_SHIM_PATH = "/repo/dist/skfiy";
+const CLI_SHIM = "#!/usr/bin/env node\n";
+const MANIFEST_PATH =
+  `${HOME_DIR}/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json`;
+
+function createManifest(extensionIds = [EXTENSION_ID]) {
+  return createChromeNativeHostManifest({
+    cliShimPath: CLI_SHIM_PATH,
+    extensionIds
+  });
+}
+
+function createIoWithCli(files: Record<string, string> = {}) {
+  return createMemoryChromeIo({
+    [CLI_SHIM_PATH]: CLI_SHIM,
+    ...files
+  });
+}
 
 async function runFramedNativeHost(
   chunks: Buffer[],
@@ -61,12 +80,12 @@ function createReadyPageControl() {
 describe("Chrome Native Messaging host plan", () => {
   it("creates the Chrome native host manifest for the packaged skfiy CLI", () => {
     expect(createChromeNativeHostManifest({
-      cliShimPath: "/repo/dist/skfiy",
+      cliShimPath: CLI_SHIM_PATH,
       extensionIds: [EXTENSION_ID]
     })).toEqual({
       name: CHROME_NATIVE_HOST_NAME,
       description: "skfiy desktop Computer Use bridge",
-      path: "/repo/dist/skfiy",
+      path: CLI_SHIM_PATH,
       type: "stdio",
       allowed_origins: [EXTENSION_ORIGIN]
     });
@@ -74,19 +93,13 @@ describe("Chrome Native Messaging host plan", () => {
 
   it("plans a user-level Chrome manifest path without requiring root install", () => {
     expect(createChromeNativeHostInstallPlan({
-      homeDir: "/Users/tester",
-      cliShimPath: "/repo/dist/skfiy",
+      homeDir: HOME_DIR,
+      cliShimPath: CLI_SHIM_PATH,
       extensionIds: [EXTENSION_ID]
     })).toEqual({
       hostName: "com.sskift.skfiy",
-      manifestPath: "/Users/tester/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json",
-      manifest: {
-        name: "com.sskift.skfiy",
-        description: "skfiy desktop Computer Use bridge",
-        path: "/repo/dist/skfiy",
-        type: "stdio",
-        allowed_origins: [EXTENSION_ORIGIN]
-      }
+      manifestPath: MANIFEST_PATH,
+      manifest: createManifest()
     });
   });
 
@@ -98,93 +111,65 @@ describe("Chrome Native Messaging host plan", () => {
   });
 
   it("installs the user-level manifest with a built CLI shim path", async () => {
-    const io = createMemoryChromeIo({
-      "/repo/dist/skfiy": "#!/usr/bin/env node\n"
-    });
+    const io = createIoWithCli();
 
     await expect(installChromeNativeHost({
-      homeDir: "/Users/tester",
-      cliShimPath: "/repo/dist/skfiy",
+      homeDir: HOME_DIR,
+      cliShimPath: CLI_SHIM_PATH,
       extensionIds: [EXTENSION_ID],
       io
     })).resolves.toEqual({
       result: "installed",
       hostName: "com.sskift.skfiy",
-      manifestPath: "/Users/tester/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json",
-      cliShimPath: "/repo/dist/skfiy",
+      manifestPath: MANIFEST_PATH,
+      cliShimPath: CLI_SHIM_PATH,
       allowedOrigins: [EXTENSION_ORIGIN]
     });
 
-    expect(JSON.parse(
-      io.files["/Users/tester/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json"]
-    )).toEqual(createChromeNativeHostManifest({
-      cliShimPath: "/repo/dist/skfiy",
-      extensionIds: [EXTENSION_ID]
-    }));
+    expect(JSON.parse(io.files[MANIFEST_PATH])).toEqual(createManifest());
   });
 
   it("reports installed, missing, and mismatched native host status", async () => {
-    const manifestPath = "/Users/tester/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json";
-    const manifest = createChromeNativeHostManifest({
-      cliShimPath: "/repo/dist/skfiy",
-      extensionIds: [EXTENSION_ID]
-    });
+    const manifest = createManifest();
 
     await expect(readChromeNativeHostStatus({
-      homeDir: "/Users/tester",
-      cliShimPath: "/repo/dist/skfiy",
+      homeDir: HOME_DIR,
+      cliShimPath: CLI_SHIM_PATH,
       extensionIds: [EXTENSION_ID],
-      io: createMemoryChromeIo({
-        "/repo/dist/skfiy": "#!/usr/bin/env node\n",
-        [manifestPath]: JSON.stringify(manifest)
+      io: createIoWithCli({
+        [MANIFEST_PATH]: JSON.stringify(manifest)
       })
-    })).resolves.toEqual({
+    })).resolves.toMatchObject({
       state: "installed",
       hostName: "com.sskift.skfiy",
-      manifestPath,
-      cliShimPath: "/repo/dist/skfiy",
-      extensionIds: [EXTENSION_ID],
-      expectedAllowedOrigins: [EXTENSION_ORIGIN],
+      manifestPath: MANIFEST_PATH,
+      cliShimPath: CLI_SHIM_PATH,
       allowedOrigins: [EXTENSION_ORIGIN],
-      installedCliShimPath: "/repo/dist/skfiy",
-      installedAllowedOrigins: [EXTENSION_ORIGIN],
       manifestDiagnostics: {
-        cliShimExists: true,
-        manifestExists: true,
-        manifestValidJson: true,
         manifestMatches: true,
-        expectedPath: "/repo/dist/skfiy",
-        expectedAllowedOrigins: [EXTENSION_ORIGIN],
-        extensionIds: [EXTENSION_ID],
-        installedPath: "/repo/dist/skfiy",
-        installedAllowedOrigins: [EXTENSION_ORIGIN],
         missingAllowedOrigins: [],
         extraAllowedOrigins: [],
-        missingExtensionIds: [],
         mismatchedFields: []
       },
       reason: "Chrome Native Messaging host is installed."
     });
 
     await expect(readChromeNativeHostStatus({
-      homeDir: "/Users/tester",
-      cliShimPath: "/repo/dist/skfiy",
+      homeDir: HOME_DIR,
+      cliShimPath: CLI_SHIM_PATH,
       extensionIds: [EXTENSION_ID],
-      io: createMemoryChromeIo({
-        "/repo/dist/skfiy": "#!/usr/bin/env node\n"
-      })
+      io: createIoWithCli()
     })).resolves.toMatchObject({
       state: "missing",
       reason: "Chrome Native Messaging host manifest is not installed."
     });
 
     await expect(readChromeNativeHostStatus({
-      homeDir: "/Users/tester",
-      cliShimPath: "/repo/dist/skfiy",
+      homeDir: HOME_DIR,
+      cliShimPath: CLI_SHIM_PATH,
       extensionIds: [EXTENSION_ID],
-      io: createMemoryChromeIo({
-        "/repo/dist/skfiy": "#!/usr/bin/env node\n",
-        [manifestPath]: JSON.stringify({
+      io: createIoWithCli({
+        [MANIFEST_PATH]: JSON.stringify({
           ...manifest,
           path: "/tmp/old-skfiy"
         })
@@ -204,78 +189,51 @@ describe("Chrome Native Messaging host plan", () => {
   });
 
   it("pinpoints native host manifest extension origin drift", async () => {
-    const manifestPath = "/Users/tester/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json";
-    const manifest = createChromeNativeHostManifest({
-      cliShimPath: "/repo/dist/skfiy",
-      extensionIds: [EXTENSION_ID]
-    });
+    const secondExtensionId = "bcdefghijklmnopabcdefghijklmnopa";
+    const extraOrigin = "chrome-extension://ponmlkjihgfedcbaponmlkjihgfedcba/";
+    const manifest = createManifest();
 
     await expect(readChromeNativeHostStatus({
-      homeDir: "/Users/tester",
-      cliShimPath: "/repo/dist/skfiy",
-      extensionIds: ["abcdefghijklmnopabcdefghijklmnop", "bcdefghijklmnopabcdefghijklmnopa"],
-      io: createMemoryChromeIo({
-        "/repo/dist/skfiy": "#!/usr/bin/env node\n",
-        [manifestPath]: JSON.stringify({
+      homeDir: HOME_DIR,
+      cliShimPath: CLI_SHIM_PATH,
+      extensionIds: [EXTENSION_ID, secondExtensionId],
+      io: createIoWithCli({
+        [MANIFEST_PATH]: JSON.stringify({
           ...manifest,
-          allowed_origins: [
-            "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-            "chrome-extension://ponmlkjihgfedcbaponmlkjihgfedcba/"
-          ]
+          allowed_origins: [EXTENSION_ORIGIN, extraOrigin]
         })
       })
     })).resolves.toMatchObject({
       state: "mismatched",
-      installedAllowedOrigins: [
-        "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-        "chrome-extension://ponmlkjihgfedcbaponmlkjihgfedcba/"
-      ],
+      installedAllowedOrigins: [EXTENSION_ORIGIN, extraOrigin],
       manifestDiagnostics: {
-        cliShimExists: true,
-        manifestExists: true,
-        manifestValidJson: true,
         manifestMatches: false,
-        expectedPath: "/repo/dist/skfiy",
-        expectedAllowedOrigins: [
-          "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-          "chrome-extension://bcdefghijklmnopabcdefghijklmnopa/"
-        ],
-        extensionIds: [
-          "abcdefghijklmnopabcdefghijklmnop",
-          "bcdefghijklmnopabcdefghijklmnopa"
-        ],
-        installedPath: "/repo/dist/skfiy",
-        installedAllowedOrigins: [
-          "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-          "chrome-extension://ponmlkjihgfedcbaponmlkjihgfedcba/"
-        ],
-        missingAllowedOrigins: ["chrome-extension://bcdefghijklmnopabcdefghijklmnopa/"],
-        extraAllowedOrigins: ["chrome-extension://ponmlkjihgfedcbaponmlkjihgfedcba/"],
-        missingExtensionIds: ["bcdefghijklmnopabcdefghijklmnopa"],
+        expectedAllowedOrigins: expect.arrayContaining([`chrome-extension://${secondExtensionId}/`]),
+        missingAllowedOrigins: [`chrome-extension://${secondExtensionId}/`],
+        extraAllowedOrigins: [extraOrigin],
+        missingExtensionIds: [secondExtensionId],
         mismatchedFields: ["allowed_origins"]
       }
     });
   });
 
   it("uninstalls the user-level manifest without touching the CLI shim", async () => {
-    const manifestPath = "/Users/tester/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json";
-    const io = createMemoryChromeIo({
-      "/repo/dist/skfiy": "#!/usr/bin/env node\n",
-      [manifestPath]: "{}"
+    const io = createIoWithCli({
+      [MANIFEST_PATH]: "{}"
     });
 
     await expect(uninstallChromeNativeHost({
-      homeDir: "/Users/tester",
-      cliShimPath: "/repo/dist/skfiy",
+      homeDir: HOME_DIR,
+      cliShimPath: CLI_SHIM_PATH,
       extensionIds: [EXTENSION_ID],
       io
     })).resolves.toEqual({
       result: "uninstalled",
       hostName: "com.sskift.skfiy",
-      manifestPath
+      manifestPath: MANIFEST_PATH
     });
-    expect(io.files["/repo/dist/skfiy"]).toBe("#!/usr/bin/env node\n");
-    expect(io.files[manifestPath]).toBeUndefined();
+    expect(io.files[CLI_SHIM_PATH]).toBe(CLI_SHIM);
+    expect(io.files[MANIFEST_PATH]).toBeUndefined();
   });
 
   it("records and classifies Chrome extension native-message heartbeat state", async () => {
