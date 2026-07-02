@@ -1,7 +1,7 @@
 # skfiy
 
 skfiy is a local-first macOS desktop pet that fronts a Background Agent, with a
-packaged CLI, local Dashboard, and app adapters for local experiments. The pet's
+packaged CLI, local Dashboard, and adapters for validated local routes. The pet's
 primary job is ordinary assistant conversation through a selected provider
 (Codex, Claude Code, or Hermes). When the Background Agent explicitly asks
 skfiy for desktop control, skfiy turns that bounded intent into a permissioned
