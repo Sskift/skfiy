@@ -156,27 +156,11 @@ blocked with `chrome-capture-permission-missing`. On `chrome://`, `file://`,
 extension pages, or other non-HTTP pages, structured page actions may remain
 unavailable.
 
-## Pet Agent Page Context
-
-The pet's Background Agent can receive bounded Browser Context from the Chrome
-extension when the current tab is an `http` or `https` page and pageControl has
-observed it through the Native Messaging bridge.
-
-Browser Context readiness is separate from both pet chat and screenshot
-readiness. The skfiy host policy must allow the current host, and Chrome's
-optional host permission must be granted for that site before the extension can
-collect current-tab DOM text. Screenshot capture can still be blocked while DOM
-observation and page actions are ready.
-
-When Browser Context is ready, the agent prompt receives the current page URL,
-title, observed timestamp, state, and a bounded visible-text excerpt. When it is
-blocked, stale, missing, or unavailable, pet chat continues without page text and
-the dashboard reports the typed state, blocker reason, and next action.
-
-For machine probes, the background worker and content script both respond to the
-read-only `skfiy.page_control.health` message. The response includes the
-page-control protocol name, manifest/permission model, `content-script.js`
-wire-up, current readiness, blockers, and next action. This health check never
+When Browser Context is ready, the Background Agent prompt receives the current
+page URL, title, observed timestamp, state, and a bounded visible-text excerpt.
+When it is blocked, stale, missing, or unavailable, pet chat continues without
+page text and Dashboard reports the typed state, blocker reason, and next
+action. For machine probes, `skfiy.page_control.health` is read-only and never
 calls `chrome.permissions.request`; missing site access remains a typed blocker
 until the operator grants it.
 

@@ -15,15 +15,6 @@ new route has an adapter contract, policy checks, and quiet validation.
 Generic visible-app control remains a staged readiness gap, not a permanent
 Computer Use boundary.
 
-The first version keeps the public surface narrow while the control loop is
-hardened: the desktop pet opens the Background Agent, app policy gates any
-desktop-control intent, Computer Use is a tool the agent can invoke, and task
-state remains visible in the floating companion. The pet art is now
-manifest-driven and separate from the backend: skfiy first looks for a local
-`luoxiaohei-local` skin pack under the user's Application Support directory,
-then falls back to bundled original skins when no local origin art has been
-imported.
-
 ## Documentation Map
 
 - [docs/README.md](docs/README.md): repository documentation index, archive

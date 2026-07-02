@@ -12,7 +12,7 @@ const DEFAULT_ROOT_DIR = path.resolve(SCRIPT_DIR, "..");
 const APP_BUNDLE_NAME = "skfiy.app";
 const BUNDLE_IDENTIFIER = "com.sskift.skfiy";
 const APPLE_EVENTS_USAGE_DESCRIPTION = "skfiy needs permission to control Finder when you approve Computer Use file organization tasks.";
-export const ELECTRON_APP_COPY_OPTIONS = {
+const ELECTRON_APP_COPY_OPTIONS = {
   recursive: true,
   verbatimSymlinks: true
 };
@@ -96,7 +96,7 @@ async function packageMacosApp({
   return plan;
 }
 
-export function createAdhocCodeSignCommand(appPath) {
+function createAdhocCodeSignCommand(appPath) {
   return {
     command: "codesign",
     args: [

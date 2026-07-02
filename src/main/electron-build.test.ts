@@ -18,10 +18,6 @@ describe("Electron build wiring", () => {
     expect(packageJson.scripts["package:mac"]).toBe("node scripts/package-macos-app.mjs");
     expect(packageJson.scripts.build).toContain("npm run package:mac");
     expect(packageJson.bin?.skfiy).toBe("bin/skfiy.mjs");
-    expect(packaging.ELECTRON_APP_COPY_OPTIONS).toMatchObject({
-      recursive: true,
-      verbatimSymlinks: true
-    });
     expect(packagePlan).toMatchObject({
       appBundlePath: "/repo/dist/skfiy.app",
       adhocSignCommand: {
@@ -60,9 +56,6 @@ describe("Electron build wiring", () => {
     );
     expect(packagePlan.nestedCodePaths).toContain(
       "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper"
-    );
-    expect(packaging.createAdhocCodeSignCommand("/repo/dist/skfiy.app")).toEqual(
-      packagePlan.adhocSignCommand
     );
     expect(packaging.createNativeMessagingSafeCliShim(
       "#!/usr/bin/env node\nconsole.log('ok');\n",

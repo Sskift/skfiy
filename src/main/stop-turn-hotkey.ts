@@ -1,6 +1,6 @@
 export const STOP_TURN_ACCELERATOR = "Control+Alt+Shift+Esc";
-export const STOP_TURN_LABEL = "Ctrl Opt Shift Esc";
-export const STOP_TURN_CHANNEL = "skfiy:stop-turn-hotkey";
+const STOP_TURN_LABEL = "Ctrl Opt Shift Esc";
+const STOP_TURN_CHANNEL = "skfiy:stop-turn-hotkey";
 
 export interface StopTurnHotkeyStatus {
   accelerator: string;

@@ -1,4 +1,4 @@
-export const COMMON_SENSITIVE_TITLE_PATTERNS: readonly RegExp[] = [
+const COMMON_SENSITIVE_TITLE_PATTERNS: readonly RegExp[] = [
   /password/i,
   /passcode/i,
   /passkey/i,
@@ -11,7 +11,7 @@ export const COMMON_SENSITIVE_TITLE_PATTERNS: readonly RegExp[] = [
   /checkout/i
 ];
 
-export const COMMON_SENSITIVE_TEXT_PATTERNS: readonly RegExp[] = [
+const COMMON_SENSITIVE_TEXT_PATTERNS: readonly RegExp[] = [
   /password/i,
   /passphrase/i,
   /passcode/i,

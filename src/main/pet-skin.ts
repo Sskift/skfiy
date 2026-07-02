@@ -99,15 +99,15 @@ const ANIMATED_RASTER_EXTENSIONS = new Set([
   ".webp"
 ]);
 
-export function createPetSkinsRootPath(homeDir: string): string {
+function createPetSkinsRootPath(homeDir: string): string {
   return path.join(homeDir, "Library", "Application Support", "skfiy", "skins");
 }
 
-export function createPetSkinDirectoryPath(homeDir: string, slug: string): string {
+function createPetSkinDirectoryPath(homeDir: string, slug: string): string {
   return path.join(createPetSkinsRootPath(homeDir), sanitizePetSkinSlug(slug));
 }
 
-export function createPetSkinManifestPath(homeDir: string, slug = LOCAL_ORIGIN_PET_SKIN_SLUG): string {
+function createPetSkinManifestPath(homeDir: string, slug = LOCAL_ORIGIN_PET_SKIN_SLUG): string {
   return path.join(createPetSkinDirectoryPath(homeDir, slug), "skin.pet.json");
 }
 
