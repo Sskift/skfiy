@@ -6,7 +6,6 @@ import type {
   DashboardSnapshot
 } from "./contracts";
 
-const EXTENSION_ID = "plcpkkhlcacihjfohlojdknnkademlno";
 const snapshot = createDashboardSnapshotFixture();
 
 describe("DashboardApp", () => {
@@ -32,41 +31,16 @@ function createDashboardSnapshotFixture(): DashboardSnapshot {
       schemaVersion: 1,
       bind: { host: "127.0.0.1", port: 52363 },
       url: "http://127.0.0.1:52363/",
-      auth: { mode: "optional-token", tokenPrinted: false }
+      auth: {}
     },
     runtimeHealth: {
-      app: { state: "installed" },
-      helper: { state: "installed" },
-      dashboard: { state: "running", url: "http://127.0.0.1:52363/" },
       extension: {
-        state: "connected",
-        liveConnection: "connected",
-        extensionIds: [EXTENSION_ID],
-        pageControl: {
-          state: "ready",
-          activeTab: { host: "127.0.0.1:52363", tabId: 42, scheme: "http" },
-          contentScript: { state: "loaded" },
-          capabilities: {
-            domActions: true,
-            observe: true,
-            click: true,
-            fill: true,
-            submit: true,
-            scroll: true,
-            screenshot: "background_required"
-          }
-        },
         browserContext: {
           state: "ready",
-          source: "runtime-health",
-          url: "http://127.0.0.1:52363/dashboard",
-          title: "skfiy Dashboard",
-          reason: "Current Chrome page context is ready."
+          title: "skfiy Dashboard"
         }
       },
-      nativeHost: { state: "installed" },
-      desktopSession: { state: "controllable" },
-      cli: { state: "installed" }
+      desktopSession: { state: "controllable" }
     },
     permissions: {
       screenRecording: "granted",
@@ -81,10 +55,7 @@ function createDashboardSnapshotFixture(): DashboardSnapshot {
       state: "empty",
       actionCount: 0
     },
-    longHorizon: {
-      state: "observing",
-      session: "money-run"
-    },
+    longHorizon: {},
     alerts: []
   };
 }
