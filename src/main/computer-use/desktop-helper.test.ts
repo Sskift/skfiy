@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DesktopHelperClient } from "./desktop-helper";
-import type { DesktopHelperProcessResult, ProcessRunner } from "./types";
+import type { DesktopExecutableAction, DesktopHelperProcessResult, ProcessRunner } from "./types";
 
 const HELPER_PATH = "/tmp/skfiy-helper";
 
@@ -605,78 +605,52 @@ describe("DesktopHelperClient", () => {
 
   it("rejects invalid action inputs before invoking the helper", async () => {
     const { calls, client } = createClientWithResponses([]);
-
-    await expect(client.executeAction({ type: "click", x: Number.NaN, y: 1 })).rejects.toThrow(
-      "x must be a finite number"
-    );
-    await expect(client.executeAction({ type: "type_text", text: "" })).rejects.toThrow(
-      "text must be a non-empty string"
-    );
-    await expect(client.executeAction({ type: "screenshot", outputPath: "" })).rejects.toThrow(
-      "outputPath must be a non-empty string"
-    );
-    await expect(
-      client.executeAction({ type: "activate_app", bundleId: "" })
-    ).rejects.toThrow("bundleId must be a non-empty string");
-    await expect(client.executeAction({ type: "press_key", key: "" })).rejects.toThrow(
-      "key must be a non-empty string"
-    );
-    await expect(
-      client.executeAction({
+    const cases: Array<[DesktopExecutableAction, string]> = [
+      [{ type: "click", x: Number.NaN, y: 1 }, "x must be a finite number"],
+      [{ type: "type_text", text: "" }, "text must be a non-empty string"],
+      [{ type: "screenshot", outputPath: "" }, "outputPath must be a non-empty string"],
+      [{ type: "activate_app", bundleId: "" }, "bundleId must be a non-empty string"],
+      [{ type: "press_key", key: "" }, "key must be a non-empty string"],
+      [{
         type: "observe_app",
         bundleId: "com.mitchellh.ghostty",
         screenshotOutputPath: ""
-      })
-    ).rejects.toThrow("screenshotOutputPath must be a non-empty string");
-    await expect(
-      client.executeAction({ type: "hotkey", key: "space", modifiers: [] })
-    ).rejects.toThrow("modifiers must include at least one modifier");
-    await expect(
-      client.executeAction({ type: "scroll", deltaX: Number.NaN, deltaY: 1 })
-    ).rejects.toThrow("deltaX must be a finite number");
-    await expect(
-      client.executeAction({
+      }, "screenshotOutputPath must be a non-empty string"],
+      [{ type: "hotkey", key: "space", modifiers: [] }, "modifiers must include at least one modifier"],
+      [{ type: "scroll", deltaX: Number.NaN, deltaY: 1 }, "deltaX must be a finite number"],
+      [{
         type: "drag",
         from: { x: 0, y: Number.NaN },
         to: { x: 1, y: 1 }
-      })
-    ).rejects.toThrow(
-      "from.y must be a finite number"
-    );
+      }, "from.y must be a finite number"]
+    ];
+
+    for (const [action, message] of cases) {
+      await expect(client.executeAction(action)).rejects.toThrow(message);
+    }
 
     expect(calls).toEqual([]);
   });
 
   it("rejects invalid helper method inputs before invoking the helper", async () => {
     const { calls, client } = createClientWithResponses([]);
+    const cases: Array<[() => Promise<unknown>, string]> = [
+      [() => client.click(Number.POSITIVE_INFINITY, 1), "x must be a finite number"],
+      [() => client.typeText(""), "text must be a non-empty string"],
+      [() => client.pressKey(""), "key must be a non-empty string"],
+      [() => client.activateApp(""), "bundleId must be a non-empty string"],
+      [() => client.screenshot(""), "outputPath must be a non-empty string"],
+      [() => client.getAppState("com.mitchellh.ghostty", ""), "screenshotOutputPath must be a non-empty string"],
+      [() => client.ocrImage(""), "inputPath must be a non-empty string"],
+      [() => client.selectInputSource(""), "sourceId must be a non-empty string"],
+      [() => client.pressShortcut("", ["control"]), "key must be a non-empty string"],
+      [() => client.pressShortcut("space", []), "modifiers must include at least one modifier"],
+      [() => client.pressShortcut("space", ["control", ""]), "modifier must be a non-empty string"]
+    ];
 
-    await expect(client.click(Number.POSITIVE_INFINITY, 1)).rejects.toThrow(
-      "x must be a finite number"
-    );
-    await expect(client.typeText("")).rejects.toThrow("text must be a non-empty string");
-    await expect(client.pressKey("")).rejects.toThrow("key must be a non-empty string");
-    await expect(client.activateApp("")).rejects.toThrow("bundleId must be a non-empty string");
-    await expect(client.screenshot("")).rejects.toThrow(
-      "outputPath must be a non-empty string"
-    );
-    await expect(client.getAppState("com.mitchellh.ghostty", "")).rejects.toThrow(
-      "screenshotOutputPath must be a non-empty string"
-    );
-    await expect(client.ocrImage("")).rejects.toThrow(
-      "inputPath must be a non-empty string"
-    );
-    await expect(client.selectInputSource("")).rejects.toThrow(
-      "sourceId must be a non-empty string"
-    );
-    await expect(client.pressShortcut("", ["control"])).rejects.toThrow(
-      "key must be a non-empty string"
-    );
-    await expect(client.pressShortcut("space", [])).rejects.toThrow(
-      "modifiers must include at least one modifier"
-    );
-    await expect(client.pressShortcut("space", ["control", ""])).rejects.toThrow(
-      "modifier must be a non-empty string"
-    );
+    for (const [call, message] of cases) {
+      await expect(call()).rejects.toThrow(message);
+    }
 
     expect(calls).toEqual([]);
   });
