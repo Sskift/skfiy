@@ -241,10 +241,6 @@ a:focus-visible {
   box-shadow: 0 14px 32px rgba(0, 0, 0, 0.18);
 }
 
-.skfiy-dashboard-card.card--tertiary {
-  background: #ffffff;
-}
-
 .skfiy-dashboard-card-header.card__header,
 .skfiy-dashboard-card-content.card__content {
   min-width: 0;
@@ -850,8 +846,7 @@ body {
   max-width: 1240px;
 }
 
-.skfiy-dashboard-card.card,
-.skfiy-dashboard-card.card--tertiary {
+.skfiy-dashboard-card.card {
   border: 1px solid var(--skfiy-line);
   color: var(--skfiy-text);
   background:

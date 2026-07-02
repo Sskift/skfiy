@@ -1690,32 +1690,11 @@ describe("Chrome extension background policy sync", () => {
         }
       }
     });
-    mock.chrome.tabs.get.mockImplementation(async (tabId) => {
-      if (tabId === 99) {
-        return {
-          id: 99,
-          windowId: 7,
-          url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyTargetTabId=42"
-        };
-      }
-      if (tabId === 42) {
-        return {
-          id: 42,
-          windowId: 7,
-          url: "http://127.0.0.1:63852/"
-        };
-      }
-      return undefined;
-    });
+    const wakeUrl = `${EXTENSION_ORIGIN}popup.html?skfiyWake=1&skfiyTargetTabId=42`;
+    setWakeTargetTabs(mock, wakeUrl);
     await importBackgroundWithMock(mock);
 
-    mock.chrome.tabs.onUpdated.listeners[0](99, {
-      status: "complete"
-    }, {
-      id: 99,
-      windowId: 7,
-      url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyTargetTabId=42"
-    });
+    triggerWakeUrl(mock, wakeUrl);
 
     await new Promise((resolve) => setTimeout(resolve, 200));
 
