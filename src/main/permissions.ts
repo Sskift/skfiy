@@ -1,6 +1,6 @@
 import type { PermissionState, PermissionSummary } from "./computer-use/types.js";
 
-export const UNKNOWN_PERMISSION_SUMMARY: PermissionSummary = {
+const UNKNOWN_PERMISSION_SUMMARY: PermissionSummary = {
   screenRecording: { state: "unknown" },
   accessibility: { state: "unknown" }
 };

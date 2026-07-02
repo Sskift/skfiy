@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-export const DASHBOARD_BUILD_IDENTITY_SCHEMA_VERSION = 1;
+const DASHBOARD_BUILD_IDENTITY_SCHEMA_VERSION = 1;
 export const STALE_DASHBOARD_BUILD_MISMATCH_CODE = "stale-dashboard-build-mismatch";
 
 export interface DashboardBuildIdentity {

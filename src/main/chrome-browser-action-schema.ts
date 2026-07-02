@@ -1,6 +1,6 @@
-export const CHROME_BROWSER_OBSERVE_TYPE = "skfiy.page.observe";
-export const CHROME_BROWSER_ACTION_TYPE = "skfiy.page.action";
-export const CHROME_BROWSER_SCREENSHOT_TYPE = "skfiy.page.screenshot";
+const CHROME_BROWSER_OBSERVE_TYPE = "skfiy.page.observe";
+const CHROME_BROWSER_ACTION_TYPE = "skfiy.page.action";
+const CHROME_BROWSER_SCREENSHOT_TYPE = "skfiy.page.screenshot";
 
 export interface ChromeBrowserMessage {
   schemaVersion: 1;

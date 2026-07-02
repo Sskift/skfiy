@@ -6,7 +6,7 @@ import {
   type DashboardBuildIdentity
 } from "./dashboard-runtime-identity.js";
 
-export const DASHBOARD_SERVER_STATE_SCHEMA_VERSION = 1;
+const DASHBOARD_SERVER_STATE_SCHEMA_VERSION = 1;
 
 export interface DashboardServerState {
   schemaVersion: typeof DASHBOARD_SERVER_STATE_SCHEMA_VERSION;

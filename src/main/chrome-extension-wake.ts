@@ -40,7 +40,10 @@ export function createChromeExtensionWakeUrl(
 }
 
 export async function openChromeExtensionUrl(url: string): Promise<void> {
-  const chromeAppName = readChromeExtensionOpenerAppName();
+  const configuredChromeAppName = process.env.SKFIY_CHROME_APP_NAME?.trim();
+  const chromeAppName = configuredChromeAppName && !configuredChromeAppName.startsWith("-")
+    ? configuredChromeAppName
+    : "Google Chrome";
 
   await new Promise<void>((resolve, reject) => {
     execFile("open", ["-a", chromeAppName, url], (error) => {
@@ -51,11 +54,6 @@ export async function openChromeExtensionUrl(url: string): Promise<void> {
       resolve();
     });
   });
-}
-
-export function readChromeExtensionOpenerAppName(env: NodeJS.ProcessEnv = process.env): string {
-  const configured = env.SKFIY_CHROME_APP_NAME?.trim();
-  return configured && !configured.startsWith("-") ? configured : "Google Chrome";
 }
 
 function requireChromeExtensionId(value: string): string {

@@ -81,7 +81,7 @@ export function createAppPolicySettingsStore(initialSettings: AppPolicySettings)
   };
 }
 
-export function isAppPolicy(value: unknown): value is AppPolicy {
+function isAppPolicy(value: unknown): value is AppPolicy {
   return value === "allow" || value === "ask" || value === "deny";
 }
 

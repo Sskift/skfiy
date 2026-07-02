@@ -70,7 +70,7 @@ export function summarizePlannerProviderSettings(
   };
 }
 
-export function isPlannerProviderMode(value: unknown): value is PlannerProviderMode {
+function isPlannerProviderMode(value: unknown): value is PlannerProviderMode {
   return (
     value === "local-deterministic"
     || value === "external-cua"

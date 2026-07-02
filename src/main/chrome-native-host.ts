@@ -8,9 +8,9 @@ import {
 } from "./chrome-host-policy.js";
 
 export const CHROME_NATIVE_HOST_NAME = "com.sskift.skfiy";
-export const CHROME_NATIVE_MESSAGE_SCHEMA_VERSION = 1;
+const CHROME_NATIVE_MESSAGE_SCHEMA_VERSION = 1;
 export const CHROME_NATIVE_MESSAGE_MAX_BYTES = 1024 * 1024;
-export const CHROME_NATIVE_RESPONSE_TYPE = "skfiy.native.response";
+const CHROME_NATIVE_RESPONSE_TYPE = "skfiy.native.response";
 export const CHROME_EXTENSION_CONNECTION_TTL_SECONDS = 300;
 
 const CHROME_NATIVE_BRIDGE_MESSAGE_TYPES = new Set([

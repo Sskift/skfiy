@@ -2,9 +2,9 @@ import { parseChromePageIntent } from "./orchestrator/chrome-task.js";
 import { parseFinderOrganizationIntent } from "./orchestrator/finder-task.js";
 import { parseTerminalIntent } from "../shared/terminal-intent.js";
 
-export const GHOSTTY_BUNDLE_ID = "com.mitchellh.ghostty";
-export const CHROME_BUNDLE_ID = "com.google.Chrome";
-export const FINDER_BUNDLE_ID = "com.apple.finder";
+const GHOSTTY_BUNDLE_ID = "com.mitchellh.ghostty";
+const CHROME_BUNDLE_ID = "com.google.Chrome";
+const FINDER_BUNDLE_ID = "com.apple.finder";
 const GENERIC_VISIBLE_APP_CLARIFICATION_REASON =
   "Generic visible-app control is a staged Computer Use readiness gap. Name a verified route (Ghostty, Chrome/Chromium, Finder, or money-run supervision) or wait for an adapter contract and quiet route validation.";
 

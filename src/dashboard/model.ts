@@ -252,7 +252,7 @@ function readHealthTone(health: string): Tone {
   return "warning";
 }
 
-export function readLatestMessage(snapshot: DashboardSnapshot): string {
+function readLatestMessage(snapshot: DashboardSnapshot): string {
   return readString(snapshot.currentTurn.latestMessage)
     ?? readString(snapshot.replay.latestMessage)
     ?? "Ready for an agent or Computer Use turn.";

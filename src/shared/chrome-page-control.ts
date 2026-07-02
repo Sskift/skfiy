@@ -25,7 +25,7 @@ export function readChromePageControlBlockerCodes(
     : [];
 }
 
-export function readChromePageControlPermissionOriginHost(origin: unknown): string | undefined {
+function readChromePageControlPermissionOriginHost(origin: unknown): string | undefined {
   const value = readString(origin);
   if (!value) {
     return undefined;
