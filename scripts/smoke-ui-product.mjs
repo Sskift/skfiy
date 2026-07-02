@@ -93,19 +93,19 @@ function classifyUiSmokeState(state, requiredLabels = REQUIRED_PERMISSION_LABELS
     return "failed";
   }
 
-  if (!hasPetDragEvidence(state.petDrag)) {
+  if (state.petDrag?.result !== "passed") {
     return "missing-pet-drag";
   }
 
-  if (hasBlockedDesktopSessionEvidence(state.desktopSessionDiagnostics)) {
+  if (state.desktopSessionDiagnostics?.state === "blocked") {
     return "desktop-session-blocked";
   }
 
-  if (!hasStopTurnBehaviorEvidence(state.stopTurnBehavior)) {
+  if (state.stopTurnBehavior?.result !== "passed") {
     return "missing-stop-turn-behavior";
   }
 
-  if (!hasAssistantConversationEvidence(state.assistantConversation)) {
+  if (state.assistantConversation?.result !== "passed") {
     return "missing-assistant-conversation";
   }
 
@@ -210,14 +210,6 @@ function hasAllRequiredPermissionsGranted(permissions) {
   );
 }
 
-function hasBlockedDesktopSessionEvidence(diagnostics) {
-  return Boolean(
-    diagnostics &&
-      typeof diagnostics === "object" &&
-      diagnostics.state === "blocked"
-  );
-}
-
 function hasRequiredPermissionSettingTargets(permissionSettingTargets) {
   if (!Array.isArray(permissionSettingTargets)) {
     return false;
@@ -230,18 +222,6 @@ function hasRequiredPermissionSettingTargets(permissionSettingTargets) {
       && target?.buttonLabel === required.buttonLabel
     )
   );
-}
-
-function hasPetDragEvidence(petDrag) {
-  return petDrag?.result === "passed";
-}
-
-function hasStopTurnBehaviorEvidence(value) {
-  return value?.result === "passed";
-}
-
-function hasAssistantConversationEvidence(value) {
-  return value?.result === "passed";
 }
 
 async function main() {

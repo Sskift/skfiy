@@ -140,7 +140,8 @@ function classifyDashboardSmokeState(state) {
 
   if (
     state.shellResponse?.status !== 200
-    || !hasDashboardShellEvidence(shellBody, state.reactContentReady)
+    || state.reactContentReady !== true
+    || !hasReactDashboardShell(shellBody)
   ) {
     return "failed";
   }
@@ -327,12 +328,7 @@ function sameBind(left, right) {
   return left?.host === right?.host && left?.port === right?.port;
 }
 
-function hasDashboardShellEvidence(shellBody, reactContentReady) {
-  return hasReactDashboardShellEvidence(shellBody)
-    && reactContentReady === true;
-}
-
-function hasReactDashboardShellEvidence(shellBody) {
+function hasReactDashboardShell(shellBody) {
   return shellBody.includes("<!doctype html>")
     && shellBody.includes("<title>skfiy dashboard</title>")
     && shellBody.includes('id="dashboard-root"')
