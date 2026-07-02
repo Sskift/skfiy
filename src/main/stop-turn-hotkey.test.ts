@@ -52,7 +52,7 @@ describe("registerStopTurnHotkey", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it("reports the runtime registration state for product-path smoke tests", () => {
+  it("reports the runtime registration state", () => {
     expect(readStopTurnHotkeyStatus(true)).toEqual({
       accelerator: STOP_TURN_ACCELERATOR,
       label: "Ctrl Opt Shift Esc",

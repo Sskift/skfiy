@@ -194,9 +194,7 @@ export function createDashboardPageControlSummary(
   return {
     schemaVersion: typeof pageControl.schemaVersion === "number" ? pageControl.schemaVersion : 1,
     state,
-    source: source === "chrome-smoke"
-      ? readNonEmptyStringValue(pageControl.source) ?? source
-      : source,
+    source,
     capable: typeof pageControl.capable === "boolean"
       ? pageControl.capable
       : isDashboardPageControlCapable(state, capabilities),
