@@ -66,7 +66,7 @@ function parseDashboardSmokeArgs(argv, defaults) {
 function createDashboardHelpText(defaults) {
   return `Usage: npm run smoke:dashboard -- [options]
 
-Runs the built skfiy CLI through the dashboard smoke lane:
+Runs the built skfiy CLI through the quiet dashboard smoke lane:
 dist/skfiy -> skfiy dashboard --no-open --port 0 --json -> loopback dashboard server.
 
 Options:

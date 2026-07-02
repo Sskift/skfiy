@@ -2,10 +2,10 @@
 import { pathToFileURL } from "node:url";
 
 const BLOCKER_REASONS = {
-  chrome: "smoke:chrome foreground Chrome/skfiy lane is disabled in the quiet Repair Gate.",
+  chrome: "smoke:chrome app/browser control lane is disabled in the quiet Repair Gate.",
   finder: "smoke:finder field lane requires manual desktop control and is disabled in the quiet Repair Gate.",
   ghostty: "smoke:ghostty field lane requires manual desktop control and is disabled in the quiet Repair Gate.",
-  ui: "smoke:ui foreground packaged-app lane is disabled in the quiet Repair Gate."
+  ui: "smoke:ui packaged-app control lane is disabled in the quiet Repair Gate."
 };
 
 function parseFieldBlockerArgs(argv) {

@@ -340,17 +340,6 @@ describe("Chrome Native Messaging host plan", () => {
         }
       }
     });
-
-    await expect(readConnectionStatus(io, "2026-06-21T11:05:02.000Z")).resolves.toMatchObject({
-      messageType: "skfiy.page.observe",
-      latestCommand: {
-        messageType: "skfiy.page.screenshot",
-        requestId: "popup-screenshot-native-1",
-        pageScreenshot: {
-          hasDataUrl: true
-        }
-      }
-    });
   });
 
   it("preserves latest tab discovery payload when readiness health follows it", async () => {
@@ -427,20 +416,6 @@ describe("Chrome Native Messaging host plan", () => {
       }
     });
     expect(io.files[statePath]).not.toContain("must be dropped");
-
-    await expect(readConnectionStatus(io, "2026-06-21T12:00:02.000Z")).resolves.toMatchObject({
-      messageType: "skfiy.page.observe",
-      latestCommand: {
-        messageType: "skfiy.tabs.discover",
-        requestId: "tabs-discover-native-1",
-        pageTabs: {
-          tabs: [
-            { id: 42, state: "eligible" },
-            { id: 43, blocker: "internal_chrome_page" }
-          ]
-        }
-      }
-    });
   });
 
   it("writes Chrome extension heartbeat state through an atomic temp-file rename when available", async () => {

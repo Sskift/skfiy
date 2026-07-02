@@ -31,8 +31,8 @@ async function runScriptModuleExpression(fileName: string, expression: string) {
   return stdout;
 }
 
-describe("product smoke scripts", () => {
-  it("reports quiet typed blockers for foreground lanes", async () => {
+describe("quiet smoke scripts", () => {
+  it("reports quiet typed blockers for control lanes", async () => {
     const scriptPath = path.join(process.cwd(), "scripts/smoke-field-blocker.mjs");
     const moneyRunScriptPath = path.join(process.cwd(), "scripts/smoke-money-run-supervision.mjs");
     const [ghostty, finder, moneyRun, ui, chrome] = await Promise.all([
@@ -61,12 +61,12 @@ describe("product smoke scripts", () => {
     expect(JSON.parse(ui.stdout)).toEqual({
       lane: "ui",
       result: "blocked",
-      reason: "smoke:ui foreground packaged-app lane is disabled in the quiet Repair Gate."
+      reason: "smoke:ui packaged-app control lane is disabled in the quiet Repair Gate."
     });
     expect(JSON.parse(chrome.stdout)).toEqual({
       lane: "chrome",
       result: "blocked",
-      reason: "smoke:chrome foreground Chrome/skfiy lane is disabled in the quiet Repair Gate."
+      reason: "smoke:chrome app/browser control lane is disabled in the quiet Repair Gate."
     });
   });
 

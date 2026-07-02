@@ -84,6 +84,6 @@ function defaultIsPidRunning(pid) {
 function createActiveLockError(lockDir) {
   return new Error(
     `Another packaged-app smoke run is already active at ${lockDir}. `
-      + "Run product smokes sequentially so cleanup output cannot be contaminated."
+      + "Run smoke lanes sequentially so cleanup output cannot be contaminated."
   );
 }

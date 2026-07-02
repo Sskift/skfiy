@@ -203,7 +203,7 @@ The Chrome section combines:
 `readiness.checks.extension.ready` is true only when the native host is
 installed and the extension heartbeat is connected.
 
-The default product smoke target is quiet during the Repair Gate:
+The default Chrome smoke target is quiet during the Repair Gate:
 
 ```bash
 npm run smoke:chrome
@@ -226,7 +226,7 @@ primary branded Chrome profile unless that browser is the explicit target.
 
 - Setup: missing extension id, missing/mismatched native host, or wrong browser
   profile. Install the host for the active extension id and use Chromium for
-  disposable smoke validation.
+  disposable manual validation.
 - Bridge: no live heartbeat or stale MV3 service worker. Refresh from the popup
   or reload the extension card, then rerun `chrome status` or `chrome tabs`.
 - Browser Context: host policy, optional site permission, content-script, and

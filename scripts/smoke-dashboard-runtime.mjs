@@ -144,12 +144,6 @@ export async function terminateDashboardProcess(child) {
   ]);
 }
 
-export function compactRecord(record) {
-  return Object.fromEntries(
-    Object.entries(record).filter(([, value]) => value !== undefined)
-  );
-}
-
 export function readRequiredValue(argv, index, name) {
   const value = argv[index + 1];
 

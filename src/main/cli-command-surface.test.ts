@@ -1155,7 +1155,7 @@ describe("CLI command surface", () => {
     expect(stderr).toEqual([]);
   });
 
-  it("reports locked desktop sessions with the same blocker code as product smokes", async () => {
+  it("reports locked desktop sessions with the same blocker code as quiet smoke lanes", async () => {
     const { output } = await runCliJson({
       argv: ["status", "--json"],
       statusReader: createInstalledStatusReader("/repo", {

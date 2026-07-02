@@ -9,7 +9,7 @@ have been folded into the active plan, canonical docs, or tests.
 
 - `../README.md`: product positioning and local development entry point.
 - `development-workflow.md`: mandatory testing contract for product-path
-  validation through `dist/skfiy.app` and packaged smoke gates.
+  validation through focused tests and quiet smoke lanes.
 - `chrome-extension-setup.md`: canonical Chrome extension setup, permission,
   Native Messaging, Browser Context readiness, and recovery docs.
 - `product-readiness-matrix.md`: current product boundary, readiness matrix,

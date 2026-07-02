@@ -71,10 +71,10 @@ Finder Automation status, Browser Context readiness, or Dashboard next action.
      screenshot/capture capability are shown separately.
    - Dashboard and CLI next action should point to the same real recovery path.
 
-5. Foreground test protocol
-   - Default smoke lanes must not steal focus or launch foreground app/browser
+5. Quiet field test protocol
+   - Default smoke lanes must not steal focus or launch app/browser
      sessions.
-   - Smoke lanes that require packaged-app or browser foreground control should
+   - Smoke lanes that require packaged-app or browser control should
      return a typed blocker instead of adding another automated lane.
    - A skipped manual authorization is a typed blocker, not a reason to block
      unrelated repair work.

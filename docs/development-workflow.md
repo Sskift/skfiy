@@ -33,9 +33,9 @@ automated gate.
 - `npm run smoke:chrome`
 - `npm run smoke:money-run -- --direct-tmux`
 
-UI, Chrome, Ghostty, Finder, and packaged-app money-run foreground lanes
-currently return typed blockers when they would need app, browser, or manual
-desktop control. They are not required Repair Gate checks.
+UI, Chrome, Ghostty, Finder, and packaged-app money-run control lanes currently
+return typed blockers when they would need app, browser, or manual desktop
+control. They are not required Repair Gate checks.
 
 ## Dashboard
 

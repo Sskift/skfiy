@@ -1191,7 +1191,7 @@ function createDoctorOutput({
       code: "cli-binary-missing",
       severity: "error",
       message: `Packaged skfiy CLI is missing at ${statusInput.cliShimPath}.`,
-      nextAction: "Run `npm run build` so dist/skfiy exists before product smoke runs."
+      nextAction: "Run `npm run build` so dist/skfiy exists before using the packaged CLI."
     });
   }
 

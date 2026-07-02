@@ -40,7 +40,7 @@ validation before they become product claims.
 | Dashboard first scan | First screen answers: can skfiy chat, can it see Browser Context, and is anything waiting on the user. Operator detail stays secondary. | `src/dashboard/DashboardApp.test.tsx`, `npm run smoke:dashboard -- --cli dist/skfiy --require-passed` |
 | Browser Context | Host policy, Chrome optional host permission, content script state, capture permission, and current-tab state are reported separately. CLI and Dashboard next action point to the same recovery path. | Chrome extension/native-host/page-control tests; default `npm run smoke:chrome` is a quiet typed blocker |
 | Desktop session | Screen Recording gates screenshots; Accessibility gates activation, pointer, and keyboard actions; locked or sleeping desktops block control. | `src/main/permissions.test.ts`, `src/main/desktop-session-preflight.test.ts`, `npm run smoke:desktop-session` |
-| UI, Chrome, Ghostty, and Finder foreground lanes | Default foreground smokes stay quiet and return typed blockers when they would require app or browser control. | `src/main/smoke-script.test.ts` |
+| UI, Chrome, Ghostty, and Finder control lanes | Default smoke commands stay quiet and return typed blockers when they would require app or browser control. | `src/main/smoke-script.test.ts` |
 | money-run | Default supervision uses read-only tmux probes and does not mutate sessions. | `npm run smoke:money-run -- --direct-tmux --session money-run` |
 | Product boundary | Docs do not describe Computer Use as a chat mode and do not treat generic visible-app control as permanently out of scope. | Boundary `rg` over README, docs, source, and scripts |
 
@@ -56,5 +56,5 @@ npm run build
 ```
 
 Run packaged smoke only for quiet touched surfaces. If a smoke lane would
-require app/browser foreground control, manual desktop control, or missing
+require app/browser control, manual desktop control, or missing
 authorization, report its typed blocker and continue unrelated Repair Gate work.
