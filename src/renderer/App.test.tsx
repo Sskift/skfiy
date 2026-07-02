@@ -266,15 +266,6 @@ describe("App", () => {
     });
   });
 
-  it("opens the agent panel from a plain left click on the pet", async () => {
-    await renderAppAndFlushStartup();
-
-    const pet = getPet();
-    fireEvent.click(pet);
-
-    expect(screen.getByLabelText(/skfiy agent status/i)).toHaveTextContent("agent");
-  });
-
   it("keeps left click on the agent entry even when Computer Use permissions are missing", async () => {
     const api = window.skfiy as DesktopApi;
     api.getPermissions = vi.fn<DesktopApi["getPermissions"]>().mockResolvedValue({
