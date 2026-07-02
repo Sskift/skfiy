@@ -277,7 +277,6 @@ interface DesktopApi {
   runCommand: (command: string, options: { mode: ManualMode }) => Promise<void>;
   approveTask: () => Promise<void>;
   denyTask: () => Promise<void>;
-  takeScreenshot: () => Promise<void>;
   stopTask: () => Promise<void>;
   getPermissions: () => Promise<PermissionSummary>;
   getPermissionDiagnostics: () => Promise<PermissionDiagnostics>;
@@ -336,9 +335,6 @@ const api: DesktopApi = {
   },
   async denyTask() {
     await ipcRenderer.invoke("skfiy:deny-task");
-  },
-  async takeScreenshot() {
-    await ipcRenderer.invoke("skfiy:take-screenshot");
   },
   async stopTask() {
     await ipcRenderer.invoke("skfiy:stop-task");

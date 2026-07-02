@@ -108,8 +108,8 @@ describe("runtime snapshot", () => {
       replay: null,
       currentTurn: {
         status: "observing",
-        message: "Capturing the desktop.",
-        command: "take screenshot"
+        message: "Observing Ghostty.",
+        command: "pwd"
       },
       observedAt: "2026-06-20T10:01:00.000Z"
     })).toMatchObject({
@@ -117,8 +117,8 @@ describe("runtime snapshot", () => {
       observedAt: "2026-06-20T10:01:00.000Z",
       currentTurn: {
         state: "observing",
-        command: "take screenshot",
-        latestMessage: "Capturing the desktop.",
+        command: "pwd",
+        latestMessage: "Observing Ghostty.",
         approvalRequired: false,
         approvalState: "not-required",
         stopState: "available",
@@ -214,14 +214,14 @@ describe("runtime snapshot", () => {
       replay: createReplay(),
       currentTurn: {
         status: "completed",
-        message: "Screenshot saved: /tmp/manual.png"
+        message: "Task completed."
       },
       observedAt: "2026-06-20T10:02:00.000Z"
     })).toMatchObject({
       currentTurn: {
         state: "completed",
         command: "pwd",
-        latestMessage: "Screenshot saved: /tmp/manual.png",
+        latestMessage: "Task completed.",
         updateSource: "live-task-event",
         stopState: "inactive"
       },

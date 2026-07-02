@@ -237,7 +237,6 @@ export interface DesktopApi {
   runCommand: (command: string, options: { mode: ManualMode }) => Promise<void>;
   approveTask: () => Promise<void>;
   denyTask: () => Promise<void>;
-  takeScreenshot: () => Promise<void>;
   stopTask: () => Promise<void>;
   getPermissions: () => Promise<PermissionSummary>;
   getPermissionDiagnostics: () => Promise<PermissionDiagnostics>;
@@ -469,7 +468,6 @@ const fallbackApi: DesktopApi = {
   runCommand: async () => undefined,
   approveTask: async () => undefined,
   denyTask: async () => undefined,
-  takeScreenshot: async () => undefined,
   stopTask: async () => undefined,
   getPermissions: async () => UNKNOWN_PERMISSIONS,
   getPermissionDiagnostics: async () => ({

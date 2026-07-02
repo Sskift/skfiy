@@ -1434,29 +1434,6 @@ ipcMain.handle("skfiy:deny-task", async (event) => {
   });
 });
 
-ipcMain.handle("skfiy:take-screenshot", async (event) => {
-  const window = BrowserWindow.fromWebContents(event.sender);
-  const helper = createDesktopHelper();
-
-  emitTaskEvent(window, {
-    status: "observing",
-    message: "Capturing the desktop."
-  });
-
-  try {
-    const screenshot = await helper.screenshot(createScreenshotPath("manual"));
-    emitTaskEvent(window, {
-      status: "completed",
-      message: `Screenshot saved: ${screenshot.outputPath}`
-    });
-  } catch (error) {
-    emitTaskEvent(window, {
-      status: "failed",
-      message: error instanceof Error ? error.message : "Screenshot failed."
-    });
-  }
-});
-
 ipcMain.handle("skfiy:stop-task", async (event) => {
   const window = BrowserWindow.fromWebContents(event.sender);
   cancelActiveComputerUseToolCall("Task stopped.");

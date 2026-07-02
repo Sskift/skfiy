@@ -82,7 +82,6 @@ beforeEach(() => {
     runCommand: vi.fn<DesktopApi["runCommand"]>().mockResolvedValue(undefined),
     approveTask: vi.fn<DesktopApi["approveTask"]>().mockResolvedValue(undefined),
     denyTask: vi.fn<DesktopApi["denyTask"]>().mockResolvedValue(undefined),
-    takeScreenshot: vi.fn<DesktopApi["takeScreenshot"]>().mockResolvedValue(undefined),
     stopTask: vi.fn<DesktopApi["stopTask"]>().mockResolvedValue(undefined),
     getPermissions: vi.fn<DesktopApi["getPermissions"]>().mockResolvedValue({
       screenRecording: { state: "unknown" },
