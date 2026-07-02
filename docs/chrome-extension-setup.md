@@ -76,21 +76,10 @@ Check the installed manifest:
 ./dist/skfiy chrome status --extension-id <extension-id>
 ```
 
-A healthy manifest reports:
-
-```json
-{
-  "nativeHost": {
-    "state": "installed",
-    "hostName": "com.sskift.skfiy",
-    "manifestPath": ".../NativeMessagingHosts/com.sskift.skfiy.json",
-    "allowedOrigins": ["chrome-extension://<extension-id>/"]
-  }
-}
-```
-
-If `nativeHost.state` is `missing`, run `chrome install-host`. If it is
-`mismatched`, `invalid`, or `cli-missing`, rebuild and reinstall:
+A healthy manifest reports `nativeHost.state: installed` with the expected
+`chrome-extension://<extension-id>/` origin. If `nativeHost.state` is `missing`,
+run `chrome install-host`. If it is `mismatched`, `invalid`, or `cli-missing`,
+rebuild and reinstall:
 
 ```bash
 npm run build
@@ -104,34 +93,12 @@ extension origin in `allowed_origins`.
 
 Open the extension popup and click **Refresh host policy** to sync local policy,
 or **Observe current page** to collect the current tab and send Browser Context
-state through the installed Native Messaging host. The useful fields are:
-
-- `Connection`: should move to `Synced with skfiy app`.
-- `Bridge`: should be `Connected`.
-- `Launch origin`: should be `chrome-extension://<extension-id>/`.
-- `Heartbeat`: should move to `Connected ...` after the native host responds,
-  or stay diagnostic-only while the page observation itself is accepted.
-- `Native policy`: should be `Default`, `Configured`, or `Invalid`.
-- `Policy sync`: should be `Synced`.
-- `Last error`: should stay hidden.
-
-The same native-message exchange writes the heartbeat file:
+state through the installed Native Messaging host. A healthy popup shows the
+bridge connected, policy synced, launch origin matching the extension id, and no
+last error. The same native-message exchange writes the heartbeat file:
 
 ```bash
 cat "$HOME/Library/Application Support/skfiy/chrome-extension-connection.json"
-```
-
-Expected heartbeat shape:
-
-```json
-{
-  "schemaVersion": 1,
-  "hostName": "com.sskift.skfiy",
-  "observedAt": "2026-06-20T00:00:00.000Z",
-  "launchOrigin": "chrome-extension://<extension-id>/",
-  "messageType": "skfiy.host_policy.request",
-  "requestId": "..."
-}
 ```
 
 `./dist/skfiy chrome status --extension-id <extension-id>` classifies this as
@@ -171,28 +138,10 @@ automation.
 
 ## Check Current Tab Readiness
 
-For a normal `http:` or `https:` page, the popup's current-tab fields should
-look like this before page observation or DOM actions are considered ready:
-
-- `Current host`: the host you expect skfiy to control.
-- `Host policy`: `Always allowed` or `Allowed this turn`, or `Ask by default`
-  while waiting for a skfiy approval prompt.
-- `Policy reason`: `Host allowed` after approval.
-- `Host permission`: `Granted for http(s)://host/*`.
-- `Page session`: `Loaded`.
-
-This means skfiy may observe the page and run approved DOM actions such as
-click, fill, submit, and scroll. Screenshot capture is a separate readiness lane.
-Background `chrome.tabs.captureVisibleTab` requires either Chrome capture
-permission for `<all_urls>` or an activeTab user gesture. If the current site is
-granted but capture permission is missing, health/status should show the page
-control state as `partial`, with DOM actions available and screenshot blocked
-with `nextAction: "grant_chrome_capture_permission"`.
-
-The background worker only queries the content-script session when the skfiy
-host policy allows the host and Chrome has granted the optional host permission.
-If `Page session` is `Blocked by host policy`, approve the host in skfiy or add a
-temporary policy entry:
+For a normal `http:` or `https:` page, Browser Context is ready only when skfiy
+host policy allows the host, Chrome optional site permission is granted, and the
+content-script session is loaded. If the host policy blocks the page, approve
+the host in skfiy or add a temporary policy entry:
 
 ```bash
 ./dist/skfiy chrome policy set --host example.com --action allow-current-turn
@@ -205,28 +154,12 @@ target-tab recovery page with **Open access page**. That page keeps diagnostics
 and the Grant button pointed at the original Chrome tab through
 `skfiyTargetTabId`, so the extension page itself does not become the page being
 diagnosed.
-When both the current origin and visible-tab capture are missing, the popup
-requests the site origin and `<all_urls>` capture permission in the same Chrome
-user gesture, refreshes policy diagnostics, then observes the page and forwards
-Browser Context state through Native Messaging. On `chrome://`, `file://`,
-extension pages, or other non-HTTP pages, host permission can be `Not required
-for this page`, but structured page actions may still be unavailable.
 
-If screenshot readiness says Chrome capture permission is missing, the expected
-interim command result is:
-
-```json
-{
-  "result": "blocked",
-  "reason": "chrome-capture-permission-missing",
-  "nextAction": "grant_chrome_capture_permission"
-}
-```
-
-Do not treat current-site host permission as screenshot permission. Until the
-extension has a user-granted capture path or the packaged desktop screenshot
-fallback is proven on an unlocked display, screenshot can remain blocked while
-DOM page control is usable.
+Screenshot capture is separate from DOM actions. Current-site permission is not
+capture permission; health/status can show DOM actions ready while screenshot is
+blocked with `chrome-capture-permission-missing`. On `chrome://`, `file://`,
+extension pages, or other non-HTTP pages, structured page actions may remain
+unavailable.
 
 ## Pet Agent Page Context
 
@@ -300,43 +233,20 @@ profile unless that browser is the explicit target.
 
 ## Common Blockers
 
-- Extension id not provided: pass `--extension-id <id>` to `chrome status`,
-  `doctor`, and `npm run smoke:chrome`.
-- Native host missing: run `./dist/skfiy chrome install-host --extension-id <id>`.
-- Chromium native host missing: verify
-  `~/Library/Application Support/Chromium/NativeMessagingHosts/com.sskift.skfiy.json`
-  separately before dashboard validation, because the Chromium path must allow the
-  Chromium extension id.
-- Native host mismatched: rebuild and reinstall after the extension id or CLI
-  path changes.
-- No live heartbeat: open the popup and click **Check heartbeat** or
-  **Refresh host policy**; check that the Native Messaging manifest
-  `allowed_origins` contains the current extension id.
-- Source edit not visible in Chrome: open the popup and click
-  **Reload extension**. If `Dev reload` reports the runtime reload API is
-  unavailable, reload from `chrome://extensions`.
-- Stale service-worker registration: when `chrome tabs --json` reports
-  `extension-registration-stale`, reload the skfiy extension card in
-  `chrome://extensions` so Chrome re-registers the MV3 service worker, then run
-  `chrome tabs --json` again.
-- Host policy blocked: approve the host for the current turn or set/reset the
-  local Chrome host policy.
-- Missing Chrome host permission: grant site access for the current site in the
-  extension details page.
-- Missing Chrome capture permission: screenshot capture can be blocked even when
-  DOM actions are ready. Grant the extension a capture-capable permission path;
-  desktop screenshot fallback is a lower-level Computer Use recovery path and is
-  not a separate `smoke:chrome` product lane.
-- Login or sensitive form visible: skfiy should pause rather than fill
-  passwords, one-time codes, tokens, API keys, or payment fields.
-- Screen locked, display asleep, or `loginwindow` active: unlock the Mac and
-  keep the display awake before running Chrome smoke or desktop fallback tests.
-- Screen Recording or Accessibility denied: grant the compiled `dist/skfiy.app`
-  when CDP is unavailable and the Chrome path falls back to screenshot or
-  pointer control.
-- Branded Chrome blocks automated unpacked loading: use Chromium or Chrome for
-  Testing for `smoke:chrome --extension-chrome-app`. The smoke reports the typed
-  blocker `branded_chrome_load_extension_removed`.
+- Setup: missing extension id, missing/mismatched native host, or wrong browser
+  profile. Install the host for the active extension id and use Chromium for
+  disposable smoke validation.
+- Bridge: no live heartbeat or stale MV3 service worker. Refresh from the popup
+  or reload the extension card, then rerun `chrome status` or `chrome tabs`.
+- Browser Context: host policy, optional site permission, content-script, and
+  capture permission are separate blockers. DOM actions can be ready while
+  screenshot remains blocked.
+- Desktop fallback: locked display, sleeping display, `loginwindow`, missing
+  Screen Recording, or missing Accessibility blocks screenshot/pointer fallback.
+- Page safety: login, password, one-time code, token, API key, and payment
+  fields should pause instead of receiving automated input.
+- Branded Chrome automation: use Chromium or Chrome for Testing when
+  `smoke:chrome` reports `branded_chrome_load_extension_removed`.
 
 ## Reset
 

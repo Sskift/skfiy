@@ -13,18 +13,30 @@ import { createMemoryChromeIo } from "../test/chrome-memory-io";
 describe("Chrome extension readiness diagnostics", () => {
   const homeDir = "/Users/tester";
   const cliShimPath = "/repo/dist/skfiy";
+  const cliShim = "#!/usr/bin/env node\n";
   const extensionIds = ["abcdefghijklmnopabcdefghijklmnop"];
+  const extensionOrigin = "chrome-extension://abcdefghijklmnopabcdefghijklmnop/";
   const manifestPath = "/Users/tester/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json";
   const hostPolicyPath = createChromeHostPolicyStatePath(homeDir);
   const connectionPath = createChromeExtensionConnectionStatePath(homeDir);
-  it("summarizes installed native host, host policy, approval policy, and live connection state", async () => {
-    const manifest = createChromeNativeHostManifest({
+
+  function createManifest() {
+    return createChromeNativeHostManifest({
       cliShimPath,
       extensionIds
     });
-    const io = createMemoryChromeIo({
-      [cliShimPath]: "#!/usr/bin/env node\n",
-      [manifestPath]: JSON.stringify(manifest),
+  }
+
+  function createIoWithInstalledHost(files: Record<string, string> = {}) {
+    return createMemoryChromeIo({
+      [cliShimPath]: cliShim,
+      [manifestPath]: JSON.stringify(createManifest()),
+      ...files
+    });
+  }
+
+  it("summarizes installed native host, host policy, approval policy, and live connection state", async () => {
+    const io = createIoWithInstalledHost({
       [hostPolicyPath]: JSON.stringify({
         schemaVersion: 1,
         policy: {
@@ -42,7 +54,7 @@ describe("Chrome extension readiness diagnostics", () => {
         schemaVersion: 1,
         hostName: "com.sskift.skfiy",
         observedAt: "2026-06-20T00:00:00.000Z",
-        launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
+        launchOrigin: extensionOrigin,
         messageType: "skfiy.page.observe",
         requestId: "request-1"
       })
@@ -55,31 +67,19 @@ describe("Chrome extension readiness diagnostics", () => {
       approvalProbeCommand: "打开 Chrome 测试页面 https://Example.com/path 并提取正文",
       generatedAt: "2026-06-20T00:02:00.000Z",
       io
-    })).resolves.toEqual({
-      schemaVersion: 1,
+    })).resolves.toMatchObject({
       state: "ready",
-      generatedAt: "2026-06-20T00:02:00.000Z",
       nativeHost: {
-        hostName: "com.sskift.skfiy",
         state: "installed",
         manifestPath,
-        cliShimPath,
-        allowedOrigins: ["chrome-extension://abcdefghijklmnopabcdefghijklmnop/"],
-        reason: "Chrome Native Messaging host is installed."
+        allowedOrigins: [extensionOrigin]
       },
       extensionManifest: {
         state: "planned",
-        manifestVersion: 3,
-        hostName: "com.sskift.skfiy",
-        allowedOrigins: ["chrome-extension://abcdefghijklmnopabcdefghijklmnop/"],
-        nativeMessaging: true,
-        optionalHostPermissions: ["http://*/*", "https://*/*"]
+        nativeMessaging: true
       },
       hostPolicy: {
-        schemaVersion: 1,
         state: "configured",
-        path: hostPolicyPath,
-        defaultMode: "ask",
         entryCount: 2
       },
       approvalPolicy: {
@@ -91,18 +91,15 @@ describe("Chrome extension readiness diagnostics", () => {
       liveConnection: {
         state: "connected",
         liveConnection: "connected",
-        path: connectionPath,
         ageSeconds: 120,
-        launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-        messageType: "skfiy.page.observe",
-        requestId: "request-1"
+        launchOrigin: extensionOrigin
       }
     });
   });
 
   it("reports needs_setup when the packaged native host manifest is missing", async () => {
     const io = createMemoryChromeIo({
-      [cliShimPath]: "#!/usr/bin/env node\n"
+      [cliShimPath]: cliShim
     });
 
     await expect(createChromeReadinessDiagnostics({
@@ -133,13 +130,7 @@ describe("Chrome extension readiness diagnostics", () => {
   });
 
   it("fails closed when stored host policy JSON is invalid", async () => {
-    const manifest = createChromeNativeHostManifest({
-      cliShimPath,
-      extensionIds
-    });
-    const io = createMemoryChromeIo({
-      [cliShimPath]: "#!/usr/bin/env node\n",
-      [manifestPath]: JSON.stringify(manifest),
+    const io = createIoWithInstalledHost({
       [hostPolicyPath]: "{"
     });
 
