@@ -77,17 +77,17 @@ Options:
 `;
 }
 
-function classifyDashboardSmokeEvidence(evidence) {
-  const cliOutput = evidence?.cliOutput;
-  const descriptor = evidence?.descriptorResponse?.body;
-  const snapshot = evidence?.snapshotResponse?.body;
-  const shellBody = String(evidence?.shellResponse?.body ?? "");
+function classifyDashboardSmokeState(state) {
+  const cliOutput = state?.cliOutput;
+  const descriptor = state?.descriptorResponse?.body;
+  const snapshot = state?.snapshotResponse?.body;
+  const shellBody = String(state?.shellResponse?.body ?? "");
   const outputBind = cliOutput?.bind;
   const descriptorBind = descriptor?.bind;
 
   if (
-    !evidence
-    || evidence.tokenLeakDetected
+    !state
+    || state.tokenLeakDetected
   ) {
     return "failed";
   }
@@ -106,7 +106,7 @@ function classifyDashboardSmokeEvidence(evidence) {
   }
 
   if (
-    evidence.descriptorResponse?.status !== 200
+    state.descriptorResponse?.status !== 200
     || descriptor?.auth?.tokenPrinted !== false
     || !hasDashboardBuildIdentity(descriptor?.runtime?.buildIdentity)
     || !isLoopbackBind(descriptorBind)
@@ -117,7 +117,7 @@ function classifyDashboardSmokeEvidence(evidence) {
   }
 
   if (
-    evidence.snapshotResponse?.status !== 200
+    state.snapshotResponse?.status !== 200
     || snapshot?.schemaVersion !== 1
     || snapshot?.runtimeHealth?.package?.name !== "skfiy"
     || typeof snapshot?.runtimeHealth?.package?.version !== "string"
@@ -139,8 +139,8 @@ function classifyDashboardSmokeEvidence(evidence) {
   }
 
   if (
-    evidence.shellResponse?.status !== 200
-    || !hasDashboardShellEvidence(shellBody, evidence.reactContentReady)
+    state.shellResponse?.status !== 200
+    || !hasDashboardShellEvidence(shellBody, state.reactContentReady)
   ) {
     return "failed";
   }
@@ -184,7 +184,7 @@ async function main() {
     return;
   }
 
-  const evidence = {
+  const output = {
     result: "not-run"
   };
   let smokeLock;
@@ -229,7 +229,7 @@ async function main() {
       JSON.stringify(snapshotResponse),
       shellResponse?.body ?? ""
     ]);
-    evidence.result = classifyDashboardSmokeEvidence({
+    output.result = classifyDashboardSmokeState({
       cliOutput,
       descriptorResponse,
       snapshotResponse,
@@ -238,12 +238,12 @@ async function main() {
       tokenLeakDetected
     });
 
-    if (options.requirePassed && evidence.result !== "passed") {
+    if (options.requirePassed && output.result !== "passed") {
       process.exitCode = 2;
     }
   } catch (error) {
-    evidence.result = "error";
-    evidence.error = error instanceof Error ? error.message : String(error);
+    output.result = "error";
+    output.error = error instanceof Error ? error.message : String(error);
     process.exitCode = 1;
   } finally {
     if (dashboardProcess) {
@@ -252,14 +252,14 @@ async function main() {
     if (isolatedHomeDir) {
       const cleanupError = await removeIsolatedHomeWithRetry(isolatedHomeDir);
       if (cleanupError) {
-        evidence.result = "error";
-        evidence.error = cleanupError;
+        output.result = "error";
+        output.error = cleanupError;
         process.exitCode = 1;
       }
     }
     await smokeLock?.release();
 
-    process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
   }
 }
 

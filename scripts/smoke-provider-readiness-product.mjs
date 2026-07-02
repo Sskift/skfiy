@@ -108,7 +108,7 @@ async function main() {
     return;
   }
 
-  const evidence = {
+  const output = {
     result: "not-run"
   };
   let smokeLock;
@@ -136,18 +136,18 @@ async function main() {
       new URL("/api/provider-settings", launched.cliOutput.url).toString(),
       options.timeoutMs
     );
-    evidence.result = classifyProviderReadinessResult({
+    output.result = classifyProviderReadinessResult({
       cliOutput,
       providerSettingsStatus: providerSettingsResponse?.status,
       providerSettingsBody: providerSettingsResponse?.body
     });
 
-    if (options.requireCollected && evidence.result !== "collected") {
+    if (options.requireCollected && output.result !== "collected") {
       process.exitCode = 2;
     }
   } catch (error) {
-    evidence.result = "error";
-    evidence.error = error instanceof Error ? error.message : String(error);
+    output.result = "error";
+    output.error = error instanceof Error ? error.message : String(error);
     process.exitCode = 1;
   } finally {
     if (dashboardProcess) {
@@ -155,7 +155,7 @@ async function main() {
     }
     await smokeLock?.release();
 
-    process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
   }
 }
 
