@@ -17,13 +17,13 @@ Computer Use boundary.
 
 ## Documentation Map
 
-- [docs/README.md](docs/README.md): repository documentation index, archive
-  policy, and local generated-file cleanup rules.
 - [docs/development-workflow.md](docs/development-workflow.md): mandatory
   product-path testing contract for user-visible work.
 - [docs/chrome-extension-setup.md](docs/chrome-extension-setup.md): canonical
   extension install, native host setup, Browser Context readiness, permission
   recovery, and bridge diagnostics.
+- [docs/product-readiness-matrix.md](docs/product-readiness-matrix.md):
+  current Repair Gate product boundary and readiness matrix.
 
 ## Current Scope
 
