@@ -36,6 +36,22 @@ import { createMemoryChromeIo } from "../test/chrome-memory-io";
 const CHROME_EXTENSION_ID = "abcdefghijklmnopabcdefghijklmnop";
 const DASHBOARD_URL = "http://127.0.0.1:8787/";
 
+function chromeArgv(command: string, ...args: string[]): string[] {
+  return ["chrome", command, "--extension-id", CHROME_EXTENSION_ID, ...args];
+}
+
+function statusArgv(...args: string[]): string[] {
+  return ["status", "--json", ...args];
+}
+
+function statusWithChromeArgv(...args: string[]): string[] {
+  return statusArgv("--extension-id", CHROME_EXTENSION_ID, ...args);
+}
+
+function doctorWithChromeArgv(...args: string[]): string[] {
+  return ["doctor", "--json", "--extension-id", CHROME_EXTENSION_ID, ...args];
+}
+
 function createTempRoot(): string {
   return mkdtempSync(path.join(tmpdir(), "skfiy-cli-"));
 }
@@ -132,6 +148,30 @@ function createChromeHostPolicy(
       blockedHosts: [],
       ...policy
     }
+  };
+}
+
+function createReadyPageControl({
+  capabilities,
+  ...overrides
+}: {
+  capabilities?: Record<string, unknown>;
+  [key: string]: unknown;
+} = {}): Record<string, unknown> {
+  return {
+    state: "ready",
+    reason: "Current page is ready for Computer Use controls.",
+    capabilities: {
+      diagnostics: true,
+      observe: true,
+      domActions: true,
+      click: true,
+      fill: true,
+      scroll: true,
+      screenshot: true,
+      ...capabilities
+    },
+    ...overrides
   };
 }
 
@@ -560,8 +600,8 @@ describe("CLI command surface", () => {
           params: {
             name: "skfiy.status",
             arguments: {
-              extensionIds: ["abcdefghijklmnopabcdefghijklmnop"],
-              dashboardUrl: "http://127.0.0.1:8787/"
+              extensionIds: [CHROME_EXTENSION_ID],
+              dashboardUrl: DASHBOARD_URL
             }
           }
         })}\n`
@@ -656,41 +696,21 @@ describe("CLI command surface", () => {
       extension: {
         state: "connected",
         liveConnection: "connected",
-        pageControl: {
-          state: "ready",
-          reason: "Current page is ready for Computer Use controls.",
-          capabilities: {
-            diagnostics: true,
-            observe: true,
-            domActions: true,
-            click: true,
-            fill: true,
-            scroll: true,
-            screenshot: true
-          },
-          source: "extension.pageControl"
-        }
+        pageControl: createReadyPageControl({ source: "extension.pageControl" })
       },
       nativeHost: {
         state: "installed",
         cliShimPath: "/repo/dist/skfiy",
-        extensionIds: ["abcdefghijklmnopabcdefghijklmnop"]
+        extensionIds: [CHROME_EXTENSION_ID]
       },
       dashboard: {
         state: "running",
-        url: "http://127.0.0.1:8787/"
+        url: DASHBOARD_URL
       }
     });
 
     const { output, stdout, stderr } = await runCliJson({
-      argv: [
-        "status",
-        "--json",
-        "--extension-id",
-        "abcdefghijklmnopabcdefghijklmnop",
-        "--dashboard-url",
-        "http://127.0.0.1:8787/"
-      ],
+      argv: statusWithChromeArgv("--dashboard-url", DASHBOARD_URL),
       statusReader: async (input) => {
         statusInputs.push(input);
         return statusReader();
@@ -731,7 +751,7 @@ describe("CLI command surface", () => {
   it("infers the Chrome extension id from the latest heartbeat when status is run without an explicit id", async () => {
     const rootDir = createTempRoot();
     const homeDir = createTempRoot();
-    const extensionId = "abcdefghijklmnopabcdefghijklmnop";
+    const extensionId = CHROME_EXTENSION_ID;
     const cliShimPath = path.join(rootDir, "dist", "skfiy");
     const manifestPath = path.join(
       homeDir,
@@ -899,25 +919,11 @@ describe("CLI command surface", () => {
     });
 
     const statusRun = await runCliJson({
-      argv: [
-        "status",
-        "--json",
-        "--extension-id",
-        CHROME_EXTENSION_ID,
-        "--dashboard-url",
-        DASHBOARD_URL
-      ],
+      argv: statusWithChromeArgv("--dashboard-url", DASHBOARD_URL),
       statusReader
     });
     const doctorRun = await runCliJson({
-      argv: [
-        "doctor",
-        "--json",
-        "--extension-id",
-        CHROME_EXTENSION_ID,
-        "--dashboard-url",
-        DASHBOARD_URL
-      ],
+      argv: doctorWithChromeArgv("--dashboard-url", DASHBOARD_URL),
       statusReader,
       signatureReader: async () => ({ state: "valid" })
     });
@@ -1011,14 +1017,7 @@ describe("CLI command surface", () => {
     });
 
     const { output, stdout } = await runCliJson({
-      argv: [
-        "status",
-        "--json",
-        "--extension-id",
-        CHROME_EXTENSION_ID,
-        "--dashboard-url",
-        DASHBOARD_URL
-      ],
+      argv: statusWithChromeArgv("--dashboard-url", DASHBOARD_URL),
       statusReader
     });
 
@@ -1112,7 +1111,7 @@ describe("CLI command surface", () => {
     input
   }) => {
     const { output, stderr } = await runCliJson({
-      argv: ["status", "--json", "--extension-id", CHROME_EXTENSION_ID],
+      argv: statusWithChromeArgv(),
       statusReader: createInstalledChromeStatusReader(input)
     });
     const readiness = output.readiness as Record<string, any>;
@@ -1127,7 +1126,7 @@ describe("CLI command surface", () => {
 
   it("does not ask for page-control recovery in doctor for unsupported Chrome pages", async () => {
     const { output, stderr } = await runCliJson({
-      argv: ["doctor", "--json", "--extension-id", CHROME_EXTENSION_ID],
+      argv: doctorWithChromeArgv(),
       statusReader: createInstalledChromeStatusReader({
         pageControl: createHostPolicyBlockedPageControl({
           host: "extensions",
@@ -1167,7 +1166,7 @@ describe("CLI command surface", () => {
           frontmostLocalizedName: "loginwindow",
           mainDisplayAsleep: false
         },
-        dashboard: { state: "running", url: "http://127.0.0.1:8787/" },
+        dashboard: { state: "running", url: DASHBOARD_URL },
         moneyRun: {
           state: "observing",
           session: "money-run",
@@ -1210,19 +1209,8 @@ describe("CLI command surface", () => {
         diagnostics: {
           currentTab: {
             state: "available",
-            pageControl: {
-              state: "ready",
-              reason: "Current page is ready for Computer Use controls.",
-              capabilities: {
-                diagnostics: true,
-                observe: true,
-                domActions: true,
-                click: true,
-                fill: true,
-                submit: true,
-                scroll: true,
-                screenshot: true
-              },
+            pageControl: createReadyPageControl({
+              capabilities: { submit: true },
               counts: {
                 interactiveElements: 4,
                 forms: 1,
@@ -1236,28 +1224,18 @@ describe("CLI command surface", () => {
                 active: false
               },
               observedAt: "2026-06-20T00:00:00.000Z"
-            }
+            })
           }
         }
       }
     });
 
     const statusRun = await runCliJson({
-      argv: [
-        "status",
-        "--json",
-        "--extension-id",
-        CHROME_EXTENSION_ID
-      ],
+      argv: statusWithChromeArgv(),
       statusReader
     });
     const doctorRun = await runCliJson({
-      argv: [
-        "doctor",
-        "--json",
-        "--extension-id",
-        CHROME_EXTENSION_ID
-      ],
+      argv: doctorWithChromeArgv(),
       statusReader,
       signatureReader: async () => ({ state: "valid" })
     });
@@ -1355,14 +1333,7 @@ describe("CLI command surface", () => {
     const hostPolicyPath = "/Users/tester/Library/Application Support/skfiy/chrome-host-policy.json";
 
     const { output, stderr } = await runCliJson({
-      argv: [
-        "doctor",
-        "--json",
-        "--extension-id",
-        "abcdefghijklmnopabcdefghijklmnop",
-        "--dashboard-url",
-        "http://127.0.0.1:8787/"
-      ],
+      argv: doctorWithChromeArgv("--dashboard-url", DASHBOARD_URL),
       statusReader: async (input) => {
         statusInputs.push(input);
         return {
@@ -1400,17 +1371,17 @@ describe("CLI command surface", () => {
           nativeHost: {
             state: "missing",
             cliShimPath: "/repo/dist/skfiy",
-            extensionIds: ["abcdefghijklmnopabcdefghijklmnop"],
+            extensionIds: [CHROME_EXTENSION_ID],
             reason: "Chrome Native Messaging host manifest is not installed."
           },
           dashboard: {
             state: "not-running",
-            url: "http://127.0.0.1:8787/",
+            url: DASHBOARD_URL,
             reason: "fetch failed",
             api: {
               chromeHostPolicy: {
                 state: "not-probed",
-                url: "http://127.0.0.1:8787/api/chrome-host-policy",
+                url: `${DASHBOARD_URL}api/chrome-host-policy`,
                 reason: "Dashboard descriptor is not reachable."
               }
             }
@@ -1660,7 +1631,7 @@ describe("CLI command surface", () => {
     };
     const manifestPath = "/Users/tester/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json";
     const base = {
-      argv: ["chrome", "install-host", "--extension-id", "abcdefghijklmnopabcdefghijklmnop"],
+      argv: chromeArgv("install-host"),
       chromeNativeHostIo: createMemoryChromeIo(files)
     };
 
@@ -1677,7 +1648,7 @@ describe("CLI command surface", () => {
 
     const uninstallRun = await runCliJson({
       ...base,
-      argv: ["chrome", "uninstall-host", "--extension-id", "abcdefghijklmnopabcdefghijklmnop"]
+      argv: chromeArgv("uninstall-host")
     });
     expect(uninstallRun.output).toMatchObject({
       command: "chrome uninstall-host",
@@ -1691,7 +1662,7 @@ describe("CLI command surface", () => {
   it("runs chrome extension reload through the injected desktop reloader", async () => {
     const chromeExtensionReloader = vi.fn(async (input: ChromeExtensionReloadInput) => {
       expect(input).toMatchObject({
-        extensionId: "abcdefghijklmnopabcdefghijklmnop",
+        extensionId: CHROME_EXTENSION_ID,
         homeDir: "/Users/tester",
         targetTabId: 42,
         generatedAt: "2026-06-20T00:00:00.000Z"
@@ -1700,7 +1671,7 @@ describe("CLI command surface", () => {
       return {
         schemaVersion: 1 as const,
         result: "verified" as const,
-        extensionId: "abcdefghijklmnopabcdefghijklmnop",
+        extensionId: CHROME_EXTENSION_ID,
         managerUrl: "chrome://extensions/",
         wakeUrl: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyTargetTabId=42",
         screenshotPath: "/tmp/skfiy-chrome-extension-reload.png",
@@ -1723,14 +1694,7 @@ describe("CLI command surface", () => {
     });
 
     const { output, stderr } = await runCliJson({
-      argv: [
-        "chrome",
-        "reload-extension",
-        "--extension-id",
-        "abcdefghijklmnopabcdefghijklmnop",
-        "--target-tab-id",
-        "42"
-      ],
+      argv: chromeArgv("reload-extension", "--target-tab-id", "42"),
       chromeExtensionReloader
     });
 
@@ -1761,7 +1725,7 @@ describe("CLI command surface", () => {
     const chromeExtensionReloader = vi.fn(async () => ({
       schemaVersion: 1 as const,
       result: "blocked" as const,
-      extensionId: "abcdefghijklmnopabcdefghijklmnop",
+      extensionId: CHROME_EXTENSION_ID,
       managerUrl: "chrome://extensions/",
       wakeUrl: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyTargetTabId=42",
       contextReloadUrl: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyWakeAction=dev-reload&skfiyTargetTabId=42",
@@ -1785,14 +1749,7 @@ describe("CLI command surface", () => {
     }));
 
     const { output, stderr } = await runCliJson({
-      argv: [
-        "chrome",
-        "reload-extension",
-        "--extension-id",
-        "abcdefghijklmnopabcdefghijklmnop",
-        "--target-tab-id",
-        "42"
-      ],
+      argv: chromeArgv("reload-extension", "--target-tab-id", "42"),
       generatedAt: "2026-06-21T12:00:00.000Z",
       chromeNativeHostIo: createMemoryChromeIo(files),
       chromeExtensionReloader
@@ -1822,7 +1779,7 @@ describe("CLI command surface", () => {
     const chromeExtensionPageControlInvoker = vi.fn(async (input) => {
       expect(input).toMatchObject({
         action: "observe",
-        extensionId: "abcdefghijklmnopabcdefghijklmnop",
+        extensionId: CHROME_EXTENSION_ID,
         homeDir: "/Users/tester",
         targetTabId: 42
       });
@@ -1831,7 +1788,7 @@ describe("CLI command surface", () => {
         schemaVersion: 1 as const,
         result: "verified" as const,
         action: "observe" as const,
-        extensionId: "abcdefghijklmnopabcdefghijklmnop",
+        extensionId: CHROME_EXTENSION_ID,
         wakeUrl: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=observe",
         extensionConnection: createConnectedChromeExtensionConnection({
           messageType: "skfiy.page.observe",
@@ -1846,14 +1803,7 @@ describe("CLI command surface", () => {
     });
 
     const { output, stderr } = await runCliJson({
-      argv: [
-        "chrome",
-        "observe",
-        "--extension-id",
-        "abcdefghijklmnopabcdefghijklmnop",
-        "--target-tab-id",
-        "42"
-      ],
+      argv: chromeArgv("observe", "--target-tab-id", "42"),
       chromeExtensionPageControlInvoker
     });
 
@@ -1877,14 +1827,14 @@ describe("CLI command surface", () => {
   it("runs chrome tabs through the extension tab-discovery invoker", async () => {
     const chromeExtensionTabDiscoveryInvoker = vi.fn(async (input: ChromeExtensionTabDiscoveryInput) => {
       expect(input).toMatchObject({
-        extensionId: "abcdefghijklmnopabcdefghijklmnop",
+        extensionId: CHROME_EXTENSION_ID,
         homeDir: "/Users/tester"
       });
 
       return {
         schemaVersion: 1 as const,
         result: "verified" as const,
-        extensionId: "abcdefghijklmnopabcdefghijklmnop",
+        extensionId: CHROME_EXTENSION_ID,
         wakeUrl: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyWakeAction=tabs",
         tabs: [
           {
@@ -1923,12 +1873,7 @@ describe("CLI command surface", () => {
     });
 
     const { output, stdout, stderr } = await runCliJson({
-      argv: [
-        "chrome",
-        "tabs",
-        "--extension-id",
-        "abcdefghijklmnopabcdefghijklmnop"
-      ],
+      argv: chromeArgv("tabs"),
       generatedAt: "2026-06-21T12:00:00.000Z",
       chromeExtensionTabDiscoveryInvoker
     });
@@ -1972,7 +1917,7 @@ describe("CLI command surface", () => {
     const chromeExtensionTabDiscoveryInvoker = vi.fn(async () => ({
       schemaVersion: 1 as const,
       result: "blocked" as const,
-      extensionId: "abcdefghijklmnopabcdefghijklmnop",
+      extensionId: CHROME_EXTENSION_ID,
       wakeUrl: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyWakeAction=tabs",
       tabs: [],
       extensionConnection: createConnectedChromeExtensionConnection({
@@ -1985,12 +1930,7 @@ describe("CLI command surface", () => {
     }));
 
     const { output, stderr } = await runCliJson({
-      argv: [
-        "chrome",
-        "tabs",
-        "--extension-id",
-        "abcdefghijklmnopabcdefghijklmnop"
-      ],
+      argv: chromeArgv("tabs"),
       generatedAt: "2026-06-21T12:00:00.000Z",
       chromeNativeHostIo: createMemoryChromeIo(files),
       chromeExtensionTabDiscoveryInvoker
@@ -2015,31 +1955,31 @@ describe("CLI command surface", () => {
   it.each([
     {
       subcommand: "screenshot",
-      argv: ["chrome", "screenshot", "--extension-id", "abcdefghijklmnopabcdefghijklmnop", "--target-tab-id", "42"],
+      argv: chromeArgv("screenshot", "--target-tab-id", "42"),
       expectedInput: { action: "screenshot", targetTabId: 42 },
       expectedOutputShape: { action: "screenshot" }
     },
     {
       subcommand: "click",
-      argv: ["chrome", "click", "--extension-id", "abcdefghijklmnopabcdefghijklmnop", "--target-tab-id", "42", "--selector", "#submit"],
+      argv: chromeArgv("click", "--target-tab-id", "42", "--selector", "#submit"),
       expectedInput: { action: "click", targetTabId: 42, selector: "#submit" },
       expectedOutputShape: { action: "click" }
     },
     {
       subcommand: "fill",
-      argv: ["chrome", "fill", "--extension-id", "abcdefghijklmnopabcdefghijklmnop", "--target-tab-id", "42", "--selector", "#name", "--text", "skfiy"],
+      argv: chromeArgv("fill", "--target-tab-id", "42", "--selector", "#name", "--text", "skfiy"),
       expectedInput: { action: "fill", targetTabId: 42, selector: "#name", text: "skfiy" },
       expectedOutputShape: { action: "fill" }
     },
     {
       subcommand: "submit",
-      argv: ["chrome", "submit", "--extension-id", "abcdefghijklmnopabcdefghijklmnop", "--target-tab-id", "42", "--selector", "form"],
+      argv: chromeArgv("submit", "--target-tab-id", "42", "--selector", "form"),
       expectedInput: { action: "submit", targetTabId: 42, selector: "form" },
       expectedOutputShape: { action: "submit" }
     },
     {
       subcommand: "scroll",
-      argv: ["chrome", "scroll", "--extension-id", "abcdefghijklmnopabcdefghijklmnop", "--target-tab-id", "42", "--dy", "600"],
+      argv: chromeArgv("scroll", "--target-tab-id", "42", "--dy", "600"),
       expectedInput: { action: "scroll", targetTabId: 42, dy: 600 },
       expectedOutputShape: { action: "scroll" }
     }
@@ -2055,7 +1995,7 @@ describe("CLI command surface", () => {
   }) => {
     const chromeExtensionPageControlInvoker = vi.fn(async (input) => {
       expect(input).toMatchObject({
-        extensionId: "abcdefghijklmnopabcdefghijklmnop",
+        extensionId: CHROME_EXTENSION_ID,
         homeDir: "/Users/tester",
         ...expectedInput
       });
@@ -2064,7 +2004,7 @@ describe("CLI command surface", () => {
         schemaVersion: 1 as const,
         result: "verified" as const,
         action: expectedInput.action,
-        extensionId: "abcdefghijklmnopabcdefghijklmnop",
+        extensionId: CHROME_EXTENSION_ID,
         wakeUrl: `chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyWakeAction=${expectedInput.action}`,
         extensionConnection: createConnectedChromeExtensionConnection({
           requestId: `page-control-${expectedInput.action}-1`
@@ -2262,25 +2202,14 @@ describe("CLI command surface", () => {
         launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
         messageType: "skfiy.page.observe",
         requestId: "request-heartbeat",
-        pageControl: {
-          state: "ready",
-          reason: "Current page is ready for Computer Use controls.",
-          capabilities: {
-            diagnostics: true,
-            observe: true,
-            domActions: true,
-            click: true,
-            fill: true,
-            submit: true,
-            scroll: true,
-            screenshot: true
-          },
+        pageControl: createReadyPageControl({
+          capabilities: { submit: true },
           source: "extension.diagnostics.currentTab.pageControl",
           counts: {
             interactiveElements: 3,
             forms: 1
           }
-        }
+        })
       })
     };
     const { output } = await runChromeStatusWithFiles(files);
