@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Button, Card, Skeleton } from "./DashboardPrimitives";
+import { Card } from "./DashboardPrimitives";
 import {
   fetchChromeHostPolicy,
   fetchDashboardSnapshot,
@@ -145,17 +145,16 @@ export function DashboardApp({
             >
               {snapshot ? "connected" : error ? "error" : "loading"}
             </StatusChip>
-            <Button
+            <button
               aria-label="Refresh dashboard"
-              className="skfiy-dashboard-button"
-              isDisabled={isRefreshing}
-              onPress={() => void refresh()}
-              size="sm"
-              variant="outline"
+              className="skfiy-dashboard-button button"
+              disabled={isRefreshing}
+              onClick={() => void refresh()}
+              type="button"
             >
               <RefreshCw size={15} aria-hidden="true" />
               Refresh
-            </Button>
+            </button>
           </div>
         </header>
         {error ? (
@@ -475,12 +474,12 @@ function DashboardLoading() {
   return (
     <div className="skfiy-dashboard-content" aria-busy="true" aria-label="Loading dashboard">
       <div className="skfiy-dashboard-grid skfiy-dashboard-grid--three">
-        <Skeleton.Root className="skfiy-dashboard-skeleton" animationType="pulse" />
-        <Skeleton.Root className="skfiy-dashboard-skeleton" animationType="pulse" />
-        <Skeleton.Root className="skfiy-dashboard-skeleton" animationType="pulse" />
+        <div aria-hidden="true" className="skfiy-dashboard-skeleton skeleton" />
+        <div aria-hidden="true" className="skfiy-dashboard-skeleton skeleton" />
+        <div aria-hidden="true" className="skfiy-dashboard-skeleton skeleton" />
       </div>
-      <Skeleton.Root className="skfiy-dashboard-skeleton skfiy-dashboard-skeleton--wide" animationType="pulse" />
-      <Skeleton.Root className="skfiy-dashboard-skeleton skfiy-dashboard-skeleton--wide" animationType="pulse" />
+      <div aria-hidden="true" className="skfiy-dashboard-skeleton skfiy-dashboard-skeleton--wide skeleton" />
+      <div aria-hidden="true" className="skfiy-dashboard-skeleton skfiy-dashboard-skeleton--wide skeleton" />
     </div>
   );
 }

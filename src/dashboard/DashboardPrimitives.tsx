@@ -1,7 +1,4 @@
-import type {
-  ButtonHTMLAttributes,
-  HTMLAttributes
-} from "react";
+import type { HTMLAttributes } from "react";
 
 function joinClassNames(...names: Array<string | undefined>): string {
   return names.filter(Boolean).join(" ");
@@ -49,62 +46,10 @@ function Description({
   return <p {...props} className={joinClassNames(className, "card__description")} />;
 }
 
-function DashboardButton({
-  className,
-  isDisabled,
-  onPress,
-  size: _size,
-  type = "button",
-  variant: _variant,
-  ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & {
-  isDisabled?: boolean;
-  onPress?: () => void;
-  size?: "sm";
-  variant?: "outline";
-}) {
-  return (
-    <button
-      {...props}
-      className={joinClassNames(className, "button")}
-      disabled={isDisabled ?? props.disabled}
-      onClick={(event) => {
-        props.onClick?.(event);
-        if (!event.defaultPrevented) {
-          onPress?.();
-        }
-      }}
-      type={type}
-    />
-  );
-}
-
-function SkeletonRoot({
-  className,
-  animationType: _animationType,
-  ...props
-}: HTMLAttributes<HTMLDivElement> & {
-  animationType?: "pulse";
-}) {
-  return (
-    <div
-      {...props}
-      aria-hidden="true"
-      className={joinClassNames(className, "skeleton")}
-    />
-  );
-}
-
 export const Card = {
   Root,
   Header,
   Content,
   Title,
   Description
-};
-
-export const Button = DashboardButton;
-
-export const Skeleton = {
-  Root: SkeletonRoot
 };
