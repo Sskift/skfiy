@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { DashboardBrowserSection } from "./DashboardBrowserSection";
-import type { DashboardChromeControlState } from "./model";
+import type { DashboardChromeControlState } from "./chrome-control-model";
 
 describe("DashboardBrowserSection", () => {
   it("opens target-tab Chrome access recovery from Browser Context blockers", async () => {

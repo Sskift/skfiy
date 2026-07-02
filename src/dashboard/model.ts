@@ -9,23 +9,15 @@ import {
 } from "./dashboard-model-utils";
 import { readChromeControlState } from "./chrome-control-model";
 
-export { readChromeControlState };
-export type {
-  DashboardBrowserContextAccessStep,
-  DashboardBrowserContextSummary,
-  DashboardChromeControlState,
-  DashboardChromeHostPolicySummary
-} from "./chrome-control-model";
-
 export type Tone = "success" | "warning" | "danger" | "neutral";
 
-export interface DashboardStatusItem {
+interface DashboardStatusItem {
   label: string;
   value: string;
   tone: Tone;
 }
 
-export interface DashboardOperatorScanSummary {
+interface DashboardOperatorScanSummary {
   title: string;
   value: string;
   detail: string;
@@ -38,7 +30,7 @@ export interface DashboardUserAttentionSummary extends DashboardOperatorScanSumm
   source: string;
 }
 
-export interface DashboardComputerUseReadiness {
+interface DashboardComputerUseReadiness {
   desktop: {
     value: string;
     detail: string;
@@ -48,7 +40,7 @@ export interface DashboardComputerUseReadiness {
   accessSteps: DashboardComputerUseAccessStep[];
 }
 
-export interface DashboardRecentActivity {
+interface DashboardRecentActivity {
   latestMessage: string;
   turnState: string;
   replayState: string;
@@ -56,7 +48,7 @@ export interface DashboardRecentActivity {
   targetApp?: string;
 }
 
-export interface DashboardComputerUseAccessStep {
+interface DashboardComputerUseAccessStep {
   id: string;
   label: string;
   detail: string;

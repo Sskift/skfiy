@@ -16,17 +16,15 @@ import {
   titleize
 } from "./dashboard-model-utils";
 
-export interface DashboardChromeHostPolicySummary {
+interface DashboardChromeHostPolicySummary {
   state: string; reason?: string; source?: string; updatedAt?: string; defaultMode: string; entries: string[]; tone: Tone;
 }
 
 type DashboardBrowserContextState = "ready" | "blocked" | "missing" | "stale" | "not-probed";
 
-export interface DashboardBrowserContextSummary {
+interface DashboardBrowserContextSummary {
   state: DashboardBrowserContextState; label: string; tone: Tone; source?: string; url?: string; title?: string; observedAt?: string; reason: string; nextAction?: string;
 }
-
-export type DashboardBrowserContextAccessStep = ChromePageControlAccessStep;
 
 export interface DashboardChromeControlState {
   label: string;
@@ -50,7 +48,7 @@ export interface DashboardChromeControlState {
   tabDiscoveryLabel: string;
   tabDiscoveryReason?: string;
   browserContext: DashboardBrowserContextSummary;
-  browserContextAccessSteps: DashboardBrowserContextAccessStep[];
+  browserContextAccessSteps: ChromePageControlAccessStep[];
   hostPolicy: DashboardChromeHostPolicySummary;
 }
 

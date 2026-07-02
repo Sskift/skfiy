@@ -6,7 +6,8 @@ import type {
   DashboardChromeHostPolicyActionRequest,
   DashboardChromeHostPolicyResponse
 } from "./contracts";
-import type { DashboardChromeControlState, Tone } from "./model";
+import type { DashboardChromeControlState } from "./chrome-control-model";
+import type { Tone } from "./model";
 import { StatusChip } from "./DashboardStatusChip";
 
 type ChromeHostPolicyControlAction = DashboardChromeHostPolicyAction | "refresh";

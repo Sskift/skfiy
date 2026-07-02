@@ -28,13 +28,15 @@ import type {
   DashboardSnapshot
 } from "./contracts";
 import {
-  readChatReadinessSummary,
   readChromeControlState,
+  type DashboardChromeControlState
+} from "./chrome-control-model";
+import {
+  readChatReadinessSummary,
   readComputerUseReadiness,
   readRecentActivity,
   readUserAttentionSummary,
   type DashboardChatReadinessSummary,
-  type DashboardChromeControlState,
   type DashboardUserAttentionSummary,
   type Tone
 } from "./model";

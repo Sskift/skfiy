@@ -24,6 +24,7 @@ export function createPackagePlan({
   const appBundlePath = path.join(rootDir, "dist", APP_BUNDLE_NAME);
   const frameworksPath = path.join(appBundlePath, "Contents", "Frameworks");
   const resourcesPath = path.join(appBundlePath, "Contents", "Resources");
+  const electronFrameworkPath = path.join(frameworksPath, "Electron Framework.framework");
 
   return {
     appBundlePath,
@@ -50,7 +51,22 @@ export function createPackagePlan({
     },
     bundleIdentifier: BUNDLE_IDENTIFIER,
     electronAppPath,
-    nestedCodePaths: createNestedCodePaths(appBundlePath),
+    nestedCodePaths: [
+      path.join(electronFrameworkPath, "Versions", "A", "Libraries", "libEGL.dylib"),
+      path.join(electronFrameworkPath, "Versions", "A", "Libraries", "libvk_swiftshader.dylib"),
+      path.join(electronFrameworkPath, "Versions", "A", "Libraries", "libGLESv2.dylib"),
+      path.join(electronFrameworkPath, "Versions", "A", "Libraries", "libffmpeg.dylib"),
+      path.join(electronFrameworkPath, "Versions", "A", "Helpers", "chrome_crashpad_handler"),
+      electronFrameworkPath,
+      path.join(frameworksPath, "ReactiveObjC.framework"),
+      path.join(frameworksPath, "Squirrel.framework"),
+      path.join(frameworksPath, "Mantle.framework"),
+      path.join(frameworksPath, "Electron Helper (Plugin).app"),
+      path.join(frameworksPath, "Electron Helper (GPU).app"),
+      path.join(frameworksPath, "Electron Helper (Renderer).app"),
+      path.join(frameworksPath, "Electron Helper.app"),
+      path.join(appBundlePath, "Contents", "MacOS", "skfiy-helper")
+    ],
     infoPlistPath: path.join(appBundlePath, "Contents", "Info.plist"),
     frameworksPath,
     resourcesPath,
@@ -96,9 +112,23 @@ async function packageMacosApp({
   await fs.cp(plan.sourceSharedPath, path.join(plan.bundledAppPath, "dist", "shared"), {
     recursive: true
   });
+  const sourcePackageJsonPath = path.join(rootDir, "package.json");
+  const sourcePackageJson = JSON.parse(
+    existsSync(sourcePackageJsonPath) ? readTextSync(sourcePackageJsonPath) : "{}"
+  );
   await fs.writeFile(
     plan.appPackageJsonPath,
-    `${JSON.stringify(createRuntimePackageJson(rootDir), null, 2)}\n`
+    `${JSON.stringify(
+      {
+        name: "skfiy",
+        version: typeof sourcePackageJson.version === "string" ? sourcePackageJson.version : "0.0.0",
+        private: true,
+        type: "module",
+        main: "dist/main/main.js"
+      },
+      null,
+      2
+    )}\n`
   );
   await fs.copyFile(plan.sourceHelperPath, plan.bundledHelperPath);
   await fs.chmod(plan.bundledHelperPath, 0o755);
@@ -115,28 +145,6 @@ async function packageMacosApp({
   return plan;
 }
 
-function createNestedCodePaths(appBundlePath) {
-  const frameworksPath = path.join(appBundlePath, "Contents", "Frameworks");
-  const electronFrameworkPath = path.join(frameworksPath, "Electron Framework.framework");
-
-  return [
-    path.join(electronFrameworkPath, "Versions", "A", "Libraries", "libEGL.dylib"),
-    path.join(electronFrameworkPath, "Versions", "A", "Libraries", "libvk_swiftshader.dylib"),
-    path.join(electronFrameworkPath, "Versions", "A", "Libraries", "libGLESv2.dylib"),
-    path.join(electronFrameworkPath, "Versions", "A", "Libraries", "libffmpeg.dylib"),
-    path.join(electronFrameworkPath, "Versions", "A", "Helpers", "chrome_crashpad_handler"),
-    electronFrameworkPath,
-    path.join(frameworksPath, "ReactiveObjC.framework"),
-    path.join(frameworksPath, "Squirrel.framework"),
-    path.join(frameworksPath, "Mantle.framework"),
-    path.join(frameworksPath, "Electron Helper (Plugin).app"),
-    path.join(frameworksPath, "Electron Helper (GPU).app"),
-    path.join(frameworksPath, "Electron Helper (Renderer).app"),
-    path.join(frameworksPath, "Electron Helper.app"),
-    path.join(appBundlePath, "Contents", "MacOS", "skfiy-helper")
-  ];
-}
-
 async function signNestedCode(nestedCodePaths) {
   for (const nestedCodePath of nestedCodePaths) {
     await execFileAsync("codesign", [
@@ -146,22 +154,6 @@ async function signNestedCode(nestedCodePaths) {
       nestedCodePath
     ]);
   }
-}
-
-function createRuntimePackageJson(rootDir) {
-  const packageJson = JSON.parse(
-    existsSync(path.join(rootDir, "package.json"))
-      ? readTextSync(path.join(rootDir, "package.json"))
-      : "{}"
-  );
-
-  return {
-    name: "skfiy",
-    version: typeof packageJson.version === "string" ? packageJson.version : "0.0.0",
-    private: true,
-    type: "module",
-    main: "dist/main/main.js"
-  };
 }
 
 async function rewriteInfoPlist(infoPlistPath) {

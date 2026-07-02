@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DashboardSnapshot } from "./contracts";
+import { readChromeControlState } from "./chrome-control-model";
 import {
-  readChromeControlState,
   readComputerUseReadiness,
   readUserAttentionSummary
 } from "./model";
