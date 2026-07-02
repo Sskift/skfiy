@@ -1,16 +1,17 @@
 # skfiy development workflow
 
-skfiy is an agent-first macOS desktop pet. The pet is the lightweight surface; the background agent is the primary decision maker; Computer Use is a tool capability the agent invokes when an explicit app-control task needs observation, clicking, typing, scrolling, screenshots, or other desktop actions.
-
-skfiy only handles agent requests and authorized desktop actions. OS-level input methods can still type wherever the user chooses, but they stay outside skfiy's product surface and test gates.
+This is the short product-path testing contract. The active Repair Gate plan is
+the source of truth for scope and task order:
+`docs/superpowers/plans/2026-06-23-pet-agent-browser-dashboard.md`.
 
 ## Runtime Rules
 
-- Run and test the compiled app bundle or binary, not a tmux-only backend or Vite-only renderer.
+- Run and test the compiled app bundle or binary for user-visible work.
 - Use lowercase `skfiy` for app names, bundle references, CLI names, release tags, and docs.
 - Computer Use permissions are Screen Recording and Accessibility. Finder Automation and Chrome extension/native-host readiness are app-specific add-ons.
 - The pet left click opens the agent surface. Right click opens lightweight pet settings. Larger configuration belongs in the dashboard.
-- Computer Use must be routed through the agent/tool boundary. Chat, clarification, refusal, and planning are agent behavior; screenshots/clicks/typing are Computer Use tool behavior.
+- Computer Use stays behind the agent/tool boundary. Background Agent chat must
+  not execute desktop actions directly.
 
 ## Local Loop
 
@@ -33,21 +34,5 @@ automated gate.
 - `npm run smoke:chrome`
 - `npm run smoke:money-run`
 
-UI, Chrome, Ghostty, Finder, and packaged-app money-run control lanes currently
-return typed blockers when they would need app, browser, or manual desktop
-control. They are not required Repair Gate checks.
-
-## Dashboard
-
-The dashboard is user-facing, not developer-only. It should show:
-
-- Agent provider connection and configuration state.
-- Computer Use readiness: desktop session, Screen Recording, Accessibility, Finder, Chrome bridge.
-- Current turn and replay timeline.
-- Long-horizon money-run supervision status.
-
-Default Dashboard UX should lead with chat readiness, Browser Context, and
-anything waiting for the user. Planner settings stay outside the ordinary first
-decision path.
-
-Do not add in-app audio input, input-method provider, or transcript panels.
+Control lanes that need app, browser, or manual desktop control are typed
+blockers in the Repair Gate, not required automated checks.
