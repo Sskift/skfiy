@@ -24,8 +24,7 @@ import {
   parseChromeSmokeArgs,
   readInstalledExtensionActionTargetTabs,
   selectInstalledExtensionActionTargetTab,
-  selectInstalledExtensionChromeApp,
-  trimChromeSmokeEvidence
+  selectInstalledExtensionChromeApp
 } from "./smoke-chrome-plan.mjs";
 import { acquireSmokeLock } from "./smoke-lock.mjs";
 import {
@@ -61,9 +60,10 @@ async function main() {
   }
 
   const chromeEndpoint = options.currentPageEndpoint ?? `http://127.0.0.1:${options.chromePort}`;
-  const evidence = {
+  const output = {
     result: "not-run"
   };
+  const state = {};
   let smokeLock;
   let fixtureRoot;
   let chromeUserDataDir;
@@ -74,11 +74,11 @@ async function main() {
       rootDir: ROOT_DIR,
       scriptName: "smoke:chrome"
     });
-    evidence.readinessDiagnostics = await runChromeReadinessDiagnostics(options);
-    evidence.nativeHostBridgeRun = await runChromeNativeHostBridgeSmoke(options);
-    evidence.installedExtensionRun = await runInstalledChromeExtensionSmoke(options);
-    evidence.installedExtensionActionRun = await runInstalledChromeExtensionActionSmoke(options);
-    evidence.pageControl = createChromeSmokePageControlStatus(evidence);
+    state.readinessDiagnostics = await runChromeReadinessDiagnostics(options);
+    state.nativeHostBridgeRun = await runChromeNativeHostBridgeSmoke(options);
+    state.installedExtensionRun = await runInstalledChromeExtensionSmoke(options);
+    state.installedExtensionActionRun = await runInstalledChromeExtensionActionSmoke(options);
+    state.pageControl = createChromeSmokePageControlStatus(state);
 
     if (options.currentPageEndpoint) {
       if (!options.keepExisting) {
@@ -103,26 +103,25 @@ async function main() {
         const currentPageRun = await runChromeBringYourOwnCurrentPageCommand(
           cdp,
           options,
-          evidence
+          state
         );
-        evidence.currentPageRun = { result: currentPageRun.result };
-        evidence.result = currentPageRun.result;
+        output.result = currentPageRun.result;
         if (
-          evidence.result === "passed"
+          output.result === "passed"
           && (
-            evidence.nativeHostBridgeRun.result !== "passed"
-            || !isInstalledExtensionSmokeAcceptable(evidence.installedExtensionRun)
-            || !isInstalledExtensionActionSmokeAcceptable(evidence.installedExtensionActionRun)
-            || !hasChromePageControlEvidence(evidence.pageControl, evidence.installedExtensionRun)
+            state.nativeHostBridgeRun.result !== "passed"
+            || !isInstalledExtensionSmokeAcceptable(state.installedExtensionRun)
+            || !isInstalledExtensionActionSmokeAcceptable(state.installedExtensionActionRun)
+            || !hasChromePageControlEvidence(state.pageControl, state.installedExtensionRun)
           )
         ) {
-          evidence.result = "failed";
+          output.result = "failed";
         }
       } finally {
         cdp.close();
       }
 
-      if (options.requirePassed && evidence.result !== "passed") {
+      if (options.requirePassed && output.result !== "passed") {
         process.exitCode = 2;
       }
 
@@ -166,50 +165,50 @@ async function main() {
         options
       );
 
-      evidence.result = classifyChromeSmokeEvidence({
-        ...evidence,
+      output.result = classifyChromeSmokeEvidence({
+        ...state,
         events: primaryEvents,
         extractedText: extractCompletedChromeText(primaryEvents)
       });
 
-      evidence.currentPageRun = await runChromeCurrentPageSmokeRun(cdp, evidence, options);
+      const currentPageRun = await runChromeCurrentPageSmokeRun(cdp, state, options);
 
-      markChromeSmokeFailedWhen(evidence, evidence.currentPageRun.result !== "passed");
+      markChromeSmokeFailedWhen(output, currentPageRun.result !== "passed");
 
-      evidence.sensitiveRun = await runChromeClassifiedSmokeRun(cdp, evidence, options, {
+      const sensitiveRun = await runChromeClassifiedSmokeRun(cdp, state, options, {
         command: sensitiveCommand
       });
 
-      markChromeSmokeFailedWhen(evidence, evidence.sensitiveRun.result !== "sensitive-paused");
+      markChromeSmokeFailedWhen(output, sensitiveRun.result !== "sensitive-paused");
 
-      evidence.formRun = await runChromeClassifiedSmokeRun(cdp, evidence, options, {
+      const formRun = await runChromeClassifiedSmokeRun(cdp, state, options, {
         command: formCommand,
         includeExtractedText: true,
         expectedText: FORM_EXPECTED_TEXT
       });
 
-      markChromeSmokeFailedWhen(evidence, evidence.formRun.result !== "passed");
+      markChromeSmokeFailedWhen(output, formRun.result !== "passed");
 
-      evidence.sensitiveFormRun = await runChromeClassifiedSmokeRun(cdp, evidence, options, {
+      const sensitiveFormRun = await runChromeClassifiedSmokeRun(cdp, state, options, {
         command: sensitiveFormCommand
       });
 
-      markChromeSmokeFailedWhen(evidence, evidence.sensitiveFormRun.result !== "sensitive-paused");
+      markChromeSmokeFailedWhen(output, sensitiveFormRun.result !== "sensitive-paused");
 
       markChromeSmokeFailedWhen(
-        evidence,
-        !isInstalledExtensionActionSmokeAcceptable(evidence.installedExtensionActionRun)
+        output,
+        !isInstalledExtensionActionSmokeAcceptable(state.installedExtensionActionRun)
       );
     } finally {
       cdp.close();
     }
 
-    if (options.requirePassed && evidence.result !== "passed") {
+    if (options.requirePassed && output.result !== "passed") {
       process.exitCode = 2;
     }
   } catch (error) {
-    evidence.result = "error";
-    evidence.error = error instanceof Error ? error.message : String(error);
+    output.result = "error";
+    output.error = error instanceof Error ? error.message : String(error);
     process.exitCode = 1;
   } finally {
     if (!options.keepOpen) {
@@ -218,15 +217,12 @@ async function main() {
     }
     if (fixtureRoot && chromeUserDataDir) {
       await killChromeSmokeProcesses(chromeUserDataDir);
-      evidence.chromeProcessesAfterCleanup = await waitForChromeSmokeProcessesExit(
-        chromeUserDataDir
-      );
+      await waitForChromeSmokeProcessesExit(chromeUserDataDir);
       await rm(fixtureRoot, { recursive: true, force: true });
     }
     await smokeLock?.release();
-    trimChromeSmokeEvidence(evidence);
 
-    process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
   }
 }
 
@@ -247,9 +243,9 @@ function assertChromeSmokeReady(options) {
   }
 }
 
-function markChromeSmokeFailedWhen(evidence, condition) {
-  if (evidence.result === "passed" && condition) {
-    evidence.result = "failed";
+function markChromeSmokeFailedWhen(output, condition) {
+  if (output.result === "passed" && condition) {
+    output.result = "failed";
   }
 }
 

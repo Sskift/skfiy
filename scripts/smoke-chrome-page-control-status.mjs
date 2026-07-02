@@ -1,6 +1,6 @@
-export function createChromeSmokePageControlStatus(evidence) {
+export function createChromeSmokePageControlStatus(state) {
   const action = readPageControlFromInstalledExtensionAction(
-    evidence.installedExtensionActionRun
+    state.installedExtensionActionRun
   );
 
   if (action) {
@@ -8,7 +8,7 @@ export function createChromeSmokePageControlStatus(evidence) {
   }
 
   const reportedHealth = readPageControlFromExtensionHealth(
-    evidence.installedExtensionRun?.pageControlHealth
+    state.installedExtensionRun?.pageControlHealth
   );
 
   if (reportedHealth) {
@@ -16,14 +16,14 @@ export function createChromeSmokePageControlStatus(evidence) {
   }
 
   const reported = readPageControlFromExtensionStatus(
-    evidence.installedExtensionRun?.extensionStatus
+    state.installedExtensionRun?.extensionStatus
   );
 
   if (reported) {
     return normalizePageControlStatus(reported);
   }
 
-  const installedExtensionRun = evidence.installedExtensionRun;
+  const installedExtensionRun = state.installedExtensionRun;
   if (
     installedExtensionRun?.result === "blocked"
     && installedExtensionRun.blockedReason === "branded_chrome_load_extension_removed"

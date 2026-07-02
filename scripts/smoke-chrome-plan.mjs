@@ -225,28 +225,6 @@ export function classifyChromeSmokeEvidence({
   return "passed";
 }
 
-export function trimChromeSmokeEvidence(evidence) {
-  const record = readRecord(evidence);
-  if (!record) {
-    return;
-  }
-
-  for (const field of [
-    "readinessDiagnostics",
-    "nativeHostBridgeRun",
-    "installedExtensionRun",
-    "installedExtensionActionRun",
-    "currentPageRun",
-    "sensitiveRun",
-    "formRun",
-    "sensitiveFormRun",
-    "pageControl",
-    "chromeProcessesAfterCleanup"
-  ]) {
-    delete record[field];
-  }
-}
-
 function hasInstalledExtensionSmokeEvidence(run) {
   if (isKnownInstalledExtensionSmokeBlocker(run)) {
     return true;
