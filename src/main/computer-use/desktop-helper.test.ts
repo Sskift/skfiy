@@ -30,6 +30,14 @@ function helperCall(args: string[]) {
   return { command: HELPER_PATH, args };
 }
 
+function helperJson(payload: unknown): DesktopHelperProcessResult {
+  return { stdout: JSON.stringify(payload), stderr: "", exitCode: 0 };
+}
+
+function helperOk(payload: Record<string, unknown> = { ok: true }): DesktopHelperProcessResult {
+  return helperJson(payload);
+}
+
 function createFinderSelectionData() {
   return {
     source: "finder-applescript",
@@ -71,23 +79,21 @@ function createFinderItemLayoutData() {
 
 describe("DesktopHelperClient", () => {
   it("builds safe argument arrays for each helper command", async () => {
-    const ok = { stdout: "{\"ok\":true}", stderr: "", exitCode: 0 };
+    const ok = helperOk();
     const { calls, client } = createClientWithResponses([
-      { stdout: "{\"apps\":[]}", stderr: "", exitCode: 0 },
+      helperJson({ apps: [] }),
       ok,
-      { stdout: "{\"outputPath\":\"/tmp/shot.png\"}", stderr: "", exitCode: 0 },
-      ok,
-      ok,
+      helperJson({ outputPath: "/tmp/shot.png" }),
       ok,
       ok,
       ok,
       ok,
-      {
-        stdout:
-          "{\"screenRecording\":{\"state\":\"granted\"},\"accessibility\":{\"state\":\"denied\"}}",
-        stderr: "",
-        exitCode: 0
-      },
+      ok,
+      ok,
+      helperJson({
+        screenRecording: { state: "granted" },
+        accessibility: { state: "denied" }
+      }),
       ok,
       ok
     ]);
@@ -127,28 +133,24 @@ describe("DesktopHelperClient", () => {
 
   it("dispatches desktop actions through safe helper commands", async () => {
     const { calls, client } = createClientWithResponses([
-      {
-        stdout: JSON.stringify({
-          ok: true,
-          command: "open-ghostty-session",
-          data: {
-            bundleId: "com.mitchellh.ghostty",
-            title: "skfiy-shell",
-            processIdentifier: 54502,
-            opened: true
-          }
-        }),
-        stderr: "",
-        exitCode: 0
-      },
-      { stdout: "{\"ok\":true}", stderr: "", exitCode: 0 },
-      { stdout: "{\"outputPath\":\"/tmp/action-shot.png\"}", stderr: "", exitCode: 0 },
-      { stdout: "{\"ok\":true,\"message\":\"clicked\"}", stderr: "", exitCode: 0 },
-      { stdout: "{\"ok\":true}", stderr: "", exitCode: 0 },
-      { stdout: "{\"ok\":true}", stderr: "", exitCode: 0 },
-      { stdout: "{\"ok\":true}", stderr: "", exitCode: 0 },
-      { stdout: "{\"ok\":true}", stderr: "", exitCode: 0 },
-      { stdout: "{\"ok\":true}", stderr: "", exitCode: 0 }
+      helperJson({
+        ok: true,
+        command: "open-ghostty-session",
+        data: {
+          bundleId: "com.mitchellh.ghostty",
+          title: "skfiy-shell",
+          processIdentifier: 54502,
+          opened: true
+        }
+      }),
+      helperOk(),
+      helperJson({ outputPath: "/tmp/action-shot.png" }),
+      helperOk({ ok: true, message: "clicked" }),
+      helperOk(),
+      helperOk(),
+      helperOk(),
+      helperOk(),
+      helperOk()
     ]);
 
     await expect(
@@ -237,26 +239,18 @@ describe("DesktopHelperClient", () => {
 
   it("parses JSON responses from listApps and getAppState", async () => {
     const { calls, client } = createClientWithResponses([
-      {
-        stdout: JSON.stringify({
-          apps: [
-            { bundleId: "com.mitchellh.ghostty", name: "Ghostty", pid: 4312 },
-            { bundleId: "com.apple.finder", name: "Finder" }
-          ]
-        }),
-        stderr: "",
-        exitCode: 0
-      },
-      {
-        stdout: JSON.stringify({
-          bundleId: "com.mitchellh.ghostty",
-          isRunning: true,
-          isActive: false,
-          screenshotPath: "/tmp/state.png"
-        }),
-        stderr: "",
-        exitCode: 0
-      }
+      helperJson({
+        apps: [
+          { bundleId: "com.mitchellh.ghostty", name: "Ghostty", pid: 4312 },
+          { bundleId: "com.apple.finder", name: "Finder" }
+        ]
+      }),
+      helperJson({
+        bundleId: "com.mitchellh.ghostty",
+        isRunning: true,
+        isActive: false,
+        screenshotPath: "/tmp/state.png"
+      })
     ]);
 
     await expect(client.listApps()).resolves.toEqual([
@@ -282,18 +276,14 @@ describe("DesktopHelperClient", () => {
 
   it("parses permission status responses", async () => {
     const { client } = createClientWithResponses([
-      {
-        stdout: JSON.stringify({
-          ok: true,
-          command: "permissions-status",
-          data: {
-            screenRecording: { status: "authorized", granted: true },
-            accessibility: { status: "notAuthorized", granted: false }
-          }
-        }),
-        stderr: "",
-        exitCode: 0
-      }
+      helperJson({
+        ok: true,
+        command: "permissions-status",
+        data: {
+          screenRecording: { status: "authorized", granted: true },
+          accessibility: { status: "notAuthorized", granted: false }
+        }
+      })
     ]);
 
     await expect(client.getPermissions()).resolves.toEqual({
@@ -304,21 +294,17 @@ describe("DesktopHelperClient", () => {
 
   it("reads desktop session preflight diagnostics from the helper", async () => {
     const { calls, client } = createClientWithResponses([
-      {
-        stdout: JSON.stringify({
-          ok: true,
-          command: "desktop-session-status",
-          data: {
-            frontmostBundleId: "com.apple.loginwindow",
-            frontmostLocalizedName: "loginwindow",
-            frontmostProcessIdentifier: 123,
-            mainDisplayAsleep: true,
-            controllable: false
-          }
-        }),
-        stderr: "",
-        exitCode: 0
-      }
+      helperJson({
+        ok: true,
+        command: "desktop-session-status",
+        data: {
+          frontmostBundleId: "com.apple.loginwindow",
+          frontmostLocalizedName: "loginwindow",
+          frontmostProcessIdentifier: 123,
+          mainDisplayAsleep: true,
+          controllable: false
+        }
+      })
     ]);
 
     await expect(client.getDesktopSessionStatus()).resolves.toEqual({
@@ -335,23 +321,19 @@ describe("DesktopHelperClient", () => {
 
   it("parses OCR labels from screenshot image responses", async () => {
     const { calls, client } = createClientWithResponses([
-      {
-        stdout: JSON.stringify({
-          ok: true,
-          command: "ocr-image",
-          data: {
-            labels: [
-              {
-                text: "skfiy-shell",
-                confidence: 0.91,
-                bounds: { x: 14, y: 24, width: 180, height: 22 }
-              }
-            ]
-          }
-        }),
-        stderr: "",
-        exitCode: 0
-      }
+      helperJson({
+        ok: true,
+        command: "ocr-image",
+        data: {
+          labels: [
+            {
+              text: "skfiy-shell",
+              confidence: 0.91,
+              bounds: { x: 14, y: 24, width: 180, height: 22 }
+            }
+          ]
+        }
+      })
     ]);
 
     await expect(client.ocrImage("/tmp/ghostty.png")).resolves.toEqual({
@@ -371,15 +353,11 @@ describe("DesktopHelperClient", () => {
 
   it("reads semantic Finder selection context from the helper", async () => {
     const { calls, client } = createClientWithResponses([
-      {
-        stdout: JSON.stringify({
-          ok: true,
-          command: "get-finder-selection",
-          data: createFinderSelectionData()
-        }),
-        stderr: "",
-        exitCode: 0
-      }
+      helperJson({
+        ok: true,
+        command: "get-finder-selection",
+        data: createFinderSelectionData()
+      })
     ]);
 
     await expect(client.getFinderSelection()).resolves.toEqual(createFinderSelectionData());
@@ -391,15 +369,11 @@ describe("DesktopHelperClient", () => {
 
   it("reads Finder item layout coordinates from the helper", async () => {
     const { calls, client } = createClientWithResponses([
-      {
-        stdout: JSON.stringify({
-          ok: true,
-          command: "get-finder-item-layout",
-          data: createFinderItemLayoutData()
-        }),
-        stderr: "",
-        exitCode: 0
-      }
+      helperJson({
+        ok: true,
+        command: "get-finder-item-layout",
+        data: createFinderItemLayoutData()
+      })
     ]);
 
     await expect(
@@ -419,16 +393,12 @@ describe("DesktopHelperClient", () => {
 
   it("returns app state for observe_app desktop actions", async () => {
     const { calls, client } = createClientWithResponses([
-      {
-        stdout: JSON.stringify({
-          bundleId: "com.mitchellh.ghostty",
-          isRunning: true,
-          isActive: true,
-          screenshotPath: "/tmp/observed.png"
-        }),
-        stderr: "",
-        exitCode: 0
-      }
+      helperJson({
+        bundleId: "com.mitchellh.ghostty",
+        isRunning: true,
+        isActive: true,
+        screenshotPath: "/tmp/observed.png"
+      })
     ]);
 
     await expect(
@@ -460,68 +430,52 @@ describe("DesktopHelperClient", () => {
 
   it("parses enveloped Swift helper responses and normalizes payload names", async () => {
     const { client } = createClientWithResponses([
-      {
-        stdout: JSON.stringify({
-          ok: true,
-          command: "list-apps",
-          data: {
-            apps: [
-              {
-                bundleId: "com.mitchellh.ghostty",
-                localizedName: "Ghostty",
-                processIdentifier: 4312,
-                isActive: true
-              }
-            ]
-          }
-        }),
-        stderr: "",
-        exitCode: 0
-      },
-      {
-        stdout: JSON.stringify({
-          ok: true,
-          command: "activate-app",
-          data: { bundleId: "com.mitchellh.ghostty", activated: true }
-        }),
-        stderr: "",
-        exitCode: 0
-      },
-      {
-        stdout: JSON.stringify({
-          ok: true,
-          command: "screenshot",
-          data: { output: "/tmp/shot.png" }
-        }),
-        stderr: "",
-        exitCode: 0
-      },
-      {
-        stdout: JSON.stringify({
-          ok: true,
-          command: "get-app-state",
-          data: {
-            app: {
+      helperJson({
+        ok: true,
+        command: "list-apps",
+        data: {
+          apps: [
+            {
               bundleId: "com.mitchellh.ghostty",
               localizedName: "Ghostty",
               processIdentifier: 4312,
-              isActive: false
-            },
-            frontmostBundleId: "com.mitchellh.ghostty",
-            accessibilityTrusted: true,
-            screenshot: { output: "/tmp/state.png" },
-            windows: [
-              {
-                title: "skfiy-shell",
-                layer: 0,
-                bounds: { x: 10, y: 20, width: 640, height: 480 }
-              }
-            ]
-          }
-        }),
-        stderr: "",
-        exitCode: 0
-      }
+              isActive: true
+            }
+          ]
+        }
+      }),
+      helperJson({
+        ok: true,
+        command: "activate-app",
+        data: { bundleId: "com.mitchellh.ghostty", activated: true }
+      }),
+      helperJson({
+        ok: true,
+        command: "screenshot",
+        data: { output: "/tmp/shot.png" }
+      }),
+      helperJson({
+        ok: true,
+        command: "get-app-state",
+        data: {
+          app: {
+            bundleId: "com.mitchellh.ghostty",
+            localizedName: "Ghostty",
+            processIdentifier: 4312,
+            isActive: false
+          },
+          frontmostBundleId: "com.mitchellh.ghostty",
+          accessibilityTrusted: true,
+          screenshot: { output: "/tmp/state.png" },
+          windows: [
+            {
+              title: "skfiy-shell",
+              layer: 0,
+              bounds: { x: 10, y: 20, width: 640, height: 480 }
+            }
+          ]
+        }
+      })
     ]);
 
     await expect(client.listApps()).resolves.toEqual([
@@ -551,21 +505,17 @@ describe("DesktopHelperClient", () => {
 
   it("explains activate-app failures when macOS keeps loginwindow frontmost", async () => {
     const { client } = createClientWithResponses([
-      {
-        stdout: JSON.stringify({
-          ok: true,
-          command: "activate-app",
-          data: {
-            bundleId: "com.mitchellh.ghostty",
-            processIdentifier: 54502,
-            activated: false,
-            requestedActivation: false,
-            frontmostBundleId: "com.apple.loginwindow"
-          }
-        }),
-        stderr: "",
-        exitCode: 0
-      }
+      helperJson({
+        ok: true,
+        command: "activate-app",
+        data: {
+          bundleId: "com.mitchellh.ghostty",
+          processIdentifier: 54502,
+          activated: false,
+          requestedActivation: false,
+          frontmostBundleId: "com.apple.loginwindow"
+        }
+      })
     ]);
 
     await expect(client.activateApp("com.mitchellh.ghostty", 54502)).resolves.toEqual({
@@ -576,22 +526,18 @@ describe("DesktopHelperClient", () => {
 
   it("explains activate-app failures with the app that stayed frontmost", async () => {
     const { client } = createClientWithResponses([
-      {
-        stdout: JSON.stringify({
-          ok: true,
-          command: "activate-app",
-          data: {
-            bundleId: "com.mitchellh.ghostty",
-            processIdentifier: 54502,
-            activated: false,
-            requestedActivation: true,
-            frontmostBundleId: "com.apple.finder",
-            frontmostProcessIdentifier: 4312
-          }
-        }),
-        stderr: "",
-        exitCode: 0
-      }
+      helperJson({
+        ok: true,
+        command: "activate-app",
+        data: {
+          bundleId: "com.mitchellh.ghostty",
+          processIdentifier: 54502,
+          activated: false,
+          requestedActivation: true,
+          frontmostBundleId: "com.apple.finder",
+          frontmostProcessIdentifier: 4312
+        }
+      })
     ]);
 
     await expect(client.activateApp("com.mitchellh.ghostty", 54502)).resolves.toEqual({
