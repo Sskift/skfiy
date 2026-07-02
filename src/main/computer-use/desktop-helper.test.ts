@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { DesktopHelperClient } from "./desktop-helper";
 import type { DesktopHelperProcessResult, ProcessRunner } from "./types";
 
+const HELPER_PATH = "/tmp/skfiy-helper";
+
 function createClientWithResponses(responses: DesktopHelperProcessResult[]) {
   const calls: Array<{ command: string; args: string[]; signal?: AbortSignal }> = [];
   const runner: ProcessRunner = async (command, args, options?: { signal?: AbortSignal }) => {
@@ -18,10 +20,14 @@ function createClientWithResponses(responses: DesktopHelperProcessResult[]) {
   return {
     calls,
     client: new DesktopHelperClient({
-      helperPath: "/tmp/skfiy-helper",
+      helperPath: HELPER_PATH,
       runner
     })
   };
+}
+
+function helperCall(args: string[]) {
+  return { command: HELPER_PATH, args };
 }
 
 function createFinderSelectionData() {
@@ -99,39 +105,23 @@ describe("DesktopHelperClient", () => {
     await client.openPermissionSettings("screen-recording");
 
     expect(calls).toEqual([
-      { command: "/tmp/skfiy-helper", args: ["list-apps"] },
-      { command: "/tmp/skfiy-helper", args: ["activate-app", "--bundle-id", "com.mitchellh.ghostty"] },
-      { command: "/tmp/skfiy-helper", args: ["screenshot", "--output", "/tmp/shot.png"] },
-      { command: "/tmp/skfiy-helper", args: ["type-text", "--text", "echo hello; rm -rf /"] },
-      { command: "/tmp/skfiy-helper", args: ["press-key", "--key", "enter"] },
-      { command: "/tmp/skfiy-helper", args: ["click", "--x", "12", "--y", "34"] },
-      {
-        command: "/tmp/skfiy-helper",
-        args: [
-          "select-input-source",
-          "--source-id",
-          "com.example.inputmethod.pinyin"
-        ]
-      },
-      {
-        command: "/tmp/skfiy-helper",
-        args: ["double-tap-fn"]
-      },
-      {
-        command: "/tmp/skfiy-helper",
-        args: [
-          "press-shortcut",
-          "--key",
-          "space",
-          "--modifiers",
-          "control,option,command,shift"
-        ]
-      },
-      { command: "/tmp/skfiy-helper", args: ["permissions-status"] },
-      {
-        command: "/tmp/skfiy-helper",
-        args: ["open-permission-settings", "--permission", "screen-recording"]
-      }
+      helperCall(["list-apps"]),
+      helperCall(["activate-app", "--bundle-id", "com.mitchellh.ghostty"]),
+      helperCall(["screenshot", "--output", "/tmp/shot.png"]),
+      helperCall(["type-text", "--text", "echo hello; rm -rf /"]),
+      helperCall(["press-key", "--key", "enter"]),
+      helperCall(["click", "--x", "12", "--y", "34"]),
+      helperCall(["select-input-source", "--source-id", "com.example.inputmethod.pinyin"]),
+      helperCall(["double-tap-fn"]),
+      helperCall([
+        "press-shortcut",
+        "--key",
+        "space",
+        "--modifiers",
+        "control,option,command,shift"
+      ]),
+      helperCall(["permissions-status"]),
+      helperCall(["open-permission-settings", "--permission", "screen-recording"])
     ]);
   });
 
@@ -209,48 +199,39 @@ describe("DesktopHelperClient", () => {
     ).resolves.toEqual({ ok: true });
 
     expect(calls).toEqual([
-      {
-        command: "/tmp/skfiy-helper",
-        args: [
-          "open-ghostty-session",
-          "--title",
-          "skfiy-shell",
-          "--working-directory",
-          "/Users/bytedance"
-        ]
-      },
-      { command: "/tmp/skfiy-helper", args: ["activate-app", "--bundle-id", "com.mitchellh.ghostty"] },
-      { command: "/tmp/skfiy-helper", args: ["screenshot", "--output", "/tmp/action-shot.png"] },
-      { command: "/tmp/skfiy-helper", args: ["click", "--x", "12", "--y", "34"] },
-      { command: "/tmp/skfiy-helper", args: ["type-text", "--text", "hello"] },
-      { command: "/tmp/skfiy-helper", args: ["press-key", "--key", "enter"] },
-      {
-        command: "/tmp/skfiy-helper",
-        args: [
-          "press-shortcut",
-          "--key",
-          "space",
-          "--modifiers",
-          "control,option,command,shift"
-        ]
-      },
-      { command: "/tmp/skfiy-helper", args: ["scroll", "--delta-x", "0", "--delta-y", "-420"] },
-      {
-        command: "/tmp/skfiy-helper",
-        args: [
-          "drag",
-          "--from-x",
-          "10",
-          "--from-y",
-          "20",
-          "--to-x",
-          "110",
-          "--to-y",
-          "220",
-          "--duration-ms",
-          "250"
-        ]
-      }
+      helperCall([
+        "open-ghostty-session",
+        "--title",
+        "skfiy-shell",
+        "--working-directory",
+        "/Users/bytedance"
+      ]),
+      helperCall(["activate-app", "--bundle-id", "com.mitchellh.ghostty"]),
+      helperCall(["screenshot", "--output", "/tmp/action-shot.png"]),
+      helperCall(["click", "--x", "12", "--y", "34"]),
+      helperCall(["type-text", "--text", "hello"]),
+      helperCall(["press-key", "--key", "enter"]),
+      helperCall([
+        "press-shortcut",
+        "--key",
+        "space",
+        "--modifiers",
+        "control,option,command,shift"
+      ]),
+      helperCall(["scroll", "--delta-x", "0", "--delta-y", "-420"]),
+      helperCall([
+        "drag",
+        "--from-x",
+        "10",
+        "--from-y",
+        "20",
+        "--to-x",
+        "110",
+        "--to-y",
+        "220",
+        "--duration-ms",
+        "250"
+      ])
     ]);
   });
 
@@ -290,16 +271,13 @@ describe("DesktopHelperClient", () => {
       screenshotPath: "/tmp/state.png"
     });
 
-    expect(calls[1]).toEqual({
-      command: "/tmp/skfiy-helper",
-      args: [
-        "get-app-state",
-        "--bundle-id",
-        "com.mitchellh.ghostty",
-        "--screenshot-output",
-        "/tmp/state.png"
-      ]
-    });
+    expect(calls[1]).toEqual(helperCall([
+      "get-app-state",
+      "--bundle-id",
+      "com.mitchellh.ghostty",
+      "--screenshot-output",
+      "/tmp/state.png"
+    ]));
   });
 
   it("parses permission status responses", async () => {
@@ -351,10 +329,7 @@ describe("DesktopHelperClient", () => {
       controllable: false
     });
     expect(calls).toEqual([
-      {
-        command: "/tmp/skfiy-helper",
-        args: ["desktop-session-status"]
-      }
+      helperCall(["desktop-session-status"])
     ]);
   });
 
@@ -390,10 +365,7 @@ describe("DesktopHelperClient", () => {
     });
 
     expect(calls).toEqual([
-      {
-        command: "/tmp/skfiy-helper",
-        args: ["ocr-image", "--input", "/tmp/ghostty.png"]
-      }
+      helperCall(["ocr-image", "--input", "/tmp/ghostty.png"])
     ]);
   });
 
@@ -413,10 +385,7 @@ describe("DesktopHelperClient", () => {
     await expect(client.getFinderSelection()).resolves.toEqual(createFinderSelectionData());
 
     expect(calls).toEqual([
-      {
-        command: "/tmp/skfiy-helper",
-        args: ["get-finder-selection"]
-      }
+      helperCall(["get-finder-selection"])
     ]);
   });
 
@@ -438,16 +407,13 @@ describe("DesktopHelperClient", () => {
     ).resolves.toEqual(createFinderItemLayoutData());
 
     expect(calls).toEqual([
-      {
-        command: "/tmp/skfiy-helper",
-        args: [
-          "get-finder-item-layout",
-          "--folder",
-          "/tmp/skfiy-finder-smoke",
-          "--items",
-          "photo.png,Images"
-        ]
-      }
+      helperCall([
+        "get-finder-item-layout",
+        "--folder",
+        "/tmp/skfiy-finder-smoke",
+        "--items",
+        "photo.png,Images"
+      ])
     ]);
   });
 
@@ -480,18 +446,15 @@ describe("DesktopHelperClient", () => {
     });
 
     expect(calls).toEqual([
-      {
-        command: "/tmp/skfiy-helper",
-        args: [
-          "get-app-state",
-          "--bundle-id",
-          "com.mitchellh.ghostty",
-          "--pid",
-          "54502",
-          "--screenshot-output",
-          "/tmp/observed.png"
-        ]
-      }
+      helperCall([
+        "get-app-state",
+        "--bundle-id",
+        "com.mitchellh.ghostty",
+        "--pid",
+        "54502",
+        "--screenshot-output",
+        "/tmp/observed.png"
+      ])
     ]);
   });
 
