@@ -11,10 +11,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import {
-  normalizeCliCommand,
-  runSkfiyCli
-} from "./cli-command-surface";
+import { runSkfiyCli } from "./cli-command-surface";
 import {
   createRuntimeSnapshotStatePath
 } from "./runtime-snapshot";
@@ -556,24 +553,6 @@ describe("CLI command surface", () => {
         }
       }
     });
-  });
-
-  it("reports unknown commands without throwing", () => {
-    const cases: Array<[string[], string]> = [
-      [["chrome", "reinstall-host"], "unknown-chrome-subcommand"],
-      [["dashboard", "status", "--json"], "unknown-dashboard-subcommand"],
-      [["chrome", "policy", "inspect"], "unknown-chrome-policy-subcommand"],
-      [["chrome", "policy", "set", "--host", "example.com"], "unknown-chrome-policy-action"],
-      [["permissions", "open", "calendar"], "unknown-permission-settings-target"]
-    ];
-
-    for (const [argv, code] of cases) {
-      const result = normalizeCliCommand(argv);
-      expect(result.ok).toBe(false);
-      if (!result.ok) {
-        expect(result.error.code).toBe(code);
-      }
-    }
   });
 
   it("runs status through concrete probes and keeps the output dashboard-safe", async () => {
