@@ -34,7 +34,7 @@ function parseFieldBlockerArgs(argv) {
     return options;
   }
 
-  if (!isFieldBlockerTarget(options.lane)) {
+  if (!FIELD_BLOCKER_TARGETS.includes(options.lane)) {
     throw new Error(`Unknown field blocker lane: ${options.lane ?? ""}`);
   }
 
@@ -51,10 +51,6 @@ Options:
   --require-passed         Exit non-zero unless the lane is passed.
   -h, --help               Show this help.
 `;
-}
-
-function isFieldBlockerTarget(value) {
-  return FIELD_BLOCKER_TARGETS.includes(value);
 }
 
 function readValue(argv, index, name) {

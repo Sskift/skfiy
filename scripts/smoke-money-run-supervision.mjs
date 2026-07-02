@@ -133,14 +133,6 @@ async function runMoneyRunSupervision(options, io = createDefaultIo()) {
   });
 }
 
-function readMoneyRunPackagedAppBlocker(options) {
-  if (options.directTmux === true) {
-    return null;
-  }
-
-  return MONEY_RUN_PACKAGED_APP_BLOCKER;
-}
-
 function createDefaultIo() {
   return {
     async tmux(args, options = {}) {
@@ -232,7 +224,7 @@ async function runMoneyRunProductSmoke(options) {
   return {
     sessionName: readSessionName(options),
     result: "blocked",
-    reason: readMoneyRunPackagedAppBlocker(options)
+    reason: MONEY_RUN_PACKAGED_APP_BLOCKER
   };
 }
 
