@@ -10,7 +10,6 @@ const execFileAsync = promisify(execFile);
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(SCRIPT_DIR, "..");
 const LOGINWINDOW_BUNDLE_ID = "com.apple.loginwindow";
-const COMPUTER_USE_REQUIRED_PERMISSIONS = ["screenRecording", "accessibility"];
 
 function createDefaultDesktopSessionPreflightOptions(rootDir) {
   const appPath = path.join(rootDir, "dist", "skfiy.app");
@@ -63,8 +62,8 @@ function createDesktopSessionPreflightHelpText(defaults) {
     "Usage: npm run smoke:desktop-session -- [options]",
     "",
     "Checks whether the active macOS desktop session is controllable before quiet smoke lanes.",
-    "It uses the packaged skfiy helper to read permissions, active app, and a screenshot,",
-    "then classifies locked or sleeping sessions as environment-blocked.",
+    "It uses the packaged skfiy helper to read the active app and a screenshot,",
+    "then classifies locked or sleeping sessions as typed blockers.",
     "",
     "Options:",
     `  --app <path>                 Packaged app bundle. Default: ${defaults.appPath}`,
@@ -78,16 +77,10 @@ export async function runDesktopSessionPreflight(options, io = defaultIo) {
   assertDesktopSessionPreflightReady(options, io);
 
   const report = {
-    permissionProbe: {
-      scope: "direct-helper",
-      computerUseRequiredPermissions: COMPUTER_USE_REQUIRED_PERMISSIONS
-    },
     result: "not-run"
   };
 
   await io.mkdir(path.dirname(options.screenshotOutputPath), { recursive: true });
-  report.permissions = await runHelperJson(options.helperPath, ["permissions-status"], io);
-  report.permissionInterpretation = interpretPermissionStatus(report.permissions);
   const desktopSessionStatus = await runHelperJson(
     options.helperPath,
     ["desktop-session-status"],
@@ -113,26 +106,6 @@ export async function runDesktopSessionPreflight(options, io = defaultIo) {
   report.result = classifyDesktopSessionPreflight(report);
 
   return report;
-}
-
-function interpretPermissionStatus(permissions) {
-  const blockers = COMPUTER_USE_REQUIRED_PERMISSIONS.flatMap((permission) => {
-    const status = readPermissionStatus(permissions?.[permission]);
-
-    if (isGrantedPermissionStatus(permissions?.[permission], status)) {
-      return [];
-    }
-
-    return [{
-      permission,
-      status
-    }];
-  });
-
-  return {
-    computerUseReady: blockers.length === 0,
-    blockers
-  };
 }
 
 function classifyDesktopSessionPreflight(report) {
@@ -249,24 +222,6 @@ function readConsoleLocked(report) {
     || report?.consoleLock?.cgSessionScreenIsLocked === true
     || report?.desktopSessionStatus?.ioConsoleLocked === true
     || report?.desktopSessionStatus?.cgSessionScreenIsLocked === true;
-}
-
-function readPermissionStatus(permission) {
-  if (typeof permission?.state === "string" && permission.state.length > 0) {
-    return permission.state;
-  }
-
-  if (typeof permission?.status === "string" && permission.status.length > 0) {
-    return permission.status;
-  }
-
-  return "unknown";
-}
-
-function isGrantedPermissionStatus(permission, status) {
-  return permission?.granted === true
-    || status === "authorized"
-    || status === "granted";
 }
 
 function readScreenshotOutput(payload, fallback) {

@@ -3,31 +3,19 @@ import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
 describe("desktop session preflight script", () => {
-  it("marks Computer Use permission reads as direct-helper scoped", async () => {
-    const report = await runPreflightReport({
-      desktopSessionStatus: {
+  it.each([
+    [
+      "controllable desktop",
+      {
         controllable: true,
         frontmostBundleId: "com.openai.codex",
         frontmostLocalizedName: "Codex",
         frontmostProcessIdentifier: 4744,
         mainDisplayAsleep: false
-      }
-    });
-
-    expect(report).toMatchObject({
-      permissionProbe: {
-        scope: "direct-helper",
-        computerUseRequiredPermissions: ["screenRecording", "accessibility"]
       },
-      permissionInterpretation: {
-        computerUseReady: true,
-        blockers: []
-      },
-      result: "passed"
-    });
-  });
-
-  it.each([
+      "passed",
+      "Desktop session preflight passed."
+    ],
     [
       "loginwindow even when a screenshot exists",
       {
@@ -35,6 +23,7 @@ describe("desktop session preflight script", () => {
         frontmostProcessIdentifier: 591,
         mainDisplayAsleep: true
       },
+      "blocked",
       "Main display is asleep and loginwindow is active (pid 591). Wake and unlock the Mac, then retry."
     ],
     [
@@ -47,9 +36,10 @@ describe("desktop session preflight script", () => {
         ioConsoleLocked: true,
         cgSessionScreenIsLocked: true
       },
+      "blocked",
       "Desktop console is locked. Unlock the Mac and keep the display awake, then retry."
     ]
-  ])("classifies %s as blocked", async (_name, desktopSessionStatus, expectedReason) => {
+  ])("classifies %s", async (_name, desktopSessionStatus, expectedResult, expectedReason) => {
     const {
       explainDesktopSessionPreflight
     } = await importPreflightScript();
@@ -58,7 +48,7 @@ describe("desktop session preflight script", () => {
       desktopSessionStatus
     });
 
-    expect(report.result).toBe("blocked");
+    expect(report.result).toBe(expectedResult);
     expect(explainDesktopSessionPreflight(report)).toBe(expectedReason);
   });
 });
@@ -83,15 +73,10 @@ async function runPreflightReport({
     async mkdir() {},
     async execFile(_file: string, args: string[]) {
       switch (args[0]) {
-        case "permissions-status":
-          return helperEnvelope("permissions-status", {
-            screenRecording: { status: "authorized", granted: true },
-            accessibility: { status: "authorized", granted: true }
-          });
         case "desktop-session-status":
-          return helperEnvelope("desktop-session-status", desktopSessionStatus);
+          return helperEnvelope(desktopSessionStatus);
         case "screenshot":
-          return helperEnvelope("screenshot", { output: screenshotPath });
+          return helperEnvelope({ output: screenshotPath });
         default:
           throw new Error(`unexpected helper command: ${args[0]}`);
       }
@@ -108,6 +93,6 @@ async function importPreflightScript() {
   );
 }
 
-function helperEnvelope(command: string, data: unknown) {
-  return { stdout: JSON.stringify({ ok: true, command, data }), stderr: "" };
+function helperEnvelope(data: unknown) {
+  return { stdout: JSON.stringify({ ok: true, data }), stderr: "" };
 }
