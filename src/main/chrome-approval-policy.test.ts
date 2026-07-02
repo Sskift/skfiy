@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createChromeHostPolicyStatePath } from "./chrome-host-policy";
 import {
-  applyApprovedChromeTaskHostPolicy,
-  readChromeApprovalPolicyHost
+  applyApprovedChromeTaskHostPolicy
 } from "./chrome-approval-policy";
 import type { CommandRoute } from "./task-routing";
 import { createMemoryChromeIo } from "../test/chrome-memory-io";
@@ -13,37 +12,25 @@ describe("Chrome approval host policy", () => {
     bundleId: "com.google.Chrome"
   };
 
-  it("extracts the normalized HTTP host from approved Chrome page commands", () => {
-    expect(readChromeApprovalPolicyHost(
-      "打开 Chrome 测试页面 https://Example.com:8443/docs 并提取正文"
-    )).toBe("example.com:8443");
-    expect(readChromeApprovalPolicyHost(
-      "填写 Chrome 测试表单 https://Form.Example/path 字段 #name=skfiy 点击 #submit 并提取正文"
-    )).toBe("form.example");
-    expect(readChromeApprovalPolicyHost(
-      "打开 Chrome 测试页面 file:///tmp/skfiy-chrome.html 并提取正文"
-    )).toBeUndefined();
-  });
-
   it("writes approved Chrome hosts as current-turn allow entries", async () => {
     const statePath = createChromeHostPolicyStatePath("/Users/tester");
     const io = createMemoryChromeIo();
 
     await expect(applyApprovedChromeTaskHostPolicy({
-      command: "打开 Chrome 测试页面 https://Example.com/docs 并提取正文",
+      command: "打开 Chrome 测试页面 https://Example.com:8443/docs，并提取正文",
       route: chromeRoute,
       homeDir: "/Users/tester",
       io
     })).resolves.toMatchObject({
       status: "updated",
-      host: "example.com",
+      host: "example.com:8443",
       action: "allow_current_turn",
       state: {
         path: statePath,
         policy: {
           currentTurnGrants: [
             {
-              host: "example.com",
+              host: "example.com:8443",
               turnId: expect.stringMatching(/^approval:/),
               createdAt: expect.any(String),
               expiresAt: expect.any(String)
@@ -60,7 +47,7 @@ describe("Chrome approval host policy", () => {
         allowedHosts: [],
         currentTurnGrants: [
           {
-            host: "example.com",
+            host: "example.com:8443",
             turnId: expect.stringMatching(/^approval:/),
             createdAt: expect.any(String),
             expiresAt: expect.any(String)

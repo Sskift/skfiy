@@ -45,8 +45,6 @@ export const PERMISSION_SETTINGS_TARGET_DETAILS: Record<PermissionSettingsTarget
 };
 
 type CommandOptions = {
-  plannedMutation?: boolean;
-  executesSystemMutation?: boolean;
   capabilities?: string[];
 };
 
@@ -60,19 +58,12 @@ function command(
     path,
     summary,
     jsonOutput: true,
-    plannedMutation: options.plannedMutation ?? false,
-    executesSystemMutation: options.executesSystemMutation ?? false,
     outputShape,
     ...(options.capabilities ? { capabilities: options.capabilities } : {})
   };
 }
 
-const mutation = {
-  plannedMutation: true,
-  executesSystemMutation: true
-} satisfies CommandOptions;
 const pageControl = {
-  ...mutation,
   capabilities: [CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY]
 } satisfies CommandOptions;
 const pageSafetyAndControl = {
@@ -85,7 +76,7 @@ const COMMANDS = [
   command("status", "Report app, helper, permissions, desktop-session, extension, and dashboard state.", "status", pageSafetyAndControl),
   command("doctor", "Return actionable permission and packaging diagnostics.", "doctor", pageSafetyAndControl),
   command("dashboard", "Describe the local loopback dashboard command surface.", "dashboard"),
-  command("permissions open <screen-recording|accessibility|automation-finder>", "Open the matching macOS Privacy & Security permission settings panel.", "permission-settings-open", mutation),
+  command("permissions open <screen-recording|accessibility|automation-finder>", "Open the matching macOS Privacy & Security permission settings panel.", "permission-settings-open"),
   command("chrome status", "Report Chrome extension and native host status.", "chrome-status", pageSafetyAndControl),
   command("chrome extension-info", "Print local unpacked Chrome extension setup info and follow-up commands.", "chrome-extension-info", { capabilities: [CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY] }),
   command("chrome tabs", "List Chrome tabs visible to the skfiy extension with page-control eligibility blockers.", "chrome-tabs", pageControl),
@@ -97,11 +88,11 @@ const COMMANDS = [
   command("chrome scroll", "Scroll the requested Chrome tab through the installed skfiy extension page-control bridge.", "chrome-page-action", pageControl),
   command("chrome reload-extension", "Open chrome://extensions and click the unpacked extension reload control through desktop Computer Use.", "chrome-extension-reload", pageControl),
   command("chrome policy show", "Show the user-level Chrome host policy state.", "chrome-host-policy"),
-  command("chrome policy set", "Set a Chrome host policy entry for one host.", "chrome-host-policy", mutation),
-  command("chrome policy reset", "Reset the user-level Chrome host policy state to ask by default.", "chrome-host-policy", mutation),
-  command("chrome install-host", "Install the Chrome Native Messaging host for the current skfiy CLI.", "chrome-host-plan", mutation),
-  command("chrome uninstall-host", "Uninstall the Chrome Native Messaging host manifest.", "chrome-host-plan", mutation),
-  command("skin import", "Import local licensed pet art into the user skin directory.", "pet-skin-import", mutation),
+  command("chrome policy set", "Set a Chrome host policy entry for one host.", "chrome-host-policy"),
+  command("chrome policy reset", "Reset the user-level Chrome host policy state to ask by default.", "chrome-host-policy"),
+  command("chrome install-host", "Install the Chrome Native Messaging host for the current skfiy CLI.", "chrome-host-plan"),
+  command("chrome uninstall-host", "Uninstall the Chrome Native Messaging host manifest.", "chrome-host-plan"),
+  command("skin import", "Import local licensed pet art into the user skin directory.", "pet-skin-import"),
   command("mcp serve", "Serve skfiy status and Computer Use tools over MCP stdio.", "mcp-server")
 ];
 

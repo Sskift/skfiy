@@ -120,7 +120,7 @@ const ERROR_MARKERS: RegExp[] = [
   /exception/i
 ];
 
-export function parseTmuxWindowList(output: string | undefined): TmuxWindowState[] {
+function parseTmuxWindowList(output: string | undefined): TmuxWindowState[] {
   return splitNonEmptyLines(output).map((line) => {
     const fields = line.split("\t");
 

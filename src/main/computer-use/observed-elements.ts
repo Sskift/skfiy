@@ -22,12 +22,6 @@ export interface ObservedElement {
   };
 }
 
-export interface ClickTarget {
-  elementId: string;
-  x: number;
-  y: number;
-}
-
 export function extractObservedElementsFromAppState(
   state: DesktopAppState
 ): ObservedElement[] {
@@ -35,29 +29,6 @@ export function extractObservedElementsFromAppState(
     ...extractWindowElements(state),
     ...extractOcrElements(state)
   ];
-}
-
-export function findObservedElementsByLabel(
-  elements: readonly ObservedElement[],
-  label: string
-): ObservedElement[] {
-  const normalizedLabel = normalizeLabel(label);
-
-  if (!normalizedLabel) {
-    return [];
-  }
-
-  const exactMatches = elements.filter((element) => (
-    normalizeLabel(element.label) === normalizedLabel
-  ));
-  if (exactMatches.length > 0) {
-    return exactMatches;
-  }
-
-  return elements.filter((element) => {
-    const candidate = normalizeLabel(element.label);
-    return candidate.includes(normalizedLabel) || normalizedLabel.includes(candidate);
-  });
 }
 
 function extractWindowElements(state: DesktopAppState): ObservedElement[] {
@@ -100,23 +71,6 @@ function extractOcrElements(state: DesktopAppState): ObservedElement[] {
     }));
 }
 
-export function resolveClickTarget(
-  elements: readonly ObservedElement[],
-  elementId: string
-): ClickTarget {
-  const element = elements.find((candidate) => candidate.id === elementId);
-
-  if (!element) {
-    throw new Error(`Observed element was not found: ${elementId}`);
-  }
-
-  return {
-    elementId,
-    x: Math.round(element.bounds.x + element.bounds.width / 2),
-    y: Math.round(element.bounds.y + element.bounds.height / 2)
-  };
-}
-
 function hasClickableBounds(window: DesktopWindowInfo): boolean {
   return (
     Number.isFinite(window.bounds.x)
@@ -138,8 +92,4 @@ function hasUsableOcrLabel(label: OcrLabelObservation): boolean {
 function readWindowLabel(window: DesktopWindowInfo, fallback: string): string {
   const title = window.title?.trim();
   return title && title.length > 0 ? title : fallback;
-}
-
-function normalizeLabel(value: string): string {
-  return value.trim().toLowerCase().replace(/\s+/g, " ");
 }

@@ -123,7 +123,7 @@ export async function applyApprovedChromeTaskHostPolicy({
   }
 }
 
-export function readChromeApprovalPolicyHost(command: string): string | undefined {
+function readChromeApprovalPolicyHost(command: string): string | undefined {
   const match = command.match(/\bhttps?:\/\/[^\s"'<>]+/iu);
   if (!match) {
     return undefined;

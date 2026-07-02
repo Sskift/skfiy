@@ -409,7 +409,7 @@ function writeDashboardServerStateFile(
 }
 
 describe("CLI command surface", () => {
-  it("prints explicit command safety metadata as a read-only command surface", async () => {
+  it("prints the packaged command surface", async () => {
     const { output } = await runCliJson({
       argv: ["commands", "--json"],
       keepDashboardAlive: false
@@ -417,15 +417,10 @@ describe("CLI command surface", () => {
     expect(output.command).toBe("commands");
     const surface = output.surface as {
       schemaVersion: number;
-      commands: Array<{ path: string; plannedMutation?: unknown; executesSystemMutation?: unknown }>;
+      commands: Array<{ path: string }>;
     };
     expect(output.commandCount).toBe(surface.commands.length);
     expect(surface.schemaVersion).toBe(1);
-
-    expect(surface.commands.every((item) => (
-      typeof item.plannedMutation === "boolean"
-      && typeof item.executesSystemMutation === "boolean"
-    ))).toBe(true);
     expect(surface.commands.map((item) => item.path)).toEqual(expect.arrayContaining([
       "status",
       "chrome observe",

@@ -17,7 +17,7 @@ import {
   type ChromeNativeHostIo
 } from "./chrome-native-host.js";
 
-export const CHROME_EXTENSION_MANAGER_BUNDLE_ID = "com.google.Chrome";
+const CHROME_EXTENSION_MANAGER_BUNDLE_ID = "com.google.Chrome";
 
 const DEFAULT_OPEN_SETTLE_MS = 700;
 const DEFAULT_AFTER_CLICK_SETTLE_MS = 800;
@@ -48,7 +48,7 @@ export interface ChromeExtensionReloadHelper {
 export type ChromeExtensionPageOpener = (url: string) => Promise<void>;
 
 export interface ChromeExtensionReloadTarget {
-  strategy: "ocr-label" | "extension-card-layout" | "extension-detail-layout" | "window-layout";
+  strategy: "ocr-label" | "extension-card-layout" | "extension-detail-layout";
   label?: string;
   x: number;
   y: number;
@@ -225,7 +225,7 @@ export async function reloadChromeExtensionWithDesktopControl({
   };
 }
 
-export function createChromeExtensionManagerUrl(extensionId: string): string {
+function createChromeExtensionManagerUrl(extensionId: string): string {
   requireChromeExtensionId(extensionId);
   return "chrome://extensions/";
 }
@@ -271,7 +271,7 @@ function isDesktopSessionLocked(state: DesktopAppState): boolean {
   return state.frontmostBundleId === "com.apple.loginwindow";
 }
 
-export function findChromeExtensionReloadTarget(
+function findChromeExtensionReloadTarget(
   elements: readonly ObservedElement[],
   state: DesktopAppState,
   extensionId?: string

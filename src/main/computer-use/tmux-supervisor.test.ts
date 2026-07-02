@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createTmuxSupervisionReport,
-  parseTmuxPaneList,
-  parseTmuxWindowList
+  parseTmuxPaneList
 } from "./tmux-supervisor";
 
 const WINDOW_LINES = [
@@ -15,27 +14,6 @@ const PANE_LINES = [
   "money-run\t@1\t0\tagent\t%2\t1\t0\t0\tnode\tworker",
   "money-run\t@2\t1\tlogs\t%3\t0\t0\t0\ttail\tlogs"
 ].join("\n");
-
-describe("parseTmuxWindowList", () => {
-  it("parses tmux list-windows tab-separated output", () => {
-    expect(parseTmuxWindowList(WINDOW_LINES)).toEqual([
-      {
-        id: "@1",
-        index: 0,
-        name: "agent",
-        active: true,
-        paneCount: 2
-      },
-      {
-        id: "@2",
-        index: 1,
-        name: "logs",
-        active: false,
-        paneCount: 1
-      }
-    ]);
-  });
-});
 
 describe("parseTmuxPaneList", () => {
   it("parses tmux list-panes tab-separated output", () => {
