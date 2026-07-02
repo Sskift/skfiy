@@ -33,8 +33,8 @@ npm run build
 ```
 
 For product-facing UI or macOS behavior, run only quiet smoke commands by
-default. A foreground lane returning a typed blocker is acceptable Repair Gate
-output:
+default. A lane that would need foreground control must return a typed blocker
+in the Repair Gate:
 
 ```bash
 npm run smoke:ui
