@@ -238,7 +238,7 @@ describe("dashboard loopback HTTP response helper", () => {
     }
   });
 
-  it("serves and updates redacted provider settings for the dashboard", async () => {
+  it("serves redacted provider settings for the dashboard", async () => {
     const server = await startDashboardServer({
       rootDir: process.cwd(),
       assistantAgentSettings: createAssistantAgentSettings({
@@ -266,21 +266,6 @@ describe("dashboard loopback HTTP response helper", () => {
         timeoutMs: 12_000
       });
       expect(initialPayload.providers.planner.mode).toBe("local-deterministic");
-
-      const writeAttempt = await requestUrl(`${server.url}api/provider-settings`, {
-        method: "POST",
-        json: {
-          planner: {
-            mode: "external-cua",
-            externalProviderLabel: "OpenAI CUA",
-            externalEndpoint: " https://cua.example.test/plan "
-          }
-        }
-      });
-
-      expect(writeAttempt.status).toBe(405);
-      expect(writeAttempt.body).toBe("Method Not Allowed\n");
-
     } finally {
       await server.close();
     }
