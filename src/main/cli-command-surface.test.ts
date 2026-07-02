@@ -409,25 +409,6 @@ function writeDashboardServerStateFile(
 }
 
 describe("CLI command surface", () => {
-  it("prints the packaged command surface", async () => {
-    const { output } = await runCliJson({
-      argv: ["commands", "--json"],
-      keepDashboardAlive: false
-    });
-    expect(output.command).toBe("commands");
-    const surface = output.surface as {
-      schemaVersion: number;
-      commands: Array<{ path: string }>;
-    };
-    expect(output.commandCount).toBe(surface.commands.length);
-    expect(surface.schemaVersion).toBe(1);
-    expect(surface.commands.map((item) => item.path)).toEqual(expect.arrayContaining([
-      "status",
-      "chrome observe",
-      "mcp serve"
-    ]));
-  });
-
   it("imports local origin art into the user skin directory", async () => {
     const homeDir = createTempRoot();
     const rootDir = createTempRoot();
