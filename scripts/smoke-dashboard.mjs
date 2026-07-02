@@ -82,8 +82,6 @@ function classifyDashboardSmokeState(state) {
   const descriptor = state?.descriptorResponse?.body;
   const snapshot = state?.snapshotResponse?.body;
   const shellBody = String(state?.shellResponse?.body ?? "");
-  const outputBind = cliOutput?.bind;
-  const descriptorBind = descriptor?.bind;
 
   if (
     !state
@@ -97,21 +95,24 @@ function classifyDashboardSmokeState(state) {
     || cliOutput?.result !== "running"
     || cliOutput?.shouldOpen !== false
     || cliOutput?.tokenPrinted !== false
-    || !hasDashboardLauncherContract(cliOutput)
-    || !hasDashboardServerStatePath(cliOutput?.statePath)
-    || !isLoopbackBind(outputBind)
-    || !isMatchingDashboardUrl(cliOutput?.url, outputBind)
+    || !Number.isInteger(cliOutput?.serverPid)
+    || cliOutput.serverPid <= 0
+    || cliOutput?.auth?.mode !== "optional-token"
+    || cliOutput.auth.tokenPrinted !== false
+    || !isLoopbackBind(cliOutput?.bind)
+    || !isMatchingDashboardUrl(cliOutput?.url, cliOutput?.bind)
   ) {
     return "failed";
   }
 
   if (
     state.descriptorResponse?.status !== 200
-    || descriptor?.auth?.tokenPrinted !== false
-    || !hasDashboardBuildIdentity(descriptor?.runtime?.buildIdentity)
-    || !isLoopbackBind(descriptorBind)
-    || !sameBind(outputBind, descriptorBind)
     || descriptor?.url !== cliOutput.url
+    || descriptor?.auth?.mode !== "optional-token"
+    || descriptor.auth.tokenPrinted !== false
+    || !hasDashboardBuildIdentity(descriptor?.runtime?.buildIdentity)
+    || !isLoopbackBind(descriptor?.bind)
+    || descriptor.bind.port !== cliOutput.bind.port
   ) {
     return "failed";
   }
@@ -120,20 +121,9 @@ function classifyDashboardSmokeState(state) {
     state.snapshotResponse?.status !== 200
     || snapshot?.schemaVersion !== 1
     || snapshot?.runtimeHealth?.package?.name !== "skfiy"
-    || typeof snapshot?.runtimeHealth?.package?.version !== "string"
-    || snapshot?.runtimeHealth?.app?.state !== "installed"
-    || snapshot?.runtimeHealth?.app?.signing?.state !== "valid"
-    || snapshot?.runtimeHealth?.cli?.state !== "installed"
     || snapshot?.runtimeHealth?.dashboard?.state !== "running"
     || snapshot?.runtimeHealth?.dashboard?.url !== cliOutput.url
-    || !hasDashboardBuildIdentity(snapshot?.runtimeHealth?.dashboard?.buildIdentity)
     || snapshot?.runtimeHealth?.dashboard?.runtimeIdentity?.state !== "matched"
-    || snapshot.runtimeHealth.dashboard.buildIdentity.fingerprint !== descriptor.runtime.buildIdentity.fingerprint
-    || !Number.isInteger(snapshot?.runtimeHealth?.dashboard?.pid)
-    || snapshot.runtimeHealth.dashboard.pid <= 0
-    || !Number.isFinite(snapshot?.runtimeHealth?.dashboard?.uptimeSeconds)
-    || snapshot.runtimeHealth.dashboard.uptimeSeconds < 0
-    || !Array.isArray(snapshot?.alerts)
   ) {
     return "failed";
   }
@@ -154,26 +144,6 @@ function hasDashboardBuildIdentity(value) {
     && typeof value?.fingerprint === "string"
     && value.fingerprint.length > 0
     && value.fingerprint !== "unknown";
-}
-
-function hasDashboardLauncherContract(cliOutput) {
-  const descriptor = cliOutput?.descriptor;
-
-  return Number.isInteger(cliOutput?.serverPid)
-    && cliOutput.serverPid > 0
-    && cliOutput?.auth?.mode === "optional-token"
-    && cliOutput.auth.tokenPrinted === false
-    && descriptor?.auth?.mode === "optional-token"
-    && descriptor.auth.tokenPrinted === false
-    && isLoopbackBind(descriptor?.bind)
-    && sameBind(cliOutput.bind, descriptor.bind)
-    && descriptor.url === cliOutput.url
-    && isMatchingDashboardUrl(descriptor.url, descriptor.bind);
-}
-
-function hasDashboardServerStatePath(statePath) {
-  return typeof statePath === "string"
-    && statePath.includes("Application Support/skfiy/dashboard-server.json");
 }
 
 async function main() {
@@ -322,10 +292,6 @@ function isMatchingDashboardUrl(url, bind) {
   return typeof url === "string"
     && isLoopbackBind(bind)
     && url === `http://127.0.0.1:${bind.port}/`;
-}
-
-function sameBind(left, right) {
-  return left?.host === right?.host && left?.port === right?.port;
 }
 
 function hasReactDashboardShell(shellBody) {

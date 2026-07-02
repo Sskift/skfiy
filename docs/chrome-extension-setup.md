@@ -46,9 +46,9 @@ npm run build
 ./dist/skfiy chrome extension-info --json
 ```
 
-3. Open Chromium for validation, or Chrome for Testing for automated unpacked
-   smoke. Use branded Chrome only when explicitly testing a manually installed
-   extension in that browser.
+3. Open Chromium or Chrome for Testing for disposable manual validation. Use
+   branded Chrome only when explicitly testing a manually installed extension in
+   that browser.
 
 4. Go to `chrome://extensions`, enable Developer mode, choose **Load unpacked**,
    and select the repository's `chrome-extension/` folder.
@@ -57,9 +57,9 @@ npm run build
    in all native-host commands. If you reload the unpacked extension from a
    different path and Chrome assigns a new id, reinstall the native host.
 
-Manual unpacked-extension validation should use Chromium first, then Chrome for
-Testing. Branded Google Chrome 137+ can block `--load-extension`; avoid using a
-primary branded profile unless that browser is the explicit target.
+Manual unpacked-extension validation should use Chromium or Chrome for Testing.
+Branded Google Chrome 137+ can block `--load-extension`; avoid using a primary
+branded profile unless that browser is the explicit target.
 
 ## Install The Native Messaging Host
 
@@ -236,7 +236,7 @@ primary branded Chrome profile unless that browser is the explicit target.
   Screen Recording, or missing Accessibility blocks screenshot/pointer fallback.
 - Page safety: login, password, one-time code, token, API key, and payment
   fields should pause instead of receiving automated input.
-- Branded Chrome automation: use Chromium or Chrome for Testing for manual
+- Branded Chrome validation: use Chromium or Chrome for Testing for manual
   disposable validation; default `smoke:chrome` does not launch a browser.
 
 ## Reset
