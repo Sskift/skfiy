@@ -11,28 +11,6 @@ export interface DashboardDescriptor {
   };
 }
 
-export interface DashboardProviderSummary {
-  provider?: "assistant" | "planner" | string;
-  mode: string;
-  label: string;
-  health: "available" | "unavailable" | "unknown" | string;
-  detail?: string;
-  binaryPath?: string;
-  endpoint?: string;
-  endpointConfigured?: boolean;
-  externalProviderLabel?: string;
-  externalEndpoint?: string;
-  externalApiKeyConfigured?: boolean;
-  timeoutMs?: number;
-  selectedProvider?: string;
-  configured?: boolean;
-  readiness?: string;
-  readinessDetail?: string;
-  lastHealthAt?: string;
-  lastError?: string;
-  providers?: DashboardAssistantProviderStatus[];
-}
-
 export interface DashboardAssistantProviderStatus {
   provider?: "assistant" | string;
   id: "codex" | "claude-code" | "hermes" | string;
@@ -67,10 +45,6 @@ export interface DashboardSnapshot {
   replay: Record<string, unknown>;
   longHorizon: Record<string, unknown>;
   alerts: Array<Record<string, unknown>>;
-  providers?: {
-    assistant?: DashboardProviderSummary;
-    planner?: DashboardProviderSummary;
-  };
 }
 
 export interface DashboardChromeAccessRecoveryRequest {
@@ -130,11 +104,17 @@ export interface DashboardProviderSettingsPlanner {
   externalApiKeyConfigured: boolean;
 }
 
-export interface DashboardProviderSettingsAssistant extends DashboardProviderSummary {
+export interface DashboardProviderSettingsAssistant {
   provider?: "assistant" | string;
+  mode: DashboardAssistantAgentMode | string;
+  label: string;
+  health: "available" | "unavailable" | "unknown" | string;
   selectedProvider: DashboardAssistantAgentMode | string;
   configured: boolean;
   readiness: string;
+  detail?: string;
+  readinessDetail?: string;
+  lastError?: string;
   timeoutMs: number;
   lastHealthAt: string;
   providers: DashboardAssistantProviderStatus[];

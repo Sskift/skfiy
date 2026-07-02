@@ -1023,7 +1023,6 @@ body {
 
 .skfiy-dashboard-card-header .card__title,
 .skfiy-dashboard-key-value-list h3,
-.skfiy-dashboard-provider-card .card__title,
 .skfiy-dashboard-assistant-provider-heading h3,
 .skfiy-dashboard-status-row strong {
   color: var(--skfiy-text);

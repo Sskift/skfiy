@@ -281,13 +281,6 @@ describe("dashboard loopback HTTP response helper", () => {
       expect(writeAttempt.status).toBe(405);
       expect(writeAttempt.body).toBe("Method Not Allowed\n");
 
-      const snapshotAfterWriteAttempt = await readUrl(`${server.url}snapshot.json`);
-      expect(snapshotAfterWriteAttempt.status).toBe(200);
-      const snapshotAfterWriteAttemptPayload = JSON.parse(snapshotAfterWriteAttempt.body);
-      expect(snapshotAfterWriteAttemptPayload.providers.planner).toMatchObject({
-        mode: "local-deterministic",
-        externalApiKeyConfigured: false
-      });
     } finally {
       await server.close();
     }

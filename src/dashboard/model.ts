@@ -1,6 +1,6 @@
 import type {
   DashboardAssistantProviderStatus,
-  DashboardProviderSummary,
+  DashboardProviderSettingsAssistant,
   DashboardSnapshot
 } from "./contracts";
 import {
@@ -114,28 +114,28 @@ function readComputerUseAccessSteps(snapshot: DashboardSnapshot): DashboardCompu
   ];
 }
 
-export function readProviderSummaries(snapshot: DashboardSnapshot): DashboardProviderSummary[] {
-  return [
-    snapshot.providers?.assistant ?? {
-      provider: "assistant",
-      mode: "codex",
-      label: "Codex",
-      health: "unknown",
-      detail: "Provider settings are not present in this snapshot."
-    },
-    snapshot.providers?.planner ?? {
-      provider: "planner",
-      mode: "local-deterministic",
-      label: "Local deterministic",
-      health: "unknown",
-      detail: "Provider settings are not present in this snapshot."
-    }
-  ];
-}
+export function readChatReadinessSummary({
+  assistant,
+  error,
+  isLoading
+}: {
+  assistant?: DashboardProviderSettingsAssistant;
+  error?: string | null;
+  isLoading?: boolean;
+} = {}): DashboardChatReadinessSummary {
+  if (!assistant) {
+    return {
+      title: "Chat readiness",
+      value: isLoading ? "loading" : error ? "provider error" : "unknown",
+      detail: error ?? (
+        isLoading
+          ? "Background Agent readiness is loading."
+          : "Background Agent readiness has not been collected."
+      ),
+      tone: error ? "danger" : "warning"
+    };
+  }
 
-export function readChatReadinessSummary(snapshot: DashboardSnapshot): DashboardChatReadinessSummary {
-  const providers = readProviderSummaries(snapshot);
-  const assistant = providers.find((provider) => provider.provider === "assistant") ?? providers[0];
   const selectedProvider = assistant?.providers?.find((provider) => provider.selected) ?? assistant?.providers?.[0];
   const readiness = readAssistantReadinessState(assistant, selectedProvider);
   const tone = readAssistantReadinessTone(readiness, assistant?.health);
@@ -222,7 +222,7 @@ export function readUserAttentionSummary(snapshot: DashboardSnapshot): Dashboard
 }
 
 function readAssistantReadinessState(
-  assistant: DashboardProviderSummary | undefined,
+  assistant: DashboardProviderSettingsAssistant | undefined,
   selectedProvider: DashboardAssistantProviderStatus | undefined
 ): string {
   return readString(assistant?.readiness)

@@ -4,8 +4,7 @@ import type {
   DashboardAssistantProviderStatus,
   DashboardProviderSettingsAssistant,
   DashboardProviderSettingsPlanner,
-  DashboardProviderSettingsResponse,
-  DashboardProviderSummary
+  DashboardProviderSettingsResponse
 } from "./contracts";
 import type { Tone } from "./model";
 import { StatusChip } from "./DashboardStatusChip";
@@ -128,47 +127,6 @@ export function PlannerProviderStatusCard({
   );
 }
 
-export function ProviderCard({
-  provider
-}: {
-  provider: DashboardProviderSummary;
-}) {
-  const description = provider.provider
-    ? `${provider.provider} · ${provider.mode}`
-    : provider.mode;
-  const detail = readProviderDetail(provider);
-
-  return (
-    <Card.Root className="skfiy-dashboard-card skfiy-dashboard-provider-card" variant="secondary">
-      <Card.Header className="skfiy-dashboard-card-header">
-        <div>
-          <Card.Description>{description}</Card.Description>
-          <Card.Title>{provider.label}</Card.Title>
-        </div>
-        <Bot size={18} aria-hidden="true" />
-      </Card.Header>
-      <Card.Content className="skfiy-dashboard-card-content">
-        <div className="skfiy-dashboard-provider-summary">
-          <span>{detail}</span>
-          <StatusChip tone={readHealthTone(provider.health)}>{provider.health}</StatusChip>
-        </div>
-        {typeof provider.externalApiKeyConfigured === "boolean" ? (
-          <div className="skfiy-dashboard-inline-list">
-            <StatusChip tone={provider.externalApiKeyConfigured ? "success" : "warning"}>
-              {provider.externalApiKeyConfigured ? "api key configured" : "api key missing"}
-            </StatusChip>
-            {typeof provider.endpointConfigured === "boolean" ? (
-              <StatusChip tone={provider.endpointConfigured ? "success" : "warning"}>
-                {provider.endpointConfigured ? "endpoint configured" : "endpoint missing"}
-              </StatusChip>
-            ) : null}
-          </div>
-        ) : null}
-      </Card.Content>
-    </Card.Root>
-  );
-}
-
 function AssistantProviderStateItem({
   provider
 }: {
@@ -213,17 +171,6 @@ function AssistantProviderStateItem({
       ) : null}
     </div>
   );
-}
-
-function readProviderDetail(provider: DashboardProviderSummary): string {
-  if (provider.detail) {
-    return provider.detail;
-  }
-  if (typeof provider.endpointConfigured === "boolean") {
-    return provider.endpointConfigured ? "endpoint configured" : "endpoint missing";
-  }
-
-  return provider.endpoint ?? provider.binaryPath ?? provider.mode;
 }
 
 function readPlannerProviderSettingsDetail(planner: DashboardProviderSettingsPlanner): string {

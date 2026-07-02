@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createDashboardDescriptor } from "./dashboard-status";
-import {
-  createDashboardSnapshot,
-  createDashboardWorkspaceSnapshot
-} from "./dashboard-data";
+import { createDashboardSnapshot } from "./dashboard-data";
 
 function createPageControlStatus({
   extension
@@ -48,68 +45,6 @@ function createPageControlStatus({
 }
 
 describe("dashboard snapshot data", () => {
-  it("reads workspace provider settings from env without exposing raw env values", () => {
-    const snapshot = createDashboardWorkspaceSnapshot({
-      rootDir: "/repo",
-      descriptor: createDashboardDescriptor({ port: 8787 }),
-      generatedAt: "2026-06-20T00:00:00.000Z",
-      env: {
-        SKFIY_ASSISTANT_AGENT: "claude",
-        SKFIY_CLAUDE_CODE_BIN: "/private/bin/claude-secret",
-        SKFIY_HERMES_BIN: "/private/bin/hermes-secret",
-        SKFIY_ASSISTANT_AGENT_CWD: "/repo?token=assistant-secret",
-        SKFIY_PLANNER_MODE: "external-cua",
-        SKFIY_EXTERNAL_CUA_ENDPOINT: "https://cua.example.test/plan?token=planner-secret",
-        SKFIY_EXTERNAL_CUA_API_KEY: "sk-secret"
-      },
-      io: {
-        exists: (targetPath) => targetPath === "/repo/package.json",
-        readFile: () => JSON.stringify({
-          name: "skfiy",
-          version: "0.1.0",
-          description: "Desktop Computer Use prototype"
-        }),
-        readdir: () => [],
-        stat: () => ({ mtimeMs: 0 }),
-        homeDir: () => undefined
-      }
-    });
-
-    expect(snapshot.providers?.assistant).toMatchObject({
-      mode: "claude-code",
-      label: "Claude Code",
-      readiness: "binary-configured",
-      selectedProvider: "claude-code"
-    });
-    expect(snapshot.providers?.assistant?.providers).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: "codex", selected: false }),
-      expect.objectContaining({
-        id: "claude-code",
-        selected: true,
-        binaryPath: "configured via SKFIY_CLAUDE_CODE_BIN",
-        binarySource: "env"
-      }),
-      expect.objectContaining({
-        id: "hermes",
-        selected: false,
-        binaryPath: "configured via SKFIY_HERMES_BIN",
-        binarySource: "env"
-      })
-    ]));
-    expect(snapshot.providers?.planner).toMatchObject({
-      mode: "external-cua",
-      label: "External CUA",
-      health: "available",
-      endpointConfigured: true,
-      externalApiKeyConfigured: true
-    });
-    expect(JSON.stringify(snapshot)).not.toContain("claude-secret");
-    expect(JSON.stringify(snapshot)).not.toContain("assistant-secret");
-    expect(JSON.stringify(snapshot)).not.toContain("planner-secret");
-    expect(JSON.stringify(snapshot)).not.toContain("sk-secret");
-    expect(JSON.stringify(snapshot)).not.toContain("token=");
-  });
-
   it("adds ready Browser Context summary without exposing page text", () => {
     const snapshot = createDashboardSnapshot({
       generatedAt: "2026-06-23T00:00:00.000Z",

@@ -24,6 +24,7 @@ describe("DashboardApp", () => {
     expect(within(overview).getByRole("heading", { name: "Chat readiness" })).toBeInTheDocument();
     expect(within(overview).getByRole("heading", { name: "Browser Context" })).toBeInTheDocument();
     expect(within(overview).getByRole("heading", { name: "Waiting on you" })).toBeInTheDocument();
+    expect(within(overview).getByText("Codex")).toBeInTheDocument();
   });
 
   it("shows planner status without a fake dashboard write form", async () => {
@@ -129,16 +130,7 @@ function createDashboardSnapshotFixture({
       state: "observing",
       session: "money-run"
     },
-    alerts: [],
-    providers: {
-      assistant: {
-        provider: "assistant",
-        mode: "codex",
-        label: "Codex",
-        health: "available",
-        detail: "Codex assistant is selected."
-      }
-    }
+    alerts: []
   };
 }
 

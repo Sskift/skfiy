@@ -8,16 +8,6 @@ import {
   summarizeRuntimeReplay
 } from "./runtime-state.js";
 import {
-  readInitialAssistantAgentSettings
-} from "./assistant-agent.js";
-import {
-  readInitialPlannerProviderSettings
-} from "./planner-provider-settings.js";
-import {
-  createDashboardProviderSummaries,
-  type DashboardProviderSettingsInput
-} from "./dashboard-provider-summary.js";
-import {
   compareDashboardRuntimeIdentity,
   createDashboardBuildIdentity,
   normalizeDashboardBuildIdentity
@@ -49,19 +39,6 @@ export interface DashboardSnapshotInput {
   currentTurn?: Record<string, unknown>;
   replay?: Record<string, unknown>;
   longHorizon?: Record<string, unknown>;
-  providerSettings?: DashboardProviderSettingsInput;
-}
-
-export interface DashboardProviderEnv {
-  SKFIY_ASSISTANT_AGENT?: string;
-  SKFIY_CODEX_BIN?: string;
-  SKFIY_CLAUDE_CODE_BIN?: string;
-  SKFIY_HERMES_BIN?: string;
-  SKFIY_ASSISTANT_AGENT_CWD?: string;
-  SKFIY_ASSISTANT_AGENT_TIMEOUT_MS?: string;
-  SKFIY_PLANNER_MODE?: string;
-  SKFIY_EXTERNAL_CUA_ENDPOINT?: string;
-  SKFIY_EXTERNAL_CUA_API_KEY?: string;
 }
 
 export interface DashboardWorkspaceIo {
@@ -94,8 +71,6 @@ export interface DashboardWorkspaceSnapshotInput {
   descriptor: DashboardDescriptor;
   generatedAt?: string;
   io?: DashboardWorkspaceIo;
-  env?: DashboardProviderEnv;
-  providerSettings?: DashboardProviderSettingsInput;
 }
 
 export interface DashboardSnapshot {
@@ -108,10 +83,6 @@ export interface DashboardSnapshot {
   replay: Record<string, unknown>;
   longHorizon: Record<string, unknown>;
   alerts: Array<Record<string, unknown>>;
-  providers?: {
-    assistant?: Record<string, unknown>;
-    planner?: Record<string, unknown>;
-  };
 }
 
 export function createDashboardSnapshot({
@@ -120,8 +91,7 @@ export function createDashboardSnapshot({
   status = {},
   currentTurn = { state: "idle" },
   replay = { state: "empty" },
-  longHorizon = { state: "unknown", session: "money-run" },
-  providerSettings
+  longHorizon = { state: "unknown", session: "money-run" }
 }: DashboardSnapshotInput): DashboardSnapshot {
   const permissions = readRecord(status.permissions) ?? createUnknownPermissions();
   const runtimeSnapshot = readRecord(status.runtimeSnapshot);
@@ -166,7 +136,6 @@ export function createDashboardSnapshot({
     currentTurn: summarizeRuntimeCurrentTurn(currentTurn),
     replay: summarizeRuntimeReplay(replay),
     longHorizon: cloneRecord(longHorizon),
-    ...(providerSettings ? { providers: createDashboardProviderSummaries(providerSettings, generatedAt) } : {}),
     alerts: createDashboardAlerts({
       permissions,
       runtimeHealth
@@ -178,9 +147,7 @@ export function createDashboardWorkspaceSnapshot({
   rootDir,
   descriptor,
   generatedAt,
-  io = createDefaultDashboardWorkspaceIo(),
-  env = process.env,
-  providerSettings
+  io = createDefaultDashboardWorkspaceIo()
 }: DashboardWorkspaceSnapshotInput): DashboardSnapshot {
   const snapshotGeneratedAt = generatedAt ?? new Date().toISOString();
   const packageInfo = readPackageInfo(rootDir, io);
@@ -250,21 +217,10 @@ export function createDashboardWorkspaceSnapshot({
     },
     currentTurn: runtimeSnapshot.currentTurn,
     replay: runtimeSnapshot.replay,
-    longHorizon: readWorkspaceLongHorizon(io),
-    providerSettings: providerSettings ?? readWorkspaceProviderSettings(env, rootDir)
+    longHorizon: readWorkspaceLongHorizon(io)
   });
 
   return snapshot;
-}
-
-function readWorkspaceProviderSettings(
-  env: DashboardProviderEnv,
-  rootDir: string
-): DashboardProviderSettingsInput {
-  return {
-    assistant: readInitialAssistantAgentSettings(env, { cwd: rootDir }),
-    planner: readInitialPlannerProviderSettings(env)
-  };
 }
 
 function readPackageInfo(

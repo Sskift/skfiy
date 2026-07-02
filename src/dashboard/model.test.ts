@@ -191,20 +191,6 @@ function createSnapshot(): DashboardSnapshot {
       actionCount: 1
     },
     longHorizon: {},
-    providers: {
-      assistant: {
-        provider: "assistant",
-        mode: "codex",
-        label: "Codex",
-        health: "available"
-      },
-      planner: {
-        provider: "planner",
-        mode: "local-deterministic",
-        label: "Local deterministic",
-        health: "available"
-      }
-    },
     alerts: [
       {
         code: "screen-recording-missing",

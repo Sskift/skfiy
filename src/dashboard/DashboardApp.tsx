@@ -32,7 +32,6 @@ import {
   readChatReadinessSummary,
   readChromeControlState,
   readComputerUseReadiness,
-  readProviderSummaries,
   readRecentActivity,
   readUserAttentionSummary,
   type DashboardChatReadinessSummary,
@@ -42,8 +41,7 @@ import {
 } from "./model";
 import {
   AssistantProviderSettingsPanel,
-  PlannerProviderStatusCard,
-  ProviderCard
+  PlannerProviderStatusCard
 } from "./DashboardProviderSettings";
 import { StatusChip } from "./DashboardStatusChip";
 import { DashboardBrowserSection } from "./DashboardBrowserSection";
@@ -209,9 +207,12 @@ function DashboardContent({
   ) => Promise<DashboardChromeHostPolicyResponse>;
 }) {
   const chromeControl = useMemo(() => readChromeControlState(snapshot), [snapshot]);
-  const chatReadiness = useMemo(() => readChatReadinessSummary(snapshot), [snapshot]);
+  const chatReadiness = useMemo(() => readChatReadinessSummary({
+    assistant: providerSettings?.providers.assistant,
+    error: providerSettingsError,
+    isLoading: isProviderSettingsLoading
+  }), [isProviderSettingsLoading, providerSettings, providerSettingsError]);
   const computerUse = useMemo(() => readComputerUseReadiness(snapshot), [snapshot]);
-  const providers = useMemo(() => readProviderSummaries(snapshot), [snapshot]);
   const activity = useMemo(() => readRecentActivity(snapshot), [snapshot]);
   const userAttention = useMemo(() => readUserAttentionSummary(snapshot), [snapshot]);
 
@@ -247,11 +248,6 @@ function DashboardContent({
           </div>
         </div>
         <div className="skfiy-dashboard-grid skfiy-dashboard-grid--two">
-          {providers
-            .filter((provider) => provider.provider !== "planner")
-            .map((provider) => (
-              <ProviderCard key={`${provider.mode}-${provider.label}`} provider={provider} />
-            ))}
           <AssistantProviderSettingsPanel
             assistant={providerSettings?.providers.assistant}
             error={providerSettingsError}

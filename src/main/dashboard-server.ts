@@ -536,34 +536,21 @@ function createSnapshotFromOptions(
   descriptor: DashboardDescriptor
 ): DashboardSnapshot {
   const { createSnapshot, rootDir, workspaceIo } = options;
-  const providerSettings = createDashboardSnapshotProviderSettings(options);
   let snapshot: DashboardSnapshot;
 
   if (createSnapshot) {
-    snapshot = createSnapshot({ descriptor, providerSettings });
+    snapshot = createSnapshot({ descriptor });
   } else if (rootDir) {
     snapshot = createDashboardWorkspaceSnapshot({
       rootDir,
       descriptor,
-      io: workspaceIo,
-      providerSettings
+      io: workspaceIo
     });
   } else {
-    snapshot = createDashboardSnapshot({ descriptor, providerSettings });
+    snapshot = createDashboardSnapshot({ descriptor });
   }
 
   return snapshot;
-}
-
-function createDashboardSnapshotProviderSettings(
-  options: DashboardHttpResponseOptions
-): DashboardSnapshotInput["providerSettings"] {
-  return {
-    assistant: options.assistantAgentSettings
-      ?? readInitialAssistantAgentSettings(process.env, { cwd: options.rootDir }),
-    planner: options.plannerProviderSettingsStore?.get()
-      ?? readInitialPlannerProviderSettings(process.env)
-  };
 }
 
 function parseDashboardRequestUrl(url: string | URL): URL {
