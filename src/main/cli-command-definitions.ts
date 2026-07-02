@@ -18,7 +18,6 @@ export type ChromeSubcommand =
   | "install-host"
   | "uninstall-host";
 export type ChromePolicySubcommand = "show" | "set" | "reset";
-export type SkinSubcommand = "import";
 
 export const CHROME_EXTENSION_PAGE_SAFETY_CAPABILITY = "chrome-extension-page-safety";
 export const CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY = "chrome-extension-page-control";
@@ -88,8 +87,7 @@ const COMMANDS = [
   command("chrome policy set", "Set a Chrome host policy entry for one host.", "chrome-host-policy"),
   command("chrome policy reset", "Reset the user-level Chrome host policy state to ask by default.", "chrome-host-policy"),
   command("chrome install-host", "Install the Chrome Native Messaging host for the current skfiy CLI.", "chrome-host-plan"),
-  command("chrome uninstall-host", "Uninstall the Chrome Native Messaging host manifest.", "chrome-host-plan"),
-  command("skin import", "Import local licensed pet art into the user skin directory.", "pet-skin-import")
+  command("chrome uninstall-host", "Uninstall the Chrome Native Messaging host manifest.", "chrome-host-plan")
 ];
 
 export function createCliCommandSurface() {

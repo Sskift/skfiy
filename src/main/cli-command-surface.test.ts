@@ -1,5 +1,4 @@
 import {
-  existsSync,
   mkdtempSync,
   mkdirSync,
   readFileSync,
@@ -409,103 +408,6 @@ function writeDashboardServerStateFile(
 }
 
 describe("CLI command surface", () => {
-  it("imports local origin art into the user skin directory", async () => {
-    const homeDir = createTempRoot();
-    const rootDir = createTempRoot();
-    const sourcePath = path.join(rootDir, "luoxiaohei official.png");
-    writeFileSync(sourcePath, "fake image");
-
-    const { stdout } = await runCliRaw({
-      argv: [
-        "skin",
-        "import",
-        "--source",
-        sourcePath,
-        "--slug",
-        "luoxiaohei-local",
-        "--display-name",
-        "Luo Xiaohei local",
-        "--license-source",
-        "canva-local",
-        "--json"
-      ],
-      rootDir,
-      homeDir
-    });
-    const output = JSON.parse(stdout);
-    expect(output).toMatchObject({
-      command: "skin import",
-      result: "imported",
-      skin: {
-        slug: "luoxiaohei-local",
-        displayName: "Luo Xiaohei local",
-        licenseSource: "canva-local",
-        redistribution: "local-only"
-      }
-    });
-    expect(output.manifestPath).toBe(
-      path.join(homeDir, "Library/Application Support/skfiy/skins/luoxiaohei-local/skin.pet.json")
-    );
-    expect(existsSync(output.assetPath)).toBe(true);
-    const manifest = JSON.parse(readFileSync(output.manifestPath, "utf8"));
-    expect(manifest).toMatchObject({
-      displayName: "Luo Xiaohei local",
-      slug: "luoxiaohei-local",
-      asset: expect.stringMatching(/^file:\/\//),
-      frameWidth: 192,
-      frameHeight: 208,
-      columns: 1,
-      rows: 1,
-      source: "custom-user",
-      origin: {
-        sourcePath,
-        licenseSource: "canva-local",
-        redistribution: "local-only"
-      },
-      states: {
-        idle: { row: 0, frames: 1, frameMs: 170 },
-        review: { row: 0, frames: 1, frameMs: 135 }
-      }
-    });
-  });
-
-  it("marks imported animated raster skins so Chromium keeps the source animation", async () => {
-    const homeDir = createTempRoot();
-    const rootDir = createTempRoot();
-    const sourcePath = path.join(rootDir, "luoxiaohei-local.webp");
-    writeFileSync(sourcePath, "fake animated webp");
-
-    const { stdout } = await runCliRaw({
-      argv: [
-        "skin",
-        "import",
-        "--source",
-        sourcePath,
-        "--slug",
-        "luoxiaohei-local",
-        "--json"
-      ],
-      rootDir,
-      homeDir
-    });
-    const output = JSON.parse(stdout);
-    const manifest = JSON.parse(readFileSync(output.manifestPath, "utf8"));
-    expect(manifest).toMatchObject({
-      asset: expect.stringMatching(/origin\.webp$/),
-      rendering: {
-        mode: "animated-raster",
-        ambientMotion: false,
-        failureShake: false
-      },
-      columns: 1,
-      rows: 1,
-      states: {
-        idle: { frames: 1 },
-        review: { frames: 1 }
-      }
-    });
-  });
-
   it("runs status through concrete probes and keeps the output dashboard-safe", async () => {
     const statusInputs: unknown[] = [];
     const statusReader = createInstalledStatusReader("/repo", {

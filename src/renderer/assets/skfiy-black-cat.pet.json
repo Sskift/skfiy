@@ -7,7 +7,7 @@
   "columns": 8,
   "rows": 9,
   "source": "bundled-original",
-  "notes": "Original bundled placeholder skin. User-provided licensed skins can replace this atlas at runtime.",
+  "notes": "Bundled placeholder skin.",
   "states": {
     "idle": { "row": 0, "frames": 6, "frameMs": 170 },
     "running-right": { "row": 1, "frames": 8, "frameMs": 90 },

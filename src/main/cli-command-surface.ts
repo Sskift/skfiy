@@ -51,11 +51,6 @@ import {
 } from "./chrome-extension-page-control.js";
 import { createRuntimeState } from "./runtime-state.js";
 import {
-  LOCAL_ORIGIN_PET_SKIN_DISPLAY_NAME,
-  LOCAL_ORIGIN_PET_SKIN_SLUG,
-  importPetSkin
-} from "./pet-skin.js";
-import {
   createMoneyRunReadiness,
   createUnknownMoneyRunStatus,
   readMoneyRunStatusForStatus
@@ -76,8 +71,7 @@ import {
   createCliCommandSurface,
   type ChromePolicySubcommand,
   type ChromeSubcommand,
-  type PermissionSettingsTarget,
-  type SkinSubcommand
+  type PermissionSettingsTarget
 } from "./cli-command-definitions.js";
 import { formatCommandArg, readErrorMessage, runCommand } from "./cli-process.js";
 import { DesktopHelperClient } from "./computer-use/desktop-helper.js";
@@ -183,18 +177,6 @@ type CliCommandInvocation =
       options: {
         host?: string;
         action?: ChromeHostPolicyAction;
-      };
-    }
-  | {
-      kind: "skin-import";
-      path: `skin ${SkinSubcommand}`;
-      subcommand: SkinSubcommand;
-      json: boolean;
-      options: {
-        sourcePath: string;
-        slug: string;
-        displayName: string;
-        licenseSource: string;
       };
     }
   ;
@@ -455,33 +437,6 @@ function normalizeCliCommand(
     });
   }
 
-  if (command === "skin") {
-    const subcommand = argv[1];
-
-    if (!isSkinSubcommand(subcommand)) {
-      return error("unknown-skin-subcommand", `Unknown skin subcommand: ${subcommand ?? ""}`);
-    }
-
-    const sourceValue = readOptionValue(argv, "--source");
-    if (!sourceValue || sourceValue.startsWith("--")) {
-      return error("missing-skin-source", "Skin import requires --source <image-or-atlas>.");
-    }
-
-    return ok({
-      kind: "skin-import",
-      path: "skin import",
-      subcommand,
-      json: argv.includes("--json"),
-      options: {
-        sourcePath: path.isAbsolute(sourceValue) ? sourceValue : path.resolve(rootDir, sourceValue),
-        slug: readOptionValue(argv, "--slug") ?? LOCAL_ORIGIN_PET_SKIN_SLUG,
-        displayName:
-          readOptionValue(argv, "--display-name") ?? LOCAL_ORIGIN_PET_SKIN_DISPLAY_NAME,
-        licenseSource: readOptionValue(argv, "--license-source") ?? "local-user-provided"
-      }
-    });
-  }
-
   return error("unknown-command", `Unknown command: ${command ?? ""}`);
 }
 
@@ -730,48 +685,6 @@ export async function runSkfiyCli({
       stdout,
       stderr
     });
-  }
-
-  if (result.invocation.kind === "skin-import") {
-    if (!effectiveHomeDir) {
-      stderr.write("Home directory is required to import a pet skin.\n");
-      return 2;
-    }
-
-    try {
-      const importResult = await importPetSkin({
-        homeDir: effectiveHomeDir,
-        sourcePath: result.invocation.options.sourcePath,
-        slug: result.invocation.options.slug,
-        displayName: result.invocation.options.displayName,
-        licenseSource: result.invocation.options.licenseSource,
-        importedAt: generatedAt
-      });
-
-      stdout.write(`${JSON.stringify({
-        schemaVersion: 1,
-        command: result.invocation.path,
-        generatedAt: generatedAt ?? new Date().toISOString(),
-        plannedMutation: true,
-        executesSystemMutation: true,
-        ...importResult
-      }, null, 2)}\n`);
-      return 0;
-    } catch (error) {
-      stdout.write(`${JSON.stringify({
-        schemaVersion: 1,
-        command: result.invocation.path,
-        generatedAt: generatedAt ?? new Date().toISOString(),
-        plannedMutation: true,
-        executesSystemMutation: true,
-        result: "blocked",
-        sourcePath: result.invocation.options.sourcePath,
-        reason: "pet-skin-import-failed",
-        error: readErrorMessage(error),
-        nextAction: "Export a local PNG, GIF, WebP, SVG, or JPEG from an authorized Luo Xiaohei source, then retry `skfiy skin import --source <path>`."
-      }, null, 2)}\n`);
-      return 1;
-    }
   }
 
   if (result.invocation.kind === "dashboard") {
@@ -3516,10 +3429,6 @@ function isChromePageControlSubcommand(value: ChromeSubcommand): value is Chrome
 
 function isChromePolicySubcommand(value: string | undefined): value is ChromePolicySubcommand {
   return value === "show" || value === "set" || value === "reset";
-}
-
-function isSkinSubcommand(value: string | undefined): value is SkinSubcommand {
-  return value === "import";
 }
 
 function normalizeChromePolicyHostForCli(value: string | undefined): string | undefined {

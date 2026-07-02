@@ -259,34 +259,6 @@ interface RuntimeStatus {
   };
 }
 
-interface PetAnimationState {
-  row: number;
-  frames: number;
-  frameMs: number;
-}
-
-interface PetSkinManifest {
-  displayName: string;
-  slug: string;
-  asset: string;
-  frameWidth: number;
-  frameHeight: number;
-  columns: number;
-  rows: number;
-  source?: "custom-user";
-  rendering?: {
-    mode: "sprite-atlas" | "animated-raster";
-    ambientMotion?: boolean;
-    failureShake?: boolean;
-  };
-  layout?: {
-    hitboxWidth: number;
-    hitboxHeight: number;
-    visualScale?: number;
-  };
-  states: Record<string, PetAnimationState>;
-}
-
 interface WindowBounds {
   x: number;
   y: number;
@@ -324,7 +296,6 @@ interface DesktopApi {
   ) => Promise<PlannerProviderSettings>;
   getTurnReplay: () => Promise<TurnReplay | null>;
   getRuntimeStatus: () => Promise<RuntimeStatus>;
-  getPetSkin: () => Promise<PetSkinManifest | null>;
   getWindowBounds: () => Promise<WindowBounds | null>;
   moveWindowBy: (deltaX: number, deltaY: number, visibleRect?: VisiblePetRect) => void;
   setWindowMode: (mode: PetWindowMode) => void;
@@ -462,10 +433,6 @@ const api: DesktopApi = {
         }
       };
   },
-  async getPetSkin() {
-    const payload = await ipcRenderer.invoke("skfiy:get-pet-skin");
-    return isPetSkinManifest(payload) ? payload : null;
-  },
   async getWindowBounds() {
     const payload = await ipcRenderer.invoke("skfiy:get-window-bounds");
     return isWindowBounds(payload) ? payload : null;
@@ -493,14 +460,6 @@ const api: DesktopApi = {
     return () => ipcRenderer.removeListener("skfiy:task-event", listener);
   }
 };
-
-function isPositiveInteger(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value > 0;
-}
-
-function isPositiveNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value) && value > 0;
-}
 
 function isWindowBounds(value: unknown): value is WindowBounds {
   if (!value || typeof value !== "object") {
@@ -1000,73 +959,6 @@ function isRuntimeStatus(value: unknown): value is RuntimeStatus {
     && typeof stopTurnHotkey.accelerator === "string"
     && typeof stopTurnHotkey.label === "string"
     && typeof stopTurnHotkey.registered === "boolean"
-  );
-}
-
-function isPetSkinManifest(value: unknown): value is PetSkinManifest {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-
-  const manifest = value as Partial<PetSkinManifest>;
-  const states = manifest.states;
-  const rendering = manifest.rendering;
-  const layout = manifest.layout;
-  return (
-    typeof manifest.displayName === "string"
-    && typeof manifest.slug === "string"
-    && typeof manifest.asset === "string"
-    && isPositiveInteger(manifest.frameWidth)
-    && isPositiveInteger(manifest.frameHeight)
-    && isPositiveInteger(manifest.columns)
-    && isPositiveInteger(manifest.rows)
-    && (
-      rendering === undefined
-      || (
-        typeof rendering === "object"
-        && rendering !== null
-        && (rendering.mode === "sprite-atlas" || rendering.mode === "animated-raster")
-        && (rendering.ambientMotion === undefined || typeof rendering.ambientMotion === "boolean")
-        && (rendering.failureShake === undefined || typeof rendering.failureShake === "boolean")
-      )
-    )
-    && (
-      layout === undefined
-      || (
-        typeof layout === "object"
-        && layout !== null
-        && isPositiveInteger(layout.hitboxWidth)
-        && isPositiveInteger(layout.hitboxHeight)
-        && (layout.visualScale === undefined || isPositiveNumber(layout.visualScale))
-      )
-    )
-    && Boolean(states)
-    && typeof states === "object"
-    && [
-      "idle",
-      "running-right",
-      "running-left",
-      "waving",
-      "jumping",
-      "failed",
-      "waiting",
-      "running",
-      "review"
-    ].every((state) => isPetAnimationState((states as Record<string, unknown>)[state]))
-  );
-}
-
-function isPetAnimationState(value: unknown): value is PetAnimationState {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-
-  const state = value as Partial<PetAnimationState>;
-  return (
-    Number.isInteger(state.row)
-    && Number(state.row) >= 0
-    && isPositiveInteger(state.frames)
-    && isPositiveInteger(state.frameMs)
   );
 }
 

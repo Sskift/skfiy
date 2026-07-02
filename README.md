@@ -28,8 +28,7 @@ Computer Use boundary.
 ## Current Scope
 
 - Floating desktop companion with active and quiet modes.
-- Manifest-driven pixel pet skins; local `luoxiaohei-local` wins when present,
-  otherwise the bundled black-cat skin is used.
+- Bundled manifest-driven black-cat pixel pet skin.
 - App-agnostic macOS helper primitives for app listing, app activation,
   screenshots/OCR, clicks, drags, scrolls, text input, hotkeys, and key presses.
 - Target-specific adapters for validated routes: Ghostty terminal turns, Chrome
@@ -38,19 +37,11 @@ Computer Use boundary.
 - Local-only execution; the helper does not send screenshots or command output
   to remote services by itself.
 
-## Desktop Pet Skins
+## Desktop Pet Atlas
 
 The renderer maps main-process task states such as `idle`, `executing`,
-`waiting`, and `failed` to the selected skin manifest and atlas. The packaged app
-prefers a valid user-owned `luoxiaohei-local` skin and falls back to bundled
-`skfiy-black-cat`.
-
-Use `./dist/skfiy skin import --source <image> --slug <slug> --json` to install
-a local-only skin under `~/Library/Application Support/skfiy/skins/`. Keep
-user-provided or licensed origin art out of git and out of public release
-bundles unless redistribution is explicitly allowed. A skin manifest must define
-the renderer states `idle`, `running-right`, `running-left`, `waving`,
-`jumping`, `failed`, `waiting`, `running`, and `review`.
+`waiting`, and `failed` to the bundled `skfiy-black-cat` atlas. Runtime skin
+import is not part of the Repair Gate surface.
 
 ## macOS Permissions
 

@@ -8,32 +8,9 @@ import App, {
   type PlannerProviderSettings,
   type TaskEvent
 } from "./App";
-import type { PetAtlasManifest } from "./pet-atlas";
 
 let emitTaskEvent: (event: TaskEvent) => void;
 const PET_LABEL = /skfiy codex-style pet/i;
-
-const LOCAL_LUOXIAOHEI_SKIN = {
-  displayName: "Luo Xiaohei local",
-  slug: "luoxiaohei-local",
-  asset: "file:///Users/tester/Library/Application%20Support/skfiy/skins/luoxiaohei-local/source.png",
-  frameWidth: 192,
-  frameHeight: 208,
-  columns: 1,
-  rows: 1,
-  source: "custom-user",
-  states: {
-    idle: { row: 0, frames: 1, frameMs: 170 },
-    "running-right": { row: 0, frames: 1, frameMs: 90 },
-    "running-left": { row: 0, frames: 1, frameMs: 90 },
-    waving: { row: 0, frames: 1, frameMs: 120 },
-    jumping: { row: 0, frames: 1, frameMs: 95 },
-    failed: { row: 0, frames: 1, frameMs: 150 },
-    waiting: { row: 0, frames: 1, frameMs: 190 },
-    running: { row: 0, frames: 1, frameMs: 85 },
-    review: { row: 0, frames: 1, frameMs: 135 }
-  }
-} satisfies PetAtlasManifest;
 
 function createAssistantAgentFixture(mode: AssistantAgentMode): AssistantAgentSettingsResponse {
   return {
@@ -177,7 +154,6 @@ beforeEach(() => {
         registered: true
       }
     }),
-    getPetSkin: vi.fn<DesktopApi["getPetSkin"]>().mockResolvedValue(null),
     getWindowBounds: vi.fn<DesktopApi["getWindowBounds"]>().mockResolvedValue({
       x: 100,
       y: 100,
@@ -252,18 +228,6 @@ describe("App", () => {
     expect(pet).toHaveClass("skfiy-pet", "pet-state-idle");
     expect(pet.getAttribute("style")).toContain("--pet-frame-width: 192px");
     expect(screen.getByRole("status", { name: /task status/i })).toHaveTextContent("Idle");
-  });
-
-  it("prefers a local Luo Xiaohei skin loaded by the main process", async () => {
-    (window.skfiy as DesktopApi).getPetSkin = vi
-      .fn<DesktopApi["getPetSkin"]>()
-      .mockResolvedValue(LOCAL_LUOXIAOHEI_SKIN);
-
-    await renderAppAndFlushStartup();
-
-    await waitFor(() => {
-      expect(getPet().getAttribute("style")).toContain("source.png");
-    });
   });
 
   it("keeps left click on the agent entry even when Computer Use permissions are missing", async () => {

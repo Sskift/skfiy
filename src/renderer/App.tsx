@@ -24,13 +24,10 @@ import {
   type PointerEvent as ReactPointerEvent
 } from "react";
 import {
-  getConfiguredPetAtlas,
   getPetSpriteStyle,
   getPetStateForTask,
-  isPetAtlasManifest,
-  resolvePetAtlas,
+  PET_ATLAS,
   type PetAtlas,
-  type PetAtlasManifest,
   type PetAtlasState
 } from "./pet-atlas";
 
@@ -259,7 +256,6 @@ export interface DesktopApi {
   ) => Promise<PlannerProviderSettings>;
   getTurnReplay: () => Promise<TurnReplay | null>;
   getRuntimeStatus: () => Promise<RuntimeStatus>;
-  getPetSkin: () => Promise<PetAtlasManifest | null>;
   getWindowBounds: () => Promise<WindowBounds | null>;
   moveWindowBy: (deltaX: number, deltaY: number, visibleRect?: VisiblePetRect) => void;
   setWindowMode: (mode: PetWindowMode) => void;
@@ -529,7 +525,6 @@ const fallbackApi: DesktopApi = {
       registered: false
     }
   }),
-  getPetSkin: async () => null,
   getWindowBounds: async () => null,
   moveWindowBy: () => undefined,
   setWindowMode: () => undefined,
@@ -1026,7 +1021,7 @@ function DesktopPet({
 
 export default function App() {
   const api = useMemo(getDesktopApi, []);
-  const [petAtlas, setPetAtlas] = useState<PetAtlas>(() => getConfiguredPetAtlas());
+  const petAtlas = PET_ATLAS;
   const [assistantPanelOpen, setAssistantPanelOpen] = useState(false);
   const [assistantInput, setAssistantInput] = useState("");
   const [assistantInputSubmitting, setAssistantInputSubmitting] = useState(false);
@@ -1096,25 +1091,6 @@ export default function App() {
         setDetailsOpen(false);
       }
     });
-  }, [api]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    void api.getPetSkin().then((skin) => {
-      if (!cancelled && isPetAtlasManifest(skin)) {
-        setPetAtlas(resolvePetAtlas({
-          selectedSkinId: skin.slug,
-          customManifest: skin
-        }));
-      }
-    }).catch(() => {
-      // A missing local skin should quietly keep the bundled fallback.
-    });
-
-    return () => {
-      cancelled = true;
-    };
   }, [api]);
 
   useEffect(() => {
