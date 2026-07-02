@@ -57,10 +57,9 @@ npm run build
    in all native-host commands. If you reload the unpacked extension from a
    different path and Chrome assigns a new id, reinstall the native host.
 
-Automated smoke loading with `--load-extension` should use Chromium first, then
-Chrome for Testing. Branded Google Chrome 137+ can block that flag, and
-`smoke:chrome` reports this as `branded_chrome_load_extension_removed` with the
-recommended browser.
+Manual unpacked-extension validation should use Chromium first, then Chrome for
+Testing. Branded Google Chrome 137+ can block `--load-extension`; avoid using a
+primary branded profile unless that browser is the explicit target.
 
 ## Install The Native Messaging Host
 
@@ -204,32 +203,24 @@ The Chrome section combines:
 `readiness.checks.extension.ready` is true only when the native host is
 installed and the extension heartbeat is connected.
 
-For the product smoke check, run:
+The default product smoke target is quiet during the Repair Gate:
 
 ```bash
-npm run smoke:chrome -- --extension-chrome-app "Chromium"
+npm run smoke:chrome
 ```
 
-The smoke prints a compact `result`. Its internal checks still verify that the
-MV3 extension sent a Native Messaging frame to `dist/skfiy`, the host responded,
-the heartbeat file matches the loaded `chrome-extension://.../` origin, and the
-read-only `skfiy.page_control.health` protocol is available when the extension
-lane runs.
+It prints a typed blocker instead of launching Chrome or skfiy. Use `chrome
+status`, `chrome tabs`, and the focused Chrome extension/native-host tests for
+Repair Gate validation.
 
 ## Chromium Validation
 
-Use Chromium and a disposable `http://127.0.0.1` or `https://` page for Chrome
-smoke validation. Install the Native Messaging host for that local extension id,
-grant site access for the disposable host, approve the skfiy host policy, and
-run:
-
-```bash
-npm run smoke:chrome -- --app dist/skfiy.app --extension-id <extension-id> --extension-chrome-app "Chromium"
-```
-
-Add `--require-passed` only after the active tab is safe to observe and receive
-page actions. Do not run this path against the user's primary branded Chrome
-profile unless that browser is the explicit target.
+Use Chromium and a disposable `http://127.0.0.1` or `https://` page only for
+manual Browser Context validation. Install the Native Messaging host for that
+local extension id, grant site access for the disposable host, approve the
+skfiy host policy, and verify with explicit CLI probes such as `chrome status`,
+`chrome tabs`, and `chrome observe`. Do not run manual checks against the user's
+primary branded Chrome profile unless that browser is the explicit target.
 
 ## Common Blockers
 
@@ -245,8 +236,8 @@ profile unless that browser is the explicit target.
   Screen Recording, or missing Accessibility blocks screenshot/pointer fallback.
 - Page safety: login, password, one-time code, token, API key, and payment
   fields should pause instead of receiving automated input.
-- Branded Chrome automation: use Chromium or Chrome for Testing when
-  `smoke:chrome` reports `branded_chrome_load_extension_removed`.
+- Branded Chrome automation: use Chromium or Chrome for Testing for manual
+  disposable validation; default `smoke:chrome` does not launch a browser.
 
 ## Reset
 

@@ -72,9 +72,10 @@ Finder Automation status, Browser Context readiness, or Dashboard next action.
    - Dashboard and CLI next action should point to the same real recovery path.
 
 5. Foreground test protocol
-   - Default smoke lanes must not steal focus.
-   - Smoke lanes that require manual desktop control should return a typed
-     blocker instead of adding another automated lane.
+   - Default smoke lanes must not steal focus or launch foreground app/browser
+     sessions.
+   - Smoke lanes that require packaged-app or browser foreground control should
+     return a typed blocker instead of adding another automated lane.
    - A skipped manual authorization is a typed blocker, not a reason to block
      unrelated repair work.
 
@@ -95,12 +96,14 @@ npx vitest run --reporter=dot
 npm run build
 ```
 
-For product-facing UI or macOS behavior, run the relevant packaged smoke lane:
+For product-facing UI, Chrome, or macOS behavior, run only quiet smoke lanes.
+Foreground lanes are typed blockers in the Repair Gate and are not required
+release gates:
 
 ```bash
 npm run smoke:ui
 npm run smoke:dashboard
-npm run smoke:chrome -- --app dist/skfiy.app --chrome-app Chromium --extension-chrome-app Chromium
+npm run smoke:chrome
 ```
 
 Only move to broader Computer Use adapter work after the Repair Gate is green.

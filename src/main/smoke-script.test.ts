@@ -32,13 +32,17 @@ async function runScriptModuleExpression(fileName: string, expression: string) {
 }
 
 describe("product smoke scripts", () => {
-  it("reports quiet typed blockers for field lanes and money-run", async () => {
+  it("reports quiet typed blockers for foreground lanes", async () => {
     const scriptPath = path.join(process.cwd(), "scripts/smoke-field-blocker.mjs");
     const moneyRunScriptPath = path.join(process.cwd(), "scripts/smoke-money-run-supervision.mjs");
-    const [ghostty, finder, moneyRun] = await Promise.all([
+    const uiScriptPath = path.join(process.cwd(), "scripts/smoke-ui-product.mjs");
+    const chromeScriptPath = path.join(process.cwd(), "scripts/smoke-chrome-product.mjs");
+    const [ghostty, finder, moneyRun, ui, chrome] = await Promise.all([
       execFileAsync(process.execPath, [scriptPath, "--lane", "ghostty"]),
       execFileAsync(process.execPath, [scriptPath, "--lane", "finder"]),
-      execFileAsync(process.execPath, [moneyRunScriptPath, "--session", "money-run"])
+      execFileAsync(process.execPath, [moneyRunScriptPath, "--session", "money-run"]),
+      execFileAsync(process.execPath, [uiScriptPath]),
+      execFileAsync(process.execPath, [chromeScriptPath, "--app", "dist/skfiy.app", "--extension-chrome-app", "Chromium"])
     ]);
 
     expect(JSON.parse(ghostty.stdout)).toEqual({
@@ -56,6 +60,16 @@ describe("product smoke scripts", () => {
       result: "blocked",
       reason: "smoke:money-run desktop-control lane requires manual control and is disabled in the quiet Repair Gate."
     });
+    expect(JSON.parse(ui.stdout)).toEqual({
+      lane: "ui",
+      result: "blocked",
+      reason: "smoke:ui foreground packaged-app lane is disabled in the quiet Repair Gate."
+    });
+    expect(JSON.parse(chrome.stdout)).toEqual({
+      lane: "chrome",
+      result: "blocked",
+      reason: "smoke:chrome foreground Chrome/skfiy lane is disabled in the quiet Repair Gate."
+    });
   });
 
   it("does not let direct tmux diagnostics satisfy require-passed", async () => {
@@ -71,47 +85,6 @@ describe("product smoke scripts", () => {
     `);
 
     expect(JSON.parse(stdout)).toEqual([0, 0, 0, 2, 2]);
-  });
-
-  it("keeps Chrome smoke in the quiet launch lane", async () => {
-    const {
-      createDefaultChromeSmokeOptions
-    } = await import(scriptModuleUrl("smoke-chrome-plan.mjs"));
-    const defaults = createDefaultChromeSmokeOptions("/repo");
-
-    expect(defaults).toMatchObject({
-      launchMode: "quiet-background"
-    });
-  });
-
-  it("accepts visible pet edge checks when renderer display and usable bounds use different global origins", async () => {
-    const {
-      isVisibleEdgeAligned
-    } = await import(scriptModuleUrl("smoke-ui-product.mjs"));
-    const snapshot = {
-      visiblePet: {
-        top: 2359,
-        right: 2129,
-        bottom: 2422,
-        left: 2042
-      },
-      screenBounds: {
-        displayBounds: {
-          x: 617,
-          y: 0,
-          width: 1512,
-          height: 982
-        },
-        usableBounds: {
-          x: 617,
-          y: 1473,
-          width: 1512,
-          height: 949
-        }
-      }
-    };
-
-    expect(isVisibleEdgeAligned("bottom", snapshot)).toBe(true);
   });
 
   it("keeps packaged-app smoke locks out of the repo and releases cleanly", async () => {

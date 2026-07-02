@@ -1757,7 +1757,7 @@ async function closeWakeTab(directive) {
   try {
     await chrome.tabs.remove(wakeTabId);
   } catch {
-    // Best-effort cleanup; wake evidence must not fail just because Chrome already closed the tab.
+    // Best-effort cleanup; Chrome may have already closed the wake tab.
   }
 }
 

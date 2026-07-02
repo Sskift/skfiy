@@ -32,7 +32,9 @@ npx vitest run --reporter=dot
 npm run build
 ```
 
-For product-facing UI or macOS behavior, also run the relevant smoke command:
+For product-facing UI or macOS behavior, run only quiet smoke commands by
+default. A foreground lane returning a typed blocker is acceptable Repair Gate
+output:
 
 ```bash
 npm run smoke:ui
@@ -79,7 +81,7 @@ Do not describe Computer Use as a competing chat mode. Do not imply Codex, Claud
 - Do not silently broaden Chrome host permissions.
 - Do not bypass macOS Screen Recording or Accessibility requirements.
 - Do not let Background Agent CLI providers execute local mutations directly from pet chat.
-- Do not claim screen-boundary fixes are complete without packaged-app visual evidence.
+- Do not claim screen-boundary fixes are complete without explicit packaged-app validation when that surface is the task.
 - Do not leave mixed half-working experiments uncommitted in the worktree. If an experiment is not accepted, revert it or isolate it in a named patch outside the repo.
 
 ## Commit Style

@@ -17,8 +17,8 @@ skfiy only handles agent requests and authorized desktop actions. OS-level input
 1. Build the helper, app, CLI, dashboard, and extension pieces required by the touched surface.
 2. Run `npm run typecheck -- --pretty false`.
 3. Run focused Vitest suites for touched modules.
-4. For UI changes, launch the packaged app and verify the real pet surface.
-5. For Computer Use changes, run packaged smoke tests from a normal unlocked desktop session.
+4. For UI changes, use React/unit coverage by default; run manual packaged-app checks only when explicitly needed.
+5. For Computer Use changes, use quiet packaged smoke or focused unit coverage by default.
 
 ## Smoke Tests
 
@@ -33,9 +33,9 @@ automated gate.
 - `npm run smoke:chrome`
 - `npm run smoke:money-run -- --direct-tmux`
 
-Ghostty, Finder, and packaged-app money-run field lanes currently return typed
-blockers when they would need manual desktop control. They are not required
-Repair Gate checks.
+UI, Chrome, Ghostty, Finder, and packaged-app money-run foreground lanes
+currently return typed blockers when they would need app, browser, or manual
+desktop control. They are not required Repair Gate checks.
 
 ## Dashboard
 
