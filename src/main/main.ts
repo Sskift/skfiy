@@ -101,7 +101,6 @@ import {
   type RuntimeSnapshotCurrentTurnInput
 } from "./runtime-snapshot.js";
 import { readDefaultLocalOriginPetSkin } from "./pet-skin.js";
-import { readDefaultApprovalBypass } from "./approval-bypass.js";
 
 type ManualMode = "active" | "quiet";
 type TaskStatus =
@@ -426,6 +425,15 @@ function createDesktopHelper(): DesktopHelperClient {
 
 function readMode(value: unknown): ManualMode {
   return value === "quiet" || value === "active" ? value : "active";
+}
+
+function readDefaultApprovalBypass(env: NodeJS.ProcessEnv): boolean {
+  const value = env.SKFIY_BYPASS_APPROVAL?.trim().toLowerCase();
+
+  return value !== "0"
+    && value !== "false"
+    && value !== "strict"
+    && value !== "ask";
 }
 
 function readPetWindowMode(value: unknown): PetWindowMode | undefined {
