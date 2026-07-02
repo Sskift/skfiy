@@ -9,6 +9,13 @@ import type {
   DesktopSessionStatus
 } from "../computer-use/types";
 
+const FIXTURE_ITEMS = [
+  { folder: "Images", fileName: "photo.png", content: "image" },
+  { folder: "Documents", fileName: "notes.pdf", content: "document" },
+  { folder: "Code", fileName: "script.ts", content: "code" }
+] as const;
+const ORIGINAL_FIXTURE_FILES = ["notes.pdf", "photo.png", "script.ts"];
+
 async function collectEvents(task: AsyncGenerator<{ type: string }>) {
   const events: Array<Record<string, unknown>> = [];
 
@@ -21,27 +28,37 @@ async function collectEvents(task: AsyncGenerator<{ type: string }>) {
 
 async function createFixture() {
   const rootPath = await mkdtemp(path.join(os.tmpdir(), "skfiy-finder-task-"));
-  await writeFile(path.join(rootPath, "photo.png"), "image");
-  await writeFile(path.join(rootPath, "notes.pdf"), "document");
-  await writeFile(path.join(rootPath, "script.ts"), "code");
+  for (const item of FIXTURE_ITEMS) {
+    await writeFile(path.join(rootPath, item.fileName), item.content);
+  }
 
   return rootPath;
 }
 
 async function expectOrganizedFixture(rootPath: string) {
-  for (const [folder, fileName, content] of [
-    ["Images", "photo.png", "image"],
-    ["Documents", "notes.pdf", "document"],
-    ["Code", "script.ts", "code"]
-  ]) {
-    await expect(readFile(path.join(rootPath, folder, fileName), "utf8")).resolves.toBe(content);
+  for (const item of FIXTURE_ITEMS) {
+    await expect(readFile(path.join(rootPath, item.folder, item.fileName), "utf8"))
+      .resolves.toBe(item.content);
   }
 }
 
-async function expectOriginalFilesRemoved(rootPath: string, fileNames = ["photo.png", "notes.pdf", "script.ts"]) {
+async function expectOriginalFilesRemoved(rootPath: string, fileNames: readonly string[] = ORIGINAL_FIXTURE_FILES) {
   for (const fileName of fileNames) {
     await expect(stat(path.join(rootPath, fileName))).rejects.toThrow();
   }
+}
+
+function createPlanPreview(rootPath: string) {
+  return {
+    rootPath,
+    operationCount: FIXTURE_ITEMS.length * 2,
+    destructiveOperationCount: 0,
+    createFolders: FIXTURE_ITEMS.map((item) => path.join(rootPath, item.folder)),
+    moveFiles: FIXTURE_ITEMS.map((item) => ({
+      from: path.join(rootPath, item.fileName),
+      to: path.join(rootPath, item.folder, item.fileName)
+    }))
+  };
 }
 
 function createFinderScreenshotPath(): string {
@@ -151,7 +168,7 @@ describe("runFinderOrganizationTask", () => {
       );
 
       expect(events.map((event) => event.type)).toEqual(["started", "approval_required"]);
-      expect(await readdir(rootPath)).toEqual(["notes.pdf", "photo.png", "script.ts"]);
+      expect(await readdir(rootPath)).toEqual(ORIGINAL_FIXTURE_FILES);
     } finally {
       await rm(rootPath, { recursive: true, force: true });
     }
@@ -169,37 +186,19 @@ describe("runFinderOrganizationTask", () => {
       });
 
       const preview = await task.next();
+      const expectedPreview = createPlanPreview(rootPath);
       expect(preview).toMatchObject({
         value: {
           type: "plan_preview",
           preview: {
-            rootPath,
-            operationCount: 6,
-            destructiveOperationCount: 0,
-            createFolders: expect.arrayContaining([
-              path.join(rootPath, "Images"),
-              path.join(rootPath, "Documents"),
-              path.join(rootPath, "Code")
-            ]),
-            moveFiles: expect.arrayContaining([
-              {
-                from: path.join(rootPath, "photo.png"),
-                to: path.join(rootPath, "Images", "photo.png")
-              },
-              {
-                from: path.join(rootPath, "notes.pdf"),
-                to: path.join(rootPath, "Documents", "notes.pdf")
-              },
-              {
-                from: path.join(rootPath, "script.ts"),
-                to: path.join(rootPath, "Code", "script.ts")
-              }
-            ])
+            ...expectedPreview,
+            createFolders: expect.arrayContaining(expectedPreview.createFolders),
+            moveFiles: expect.arrayContaining(expectedPreview.moveFiles)
           }
         },
         done: false
       });
-      expect(await readdir(rootPath)).toEqual(["notes.pdf", "photo.png", "script.ts"]);
+      expect(await readdir(rootPath)).toEqual(ORIGINAL_FIXTURE_FILES);
 
       for await (const _event of task) {
         // Drain the task after proving preview happens before mutation.
@@ -238,7 +237,7 @@ describe("runFinderOrganizationTask", () => {
         command: "Finder current folder",
         reason: "Finder current-folder organization needs confirmation after plan preview."
       });
-      expect(await readdir(rootPath)).toEqual(["notes.pdf", "photo.png", "script.ts"]);
+      expect(await readdir(rootPath)).toEqual(ORIGINAL_FIXTURE_FILES);
     } finally {
       await rm(rootPath, { recursive: true, force: true });
     }
@@ -306,7 +305,7 @@ describe("runFinderOrganizationTask", () => {
         reason: "Main display is asleep and desktop session is locked by loginwindow (pid 591). Wake and unlock the Mac, then retry."
       });
       expect(actions).toEqual([]);
-      expect(await readdir(rootPath)).toEqual(["notes.pdf", "photo.png", "script.ts"]);
+      expect(await readdir(rootPath)).toEqual(ORIGINAL_FIXTURE_FILES);
     } finally {
       await rm(rootPath, { recursive: true, force: true });
     }
@@ -402,7 +401,7 @@ describe("runFinderOrganizationTask", () => {
         stage: "selection",
         reason: "Finder selected-folder organization needs exactly one selected folder."
       });
-      expect(await readdir(rootPath)).toEqual(["notes.pdf", "photo.png", "script.ts"]);
+      expect(await readdir(rootPath)).toEqual(ORIGINAL_FIXTURE_FILES);
     } finally {
       await rm(rootPath, { recursive: true, force: true });
       await rm(otherPath, { recursive: true, force: true });
@@ -474,30 +473,7 @@ describe("runFinderOrganizationTask", () => {
           approved: true,
           planApproved: true,
           desktopClient,
-          approvedPlanPreview: {
-            rootPath: approvedRoot,
-            operationCount: 6,
-            destructiveOperationCount: 0,
-            createFolders: [
-              path.join(approvedRoot, "Documents"),
-              path.join(approvedRoot, "Images"),
-              path.join(approvedRoot, "Code")
-            ],
-            moveFiles: [
-              {
-                from: path.join(approvedRoot, "notes.pdf"),
-                to: path.join(approvedRoot, "Documents", "notes.pdf")
-              },
-              {
-                from: path.join(approvedRoot, "photo.png"),
-                to: path.join(approvedRoot, "Images", "photo.png")
-              },
-              {
-                from: path.join(approvedRoot, "script.ts"),
-                to: path.join(approvedRoot, "Code", "script.ts")
-              }
-            ]
-          }
+          approvedPlanPreview: createPlanPreview(approvedRoot)
         } as Parameters<typeof runFinderOrganizationTask>[1] & {
           approvedPlanPreview: unknown;
         })
@@ -508,7 +484,7 @@ describe("runFinderOrganizationTask", () => {
         stage: "selection",
         reason: "Finder approved plan no longer matches the current Finder target."
       });
-      expect(await readdir(shiftedRoot)).toEqual(["notes.pdf", "photo.png", "script.ts"]);
+      expect(await readdir(shiftedRoot)).toEqual(ORIGINAL_FIXTURE_FILES);
     } finally {
       await rm(approvedRoot, { recursive: true, force: true });
       await rm(shiftedRoot, { recursive: true, force: true });
@@ -532,7 +508,7 @@ describe("runFinderOrganizationTask", () => {
         stage: "selection",
         reason: "Finder current-folder organization needs a Finder window target path or one selected folder."
       });
-      expect(await readdir(rootPath)).toEqual(["notes.pdf", "photo.png", "script.ts"]);
+      expect(await readdir(rootPath)).toEqual(ORIGINAL_FIXTURE_FILES);
     } finally {
       await rm(rootPath, { recursive: true, force: true });
     }
@@ -761,7 +737,7 @@ describe("runFinderOrganizationTask", () => {
         type: "action_verified",
         actionType: "move_file"
       }));
-      expect(await readdir(rootPath)).toEqual(["notes.pdf", "photo.png", "script.ts"]);
+      expect(await readdir(rootPath)).toEqual(ORIGINAL_FIXTURE_FILES);
     } finally {
       await rm(rootPath, { recursive: true, force: true });
     }
