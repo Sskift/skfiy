@@ -24,13 +24,7 @@ describe("DashboardApp", () => {
   });
 });
 
-function createDashboardSnapshotFixture({
-  currentTurn = {},
-  extension = {}
-}: {
-  currentTurn?: Record<string, unknown>;
-  extension?: Record<string, unknown>;
-} = {}): DashboardSnapshot {
+function createDashboardSnapshotFixture(): DashboardSnapshot {
   return {
     schemaVersion: 1,
     generatedAt: "2026-06-22T08:00:00.000Z",
@@ -68,8 +62,7 @@ function createDashboardSnapshotFixture({
           url: "http://127.0.0.1:52363/dashboard",
           title: "skfiy Dashboard",
           reason: "Current Chrome page context is ready."
-        },
-        ...extension
+        }
       },
       nativeHost: { state: "installed" },
       desktopSession: { state: "controllable" },
@@ -82,8 +75,7 @@ function createDashboardSnapshotFixture({
     },
     currentTurn: {
       state: "idle",
-      latestMessage: "你好，我在。",
-      ...currentTurn
+      latestMessage: "你好，我在。"
     },
     replay: {
       state: "empty",
