@@ -3,24 +3,29 @@ import { createExternalCuaTerminalPlanner } from "./external-cua-planner";
 
 function createResponse(body: unknown, ok = true, status = 200): Response {
   return {
-    ok,
-    status,
+    ok, status,
     json: vi.fn(async () => body),
     text: vi.fn(async () => JSON.stringify(body))
   } as unknown as Response;
 }
 
+function createTestPlanner(body: unknown, ok = true, status = 200) {
+  const fetchImpl = vi.fn(async () => createResponse(body, ok, status));
+  const planner = createExternalCuaTerminalPlanner({
+    endpoint: "https://cua.example.test/plan",
+    apiKey: "sk-test",
+    label: "External CUA",
+    fetchImpl
+  });
+
+  return { fetchImpl, planner };
+}
+
 describe("external CUA terminal planner", () => {
   it("posts the desktop task to the configured endpoint and returns a terminal command", async () => {
-    const fetchImpl = vi.fn(async () => createResponse({
+    const { fetchImpl, planner } = createTestPlanner({
       command: "pwd",
       rationale: "Read the current working directory."
-    }));
-    const planner = createExternalCuaTerminalPlanner({
-      endpoint: "https://cua.example.test/plan",
-      apiKey: "sk-test",
-      label: "External CUA",
-      fetchImpl
     });
 
     await expect(planner.planTerminalCommand({
@@ -45,13 +50,8 @@ describe("external CUA terminal planner", () => {
   });
 
   it("rejects empty or multi-line commands from the external provider", async () => {
-    const planner = createExternalCuaTerminalPlanner({
-      endpoint: "https://cua.example.test/plan",
-      apiKey: "sk-test",
-      label: "External CUA",
-      fetchImpl: vi.fn(async () => createResponse({
-        command: "pwd\nrm -rf ~/Desktop"
-      }))
+    const { planner } = createTestPlanner({
+      command: "pwd\nrm -rf ~/Desktop"
     });
 
     await expect(planner.planTerminalCommand({ input: "do something" })).rejects.toThrow(
@@ -60,12 +60,7 @@ describe("external CUA terminal planner", () => {
   });
 
   it("includes provider HTTP failures in the error message", async () => {
-    const planner = createExternalCuaTerminalPlanner({
-      endpoint: "https://cua.example.test/plan",
-      apiKey: "sk-test",
-      label: "External CUA",
-      fetchImpl: vi.fn(async () => createResponse({ error: "bad request" }, false, 400))
-    });
+    const { planner } = createTestPlanner({ error: "bad request" }, false, 400);
 
     await expect(planner.planTerminalCommand({ input: "pwd" })).rejects.toThrow(
       "External CUA request failed with HTTP 400"
