@@ -82,20 +82,9 @@ chat continues without page text and CLI/Dashboard show the typed next action.
 
 ## Reload During Development
 
-For normal source edits, use the popup's **Reload extension** button. For CLI
-validation against a real tab:
-
-```bash
-./dist/skfiy chrome reload-extension \
-  --extension-id <id> \
-  --target-tab-id <chrome-tab-id>
-```
-
-The command prefers extension-context reload. Any desktop fallback reports a
-typed blocker when the display is locked or focus-stealing control is disabled.
-
-If Chrome keeps an old service worker alive, reload the extension card in
-`chrome://extensions`, then rerun:
+For source edits, use the popup's **Reload extension** button or reload the
+extension card in `chrome://extensions`. If Chrome keeps an old service worker
+alive, reload the extension card manually, then rerun:
 
 ```bash
 ./dist/skfiy chrome tabs --extension-id <id> --json

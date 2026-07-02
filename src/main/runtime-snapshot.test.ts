@@ -38,13 +38,7 @@ function createReplay(): TurnReplay {
           path: "/tmp/before.png",
           bundleId: "com.mitchellh.ghostty",
           pid: 54502,
-          accessibilityTrusted: true,
-          grounding: {
-            bundleId: "com.mitchellh.ghostty",
-            screenshotPath: "/tmp/before.png",
-            recommendation: "structured_first",
-            sources: []
-          }
+          accessibilityTrusted: true
         }
       ],
       actions: [

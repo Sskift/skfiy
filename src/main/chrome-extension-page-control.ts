@@ -1,10 +1,10 @@
 import { execFile } from "node:child_process";
 import {
   createChromeExtensionWakeUrl,
-  openChromeExtensionManagerPage,
+  openChromeExtensionUrl,
   readChromeExtensionOpenerAppName,
   type ChromeExtensionPageOpener
-} from "./chrome-extension-reloader.js";
+} from "./chrome-extension-wake.js";
 import {
   readChromeExtensionConnectionStatus,
   type ChromeExtensionConnectionStatus,
@@ -130,7 +130,7 @@ export async function invokeChromeExtensionPageControl({
   dy,
   requestId,
   generatedAt,
-  opener = openChromeExtensionManagerPage,
+  opener = openChromeExtensionUrl,
   io,
   wait = sleep,
   pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
@@ -180,7 +180,7 @@ export async function invokeChromeExtensionTabDiscovery({
   chromeAppName = readChromeExtensionOpenerAppName(),
   requestId,
   generatedAt,
-  opener = openChromeExtensionManagerPage,
+  opener = openChromeExtensionUrl,
   fallbackTabLister,
   io,
   wait = sleep,

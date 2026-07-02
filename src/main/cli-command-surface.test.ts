@@ -23,7 +23,6 @@ import {
   createDashboardBuildIdentity,
   type DashboardBuildIdentity
 } from "./dashboard-runtime-identity";
-import type { ChromeExtensionReloadInput } from "./chrome-extension-reloader";
 import type {
   ChromeExtensionPageControlInput,
   ChromeExtensionTabDiscoveryInput
@@ -1495,120 +1494,6 @@ describe("CLI command surface", () => {
       path: REPO_CLI_PATH
     });
 
-  });
-
-  it("runs chrome extension reload through the injected desktop reloader", async () => {
-    const chromeExtensionReloader = vi.fn(async (input: ChromeExtensionReloadInput) => {
-      expect(input).toMatchObject({
-        extensionId: CHROME_EXTENSION_ID,
-        homeDir: "/Users/tester",
-        targetTabId: 42,
-        generatedAt: "2026-06-20T00:00:00.000Z"
-      });
-
-      return {
-        schemaVersion: 1 as const,
-        result: "verified" as const,
-        extensionId: CHROME_EXTENSION_ID,
-        managerUrl: "chrome://extensions/",
-        wakeUrl: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyTargetTabId=42",
-        screenshotPath: "/tmp/skfiy-chrome-extension-reload.png",
-        ocrLabelCount: 8,
-        observedWindowTitle: "扩展程序",
-        target: {
-          strategy: "extension-card-layout" as const,
-          label: "skfiy Chrome Adapter",
-          x: 1012,
-          y: 794,
-          confidence: 0.82
-        },
-        click: { ok: true },
-        extensionConnection: createConnectedChromeExtensionConnection({
-          messageType: "skfiy.host_policy.request",
-          requestId: "host-policy-sync-service_worker_loaded-1"
-        }),
-        candidates: []
-      };
-    });
-
-    const { output } = await runCliJson({
-      argv: chromeArgv("reload-extension", "--target-tab-id", "42"),
-      chromeExtensionReloader
-    });
-
-    expect(output).toMatchObject({
-      command: "chrome reload-extension",
-      result: "verified",
-      executesSystemMutation: true,
-      target: {
-        strategy: "extension-card-layout",
-        x: 1012,
-        y: 794
-      },
-      extensionConnection: {
-        state: "connected",
-        liveConnection: "connected"
-      },
-      wakeUrl: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyTargetTabId=42"
-    });
-    expect(chromeExtensionReloader).toHaveBeenCalledTimes(1);
-  });
-
-  it("reports an extension card reload requirement when reload is blocked by stale service worker registration", async () => {
-    const files = createStaleChromeExtensionRegistrationFiles({
-      localVersion: "0.0.6",
-      registeredVersion: "0.0.5"
-    });
-    const chromeExtensionReloader = vi.fn(async () => ({
-      schemaVersion: 1 as const,
-      result: "blocked" as const,
-      extensionId: CHROME_EXTENSION_ID,
-      managerUrl: "chrome://extensions/",
-      wakeUrl: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyTargetTabId=42",
-      contextReloadUrl: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1&skfiyWakeAction=dev-reload&skfiyTargetTabId=42",
-      screenshotPath: "/tmp/skfiy-chrome-extension-reload.png",
-      ocrLabelCount: 0,
-      observedWindowTitle: "扩展程序",
-      extensionConnection: createConnectedChromeExtensionConnection({
-        observedAt: "2026-06-21T12:00:00.000Z",
-        messageType: "skfiy.page.observe",
-        requestId: "page-control-health-popup-wake",
-        pageControl: {
-          state: "blocked_by_host_policy",
-          activeTab: {
-            tabId: 42
-          }
-        }
-      }),
-      reason: "desktop-session-locked",
-      candidates: [],
-      nextAction: "Unlock the desktop, keep the display awake, then retry `skfiy chrome reload-extension`."
-    }));
-
-    const { output } = await runCliJson({
-      argv: chromeArgv("reload-extension", "--target-tab-id", "42"),
-      generatedAt: "2026-06-21T12:00:00.000Z",
-      chromeNativeHostIo: createMemoryChromeIo(files),
-      chromeExtensionReloader
-    }, 1);
-
-    expect(output).toMatchObject({
-      schemaVersion: 1,
-      command: "chrome reload-extension",
-      result: "blocked",
-      reason: "extension-card-reload-required",
-      extensionRegistration: {
-        state: "stale",
-        localManifestVersion: "0.0.6",
-        registeredVersion: "0.0.5",
-        extensionPath: "/repo/chrome-extension"
-      },
-      desktopFallback: {
-        reason: "desktop-session-locked"
-      },
-      nextAction: "Open chrome://extensions on an unlocked desktop, click the skfiy extension reload button, then retry `skfiy chrome reload-extension`."
-    });
-    expect(chromeExtensionReloader).toHaveBeenCalledTimes(1);
   });
 
   it("runs chrome tabs through the extension tab-discovery invoker", async () => {

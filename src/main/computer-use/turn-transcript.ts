@@ -1,9 +1,4 @@
 import type { RiskDecision } from "../../shared/types.js";
-import {
-  evaluateGroundingCoverage,
-  type GroundingCoverageEvaluation
-} from "./grounding-evaluation.js";
-import { extractObservedElementsFromAppState } from "./observed-elements.js";
 import type { DesktopAppState, FinderSelectionResult } from "./types.js";
 
 export interface FinderPlanPreviewTranscriptPayload {
@@ -96,7 +91,6 @@ export interface TurnTranscriptScreenshot {
   bundleId: string;
   pid?: number;
   accessibilityTrusted?: boolean;
-  grounding: GroundingCoverageEvaluation;
 }
 
 export interface TurnTranscriptPlanner {
@@ -408,11 +402,6 @@ function createScreenshot(
     path: event.path,
     bundleId: event.observation.bundleId,
     pid: event.observation.pid,
-    accessibilityTrusted: event.observation.accessibilityTrusted,
-    grounding: evaluateGroundingCoverage({
-      state: event.observation,
-      elements: extractObservedElementsFromAppState(event.observation),
-      ocrLabels: event.observation.ocrLabels
-    })
+    accessibilityTrusted: event.observation.accessibilityTrusted
   };
 }

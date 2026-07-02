@@ -15,7 +15,6 @@ export type ChromeSubcommand =
   | "fill"
   | "submit"
   | "scroll"
-  | "reload-extension"
   | "install-host"
   | "uninstall-host";
 export type ChromePolicySubcommand = "show" | "set" | "reset";
@@ -86,7 +85,6 @@ const COMMANDS = [
   command("chrome fill", "Fill a CSS selector in the requested Chrome tab through the installed skfiy extension page-control bridge.", "chrome-page-action", pageControl),
   command("chrome submit", "Submit a CSS selector in the requested Chrome tab through the installed skfiy extension page-control bridge.", "chrome-page-action", pageControl),
   command("chrome scroll", "Scroll the requested Chrome tab through the installed skfiy extension page-control bridge.", "chrome-page-action", pageControl),
-  command("chrome reload-extension", "Open chrome://extensions and click the unpacked extension reload control through desktop Computer Use.", "chrome-extension-reload", pageControl),
   command("chrome policy show", "Show the user-level Chrome host policy state.", "chrome-host-policy"),
   command("chrome policy set", "Set a Chrome host policy entry for one host.", "chrome-host-policy"),
   command("chrome policy reset", "Reset the user-level Chrome host policy state to ask by default.", "chrome-host-policy"),

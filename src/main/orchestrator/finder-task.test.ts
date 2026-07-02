@@ -334,7 +334,7 @@ describe("runFinderOrganizationTask", () => {
     });
   });
 
-  it("fails closed when selected Finder folder grounding has zero or multiple folders", async () => {
+  it("fails closed when Finder selection has zero or multiple folders", async () => {
     await withFixture(async (rootPath) => {
       const otherPath = await mkdtemp(path.join(os.tmpdir(), "skfiy-finder-other-"));
       const desktopClient = createFinderDesktopClient({

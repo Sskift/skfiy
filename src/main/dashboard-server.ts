@@ -37,7 +37,7 @@ import {
   createPlannerProviderSettingsStore,
   readInitialPlannerProviderSettings
 } from "./planner-provider-settings.js";
-import { createChromeExtensionWakeUrl } from "./chrome-extension-reloader.js";
+import { createChromeExtensionWakeUrl } from "./chrome-extension-wake.js";
 import {
   readRecord
 } from "./dashboard-record-utils.js";

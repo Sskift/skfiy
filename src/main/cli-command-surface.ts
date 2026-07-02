@@ -43,11 +43,8 @@ import {
   type ChromeHostPolicyState
 } from "./chrome-host-policy.js";
 import {
-  readChromeExtensionOpenerAppName,
-  reloadChromeExtensionWithDesktopControl,
-  type ChromeExtensionReloadInput,
-  type ChromeExtensionReloadResult
-} from "./chrome-extension-reloader.js";
+  readChromeExtensionOpenerAppName
+} from "./chrome-extension-wake.js";
 import {
   invokeChromeExtensionTabDiscovery,
   invokeChromeExtensionPageControl,
@@ -99,18 +96,12 @@ import type {
 } from "./computer-use/types.js";
 
 type ChromePageControlSubcommand = ChromeExtensionPageControlInput["action"];
-type ChromeExtensionReloader = (
-  input: ChromeExtensionReloadInput
-) => Promise<ChromeExtensionReloadResult>;
-
 const DEFAULT_DASHBOARD_URL = "http://127.0.0.1:8787/";
 
 const SYSTEM_SETTINGS_PRIVACY_PANE_URL_PREFIX =
   "x-apple.systempreferences:com.apple.preference.security?";
 const CHROME_EXTENSION_REGISTRATION_STALE_NEXT_ACTION =
   "Reload the skfiy extension card in Chrome Extension Manager so Chrome re-registers the MV3 service worker, then retry `skfiy chrome tabs`.";
-const CHROME_EXTENSION_CARD_RELOAD_REQUIRED_NEXT_ACTION =
-  "Open chrome://extensions on an unlocked desktop, click the skfiy extension reload button, then retry `skfiy chrome reload-extension`.";
 
 type ChromeExtensionRegistrationStatus = {
   state: "fresh" | "stale" | "missing" | "unknown" | "invalid";
@@ -293,7 +284,6 @@ interface RunSkfiyCliInput {
   chromeNativeHostIo?: ChromeNativeHostIo;
   statusReader?: StatusReader;
   signatureReader?: SignatureReader;
-  chromeExtensionReloader?: ChromeExtensionReloader;
   chromeExtensionPageControlInvoker?: ChromeExtensionPageControlInvoker;
   chromeExtensionTabDiscoveryInvoker?: ChromeExtensionTabDiscoveryInvoker;
   mcpStdin?: AsyncIterable<Buffer | Uint8Array | string> | Iterable<Buffer | Uint8Array | string>;
@@ -732,7 +722,6 @@ export async function runSkfiyCli({
   chromeNativeHostIo,
   statusReader = readCliStatus,
   signatureReader = readCodeSignatureStatus,
-  chromeExtensionReloader = reloadChromeExtensionWithDesktopControl,
   chromeExtensionPageControlInvoker = invokeChromeExtensionPageControl,
   chromeExtensionTabDiscoveryInvoker = invokeChromeExtensionTabDiscovery,
   mcpStdin = process.stdin,
@@ -795,7 +784,6 @@ export async function runSkfiyCli({
       rootDir: normalizedRootDir,
       homeDir: effectiveHomeDir,
       io: chromeNativeHostIo,
-      chromeExtensionReloader,
       chromeExtensionPageControlInvoker,
       chromeExtensionTabDiscoveryInvoker,
       stdout,
@@ -3433,7 +3421,6 @@ async function runChromeNativeHostCli({
   rootDir,
   homeDir,
   io,
-  chromeExtensionReloader,
   chromeExtensionPageControlInvoker,
   chromeExtensionTabDiscoveryInvoker,
   stdout,
@@ -3444,7 +3431,6 @@ async function runChromeNativeHostCli({
   rootDir: string;
   homeDir: string;
   io?: ChromeNativeHostIo;
-  chromeExtensionReloader: ChromeExtensionReloader;
   chromeExtensionPageControlInvoker: ChromeExtensionPageControlInvoker;
   chromeExtensionTabDiscoveryInvoker: ChromeExtensionTabDiscoveryInvoker;
   stdout: SkfiyCliIo;
@@ -3558,60 +3544,6 @@ async function runChromeNativeHostCli({
         reason: "chrome-tabs-command-error",
         error: readErrorMessage(error),
         nextAction: "Check that the skfiy Chrome extension is installed, connected to the native host, then retry `skfiy chrome tabs`."
-      }, null, 2)}\n`);
-      return 1;
-    }
-  }
-
-  if (invocation.subcommand === "reload-extension") {
-    try {
-      const reloadResult = await chromeExtensionReloader({
-        extensionId: invocation.options.extensionIds[0],
-        targetTabId: invocation.options.targetTabId,
-        homeDir,
-        generatedAt,
-        io
-      });
-      const extensionRegistration = reloadResult.result === "blocked"
-        ? await readChromeExtensionRegistrationStatus({
-          rootDir,
-          homeDir,
-          extensionId: invocation.options.extensionIds[0],
-          io
-        })
-        : undefined;
-      const reloadOutput = extensionRegistration?.state === "stale"
-        ? {
-          ...reloadResult,
-          reason: "extension-card-reload-required",
-          extensionRegistration,
-          desktopFallback: compactRecord({
-            reason: reloadResult.reason,
-            nextAction: reloadResult.nextAction,
-            observedWindowTitle: reloadResult.observedWindowTitle,
-            screenshotPath: reloadResult.screenshotPath
-          }),
-          nextAction: CHROME_EXTENSION_CARD_RELOAD_REQUIRED_NEXT_ACTION
-        }
-        : reloadResult;
-      stdout.write(`${JSON.stringify({
-        command: invocation.path,
-        generatedAt: generatedAt ?? new Date().toISOString(),
-        executesSystemMutation: true,
-        ...reloadOutput
-      }, null, 2)}\n`);
-      return reloadResult.result === "blocked" ? 1 : 0;
-    } catch (error) {
-      stdout.write(`${JSON.stringify({
-        schemaVersion: 1,
-        command: invocation.path,
-        generatedAt: generatedAt ?? new Date().toISOString(),
-        executesSystemMutation: true,
-        result: "blocked",
-        extensionId: invocation.options.extensionIds[0],
-        reason: "reload-command-error",
-        error: readErrorMessage(error),
-        nextAction: "Check that Chrome is installed, Screen Recording and Accessibility are granted for skfiy, then retry."
       }, null, 2)}\n`);
       return 1;
     }
@@ -3820,7 +3752,6 @@ function isChromeSubcommand(value: string | undefined): value is ChromeSubcomman
     || value === "fill"
     || value === "submit"
     || value === "scroll"
-    || value === "reload-extension"
     || value === "install-host"
     || value === "uninstall-host";
 }
