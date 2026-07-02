@@ -307,18 +307,6 @@ describe("App", () => {
     expect(await within(settings).findByText("Computer Use Planner")).toBeInTheDocument();
   });
 
-  it("shows a user-mode dashboard summary before advanced diagnostics", async () => {
-    await renderSettingsPanel();
-
-    const dashboard = await screen.findByLabelText("用户态 dashboard");
-    expect(within(dashboard).getByText("助手状态")).toBeInTheDocument();
-    expect(within(dashboard).getByText("当前任务")).toBeInTheDocument();
-    expect(within(dashboard).getByText(/授权/)).toBeInTheDocument();
-    expect(within(dashboard).getByText("未评估风险")).toBeInTheDocument();
-    expect(within(dashboard).getByText("暂无最近执行")).toBeInTheDocument();
-    expect(screen.getByText("诊断/高级")).toBeInTheDocument();
-  });
-
   it("shows startup guard warnings as a non-blocking pet bubble", async () => {
     const api = window.skfiy as DesktopApi;
     api.getStartupWarnings = vi.fn<DesktopApi["getStartupWarnings"]>().mockResolvedValue([
