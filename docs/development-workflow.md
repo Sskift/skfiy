@@ -37,11 +37,6 @@ Ghostty, Finder, and packaged-app money-run field lanes currently return typed
 blockers when they would need manual desktop control. They are not required
 Repair Gate checks.
 
-## Local Verification Flow
-
-1. Build and package `dist/skfiy.app` plus `dist/skfiy`.
-2. Run only the packaged smoke lane for the surface that changed.
-
 ## Dashboard
 
 The dashboard is user-facing, not developer-only. It should show:
@@ -54,7 +49,5 @@ The dashboard is user-facing, not developer-only. It should show:
 Default Dashboard UX should lead with chat readiness, Browser Context, and
 anything waiting for the user. Smoke detail, planner settings, and the Knowledge
 graph stay in secondary operator areas, not the ordinary first decision path.
-
-Use `/snapshot.json` for detailed Dashboard state.
 
 Do not add in-app audio input, input-method provider, or transcript panels.

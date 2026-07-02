@@ -176,11 +176,6 @@ add `--dashboard-url <url>` only when overriding dashboard auto-discovery.
 skfiy has a mandatory workflow contract for user-facing tests:
 [docs/development-workflow.md](docs/development-workflow.md).
 
-Detailed packaged smoke lanes, quiet blockers, and desktop session rules live in
-the workflow doc. User-visible validation must run from `dist/skfiy.app`; `npm
-start`, Vite, direct Electron, `tmux`, and source-tree launchers are
-development-only.
-
 ```bash
 npm install
 npm run typecheck

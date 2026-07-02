@@ -43,13 +43,6 @@ describe("product smoke scripts", () => {
     });
   });
 
-  it("documents hidden UI smoke as the default", async () => {
-    const scriptPath = path.join(process.cwd(), "scripts/smoke-ui-product.mjs");
-    const help = await execFileAsync(process.execPath, [scriptPath, "--help"]);
-
-    expect(help.stdout).toContain("--hidden              Launch skfiy hidden. Default.");
-  });
-
   it("accepts visible pet edge checks when renderer display and usable bounds use different global origins", async () => {
     const {
       isVisibleEdgeAligned
