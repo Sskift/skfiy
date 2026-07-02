@@ -28,7 +28,6 @@ function createDefaultDashboardSmokeOptions(rootDir) {
   return {
     cliPath: path.join(rootDir, "dist", "skfiy"),
     timeoutMs: DEFAULT_TIMEOUT_MS,
-    requirePassed: false,
     help: false
   };
 }
@@ -47,9 +46,6 @@ function parseDashboardSmokeArgs(argv, defaults) {
       case "--timeout-ms":
         options.timeoutMs = readPositiveInteger(readRequiredValue(argv, index, arg), arg);
         index += 1;
-        break;
-      case "--require-passed":
-        options.requirePassed = true;
         break;
       case "--help":
       case "-h":
@@ -72,7 +68,6 @@ dist/skfiy -> skfiy dashboard --no-open --port 0 --json -> loopback dashboard se
 Options:
   --cli <path>          Built CLI path. Default: ${defaults.cliPath}
   --timeout-ms <ms>     Wait time for CLI output and dashboard fetches. Default: ${defaults.timeoutMs}
-  --require-passed      Exit 2 unless the dashboard smoke result is passed.
   -h, --help            Show this help.
 `;
 }
@@ -209,7 +204,7 @@ async function main() {
       tokenLeakDetected
     });
 
-    if (options.requirePassed && output.result !== "passed") {
+    if (output.result !== "passed") {
       process.exitCode = 2;
     }
   } catch (error) {

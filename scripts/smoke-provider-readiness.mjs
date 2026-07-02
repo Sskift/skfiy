@@ -20,7 +20,6 @@ function createDefaultProviderReadinessSmokeOptions(rootDir) {
   return {
     cliPath: path.join(rootDir, "dist", "skfiy"),
     timeoutMs: DEFAULT_TIMEOUT_MS,
-    requireCollected: false,
     help: false
   };
 }
@@ -39,9 +38,6 @@ function parseProviderReadinessSmokeArgs(argv, defaults) {
       case "--timeout-ms":
         options.timeoutMs = readPositiveInteger(readRequiredValue(argv, index, arg), arg);
         index += 1;
-        break;
-      case "--require-collected":
-        options.requireCollected = true;
         break;
       case "--help":
       case "-h":
@@ -62,7 +58,6 @@ function createProviderReadinessHelpText(defaults) {
     "Options:",
     `  --cli <path>          Built CLI path (default: ${defaults.cliPath})`,
     `  --timeout-ms <ms>     Timeout for dashboard launch and API calls (default: ${defaults.timeoutMs})`,
-    "  --require-collected   Exit 2 unless provider readiness was collected",
     "  -h, --help            Show this help",
     ""
   ].join("\n");
@@ -142,7 +137,7 @@ async function main() {
       providerSettingsBody: providerSettingsResponse?.body
     });
 
-    if (options.requireCollected && output.result !== "collected") {
+    if (output.result !== "collected") {
       process.exitCode = 2;
     }
   } catch (error) {

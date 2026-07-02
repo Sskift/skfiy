@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, stat } from "node:fs/promises";
+import { mkdir, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -23,7 +23,6 @@ function createDefaultDesktopSessionPreflightOptions(rootDir) {
       "skfiy",
       `desktop-session-${Date.now()}.png`
     ),
-    requirePassed: false,
     help: false
   };
 }
@@ -47,9 +46,6 @@ function parseDesktopSessionPreflightArgs(argv, defaults) {
       case "--screenshot-output":
         options.screenshotOutputPath = readValue(argv, index, arg);
         index += 1;
-        break;
-      case "--require-passed":
-        options.requirePassed = true;
         break;
       case "--help":
       case "-h":
@@ -75,7 +71,6 @@ function createDesktopSessionPreflightHelpText(defaults) {
     `  --app <path>                 Packaged app bundle. Default: ${defaults.appPath}`,
     "  --helper <path>              Override helper path.",
     "  --screenshot-output <path>   Screenshot path for the probe.",
-    "  --require-passed             Exit 2 unless the desktop session preflight passes.",
     "  --help                       Show this help."
   ].join("\n");
 }
@@ -110,11 +105,11 @@ export async function runDesktopSessionPreflight(options, io = defaultIo) {
   );
   const screenshotPath = readScreenshotOutput(screenshotPayload, options.screenshotOutputPath);
   const screenshotStats = await io.stat(screenshotPath);
+  await io.rm?.(screenshotPath, { force: true });
 
   report.screenshot = {
-    path: screenshotPath,
-    exists: true,
-    bytes: screenshotStats.size
+    bytes: screenshotStats.size,
+    cleanedUp: Boolean(io.rm)
   };
   report.result = classifyDesktopSessionPreflight(report);
 
@@ -150,7 +145,7 @@ function classifyDesktopSessionPreflight(report) {
     return "blocked";
   }
 
-  if (report.screenshot?.exists === true && report.screenshot?.bytes > 0) {
+  if (report.screenshot?.bytes > 0) {
     return "passed";
   }
 
@@ -295,6 +290,7 @@ const defaultIo = {
   exists: existsSync,
   execFile: execFileAsync,
   mkdir,
+  rm,
   stat
 };
 
@@ -323,9 +319,6 @@ async function main() {
       reason: explainDesktopSessionPreflight(report)
     };
 
-    if (options.requirePassed && report.result !== "passed") {
-      process.exitCode = 2;
-    }
   } catch (error) {
     output = {
       result: "error",

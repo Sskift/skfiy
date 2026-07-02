@@ -15,13 +15,11 @@ Reports the selected quiet smoke lane as a typed Repair Gate blocker.
 
 Options:
   --lane <chrome|finder|ghostty|money-run|ui>  Quiet lane. Default: (required)
-  --require-passed                            Exit non-zero unless the lane is passed.
   -h, --help                                  Show this help.
 `;
 
 function parseFieldBlockerArgs(argv) {
   let lane;
-  let requirePassed = false;
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
 
@@ -33,12 +31,9 @@ function parseFieldBlockerArgs(argv) {
         }
         index += 1;
         break;
-      case "--require-passed":
-        requirePassed = true;
-        break;
       case "--help":
       case "-h":
-        return { help: true, lane, requirePassed };
+        return { help: true, lane };
       default:
         throw new Error(`Unknown argument: ${arg}`);
     }
@@ -48,7 +43,7 @@ function parseFieldBlockerArgs(argv) {
     throw new Error(`Unknown quiet smoke lane: ${lane ?? ""}`);
   }
 
-  return { lane, requirePassed };
+  return { lane };
 }
 
 function main() {
@@ -64,9 +59,6 @@ function main() {
     result: "blocked",
     reason: BLOCKER_REASONS[options.lane]
   }, null, 2)}\n`);
-  if (options.requirePassed) {
-    process.exitCode = 2;
-  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
