@@ -530,10 +530,6 @@ const fallbackApi: DesktopApi = {
   onTaskEvent: () => () => undefined
 };
 
-function getDesktopApi(): DesktopApi {
-  return window.skfiy ?? fallbackApi;
-}
-
 function readExternalCuaStatusLabel(settings: PlannerProviderSettings): string {
   const endpointConfigured = Boolean(settings.externalEndpoint?.trim());
 
@@ -1012,7 +1008,7 @@ function DesktopPet({
 }
 
 export default function App() {
-  const api = useMemo(getDesktopApi, []);
+  const api = useMemo(() => window.skfiy ?? fallbackApi, []);
   const [assistantPanelOpen, setAssistantPanelOpen] = useState(false);
   const [assistantInput, setAssistantInput] = useState("");
   const [assistantInputSubmitting, setAssistantInputSubmitting] = useState(false);

@@ -451,10 +451,16 @@ function StatusRow({
   tone: Tone;
   value: string;
 }) {
+  const fallbackIcon = tone === "success"
+    ? <CheckCircle2 size={16} aria-hidden="true" />
+    : tone === "danger" || tone === "warning"
+      ? <TriangleAlert size={16} aria-hidden="true" />
+      : <Gauge size={16} aria-hidden="true" />;
+
   return (
     <div className="skfiy-dashboard-status-row">
       <div className="skfiy-dashboard-status-row-icon" data-tone={tone} aria-hidden="true">
-        {icon ?? <CircleForTone tone={tone} />}
+        {icon ?? fallbackIcon}
       </div>
       <div>
         <strong>{label}</strong>
@@ -462,16 +468,6 @@ function StatusRow({
       </div>
       <StatusChip tone={tone}>{value}</StatusChip>
     </div>
-  );
-}
-
-function CircleForTone({ tone }: { tone: Tone }) {
-  return tone === "success" ? (
-    <CheckCircle2 size={16} aria-hidden="true" />
-  ) : tone === "danger" || tone === "warning" ? (
-    <TriangleAlert size={16} aria-hidden="true" />
-  ) : (
-    <Gauge size={16} aria-hidden="true" />
   );
 }
 

@@ -71,18 +71,13 @@ async function fetchDashboardJson<T>(
   const payload = await response.json() as Record<string, unknown>;
 
   if (!response.ok) {
-    throw new Error(readDashboardApiError(payload) ?? `${fallbackMessage} with HTTP ${response.status}.`);
+    const error = payload.error;
+    const message = error && typeof error === "object" && "message" in error
+      ? (error as { message?: unknown }).message
+      : undefined;
+
+    throw new Error(typeof message === "string" ? message : `${fallbackMessage} with HTTP ${response.status}.`);
   }
 
   return payload as T;
-}
-
-function readDashboardApiError(payload: Record<string, unknown>): string | undefined {
-  const error = payload.error;
-  if (error && typeof error === "object" && "message" in error) {
-    const message = (error as { message?: unknown }).message;
-    return typeof message === "string" ? message : undefined;
-  }
-
-  return undefined;
 }
