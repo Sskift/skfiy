@@ -188,15 +188,11 @@ describe("assistant agent provider", () => {
 
   it("reports unconfigured and unavailable CLI providers with last errors", async () => {
     const states = await readAssistantAgentProviderStates({
-      mode: "codex",
+      ...baseSettings,
       codexBinary: "",
       codexBinarySource: "env",
       claudeCodeBinary: "missing-claude",
-      claudeCodeBinarySource: "default",
-      hermesBinary: "missing-hermes",
-      hermesBinarySource: "default",
-      cwd: "/tmp/skfiy",
-      timeoutMs: 45_000
+      hermesBinary: "missing-hermes"
     }, {
       resolveExecutable: async (command) => {
         throw new Error(`${command} not found`);
@@ -233,15 +229,9 @@ describe("assistant agent provider", () => {
 
   it("builds a locked-down Codex exec invocation for pet chat", () => {
     const invocation = buildAssistantAgentInvocation({
-      mode: "codex",
+      ...baseSettings,
       codexBinary: "/opt/homebrew/bin/codex",
-      codexBinarySource: "env",
-      claudeCodeBinary: "claude",
-      claudeCodeBinarySource: "default",
-      hermesBinary: "hermes",
-      hermesBinarySource: "default",
-      cwd: "/tmp/skfiy",
-      timeoutMs: 45_000
+      codexBinarySource: "env"
     }, "hello");
 
     expect(invocation).toMatchObject({
@@ -285,17 +275,7 @@ describe("assistant agent provider", () => {
   });
 
   it("includes bounded browser page context in CLI provider prompts", () => {
-    const invocation = buildAssistantAgentInvocation({
-      mode: "codex",
-      codexBinary: "codex",
-      codexBinarySource: "default",
-      claudeCodeBinary: "claude",
-      claudeCodeBinarySource: "default",
-      hermesBinary: "hermes",
-      hermesBinarySource: "default",
-      cwd: "/tmp/skfiy",
-      timeoutMs: 45_000
-    }, "summarize this page", {
+    const invocation = buildAssistantAgentInvocation(baseSettings, "summarize this page", {
       state: "ready",
       url: "https://example.test/form",
       title: "Example Form",
@@ -346,15 +326,8 @@ describe("assistant agent provider", () => {
 
   it("uses the Claude Code system prompt for skfiy identity without duplicating it in the user prompt", () => {
     const invocation = buildAssistantAgentInvocation({
-      mode: "claude-code",
-      codexBinary: "codex",
-      codexBinarySource: "default",
-      claudeCodeBinary: "claude",
-      claudeCodeBinarySource: "default",
-      hermesBinary: "hermes",
-      hermesBinarySource: "default",
-      cwd: "/tmp/skfiy",
-      timeoutMs: 45_000
+      ...baseSettings,
+      mode: "claude-code"
     }, "你好");
 
     const systemPrompt = readArgValue(invocation.args, "--system-prompt");
@@ -368,15 +341,10 @@ describe("assistant agent provider", () => {
 
   it("builds a Claude Code print invocation with valid safety flags for pet chat", () => {
     const invocation = buildAssistantAgentInvocation({
+      ...baseSettings,
       mode: "claude-code",
-      codexBinary: "codex",
-      codexBinarySource: "default",
       claudeCodeBinary: "/opt/homebrew/bin/claude",
-      claudeCodeBinarySource: "env",
-      hermesBinary: "hermes",
-      hermesBinarySource: "default",
-      cwd: "/tmp/skfiy",
-      timeoutMs: 45_000
+      claudeCodeBinarySource: "env"
     }, "你好");
 
     expect(invocation).toMatchObject({
@@ -405,15 +373,10 @@ describe("assistant agent provider", () => {
 
   it("builds a bounded Hermes chat invocation for pet chat", () => {
     const invocation = buildAssistantAgentInvocation({
+      ...baseSettings,
       mode: "hermes",
-      codexBinary: "codex",
-      codexBinarySource: "default",
-      claudeCodeBinary: "claude",
-      claudeCodeBinarySource: "default",
       hermesBinary: "/Users/bytedance/.local/bin/hermes",
-      hermesBinarySource: "env",
-      cwd: "/tmp/skfiy",
-      timeoutMs: 45_000
+      hermesBinarySource: "env"
     }, "你是谁");
 
     expect(invocation).toMatchObject({
@@ -442,17 +405,7 @@ describe("assistant agent provider", () => {
     const runProcess = vi.fn(async () => ({ stdout: "  agent reply\n", stderr: "" }));
 
     await expect(runAssistantAgentTurn("hello", {
-      settings: {
-        mode: "codex",
-        codexBinary: "codex",
-        codexBinarySource: "default",
-        claudeCodeBinary: "claude",
-        claudeCodeBinarySource: "default",
-        hermesBinary: "hermes",
-        hermesBinarySource: "default",
-        cwd: "/tmp/skfiy",
-        timeoutMs: 45_000
-      },
+      settings: baseSettings,
       runProcess,
       now: fixedNow,
       createTurnId: () => "turn-provider"
@@ -670,10 +623,7 @@ describe("assistant agent provider", () => {
     });
 
     await expect(runAssistantAgentTurn("hello", {
-      settings: {
-        ...baseSettings,
-        mode: "codex"
-      },
+      settings: baseSettings,
       runProcess,
       now: fixedNow,
       createTurnId: () => "turn-failed"
