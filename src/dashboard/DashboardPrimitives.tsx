@@ -1,7 +1,6 @@
 import type {
   ButtonHTMLAttributes,
-  HTMLAttributes,
-  ReactNode
+  HTMLAttributes
 } from "react";
 
 function joinClassNames(...names: Array<string | undefined>): string {
