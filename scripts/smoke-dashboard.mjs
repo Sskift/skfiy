@@ -10,14 +10,11 @@ const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(SCRIPT_DIR, "..");
 const DEFAULT_TIMEOUT_MS = 8_000;
 const DASHBOARD_ARGS = ["dashboard", "--no-open", "--port", "0", "--json"];
-
-function createDefaultDashboardSmokeOptions(rootDir) {
-  return {
-    cliPath: path.join(rootDir, "dist", "skfiy"),
-    timeoutMs: DEFAULT_TIMEOUT_MS,
-    help: false
-  };
-}
+const DEFAULT_OPTIONS = {
+  cliPath: path.join(ROOT_DIR, "dist", "skfiy"),
+  timeoutMs: DEFAULT_TIMEOUT_MS,
+  help: false
+};
 
 function parseDashboardSmokeArgs(argv, defaults) {
   const options = { ...defaults };
@@ -259,7 +256,7 @@ function readPositiveInteger(value, name) {
 }
 
 async function main() {
-  const defaults = createDefaultDashboardSmokeOptions(ROOT_DIR);
+  const defaults = DEFAULT_OPTIONS;
   const options = parseDashboardSmokeArgs(process.argv.slice(2), defaults);
 
   if (options.help) {

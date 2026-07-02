@@ -27,8 +27,27 @@ export function createPackagePlan({
 
   return {
     appBundlePath,
-    adhocSignCommand: createAdhocCodeSignCommand(appBundlePath),
-    verifyCodeSignCommand: createVerifyCodeSignCommand(appBundlePath),
+    adhocSignCommand: {
+      command: "codesign",
+      args: [
+        "--force",
+        "--sign",
+        "-",
+        "--requirements",
+        `=designated => identifier "${BUNDLE_IDENTIFIER}"`,
+        appBundlePath
+      ]
+    },
+    verifyCodeSignCommand: {
+      command: "codesign",
+      args: [
+        "--verify",
+        "--deep",
+        "--strict",
+        "--verbose=4",
+        appBundlePath
+      ]
+    },
     bundleIdentifier: BUNDLE_IDENTIFIER,
     electronAppPath,
     nestedCodePaths: createNestedCodePaths(appBundlePath),
@@ -94,33 +113,6 @@ async function packageMacosApp({
   await execFileAsync(plan.verifyCodeSignCommand.command, plan.verifyCodeSignCommand.args);
 
   return plan;
-}
-
-function createAdhocCodeSignCommand(appPath) {
-  return {
-    command: "codesign",
-    args: [
-      "--force",
-      "--sign",
-      "-",
-      "--requirements",
-      `=designated => identifier "${BUNDLE_IDENTIFIER}"`,
-      appPath
-    ]
-  };
-}
-
-function createVerifyCodeSignCommand(appPath) {
-  return {
-    command: "codesign",
-    args: [
-      "--verify",
-      "--deep",
-      "--strict",
-      "--verbose=4",
-      appPath
-    ]
-  };
 }
 
 function createNestedCodePaths(appBundlePath) {
