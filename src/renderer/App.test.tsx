@@ -435,11 +435,6 @@ describe("App", () => {
   });
 
   it("shows background agent provider choices separately from Computer Use planner", async () => {
-    const api = window.skfiy as DesktopApi;
-    api.getAssistantAgentSettings = vi
-      .fn<DesktopApi["getAssistantAgentSettings"]>()
-      .mockResolvedValue(createAssistantAgentFixture("codex"));
-
     await renderSettingsPanel();
 
     expect(await screen.findByText("Background Agent")).toBeInTheDocument();
