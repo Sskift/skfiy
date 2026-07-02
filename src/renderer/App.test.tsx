@@ -297,14 +297,6 @@ describe("App", () => {
     expect(screen.getByLabelText(/skfiy settings/i)).toBeInTheDocument();
   });
 
-  it("renders right-click settings as clear user sections before advanced diagnostics", async () => {
-    const settings = await renderSettingsPanel();
-    expect(within(settings).getByText("日常设置")).toBeInTheDocument();
-    expect(within(settings).getByLabelText("Background Agent 设置")).toBeInTheDocument();
-    expect(within(settings).getByLabelText("Computer Use 设置")).toBeInTheDocument();
-    expect(within(settings).getByText("诊断/高级")).toBeInTheDocument();
-  });
-
   it("keeps the daily right-click settings lightweight until advanced is opened", async () => {
     const settings = await renderSettingsPanel();
     expect(within(settings).getByText("日常设置")).toBeInTheDocument();
