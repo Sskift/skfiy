@@ -25,13 +25,10 @@ describe("selectCommandRoute", () => {
       "点当前屏幕可见按钮",
       "观察当前可见 app"
     ]) {
-      const route = selectCommandRoute(command);
-
-      expect(route).toMatchObject({ kind: "needs_clarification" });
-      if (route.kind !== "needs_clarification") {
-        throw new Error(`Expected needs_clarification route, got ${route.kind}`);
-      }
-      expect(route.reason).toContain("staged Computer Use readiness gap");
+      expect(selectCommandRoute(command)).toMatchObject({
+        kind: "needs_clarification",
+        reason: expect.stringContaining("staged Computer Use readiness gap")
+      });
     }
   });
 

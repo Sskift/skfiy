@@ -177,18 +177,10 @@ policy file, and dashboard Chrome host-policy API when `--dashboard-url` is
 provided. `readiness.checks.extension.ready` is true only when the native host
 is installed and the extension heartbeat is connected.
 
-The default Chrome smoke target is quiet during the Repair Gate:
-
-```bash
-npm run smoke:chrome
-```
-
-It prints a typed blocker instead of launching Chrome or skfiy. Use Chromium or
-Chrome for Testing with a disposable page for manual Browser Context validation;
-install the Native Messaging host for that extension id, grant site access,
-approve the skfiy host policy, and verify with `chrome status`, `chrome tabs`,
-or `chrome observe`. Do not run manual checks against a primary branded Chrome
-profile unless that browser is the explicit target.
+Use Chromium or Chrome for Testing with a disposable page for manual Browser
+Context validation. Install the Native Messaging host for that extension id,
+grant site access, approve the skfiy host policy, and verify with `chrome
+status`, `chrome tabs`, or `chrome observe`.
 
 ## Reset
 
