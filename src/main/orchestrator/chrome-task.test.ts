@@ -54,37 +54,6 @@ function createChromeClient(): ChromeTaskClient & {
   };
 }
 
-function createChromeDesktopClient() {
-  return {
-    executeAction: vi.fn(async (action) => {
-      if (action.type === "activate_app") {
-        return { ok: true };
-      }
-
-      if (action.type === "observe_app") {
-        return {
-          bundleId: "com.google.Chrome",
-          pid: 234,
-          isRunning: true,
-          isActive: true,
-          screenshotPath: "/tmp/chrome-fallback.png",
-          frontmostBundleId: "com.google.Chrome",
-          accessibilityTrusted: true,
-          windows: [
-            {
-              title: "skfiy chrome smoke",
-              layer: 0,
-              bounds: { x: 10, y: 20, width: 800, height: 600 }
-            }
-          ]
-        };
-      }
-
-      throw new Error(`Unexpected action: ${action.type}`);
-    })
-  };
-}
-
 describe("parseChromePageIntent", () => {
   it("accepts a constrained Chrome test-page command with an absolute URL", () => {
     expect(
@@ -160,8 +129,7 @@ describe("runChromePageTask", () => {
       name: "CDP is unavailable",
       createClient: () => undefined,
       stage: "connection",
-      switchReason: "Chrome CDP endpoint is not configured.",
-      finalReasonParts: ["screenshot fallback observation captured"]
+      reason: "Chrome CDP endpoint is not configured."
     },
     {
       name: "the configured CDP endpoint fails",
@@ -173,28 +141,18 @@ describe("runChromePageTask", () => {
         return client;
       },
       stage: "navigation",
-      switchReason: "Chrome CDP navigation failed",
-      finalReasonParts: [
-        "Chrome CDP navigation failed",
-        "screenshot fallback observation captured"
-      ]
+      reason: "Chrome CDP navigation failed"
     }
-  ])("captures a screenshot fallback observation when $name", async ({
+  ])("fails without desktop fallback when $name", async ({
     createClient,
-    finalReasonParts,
     stage,
-    switchReason
+    reason
   }) => {
-    const desktopClient = createChromeDesktopClient();
     const events = await collectEvents(
       runChromePageTask(
         "打开 Chrome 测试页面 file:///tmp/skfiy-chrome.html 并提取正文",
         createClient(),
-        {
-          approved: true,
-          desktopClient,
-          createScreenshotPath: () => "/tmp/chrome-fallback.png"
-        }
+        { approved: true }
       )
     );
 
@@ -202,34 +160,13 @@ describe("runChromePageTask", () => {
       "started",
       "approval_required",
       "locating_app",
-      "fallback_switch",
-      "app_activated",
-      "screenshot_before",
       "verification_failed"
     ]);
-    expect(events[3]).toMatchObject({
-      type: "fallback_switch",
-      from: "cdp",
-      to: "screenshot_fallback",
+    expect(events.at(-1)).toMatchObject({
+      type: "verification_failed",
       stage,
-      reason: expect.stringContaining(switchReason)
+      reason: expect.stringContaining(reason)
     });
-    expect(desktopClient.executeAction).toHaveBeenNthCalledWith(1, {
-      type: "activate_app",
-      bundleId: "com.google.Chrome"
-    });
-    expect(desktopClient.executeAction).toHaveBeenNthCalledWith(2, {
-      type: "observe_app",
-      bundleId: "com.google.Chrome",
-      screenshotOutputPath: "/tmp/chrome-fallback.png"
-    });
-    for (const reason of finalReasonParts) {
-      expect(events.at(-1)).toMatchObject({
-        type: "verification_failed",
-        stage,
-        reason: expect.stringContaining(reason)
-      });
-    }
   });
 
   it("navigates to the test page and extracts text after approval", async () => {

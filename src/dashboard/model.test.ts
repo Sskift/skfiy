@@ -86,7 +86,7 @@ describe("readChromeControlState", () => {
       siteAccessLane: "missing",
       capturePermissionLane: "missing",
       contentScript: "missing",
-      screenshotLane: "fallback available"
+      screenshotLane: "blocked"
     });
   });
 });

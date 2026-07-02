@@ -211,7 +211,7 @@ function readChromeScreenshotLane(
     return "blocked";
   }
 
-  return "fallback available";
+  return "blocked";
 }
 
 function readChromePermissionLane(
@@ -244,15 +244,8 @@ function readChromeTabDiscoverySummary(extension: Record<string, unknown> | unde
   const state = readString(candidate.state)
     ?? readString(candidate.result)
     ?? "reported";
-  const discoveryMode = readString(candidate.discoveryMode) ?? readString(candidate.mode);
   const tabCount = readRecordArray(candidate.tabs).length;
-  const reason = readString(candidate.reason) ?? readString(candidate.fallbackReason);
-  if (discoveryMode === "chrome-apple-events") {
-    return {
-      label: "Using Chrome tab fallback",
-      reason
-    };
-  }
+  const reason = readString(candidate.reason);
 
   return {
     label: tabCount > 0 ? `${state} · ${tabCount} tab${tabCount === 1 ? "" : "s"}` : state,

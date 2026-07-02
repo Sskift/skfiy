@@ -1,16 +1,8 @@
-import os from "node:os";
-import path from "node:path";
 import { buildCdpCommand, type CdpCommand } from "../computer-use/browser-control.js";
 import { createSensitiveTextPatterns } from "../computer-use/sensitive-ui-policy.js";
-import type {
-  DesktopActionResult,
-  DesktopAppState,
-  DesktopExecutableAction
-} from "../computer-use/types.js";
 import type { RiskDecision } from "../../shared/types.js";
 
 const CHROME_APP_NAME = "Chrome";
-const CHROME_BUNDLE_ID = "com.google.Chrome";
 const CHROME_PAGE_PREFIX = "打开 Chrome 测试页面 ";
 const CHROME_PAGE_SUFFIX = " 并提取正文";
 const CHROME_CURRENT_PAGE_COMMAND = "观察 Chrome 当前页面并提取正文";
@@ -29,10 +21,6 @@ const SENSITIVE_CHROME_TEXT_PATTERNS = createSensitiveTextPatterns();
 export interface ChromeTaskClient {
   sendCdpCommand(command: CdpCommand): Promise<unknown>;
   waitForPageReady?: () => Promise<void>;
-}
-
-export interface ChromeDesktopClient {
-  executeAction(action: DesktopExecutableAction): Promise<DesktopActionResult>;
 }
 
 export interface ChromeFormField {
@@ -74,23 +62,6 @@ export type ChromeTaskEvent =
       appName: string;
     }
   | {
-      type: "app_activated";
-      appName: string;
-      bundleId: string;
-    }
-  | {
-      type: "fallback_switch";
-      from: "cdp";
-      to: "screenshot_fallback";
-      stage: "connection" | "navigation" | "extraction";
-      reason: string;
-    }
-  | {
-      type: "screenshot_before";
-      path: string;
-      observation: DesktopAppState;
-    }
-  | {
       type: "action_verified";
       actionType:
         | "navigate"
@@ -114,8 +85,6 @@ export type ChromeTaskEvent =
 
 export interface ChromeTaskOptions {
   approved?: boolean;
-  desktopClient?: ChromeDesktopClient;
-  createScreenshotPath?: (stage: "fallback") => string;
 }
 
 export async function* runChromePageTask(
@@ -166,7 +135,11 @@ export async function* runChromePageTask(
   };
 
   if (!client) {
-    yield* captureChromeScreenshotFallback(options);
+    yield {
+      type: "verification_failed",
+      stage: "connection",
+      reason: "Chrome CDP endpoint is not configured."
+    };
     return;
   }
 
@@ -196,10 +169,11 @@ export async function* runChromePageTask(
         summary: `Chrome current page extracted: ${snapshot.text}`
       };
     } catch (error) {
-      yield* captureChromeScreenshotFallback(options, {
+      yield {
+        type: "verification_failed",
         stage: "extraction",
         reason: `Chrome CDP current page snapshot failed: ${readErrorMessage(error, "Chrome current page snapshot failed.")}`
-      });
+      };
     }
     return;
   }
@@ -207,10 +181,11 @@ export async function* runChromePageTask(
   try {
     await client.sendCdpCommand(buildCdpCommand({ type: "navigate", url: parsed.url }));
   } catch (error) {
-    yield* captureChromeScreenshotFallback(options, {
+    yield {
+      type: "verification_failed",
       stage: "navigation",
       reason: `Chrome CDP navigation failed: ${readErrorMessage(error, "Chrome navigation failed.")}`
-    });
+    };
     return;
   }
 
@@ -286,10 +261,11 @@ export async function* runChromePageTask(
       summary: `Chrome test page extracted: ${extractedText}`
     };
   } catch (error) {
-    yield* captureChromeScreenshotFallback(options, {
+    yield {
+      type: "verification_failed",
       stage: "extraction",
       reason: `Chrome CDP extraction failed: ${readErrorMessage(error, "Chrome text extraction failed.")}`
-    });
+    };
   }
 }
 
@@ -301,133 +277,6 @@ function hasSensitiveFormInput(fields: readonly ChromeFormField[]): boolean {
   return fields.some((field) =>
     hasSensitiveText(field.selector) || hasSensitiveText(field.value)
   );
-}
-
-async function* captureChromeScreenshotFallback(
-  options: ChromeTaskOptions,
-  failure: {
-    stage: "connection" | "navigation" | "extraction";
-    reason: string;
-  } = {
-    stage: "connection",
-    reason: "Chrome CDP endpoint is not configured."
-  }
-): AsyncGenerator<ChromeTaskEvent> {
-  yield {
-    type: "fallback_switch",
-    from: "cdp",
-    to: "screenshot_fallback",
-    stage: failure.stage,
-    reason: failure.reason
-  };
-
-  if (!options.desktopClient) {
-    yield {
-      type: "verification_failed",
-      stage: failure.stage,
-      reason: `${failure.reason} screenshot fallback is unavailable.`
-    };
-    return;
-  }
-
-  const activation = await executeChromeDesktopAction(
-    options.desktopClient,
-    { type: "activate_app", bundleId: CHROME_BUNDLE_ID }
-  );
-  if (!activation.ok) {
-    yield {
-      type: "verification_failed",
-      stage: failure.stage,
-      reason: `${failure.reason} screenshot fallback activation failed: ${activation.reason}`
-    };
-    return;
-  }
-
-  yield {
-    type: "app_activated",
-    appName: CHROME_APP_NAME,
-    bundleId: CHROME_BUNDLE_ID
-  };
-
-  const screenshotOutputPath = options.createScreenshotPath?.("fallback")
-    ?? defaultChromeFallbackScreenshotPath();
-  const observation = await executeChromeDesktopAction(
-    options.desktopClient,
-    {
-      type: "observe_app",
-      bundleId: CHROME_BUNDLE_ID,
-      screenshotOutputPath
-    }
-  );
-
-  if (!observation.ok) {
-    yield {
-      type: "verification_failed",
-      stage: failure.stage,
-      reason: `${failure.reason} screenshot fallback failed: ${observation.reason}`
-    };
-    return;
-  }
-
-  if (!isDesktopAppState(observation.result)) {
-    yield {
-      type: "verification_failed",
-      stage: failure.stage,
-      reason: `${failure.reason} screenshot fallback did not return app state.`
-    };
-    return;
-  }
-
-  yield {
-    type: "screenshot_before",
-    path: observation.result.screenshotPath,
-    observation: observation.result
-  };
-
-  yield {
-    type: "verification_failed",
-    stage: failure.stage,
-    reason: `${failure.reason} screenshot fallback observation captured: ${observation.result.screenshotPath}`
-  };
-}
-
-async function executeChromeDesktopAction(
-  desktopClient: ChromeDesktopClient,
-  action: DesktopExecutableAction
-): Promise<{ ok: true; result: DesktopActionResult } | { ok: false; reason: string }> {
-  try {
-    const result = await desktopClient.executeAction(action);
-    if (isActionResult(result) && !result.ok) {
-      return {
-        ok: false,
-        reason: result.message ?? `Desktop helper could not ${action.type}.`
-      };
-    }
-
-    return { ok: true, result };
-  } catch (error) {
-    return {
-      ok: false,
-      reason: readErrorMessage(error, `Desktop helper could not ${action.type}.`)
-    };
-  }
-}
-
-function isActionResult(value: DesktopActionResult): value is { ok: boolean; message?: string } {
-  return typeof value === "object" && value !== null && "ok" in value;
-}
-
-function isDesktopAppState(value: DesktopActionResult): value is DesktopAppState {
-  return Boolean(value)
-    && typeof value === "object"
-    && "bundleId" in value
-    && "isRunning" in value
-    && "isActive" in value
-    && "screenshotPath" in value;
-}
-
-function defaultChromeFallbackScreenshotPath(): string {
-  return path.join(os.tmpdir(), "skfiy", `chrome-fallback-${Date.now()}.png`);
 }
 
 export function parseChromePageIntent(input: string): ChromePageIntent {

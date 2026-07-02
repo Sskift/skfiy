@@ -56,7 +56,6 @@ import { readDesktopSessionDiagnosticsForRenderer } from "./desktop-session-diag
 import { resolveHelperPath as resolveDesktopHelperPath } from "./helper-path.js";
 import {
   runChromePageTask,
-  type ChromeDesktopClient,
   type ChromeTaskEvent
 } from "./orchestrator/chrome-task.js";
 import type { GhosttyTaskEvent } from "./orchestrator/events.js";
@@ -277,12 +276,6 @@ function createFinderDesktopClient(helper: DesktopHelperClient): FinderDesktopCl
   };
 }
 
-function createChromeDesktopClient(helper: DesktopHelperClient): ChromeDesktopClient {
-  return {
-    executeAction: async (action) => helper.executeAction(action)
-  };
-}
-
 function assertDesktopActionResult(result: DesktopActionResult, label: string): void {
   if ("ok" in result && !result.ok) {
     throw new Error(result.message ?? `Desktop helper could not ${label}.`);
@@ -324,11 +317,6 @@ function createTaskEvent(event: ComputerUseTaskEvent, mode: ManualMode): TaskEve
       return {
         status: "executing",
         message: `${prefix}Activated ${event.appName}.`
-      };
-    case "fallback_switch":
-      return {
-        status: "executing",
-        message: `${prefix}Switching Chrome control from ${formatControlChannel(event.from)} to ${event.to} (${event.stage}): ${event.reason}`
       };
     case "session_initialized":
       return {
@@ -418,10 +406,6 @@ function formatFinderSelectionSummary(context: FinderSelectionResult): string {
   const target = context.targetPath ?? "unknown folder";
   const count = context.selection.length;
   return `${count} selected item${count === 1 ? "" : "s"} in ${target}.`;
-}
-
-function formatControlChannel(channel: string): string {
-  return channel.toLowerCase() === "cdp" ? "CDP" : channel;
 }
 
 function createObserveAppReplayRecord(
@@ -927,13 +911,9 @@ async function continueComputerUseTask({
       const chromeClient = chromeCdpEndpoint
         ? createChromeCdpClient({ endpoint: chromeCdpEndpoint })
         : undefined;
-      const helper = createDesktopHelper();
-      const desktopClient = createChromeDesktopClient(helper);
 
       for await (const taskEvent of runChromePageTask(command, chromeClient, {
-        approved,
-        desktopClient,
-        createScreenshotPath: () => createScreenshotPath("chrome-fallback")
+        approved
       })) {
         if (controller.signal.aborted || taskId !== currentTaskId) {
           return;

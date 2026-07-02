@@ -1,8 +1,6 @@
-import { execFile } from "node:child_process";
 import {
   createChromeExtensionWakeUrl,
   openChromeExtensionUrl,
-  readChromeExtensionOpenerAppName,
   type ChromeExtensionPageOpener
 } from "./chrome-extension-wake.js";
 import {
@@ -73,11 +71,9 @@ export interface ChromeExtensionTabSummary {
 export interface ChromeExtensionTabDiscoveryInput {
   extensionId: string;
   homeDir: string;
-  chromeAppName?: string;
   requestId?: string;
   generatedAt?: string;
   opener?: ChromeExtensionPageOpener;
-  fallbackTabLister?: ChromeTabLister;
   io?: ChromeNativeHostIo;
   wait?: (ms: number) => Promise<void>;
   pollIntervalMs?: number;
@@ -89,22 +85,12 @@ export interface ChromeExtensionTabDiscoveryResult {
   result: "verified" | "blocked";
   extensionId: string;
   wakeUrl: string;
-  discoveryMode?: "extension" | "chrome-apple-events";
+  discoveryMode?: "extension";
   tabs: ChromeExtensionTabSummary[];
   extensionConnection: ChromeExtensionConnectionStatus;
   reason?: string;
   nextAction?: string;
 }
-
-export type ChromeAppleEventsTab = {
-  id?: number;
-  windowId?: number;
-  active?: boolean;
-  title?: string;
-  url?: string;
-};
-
-export type ChromeTabLister = () => Promise<ChromeAppleEventsTab[]>;
 
 export type ChromeExtensionTabDiscoveryInvoker = (
   input: ChromeExtensionTabDiscoveryInput
@@ -177,11 +163,9 @@ export async function invokeChromeExtensionPageControl({
 export async function invokeChromeExtensionTabDiscovery({
   extensionId,
   homeDir,
-  chromeAppName = readChromeExtensionOpenerAppName(),
   requestId,
   generatedAt,
   opener = openChromeExtensionUrl,
-  fallbackTabLister,
   io,
   wait = sleep,
   pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
@@ -208,22 +192,6 @@ export async function invokeChromeExtensionTabDiscovery({
   const pageTabs = readTabDiscoveryPayload(extensionConnection, requestGeneratedAt, discoveryRequestId);
   const tabs = readTabSummaries(pageTabs);
   const verified = extensionConnection.state === "connected" && tabs.length > 0;
-  if (!verified) {
-    const fallbackTabs = await readFallbackTabs(
-      fallbackTabLister ?? (() => listChromeTabsWithAppleEvents(chromeAppName))
-    );
-    if (fallbackTabs.length > 0) {
-      return {
-        schemaVersion: 1,
-        result: "verified",
-        extensionId,
-        wakeUrl,
-        discoveryMode: "chrome-apple-events",
-        tabs: fallbackTabs,
-        extensionConnection
-      };
-    }
-  }
 
   return {
     schemaVersion: 1,
@@ -414,132 +382,6 @@ function readTabSummaries(pageTabs: Record<string, unknown> | undefined): Chrome
   });
 }
 
-async function readFallbackTabs(tabLister: ChromeTabLister): Promise<ChromeExtensionTabSummary[]> {
-  try {
-    const tabs = await tabLister();
-    return tabs.map(summarizeAppleEventsTab).filter((tab) => Boolean(tab.url || tab.title || tab.id));
-  } catch {
-    return [];
-  }
-}
-
-async function listChromeTabsWithAppleEvents(chromeAppName: string): Promise<ChromeAppleEventsTab[]> {
-  const script = `
-const chrome = Application(${JSON.stringify(chromeAppName)});
-const rows = [];
-for (const window of chrome.windows()) {
-  const windowId = window.id();
-  const activeIndex = Number(window.activeTabIndex?.() ?? -1);
-  const tabs = window.tabs();
-  for (let index = 0; index < tabs.length; index += 1) {
-    const tab = tabs[index];
-    rows.push({
-      id: tab.id(),
-      windowId,
-      active: activeIndex === index + 1,
-      title: tab.name(),
-      url: tab.url()
-    });
-  }
-}
-JSON.stringify(rows);
-`;
-  const stdout = await new Promise<string>((resolve, reject) => {
-    execFile("osascript", ["-l", "JavaScript", "-e", script], (error, output) => {
-      if (error) {
-        reject(error);
-        return;
-      }
-      resolve(output);
-    });
-  });
-  const parsed = JSON.parse(stdout);
-  if (!Array.isArray(parsed)) {
-    return [];
-  }
-  return parsed.flatMap((entry) => {
-    const tab = readRecord(entry);
-    if (!tab) {
-      return [];
-    }
-    return [{
-      ...(readNumber(tab.id) !== undefined ? { id: readNumber(tab.id) } : {}),
-      ...(readNumber(tab.windowId) !== undefined ? { windowId: readNumber(tab.windowId) } : {}),
-      ...(typeof tab.active === "boolean" ? { active: tab.active } : {}),
-      ...(typeof tab.title === "string" ? { title: tab.title } : {}),
-      ...(typeof tab.url === "string" ? { url: tab.url } : {})
-    }];
-  });
-}
-
-function summarizeAppleEventsTab(tab: ChromeAppleEventsTab): ChromeExtensionTabSummary {
-  const url = typeof tab.url === "string" ? tab.url : "";
-  const parsed = parseTabUrl(url);
-  const base = {
-    ...(readNumber(tab.id) !== undefined ? { id: readNumber(tab.id) } : {}),
-    ...(readNumber(tab.windowId) !== undefined ? { windowId: readNumber(tab.windowId) } : {}),
-    ...(typeof tab.active === "boolean" ? { active: tab.active } : {}),
-    ...(typeof tab.title === "string" ? { title: tab.title } : {}),
-    ...(url ? { url } : {}),
-    ...(parsed.host ? { host: parsed.host } : {}),
-    ...(parsed.scheme ? { scheme: parsed.scheme } : {})
-  };
-
-  if (parsed.scheme === "http" || parsed.scheme === "https") {
-    return {
-      ...base,
-      state: "eligible",
-      eligible: true
-    };
-  }
-  if (parsed.scheme === "chrome") {
-    return {
-      ...base,
-      state: "blocked",
-      eligible: false,
-      blocker: "internal_chrome_page",
-      nextAction: "Open a normal HTTP(S) page before asking skfiy to control Chrome."
-    };
-  }
-  if (parsed.scheme === "chrome-extension") {
-    return {
-      ...base,
-      state: "blocked",
-      eligible: false,
-      blocker: "chrome_extension_page",
-      nextAction: "Switch to a normal HTTP(S) tab before asking skfiy to control Chrome."
-    };
-  }
-  if (parsed.scheme === "file") {
-    return {
-      ...base,
-      state: "blocked",
-      eligible: false,
-      blocker: "file_url",
-      nextAction: "Open a normal HTTP(S) page before asking skfiy to control Chrome."
-    };
-  }
-  return {
-    ...base,
-    state: "blocked",
-    eligible: false,
-    blocker: parsed.scheme ? "unsupported_scheme" : "missing_url",
-    nextAction: "Open a normal HTTP(S) page before asking skfiy to control Chrome."
-  };
-}
-
-function parseTabUrl(url: string): { scheme?: string; host?: string } {
-  try {
-    const parsed = new URL(url);
-    return {
-      scheme: parsed.protocol.replace(/:$/, ""),
-      host: parsed.host
-    };
-  } catch {
-    return {};
-  }
-}
-
 function createPageControlBlocker(
   action: ChromeExtensionPageControlAction,
   connection: ChromeExtensionConnectionStatus
@@ -573,7 +415,7 @@ function createPageControlBlocker(
   if (screenshotReason.includes("<all_urls>") || screenshotReason.includes("activeTab")) {
     return {
       reason: "chrome-capture-permission-missing",
-      nextAction: "Chrome rejected visible-tab capture without an activeTab grant or <all_urls> capture permission. Grant the required Chrome extension permission, or unlock the desktop and use the screenshot fallback."
+      nextAction: "Chrome rejected visible-tab capture without an activeTab grant or <all_urls> capture permission. Grant the required Chrome extension permission, then retry `skfiy chrome screenshot`."
     };
   }
 

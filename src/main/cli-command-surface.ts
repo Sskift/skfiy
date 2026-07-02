@@ -43,9 +43,6 @@ import {
   type ChromeHostPolicyState
 } from "./chrome-host-policy.js";
 import {
-  readChromeExtensionOpenerAppName
-} from "./chrome-extension-wake.js";
-import {
   invokeChromeExtensionTabDiscovery,
   invokeChromeExtensionPageControl,
   type ChromeExtensionPageControlInput,
@@ -3506,7 +3503,6 @@ async function runChromeNativeHostCli({
       const tabDiscoveryResult = await chromeExtensionTabDiscoveryInvoker({
         extensionId: invocation.options.extensionIds[0],
         homeDir,
-        chromeAppName: readChromeExtensionOpenerAppName(),
         generatedAt,
         io
       });

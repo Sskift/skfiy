@@ -5,7 +5,6 @@ import {
   type ChromeExtensionPageControlInput,
   type ChromeExtensionTabDiscoveryInput
 } from "./chrome-extension-page-control";
-import type { ChromeAppleEventsTab } from "./chrome-extension-page-control";
 import type { ChromeNativeHostIo } from "./chrome-native-host";
 
 const EXTENSION_ID = "plcpkkhlcacihjfohlojdknnkademlno";
@@ -86,7 +85,6 @@ function invokeTabDiscovery(overrides: Partial<ChromeExtensionTabDiscoveryInput>
     generatedAt: GENERATED_AT,
     opener: vi.fn(async () => undefined),
     wait: async () => undefined,
-    fallbackTabLister: vi.fn(async () => []),
     ...overrides
   });
 }
@@ -579,67 +577,6 @@ describe("Chrome extension page control invoker", () => {
     });
   });
 
-  it("falls back to Chrome Apple Events when extension tab discovery wake does not return pageTabs", async () => {
-    const io = createConnectionIo({
-      messageType: "skfiy.page.observe",
-      requestId: "page-control-health-popup_wake-1",
-      latestCommand: {
-        observedAt: "2026-06-21T10:09:59.000Z",
-        messageType: "skfiy.page.screenshot"
-      }
-    });
-
-    const result = await invokeTabDiscovery({
-      io,
-      pollTimeoutMs: 1,
-      fallbackTabLister: vi.fn(async () => [
-        {
-          id: 42,
-          windowId: 7,
-          active: true,
-          title: "Allowed app",
-          url: "https://allowed.example/dashboard"
-        },
-        {
-          id: 43,
-          windowId: 7,
-          active: false,
-          title: "Extensions",
-          url: "chrome://extensions/"
-        }
-      ])
-    });
-
-    expect(result).toMatchObject({
-      result: "verified",
-      discoveryMode: "chrome-apple-events",
-      tabs: [
-        {
-          id: 42,
-          windowId: 7,
-          active: true,
-          title: "Allowed app",
-          url: "https://allowed.example/dashboard",
-          host: "allowed.example",
-          scheme: "https",
-          state: "eligible",
-          eligible: true
-        },
-        {
-          id: 43,
-          windowId: 7,
-          active: false,
-          title: "Extensions",
-          url: "chrome://extensions/",
-          scheme: "chrome",
-          state: "blocked",
-          eligible: false,
-          blocker: "internal_chrome_page"
-        }
-      ]
-    });
-  });
-
   it("opens tab discovery wake with a request id and verifies matching pageTabs payload", async () => {
     const openedUrls: string[] = [];
     const io = createConnectionIo({
@@ -697,7 +634,7 @@ describe("Chrome extension page control invoker", () => {
     });
   });
 
-  it("rejects tab discovery payload from a different request id before using fallback", async () => {
+  it("rejects tab discovery payload from a different request id", async () => {
     const io = createConnectionIo({
       messageType: "skfiy.page.observe",
       requestId: "page-control-health-popup_wake-1",
@@ -726,64 +663,13 @@ describe("Chrome extension page control invoker", () => {
     const result = await invokeTabDiscovery({
       requestId: "tabs-discover-cli-current",
       io,
-      pollTimeoutMs: 1,
-      fallbackTabLister: vi.fn(async () => [
-        {
-          id: 99,
-          windowId: 8,
-          active: true,
-          title: "Fallback app",
-          url: "https://fallback.example/dashboard"
-        }
-      ])
+      pollTimeoutMs: 1
     });
 
     expect(result).toMatchObject({
-      result: "verified",
-      discoveryMode: "chrome-apple-events",
-      tabs: [
-        {
-          id: 99,
-          host: "fallback.example",
-          state: "eligible",
-          eligible: true
-        }
-      ]
-    });
-  });
-
-  it("normalizes Apple Events tab ids when osascript returns numeric strings", async () => {
-    const io = createConnectionIo({
-      messageType: "skfiy.page.observe",
-      requestId: "page-control-health-popup_wake-1"
-    });
-    const fallbackTabs = [
-      {
-        id: "1782096419",
-        windowId: "1782095132",
-        active: true,
-        title: "skfiy action smoke",
-        url: "http://127.0.0.1:53757/?skfiy_action_live=smoke"
-      }
-    ] as unknown as ChromeAppleEventsTab[];
-
-    const result = await invokeTabDiscovery({
-      io,
-      pollTimeoutMs: 1,
-      fallbackTabLister: vi.fn(async () => fallbackTabs)
-    });
-
-    expect(result).toMatchObject({
-      result: "verified",
-      discoveryMode: "chrome-apple-events",
-      tabs: [
-        {
-          id: 1782096419,
-          windowId: 1782095132,
-          state: "eligible",
-          eligible: true
-        }
-      ]
+      result: "blocked",
+      reason: "chrome-tabs-not-verified",
+      tabs: []
     });
   });
 });
