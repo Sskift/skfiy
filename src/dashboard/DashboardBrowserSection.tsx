@@ -249,7 +249,7 @@ function ChromeHostPolicyControls({ chromeControl, onLoadPolicy, onRefresh, onSa
         action === "reset" ? { action } : { action, host: trimmedHost }
       );
       setFeedbackTone("success");
-      setFeedback(formatChromePolicyFeedback(payload));
+      setFeedback(`Policy ${payload.result === "reset" ? "reset" : payload.result ?? "updated"}.`);
       await onRefresh();
     } catch (error) {
       setFeedbackTone("danger");
@@ -308,11 +308,6 @@ function formatChromeOpenAccessFeedback(payload: Record<string, unknown>): strin
   const result = readPayloadString(payload.result) ?? "reported";
   const blockerReason = readPayloadString(payload.blockerReason);
   return blockerReason ? `Open access page: ${result} - ${blockerReason}` : `Open access page: ${result}`;
-}
-
-function formatChromePolicyFeedback(payload: DashboardChromeHostPolicyResponse): string {
-  const result = payload.result === "reset" ? "reset" : payload.result ?? "updated";
-  return `Policy ${result}.`;
 }
 
 const readPayloadString = (value: unknown): string | undefined =>

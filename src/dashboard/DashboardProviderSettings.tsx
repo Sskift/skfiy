@@ -19,6 +19,8 @@ export function AssistantProviderSettingsPanel({
   isLoading: boolean;
 }) {
   const providers = assistant?.providers ?? [];
+  const lastHealthDate = new Date(assistant?.lastHealthAt ?? "");
+  const lastHealthAt = Number.isNaN(lastHealthDate.getTime()) ? "unknown" : lastHealthDate.toLocaleString();
 
   return (
     <Card.Root
@@ -43,7 +45,7 @@ export function AssistantProviderSettingsPanel({
             selected {assistant?.selectedProvider ?? "unknown"}
           </StatusChip>
           <StatusChip tone="neutral">timeout {assistant?.timeoutMs ?? 0}ms</StatusChip>
-          <StatusChip tone="neutral">last health {formatGeneratedAt(assistant?.lastHealthAt ?? "")}</StatusChip>
+          <StatusChip tone="neutral">last health {lastHealthAt}</StatusChip>
         </div>
         {providers.length > 0 ? (
           <div className="skfiy-dashboard-assistant-provider-list">
@@ -216,12 +218,4 @@ function readAssistantReadinessTone(readiness: string): Tone {
   }
 
   return "warning";
-}
-
-function formatGeneratedAt(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return "unknown";
-  }
-  return date.toLocaleString();
 }
