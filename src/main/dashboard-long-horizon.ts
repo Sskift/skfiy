@@ -1,16 +1,18 @@
 import { spawnSync } from "node:child_process";
 import {
   createTmuxSupervisionReport,
-  parseTmuxPaneList,
-  type TmuxPaneSummary,
-  type TmuxSupervisionReport
+  parseTmuxPaneList
 } from "./computer-use/tmux-supervisor.js";
 import type {
   DashboardTmuxResult,
   DashboardWorkspaceIo
 } from "./dashboard-data.js";
+import {
+  createMoneyRunProbeFailure,
+  createMoneyRunSnapshot,
+  MONEY_RUN_SESSION_NAME
+} from "./money-run-snapshot.js";
 
-const MONEY_RUN_SESSION_NAME = "money-run";
 const TMUX_TAIL_LINES = 120;
 const TMUX_WINDOW_FORMAT = "#{window_id}\t#{window_index}\t#{window_name}\t#{window_active}\t#{window_panes}";
 const TMUX_PANE_FORMAT = "#{session_name}\t#{window_id}\t#{window_index}\t#{window_name}\t#{pane_id}\t#{pane_index}\t#{pane_active}\t#{pane_dead}\t#{pane_current_command}\t#{pane_title}";
@@ -27,17 +29,17 @@ export function readWorkspaceLongHorizon(io: DashboardWorkspaceIo): Record<strin
   try {
     const hasSession = runTmux(["has-session", "-t", MONEY_RUN_SESSION_NAME]);
     if (readTmuxExitStatus(hasSession) !== 0) {
-      return createLongHorizonSnapshot(
-        createTmuxSupervisionReport({
+      return createMoneyRunSnapshot({
+        extra: {
+          probeError: readTmuxResultMessage(hasSession, "tmux session was not found.")
+        },
+        probeCommands,
+        report: createTmuxSupervisionReport({
           sessionName: MONEY_RUN_SESSION_NAME,
           hasSession: false,
           commandError: readTmuxResultMessage(hasSession, "tmux session was not found.")
-        }),
-        probeCommands,
-        {
-          probeError: readTmuxResultMessage(hasSession, "tmux session was not found.")
-        }
-      );
+        })
+      });
     }
 
     const windows = runTmux([
@@ -59,13 +61,13 @@ export function readWorkspaceLongHorizon(io: DashboardWorkspaceIo): Record<strin
     const windowsStatus = readTmuxExitStatus(windows);
     const panesStatus = readTmuxExitStatus(panes);
     if (windowsStatus !== 0 || panesStatus !== 0) {
-      return createLongHorizonProbeFailure(
+      return createMoneyRunProbeFailure({
         probeCommands,
-        readTmuxResultMessage(
+        reason: readTmuxResultMessage(
           windowsStatus !== 0 ? windows : panes,
           "tmux session state could not be listed."
         )
-      );
+      });
     }
 
     const paneTails: Record<string, string> = {};
@@ -81,21 +83,22 @@ export function readWorkspaceLongHorizon(io: DashboardWorkspaceIo): Record<strin
       paneTails[pane.id] = tail.stdout || tail.stderr || tail.error || "";
     }
 
-    return createLongHorizonSnapshot(
-      createTmuxSupervisionReport({
+    return createMoneyRunSnapshot({
+      activeTailPreview: { maxLength: 1_000, trim: false },
+      probeCommands,
+      report: createTmuxSupervisionReport({
         sessionName: MONEY_RUN_SESSION_NAME,
         hasSession: true,
         windowsOutput: windows.stdout,
         panesOutput: panes.stdout,
         paneTails
-      }),
-      probeCommands
-    );
+      })
+    });
   } catch (error) {
-    return createLongHorizonProbeFailure(
+    return createMoneyRunProbeFailure({
       probeCommands,
-      error instanceof Error ? error.message : String(error)
-    );
+      reason: error instanceof Error ? error.message : String(error)
+    });
   }
 }
 
@@ -110,74 +113,6 @@ export function readTmuxSync(args: string[]): DashboardTmuxResult {
     stderr: `${result.stderr ?? ""}`,
     ...(result.error ? { error: result.error.message } : {})
   };
-}
-
-function createLongHorizonProbeFailure(
-  probeCommands: string[],
-  reason: string
-): Record<string, unknown> {
-  return {
-    state: "blocked",
-    session: MONEY_RUN_SESSION_NAME,
-    source: "tmux-read-only-probe",
-    mutatesSession: false,
-    summary: {
-      windowCount: 0,
-      paneCount: 0,
-      activePaneIds: [],
-      deadPaneIds: []
-    },
-    signals: [
-      {
-        type: "probe-error",
-        severity: "blocked",
-        message: reason
-      }
-    ],
-    recommendation: {
-      action: "inspect_state",
-      reason,
-      mutatesSession: false
-    },
-    probeCommands,
-    probeError: reason
-  };
-}
-
-function createLongHorizonSnapshot(
-  report: TmuxSupervisionReport,
-  probeCommands: string[],
-  extra: Record<string, unknown> = {}
-): Record<string, unknown> {
-  const activePane = report.panes.find((pane) => pane.active);
-
-  return {
-    state: report.status,
-    session: report.sessionName,
-    source: "tmux-read-only-probe",
-    mutatesSession: false,
-    summary: report.summary,
-    ...(activePane ? { activePane: createActivePaneSummary(activePane) } : {}),
-    signals: report.signals,
-    recommendation: report.recommendation,
-    probeCommands,
-    ...extra
-  };
-}
-
-function createActivePaneSummary(pane: TmuxPaneSummary): Record<string, unknown> {
-  return {
-    id: pane.id,
-    windowName: pane.windowName,
-    currentCommand: pane.currentCommand,
-    title: pane.title,
-    recentTailPreview: createTailPreview(pane.recentTail)
-  };
-}
-
-function createTailPreview(value: string): string {
-  const maxLength = 1_000;
-  return value.length <= maxLength ? value : value.slice(value.length - maxLength);
 }
 
 function normalizeTmuxResult(result: DashboardTmuxResult): DashboardTmuxResult {

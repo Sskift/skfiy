@@ -1,14 +1,14 @@
-import {
-  type TmuxPaneSummary,
-  type TmuxSupervisionReport
-} from "./computer-use/tmux-supervisor.js";
 import { formatCommandArg, readErrorMessage, runCommand } from "./cli-process.js";
+import {
+  createMoneyRunProbeFailure,
+  createMoneyRunSnapshot,
+  MONEY_RUN_SESSION_NAME
+} from "./money-run-snapshot.js";
 import {
   createTmuxSupervisionClient,
   type RunTmuxCommand
 } from "./tmux-supervision-client.js";
 
-const MONEY_RUN_SESSION_NAME = "money-run";
 const TMUX_TAIL_LINES = 120;
 const TMUX_PROBE_TIMEOUT_MS = 1_500;
 
@@ -121,88 +121,23 @@ export async function readMoneyRunStatusForStatus(): Promise<Record<string, unkn
       runTmux
     }).observeSession(MONEY_RUN_SESSION_NAME);
 
-    return createMoneyRunSnapshot(
-      report,
-      probeCommands,
-      report.signals.some((signal) => signal.type === "no-session")
+    return createMoneyRunSnapshot({
+      activeTailPreview: { maxLength: 240, trim: true },
+      extra: report.signals.some((signal) => signal.type === "no-session")
         ? {
             probeError: noSessionProbeError
               ?? report.signals.find((signal) => signal.type === "no-session")?.message
           }
-        : {}
-    );
+        : {},
+      probeCommands,
+      report,
+    });
   } catch (error) {
-    return createMoneyRunProbeFailure(probeCommands, readErrorMessage(error));
+    return createMoneyRunProbeFailure({
+      probeCommands,
+      reason: readErrorMessage(error)
+    });
   }
-}
-
-function createMoneyRunProbeFailure(
-  probeCommands: string[],
-  reason: string
-): Record<string, unknown> {
-  return {
-    state: "blocked",
-    session: MONEY_RUN_SESSION_NAME,
-    source: "tmux-read-only-probe",
-    mutatesSession: false,
-    summary: {
-      windowCount: 0,
-      paneCount: 0,
-      activePaneIds: [],
-      deadPaneIds: []
-    },
-    signals: [
-      {
-        type: "probe-error",
-        severity: "blocked",
-        message: reason
-      }
-    ],
-    recommendation: {
-      action: "inspect_state",
-      reason,
-      mutatesSession: false
-    },
-    probeCommands,
-    probeError: reason
-  };
-}
-
-function createMoneyRunSnapshot(
-  report: TmuxSupervisionReport,
-  probeCommands: string[],
-  extra: Record<string, unknown> = {}
-): Record<string, unknown> {
-  const activePane = report.panes.find((pane) => pane.active);
-
-  return {
-    state: report.status,
-    session: report.sessionName,
-    source: "tmux-read-only-probe",
-    mutatesSession: false,
-    summary: report.summary,
-    ...(activePane ? { activePane: createMoneyRunActivePaneSummary(activePane) } : {}),
-    signals: report.signals,
-    recommendation: report.recommendation,
-    probeCommands,
-    ...extra
-  };
-}
-
-function createMoneyRunActivePaneSummary(pane: TmuxPaneSummary): Record<string, unknown> {
-  return {
-    id: pane.id,
-    windowName: pane.windowName,
-    currentCommand: pane.currentCommand,
-    title: pane.title,
-    recentTailPreview: createTailPreview(pane.recentTail)
-  };
-}
-
-function createTailPreview(value: string): string {
-  const trimmed = value.trim();
-
-  return trimmed.length > 240 ? `${trimmed.slice(0, 240)}...` : trimmed;
 }
 
 function readTmuxResultMessage(result: { stdout: string; stderr: string }): string | undefined {
