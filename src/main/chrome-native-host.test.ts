@@ -40,6 +40,29 @@ function createIoWithCli(files: Record<string, string> = {}) {
   });
 }
 
+function readHostStatus({
+  io,
+  extensionIds = [EXTENSION_ID]
+}: {
+  io: Parameters<typeof readChromeNativeHostStatus>[0]["io"];
+  extensionIds?: string[];
+}) {
+  return readChromeNativeHostStatus({ homeDir: HOME_DIR, cliShimPath: CLI_SHIM_PATH, extensionIds, io });
+}
+
+function readConnectionStatus(
+  io: Parameters<typeof readChromeExtensionConnectionStatus>[0]["io"],
+  generatedAt: string
+) {
+  return readChromeExtensionConnectionStatus({ homeDir: HOME_DIR, generatedAt, io });
+}
+
+function writeConnectionHeartbeat(
+  input: Omit<Parameters<typeof writeChromeExtensionConnectionHeartbeat>[0], "homeDir" | "launchOrigin">
+) {
+  return writeChromeExtensionConnectionHeartbeat({ homeDir: HOME_DIR, launchOrigin: EXTENSION_ORIGIN, ...input });
+}
+
 async function runFramedNativeHost(
   chunks: Buffer[],
   dispatchResult: Record<string, unknown> = { result: "accepted" }
@@ -132,10 +155,7 @@ describe("Chrome Native Messaging host plan", () => {
   it("reports installed, missing, and mismatched native host status", async () => {
     const manifest = createManifest();
 
-    await expect(readChromeNativeHostStatus({
-      homeDir: HOME_DIR,
-      cliShimPath: CLI_SHIM_PATH,
-      extensionIds: [EXTENSION_ID],
+    await expect(readHostStatus({
       io: createIoWithCli({
         [MANIFEST_PATH]: JSON.stringify(manifest)
       })
@@ -154,20 +174,14 @@ describe("Chrome Native Messaging host plan", () => {
       reason: "Chrome Native Messaging host is installed."
     });
 
-    await expect(readChromeNativeHostStatus({
-      homeDir: HOME_DIR,
-      cliShimPath: CLI_SHIM_PATH,
-      extensionIds: [EXTENSION_ID],
+    await expect(readHostStatus({
       io: createIoWithCli()
     })).resolves.toMatchObject({
       state: "missing",
       reason: "Chrome Native Messaging host manifest is not installed."
     });
 
-    await expect(readChromeNativeHostStatus({
-      homeDir: HOME_DIR,
-      cliShimPath: CLI_SHIM_PATH,
-      extensionIds: [EXTENSION_ID],
+    await expect(readHostStatus({
       io: createIoWithCli({
         [MANIFEST_PATH]: JSON.stringify({
           ...manifest,
@@ -193,9 +207,7 @@ describe("Chrome Native Messaging host plan", () => {
     const extraOrigin = "chrome-extension://ponmlkjihgfedcbaponmlkjihgfedcba/";
     const manifest = createManifest();
 
-    await expect(readChromeNativeHostStatus({
-      homeDir: HOME_DIR,
-      cliShimPath: CLI_SHIM_PATH,
+    await expect(readHostStatus({
       extensionIds: [EXTENSION_ID, secondExtensionId],
       io: createIoWithCli({
         [MANIFEST_PATH]: JSON.stringify({
@@ -240,21 +252,15 @@ describe("Chrome Native Messaging host plan", () => {
     const io = createMemoryChromeIo();
     const statePath = createChromeExtensionConnectionStatePath("/Users/tester");
 
-    await expect(readChromeExtensionConnectionStatus({
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:00:00.000Z",
-      io
-    })).resolves.toMatchObject({
+    await expect(readConnectionStatus(io, "2026-06-20T00:00:00.000Z")).resolves.toMatchObject({
       state: "unknown",
       liveConnection: "unknown",
       path: statePath,
       reason: "No Chrome extension connection heartbeat has been recorded."
     });
 
-    await writeChromeExtensionConnectionHeartbeat({
-      homeDir: "/Users/tester",
+    await writeConnectionHeartbeat({
       observedAt: "2026-06-19T23:59:00.000Z",
-      launchOrigin: EXTENSION_ORIGIN,
       messageType: "skfiy.page.observe",
       requestId: "request-heartbeat",
       pageControl: createReadyPageControl(),
@@ -270,11 +276,7 @@ describe("Chrome Native Messaging host plan", () => {
       requestId: "request-heartbeat",
       pageControl: createReadyPageControl()
     });
-    await expect(readChromeExtensionConnectionStatus({
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:00:00.000Z",
-      io
-    })).resolves.toMatchObject({
+    await expect(readConnectionStatus(io, "2026-06-20T00:00:00.000Z")).resolves.toMatchObject({
       state: "connected",
       liveConnection: "connected",
       path: statePath,
@@ -285,11 +287,7 @@ describe("Chrome Native Messaging host plan", () => {
       requestId: "request-heartbeat",
       pageControl: createReadyPageControl()
     });
-    await expect(readChromeExtensionConnectionStatus({
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:10:01.000Z",
-      io
-    })).resolves.toMatchObject({
+    await expect(readConnectionStatus(io, "2026-06-20T00:10:01.000Z")).resolves.toMatchObject({
       state: "stale",
       liveConnection: "stale",
       ageSeconds: 661
@@ -300,10 +298,8 @@ describe("Chrome Native Messaging host plan", () => {
     const io = createMemoryChromeIo();
     const statePath = createChromeExtensionConnectionStatePath("/Users/tester");
 
-    await writeChromeExtensionConnectionHeartbeat({
-      homeDir: "/Users/tester",
+    await writeConnectionHeartbeat({
       observedAt: "2026-06-21T11:05:00.000Z",
-      launchOrigin: EXTENSION_ORIGIN,
       messageType: "skfiy.page.screenshot",
       requestId: "popup-screenshot-native-1",
       pageScreenshot: {
@@ -319,10 +315,8 @@ describe("Chrome Native Messaging host plan", () => {
       io
     });
 
-    await writeChromeExtensionConnectionHeartbeat({
-      homeDir: "/Users/tester",
+    await writeConnectionHeartbeat({
       observedAt: "2026-06-21T11:05:01.000Z",
-      launchOrigin: EXTENSION_ORIGIN,
       messageType: "skfiy.page.observe",
       requestId: "page-control-health-tab_activated-1",
       pageControl: {
@@ -347,11 +341,7 @@ describe("Chrome Native Messaging host plan", () => {
       }
     });
 
-    await expect(readChromeExtensionConnectionStatus({
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-21T11:05:02.000Z",
-      io
-    })).resolves.toMatchObject({
+    await expect(readConnectionStatus(io, "2026-06-21T11:05:02.000Z")).resolves.toMatchObject({
       messageType: "skfiy.page.observe",
       latestCommand: {
         messageType: "skfiy.page.screenshot",
@@ -367,10 +357,8 @@ describe("Chrome Native Messaging host plan", () => {
     const io = createMemoryChromeIo();
     const statePath = createChromeExtensionConnectionStatePath("/Users/tester");
 
-    await writeChromeExtensionConnectionHeartbeat({
-      homeDir: "/Users/tester",
+    await writeConnectionHeartbeat({
       observedAt: "2026-06-21T12:00:00.000Z",
-      launchOrigin: EXTENSION_ORIGIN,
       messageType: "skfiy.tabs.discover",
       requestId: "tabs-discover-native-1",
       pageTabs: {
@@ -403,10 +391,8 @@ describe("Chrome Native Messaging host plan", () => {
       io
     });
 
-    await writeChromeExtensionConnectionHeartbeat({
-      homeDir: "/Users/tester",
+    await writeConnectionHeartbeat({
       observedAt: "2026-06-21T12:00:01.000Z",
-      launchOrigin: EXTENSION_ORIGIN,
       messageType: "skfiy.page.observe",
       requestId: "page-control-health-tab_activated-1",
       pageControl: {
@@ -442,11 +428,7 @@ describe("Chrome Native Messaging host plan", () => {
     });
     expect(io.files[statePath]).not.toContain("must be dropped");
 
-    await expect(readChromeExtensionConnectionStatus({
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-21T12:00:02.000Z",
-      io
-    })).resolves.toMatchObject({
+    await expect(readConnectionStatus(io, "2026-06-21T12:00:02.000Z")).resolves.toMatchObject({
       messageType: "skfiy.page.observe",
       latestCommand: {
         messageType: "skfiy.tabs.discover",
@@ -474,10 +456,8 @@ describe("Chrome Native Messaging host plan", () => {
     };
     const statePath = createChromeExtensionConnectionStatePath("/Users/tester");
 
-    await writeChromeExtensionConnectionHeartbeat({
-      homeDir: "/Users/tester",
+    await writeConnectionHeartbeat({
       observedAt: "2026-06-19T23:59:00.000Z",
-      launchOrigin: EXTENSION_ORIGIN,
       messageType: "skfiy.host_policy.request",
       requestId: "request-heartbeat",
       io: atomicIo
