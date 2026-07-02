@@ -106,7 +106,7 @@ export function readChromeControlState(snapshot: DashboardSnapshot): DashboardCh
   return {
     label: state,
     host,
-    activeTabLabel: formatChromeActiveTabLabel(host, tabId),
+    activeTabLabel: Number.isInteger(tabId) ? `${host} tab ${tabId}` : host,
     tabId,
     windowId,
     extensionId,
@@ -189,10 +189,6 @@ function readChromeExtensionIdFromAllowedOrigins(origins: string[]): string | un
   }
 
   return undefined;
-}
-
-function formatChromeActiveTabLabel(host: string, tabId: number | undefined): string {
-  return Number.isInteger(tabId) ? `${host} tab ${tabId}` : host;
 }
 
 function readChromeScreenshotLane(
@@ -287,7 +283,11 @@ function readChromeHostPolicyEntries(
   hostPolicy: Record<string, unknown> | undefined,
   policy: Record<string, unknown> | undefined
 ): string[] {
-  const entries = readRecordArray(hostPolicy?.entries).map(formatChromeHostPolicyEntry);
+  const entries = readRecordArray(hostPolicy?.entries).map((entry) => [
+    readString(entry.decision) ?? "policy",
+    readString(entry.scope) ?? "host",
+    readString(entry.host) ?? "unknown"
+  ].join(":"));
   if (entries.length > 0) {
     return entries;
   }
@@ -299,10 +299,6 @@ function readChromeHostPolicyEntries(
     ),
     ...readStringArray(policy?.blockedHosts).map((host) => `block:host:${host}`)
   ];
-}
-
-function formatChromeHostPolicyEntry(entry: Record<string, unknown>): string {
-  return [readString(entry.decision) ?? "policy", readString(entry.scope) ?? "host", readString(entry.host) ?? "unknown"].join(":");
 }
 
 function isChromeControlActionable({

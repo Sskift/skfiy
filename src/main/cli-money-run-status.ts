@@ -88,7 +88,7 @@ export async function readMoneyRunStatusForStatus(): Promise<Record<string, unkn
     try {
       const result = await runCommand("tmux", args, { timeoutMs: TMUX_PROBE_TIMEOUT_MS });
       if (args[0] === "has-session" && result.exitCode !== 0) {
-        noSessionProbeError = readTmuxResultMessage(result);
+        noSessionProbeError = (result.stderr || result.stdout || "").trim() || undefined;
       }
       return {
         exitCode: result.exitCode,
@@ -134,10 +134,6 @@ export async function readMoneyRunStatusForStatus(): Promise<Record<string, unkn
       reason: readErrorMessage(error)
     });
   }
-}
-
-function readTmuxResultMessage(result: { stdout: string; stderr: string }): string | undefined {
-  return (result.stderr || result.stdout || "").trim() || undefined;
 }
 
 function readRecord(value: unknown): Record<string, unknown> | undefined {
