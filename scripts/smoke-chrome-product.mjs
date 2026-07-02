@@ -9,15 +9,15 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import {
   CURRENT_PAGE_COMMAND,
-  classifyChromeBringYourOwnCurrentPageEvidence,
-  classifyChromeCurrentPageSmokeEvidence,
-  classifyChromeSmokeEvidence,
-  classifyInstalledExtensionActionSmokeEvidence,
+  classifyChromeBringYourOwnCurrentPageState,
+  classifyChromeCurrentPageSmokeState,
+  classifyChromeSmokeState,
+  classifyInstalledExtensionActionSmokeState,
   createDefaultChromeSmokeOptions,
   createHelpText,
   EXPECTED_TEXT,
   FORM_EXPECTED_TEXT,
-  hasChromePageControlEvidence,
+  hasChromePageControlState,
   hasInstalledExtensionPageControlHealth,
   hasInstalledExtensionStatusDiagnostics,
   hasNativeHostBridgeDiagnostics,
@@ -112,7 +112,7 @@ async function main() {
             state.nativeHostBridgeRun.result !== "passed"
             || !isInstalledExtensionSmokeAcceptable(state.installedExtensionRun)
             || !isInstalledExtensionActionSmokeAcceptable(state.installedExtensionActionRun)
-            || !hasChromePageControlEvidence(state.pageControl, state.installedExtensionRun)
+            || !hasChromePageControlState(state.pageControl, state.installedExtensionRun)
           )
         ) {
           output.result = "failed";
@@ -165,7 +165,7 @@ async function main() {
         options
       );
 
-      output.result = classifyChromeSmokeEvidence({
+      output.result = classifyChromeSmokeState({
         ...state,
         events: primaryEvents,
         extractedText: extractCompletedChromeText(primaryEvents)
@@ -712,7 +712,7 @@ async function runInstalledChromeExtensionActionSmoke(options) {
     return actionRun;
   }
 
-  const classification = classifyInstalledExtensionActionSmokeEvidence(actionRun);
+  const classification = classifyInstalledExtensionActionSmokeState(actionRun);
   return {
     ...actionRun,
     result: classification,
@@ -1585,26 +1585,26 @@ async function launchSkfiy(options, chromeEndpoint) {
   ]);
 }
 
-async function runChromeBringYourOwnCurrentPageCommand(cdp, options, evidence) {
+async function runChromeBringYourOwnCurrentPageCommand(cdp, options, state) {
   const run = await runChromeCurrentPageCommand(cdp, CURRENT_PAGE_COMMAND, options);
 
   return {
     ...run,
     chromeEndpoint: options.currentPageEndpoint,
-    result: classifyChromeBringYourOwnCurrentPageEvidence({
-      ...evidence,
+    result: classifyChromeBringYourOwnCurrentPageState({
+      ...state,
       ...run,
       chromeEndpoint: options.currentPageEndpoint
     })
   };
 }
 
-async function runChromeCurrentPageSmokeRun(cdp, evidence, options) {
+async function runChromeCurrentPageSmokeRun(cdp, state, options) {
   const run = await runChromeCurrentPageCommand(cdp, CURRENT_PAGE_COMMAND, options);
 
   return {
-    result: classifyChromeCurrentPageSmokeEvidence({
-      ...evidence,
+    result: classifyChromeCurrentPageSmokeState({
+      ...state,
       ...run
     })
   };
@@ -1620,7 +1620,7 @@ async function runChromeCurrentPageCommand(cdp, command, options) {
   };
 }
 
-async function runChromeClassifiedSmokeRun(cdp, evidence, options, {
+async function runChromeClassifiedSmokeRun(cdp, state, options, {
   command,
   expectedText,
   includeExtractedText = false
@@ -1629,8 +1629,8 @@ async function runChromeClassifiedSmokeRun(cdp, evidence, options, {
   const extractedText = includeExtractedText ? extractCompletedChromeText(events) : "";
 
   return {
-    result: classifyChromeSmokeEvidence({
-      ...evidence,
+    result: classifyChromeSmokeState({
+      ...state,
       events,
       extractedText,
       ...(expectedText ? { expectedText } : {})

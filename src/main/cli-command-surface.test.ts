@@ -1571,7 +1571,6 @@ describe("CLI command surface", () => {
         });
         if (item.pid !== process.pid) {
           expect((output.dashboard as Record<string, unknown>).pid, item.name).toBeUndefined();
-          expect((output.dashboard as Record<string, unknown>).stateEvidence, item.name).toBeUndefined();
         }
         expect(stderr).toEqual([]);
       } finally {

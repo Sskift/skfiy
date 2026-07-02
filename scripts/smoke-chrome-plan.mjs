@@ -181,7 +181,7 @@ function isLoadExtensionFriendlyChromeAppName(chromeAppName) {
   return /Chrome for Testing|Chromium/i.test(String(chromeAppName ?? ""));
 }
 
-export function classifyChromeSmokeEvidence({
+export function classifyChromeSmokeState({
   events = [],
   extractedText = "",
   expectedText = EXPECTED_TEXT,
@@ -214,9 +214,9 @@ export function classifyChromeSmokeEvidence({
 
   if (
     !hasChromeReadinessDiagnostics(readinessDiagnostics)
-    || !hasNativeHostBridgeEvidence(nativeHostBridgeRun)
-    || !hasInstalledExtensionSmokeEvidence(installedExtensionRun)
-    || !hasChromePageControlEvidence(pageControl, installedExtensionRun)
+    || !hasNativeHostBridgeState(nativeHostBridgeRun)
+    || !hasInstalledExtensionSmokeState(installedExtensionRun)
+    || !hasChromePageControlState(pageControl, installedExtensionRun)
     || !String(extractedText).includes(expectedText)
   ) {
     return "failed";
@@ -225,7 +225,7 @@ export function classifyChromeSmokeEvidence({
   return "passed";
 }
 
-function hasInstalledExtensionSmokeEvidence(run) {
+function hasInstalledExtensionSmokeState(run) {
   if (isKnownInstalledExtensionSmokeBlocker(run)) {
     return true;
   }
@@ -251,7 +251,7 @@ function isKnownInstalledExtensionSmokeBlocker(run) {
     && run.blockedReason === "branded_chrome_load_extension_removed";
 }
 
-export function hasChromePageControlEvidence(pageControl, installedExtensionRun) {
+export function hasChromePageControlState(pageControl, installedExtensionRun) {
   if (
     !pageControl
     || typeof pageControl !== "object"
@@ -347,7 +347,7 @@ export function readInstalledExtensionActionTargetTabs(tabsRun = {}) {
   return tabs;
 }
 
-export function classifyInstalledExtensionActionSmokeEvidence(run = {}) {
+export function classifyInstalledExtensionActionSmokeState(run = {}) {
   const record = readRecord(run);
 
   if (!record) {
@@ -436,7 +436,7 @@ export function classifyInstalledExtensionActionSmokeEvidence(run = {}) {
   return "failed";
 }
 
-function hasNativeHostBridgeEvidence(run) {
+function hasNativeHostBridgeState(run) {
   return run
     && typeof run === "object"
     && run.result === "passed"
@@ -603,7 +603,7 @@ function hasChromeReadinessDiagnostics(diagnostics) {
     && diagnostics.liveConnection.path.includes("Application Support/skfiy/chrome-extension-connection.json");
 }
 
-export function classifyChromeCurrentPageSmokeEvidence({
+export function classifyChromeCurrentPageSmokeState({
   events = [],
   pageSnapshot,
   expectedText = EXPECTED_TEXT
@@ -627,7 +627,7 @@ export function classifyChromeCurrentPageSmokeEvidence({
   }
 
   if (
-    !hasChromeCurrentPageSnapshotEvidence(events, pageSnapshot, expectedText)
+    !hasChromeCurrentPageSnapshotState(events, pageSnapshot, expectedText)
     || hasTaskEventMessage(events, "Verified navigate:")
   ) {
     return "failed";
@@ -636,7 +636,7 @@ export function classifyChromeCurrentPageSmokeEvidence({
   return "passed";
 }
 
-export function classifyChromeBringYourOwnCurrentPageEvidence({
+export function classifyChromeBringYourOwnCurrentPageState({
   events = [],
   pageSnapshot,
   chromeEndpoint
@@ -669,7 +669,7 @@ export function classifyChromeBringYourOwnCurrentPageEvidence({
   if (
     typeof chromeEndpoint !== "string"
     || chromeEndpoint.length === 0
-    || !hasBringYourOwnChromeCurrentPageSnapshotEvidence(events, pageSnapshot)
+    || !hasBringYourOwnChromeCurrentPageSnapshotState(events, pageSnapshot)
     || hasTaskEventMessage(events, "Verified navigate:")
   ) {
     return "failed";
@@ -678,7 +678,7 @@ export function classifyChromeBringYourOwnCurrentPageEvidence({
   return "passed";
 }
 
-function hasChromeCurrentPageSnapshotEvidence(events, pageSnapshot, expectedText) {
+function hasChromeCurrentPageSnapshotState(events, pageSnapshot, expectedText) {
   return pageSnapshot
     && typeof pageSnapshot === "object"
     && typeof pageSnapshot.url === "string"
@@ -691,7 +691,7 @@ function hasChromeCurrentPageSnapshotEvidence(events, pageSnapshot, expectedText
     && hasTaskEventMessage(events, "Chrome current page extracted:");
 }
 
-function hasBringYourOwnChromeCurrentPageSnapshotEvidence(events, pageSnapshot) {
+function hasBringYourOwnChromeCurrentPageSnapshotState(events, pageSnapshot) {
   return pageSnapshot
     && typeof pageSnapshot === "object"
     && typeof pageSnapshot.url === "string"
