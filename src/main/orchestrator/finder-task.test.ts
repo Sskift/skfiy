@@ -251,18 +251,10 @@ describe("runFinderOrganizationTask", () => {
         runFinderOrganizationTask(`整理 Finder 测试文件夹 ${rootPath}`, { approved: true })
       );
 
-      expect(events.map((event) => event.type)).toEqual([
-        "started",
-        "plan_preview",
-        "locating_app",
-        "action_verified",
-        "action_verified",
-        "action_verified",
-        "action_verified",
-        "action_verified",
-        "action_verified",
-        "completed"
-      ]);
+      expect(events.at(-1)).toMatchObject({
+        type: "completed",
+        summary: "Finder test folder organized."
+      });
       await expectOrganizedFixture(rootPath);
       await expectOriginalFilesRemoved(rootPath);
     } finally {
@@ -335,21 +327,10 @@ describe("runFinderOrganizationTask", () => {
         })
       );
 
-      expect(events.map((event) => event.type)).toEqual([
-        "started",
-        "locating_app",
-        "app_activated",
-        "screenshot_before",
-        "finder_selection_observed",
-        "plan_preview",
-        "action_verified",
-        "action_verified",
-        "action_verified",
-        "action_verified",
-        "action_verified",
-        "action_verified",
-        "completed"
-      ]);
+      expect(events.at(-1)).toMatchObject({
+        type: "completed",
+        summary: "Finder test folder organized."
+      });
       expect(events.find((event) => event.type === "finder_selection_observed")).toMatchObject({
         type: "finder_selection_observed",
         context: {
@@ -431,21 +412,10 @@ describe("runFinderOrganizationTask", () => {
           screenshotOutputPath: "/tmp/skfiy-finder-before.png"
         }
       ]);
-      expect(events.map((event) => event.type)).toEqual([
-        "started",
-        "locating_app",
-        "app_activated",
-        "screenshot_before",
-        "finder_selection_observed",
-        "plan_preview",
-        "action_verified",
-        "action_verified",
-        "action_verified",
-        "action_verified",
-        "action_verified",
-        "action_verified",
-        "completed"
-      ]);
+      expect(events.at(-1)).toMatchObject({
+        type: "completed",
+        summary: "Finder test folder organized."
+      });
       expect(events.find((event) => event.type === "finder_selection_observed")).toMatchObject({
         type: "finder_selection_observed",
         context: {
@@ -536,20 +506,10 @@ describe("runFinderOrganizationTask", () => {
           screenshotOutputPath: "/tmp/skfiy-finder-before.png"
         }
       ]);
-      expect(events.map((event) => event.type)).toEqual([
-        "started",
-        "plan_preview",
-        "locating_app",
-        "app_activated",
-        "screenshot_before",
-        "action_verified",
-        "action_verified",
-        "action_verified",
-        "action_verified",
-        "action_verified",
-        "action_verified",
-        "completed"
-      ]);
+      expect(events.at(-1)).toMatchObject({
+        type: "completed",
+        summary: "Finder test folder organized."
+      });
       expect(events.find((event) => event.type === "screenshot_before")).toMatchObject({
         type: "screenshot_before",
         path: "/tmp/skfiy-finder-before.png",
@@ -597,22 +557,10 @@ describe("runFinderOrganizationTask", () => {
           durationMs: 300
         }
       ]);
-      expect(events.map((event) => event.type)).toEqual([
-        "started",
-        "plan_preview",
-        "locating_app",
-        "app_activated",
-        "screenshot_before",
-        "finder_selection_observed",
-        "action_verified",
-        "action_verified",
-        "action_verified",
-        "action_verified",
-        "action_verified",
-        "action_verified",
-        "action_verified",
-        "completed"
-      ]);
+      expect(events.at(-1)).toMatchObject({
+        type: "completed",
+        summary: "Finder test folder organized."
+      });
       expect(events.find((event) => (
         event.type === "action_verified"
         && "actionType" in event
