@@ -17,8 +17,6 @@ Computer Use boundary.
 
 ## Documentation Map
 
-- [docs/development-workflow.md](docs/development-workflow.md): mandatory
-  product-path testing contract for user-visible work.
 - [docs/chrome-extension-setup.md](docs/chrome-extension-setup.md): canonical
   extension install, native host setup, Browser Context readiness, permission
   recovery, and bridge diagnostics.
@@ -144,8 +142,7 @@ add `--dashboard-url <url>` only when overriding dashboard auto-discovery.
 
 ## Development
 
-skfiy has a mandatory workflow contract for user-facing tests:
-[docs/development-workflow.md](docs/development-workflow.md).
+Use `AGENTS.md` and the active Repair Gate plan as the workflow contract.
 
 ```bash
 npm install

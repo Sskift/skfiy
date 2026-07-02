@@ -3250,35 +3250,25 @@ async function runChromeNativeHostCli({
     }
   }
 
-  if (invocation.subcommand === "install-host") {
-    const installResult = await installChromeNativeHost({
-      homeDir,
-      cliShimPath: invocation.options.cliShimPath,
-      extensionIds: invocation.options.extensionIds,
-      io
-    });
-    stdout.write(`${JSON.stringify({
-      schemaVersion: 1,
-      command: invocation.path,
-      generatedAt: generatedAt ?? new Date().toISOString(),
-      executesSystemMutation: true,
-      ...installResult
-    }, null, 2)}\n`);
-    return 0;
-  }
-
-  const uninstallResult = await uninstallChromeNativeHost({
-    homeDir,
-    cliShimPath: invocation.options.cliShimPath,
-    extensionIds: invocation.options.extensionIds,
-    io
-  });
+  const nativeHostMutationResult = invocation.subcommand === "install-host"
+    ? await installChromeNativeHost({
+        homeDir,
+        cliShimPath: invocation.options.cliShimPath,
+        extensionIds: invocation.options.extensionIds,
+        io
+      })
+    : await uninstallChromeNativeHost({
+        homeDir,
+        cliShimPath: invocation.options.cliShimPath,
+        extensionIds: invocation.options.extensionIds,
+        io
+      });
   stdout.write(`${JSON.stringify({
     schemaVersion: 1,
     command: invocation.path,
     generatedAt: generatedAt ?? new Date().toISOString(),
     executesSystemMutation: true,
-    ...uninstallResult
+    ...nativeHostMutationResult
   }, null, 2)}\n`);
   return 0;
 }

@@ -186,7 +186,7 @@ describe("assistant-owned Computer Use executor", () => {
     executor.bypassApproval({
       turnId: "turn-agent-1",
       toolCallId: "turn-agent-1-tool-1",
-      reason: "Local validation bypass enabled for this smoke run."
+      reason: "Local validation bypass enabled."
     });
     const cancelled = executor.cancelToolCall({
       turnId: "turn-agent-1",
@@ -200,7 +200,7 @@ describe("assistant-owned Computer Use executor", () => {
       status: "cancelled",
       approval: {
         state: "bypassed",
-        reason: "Local validation bypass enabled for this smoke run."
+        reason: "Local validation bypass enabled."
       },
       result: {
         status: "cancelled",

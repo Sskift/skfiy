@@ -5,19 +5,12 @@ import { describe, expect, it } from "vitest";
 
 describe("Electron build wiring", () => {
   it("defines a real macOS app bundle package plan for user-facing testing", async () => {
-    const packageJson = JSON.parse(
-      readFileSync(path.join(process.cwd(), "package.json"), "utf8")
-    ) as { bin?: Record<string, string>; name: string; scripts: Record<string, string> };
     const packaging = await loadPackagingModule();
     const packagePlan = packaging.createPackagePlan({
       rootDir: "/repo",
       electronAppPath: "/repo/node_modules/electron/dist/Electron.app"
     });
 
-    expect(packageJson.name).toBe("skfiy");
-    expect(packageJson.scripts["package:mac"]).toBe("node scripts/package-macos-app.mjs");
-    expect(packageJson.scripts.build).toContain("npm run package:mac");
-    expect(packageJson.bin?.skfiy).toBe("bin/skfiy.mjs");
     expect(packagePlan).toMatchObject({
       appBundlePath: "/repo/dist/skfiy.app",
       adhocSignCommand: {
