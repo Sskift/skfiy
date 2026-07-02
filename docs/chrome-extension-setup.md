@@ -57,10 +57,6 @@ npm run build
    in all native-host commands. If you reload the unpacked extension from a
    different path and Chrome assigns a new id, reinstall the native host.
 
-Manual unpacked-extension validation should use Chromium or Chrome for Testing.
-Branded Google Chrome 137+ can block `--load-extension`; avoid using a primary
-branded profile unless that browser is the explicit target.
-
 ## Install The Native Messaging Host
 
 Register the packaged `dist/skfiy` binary for the extension id:
@@ -184,7 +180,7 @@ wire-up, current readiness, blockers, and next action. This health check never
 calls `chrome.permissions.request`; missing site access remains a typed blocker
 until the operator grants it.
 
-## Readiness Snapshots
+## Diagnostics
 
 Use `doctor` before a real desktop test:
 
@@ -192,16 +188,10 @@ Use `doctor` before a real desktop test:
 ./dist/skfiy doctor --json --extension-id <extension-id>
 ```
 
-The Chrome section combines:
-
-- native host manifest status,
-- extension adapter state and live heartbeat,
-- host-policy file status,
-- dashboard Chrome host-policy API reachability when `--dashboard-url` is also
-  provided.
-
-`readiness.checks.extension.ready` is true only when the native host is
-installed and the extension heartbeat is connected.
+The Chrome section reports the native host manifest, extension heartbeat, host
+policy file, and dashboard Chrome host-policy API when `--dashboard-url` is
+provided. `readiness.checks.extension.ready` is true only when the native host
+is installed and the extension heartbeat is connected.
 
 The default Chrome smoke target is quiet during the Repair Gate:
 
@@ -209,35 +199,12 @@ The default Chrome smoke target is quiet during the Repair Gate:
 npm run smoke:chrome
 ```
 
-It prints a typed blocker instead of launching Chrome or skfiy. Use `chrome
-status`, `chrome tabs`, and the focused Chrome extension/native-host tests for
-Repair Gate validation.
-
-## Chromium Validation
-
-Use Chromium and a disposable `http://127.0.0.1` or `https://` page only for
-manual Browser Context validation. Install the Native Messaging host for that
-local extension id, grant site access for the disposable host, approve the
-skfiy host policy, and verify with explicit CLI probes such as `chrome status`,
-`chrome tabs`, and `chrome observe`. Do not run manual checks against the user's
-primary branded Chrome profile unless that browser is the explicit target.
-
-## Common Blockers
-
-- Setup: missing extension id, missing/mismatched native host, or wrong browser
-  profile. Install the host for the active extension id and use Chromium for
-  disposable manual validation.
-- Bridge: no live heartbeat or stale MV3 service worker. Refresh from the popup
-  or reload the extension card, then rerun `chrome status` or `chrome tabs`.
-- Browser Context: host policy, optional site permission, content-script, and
-  capture permission are separate blockers. DOM actions can be ready while
-  screenshot remains blocked.
-- Desktop fallback: locked display, sleeping display, `loginwindow`, missing
-  Screen Recording, or missing Accessibility blocks screenshot/pointer fallback.
-- Page safety: login, password, one-time code, token, API key, and payment
-  fields should pause instead of receiving automated input.
-- Branded Chrome validation: use Chromium or Chrome for Testing for manual
-  disposable validation; default `smoke:chrome` does not launch a browser.
+It prints a typed blocker instead of launching Chrome or skfiy. Use Chromium or
+Chrome for Testing with a disposable page for manual Browser Context validation;
+install the Native Messaging host for that extension id, grant site access,
+approve the skfiy host policy, and verify with `chrome status`, `chrome tabs`,
+or `chrome observe`. Do not run manual checks against a primary branded Chrome
+profile unless that browser is the explicit target.
 
 ## Reset
 

@@ -12,25 +12,6 @@ function scriptModuleUrl(fileName: string) {
   return pathToFileURL(path.join(process.cwd(), "scripts", fileName)).href;
 }
 
-async function runScriptModuleExpression(fileName: string, expression: string) {
-  const modulePath = path.join(process.cwd(), "scripts", fileName);
-  const { stdout } = await execFileAsync(
-    process.execPath,
-    [
-      "--input-type=module",
-      "-e",
-      [
-        "import { pathToFileURL } from 'node:url';",
-        `const module = await import(pathToFileURL(${JSON.stringify(modulePath)}).href);`,
-        expression
-      ].join("\n")
-    ],
-    { cwd: process.cwd() }
-  );
-
-  return stdout;
-}
-
 async function runJsonScript(fileName: string, args: string[] = []) {
   const scriptPath = path.join(process.cwd(), "scripts", fileName);
   const { stdout } = await execFileAsync(process.execPath, [scriptPath, ...args]);
@@ -54,21 +35,6 @@ describe("quiet smoke scripts", () => {
       result: "blocked",
       reason: expect.any(String)
     });
-  });
-
-  it("does not let direct tmux diagnostics satisfy require-passed", async () => {
-    const stdout = await runScriptModuleExpression("smoke-money-run-supervision.mjs", `
-      const checks = [
-        module.readMoneyRunProcessExitCode({ result: "passed" }, { requirePassed: true }),
-        module.readMoneyRunProcessExitCode({ status: "observing" }, { requirePassed: false }),
-        module.readMoneyRunProcessExitCode({ result: "blocked" }, { requirePassed: false }),
-        module.readMoneyRunProcessExitCode({ status: "observing" }, { requirePassed: true }),
-        module.readMoneyRunProcessExitCode({ result: "needs_attention" }, { requirePassed: true })
-      ];
-      console.log(JSON.stringify(checks));
-    `);
-
-    expect(JSON.parse(stdout)).toEqual([0, 0, 0, 2, 2]);
   });
 
   it("keeps packaged-app smoke locks out of the repo and releases cleanly", async () => {

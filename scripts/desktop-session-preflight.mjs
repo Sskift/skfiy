@@ -137,7 +137,7 @@ function interpretPermissionStatus(permissions) {
   };
 }
 
-export function classifyDesktopSessionPreflight(report) {
+function classifyDesktopSessionPreflight(report) {
   if (report.activeApp?.bundleId === LOGINWINDOW_BUNDLE_ID) {
     return "blocked";
   }

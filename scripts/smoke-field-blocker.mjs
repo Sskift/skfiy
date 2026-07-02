@@ -8,46 +8,7 @@ const BLOCKER_REASONS = {
   ui: "smoke:ui packaged-app control lane is disabled in the quiet Repair Gate."
 };
 
-function parseFieldBlockerArgs(argv) {
-  const options = {
-    lane: undefined,
-    requirePassed: false,
-    help: false
-  };
-
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index];
-
-    switch (arg) {
-      case "--lane":
-        options.lane = readValue(argv, index, arg);
-        index += 1;
-        break;
-      case "--require-passed":
-        options.requirePassed = true;
-        break;
-      case "--help":
-      case "-h":
-        options.help = true;
-        break;
-      default:
-        throw new Error(`Unknown argument: ${arg}`);
-    }
-  }
-
-  if (options.help) {
-    return options;
-  }
-
-  if (!Object.hasOwn(BLOCKER_REASONS, options.lane)) {
-    throw new Error(`Unknown quiet smoke lane: ${options.lane ?? ""}`);
-  }
-
-  return options;
-}
-
-function createFieldBlockerHelpText() {
-  return `Usage: npm run smoke:<chrome|finder|ghostty|ui> -- [options]
+const HELP_TEXT = `Usage: npm run smoke:<chrome|finder|ghostty|ui> -- [options]
 
 Reports the selected quiet smoke lane as a typed Repair Gate blocker.
 
@@ -56,22 +17,44 @@ Options:
   --require-passed                  Exit non-zero unless the lane is passed.
   -h, --help                        Show this help.
 `;
-}
 
-function readValue(argv, index, name) {
-  const value = argv[index + 1];
-  if (!value || value.startsWith("--")) {
-    throw new Error(`${name} requires a value.`);
+function parseFieldBlockerArgs(argv) {
+  let lane;
+  let requirePassed = false;
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+
+    switch (arg) {
+      case "--lane":
+        lane = argv[index + 1];
+        if (!lane || lane.startsWith("--")) {
+          throw new Error("--lane requires a value.");
+        }
+        index += 1;
+        break;
+      case "--require-passed":
+        requirePassed = true;
+        break;
+      case "--help":
+      case "-h":
+        return { help: true, lane, requirePassed };
+      default:
+        throw new Error(`Unknown argument: ${arg}`);
+    }
   }
 
-  return value;
+  if (!Object.hasOwn(BLOCKER_REASONS, lane)) {
+    throw new Error(`Unknown quiet smoke lane: ${lane ?? ""}`);
+  }
+
+  return { lane, requirePassed };
 }
 
-async function main() {
+function main() {
   const options = parseFieldBlockerArgs(process.argv.slice(2));
 
   if (options.help) {
-    process.stdout.write(createFieldBlockerHelpText());
+    process.stdout.write(HELP_TEXT);
     return;
   }
 
@@ -86,8 +69,10 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch((error) => {
+  try {
+    main();
+  } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;
-  });
+  }
 }

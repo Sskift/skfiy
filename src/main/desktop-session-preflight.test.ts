@@ -4,43 +4,13 @@ import { describe, expect, it } from "vitest";
 
 describe("desktop session preflight script", () => {
   it("marks Computer Use permission reads as direct-helper scoped", async () => {
-    const {
-      runDesktopSessionPreflight
-    } = await importPreflightScript();
-    const screenshotPath = "/tmp/skfiy-session.png";
-
-    const report = await runDesktopSessionPreflight({
-      appPath: "/repo/dist/skfiy.app",
-      helperPath: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper",
-      screenshotOutputPath: screenshotPath
-    }, {
-      exists() {
-        return true;
-      },
-      async mkdir() {},
-      async execFile(_file: string, args: string[]) {
-        switch (args[0]) {
-          case "permissions-status":
-            return helperEnvelope("permissions-status", {
-              screenRecording: { status: "authorized", granted: true },
-              accessibility: { status: "authorized", granted: true }
-            });
-          case "desktop-session-status":
-            return helperEnvelope("desktop-session-status", {
-              controllable: true,
-              frontmostBundleId: "com.openai.codex",
-              frontmostLocalizedName: "Codex",
-              frontmostProcessIdentifier: 4744,
-              mainDisplayAsleep: false
-            });
-          case "screenshot":
-            return helperEnvelope("screenshot", { output: screenshotPath });
-          default:
-            throw new Error(`unexpected helper command: ${args[0]}`);
-        }
-      },
-      async stat() {
-        return { size: 1200 };
+    const report = await runPreflightReport({
+      desktopSessionStatus: {
+        controllable: true,
+        frontmostBundleId: "com.openai.codex",
+        frontmostLocalizedName: "Codex",
+        frontmostProcessIdentifier: 4744,
+        mainDisplayAsleep: false
       }
     });
 
@@ -59,20 +29,18 @@ describe("desktop session preflight script", () => {
 
   it("classifies loginwindow as blocked even when a screenshot exists", async () => {
     const {
-      classifyDesktopSessionPreflight,
       explainDesktopSessionPreflight
     } = await importPreflightScript();
 
-    const report = {
-      activeApp: { bundleId: "com.apple.loginwindow", pid: 591 },
-      desktopSessionStatus: { mainDisplayAsleep: true },
-      screenshot: {
-        exists: true,
-        bytes: 1200
+    const report = await runPreflightReport({
+      desktopSessionStatus: {
+        frontmostBundleId: "com.apple.loginwindow",
+        frontmostProcessIdentifier: 591,
+        mainDisplayAsleep: true
       }
-    };
+    });
 
-    expect(classifyDesktopSessionPreflight(report)).toBe("blocked");
+    expect(report.result).toBe("blocked");
     expect(explainDesktopSessionPreflight(report)).toBe(
       "Main display is asleep and loginwindow is active (pid 591). Wake and unlock the Mac, then retry."
     );
@@ -80,12 +48,10 @@ describe("desktop session preflight script", () => {
 
   it("classifies a console-locked session as blocked even when frontmost app is visible", async () => {
     const {
-      classifyDesktopSessionPreflight,
       explainDesktopSessionPreflight
     } = await importPreflightScript();
 
-    const report = {
-      activeApp: { bundleId: "com.openai.codex", name: "Codex", pid: 4744 },
+    const report = await runPreflightReport({
       desktopSessionStatus: {
         frontmostBundleId: "com.openai.codex",
         frontmostLocalizedName: "Codex",
@@ -93,20 +59,54 @@ describe("desktop session preflight script", () => {
         mainDisplayAsleep: false,
         ioConsoleLocked: true,
         cgSessionScreenIsLocked: true
-      },
-      display: { mainDisplayAsleep: false },
-      screenshot: {
-        exists: true,
-        bytes: 1200
       }
-    };
+    });
 
-    expect(classifyDesktopSessionPreflight(report)).toBe("blocked");
+    expect(report.result).toBe("blocked");
     expect(explainDesktopSessionPreflight(report)).toBe(
       "Desktop console is locked. Unlock the Mac and keep the display awake, then retry."
     );
   });
 });
+
+async function runPreflightReport({
+  desktopSessionStatus,
+  screenshotPath = "/tmp/skfiy-session.png",
+  screenshotSize = 1200
+}: {
+  desktopSessionStatus: Record<string, unknown>;
+  screenshotPath?: string;
+  screenshotSize?: number;
+}) {
+  const { runDesktopSessionPreflight } = await importPreflightScript();
+
+  return runDesktopSessionPreflight({
+    appPath: "/repo/dist/skfiy.app",
+    helperPath: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper",
+    screenshotOutputPath: screenshotPath
+  }, {
+    exists: () => true,
+    async mkdir() {},
+    async execFile(_file: string, args: string[]) {
+      switch (args[0]) {
+        case "permissions-status":
+          return helperEnvelope("permissions-status", {
+            screenRecording: { status: "authorized", granted: true },
+            accessibility: { status: "authorized", granted: true }
+          });
+        case "desktop-session-status":
+          return helperEnvelope("desktop-session-status", desktopSessionStatus);
+        case "screenshot":
+          return helperEnvelope("screenshot", { output: screenshotPath });
+        default:
+          throw new Error(`unexpected helper command: ${args[0]}`);
+      }
+    },
+    async stat() {
+      return { size: screenshotSize };
+    }
+  });
+}
 
 async function importPreflightScript() {
   return import(

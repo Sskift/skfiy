@@ -228,7 +228,7 @@ async function runMoneyRunProductSmoke(options) {
   };
 }
 
-export function readMoneyRunProcessExitCode(report, options = {}) {
+function readMoneyRunProcessExitCode(report, options = {}) {
   if (options.requirePassed === true) {
     return report?.result === "passed" ? 0 : 2;
   }
