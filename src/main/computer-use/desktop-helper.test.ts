@@ -38,6 +38,14 @@ function helperOk(payload: Record<string, unknown> = { ok: true }): DesktopHelpe
   return helperJson(payload);
 }
 
+function activateAppResponse(data: Record<string, unknown>): DesktopHelperProcessResult {
+  return helperJson({
+    ok: true,
+    command: "activate-app",
+    data: { bundleId: "com.mitchellh.ghostty", processIdentifier: 54502, activated: false, ...data }
+  });
+}
+
 function createFinderSelectionData() {
   return {
     source: "finder-applescript",
@@ -505,16 +513,9 @@ describe("DesktopHelperClient", () => {
 
   it("explains activate-app failures when macOS keeps loginwindow frontmost", async () => {
     const { client } = createClientWithResponses([
-      helperJson({
-        ok: true,
-        command: "activate-app",
-        data: {
-          bundleId: "com.mitchellh.ghostty",
-          processIdentifier: 54502,
-          activated: false,
-          requestedActivation: false,
-          frontmostBundleId: "com.apple.loginwindow"
-        }
+      activateAppResponse({
+        requestedActivation: false,
+        frontmostBundleId: "com.apple.loginwindow"
       })
     ]);
 
@@ -526,17 +527,10 @@ describe("DesktopHelperClient", () => {
 
   it("explains activate-app failures with the app that stayed frontmost", async () => {
     const { client } = createClientWithResponses([
-      helperJson({
-        ok: true,
-        command: "activate-app",
-        data: {
-          bundleId: "com.mitchellh.ghostty",
-          processIdentifier: 54502,
-          activated: false,
-          requestedActivation: true,
-          frontmostBundleId: "com.apple.finder",
-          frontmostProcessIdentifier: 4312
-        }
+      activateAppResponse({
+        requestedActivation: true,
+        frontmostBundleId: "com.apple.finder",
+        frontmostProcessIdentifier: 4312
       })
     ]);
 
