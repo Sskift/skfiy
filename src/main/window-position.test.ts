@@ -5,8 +5,19 @@ import {
   movePetAnchorByDelta,
   readWindowPositionOverride,
   resizePetWindowBoundsKeepingBottom,
-  resizePetWindowBoundsKeepingPetAnchor
+  resizePetWindowBoundsKeepingPetAnchor,
+  type DisplayLike
 } from "./window-position";
+
+const PET_SIZE = { width: 90, height: 66 };
+const PRIMARY_DISPLAY: DisplayLike = {
+  bounds: { x: 0, y: 0, width: 1440, height: 900 },
+  workArea: { x: 0, y: 25, width: 1440, height: 875 }
+};
+const SECONDARY_DISPLAY: DisplayLike = {
+  bounds: { x: 1440, y: 0, width: 1280, height: 720 },
+  workArea: { x: 1440, y: 0, width: 1280, height: 720 }
+};
 
 describe("calculatePetWindowBounds", () => {
   it("anchors the pet to the display containing the cursor instead of the primary display", () => {
@@ -44,13 +55,12 @@ describe("calculatePetWindowBounds", () => {
 
   it("keeps the visible pet offset stable when switching between compact and expanded windows", () => {
     const anchor = { x: 420, y: 520 };
-    const petSize = { width: 90, height: 66 };
 
     expect(
       calculatePetWindowOffsetForMode({
         mode: "expanded",
         windowSize: { width: 320, height: 500 },
-        petSize
+        petSize: PET_SIZE
       })
     ).toEqual({ x: 1, y: 1 });
 
@@ -58,7 +68,7 @@ describe("calculatePetWindowBounds", () => {
       calculatePetWindowOffsetForMode({
         mode: "compact",
         windowSize: { width: 90, height: 66 },
-        petSize
+        petSize: PET_SIZE
       })
     ).toEqual({ x: 1, y: 1 });
 
@@ -67,12 +77,7 @@ describe("calculatePetWindowBounds", () => {
         anchor,
         nextSize: { width: 90, height: 66 },
         nextOffset: { x: 1, y: 1 },
-        displays: [
-          {
-            bounds: { x: 0, y: 0, width: 1440, height: 900 },
-            workArea: { x: 0, y: 25, width: 1440, height: 875 }
-          }
-        ]
+        displays: [PRIMARY_DISPLAY]
       })
     ).toEqual({
       x: 419,
@@ -92,45 +97,27 @@ describe("calculatePetWindowBounds", () => {
   });
 
   it("clamps the visible pet anchor to the display bounds", () => {
-    const displays = [
-      {
-        bounds: { x: 0, y: 0, width: 1440, height: 900 },
-        workArea: { x: 0, y: 25, width: 1440, height: 875 }
-      }
-    ];
-
     expect(movePetAnchorByDelta({
       anchor: { x: 100, y: 100 },
       delta: { x: -1000, y: -1000 },
-      petSize: { width: 90, height: 66 },
-      displays
+      petSize: PET_SIZE,
+      displays: [PRIMARY_DISPLAY]
     })).toEqual({ x: 0, y: 0 });
 
     expect(movePetAnchorByDelta({
       anchor: { x: 100, y: 100 },
       delta: { x: 10000, y: 10000 },
-      petSize: { width: 90, height: 66 },
-      displays
+      petSize: PET_SIZE,
+      displays: [PRIMARY_DISPLAY]
     })).toEqual({ x: 1350, y: 834 });
   });
 
   it("uses the display nearest to the requested pet anchor", () => {
-    const displays = [
-      {
-        bounds: { x: 0, y: 0, width: 1440, height: 900 },
-        workArea: { x: 0, y: 25, width: 1440, height: 875 }
-      },
-      {
-        bounds: { x: 1440, y: 0, width: 1280, height: 720 },
-        workArea: { x: 1440, y: 0, width: 1280, height: 720 }
-      }
-    ];
-
     const anchor = movePetAnchorByDelta({
       anchor: { x: 1500, y: 40 },
       delta: { x: 2000, y: 1000 },
-      petSize: { width: 90, height: 66 },
-      displays
+      petSize: PET_SIZE,
+      displays: [PRIMARY_DISPLAY, SECONDARY_DISPLAY]
     });
 
     expect(anchor).toEqual({ x: 2630, y: 654 });
