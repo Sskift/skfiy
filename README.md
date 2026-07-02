@@ -49,7 +49,7 @@ Research notes are not a live task source. Keep dated research only while it has
 open product value; once a pattern is represented by the active plan,
 canonical docs, and tests, delete the note instead of letting it drift.
 
-## MVP Scope
+## Current Scope
 
 - Floating desktop companion with active and quiet modes.
 - Manifest-driven pixel pet skins, with a local `luoxiaohei-local` origin skin
@@ -144,14 +144,6 @@ every action.
 Set `SKFIY_BYPASS_APPROVAL=0`, `false`, `strict`, or `ask` before launching the
 packaged app to restore explicit approval prompts for safety validation. This
 does not bypass macOS Screen Recording or Accessibility.
-
-- Read-only commands such as `pwd`, `ls`, `date`, and `whoami` can run without
-  an extra approval pause.
-- With strict approval enabled, local state changes such as `mkdir demo` pause
-  for approval and require the Approve button before execution.
-- Destructive, privileged, piped installer, or automation commands such as
-  `rm -rf`, `sudo`, `curl ... | sh`, and `osascript` require explicit approval
-  in safety validation and should be denied by default in the MVP.
 
 ## Operator CLI and Dashboard
 

@@ -65,7 +65,7 @@ export function classifyTerminalCommand(command: string): RiskDecision {
     return decision("medium", "Command can create or modify local state.", true);
   }
 
-  return decision("medium", "Unrecognized commands require approval in the MVP.", true);
+  return decision("medium", "Unrecognized commands require approval.", true);
 }
 
 function decision(level: RiskLevel, reason: string, requiresApproval: boolean): RiskDecision {

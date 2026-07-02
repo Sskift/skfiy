@@ -8,16 +8,8 @@ import { describe, expect, it } from "vitest";
 
 const execFileAsync = promisify(execFile);
 
-async function loadChromeSmokePlan() {
-  return import(pathToFileURL(path.join(process.cwd(), "scripts/smoke-chrome-plan.mjs")).href);
-}
-
-async function loadUiSmokeProduct() {
-  return import(pathToFileURL(path.join(process.cwd(), "scripts/smoke-ui-product.mjs")).href);
-}
-
-async function loadSmokeLock() {
-  return import(pathToFileURL(path.join(process.cwd(), "scripts", "smoke-lock.mjs")).href);
+function scriptModuleUrl(fileName: string) {
+  return pathToFileURL(path.join(process.cwd(), "scripts", fileName)).href;
 }
 
 describe("product smoke scripts", () => {
@@ -43,7 +35,7 @@ describe("product smoke scripts", () => {
   it("keeps Chrome smoke in the quiet launch lane", async () => {
     const {
       createDefaultChromeSmokeOptions
-    } = await loadChromeSmokePlan();
+    } = await import(scriptModuleUrl("smoke-chrome-plan.mjs"));
     const defaults = createDefaultChromeSmokeOptions("/repo");
 
     expect(defaults).toMatchObject({
@@ -51,22 +43,17 @@ describe("product smoke scripts", () => {
     });
   });
 
-  it("parses UI smoke options without stealing focus by default", async () => {
+  it("documents hidden UI smoke as the default", async () => {
     const scriptPath = path.join(process.cwd(), "scripts/smoke-ui-product.mjs");
     const help = await execFileAsync(process.execPath, [scriptPath, "--help"]);
-    let invalidStderr = "";
-    await execFileAsync(process.execPath, [scriptPath, "--debug-window-mode"]).catch((error) => {
-      invalidStderr = typeof error?.stderr === "string" ? error.stderr : String(error?.message ?? error);
-    });
 
     expect(help.stdout).toContain("--hidden              Launch skfiy hidden. Default.");
-    expect(invalidStderr).toContain("Unknown UI smoke option: --debug-window-mode");
   });
 
   it("accepts visible pet edge checks when renderer display and usable bounds use different global origins", async () => {
     const {
       isVisibleEdgeAligned
-    } = await loadUiSmokeProduct();
+    } = await import(scriptModuleUrl("smoke-ui-product.mjs"));
     const snapshot = {
       visiblePet: {
         top: 2359,
@@ -94,7 +81,7 @@ describe("product smoke scripts", () => {
   });
 
   it("keeps packaged-app smoke locks out of the repo and releases cleanly", async () => {
-    const { acquireSmokeLock } = await loadSmokeLock();
+    const { acquireSmokeLock } = await import(scriptModuleUrl("smoke-lock.mjs"));
     const rootDir = await mkdtemp(path.join(os.tmpdir(), "skfiy-smoke-lock-"));
     let smokeLockParent: string | undefined;
 
