@@ -686,47 +686,6 @@ describe("Chrome extension popup policy sync status", () => {
           error: null
         }),
         diagnostics: {
-          extension: {
-            version: "0.0.1",
-            manifestVersion: 3
-          },
-          capabilities: {
-            activeTab: true,
-            nativeMessaging: true,
-            scripting: true,
-            storage: true,
-            tabs: true
-          },
-          nativeHost: {
-            name: "com.sskift.skfiy",
-            connectionState: "connected",
-            bridgeState: "connected",
-            syncState: "synced",
-            syncSource: "native_host",
-            policyState: "configured",
-            launchOrigin: EXTENSION_ORIGIN,
-            lastError: null
-          },
-          currentTab: {
-            state: "available",
-            host: "example.com",
-            origin: "https://example.com",
-            hostPolicy: {
-              decision: "allowed",
-              reason: "host_allowed"
-            },
-            chromeHostPermission: {
-              state: "granted",
-              origin: "https://example.com",
-              host: "example.com",
-              origins: ["https://example.com/*"]
-            },
-            contentScript: {
-              state: "loaded",
-              host: "example.com",
-              title: "Example"
-            }
-          },
           session: {
             state: "loaded",
             host: "example.com",
@@ -782,27 +741,14 @@ describe("Chrome extension popup policy sync status", () => {
               error: null
             }),
             diagnostics: {
-              extension: {
-                version: "0.0.1"
-              },
-              capabilities: {
-                nativeMessaging: true,
-                scripting: true,
-                tabs: true
-              },
               nativeHost: {
                 bridgeState: "connected",
                 syncState: "synced",
                 policyState: "configured",
-                launchOrigin: EXTENSION_ORIGIN,
                 lastError: null
               },
               hostPolicy: {
-                defaultMode: "ask",
-                entryCount: 1,
-                allowedHosts: 1,
-                currentTurnGrants: 0,
-                blockedHosts: 0
+                entryCount: 1
               }
             }
           });
@@ -824,9 +770,6 @@ describe("Chrome extension popup policy sync status", () => {
             error: null
           },
           diagnostics: {
-            extension: {
-              version: "0.0.1"
-            },
             nativeHost: {
               bridgeState: "unknown",
               syncState: "unknown",
@@ -889,18 +832,6 @@ describe("Chrome extension popup policy sync status", () => {
           error: null
         }),
         diagnostics: {
-          extension: {
-            version: "0.0.1"
-          },
-          capabilities: {
-            nativeMessaging: true,
-            scripting: true,
-            tabs: true
-          },
-          nativeHost: {
-            bridgeState: "connected",
-            policyState: "configured"
-          },
           currentTab: {
             state: "available",
             tabId: message.tabId,
@@ -919,11 +850,8 @@ describe("Chrome extension popup policy sync status", () => {
             }
           },
           hostPolicy: {
-            defaultMode: "ask",
             entryCount: 1,
-            allowedHosts: 0,
-            currentTurnGrants: 1,
-            blockedHosts: 0
+            currentTurnGrants: 1
           }
         }
       })

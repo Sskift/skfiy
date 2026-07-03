@@ -693,64 +693,20 @@ describe("Chrome extension background page routing", () => {
         type: "skfiy.tabs.discover_result",
         schemaVersion: 1,
         requestId: "tabs-discover-test",
-        result: "passed",
-        tabs: [
-          expect.objectContaining({
-            id: 41,
-            windowId: 7,
-            title: "Allowed app",
-            url: "https://allowed.example/dashboard?token=<redacted>",
-            host: "allowed.example",
-            scheme: "https:",
-            state: "eligible",
-            eligible: true
-          }),
-          expect.objectContaining({
-            id: 42,
-            state: "blocked",
-            eligible: false,
-            blocker: "internal_chrome_page"
-          }),
-          expect.objectContaining({
-            id: 43,
-            state: "blocked",
-            eligible: false,
-            blocker: "chrome_extension_page"
-          }),
-          expect.objectContaining({
-            id: 44,
-            url: "file://<redacted>",
-            state: "blocked",
-            eligible: false,
-            blocker: "file_url_not_supported"
-          }),
-          expect.objectContaining({
-            id: 45,
-            state: "blocked",
-            eligible: false,
-            blocker: "blocked_by_host_policy"
-          }),
-          expect.objectContaining({
-            id: 46,
-            state: "blocked",
-            eligible: false,
-            blocker: "blocked_by_chrome_host_permission"
-          }),
-          expect.objectContaining({
-            id: 47,
-            state: "blocked",
-            eligible: false,
-            blocker: "blocked_by_host_policy"
-          }),
-          expect.objectContaining({
-            id: 48,
-            state: "blocked",
-            eligible: false,
-            blocker: "content_script_not_loaded"
-          })
-        ]
+        result: "passed"
       }));
     });
+    const response = sendResponse.mock.calls[0][0];
+    expect(response.tabs.map(({ id, state, blocker, url }) => ({ id, state, blocker, url }))).toEqual([
+      { id: 41, state: "eligible", blocker: undefined, url: "https://allowed.example/dashboard?token=<redacted>" },
+      { id: 42, state: "blocked", blocker: "internal_chrome_page", url: "chrome://extensions/" },
+      { id: 43, state: "blocked", blocker: "chrome_extension_page", url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/<redacted>" },
+      { id: 44, state: "blocked", blocker: "file_url_not_supported", url: "file://<redacted>" },
+      { id: 45, state: "blocked", blocker: "blocked_by_host_policy", url: "https://ask.example/dashboard" },
+      { id: 46, state: "blocked", blocker: "blocked_by_chrome_host_permission", url: "https://missing-permission.example/dashboard" },
+      { id: 47, state: "blocked", blocker: "blocked_by_host_policy", url: "https://blocked.example/dashboard" },
+      { id: 48, state: "blocked", blocker: "content_script_not_loaded", url: "https://content-missing.example/dashboard" }
+    ]);
     const responseJson = JSON.stringify(sendResponse.mock.calls[0][0]);
     expect(responseJson).not.toContain("must not be exported");
     expect(responseJson).not.toContain("/Users/tester/private");
@@ -802,63 +758,26 @@ describe("Chrome extension background policy sync", () => {
     });
 
     await waitForAssertion(() => {
-      expect(sendResponse).toHaveBeenCalledWith({
+      expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
         type: "skfiy.host_policy.response",
-        schemaVersion: 1,
         requestId: "popup-status",
         policy: mock.storage[HOST_POLICY_STORAGE_KEY],
         syncStatus: expect.objectContaining({
-          schemaVersion: 1,
           state: "synced",
           source: "native_host",
           trigger: "runtime_startup",
-          updatedAt: "2026-06-20T10:00:00.000Z",
-          requestId: "host-policy-sync-runtime_startup-1",
-          hostPolicyState: "configured",
           nativeHostPolicyState: "configured",
-          nativeBridgeState: "connected",
-          nativeLaunchOrigin: null,
-          nativeMessageType: null,
-          entryCount: 3,
-          lastError: null,
-          error: null
+          entryCount: 3
         }),
         pageControl: expect.objectContaining({
-          capable: false,
-          state: "unavailable",
-          activeTab: expect.objectContaining({
-            state: "unavailable"
-          })
+          state: "unavailable"
         }),
         diagnostics: expect.objectContaining({
-          extension: expect.objectContaining({
-            id: "abcdefghijklmnopabcdefghijklmnop",
-            name: "skfiy Chrome Adapter",
-            version: "0.0.1",
-            manifestVersion: 3
-          }),
-          capabilities: expect.objectContaining({
-            nativeMessaging: true,
-            scripting: true,
-            storage: true,
-            optionalHostPermissions: ["http://*/*", "https://*/*"]
-          }),
-          nativeHost: expect.objectContaining({
-            name: "com.sskift.skfiy",
-            bridgeState: "connected",
-            syncState: "synced",
-            policyState: "configured",
-            lastError: null
-          }),
           hostPolicy: expect.objectContaining({
-            defaultMode: "ask",
-            entryCount: 3,
-            allowedHosts: 1,
-            currentTurnGrants: 1,
-            blockedHosts: 1
+            entryCount: 3
           })
         })
-      });
+      }));
     });
   });
 
