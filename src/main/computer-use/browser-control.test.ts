@@ -65,9 +65,11 @@ describe("buildCdpCommand", () => {
   });
 
   it("builds a current page DOM snapshot command", () => {
-    expect(buildCdpCommand({
+    const command = buildCdpCommand({
       type: "extract_page_snapshot"
-    })).toEqual({
+    });
+
+    expect(command).toEqual({
       method: "Runtime.evaluate",
       params: {
         awaitPromise: true,
@@ -75,11 +77,7 @@ describe("buildCdpCommand", () => {
         expression: expect.stringContaining("window.location.href")
       }
     });
-    expect(buildCdpCommand({
-      type: "extract_page_snapshot"
-    }).params.expression).toEqual(expect.stringContaining("document.title"));
-    expect(buildCdpCommand({
-      type: "extract_page_snapshot"
-    }).params.expression).toEqual(expect.stringContaining("document.body"));
+    expect(command.params.expression).toEqual(expect.stringContaining("document.title"));
+    expect(command.params.expression).toEqual(expect.stringContaining("document.body"));
   });
 });

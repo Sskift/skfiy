@@ -12,6 +12,7 @@ import type {
   DesktopHelperClientOptions,
   DesktopHelperProcessResult,
   DesktopPoint,
+  DesktopWindowBounds,
   DesktopWindowInfo,
   FinderItemLayoutItem,
   FinderItemLayoutResult,
@@ -498,17 +499,11 @@ function readOcrImageResult(payload: unknown, commandName: string): OcrImageResu
 
 function readOcrLabelObservation(payload: unknown, commandName: string): OcrLabelObservation {
   const record = readRecord(payload, commandName);
-  const bounds = readRecord(record.bounds, commandName);
 
   return {
     text: readString(record, "text", commandName),
     confidence: readNumber(record, "confidence", commandName),
-    bounds: {
-      x: readNumber(bounds, "x", commandName),
-      y: readNumber(bounds, "y", commandName),
-      width: readNumber(bounds, "width", commandName),
-      height: readNumber(bounds, "height", commandName)
-    }
+    bounds: readBounds(record.bounds, commandName)
   };
 }
 
@@ -654,17 +649,11 @@ function readOptionalWindows(
 
 function readWindowInfo(payload: unknown, commandName: string): DesktopWindowInfo {
   const record = readRecord(payload, commandName);
-  const bounds = readRecord(record.bounds, commandName);
 
   return {
     title: readOptionalString(record, "title", commandName),
     layer: readNumber(record, "layer", commandName),
-    bounds: {
-      x: readNumber(bounds, "x", commandName),
-      y: readNumber(bounds, "y", commandName),
-      width: readNumber(bounds, "width", commandName),
-      height: readNumber(bounds, "height", commandName)
-    }
+    bounds: readBounds(record.bounds, commandName)
   };
 }
 
@@ -765,8 +754,6 @@ function readFinderItemLayoutItem(
 ): FinderItemLayoutItem {
   const record = readRecord(payload, commandName);
   const kind = readString(record, "kind", commandName);
-  const center = readRecord(record.center, commandName);
-  const bounds = readRecord(record.bounds, commandName);
 
   if (!isFinderSelectionItemKind(kind)) {
     throw invalidShape(commandName, `expected known Finder item kind, got ${kind}`);
@@ -776,16 +763,27 @@ function readFinderItemLayoutItem(
     path: readString(record, "path", commandName),
     name: readString(record, "name", commandName),
     kind,
-    center: {
-      x: readNumber(center, "x", commandName),
-      y: readNumber(center, "y", commandName)
-    },
-    bounds: {
-      x: readNumber(bounds, "x", commandName),
-      y: readNumber(bounds, "y", commandName),
-      width: readNumber(bounds, "width", commandName),
-      height: readNumber(bounds, "height", commandName)
-    }
+    center: readPoint(record.center, commandName),
+    bounds: readBounds(record.bounds, commandName)
+  };
+}
+
+function readPoint(payload: unknown, commandName: string): DesktopPoint {
+  const record = readRecord(payload, commandName);
+
+  return {
+    x: readNumber(record, "x", commandName),
+    y: readNumber(record, "y", commandName)
+  };
+}
+
+function readBounds(payload: unknown, commandName: string): DesktopWindowBounds {
+  const record = readRecord(payload, commandName);
+
+  return {
+    ...readPoint(record, commandName),
+    width: readNumber(record, "width", commandName),
+    height: readNumber(record, "height", commandName)
   };
 }
 

@@ -911,7 +911,12 @@ func appleScriptErrorMessage(_ errorInfo: NSDictionary) -> String {
     return "Finder AppleScript failed."
 }
 
-func finderSelectionFailure(from errorInfo: NSDictionary) -> HelperFailure {
+func finderAppleScriptFailure(
+    from errorInfo: NSDictionary,
+    automationPermissionMessage: String,
+    fallbackCode: String,
+    fallbackMessage: String
+) -> HelperFailure {
     let number = appleScriptErrorNumber(errorInfo)
     let message = appleScriptErrorMessage(errorInfo)
     let lowercasedMessage = message.lowercased()
@@ -927,43 +932,33 @@ func finderSelectionFailure(from errorInfo: NSDictionary) -> HelperFailure {
         || lowercasedMessage.contains("automation") {
         return HelperFailure(
             "finder_automation_permission_required",
-            "Automation permission is required to read Finder selection. Grant skfiy permission to control Finder, then try again.",
+            automationPermissionMessage,
             details: details
         )
     }
 
     return HelperFailure(
-        "finder_selection_failed",
-        "Failed to read Finder selection.",
+        fallbackCode,
+        fallbackMessage,
         details: details
     )
 }
 
+func finderSelectionFailure(from errorInfo: NSDictionary) -> HelperFailure {
+    finderAppleScriptFailure(
+        from: errorInfo,
+        automationPermissionMessage: "Automation permission is required to read Finder selection. Grant skfiy permission to control Finder, then try again.",
+        fallbackCode: "finder_selection_failed",
+        fallbackMessage: "Failed to read Finder selection."
+    )
+}
+
 func finderItemLayoutFailure(from errorInfo: NSDictionary) -> HelperFailure {
-    let number = appleScriptErrorNumber(errorInfo)
-    let message = appleScriptErrorMessage(errorInfo)
-    let lowercasedMessage = message.lowercased()
-    var details: [String: JSONValue] = ["message": .string(message)]
-
-    if let number {
-        details["errorNumber"] = .int(number)
-    }
-
-    if number == -1743
-        || lowercasedMessage.contains("not authorized")
-        || lowercasedMessage.contains("not permitted")
-        || lowercasedMessage.contains("automation") {
-        return HelperFailure(
-            "finder_automation_permission_required",
-            "Automation permission is required to read Finder item layout. Grant skfiy permission to control Finder, then try again.",
-            details: details
-        )
-    }
-
-    return HelperFailure(
-        "finder_item_layout_failed",
-        "Failed to read Finder item layout.",
-        details: details
+    finderAppleScriptFailure(
+        from: errorInfo,
+        automationPermissionMessage: "Automation permission is required to read Finder item layout. Grant skfiy permission to control Finder, then try again.",
+        fallbackCode: "finder_item_layout_failed",
+        fallbackMessage: "Failed to read Finder item layout."
     )
 }
 
