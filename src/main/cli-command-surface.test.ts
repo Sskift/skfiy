@@ -558,12 +558,6 @@ describe("CLI command surface", () => {
         state: "approval_required",
         command: "open https://example.test/?token=secret-token",
         targetApp: "Chrome"
-      },
-      replay: {
-        state: "available",
-        screenshotCount: 2,
-        actionCount: 3,
-        verificationCount: 1
       }
     }, null, 2)}\n`);
 

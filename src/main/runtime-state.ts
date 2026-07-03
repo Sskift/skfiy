@@ -114,7 +114,6 @@ export function createRuntimeState({
       snapshot?.schemaVersion !== RUNTIME_SNAPSHOT_SCHEMA_VERSION
       || !observedAt
       || !currentTurn
-      || !replay
     ) {
       return createInvalidSnapshotState({
         snapshotPath,

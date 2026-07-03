@@ -76,7 +76,7 @@ function createAtomicWriteIo(
 }
 
 describe("runtime snapshot", () => {
-  it("summarizes active turn and replay state for dashboard panels", () => {
+  it("summarizes active turn state for status panels", () => {
     expect(createRuntimeSnapshotStatePath("/Users/tester"))
       .toBe("/Users/tester/Library/Application Support/skfiy/runtime-snapshot.json");
 
@@ -99,16 +99,6 @@ describe("runtime snapshot", () => {
         stopState: "available",
         latestMessage: "Approval required (low): Read-only terminal command.",
         latestToolStatus: "approval_required",
-        source: "runtime-snapshot"
-      },
-      replay: {
-        state: "available",
-        outcome: "running",
-        screenshotCount: 1,
-        actionCount: 2,
-        verificationCount: 1,
-        timelineCount: 1,
-        latestMessage: "Approval required (low): Read-only terminal command.",
         source: "runtime-snapshot"
       }
     });
@@ -135,10 +125,6 @@ describe("runtime snapshot", () => {
         stopState: "available",
         source: "runtime-snapshot",
         updateSource: "live-task-event"
-      },
-      replay: {
-        state: "empty",
-        source: "runtime-snapshot"
       }
     });
   });
@@ -209,15 +195,9 @@ describe("runtime snapshot", () => {
         approvalRequired: true,
         approvalState: "approved",
         stopState: "inactive"
-      },
-      replay: {
-        state: "available",
-        outcome: "completed",
-        actionCount: 3,
-        timelineCount: 2
       }
     });
-    expect(JSON.stringify(snapshot.replay)).not.toContain("Screenshot captured.");
+    expect(JSON.stringify(snapshot)).not.toContain("Screenshot captured.");
   });
 
   it("lets the latest live event refresh replay-derived current turn state", () => {
@@ -235,10 +215,6 @@ describe("runtime snapshot", () => {
         latestMessage: "Task completed.",
         updateSource: "live-task-event",
         stopState: "inactive"
-      },
-      replay: {
-        state: "available",
-        screenshotCount: 1
       }
     });
   });

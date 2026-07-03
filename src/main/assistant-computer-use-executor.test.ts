@@ -324,11 +324,6 @@ describe("assistant-owned Computer Use executor", () => {
         approvalRequired: true,
         approvalState: "required",
         latestToolStatus: "approval_required"
-      },
-      replay: {
-        state: "available",
-        outcome: "approval_required",
-        timelineCount: 2
       }
     });
   });

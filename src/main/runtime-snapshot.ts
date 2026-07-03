@@ -38,7 +38,6 @@ export interface RuntimeSnapshot {
   schemaVersion: typeof RUNTIME_SNAPSHOT_SCHEMA_VERSION;
   observedAt: string;
   currentTurn: Record<string, unknown>;
-  replay: Record<string, unknown>;
 }
 
 export interface RuntimeTurnMarker {
@@ -83,19 +82,12 @@ export function createRuntimeSnapshotFromReplay({
     return {
       schemaVersion: RUNTIME_SNAPSHOT_SCHEMA_VERSION,
       observedAt,
-      currentTurn: createRuntimeCurrentTurnPanel(currentTurn),
-      replay: {
-        state: "empty",
-        source: "runtime-snapshot"
-      }
+      currentTurn: createRuntimeCurrentTurnPanel(currentTurn)
     };
   }
 
   const latestTimelineEvent = replay.timeline.at(-1);
   const latestApp = replay.transcript.apps[0];
-  const verificationCount = replay.transcript.actions
-    .filter((action) => action.type === "verify")
-    .length;
   const state = latestTimelineEvent?.status ?? readTurnStateFromOutcome(replay.transcript.outcome);
   const latestMessage = latestTimelineEvent?.message
     ? sanitizeRuntimeSnapshotText(latestTimelineEvent.message)
@@ -125,17 +117,7 @@ export function createRuntimeSnapshotFromReplay({
   return {
     schemaVersion: RUNTIME_SNAPSHOT_SCHEMA_VERSION,
     observedAt,
-    currentTurn: snapshotCurrentTurn,
-    replay: {
-      state: "available",
-      outcome: replay.transcript.outcome,
-      screenshotCount: replay.transcript.screenshots.length,
-      actionCount: replay.transcript.actions.length,
-      verificationCount,
-      timelineCount: replay.timeline.length,
-      ...(latestMessage ? { latestMessage } : {}),
-      source: "runtime-snapshot"
-    }
+    currentTurn: snapshotCurrentTurn
   };
 }
 
