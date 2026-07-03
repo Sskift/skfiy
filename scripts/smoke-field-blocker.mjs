@@ -8,37 +8,18 @@ const BLOCKER_REASONS = {
   ui: "smoke:ui packaged-app control lane is disabled in the quiet Repair Gate."
 };
 
-const HELP_TEXT = `Usage: npm run smoke:<chrome|finder|ghostty|money-run|ui> -- [options]
-
-Reports the selected quiet smoke lane as a typed Repair Gate blocker.
-
-Options:
-  --lane <chrome|finder|ghostty|money-run|ui>  Quiet lane. Default: (required)
-  -h, --help                                  Show this help.
-`;
-
 const args = process.argv.slice(2);
+const lane = args[1];
 
-try {
-  if (args.includes("--help") || args.includes("-h")) {
-    process.stdout.write(HELP_TEXT);
-  } else {
-    if (args.length !== 2 || args[0] !== "--lane") {
-      throw new Error("Usage requires --lane <chrome|finder|ghostty|money-run|ui>.");
-    }
-
-    const lane = args[1];
-    if (!Object.hasOwn(BLOCKER_REASONS, lane)) {
-      throw new Error(`Unknown quiet smoke lane: ${lane ?? ""}`);
-    }
-
-    process.stdout.write(`${JSON.stringify({
-      lane,
-      result: "blocked",
-      reason: BLOCKER_REASONS[lane]
-    }, null, 2)}\n`);
-  }
-} catch (error) {
-  console.error(error instanceof Error ? error.message : String(error));
+if (args.includes("--help") || args.includes("-h")) {
+  process.stdout.write("Usage: npm run smoke:<chrome|finder|ghostty|money-run|ui>\n");
+} else if (args.length !== 2 || args[0] !== "--lane" || !Object.hasOwn(BLOCKER_REASONS, lane)) {
+  console.error("Usage requires --lane <chrome|finder|ghostty|money-run|ui>.");
   process.exitCode = 1;
+} else {
+  process.stdout.write(`${JSON.stringify({
+    lane,
+    result: "blocked",
+    reason: BLOCKER_REASONS[lane]
+  }, null, 2)}\n`);
 }
