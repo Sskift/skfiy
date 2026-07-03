@@ -33,10 +33,6 @@ import {
   type AssistantAgentReadinessProbeRunner,
   type AssistantAgentSettings
 } from "./assistant-agent.js";
-import {
-  createPlannerProviderSettingsStore,
-  readInitialPlannerProviderSettings
-} from "./planner-provider-settings.js";
 import { createChromeExtensionWakeUrl } from "./chrome-extension-wake.js";
 import {
   readRecord
@@ -50,8 +46,7 @@ import {
   textResponse
 } from "./dashboard-server-utils.js";
 import {
-  createDashboardProviderSettingsResponse,
-  type DashboardProviderSettingsStore
+  createDashboardProviderSettingsResponse
 } from "./dashboard-provider-settings.js";
 import { createBuiltDashboardHttpResponse } from "./dashboard-static-assets.js";
 
@@ -75,7 +70,6 @@ export interface DashboardHttpResponseOptions extends DashboardDescriptorInput {
   assistantAgentSettings?: AssistantAgentSettings;
   assistantExecutableResolver?: AssistantAgentExecutableResolver;
   assistantReadinessProbeRunner?: AssistantAgentReadinessProbeRunner;
-  plannerProviderSettingsStore?: DashboardProviderSettingsStore;
   workspaceIo?: DashboardWorkspaceIo;
   createDescriptor?: (input: DashboardDescriptorInput) => DashboardDescriptor;
   createSnapshot?: (input: DashboardSnapshotInput) => DashboardSnapshot;
@@ -152,9 +146,7 @@ export async function startDashboardServer(
   const serverOptions: DashboardHttpResponseOptions = {
     ...options,
     assistantAgentSettings: options.assistantAgentSettings
-      ?? readInitialAssistantAgentSettings(process.env, { cwd: options.rootDir }),
-    plannerProviderSettingsStore: options.plannerProviderSettingsStore
-      ?? createPlannerProviderSettingsStore(readInitialPlannerProviderSettings(process.env))
+      ?? readInitialAssistantAgentSettings(process.env, { cwd: options.rootDir })
   };
   const server = http.createServer((request, response) => {
     void handleDashboardServerRequest({
@@ -297,7 +289,6 @@ function createDescriptorFromOptions(
     assistantAgentSettings: _assistantAgentSettings,
     assistantExecutableResolver: _assistantExecutableResolver,
     assistantReadinessProbeRunner: _assistantReadinessProbeRunner,
-    plannerProviderSettingsStore: _plannerProviderSettingsStore,
     workspaceIo: _workspaceIo,
     ...descriptorInput
   } = options;

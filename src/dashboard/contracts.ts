@@ -76,21 +76,10 @@ export interface DashboardChromeHostPolicyResponse {
   };
 }
 
-export type DashboardPlannerProviderMode =
-  | "local-deterministic"
-  | "disabled";
-
 export type DashboardAssistantAgentMode =
   | "codex"
   | "claude-code"
   | "hermes";
-
-export interface DashboardProviderSettingsPlanner {
-  provider?: "planner" | string;
-  mode: DashboardPlannerProviderMode;
-  label: string;
-  health: "available" | "unavailable" | "unknown" | string;
-}
 
 export interface DashboardProviderSettingsAssistant {
   provider?: "assistant" | string;
@@ -111,6 +100,5 @@ export interface DashboardProviderSettingsAssistant {
 export interface DashboardProviderSettingsResponse {
   providers: {
     assistant?: DashboardProviderSettingsAssistant;
-    planner: DashboardProviderSettingsPlanner;
   };
 }

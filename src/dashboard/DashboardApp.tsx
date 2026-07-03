@@ -41,8 +41,7 @@ import {
   type Tone
 } from "./model";
 import {
-  AssistantProviderSettingsPanel,
-  PlannerProviderStatusCard
+  AssistantProviderSettingsPanel
 } from "./DashboardProviderSettings";
 import { StatusChip } from "./DashboardStatusChip";
 import { DashboardBrowserSection } from "./DashboardBrowserSection";
@@ -314,11 +313,6 @@ function DashboardContent({
               ) : null}
             </div>
           </div>
-          <PlannerProviderStatusCard
-            settings={providerSettings}
-            error={providerSettingsError}
-            isLoading={isProviderSettingsLoading}
-          />
         </div>
       </section>
 

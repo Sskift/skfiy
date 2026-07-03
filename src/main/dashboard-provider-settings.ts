@@ -6,11 +6,6 @@ import {
   type AssistantAgentReadinessProbeRunner,
   type AssistantAgentSettings
 } from "./assistant-agent.js";
-import {
-  createPlannerProviderSettingsStore,
-  readInitialPlannerProviderSettings,
-  type PlannerProviderSettings
-} from "./planner-provider-settings.js";
 
 export interface DashboardProviderSettingsHttpRequest {
   method?: string;
@@ -24,16 +19,11 @@ export interface DashboardProviderSettingsHttpResponse {
   body: string;
 }
 
-export interface DashboardProviderSettingsStore {
-  get: () => PlannerProviderSettings;
-}
-
 export interface DashboardProviderSettingsResponseOptions {
   rootDir?: string;
   assistantAgentSettings?: AssistantAgentSettings;
   assistantExecutableResolver?: AssistantAgentExecutableResolver;
   assistantReadinessProbeRunner?: AssistantAgentReadinessProbeRunner;
-  plannerProviderSettingsStore?: DashboardProviderSettingsStore;
 }
 
 export async function createDashboardProviderSettingsResponse(
@@ -51,8 +41,6 @@ export async function createDashboardProviderSettingsResponse(
 
   const assistantSettings = options.assistantAgentSettings
     ?? readInitialAssistantAgentSettings(process.env, { cwd: options.rootDir });
-  const plannerStore = options.plannerProviderSettingsStore
-    ?? createPlannerProviderSettingsStore(readInitialPlannerProviderSettings(process.env));
   const assistantProviderStates = await readAssistantAgentProviderStates(assistantSettings, {
     resolveExecutable: options.assistantExecutableResolver,
     runReadinessProbe: options.assistantReadinessProbeRunner,
@@ -65,8 +53,7 @@ export async function createDashboardProviderSettingsResponse(
         generatedAt,
         settings: assistantSettings,
         states: assistantProviderStates
-      }),
-      planner: summarizeDashboardPlannerProviderSettings(plannerStore.get())
+      })
     }
   }, method === "HEAD" ? "" : undefined);
 }
@@ -146,17 +133,6 @@ function summarizeAssistantExecutablePath(
 
 function shouldRedactAssistantExecutablePath(value: string): boolean {
   return /secret|token=|apikey|api_key|password/i.test(value);
-}
-
-function summarizeDashboardPlannerProviderSettings(
-  settings: PlannerProviderSettings
-): Record<string, unknown> {
-  return {
-    provider: "planner",
-    mode: settings.mode,
-    label: settings.mode === "disabled" ? "Disabled" : "Local deterministic",
-    health: settings.mode === "disabled" ? "unavailable" : "available"
-  };
 }
 
 function jsonResponse(

@@ -221,7 +221,7 @@ describe("dashboard loopback HTTP response helper", () => {
         selectedProvider: "codex",
         timeoutMs: 12_000
       });
-      expect(initialPayload.providers.planner.mode).toBe("local-deterministic");
+      expect(initialPayload.providers).not.toHaveProperty("planner");
     } finally {
       await server.close();
     }

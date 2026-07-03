@@ -2,8 +2,6 @@ import { Bot, TriangleAlert } from "lucide-react";
 import type {
   DashboardAssistantProviderStatus,
   DashboardProviderSettingsAssistant,
-  DashboardProviderSettingsPlanner,
-  DashboardProviderSettingsResponse
 } from "./contracts";
 import type { Tone } from "./model";
 import { StatusChip } from "./DashboardStatusChip";
@@ -68,60 +66,6 @@ export function AssistantProviderSettingsPanel({
   );
 }
 
-export function PlannerProviderStatusCard({
-  error,
-  isLoading,
-  settings
-}: {
-  error: string | null;
-  isLoading: boolean;
-  settings: DashboardProviderSettingsResponse | null;
-}) {
-  const planner = settings?.providers.planner;
-  const plannerDetail = planner ? readPlannerProviderSettingsDetail(planner) : undefined;
-
-  return (
-    <div
-      aria-label="Computer Use Planner"
-      className="skfiy-dashboard-card skfiy-dashboard-provider-settings-card card"
-      data-variant="secondary"
-      role="region"
-    >
-      <div className="skfiy-dashboard-card-header">
-        <div>
-          <p className="card__description">Computer Use advanced</p>
-          <h3 className="card__title">Computer Use Planner</h3>
-        </div>
-        <Bot size={18} aria-hidden="true" />
-      </div>
-      <div className="skfiy-dashboard-card-content">
-        <p className="skfiy-dashboard-muted-message">
-          Advanced Computer Use tool-layer planner. Not a Background Agent chat provider.
-        </p>
-        {plannerDetail ? (
-          <p className="skfiy-dashboard-muted-message">{plannerDetail}</p>
-        ) : null}
-        <div className="skfiy-dashboard-inline-list" aria-label="Computer Use Planner status">
-          <StatusChip tone={readHealthTone(planner?.health ?? "unknown")}>
-            {planner?.health ?? (isLoading ? "loading settings" : "unknown")}
-          </StatusChip>
-          <StatusChip tone="neutral">{planner?.mode ?? "unknown"}</StatusChip>
-        </div>
-        <div className="skfiy-dashboard-key-value">
-          <span>Provider</span>
-          <strong>{planner?.label ?? "unknown"}</strong>
-        </div>
-        {error && !planner ? (
-          <div className="skfiy-dashboard-error skfiy-dashboard-provider-message" role="alert">
-            <TriangleAlert size={16} aria-hidden="true" />
-            {error}
-          </div>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
 function AssistantProviderStateItem({
   provider
 }: {
@@ -166,14 +110,6 @@ function AssistantProviderStateItem({
       ) : null}
     </div>
   );
-}
-
-function readPlannerProviderSettingsDetail(planner: DashboardProviderSettingsPlanner): string {
-  if (planner.mode === "disabled") {
-    return "Computer Use Planner is disabled.";
-  }
-
-  return "Local deterministic planner is selected for Computer Use.";
 }
 
 function readHealthTone(health: string): Tone {
