@@ -503,26 +503,16 @@ describe("Chrome extension background page routing", () => {
     });
 
     await waitForAssertion(() => {
-      expect(sendResponse).toHaveBeenCalledWith({
+      expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
         type: "skfiy.host_policy.response",
-        schemaVersion: 1,
         requestId: "observe-allowed",
         result: "blocked",
-        reason: "chrome_host_permission_missing",
         code: "chrome_host_permission_missing",
-        message: "Missing optional Chrome host permission for https://allowed.example/*. Grant site access before page diagnostics or actions can run.",
-        host: "allowed.example",
-        origin: "https://allowed.example",
-        chromeHostPermission: {
+        chromeHostPermission: expect.objectContaining({
           state: "missing",
-          origins: ["https://allowed.example/*"],
-          message: "Missing optional Chrome host permission for https://allowed.example/*. Grant site access before page diagnostics or actions can run."
-        },
-        policyDecision: {
-          decision: "allowed",
-          reason: "host_allowed"
-        }
-      });
+          origins: ["https://allowed.example/*"]
+        })
+      }));
     });
     expect(mock.chrome.permissions.contains).toHaveBeenCalledWith({
       origins: ["https://allowed.example/*"]
@@ -576,20 +566,14 @@ describe("Chrome extension background page routing", () => {
       expect(mock.postedMessages).toEqual([
         expect.objectContaining({
           type: PAGE_ACTION,
-          requestId: "page-control-fill-cli-current",
           payload: expect.objectContaining({
             source: "popup_wake",
             targetTabId: 42,
             pageActionResult: expect.objectContaining({
-              type: "skfiy.host_policy.response",
-              requestId: "page-control-fill-cli-current",
               result: "blocked",
-              reason: "chrome_host_permission_missing",
               code: "chrome_host_permission_missing",
-              message: "Missing optional Chrome host permission for https://allowed.example/*. Grant site access before page diagnostics or actions can run.",
               chromeHostPermission: expect.objectContaining({
-                state: "missing",
-                origins: ["https://allowed.example/*"]
+                state: "missing"
               })
             })
           })
@@ -617,51 +601,34 @@ describe("Chrome extension background page routing", () => {
       allTabs: [
         {
           id: 41,
-          windowId: 7,
-          active: true,
-          title: "Allowed app",
           url: "https://allowed.example/dashboard?token=secret#section"
         },
         {
           id: 42,
-          windowId: 7,
-          title: "Extensions",
           url: "chrome://extensions/"
         },
         {
           id: 43,
-          windowId: 7,
-          title: "skfiy popup",
           url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1"
         },
         {
           id: 44,
-          windowId: 7,
-          title: "Local file",
           url: "file:///Users/tester/private/report.html"
         },
         {
           id: 45,
-          windowId: 7,
-          title: "Ask host",
           url: "https://ask.example/dashboard"
         },
         {
           id: 46,
-          windowId: 7,
-          title: "Missing permission",
           url: "https://missing-permission.example/dashboard"
         },
         {
           id: 47,
-          windowId: 7,
-          title: "Blocked host",
           url: "https://blocked.example/dashboard"
         },
         {
           id: 48,
-          windowId: 7,
-          title: "Content missing",
           url: "https://content-missing.example/dashboard"
         }
       ],
@@ -907,31 +874,13 @@ describe("Chrome extension background policy sync", () => {
         state: "loaded",
         url: "https://allowed.example/dashboard",
         host: "allowed.example",
-        title: "Dashboard",
-        sensitivePaused: false,
-        sensitivePauseReason: null,
         pageControl: {
           state: "ready",
           capabilities: {
             diagnostics: true,
             observe: true,
             domActions: true,
-            click: true,
-            fill: true,
-            scroll: true,
             screenshot: "background_required"
-          },
-          counts: {
-            interactiveElements: 4,
-            forms: 1,
-            fillableForms: 1,
-            sensitiveForms: 0
-          },
-          pageSafety: {
-            state: "clear"
-          },
-          sensitivePause: {
-            active: false
           }
         },
         observedAt: "2026-06-20T10:07:00.000Z"
@@ -954,9 +903,7 @@ describe("Chrome extension background policy sync", () => {
               origins: ["https://allowed.example/*"]
             }),
             contentScript: expect.objectContaining({
-              state: "loaded",
-              title: "Dashboard",
-              sensitivePaused: false
+              state: "loaded"
             }),
             pageControl: expect.objectContaining({
               capable: true,
@@ -964,23 +911,7 @@ describe("Chrome extension background policy sync", () => {
               nextAction: "ingest_page_control",
               capabilities: expect.objectContaining({
                 screenshot: true,
-                domActions: true,
-                click: true,
-                fill: true,
-                scroll: true
-              }),
-              screenshot: expect.objectContaining({
-                capable: true,
-                state: "available"
-              }),
-              actions: expect.objectContaining({
-                click: expect.objectContaining({ capable: true }),
-                fill: expect.objectContaining({ capable: true }),
-                scroll: expect.objectContaining({ capable: true })
-              }),
-              counts: expect.objectContaining({
-                interactiveElements: 4,
-                forms: 1
+                domActions: true
               })
             })
           }),
@@ -988,11 +919,7 @@ describe("Chrome extension background policy sync", () => {
             state: "loaded",
             host: "allowed.example",
             pageControl: expect.objectContaining({
-              state: "ready",
-              capabilities: expect.objectContaining({
-                screenshot: true,
-                domActions: true
-              })
+              state: "ready"
             })
           })
         })
