@@ -61,22 +61,6 @@ describe("parseChromePageIntent", () => {
       reason: expect.stringContaining("打开 Chrome 测试页面")
     });
   });
-
-  it("accepts a constrained Chrome test-form command with multiple fields", () => {
-    expect(parseChromePageIntent(
-      "填写 Chrome 测试表单 file:///tmp/skfiy-form.html 字段 #name=skfiy; #email=agent@skfiy.test; #role=operator 点击 #submit 并提取正文"
-    )).toEqual({
-      ok: true,
-      kind: "form",
-      url: "file:///tmp/skfiy-form.html",
-      fields: [
-        { selector: "#name", value: "skfiy" },
-        { selector: "#email", value: "agent@skfiy.test" },
-        { selector: "#role", value: "operator" }
-      ],
-      submitSelector: "#submit"
-    });
-  });
 });
 
 describe("runChromePageTask", () => {

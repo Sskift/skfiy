@@ -456,6 +456,8 @@ describe("App", () => {
     expect(pet).toHaveClass("pet-state-idle");
 
     const cases: Array<[TaskEvent["status"], string, string, string, string?]> = [
+      ["planned", "Planned", "已规划，等待执行.", "review"],
+      ["running", "Running", "正在运行.", "running"],
       ["observing", "Observing", "Reading the screen", "review", "Reading the screen"],
       ["executing", "Executing", "Typing in Ghostty", "running", "Typing in Ghostty"],
       ["approval_required", "Approval required", "Needs a human check", "waiting", "Needs a human check"],
@@ -574,20 +576,6 @@ describe("App", () => {
     expect(reply).toHaveAttribute("data-state", "error");
     expect(reply).toHaveTextContent("Assistant agent failed: codex exited with code 1");
     expect(screen.getByRole("textbox", { name: /ask skfiy/i })).not.toBeDisabled();
-  });
-
-  it("maps planned and running canonical statuses to non-idle pet animation", async () => {
-    await renderAppAndFlushStartup();
-
-    const pet = screen.getByLabelText(/skfiy codex-style pet/i);
-
-    act(() => emitTaskEvent({ status: "planned" }));
-    expect(screen.getByRole("status", { name: /task status/i })).toHaveTextContent("Planned");
-    expect(pet).toHaveClass("pet-state-review");
-
-    act(() => emitTaskEvent({ status: "running" }));
-    expect(screen.getByRole("status", { name: /task status/i })).toHaveTextContent("Running");
-    expect(pet).toHaveClass("pet-state-running");
   });
 
   it("does not show a focusable box around the pet", async () => {
