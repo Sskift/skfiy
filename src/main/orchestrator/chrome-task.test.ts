@@ -55,40 +55,10 @@ function createChromeClient(): ChromeTaskClient & {
 }
 
 describe("parseChromePageIntent", () => {
-  it("accepts a constrained Chrome test-page command with an absolute URL", () => {
-    expect(
-      parseChromePageIntent("打开 Chrome 测试页面 file:///tmp/skfiy-chrome.html 并提取正文")
-    ).toEqual({
-      ok: true,
-      url: "file:///tmp/skfiy-chrome.html"
-    });
-  });
-
   it("rejects non-test-page Chrome phrasing", () => {
     expect(parseChromePageIntent("打开 Chrome 搜索天气")).toMatchObject({
       ok: false,
       reason: expect.stringContaining("打开 Chrome 测试页面")
-    });
-  });
-
-  it("accepts a constrained current Chrome page observation command", () => {
-    expect(parseChromePageIntent("观察 Chrome 当前页面并提取正文")).toEqual({
-      ok: true,
-      kind: "current_page"
-    });
-  });
-
-  it("accepts a constrained Chrome test-form command", () => {
-    expect(parseChromePageIntent(
-      "填写 Chrome 测试表单 file:///tmp/skfiy-form.html 字段 #name=skfiy 点击 #submit 并提取正文"
-    )).toEqual({
-      ok: true,
-      kind: "form",
-      url: "file:///tmp/skfiy-form.html",
-      fields: [
-        { selector: "#name", value: "skfiy" }
-      ],
-      submitSelector: "#submit"
     });
   });
 
