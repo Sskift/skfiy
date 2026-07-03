@@ -8,35 +8,9 @@ import { fileURLToPath } from "node:url";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(SCRIPT_DIR, "..");
-const DEFAULT_TIMEOUT_MS = 8_000;
+const CLI_PATH = path.join(ROOT_DIR, "dist", "skfiy");
+const TIMEOUT_MS = 8_000;
 const DASHBOARD_ARGS = ["dashboard", "--no-open", "--port", "0", "--json"];
-const DEFAULT_OPTIONS = {
-  cliPath: path.join(ROOT_DIR, "dist", "skfiy"),
-  timeoutMs: DEFAULT_TIMEOUT_MS
-};
-
-function parseDashboardSmokeArgs(argv, defaults) {
-  const options = { ...defaults };
-
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index];
-
-    switch (arg) {
-      case "--cli":
-        options.cliPath = path.resolve(readRequiredValue(argv, index, arg));
-        index += 1;
-        break;
-      case "--timeout-ms":
-        options.timeoutMs = readPositiveInteger(readRequiredValue(argv, index, arg), arg);
-        index += 1;
-        break;
-      default:
-        throw new Error(`Unknown dashboard smoke option: ${arg}`);
-    }
-  }
-
-  return options;
-}
 
 function classifyDashboardSmokeState(state) {
   const cliOutput = state?.cliOutput;
@@ -178,7 +152,7 @@ async function readJsonResponse(url, timeoutMs) {
       status: textResponse.status,
       body: JSON.parse(textResponse.body)
     };
-  } catch (error) {
+  } catch {
     return {
       ...textResponse
     };
@@ -216,26 +190,6 @@ async function terminateDashboardProcess(child) {
   ]);
 }
 
-function readRequiredValue(argv, index, name) {
-  const value = argv[index + 1];
-
-  if (!value || value.startsWith("--")) {
-    throw new Error(`${name} requires a value.`);
-  }
-
-  return value;
-}
-
-function readPositiveInteger(value, name) {
-  const parsed = Number.parseInt(value, 10);
-
-  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
-    throw new Error(`${name} must be a positive integer.`);
-  }
-
-  return parsed;
-}
-
 async function main() {
   const output = {
     result: "not-run"
@@ -244,28 +198,30 @@ async function main() {
   let isolatedHomeDir;
 
   try {
-    const options = parseDashboardSmokeArgs(process.argv.slice(2), DEFAULT_OPTIONS);
+    if (process.argv.length > 2) {
+      throw new Error("smoke:dashboard does not accept options.");
+    }
 
-    assertDashboardSmokeReady(options);
+    assertDashboardSmokeReady();
     isolatedHomeDir = await mkdtemp(path.join(tmpdir(), "skfiy-dashboard-smoke-home-"));
 
     const launched = await launchDashboardCli({
-      cliPath: options.cliPath,
+      cliPath: CLI_PATH,
       rootDir: ROOT_DIR,
-      timeoutMs: options.timeoutMs,
+      timeoutMs: TIMEOUT_MS,
       homeDir: isolatedHomeDir
     });
     dashboardProcess = launched.child;
     const cliOutput = launched.cliOutput;
     const descriptorResponse = await readJsonResponse(
       new URL("/descriptor.json", launched.cliOutput.url).toString(),
-      options.timeoutMs
+      TIMEOUT_MS
     );
     const snapshotResponse = await readJsonResponse(
       new URL("/snapshot.json", launched.cliOutput.url).toString(),
-      options.timeoutMs
+      TIMEOUT_MS
     );
-    const shellResponse = await readTextResponse(launched.cliOutput.url, options.timeoutMs);
+    const shellResponse = await readTextResponse(launched.cliOutput.url, TIMEOUT_MS);
     const tokenLeakDetected = hasTokenLeak([
       launched.stdout,
       launched.stderr,
@@ -305,9 +261,9 @@ async function main() {
   }
 }
 
-function assertDashboardSmokeReady(options) {
-  if (!existsSync(options.cliPath)) {
-    throw new Error(`Built CLI is missing at ${options.cliPath}. Run npm run build first.`);
+function assertDashboardSmokeReady() {
+  if (!existsSync(CLI_PATH)) {
+    throw new Error(`Built CLI is missing at ${CLI_PATH}. Run npm run build first.`);
   }
 
   if (typeof fetch !== "function") {
