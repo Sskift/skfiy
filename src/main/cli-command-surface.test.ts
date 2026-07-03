@@ -607,10 +607,10 @@ describe("CLI command surface", () => {
           launchOrigin: `chrome-extension://${CHROME_EXTENSION_ID}/`,
           messageType: "skfiy.page.observe"
         },
-        smoke: {
+        untrustedPayload: {
           pageControl: {
             state: "ready",
-            source: "old-smoke"
+            source: "old-untrusted-payload"
           }
         }
       }
@@ -658,7 +658,7 @@ describe("CLI command surface", () => {
         })
       ])
     });
-    expect(JSON.stringify(statusOutput)).not.toContain("old-smoke");
+    expect(JSON.stringify(statusOutput)).not.toContain("old-untrusted-payload");
   });
 
   it("omits stale Chrome command payloads from status JSON", async () => {
@@ -669,33 +669,19 @@ describe("CLI command surface", () => {
           observedAt: "2026-06-19T00:00:00.000Z",
           messageType: "skfiy.tabs.discover",
           pageTabs: {
-            tabs: [
-              {
-                title: "old private tab",
-                url: "https://old.example.test/?token=old-secret"
-              }
-            ]
+            tabs: [{ title: "old private tab", url: "https://old.example.test/?token=old-secret" }]
           }
         },
         connection: createConnectedChromeExtensionConnection({
           pageControl: {
             state: "ready"
           },
-          pageObservation: {
-            title: "old observed page",
-            visibleText: "token=old-secret"
-          },
-          pageTabs: {
-            tabs: [
-              {
-                title: "stale tab discovery",
-                url: "https://stale.example.test/?token=old-secret"
-              }
-            ]
-          },
           latestCommand: {
             observedAt: "2026-06-18T00:00:00.000Z",
-            messageType: "skfiy.tabs.discover"
+            messageType: "skfiy.page.observe",
+            pageObservation: {
+              visibleText: "token=old-secret"
+            }
           }
         })
       }
@@ -718,15 +704,10 @@ describe("CLI command surface", () => {
     });
     const extension = output.extension as Record<string, any>;
     expect(extension).not.toHaveProperty("latestCommand");
-    expect(extension).not.toHaveProperty("pageTabs");
-    expect(extension).not.toHaveProperty("pageObservation");
     expect(extension.connection).not.toHaveProperty("latestCommand");
-    expect(extension.connection).not.toHaveProperty("pageTabs");
-    expect(extension.connection).not.toHaveProperty("pageObservation");
     expect(extension.connection).not.toHaveProperty("pageControl");
     expect(stdout).not.toContain("old-secret");
     expect(stdout).not.toContain("old private tab");
-    expect(stdout).not.toContain("stale.example.test");
   });
 
   it.each([

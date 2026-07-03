@@ -1913,25 +1913,18 @@ function createUnknownExtensionStatus(reason = "Runtime Chrome extension connect
 function sanitizeChromeExtensionStatusForOutput(
   extension: Record<string, unknown>
 ): Record<string, unknown> {
-  const {
-    bridge: _bridge,
-    nativeHostState: _nativeHostState,
-    manifestPath: _manifestPath,
-    allowedOrigins: _allowedOrigins,
-    smoke: _smoke,
-    pageObservation: _pageObservation,
-    pageActionResult: _pageActionResult,
-    pageScreenshot: _pageScreenshot,
-    pageTabs: _pageTabs,
-    latestCommand: _latestCommand,
-    connection,
-    ...safeExtension
-  } = extension;
-  const safeConnection = sanitizeChromeExtensionConnectionForOutput(readRecord(connection));
+  const connection = sanitizeChromeExtensionConnectionForOutput(readRecord(extension.connection));
 
   return compactRecord({
-    ...safeExtension,
-    ...(safeConnection ? { connection: safeConnection } : {})
+    state: readString(extension.state),
+    reason: readString(extension.reason),
+    liveConnection: readString(extension.liveConnection),
+    nextAction: readString(extension.nextAction),
+    capabilities: readRecord(extension.capabilities),
+    pageSafety: readRecord(extension.pageSafety),
+    pageControl: readRecord(extension.pageControl),
+    hostPolicy: readRecord(extension.hostPolicy),
+    ...(connection ? { connection } : {})
   });
 }
 
@@ -1942,17 +1935,17 @@ function sanitizeChromeExtensionConnectionForOutput(
     return undefined;
   }
 
-  const {
-    pageObservation: _pageObservation,
-    pageActionResult: _pageActionResult,
-    pageScreenshot: _pageScreenshot,
-    pageTabs: _pageTabs,
-    latestCommand: _latestCommand,
-    pageControl: _pageControl,
-    ...safeConnection
-  } = connection;
-
-  return safeConnection;
+  return compactRecord({
+    state: readString(connection.state),
+    liveConnection: readString(connection.liveConnection),
+    path: readString(connection.path),
+    reason: readString(connection.reason),
+    ageSeconds: readNumber(connection.ageSeconds),
+    observedAt: readString(connection.observedAt),
+    launchOrigin: readString(connection.launchOrigin),
+    messageType: readString(connection.messageType),
+    requestId: readString(connection.requestId)
+  });
 }
 
 function createChromeExtensionStatusWithPageCapabilities(
