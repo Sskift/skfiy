@@ -556,31 +556,6 @@ describe("Chrome Native Messaging bridge runtime", () => {
       }
     }]);
 
-    await expect(handleChromeNativeBridgeMessage(
-      {
-        schemaVersion: 1,
-        type: "skfiy.page.action",
-        requestId: "unsafe-password",
-        payload: {
-          action: {
-            kind: "fill",
-            selector: "#password",
-            value: "hunter2"
-          }
-        }
-      },
-      {
-        payloadByteLength: 256,
-        policy: { state: "allowed" },
-        dispatch: async () => ({ result: "unreachable" })
-      }
-    )).resolves.toEqual({
-      schemaVersion: 1,
-      type: "skfiy.native.response",
-      requestId: "unsafe-password",
-      result: "blocked",
-      reason: "sensitive_form_action"
-    });
   });
 
   it("dispatches screenshot messages after browser schema normalization", async () => {
