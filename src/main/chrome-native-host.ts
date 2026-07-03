@@ -6,6 +6,11 @@ import {
   readChromeHostPolicyState,
   type ChromeHostPolicyIo
 } from "./chrome-host-policy.js";
+import {
+  readBooleanValue as readBoolean,
+  readFiniteNumberValue as readFiniteNumber,
+  readRecord
+} from "./record-utils.js";
 
 export const CHROME_NATIVE_HOST_NAME = "com.sskift.skfiy";
 const CHROME_NATIVE_MESSAGE_SCHEMA_VERSION = 1;
@@ -1031,14 +1036,6 @@ function readBoundedString(value: unknown, maxLength = 500): string | undefined 
   return value.length > maxLength ? value.slice(0, maxLength) : value;
 }
 
-function readFiniteNumber(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
-}
-
-function readBoolean(value: unknown): boolean | undefined {
-  return typeof value === "boolean" ? value : undefined;
-}
-
 function summarizePageActionResultForHeartbeat(value: unknown): Record<string, unknown> | undefined {
   const record = readRecord(value);
   if (!record) {
@@ -1180,12 +1177,6 @@ function summarizeLatestCommandState(value: unknown): ChromeExtensionCommandStat
 
   return summary.messageType && summary.requestId
     ? summary
-    : undefined;
-}
-
-function readRecord(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
     : undefined;
 }
 

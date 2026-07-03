@@ -78,6 +78,12 @@ import { DesktopHelperClient } from "./computer-use/desktop-helper.js";
 import type {
   PermissionSummary
 } from "./computer-use/types.js";
+import {
+  readBooleanValue as readBoolean,
+  readFiniteNumberValue as readNumber,
+  readRecord,
+  readStringValue as readString
+} from "./record-utils.js";
 
 type ChromePageControlSubcommand = ChromeExtensionPageControlInput["action"];
 const DEFAULT_DASHBOARD_URL = "http://127.0.0.1:8787/";
@@ -1707,18 +1713,6 @@ function readBlockers(check: Record<string, unknown>): Array<Record<string, unkn
     : [];
 }
 
-function readString(value: unknown): string | undefined {
-  return typeof value === "string" ? value : undefined;
-}
-
-function readBoolean(value: unknown): boolean | undefined {
-  return typeof value === "boolean" ? value : undefined;
-}
-
-function readNumber(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
-}
-
 function readStringArray(value: unknown): string[] {
   return Array.isArray(value)
     ? value.filter((item): item is string => typeof item === "string")
@@ -2807,12 +2801,6 @@ async function readCodeSignatureStatus({
   return {
     state: "valid"
   };
-}
-
-function readRecord(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : undefined;
 }
 
 function openDashboardUrl(url: string): Promise<void> {

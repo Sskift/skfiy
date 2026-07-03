@@ -5,6 +5,12 @@ import {
   RUNTIME_SNAPSHOT_SCHEMA_VERSION,
   RUNTIME_TURN_MARKER_SCHEMA_VERSION
 } from "./runtime-snapshot.js";
+import {
+  readBooleanValue as readBoolean,
+  readFiniteNumberValue as readNumber,
+  readRecord,
+  readStringValue as readString
+} from "./record-utils.js";
 
 const RUNTIME_STATE_SKEW_SECONDS = 5;
 const RECENT_RUNTIME_TURN_MARKER_SECONDS = 300;
@@ -513,10 +519,6 @@ function sanitizeRuntimeStateString(value: string): string {
     .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/g, "Bearer [redacted]");
 }
 
-function readString(value: unknown): string | undefined {
-  return typeof value === "string" ? value : undefined;
-}
-
 function readRuntimeStateSourceKind(
   ...records: Array<Record<string, unknown> | undefined>
 ): "live" | "smoke" | undefined {
@@ -528,20 +530,6 @@ function readRuntimeStateSourceKind(
   }
 
   return undefined;
-}
-
-function readNumber(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
-}
-
-function readBoolean(value: unknown): boolean | undefined {
-  return typeof value === "boolean" ? value : undefined;
-}
-
-function readRecord(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : undefined;
 }
 
 function compactRecord<T extends Record<string, unknown>>(record: T): Record<string, unknown> {

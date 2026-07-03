@@ -12,7 +12,7 @@ import {
   createDashboardBuildIdentity,
   normalizeDashboardBuildIdentity
 } from "./dashboard-runtime-identity.js";
-import { readRecord } from "./dashboard-record-utils.js";
+import { readRecord } from "./record-utils.js";
 import {
   readDashboardBrowserContextStatus,
   readDashboardPageControlStatus

@@ -1,4 +1,8 @@
 import { readChromePageControlOperatorNextAction } from "../shared/chrome-page-control.js";
+import {
+  readNonEmptyStringValue as readOptionalString,
+  readRecord
+} from "./record-utils.js";
 
 export type BrowserPageContextState =
   | "ready"
@@ -171,16 +175,4 @@ function normalizeConnectionStateForContext(value: string | undefined): BrowserP
   }
 
   return readBrowserPageContextState(value);
-}
-
-function readRecord(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : undefined;
-}
-
-function readOptionalString(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim().length > 0
-    ? value.trim()
-    : undefined;
 }

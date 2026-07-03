@@ -5,7 +5,7 @@ import {
 import {
   readNonEmptyStringValue,
   readRecord
-} from "./dashboard-record-utils.js";
+} from "./record-utils.js";
 import {
   readChromePageControlOperatorNextAction as readDashboardPageControlOperatorNextAction
 } from "../shared/chrome-page-control.js";

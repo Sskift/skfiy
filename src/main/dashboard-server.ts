@@ -40,7 +40,7 @@ import {
 import { createChromeExtensionWakeUrl } from "./chrome-extension-wake.js";
 import {
   readRecord
-} from "./dashboard-record-utils.js";
+} from "./record-utils.js";
 import {
   isDashboardPageControlUnsupportedPage
 } from "./dashboard-browser-context-status.js";

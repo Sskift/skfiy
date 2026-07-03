@@ -16,7 +16,7 @@ import {
 import {
   createDashboardBrowserContextSummary
 } from "./dashboard-browser-context-status.js";
-import { readRecord } from "./dashboard-record-utils.js";
+import { readRecord } from "./record-utils.js";
 import type { DashboardWorkspaceIo } from "./dashboard-data.js";
 
 type DashboardChromeHostPolicySource =

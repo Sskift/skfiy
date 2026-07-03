@@ -1,3 +1,5 @@
+import { readRecord } from "./record-utils.js";
+
 const CHROME_BROWSER_OBSERVE_TYPE = "skfiy.page.observe";
 const CHROME_BROWSER_ACTION_TYPE = "skfiy.page.action";
 const CHROME_BROWSER_SCREENSHOT_TYPE = "skfiy.page.screenshot";
@@ -173,12 +175,6 @@ function normalizePageActionMessage(
       }
     }
   };
-}
-
-function readRecord(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : undefined;
 }
 
 function hasActionTarget(action: Record<string, unknown>): boolean {

@@ -7,6 +7,11 @@ import {
   createTmuxSupervisionClient,
   type RunTmuxCommand
 } from "./tmux-supervision-client.js";
+import {
+  readBooleanValue as readBoolean,
+  readRecord,
+  readStringValue as readString
+} from "./record-utils.js";
 
 const MONEY_RUN_SESSION_NAME = "money-run";
 const MONEY_RUN_STATUS_SOURCE = "tmux-read-only-probe";
@@ -135,20 +140,6 @@ export async function readMoneyRunStatusForStatus(): Promise<Record<string, unkn
       reason: readErrorMessage(error)
     });
   }
-}
-
-function readRecord(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : undefined;
-}
-
-function readString(value: unknown): string | undefined {
-  return typeof value === "string" ? value : undefined;
-}
-
-function readBoolean(value: unknown): boolean | undefined {
-  return typeof value === "boolean" ? value : undefined;
 }
 
 function createMoneyRunProbeFailure({
