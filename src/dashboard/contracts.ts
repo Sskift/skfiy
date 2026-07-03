@@ -42,7 +42,6 @@ export interface DashboardSnapshot {
   runtimeHealth: Record<string, unknown>;
   permissions: Record<string, unknown>;
   currentTurn: Record<string, unknown>;
-  replay: Record<string, unknown>;
   alerts: Array<Record<string, unknown>>;
 }
 

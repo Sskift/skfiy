@@ -76,12 +76,6 @@ describe("dashboard snapshot data", () => {
       targetApp: "Finder",
       latestAction: { command: "echo token=current-secret" }
     };
-    const replay = {
-      state: "available",
-      actionCount: 3,
-      latestMessage: "Replay token=replay-secret",
-      actions: [{ command: "echo token=replay-secret" }]
-    };
     const snapshot = createDashboardSnapshot({
       generatedAt: "2026-06-20T00:00:00.000Z",
       descriptor: createDashboardDescriptor({ port: 8787 }),
@@ -101,8 +95,7 @@ describe("dashboard snapshot data", () => {
           reason: "Runtime Chrome extension connection is not probed yet."
         }
       },
-      currentTurn,
-      replay
+      currentTurn
     });
 
     expect(snapshot.runtimeHealth).toMatchObject({
@@ -118,7 +111,6 @@ describe("dashboard snapshot data", () => {
       }
     });
     expect(snapshot.currentTurn.command).toBe("整理 Finder 当前文件夹 redacted=[redacted]");
-    expect(snapshot.replay.latestMessage).toBe("Replay redacted=[redacted]");
     expect(snapshot.alerts).toEqual(expect.arrayContaining([
       expect.objectContaining({ code: "desktop-session-blocked" }),
       expect.objectContaining({ code: "desktop-session-loginwindow" }),
@@ -127,7 +119,6 @@ describe("dashboard snapshot data", () => {
       expect.objectContaining({ code: "chrome-extension-not-connected" })
     ]));
     expect(JSON.stringify(snapshot)).not.toContain("current-secret");
-    expect(JSON.stringify(snapshot)).not.toContain("replay-secret");
   });
 
   it("adds precise stale heartbeat and missing TCC alerts for operator dashboards", () => {

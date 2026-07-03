@@ -4,8 +4,7 @@ import path from "node:path";
 import type { DashboardDescriptor } from "./dashboard-status.js";
 import {
   createRuntimeState,
-  summarizeRuntimeCurrentTurn,
-  summarizeRuntimeReplay
+  summarizeRuntimeCurrentTurn
 } from "./runtime-state.js";
 import {
   compareDashboardRuntimeIdentity,
@@ -30,7 +29,6 @@ export interface DashboardSnapshotInput {
   descriptor: DashboardDescriptor;
   status?: Record<string, unknown>;
   currentTurn?: Record<string, unknown>;
-  replay?: Record<string, unknown>;
 }
 
 export interface DashboardWorkspaceIo {
@@ -63,7 +61,6 @@ export interface DashboardSnapshot {
   runtimeHealth: Record<string, unknown>;
   permissions: Record<string, unknown>;
   currentTurn: Record<string, unknown>;
-  replay: Record<string, unknown>;
   alerts: Array<Record<string, unknown>>;
 }
 
@@ -71,8 +68,7 @@ export function createDashboardSnapshot({
   generatedAt = new Date().toISOString(),
   descriptor,
   status = {},
-  currentTurn = { state: "idle" },
-  replay = { state: "empty" }
+  currentTurn = { state: "idle" }
 }: DashboardSnapshotInput): DashboardSnapshot {
   const permissions = readRecord(status.permissions) ?? createUnknownPermissions();
   const runtimeSnapshot = readRecord(status.runtimeSnapshot);
@@ -115,7 +111,6 @@ export function createDashboardSnapshot({
     runtimeHealth,
     permissions,
     currentTurn: summarizeRuntimeCurrentTurn(currentTurn),
-    replay: summarizeRuntimeReplay(replay),
     alerts: createDashboardAlerts({
       permissions,
       runtimeHealth
@@ -195,8 +190,7 @@ export function createDashboardWorkspaceSnapshot({
       permissions: readWorkspacePermissions(helperPath, helperInstalled, io),
       runtimeSnapshot: runtimeSnapshot.status
     },
-    currentTurn: runtimeSnapshot.currentTurn,
-    replay: runtimeSnapshot.replay
+    currentTurn: runtimeSnapshot.currentTurn
   });
 
   return snapshot;
@@ -234,7 +228,6 @@ function readWorkspaceRuntimeSnapshot(
   observedAt: string
 ): {
   currentTurn: Record<string, unknown>;
-  replay: Record<string, unknown>;
   status: Record<string, unknown>;
 } {
   return createRuntimeState({

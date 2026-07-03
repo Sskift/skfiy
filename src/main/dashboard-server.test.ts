@@ -123,7 +123,6 @@ function createChromeControlDashboardSnapshot({
     },
     permissions: {},
     currentTurn: { state: "idle" },
-    replay: { state: "empty" },
     alerts: []
   };
 }

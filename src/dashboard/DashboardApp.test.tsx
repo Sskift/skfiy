@@ -33,9 +33,6 @@ const snapshot: DashboardSnapshot = {
     state: "idle",
     latestMessage: "你好，我在。"
   },
-  replay: {
-    state: "empty"
-  },
   alerts: []
 };
 
