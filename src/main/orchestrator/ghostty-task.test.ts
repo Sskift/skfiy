@@ -22,6 +22,13 @@ type MockDesktopClient = DesktopClient & {
   getPermissions: ReturnType<typeof vi.fn<() => Promise<PermissionSummary>>>;
   ocrImage: ReturnType<typeof vi.fn>;
 };
+type GhosttyActionMockResult = DesktopActionResult | Promise<DesktopActionResult>;
+type GhosttyActionMocks = {
+  open?: (action: Extract<DesktopExecutableAction, { type: "open_ghostty_session" }>) => GhosttyActionMockResult;
+  observe?: (action: Extract<DesktopExecutableAction, { type: "observe_app" }>) => GhosttyActionMockResult;
+  fallback?: (action: DesktopExecutableAction) => GhosttyActionMockResult;
+};
+type OcrLabels = NonNullable<DesktopAppState["ocrLabels"]>;
 
 async function collectEvents(
   task: AsyncGenerator<{ type: string }>
@@ -140,6 +147,28 @@ function createDesktopClient(): MockDesktopClient {
   };
 
   return client;
+}
+
+function mockGhosttyActions(client: MockDesktopClient, mocks: GhosttyActionMocks): void {
+  client.executeAction.mockImplementation(async (action: DesktopExecutableAction): Promise<DesktopActionResult> => {
+    if (action.type === "open_ghostty_session") {
+      return mocks.open?.(action) ?? createOpenGhosttySessionResult();
+    }
+    if (action.type === "observe_app") {
+      return mocks.observe?.(action) ?? createGhosttyObservation(action);
+    }
+    return mocks.fallback?.(action) ?? { ok: true };
+  });
+}
+
+function mockOcrLabels(
+  client: MockDesktopClient,
+  readBeforeLabels: () => OcrLabels,
+  readAfterLabels: () => OcrLabels = () => [createCompletionLabel(client.executeAction.mock.calls)]
+): void {
+  client.ocrImage.mockImplementation(async (inputPath: string) => ({
+    labels: inputPath.includes("after") ? readAfterLabels() : readBeforeLabels()
+  }));
 }
 
 function createScreenshotPath(stage: "before" | "after"): string {
@@ -353,18 +382,14 @@ describe("runGhosttyCommandTask", () => {
 
   it("adds OCR labels to screenshot observations without turning OCR into a desktop action", async () => {
     const client = createDesktopClient();
-    client.ocrImage.mockImplementation(async (inputPath: string) => ({
-      labels: inputPath.includes("after")
-        ? [createCompletionLabel(client.executeAction.mock.calls)]
-        : [
-            createReadyLabel(),
-            {
-              text: "pwd",
-              confidence: 0.88,
-              bounds: { x: 36, y: 88, width: 42, height: 18 }
-            }
-          ]
-    }));
+    mockOcrLabels(client, () => [
+      createReadyLabel(),
+      {
+        text: "pwd",
+        confidence: 0.88,
+        bounds: { x: 36, y: 88, width: 42, height: 18 }
+      }
+    ]);
 
     const events = await runPwdTask(client);
 
@@ -471,21 +496,9 @@ describe("runGhosttyCommandTask", () => {
 
   it("reinitializes the skfiy shell once when the ready marker is missing after launch", async () => {
     const client = createDesktopClient();
-    client.ocrImage.mockImplementation(async (inputPath: string) => {
-      const initTypeCount = countShellInitializations(client);
-
-      if (inputPath.includes("before")) {
-        return {
-          labels: initTypeCount < 2
-            ? []
-            : [createReadyLabel()]
-        };
-      }
-
-      return {
-        labels: [createCompletionLabel(client.executeAction.mock.calls)]
-      };
-    });
+    mockOcrLabels(client, () =>
+      countShellInitializations(client) < 2 ? [] : [createReadyLabel()]
+    );
 
     const events = await runPwdTask(client);
     const typedTexts = readTypedTexts(client.executeAction.mock.calls);
@@ -502,13 +515,12 @@ describe("runGhosttyCommandTask", () => {
     let openCount = 0;
     let brokenReadyObservationSeen = false;
 
-    client.executeAction.mockImplementation(async (action: DesktopExecutableAction) => {
-      if (action.type === "open_ghostty_session") {
+    mockGhosttyActions(client, {
+      open: () => {
         openCount += 1;
         return createOpenGhosttySessionResult(openCount === 1 ? SHELL_PID : 54599);
-      }
-
-      if (action.type === "observe_app") {
+      },
+      observe: (action) => {
         const initTypeCount = countShellInitializations(client);
 
         if (openCount === 1 && initTypeCount >= 2 && !brokenReadyObservationSeen) {
@@ -523,24 +535,10 @@ describe("runGhosttyCommandTask", () => {
 
         return createGhosttyObservation(action);
       }
-
-      return { ok: true };
     });
-    client.ocrImage.mockImplementation(async (inputPath: string) => {
-      if (inputPath.includes("after")) {
-        return {
-          labels: [createCompletionLabel(client.executeAction.mock.calls)]
-        };
-      }
-
-      const initTypeCount = countShellInitializations(client);
-
-      return {
-        labels: initTypeCount >= 2
-          ? [createReadyLabel()]
-          : []
-      };
-    });
+    mockOcrLabels(client, () =>
+      countShellInitializations(client) >= 2 ? [createReadyLabel()] : []
+    );
 
     const events = await runPwdTask(client);
     const actions = readExecutedActions(client);
@@ -577,11 +575,7 @@ describe("runGhosttyCommandTask", () => {
 
   it("fails after submission when the completion marker is not observed", async () => {
     const client = createDesktopClient();
-    client.ocrImage.mockImplementation(async (inputPath: string) => ({
-      labels: inputPath.includes("before")
-        ? [createReadyLabel()]
-        : []
-    }));
+    mockOcrLabels(client, () => [createReadyLabel()], () => []);
 
     const events = await runPwdTask(client);
 
@@ -597,21 +591,13 @@ describe("runGhosttyCommandTask", () => {
     const client = createDesktopClient();
     let afterObservationCount = 0;
 
-    client.ocrImage.mockImplementation(async (inputPath: string) => {
-      if (inputPath.includes("before")) {
-        return {
-          labels: [createReadyLabel()]
-        };
-      }
-
+    mockOcrLabels(client, () => [createReadyLabel()], () => {
       afterObservationCount += 1;
       if (afterObservationCount < 2) {
-        return { labels: [] };
+        return [];
       }
 
-      return {
-        labels: [createCompletionLabel(client.executeAction.mock.calls)]
-      };
+      return [createCompletionLabel(client.executeAction.mock.calls)];
     });
 
     const events = await runPwdTask(client);
@@ -622,20 +608,16 @@ describe("runGhosttyCommandTask", () => {
 
   it("accepts an OCR completion marker when the zero status is read as a letter O", async () => {
     const client = createDesktopClient();
-    client.ocrImage.mockImplementation(async (inputPath: string) => ({
-      labels: inputPath.includes("before")
-        ? [createReadyLabel()]
-        : (() => {
-            const markerSuffix =
-              readLatestCompletionMarker(client.executeAction.mock.calls)?.replace(/^SKFIY_DONE_/, "")
-              ?? "A";
-            return [{
-              text: `SKFIY DONE ${markerSuffix} STATUS O`,
-              confidence: 0.5,
-              bounds: { x: 36, y: 420, width: 220, height: 18 }
-            }];
-          })()
-    }));
+    mockOcrLabels(client, () => [createReadyLabel()], () => {
+      const markerSuffix =
+        readLatestCompletionMarker(client.executeAction.mock.calls)?.replace(/^SKFIY_DONE_/, "")
+        ?? "A";
+      return [{
+        text: `SKFIY DONE ${markerSuffix} STATUS O`,
+        confidence: 0.5,
+        bounds: { x: 36, y: 420, width: 220, height: 18 }
+      }];
+    });
 
     const events = await runPwdTask(client);
 
@@ -647,11 +629,7 @@ describe("runGhosttyCommandTask", () => {
 
   it("pauses before typing when OCR reveals sensitive terminal content", async () => {
     const client = createDesktopClient();
-    client.ocrImage.mockImplementation(async (inputPath: string) => ({
-      labels: inputPath.includes("before")
-        ? [createSensitiveLabel("Enter API token")]
-        : []
-    }));
+    mockOcrLabels(client, () => [createSensitiveLabel("Enter API token")], () => []);
 
     const events = await runPwdTask(client);
 
@@ -661,20 +639,14 @@ describe("runGhosttyCommandTask", () => {
   it("rechecks sensitive OCR content after recovering the target app", async () => {
     const client = createDesktopClient();
     let observeCount = 0;
-    client.executeAction.mockImplementation(async (action: DesktopExecutableAction): Promise<DesktopActionResult> => {
-      if (action.type === "open_ghostty_session") {
-        return createOpenGhosttySessionResult();
-      }
-
-      if (action.type === "observe_app") {
+    mockGhosttyActions(client, {
+      observe: (action) => {
         observeCount += 1;
         return createGhosttyObservation(action, {
           isActive: observeCount > 1,
           frontmostBundleId: observeCount > 1 ? "com.mitchellh.ghostty" : "com.apple.finder",
         });
       }
-
-      return { ok: true };
     });
     client.ocrImage.mockImplementation(async () => ({
       labels: observeCount > 1
@@ -774,12 +746,8 @@ describe("runGhosttyCommandTask", () => {
   it("stops before typing when aborted after the before screenshot", async () => {
     const client = createDesktopClient();
     const controller = new AbortController();
-    client.executeAction.mockImplementation(async (action: DesktopExecutableAction) => {
-      if (action.type === "open_ghostty_session") {
-        return createOpenGhosttySessionResult();
-      }
-
-      if (action.type === "observe_app") {
+    mockGhosttyActions(client, {
+      observe: (action) => {
         controller.abort();
         return {
           bundleId: action.bundleId,
@@ -789,8 +757,6 @@ describe("runGhosttyCommandTask", () => {
           screenshotPath: action.screenshotOutputPath
         };
       }
-
-      return { ok: true };
     });
 
     const events = await collectEvents(
@@ -813,18 +779,12 @@ describe("runGhosttyCommandTask", () => {
 
   it("asks for confirmation instead of typing when the observed Ghostty window is unsafe", async () => {
     const client = createDesktopClient();
-    client.executeAction.mockImplementation(async (action: DesktopExecutableAction) => {
-      if (action.type === "open_ghostty_session") {
-        return createOpenGhosttySessionResult();
-      }
-
-      if (action.type === "observe_app") {
+    mockGhosttyActions(client, {
+      observe: (action) => {
         return createGhosttyObservation(action, {
           windows: [createGhosttyWindow({ title: "Codex" })]
         });
       }
-
-      return { ok: true };
     });
 
     const events = await runPwdTask(client);
@@ -885,20 +845,14 @@ describe("runGhosttyCommandTask", () => {
   it("recovers by reactivating when the before screenshot is not frontmost", async () => {
     const client = createDesktopClient();
     let observeCount = 0;
-    client.executeAction.mockImplementation(async (action: DesktopExecutableAction) => {
-      if (action.type === "open_ghostty_session") {
-        return createOpenGhosttySessionResult();
-      }
-
-      if (action.type === "observe_app") {
+    mockGhosttyActions(client, {
+      observe: (action) => {
         observeCount += 1;
         return createGhosttyObservation(action, {
           isActive: observeCount > 1,
           frontmostBundleId: observeCount === 1 ? "com.apple.finder" : "com.mitchellh.ghostty",
         });
       }
-
-      return { ok: true };
     });
 
     const events = await runPwdTask(client);
@@ -920,35 +874,19 @@ describe("runGhosttyCommandTask", () => {
     const client = createDesktopClient();
     let observeCount = 0;
 
-    client.executeAction.mockImplementation(async (action: DesktopExecutableAction) => {
-      if (action.type === "open_ghostty_session") {
-        return createOpenGhosttySessionResult();
-      }
-
-      if (action.type === "observe_app") {
+    mockGhosttyActions(client, {
+      observe: (action) => {
         observeCount += 1;
         return createGhosttyObservation(action, {
           isActive: observeCount !== 2,
           frontmostBundleId: observeCount === 2 ? "com.openai.codex" : "com.mitchellh.ghostty",
         });
       }
-
-      return { ok: true };
     });
-    client.ocrImage.mockImplementation(async (inputPath: string) => {
-      if (inputPath.includes("after")) {
-        return {
-          labels: [createCompletionLabel(client.executeAction.mock.calls)]
-        };
-      }
-
+    mockOcrLabels(client, () => {
       const observedBeforeCount = readExecutedActions(client).filter((action) => action.type === "observe_app").length;
 
-      return {
-        labels: observedBeforeCount >= 2
-          ? [createReadyLabel()]
-          : []
-      };
+      return observedBeforeCount >= 2 ? [createReadyLabel()] : [];
     });
 
     const events = await runPwdTask(client);
@@ -964,13 +902,12 @@ describe("runGhosttyCommandTask", () => {
     const client = createDesktopClient();
     let openCount = 0;
     let observeCount = 0;
-    client.executeAction.mockImplementation(async (action: DesktopExecutableAction) => {
-      if (action.type === "open_ghostty_session") {
+    mockGhosttyActions(client, {
+      open: () => {
         openCount += 1;
         return createOpenGhosttySessionResult(openCount === 1 ? SHELL_PID : 54599);
-      }
-
-      if (action.type === "observe_app") {
+      },
+      observe: (action) => {
         observeCount += 1;
         if (observeCount === 1) {
           return createGhosttyObservation(action, {
@@ -983,8 +920,6 @@ describe("runGhosttyCommandTask", () => {
 
         return createGhosttyObservation(action);
       }
-
-      return { ok: true };
     });
 
     const events = await runPwdTask(client);
@@ -1017,12 +952,8 @@ describe("runGhosttyCommandTask", () => {
   it("asks for confirmation when the after screenshot no longer observes the owned session", async () => {
     const client = createDesktopClient();
     let observeCount = 0;
-    client.executeAction.mockImplementation(async (action: DesktopExecutableAction) => {
-      if (action.type === "open_ghostty_session") {
-        return createOpenGhosttySessionResult();
-      }
-
-      if (action.type === "observe_app") {
+    mockGhosttyActions(client, {
+      observe: (action) => {
         observeCount += 1;
         return createGhosttyObservation(action, {
           pid: observeCount === 1 ? action.pid : 12345,
@@ -1031,8 +962,6 @@ describe("runGhosttyCommandTask", () => {
           })]
         });
       }
-
-      return { ok: true };
     });
 
     const events = await runPwdTask(client);
