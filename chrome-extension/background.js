@@ -6,7 +6,11 @@ import {
   LAST_SENSITIVE_PAUSE_KEY,
   MESSAGE_SCHEMA_VERSION,
   MESSAGE_TYPES,
-  NATIVE_MESSAGING_HOST_NAME
+  NATIVE_MESSAGING_HOST_NAME,
+  hasActiveCurrentTurnGrant,
+  readNumber,
+  readRecord,
+  readString
 } from "./protocol.js";
 const HOST_POLICY_SYNC_REQUEST_PREFIX = "host-policy-sync";
 const NATIVE_MESSAGE_TIMEOUT_MS = 3_000;
@@ -1015,20 +1019,6 @@ function decideHostPolicy(policy, host) {
   return { decision: policy.defaultMode, reason: "default_policy" };
 }
 
-function hasActiveCurrentTurnGrant(policy, host) {
-  if (!Array.isArray(policy.currentTurnGrants)) {
-    return false;
-  }
-
-  const now = Date.now();
-  return policy.currentTurnGrants.some((grant) =>
-    grant
-    && grant.host === host
-    && typeof grant.expiresAt === "string"
-    && Date.parse(grant.expiresAt) > now
-  );
-}
-
 function normalizeSyncTrigger(trigger) {
   if (typeof trigger !== "string" || trigger.trim().length === 0) {
     return "manual";
@@ -1440,7 +1430,7 @@ function readWakeDirective(url) {
 }
 
 function normalizeWakeDirective(directive) {
-  const record = readObject(directive) ?? {};
+  const record = readRecord(directive) ?? {};
   const targetTabId = Number.isInteger(record.targetTabId) ? record.targetTabId : undefined;
   const dy = Number.isFinite(record.dy) ? record.dy : 0;
 
@@ -1601,26 +1591,12 @@ async function closeWakeTab(directive) {
   }
 }
 
-function readObject(value) {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? value
-    : undefined;
-}
-
 function readPageObservation(response) {
-  const snapshot = readObject(response?.snapshot);
+  const snapshot = readRecord(response?.snapshot);
   if (snapshot) {
     return snapshot;
   }
-  return readObject(response?.pageObservation);
-}
-
-function readString(value) {
-  return typeof value === "string" && value.length > 0 ? value : undefined;
-}
-
-function readNumber(value) {
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+  return readRecord(response?.pageObservation);
 }
 
 function createWakePageControlRequest(directive) {
@@ -1669,15 +1645,15 @@ function createWakePageControlRequest(directive) {
 }
 
 function summarizeWakePageActionResult(response, targetTabId, action, requestId) {
-  const record = readObject(response) ?? {};
+  const record = readRecord(response) ?? {};
   const actionName = readString(record.action) ?? readString(action?.kind);
   const selector = readString(record.selector) ?? readString(action?.selector);
   const deltaY = readNumber(record.deltaY) ?? readNumber(action?.deltaY);
   const result = readString(record.result) ?? "blocked";
-  const reason = readString(record.reason) ?? (readObject(response) ? undefined : "page_action_no_response");
+  const reason = readString(record.reason) ?? (readRecord(response) ? undefined : "page_action_no_response");
   const code = readString(record.code);
   const message = readString(record.message);
-  const chromeHostPermission = readObject(record.chromeHostPermission);
+  const chromeHostPermission = readRecord(record.chromeHostPermission);
 
   return {
     type: readString(record.type) ?? MESSAGE_TYPES.PAGE_ACTION_RESULT,
@@ -1695,7 +1671,7 @@ function summarizeWakePageActionResult(response, targetTabId, action, requestId)
 }
 
 function summarizeWakePageScreenshot(response, targetTabId) {
-  const record = readObject(response) ?? {};
+  const record = readRecord(response) ?? {};
   const dataUrl = readString(record.dataUrl);
   const hasDataUrl = Boolean(dataUrl);
 

@@ -3,7 +3,11 @@ import {
   HOST_POLICY_STORAGE_KEY,
   LAST_SENSITIVE_PAUSE_KEY,
   MESSAGE_SCHEMA_VERSION,
-  MESSAGE_TYPES
+  MESSAGE_TYPES,
+  hasActiveCurrentTurnGrant,
+  readNumber,
+  readRecord,
+  readString
 } from "./protocol.js";
 
 const DEFAULT_POLICY_LABEL = "Ask by default";
@@ -33,20 +37,6 @@ function labelForPolicy(policy, host) {
     return "Allowed this turn";
   }
   return DEFAULT_POLICY_LABEL;
-}
-
-function hasActiveCurrentTurnGrant(policy, host) {
-  if (!Array.isArray(policy?.currentTurnGrants)) {
-    return false;
-  }
-
-  const now = Date.now();
-  return policy.currentTurnGrants.some((grant) =>
-    grant
-    && grant.host === host
-    && typeof grant.expiresAt === "string"
-    && Date.parse(grant.expiresAt) > now
-  );
 }
 
 function formatPolicyReason(hostPolicy) {
@@ -848,18 +838,6 @@ function createPageControlRequestFromWake() {
       action
     }
   };
-}
-
-function readRecord(value) {
-  return value && typeof value === "object" && !Array.isArray(value) ? value : undefined;
-}
-
-function readString(value) {
-  return typeof value === "string" && value.length > 0 ? value : undefined;
-}
-
-function readNumber(value) {
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
 function summarizePageScreenshot(response, targetTabId) {

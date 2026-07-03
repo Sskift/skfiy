@@ -9,6 +9,34 @@ export const HOST_POLICY_SHAPE = Object.freeze({
   blockedHosts: []
 });
 
+export function hasActiveCurrentTurnGrant(policy, host) {
+  if (!Array.isArray(policy?.currentTurnGrants)) {
+    return false;
+  }
+
+  const now = Date.now();
+  return policy.currentTurnGrants.some((grant) =>
+    grant
+    && grant.host === host
+    && typeof grant.expiresAt === "string"
+    && Date.parse(grant.expiresAt) > now
+  );
+}
+
+export function readRecord(value) {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value
+    : undefined;
+}
+
+export function readString(value) {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+export function readNumber(value) {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
 export const MESSAGE_TYPES = Object.freeze({
   PAGE_OBSERVE: "skfiy.page.observe",
   PAGE_OBSERVE_RESULT: "skfiy.page.observe_result",

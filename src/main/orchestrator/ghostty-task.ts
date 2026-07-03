@@ -71,6 +71,14 @@ export interface GhosttyTaskOptions {
 }
 
 type ObserveBeforeResult = { before: DesktopAppState; sessionInitialized: boolean };
+type BeforeRecoveryResult =
+  | {
+      status: "continue";
+      session: OpenGhosttySessionResult;
+      sessionInitialized: boolean;
+      recoveryAction?: "activate" | "open";
+    }
+  | { status: "stop" };
 
 export async function* runGhosttyCommandTask(
   client: DesktopClient,
@@ -195,54 +203,24 @@ export async function* runGhosttyCommandTask(
     return;
   }
 
-  const beforeRecovery = decideAppRecovery(before, createGhosttyRecoveryTarget(session.pid));
-  if (beforeRecovery.type === "recover") {
-    yield {
-      type: "recovery_attempted",
-      stage: "before",
-      action: beforeRecovery.action,
-      reason: beforeRecovery.reason
-    };
-
-    if (beforeRecovery.action === "open") {
-      session = await openGhosttySession(client);
-      sessionInitialized = false;
-      yield {
-        type: "session_opened",
-        appName: GHOSTTY_APP_NAME,
-        title: session.title,
-        pid: session.pid
-      };
-
-      if (isAborted(options.signal)) {
-        return;
-      }
-    }
-
-    const recoveryActivationFailure = await activateGhosttySession(client, session, options.signal);
-    if (recoveryActivationFailure) {
-      yield {
-        type: "verification_failed",
-        stage: "before",
-        reason: recoveryActivationFailure
-      };
-      return;
-    }
-
-    if (beforeRecovery.action === "open") {
-      yield {
-        type: "app_activated",
-        appName: GHOSTTY_APP_NAME,
-        bundleId: session.bundleId,
-        pid: session.pid
-      };
-    }
-
+  const beforeRecovery = yield* recoverBeforeIfNeeded(
+    client,
+    before,
+    session,
+    options.signal,
+    sessionInitialized
+  );
+  if (beforeRecovery.status === "stop") {
+    return;
+  }
+  session = beforeRecovery.session;
+  sessionInitialized = beforeRecovery.sessionInitialized;
+  if (beforeRecovery.recoveryAction) {
     if (isAborted(options.signal)) {
       return;
     }
 
-    if (beforeRecovery.action === "open") {
+    if (beforeRecovery.recoveryAction === "open") {
       const recoveryInitFailure = await initializeGhosttySession(client, options.signal);
       if (recoveryInitFailure) {
         yield {
@@ -271,13 +249,6 @@ export async function* runGhosttyCommandTask(
       };
       return;
     }
-  } else if (beforeRecovery.type !== "continue") {
-    yield {
-      type: "verification_failed",
-      stage: "before",
-      reason: beforeRecovery.reason
-    };
-    return;
   }
 
   if (isAborted(options.signal)) {
@@ -318,48 +289,20 @@ export async function* runGhosttyCommandTask(
         observation: before
       };
 
-      const readyBeforeRecovery = decideAppRecovery(before, createGhosttyRecoveryTarget(session.pid));
-      if (readyBeforeRecovery.type === "recover") {
-        yield {
-          type: "recovery_attempted",
-          stage: "before",
-          action: readyBeforeRecovery.action,
-          reason: readyBeforeRecovery.reason
-        };
-
-        if (readyBeforeRecovery.action === "open") {
-          session = await openGhosttySession(client);
-          sessionInitialized = false;
-          yield {
-            type: "session_opened",
-            appName: GHOSTTY_APP_NAME,
-            title: session.title,
-            pid: session.pid
-          };
-
-          if (isAborted(options.signal)) {
-            return;
-          }
-        }
-
-        const readyActivationFailure = await activateGhosttySession(client, session, options.signal);
-        if (readyActivationFailure) {
-          yield {
-            type: "verification_failed",
-            stage: "before",
-            reason: readyActivationFailure
-          };
-          return;
-        }
-
-        if (readyBeforeRecovery.action === "open") {
-          yield {
-            type: "app_activated",
-            appName: GHOSTTY_APP_NAME,
-            bundleId: session.bundleId,
-            pid: session.pid
-          };
-
+      const readyBeforeRecovery = yield* recoverBeforeIfNeeded(
+        client,
+        before,
+        session,
+        options.signal,
+        sessionInitialized
+      );
+      if (readyBeforeRecovery.status === "stop") {
+        return;
+      }
+      session = readyBeforeRecovery.session;
+      sessionInitialized = readyBeforeRecovery.sessionInitialized;
+      if (readyBeforeRecovery.recoveryAction) {
+        if (readyBeforeRecovery.recoveryAction === "open") {
           const readyInitFailure = await initializeGhosttySession(client, options.signal);
           if (readyInitFailure) {
             yield {
@@ -415,13 +358,6 @@ export async function* runGhosttyCommandTask(
           };
           return;
         }
-      } else if (readyBeforeRecovery.type !== "continue") {
-        yield {
-          type: "verification_failed",
-          stage: "before",
-          reason: readyBeforeRecovery.reason
-        };
-        return;
       }
 
       const readyBeforeVerificationFailure = readOwnedGhosttySessionFailure(before, session.pid);
@@ -469,48 +405,20 @@ export async function* runGhosttyCommandTask(
         return;
       }
 
-      const retryBeforeRecovery = decideAppRecovery(before, createGhosttyRecoveryTarget(session.pid));
-      if (retryBeforeRecovery.type === "recover") {
-        yield {
-          type: "recovery_attempted",
-          stage: "before",
-          action: retryBeforeRecovery.action,
-          reason: retryBeforeRecovery.reason
-        };
-
-        if (retryBeforeRecovery.action === "open") {
-          session = await openGhosttySession(client);
-          sessionInitialized = false;
-          yield {
-            type: "session_opened",
-            appName: GHOSTTY_APP_NAME,
-            title: session.title,
-            pid: session.pid
-          };
-
-          if (isAborted(options.signal)) {
-            return;
-          }
-        }
-
-        const retryActivationFailure = await activateGhosttySession(client, session, options.signal);
-        if (retryActivationFailure) {
-          yield {
-            type: "verification_failed",
-            stage: "before",
-            reason: retryActivationFailure
-          };
-          return;
-        }
-
-        if (retryBeforeRecovery.action === "open") {
-          yield {
-            type: "app_activated",
-            appName: GHOSTTY_APP_NAME,
-            bundleId: session.bundleId,
-            pid: session.pid
-          };
-
+      const retryBeforeRecovery = yield* recoverBeforeIfNeeded(
+        client,
+        before,
+        session,
+        options.signal,
+        sessionInitialized
+      );
+      if (retryBeforeRecovery.status === "stop") {
+        return;
+      }
+      session = retryBeforeRecovery.session;
+      sessionInitialized = retryBeforeRecovery.sessionInitialized;
+      if (retryBeforeRecovery.recoveryAction) {
+        if (retryBeforeRecovery.recoveryAction === "open") {
           const retryOpenInitFailure = await initializeGhosttySession(client, options.signal);
           if (retryOpenInitFailure) {
             yield {
@@ -559,13 +467,6 @@ export async function* runGhosttyCommandTask(
           };
           return;
         }
-      } else if (retryBeforeRecovery.type !== "continue") {
-        yield {
-          type: "verification_failed",
-          stage: "before",
-          reason: retryBeforeRecovery.reason
-        };
-        return;
       }
 
       const retryBeforeVerificationFailure = readOwnedGhosttySessionFailure(before, session.pid);
@@ -724,6 +625,78 @@ async function activateGhosttySession(
     [{ type: "activate_app", bundleId: session.bundleId, pid: session.pid }],
     { signal }
   ));
+}
+
+async function* recoverBeforeIfNeeded(
+  client: DesktopClient,
+  before: DesktopAppState,
+  session: OpenGhosttySessionResult,
+  signal: AbortSignal | undefined,
+  sessionInitialized: boolean
+): AsyncGenerator<GhosttyTaskEvent, BeforeRecoveryResult> {
+  const recovery = decideAppRecovery(before, createGhosttyRecoveryTarget(session.pid));
+  if (recovery.type === "continue") {
+    return { status: "continue", session, sessionInitialized };
+  }
+
+  if (recovery.type !== "recover") {
+    yield {
+      type: "verification_failed",
+      stage: "before",
+      reason: recovery.reason
+    };
+    return { status: "stop" };
+  }
+
+  let nextSession = session;
+  let nextSessionInitialized = sessionInitialized;
+  yield {
+    type: "recovery_attempted",
+    stage: "before",
+    action: recovery.action,
+    reason: recovery.reason
+  };
+
+  if (recovery.action === "open") {
+    nextSession = await openGhosttySession(client);
+    nextSessionInitialized = false;
+    yield {
+      type: "session_opened",
+      appName: GHOSTTY_APP_NAME,
+      title: nextSession.title,
+      pid: nextSession.pid
+    };
+
+    if (isAborted(signal)) {
+      return { status: "stop" };
+    }
+  }
+
+  const activationFailure = await activateGhosttySession(client, nextSession, signal);
+  if (activationFailure) {
+    yield {
+      type: "verification_failed",
+      stage: "before",
+      reason: activationFailure
+    };
+    return { status: "stop" };
+  }
+
+  if (recovery.action === "open") {
+    yield {
+      type: "app_activated",
+      appName: GHOSTTY_APP_NAME,
+      bundleId: nextSession.bundleId,
+      pid: nextSession.pid
+    };
+  }
+
+  return {
+    status: "continue",
+    session: nextSession,
+    sessionInitialized: nextSessionInitialized,
+    recoveryAction: recovery.action
+  };
 }
 
 async function initializeGhosttySession(
