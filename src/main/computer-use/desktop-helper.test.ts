@@ -42,10 +42,10 @@ function createFinderSelectionData() {
   return {
     source: "finder-applescript",
     frontmostBundleId: "com.apple.finder",
-    targetPath: "/tmp/skfiy-finder-smoke",
+    targetPath: "/tmp/skfiy-finder-fixture",
     selection: [
       {
-        path: "/tmp/skfiy-finder-smoke/photo.png",
+        path: "/tmp/skfiy-finder-fixture/photo.png",
         name: "photo.png",
         kind: "file"
       }
@@ -57,17 +57,17 @@ function createFinderItemLayoutData() {
   return {
     source: "finder-applescript-layout",
     frontmostBundleId: "com.apple.finder",
-    folderPath: "/tmp/skfiy-finder-smoke",
+    folderPath: "/tmp/skfiy-finder-fixture",
     items: [
       {
-        path: "/tmp/skfiy-finder-smoke/photo.png",
+        path: "/tmp/skfiy-finder-fixture/photo.png",
         name: "photo.png",
         kind: "file",
         center: { x: 160, y: 220 },
         bounds: { x: 128, y: 188, width: 64, height: 64 }
       },
       {
-        path: "/tmp/skfiy-finder-smoke/Images",
+        path: "/tmp/skfiy-finder-fixture/Images",
         name: "Images",
         kind: "directory",
         center: { x: 360, y: 220 },
@@ -377,14 +377,14 @@ describe("DesktopHelperClient", () => {
     ]);
 
     await expect(
-      client.getFinderItemLayout("/tmp/skfiy-finder-smoke", ["photo.png", "Images"])
+      client.getFinderItemLayout("/tmp/skfiy-finder-fixture", ["photo.png", "Images"])
     ).resolves.toEqual(createFinderItemLayoutData());
 
     expect(calls).toEqual([
       helperCall([
         "get-finder-item-layout",
         "--folder",
-        "/tmp/skfiy-finder-smoke",
+        "/tmp/skfiy-finder-fixture",
         "--items",
         "photo.png,Images"
       ])

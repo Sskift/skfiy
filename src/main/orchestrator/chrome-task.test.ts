@@ -5,6 +5,8 @@ import {
   type ChromeTaskClient
 } from "./chrome-task";
 
+const CHROME_FIXTURE_TEXT = "skfiy chrome fixture ready";
+
 async function collectEvents(task: AsyncGenerator<{ type: string }>) {
   const events: Array<{ type: string }> = [];
 
@@ -35,7 +37,7 @@ function createChromeClient(): ChromeTaskClient & {
               value: {
                 url: "file:///tmp/skfiy-chrome.html",
                 title: "skfiy current page",
-                text: "skfiy chrome smoke ready"
+                text: CHROME_FIXTURE_TEXT
               }
             }
           };
@@ -44,7 +46,7 @@ function createChromeClient(): ChromeTaskClient & {
         return {
           result: {
             type: "string",
-            value: "skfiy chrome smoke ready"
+            value: CHROME_FIXTURE_TEXT
           }
         };
       }
@@ -156,7 +158,7 @@ describe("runChromePageTask", () => {
     });
     expect(events.at(-1)).toMatchObject({
       type: "completed",
-      summary: expect.stringContaining("skfiy chrome smoke ready")
+      summary: expect.stringContaining(CHROME_FIXTURE_TEXT)
     });
   });
 
@@ -199,7 +201,7 @@ describe("runChromePageTask", () => {
     expect(events.at(-1)).toMatchObject({
       type: "completed",
       command: "file:///tmp/skfiy-chrome.html",
-      summary: expect.stringContaining("skfiy chrome smoke ready")
+      summary: expect.stringContaining(CHROME_FIXTURE_TEXT)
     });
   });
 
@@ -345,31 +347,6 @@ describe("runChromePageTask", () => {
     expect(client.sendCdpCommand).not.toHaveBeenCalled();
   });
 
-  it("reports form fill failures as interaction verification failures", async () => {
-    const client = createChromeClient();
-    client.sendCdpCommand.mockImplementation(async (command) => {
-      if (command.method === "Page.navigate") {
-        return { frameId: "frame-1" };
-      }
-
-      throw new Error("Selector not found: #name");
-    });
-
-    const events = await collectEvents(
-      runChromePageTask(
-        "填写 Chrome 测试表单 file:///tmp/skfiy-form.html 字段 #name=skfiy 点击 #submit 并提取正文",
-        client,
-        { approved: true }
-      )
-    );
-
-    expect(events.at(-1)).toMatchObject({
-      type: "verification_failed",
-      stage: "interaction",
-      reason: "Selector not found: #name"
-    });
-  });
-
   it("reports the failing selector when one field in a multi-field form fails", async () => {
     const client = createChromeClient();
     client.sendCdpCommand.mockImplementation(async (command) => {
@@ -388,7 +365,7 @@ describe("runChromePageTask", () => {
       return {
         result: {
           type: "string",
-          value: "skfiy chrome smoke ready"
+          value: CHROME_FIXTURE_TEXT
         }
       };
     });

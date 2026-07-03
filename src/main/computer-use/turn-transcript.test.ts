@@ -282,10 +282,10 @@ describe("createTurnTranscript", () => {
         context: {
           source: "finder-applescript",
           frontmostBundleId: "com.apple.finder",
-          targetPath: "/tmp/skfiy-finder-smoke",
+          targetPath: "/tmp/skfiy-finder-fixture",
           selection: [
             {
-              path: "/tmp/skfiy-finder-smoke/photo.png",
+              path: "/tmp/skfiy-finder-fixture/photo.png",
               name: "photo.png",
               kind: "file"
             }
@@ -298,7 +298,7 @@ describe("createTurnTranscript", () => {
           type: "observe_finder_selection",
           source: "finder-applescript",
           frontmostBundleId: "com.apple.finder",
-          targetPath: "/tmp/skfiy-finder-smoke",
+          targetPath: "/tmp/skfiy-finder-fixture",
           selectedCount: 1
         }
       ]
@@ -310,22 +310,22 @@ describe("createTurnTranscript", () => {
       {
         type: "plan_preview",
         preview: {
-          rootPath: "/tmp/skfiy-finder-smoke",
+          rootPath: "/tmp/skfiy-finder-fixture",
           operationCount: 6,
           destructiveOperationCount: 0,
           createFolders: ["Images", "Documents", "Code"],
           moveFiles: [
             {
-              from: "/tmp/skfiy-finder-smoke/photo.png",
-              to: "/tmp/skfiy-finder-smoke/Images/photo.png"
+              from: "/tmp/skfiy-finder-fixture/photo.png",
+              to: "/tmp/skfiy-finder-fixture/Images/photo.png"
             },
             {
-              from: "/tmp/skfiy-finder-smoke/notes.pdf",
-              to: "/tmp/skfiy-finder-smoke/Documents/notes.pdf"
+              from: "/tmp/skfiy-finder-fixture/notes.pdf",
+              to: "/tmp/skfiy-finder-fixture/Documents/notes.pdf"
             },
             {
-              from: "/tmp/skfiy-finder-smoke/script.ts",
-              to: "/tmp/skfiy-finder-smoke/Code/script.ts"
+              from: "/tmp/skfiy-finder-fixture/script.ts",
+              to: "/tmp/skfiy-finder-fixture/Code/script.ts"
             }
           ]
         }
@@ -340,7 +340,7 @@ describe("createTurnTranscript", () => {
       actions: [
         {
           type: "preview_finder_plan",
-          rootPath: "/tmp/skfiy-finder-smoke",
+          rootPath: "/tmp/skfiy-finder-fixture",
           operationCount: 6,
           destructiveOperationCount: 0,
           createFolderCount: 3,
@@ -357,14 +357,14 @@ describe("createTurnTranscript", () => {
         command: "Finder current folder",
         reason: "Finder current-folder organization needs confirmation after plan preview.",
         preview: {
-          rootPath: "/tmp/skfiy-finder-smoke",
+          rootPath: "/tmp/skfiy-finder-fixture",
           operationCount: 6,
           destructiveOperationCount: 0,
           createFolders: ["Images", "Documents", "Code"],
           moveFiles: [
             {
-              from: "/tmp/skfiy-finder-smoke/photo.png",
-              to: "/tmp/skfiy-finder-smoke/Images/photo.png"
+              from: "/tmp/skfiy-finder-fixture/photo.png",
+              to: "/tmp/skfiy-finder-fixture/Images/photo.png"
             }
           ]
         }
@@ -376,7 +376,7 @@ describe("createTurnTranscript", () => {
       actions: [
         {
           type: "confirm_finder_plan",
-          rootPath: "/tmp/skfiy-finder-smoke",
+          rootPath: "/tmp/skfiy-finder-fixture",
           operationCount: 6,
           destructiveOperationCount: 0,
           reason: "Finder current-folder organization needs confirmation after plan preview."

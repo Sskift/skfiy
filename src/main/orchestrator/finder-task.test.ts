@@ -96,7 +96,7 @@ function createFinderDesktopClient({
   rootPath,
   targetPath,
   selection,
-  windowTitle = rootPath ? path.basename(rootPath) : "skfiy-finder-smoke",
+  windowTitle = rootPath ? path.basename(rootPath) : "skfiy-finder-fixture",
   windowBounds = { x: 10, y: 20, width: 640, height: 480 },
   windows,
   actions,

@@ -271,7 +271,7 @@ function createTabsDiscoveryWakeMock({ failStatus = false } = {}) {
               windowId: 7,
               state: "eligible",
               eligible: true,
-              title: "skfiy action smoke",
+              title: "skfiy action fixture",
               url: "http://127.0.0.1:63852/"
             }
           ],
