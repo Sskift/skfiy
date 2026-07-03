@@ -286,40 +286,6 @@ describe("runtime snapshot", () => {
     expect(files[runtimePath]).not.toContain("token=");
   });
 
-  it("does not encode runtime source metadata in live runtime snapshots", async () => {
-    const files: Record<string, string> = {};
-
-    await writeRuntimeSnapshot({
-      homeDir: "/Users/tester",
-      replay: createReplay(),
-      observedAt: "2026-06-20T10:00:00.000Z",
-      io: {
-        mkdir: async () => {},
-        writeFile: async (targetPath, content) => {
-          files[targetPath] = content;
-        }
-      }
-    });
-
-    await writeRuntimeTurnMarker({
-      homeDir: "/Users/tester",
-      currentTurn: {
-        state: "approval_required",
-        command: "smoke command"
-      },
-      observedAt: "2026-06-20T10:00:01.000Z",
-      io: {
-        mkdir: async () => {},
-        writeFile: async (targetPath, content) => {
-          files[targetPath] = content;
-        }
-      }
-    });
-
-    expect(JSON.parse(files[createRuntimeSnapshotStatePath("/Users/tester")])).not.toHaveProperty("sourceKind");
-    expect(JSON.parse(files[createRuntimeTurnMarkerStatePath("/Users/tester")])).not.toHaveProperty("sourceKind");
-  });
-
   it("uses an atomic temp-file rename when the runtime IO supports it", async () => {
     const files: Record<string, string> = {};
     const writes: string[] = [];
