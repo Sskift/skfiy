@@ -122,8 +122,6 @@ describe("Chrome extension content script", () => {
           state: "ready",
           nextAction: "send_page_action",
           capabilities: {
-            diagnostics: true,
-            observe: true,
             domActions: true,
             click: true,
             fill: true,
@@ -132,26 +130,10 @@ describe("Chrome extension content script", () => {
             screenshot: "background_required"
           },
           actions: {
-            click: {
-              capable: true,
-              state: "available",
-              nextAction: "send_page_action"
-            },
-            fill: {
-              capable: true,
-              state: "available",
-              nextAction: "send_page_action"
-            },
-            submit: {
-              capable: true,
-              state: "available",
-              nextAction: "send_page_action"
-            },
-            scroll: {
-              capable: true,
-              state: "available",
-              nextAction: "send_page_action"
-            }
+            click: { state: "available", nextAction: "send_page_action" },
+            fill: { state: "available", nextAction: "send_page_action" },
+            submit: { state: "available", nextAction: "send_page_action" },
+            scroll: { state: "available", nextAction: "send_page_action" }
           },
           forms: {
             total: 2,

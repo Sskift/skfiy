@@ -70,6 +70,8 @@ export interface GhosttyTaskOptions {
   createScreenshotPath?: (stage: "before" | "after") => string;
 }
 
+type ObserveBeforeResult = { before: DesktopAppState; sessionInitialized: boolean };
+
 export async function* runGhosttyCommandTask(
   client: DesktopClient,
   input: string,
@@ -185,23 +187,9 @@ export async function* runGhosttyCommandTask(
     return;
   }
 
-  let before = await observeApp(
-    client,
-    session.bundleId,
-    createScreenshotPath("before", options),
-    options.signal,
-    0,
-    session.pid
-  );
-  if (!sessionInitialized && hasTerminalTextMarker(before, SKFIY_GHOSTTY_READY_MARKER)) {
-    yield createSessionInitializedEvent();
-    sessionInitialized = true;
-  }
-  yield {
-    type: "screenshot_before",
-    path: before.screenshotPath,
-    observation: before
-  };
+  let observedBefore = yield* observeBeforeScreenshot(client, session, options, sessionInitialized);
+  let before = observedBefore.before;
+  sessionInitialized = observedBefore.sessionInitialized;
 
   if (isAborted(options.signal)) {
     return;
@@ -270,23 +258,9 @@ export async function* runGhosttyCommandTask(
       }
     }
 
-    before = await observeApp(
-      client,
-      session.bundleId,
-      createScreenshotPath("before", options),
-      options.signal,
-      0,
-      session.pid
-    );
-    if (!sessionInitialized && hasTerminalTextMarker(before, SKFIY_GHOSTTY_READY_MARKER)) {
-      yield createSessionInitializedEvent();
-      sessionInitialized = true;
-    }
-    yield {
-      type: "screenshot_before",
-      path: before.screenshotPath,
-      observation: before
-    };
+    observedBefore = yield* observeBeforeScreenshot(client, session, options, sessionInitialized);
+    before = observedBefore.before;
+    sessionInitialized = observedBefore.sessionInitialized;
 
     const postRecovery = decideAppRecovery(before, createGhosttyRecoveryTarget(session.pid));
     if (postRecovery.type !== "continue") {
@@ -767,6 +741,39 @@ async function initializeGhosttySession(
     ],
     { signal }
   ));
+}
+
+async function* observeBeforeScreenshot(
+  client: DesktopClient,
+  session: OpenGhosttySessionResult,
+  options: GhosttyTaskOptions,
+  sessionInitialized: boolean
+): AsyncGenerator<GhosttyTaskEvent, ObserveBeforeResult> {
+  const before = await observeApp(
+    client,
+    session.bundleId,
+    createScreenshotPath("before", options),
+    options.signal,
+    0,
+    session.pid
+  );
+
+  let nextSessionInitialized = sessionInitialized;
+  if (!nextSessionInitialized && hasTerminalTextMarker(before, SKFIY_GHOSTTY_READY_MARKER)) {
+    yield createSessionInitializedEvent();
+    nextSessionInitialized = true;
+  }
+
+  yield {
+    type: "screenshot_before",
+    path: before.screenshotPath,
+    observation: before
+  };
+
+  return {
+    before,
+    sessionInitialized: nextSessionInitialized
+  };
 }
 
 async function observeApp(

@@ -915,16 +915,6 @@ async function continueComputerUseTask({
 
         turnReplayStore.recordComputerUseEvent(taskEvent);
 
-        if (taskEvent.type === "approval_required" && !approved) {
-          requireComputerUseApproval({
-            command,
-            mode,
-            route,
-            toolIdentity,
-            reason: taskEvent.risk.reason
-          });
-        }
-
         if (taskEvent.type === "plan_confirmation_required" && !planApproved) {
           requireComputerUseApproval({
             command,
@@ -937,14 +927,14 @@ async function continueComputerUseTask({
           });
         }
 
-        const result = createToolResultFromTaskEvent(taskEvent);
-        const taskStatus = createTaskEvent(taskEvent, mode);
-        if (result) {
-          completeComputerUseToolCall(toolIdentity, result);
-          emitTaskEvent(window, taskStatus);
-        } else {
-          emitTurnReplayTaskEvent(window, taskStatus);
-        }
+        forwardComputerUseTaskEvent(window, taskEvent, {
+          approved,
+          command,
+          mode,
+          route,
+          toolIdentity,
+          recordReplay: false
+        });
       }
       return;
     }
