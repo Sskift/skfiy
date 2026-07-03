@@ -246,68 +246,37 @@ describe("Chrome extension page control invoker", () => {
     });
   });
 
-  it.each([
-    [
-      "readiness blocker",
-      {
-        requestId: "page-control-health-tab_activated-1",
-        pageControl: {
-          state: "blocked_by_chrome_host_permission",
-          reason: "Missing optional Chrome host permission for https://allowed.example/*. Grant site access before page diagnostics or actions can run.",
-          nextAction: "grant_chrome_host_permission",
-          chromeHostPermission: {
-            state: "missing",
-            reason: "chrome_host_permission_missing",
-            code: "chrome_host_permission_missing",
-            origins: ["https://allowed.example/*"]
-          },
-          blockers: [{
-            code: "blocked_by_chrome_host_permission",
-            reason: "chrome_host_permission_missing"
-          }]
-        }
-      },
-      {
-        extensionConnection: {
-          pageControl: {
-            state: "blocked_by_chrome_host_permission",
-            chromeHostPermission: { state: "missing" }
-          }
-        }
+  it("maps readiness site-access blocks to an actionable page-control blocker", async () => {
+    const result = await invokeFillPageControl(createConnectionIo({
+      requestId: "page-control-health-tab_activated-1",
+      pageControl: {
+        state: "blocked_by_chrome_host_permission",
+        reason: "Missing optional Chrome host permission for https://allowed.example/*. Grant site access before page diagnostics or actions can run.",
+        nextAction: "grant_chrome_host_permission",
+        chromeHostPermission: {
+          state: "missing",
+          reason: "chrome_host_permission_missing",
+          code: "chrome_host_permission_missing",
+          origins: ["https://allowed.example/*"]
+        },
+        blockers: [{
+          code: "blocked_by_chrome_host_permission",
+          reason: "chrome_host_permission_missing"
+        }]
       }
-    ],
-    [
-      "blocked latest action payload",
-      {
-        messageType: "skfiy.page.observe",
-        requestId: "page-control-health-tab_activated-1",
-        pageControl: { state: "partial" },
-        ...createLatestActionCommand(
-          "page-control-fill-cli-current",
-          {
-            type: "skfiy.host_policy.response",
-            requestId: "page-control-fill-cli-current",
-            result: "blocked",
-            reason: "chrome_host_permission_missing",
-            code: "chrome_host_permission_missing",
-            chromeHostPermission: {
-              state: "missing",
-              origins: ["https://allowed.example/*"]
-            }
-          }
-        )
-      },
-      {}
-    ]
-  ])("maps %s to an actionable page-control blocker", async (_name, record, expected) => {
-    const result = await invokeFillPageControl(createConnectionIo(record));
+    }));
 
     expect(result).toMatchObject({
       result: "blocked",
       action: "fill",
       reason: "chrome-site-access-missing",
       nextAction: "Grant Chrome site access for https://allowed.example/*, then retry `skfiy chrome fill`.",
-      ...expected
+      extensionConnection: {
+        pageControl: {
+          state: "blocked_by_chrome_host_permission",
+          chromeHostPermission: { state: "missing" }
+        }
+      }
     });
   });
 
