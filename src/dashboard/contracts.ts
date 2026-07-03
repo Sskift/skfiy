@@ -93,7 +93,6 @@ export interface DashboardProviderSettingsAssistant {
   readinessDetail?: string;
   lastError?: string;
   timeoutMs: number;
-  lastHealthAt: string;
   providers: DashboardAssistantProviderStatus[];
 }
 

@@ -16,8 +16,6 @@ export function AssistantProviderSettingsPanel({
   isLoading: boolean;
 }) {
   const providers = assistant?.providers ?? [];
-  const lastHealthDate = new Date(assistant?.lastHealthAt ?? "");
-  const lastHealthAt = Number.isNaN(lastHealthDate.getTime()) ? "unknown" : lastHealthDate.toLocaleString();
 
   return (
     <div
@@ -42,7 +40,6 @@ export function AssistantProviderSettingsPanel({
             selected {assistant?.selectedProvider ?? "unknown"}
           </StatusChip>
           <StatusChip tone="neutral">timeout {assistant?.timeoutMs ?? 0}ms</StatusChip>
-          <StatusChip tone="neutral">last health {lastHealthAt}</StatusChip>
         </div>
         {providers.length > 0 ? (
           <div className="skfiy-dashboard-assistant-provider-list">

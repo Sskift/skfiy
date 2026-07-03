@@ -50,7 +50,6 @@ const providerSettings: DashboardProviderSettingsResponse = {
       readiness: "chat-ready",
       selectedProvider: "codex",
       timeoutMs: 45_000,
-      lastHealthAt: "2026-06-22T08:00:01.000Z",
       providers: []
     }
   }

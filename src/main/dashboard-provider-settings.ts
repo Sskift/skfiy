@@ -31,7 +31,6 @@ export async function createDashboardProviderSettingsResponse(
   options: DashboardProviderSettingsResponseOptions = {}
 ): Promise<DashboardProviderSettingsHttpResponse> {
   const method = (request.method ?? "GET").toUpperCase();
-  const generatedAt = new Date().toISOString();
 
   if (method !== "GET" && method !== "HEAD") {
     return textResponse(405, "Method Not Allowed\n", {
@@ -50,7 +49,6 @@ export async function createDashboardProviderSettingsResponse(
   return jsonResponse({
     providers: {
       assistant: summarizeAssistantAgentSettings({
-        generatedAt,
         settings: assistantSettings,
         states: assistantProviderStates
       })
@@ -59,11 +57,9 @@ export async function createDashboardProviderSettingsResponse(
 }
 
 function summarizeAssistantAgentSettings({
-  generatedAt,
   settings,
   states
 }: {
-  generatedAt: string;
   settings: AssistantAgentSettings;
   states: AssistantAgentProviderState[];
 }): Record<string, unknown> {
@@ -84,7 +80,6 @@ function summarizeAssistantAgentSettings({
     readiness,
     selectedProvider: settings.mode,
     timeoutMs: settings.timeoutMs,
-    lastHealthAt: generatedAt,
     providers: states.map(summarizeAssistantProviderState),
     ...(selectedProvider?.readinessDetail ? { detail: selectedProvider.readinessDetail } : {}),
     ...(selectedProvider?.lastError ? { lastError: selectedProvider.lastError } : {})
