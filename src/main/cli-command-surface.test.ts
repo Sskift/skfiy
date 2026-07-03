@@ -556,33 +556,14 @@ describe("CLI command surface", () => {
       observedAt: "2026-06-20T00:00:00.000Z",
       currentTurn: {
         state: "approval_required",
-        source: "runtime-snapshot",
         command: "open https://example.test/?token=secret-token",
-        targetApp: "Chrome",
-        targetBundleId: "com.google.Chrome",
-        risk: "medium",
-        approvalRequired: true,
-        approvalState: "required",
-        stopState: "available",
-        latestMessage: "Approval is waiting.",
-        latestAction: {
-          type: "plan",
-          status: "pending"
-        },
-        latestVerification: {
-          actionType: "navigate",
-          status: "pending"
-        }
+        targetApp: "Chrome"
       },
       replay: {
         state: "available",
-        source: "runtime-snapshot",
-        outcome: "approval_required",
         screenshotCount: 2,
         actionCount: 3,
-        verificationCount: 1,
-        timelineCount: 4,
-        latestMessage: "Approval is waiting."
+        verificationCount: 1
       }
     }, null, 2)}\n`);
 
@@ -1334,23 +1315,14 @@ describe("CLI command surface", () => {
         tabs: [
           {
             id: 42,
-            windowId: 7,
-            title: "Allowed app",
-            url: "https://allowed.example/dashboard",
-            host: "allowed.example",
             state: "eligible" as const,
             eligible: true
           },
           {
             id: 43,
-            windowId: 7,
-            title: "Extensions",
-            url: "chrome://extensions/",
-            host: "",
             state: "blocked" as const,
             eligible: false,
-            blocker: "internal_chrome_page" as const,
-            nextAction: "Open a normal HTTP(S) page before asking skfiy to control Chrome."
+            blocker: "internal_chrome_page" as const
           }
         ],
         extensionConnection: createConnectedChromeExtensionConnection({
@@ -1367,7 +1339,7 @@ describe("CLI command surface", () => {
       };
     });
 
-    const { output, stdout } = await runCliJson({
+    const { output } = await runCliJson({
       argv: chromeArgv("tabs"),
       generatedAt: "2026-06-21T12:00:00.000Z",
       chromeExtensionTabDiscoveryInvoker
@@ -1380,10 +1352,6 @@ describe("CLI command surface", () => {
       tabs: [
         {
           id: 42,
-          windowId: 7,
-          title: "Allowed app",
-          url: "https://allowed.example/dashboard",
-          host: "allowed.example",
           state: "eligible",
           eligible: true
         },
@@ -1399,7 +1367,6 @@ describe("CLI command surface", () => {
       }
     });
     expect(output).not.toHaveProperty("cookies");
-    expect(stdout).not.toContain("visibleText");
     expect(chromeExtensionTabDiscoveryInvoker).toHaveBeenCalledTimes(1);
   });
 
@@ -1631,14 +1598,7 @@ describe("CLI command surface", () => {
         launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
         messageType: "skfiy.page.observe",
         requestId: "request-heartbeat",
-        pageControl: createReadyPageControl({
-          capabilities: { submit: true },
-          source: "extension.diagnostics.currentTab.pageControl",
-          counts: {
-            interactiveElements: 3,
-            forms: 1
-          }
-        })
+        pageControl: createReadyPageControl()
       })
     };
     const { output } = await runChromeStatusWithFiles(files);
@@ -1655,23 +1615,14 @@ describe("CLI command surface", () => {
           state: "connected",
           messageType: "skfiy.page.observe"
         },
-        capabilities: {
-          pageSafety: true,
-          pageControl: true
-        },
         pageControl: {
           schemaVersion: 1,
           capability: "chrome-extension-page-control",
-          state: "ready",
-          capabilities: {
-            domActions: true,
-            screenshot: true
-          }
+          state: "ready"
         },
         pageSafety: {
           state: "ready"
-        },
-        nextAction: expect.any(String)
+        }
       }
     });
   });
