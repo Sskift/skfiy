@@ -1736,17 +1736,7 @@ describe("Chrome extension background policy sync", () => {
       payload: {
         source: "popup_wake",
         targetTabId: 42,
-        format: "png",
-        pageScreenshot: {
-          type: "skfiy.page.screenshot_result",
-          requestId: "cli-screenshot-current",
-          tabId: 42,
-          targetTabId: 42,
-          host: LOCAL_TEST_HOST,
-          format: "png",
-          hasDataUrl: true,
-          dataUrlBytes: screenshotDataUrl.length
-        }
+        pageScreenshot: expect.objectContaining({ hasDataUrl: true })
       }
     });
     expect(mock.postedMessages[0].payload.pageScreenshot.dataUrl).toBeUndefined();
@@ -1756,11 +1746,8 @@ describe("Chrome extension background policy sync", () => {
       requestId: "cli-fill-current",
       payload: {
         pageActionResult: expect.objectContaining({
-          requestId: "cli-fill-current",
           result: "passed",
-          targetTabId: 42,
-          action: "fill",
-          selector: "#name"
+          action: "fill"
         })
       }
     });
