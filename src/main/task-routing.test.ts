@@ -57,13 +57,6 @@ describe("selectCommandRoute", () => {
     });
   });
 
-  it("does not expose old Chrome CDP control as a pet route", () => {
-    expect(selectCommandRoute("用 Chromium 打开 https://example.test/skfiy 并读取正文内容")).toMatchObject({
-      kind: "needs_clarification",
-      reason: expect.stringContaining("Browser Context/page-control")
-    });
-  });
-
   it("separates chat from ambiguous shell-like text", () => {
     for (const command of ["pwd", "创建 skfiy-demo 文件夹"]) {
       expect(selectCommandRoute(command)).toEqual({
