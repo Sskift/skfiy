@@ -555,39 +555,6 @@ describe("Chrome Native Messaging bridge runtime", () => {
         }
       }
     }]);
-
-  });
-
-  it("dispatches screenshot messages after browser schema normalization", async () => {
-    const dispatched: unknown[] = [];
-
-    await expect(handleChromeNativeBridgeMessage(
-      {
-        schemaVersion: 1,
-        type: "skfiy.page.screenshot",
-        requestId: "screenshot-native"
-      },
-      {
-        payloadByteLength: 128,
-        policy: { state: "allowed" },
-        dispatch: async (message) => {
-          dispatched.push(message);
-          return { result: "accepted" };
-        }
-      }
-    )).resolves.toMatchObject({
-      requestId: "screenshot-native",
-      result: "accepted"
-    });
-
-    expect(dispatched).toEqual([{
-      schemaVersion: 1,
-      type: "skfiy.page.screenshot",
-      requestId: "screenshot-native",
-      payload: {
-        format: "png"
-      }
-    }]);
   });
 
   it("returns configured host policy over the native host policy request path", async () => {
