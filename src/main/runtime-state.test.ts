@@ -85,11 +85,6 @@ describe("runtime state summary", () => {
             command: "old smoke failure",
             latestMessage: "Previous smoke failed.",
             source: "runtime-snapshot"
-          },
-          replay: {
-            state: "available",
-            outcome: "failed",
-            source: "runtime-snapshot"
           }
         }),
         [markerPath]: JSON.stringify({
@@ -132,11 +127,6 @@ describe("runtime state summary", () => {
             state: "failed",
             command: "old dashboard smoke turn",
             latestMessage: "Previous smoke failed.",
-            source: "runtime-snapshot"
-          },
-          replay: {
-            state: "available",
-            outcome: "failed",
             source: "runtime-snapshot"
           }
         })
