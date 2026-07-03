@@ -150,6 +150,25 @@ describe("readUserAttentionSummary", () => {
     });
   });
 
+  it("does not project replay evidence into the current turn", () => {
+    const summary = readUserAttentionSummary({
+      ...createSnapshot(),
+      currentTurn: {
+        state: "idle"
+      },
+      replay: {
+        state: "failed",
+        latestMessage: "Previous smoke failed."
+      },
+      alerts: []
+    });
+
+    expect(summary).toMatchObject({
+      value: "No action needed",
+      detail: "Ready for an agent or Computer Use turn."
+    });
+  });
+
 });
 
 function createSnapshot(): DashboardSnapshot {

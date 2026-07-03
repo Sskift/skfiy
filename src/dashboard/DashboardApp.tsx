@@ -1,10 +1,8 @@
 import {
-  Activity,
   Bot,
   CheckCircle2,
   Chrome,
   Gauge,
-  History,
   Home,
   MonitorCog,
   MousePointer2,
@@ -34,7 +32,6 @@ import {
 import {
   readChatReadinessSummary,
   readComputerUseReadiness,
-  readRecentActivity,
   readUserAttentionSummary,
   type DashboardChatReadinessSummary,
   type DashboardUserAttentionSummary,
@@ -62,8 +59,7 @@ const NAV_ITEMS = [
   { id: "overview", label: "Overview", icon: Home },
   { id: "provider", label: "Agent", icon: Bot },
   { id: "agent-tools", label: "Tools", icon: MonitorCog },
-  { id: "browser", label: "Browser Context", icon: Chrome },
-  { id: "activity", label: "Activity", icon: Activity }
+  { id: "browser", label: "Browser Context", icon: Chrome }
 ] as const;
 
 export function DashboardApp({
@@ -212,7 +208,6 @@ function DashboardContent({
     isLoading: isProviderSettingsLoading
   }), [isProviderSettingsLoading, providerSettings, providerSettingsError]);
   const computerUse = useMemo(() => readComputerUseReadiness(snapshot), [snapshot]);
-  const activity = useMemo(() => readRecentActivity(snapshot), [snapshot]);
   const userAttention = useMemo(() => readUserAttentionSummary(snapshot), [snapshot]);
 
   return (
@@ -323,41 +318,6 @@ function DashboardContent({
         onRunChromeAccessRecovery={onRunChromeAccessRecovery}
         onSaveChromeHostPolicyAction={onSaveChromeHostPolicyAction}
       />
-
-      <section
-        id="activity"
-        className="skfiy-dashboard-section skfiy-dashboard-grid skfiy-dashboard-grid--main"
-        aria-label="Activity"
-      >
-        <div className="skfiy-dashboard-section-heading">
-          <div>
-            <span>Runtime</span>
-            <h2>Activity</h2>
-          </div>
-        </div>
-        <div className="skfiy-dashboard-card skfiy-dashboard-card--wide card" data-variant="secondary">
-          <div className="skfiy-dashboard-card-header">
-            <div>
-              <h3 className="card__title">Current turn</h3>
-              <p className="card__description">Latest user-facing runtime state</p>
-            </div>
-            <History size={18} aria-hidden="true" />
-          </div>
-          <div className="skfiy-dashboard-card-content">
-            <p className="skfiy-dashboard-message">{activity.latestMessage}</p>
-            <div className="skfiy-dashboard-inline-list">
-              <StatusChip tone={activity.turnState === "failed" ? "danger" : "neutral"}>
-                turn {activity.turnState}
-              </StatusChip>
-              <StatusChip tone="neutral">
-                replay {activity.replayState}
-              </StatusChip>
-              {activity.command ? <StatusChip tone="neutral">{activity.command}</StatusChip> : null}
-              {activity.targetApp ? <StatusChip tone="neutral">{activity.targetApp}</StatusChip> : null}
-            </div>
-          </div>
-        </div>
-      </section>
 
     </div>
   );

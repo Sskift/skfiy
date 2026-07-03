@@ -40,14 +40,6 @@ interface DashboardComputerUseReadiness {
   accessSteps: DashboardComputerUseAccessStep[];
 }
 
-interface DashboardRecentActivity {
-  latestMessage: string;
-  turnState: string;
-  replayState: string;
-  command?: string;
-  targetApp?: string;
-}
-
 interface DashboardComputerUseAccessStep {
   id: string;
   label: string;
@@ -203,7 +195,7 @@ export function readUserAttentionSummary(snapshot: DashboardSnapshot): Dashboard
   return {
     title: "Waiting on you",
     value: "No action needed",
-    detail: readLatestMessage(snapshot),
+    detail: readCurrentTurnMessage(snapshot),
     tone: "success",
     source: "Ready"
   };
@@ -244,20 +236,9 @@ function readHealthTone(health: string): Tone {
   return "warning";
 }
 
-function readLatestMessage(snapshot: DashboardSnapshot): string {
+function readCurrentTurnMessage(snapshot: DashboardSnapshot): string {
   return readString(snapshot.currentTurn.latestMessage)
-    ?? readString(snapshot.replay.latestMessage)
     ?? "Ready for an agent or Computer Use turn.";
-}
-
-export function readRecentActivity(snapshot: DashboardSnapshot): DashboardRecentActivity {
-  return {
-    latestMessage: readLatestMessage(snapshot),
-    turnState: readString(snapshot.currentTurn.state) ?? "idle",
-    replayState: readString(snapshot.replay.state) ?? "empty",
-    command: readString(snapshot.currentTurn.command),
-    targetApp: readString(snapshot.currentTurn.targetApp)
-  };
 }
 
 function readPendingApprovalSummary(snapshot: DashboardSnapshot): DashboardUserAttentionSummary | undefined {
@@ -272,7 +253,7 @@ function readPendingApprovalSummary(snapshot: DashboardSnapshot): DashboardUserA
       title: "Waiting on you",
       value: "Review pending approval",
       detail: readString(snapshot.currentTurn.command)
-        ?? readLatestMessage(snapshot),
+        ?? readCurrentTurnMessage(snapshot),
       tone: "warning",
       source: "Current turn"
     };
