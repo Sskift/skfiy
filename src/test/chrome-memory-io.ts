@@ -1,3 +1,26 @@
+import type { ChromeHostPolicy } from "../main/chrome-host-policy";
+
+export function createChromeHostPolicyFixture(overrides: Partial<ChromeHostPolicy> = {}): ChromeHostPolicy {
+  return {
+    defaultMode: "ask",
+    allowedHosts: ["Example.com"],
+    currentTurnGrants: [{
+      host: "turn.example",
+      turnId: "turn-123",
+      expiresAt: "2026-06-20T00:05:00.000Z"
+    }],
+    blockedHosts: ["blocked.example"],
+    ...overrides
+  };
+}
+
+export function createChromeHostPolicyStateFile(policy = createChromeHostPolicyFixture()): string {
+  return JSON.stringify({
+    schemaVersion: 1,
+    policy
+  });
+}
+
 export function createMemoryChromeIo(files: Record<string, string> = {}) {
   const store = files;
 

@@ -16,7 +16,11 @@ import {
   uninstallChromeNativeHost,
   writeChromeExtensionConnectionHeartbeat
 } from "./chrome-native-host";
-import { createMemoryChromeIo } from "../test/chrome-memory-io";
+import {
+  createChromeHostPolicyFixture,
+  createChromeHostPolicyStateFile,
+  createMemoryChromeIo
+} from "../test/chrome-memory-io";
 
 const EXTENSION_ID = "abcdefghijklmnopabcdefghijklmnop";
 const EXTENSION_ORIGIN = `chrome-extension://${EXTENSION_ID}/`;
@@ -656,19 +660,7 @@ describe("Chrome Native Messaging bridge runtime", () => {
   it("returns configured host policy over the native host policy request path", async () => {
     const statePath = "/Users/tester/Library/Application Support/skfiy/chrome-host-policy.json";
     const io = createMemoryChromeIo({
-      [statePath]: JSON.stringify({
-        schemaVersion: 1,
-        policy: {
-          defaultMode: "ask",
-          allowedHosts: ["Example.com"],
-          currentTurnGrants: [{
-            host: "turn.example",
-            turnId: "turn-123",
-            expiresAt: "2026-06-20T00:05:00.000Z"
-          }],
-          blockedHosts: ["blocked.example"]
-        }
-      })
+      [statePath]: createChromeHostPolicyStateFile()
     });
 
     await expect(handleChromeNativeBridgeMessage(
@@ -698,16 +690,7 @@ describe("Chrome Native Messaging bridge runtime", () => {
         schemaVersion: 1,
         state: "configured",
         path: statePath,
-        policy: {
-          defaultMode: "ask",
-          allowedHosts: ["example.com"],
-          currentTurnGrants: [{
-            host: "turn.example",
-            turnId: "turn-123",
-            expiresAt: "2026-06-20T00:05:00.000Z"
-          }],
-          blockedHosts: ["blocked.example"]
-        }
+        policy: createChromeHostPolicyFixture({ allowedHosts: ["example.com"] })
       }
     });
   });

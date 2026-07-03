@@ -26,7 +26,10 @@ import type {
   ChromeExtensionPageControlInput,
   ChromeExtensionTabDiscoveryInput
 } from "./chrome-extension-page-control";
-import { createMemoryChromeIo } from "../test/chrome-memory-io";
+import {
+  createChromeHostPolicyStateFile,
+  createMemoryChromeIo
+} from "../test/chrome-memory-io";
 
 const CHROME_EXTENSION_ID = "abcdefghijklmnopabcdefghijklmnop";
 const DASHBOARD_URL = "http://127.0.0.1:8787/";
@@ -1625,19 +1628,7 @@ describe("CLI command surface", () => {
     const files: Record<string, string> = {
       [REPO_CLI_PATH]: "#!/usr/bin/env node\n",
       [CHROME_NATIVE_HOST_MANIFEST_PATH]: createChromeNativeHostManifestFixture(),
-      [CHROME_HOST_POLICY_PATH]: JSON.stringify({
-        schemaVersion: 1,
-        policy: {
-          defaultMode: "ask",
-          allowedHosts: ["Example.com"],
-          currentTurnGrants: [{
-            host: "turn.example",
-            turnId: "turn-123",
-            expiresAt: "2026-06-20T00:05:00.000Z"
-          }],
-          blockedHosts: ["blocked.example"]
-        }
-      })
+      [CHROME_HOST_POLICY_PATH]: createChromeHostPolicyStateFile()
     };
     const { output } = await runChromeStatusWithFiles(files);
 

@@ -463,51 +463,34 @@ describe("App", () => {
     const pet = screen.getByLabelText(/skfiy codex-style pet/i);
     expect(pet).toHaveClass("pet-state-idle");
 
-    const cases: Array<[TaskEvent["status"], string, string, string]> = [
-      ["observing", "Observing", "Reading the screen", "review"],
-      ["executing", "Executing", "Typing in Ghostty", "running"],
-      ["approval_required", "Approval required", "Needs a human check", "waiting"],
-      ["needs_confirmation", "Needs confirmation", "Verification failed", "waiting"],
-      ["completed", "Completed", "Task finished", "waving"],
-      ["failed", "Failed", "Could not complete", "failed"]
+    const cases: Array<[TaskEvent["status"], string, string, string, string?]> = [
+      ["observing", "Observing", "Reading the screen", "review", "Reading the screen"],
+      ["executing", "Executing", "Typing in Ghostty", "running", "Typing in Ghostty"],
+      ["approval_required", "Approval required", "Needs a human check", "waiting", "Needs a human check"],
+      ["needs_confirmation", "Needs confirmation", "Verification failed", "waiting", "Verification failed"],
+      ["completed", "Completed", "Task finished", "waving", "Task finished"],
+      ["denied", "Denied", "请求已拒绝，未执行动作.", "review"],
+      ["blocked", "Blocked", "环境阻塞，无法继续执行.", "waiting"],
+      ["failed", "Failed", "Could not complete", "failed", "Could not complete"],
+      ["cancelled", "Cancelled", "任务已停止.", "waving"]
     ];
 
-    for (const [status, label, message, animation] of cases) {
-      act(() => emitTaskEvent({ status, message }));
+    for (const [status, label, expectedMessage, animation, message] of cases) {
+      act(() => emitTaskEvent(message ? { status, message } : { status }));
 
       expect(screen.getByRole("status", { name: /task status/i })).toHaveTextContent(label);
-      expect(screen.getByText(message)).toBeInTheDocument();
+      expect(screen.getByText(expectedMessage)).toBeInTheDocument();
       expect(pet).toHaveClass(`pet-state-${animation}`);
     }
   });
 
-  it("renders denied as a cancel-safe terminal state without approval controls", async () => {
+  it("does not show approval controls for a denied terminal state", async () => {
     await renderAppAndFlushStartup();
 
     act(() => emitTaskEvent({ status: "denied" }));
 
-    expect(screen.getByRole("status", { name: /task status/i })).toHaveTextContent("Denied");
-    expect(screen.getByText("请求已拒绝，未执行动作.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "确认" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "拒绝" })).not.toBeInTheDocument();
-  });
-
-  it("renders blocked as an environment blocker instead of a generic failure", async () => {
-    await renderAppAndFlushStartup();
-
-    act(() => emitTaskEvent({ status: "blocked" }));
-
-    expect(screen.getByRole("status", { name: /task status/i })).toHaveTextContent("Blocked");
-    expect(screen.getByText("环境阻塞，无法继续执行.")).toBeInTheDocument();
-  });
-
-  it("renders cancelled as a stopped task instead of idle or failed", async () => {
-    await renderAppAndFlushStartup();
-
-    act(() => emitTaskEvent({ status: "cancelled" }));
-
-    expect(screen.getByRole("status", { name: /task status/i })).toHaveTextContent("Cancelled");
-    expect(screen.getByText("任务已停止.")).toBeInTheDocument();
   });
 
   it("opens a fresh assistant input from a terminal task bubble click", async () => {

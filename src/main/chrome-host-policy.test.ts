@@ -10,7 +10,11 @@ import {
   resetChromeHostPolicyState,
   writeChromeHostPolicyState
 } from "./chrome-host-policy";
-import { createMemoryChromeIo } from "../test/chrome-memory-io";
+import {
+  createChromeHostPolicyFixture,
+  createChromeHostPolicyStateFile,
+  createMemoryChromeIo
+} from "../test/chrome-memory-io";
 
 describe("Chrome host policy", () => {
   it("starts from ask-by-default and asks for hosts without an allow/block entry", () => {
@@ -115,6 +119,9 @@ describe("Chrome host policy", () => {
   it("reads and writes the user-level Chrome host policy state", async () => {
     const statePath = createChromeHostPolicyStatePath("/Users/tester");
     const io = createMemoryChromeIo();
+    const normalizedPolicy = createChromeHostPolicyFixture({
+      allowedHosts: ["example.com"]
+    });
 
     await expect(readChromeHostPolicyState({
       homeDir: "/Users/tester",
@@ -144,29 +151,11 @@ describe("Chrome host policy", () => {
       schemaVersion: 1,
       state: "configured",
       path: statePath,
-      policy: {
-        defaultMode: "ask",
-        allowedHosts: ["example.com"],
-        currentTurnGrants: [{
-          host: "turn.example",
-          turnId: "turn-123",
-          expiresAt: "2026-06-20T00:05:00.000Z"
-        }],
-        blockedHosts: ["blocked.example"]
-      }
+      policy: normalizedPolicy
     });
     expect(JSON.parse(io.files[statePath])).toEqual({
       schemaVersion: 1,
-      policy: {
-        defaultMode: "ask",
-        allowedHosts: ["example.com"],
-        currentTurnGrants: [{
-          host: "turn.example",
-          turnId: "turn-123",
-          expiresAt: "2026-06-20T00:05:00.000Z"
-        }],
-        blockedHosts: ["blocked.example"]
-      }
+      policy: normalizedPolicy
     });
 
     await expect(readChromeHostPolicyState({
@@ -176,30 +165,18 @@ describe("Chrome host policy", () => {
       schemaVersion: 1,
       state: "configured",
       path: statePath,
-      policy: {
-        allowedHosts: ["example.com"],
-        currentTurnGrants: [{
-          host: "turn.example",
-          turnId: "turn-123",
-          expiresAt: "2026-06-20T00:05:00.000Z"
-        }],
-        blockedHosts: ["blocked.example"]
-      }
+      policy: normalizedPolicy
     });
   });
 
   it("resets the user-level Chrome host policy state back to the default file absence", async () => {
     const statePath = createChromeHostPolicyStatePath("/Users/tester");
     const io = createMemoryChromeIo({
-      [statePath]: JSON.stringify({
-        schemaVersion: 1,
-        policy: {
-          defaultMode: "ask",
-          allowedHosts: ["example.com"],
-          currentTurnGrants: [],
-          blockedHosts: []
-        }
-      })
+      [statePath]: createChromeHostPolicyStateFile(createChromeHostPolicyFixture({
+        allowedHosts: ["example.com"],
+        currentTurnGrants: [],
+        blockedHosts: []
+      }))
     });
 
     await expect(resetChromeHostPolicyState({
