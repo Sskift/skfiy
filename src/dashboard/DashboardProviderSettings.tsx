@@ -78,7 +78,6 @@ export function PlannerProviderStatusCard({
   settings: DashboardProviderSettingsResponse | null;
 }) {
   const planner = settings?.providers.planner;
-  const apiKeyConfigured = planner?.externalApiKeyConfigured;
   const plannerDetail = planner ? readPlannerProviderSettingsDetail(planner) : undefined;
 
   return (
@@ -107,15 +106,10 @@ export function PlannerProviderStatusCard({
             {planner?.health ?? (isLoading ? "loading settings" : "unknown")}
           </StatusChip>
           <StatusChip tone="neutral">{planner?.mode ?? "unknown"}</StatusChip>
-          <StatusChip tone={apiKeyConfigured ? "success" : apiKeyConfigured === false ? "warning" : "neutral"}>
-            {apiKeyConfigured ? "api key configured" : apiKeyConfigured === false ? "api key missing" : "api key unknown"}
-          </StatusChip>
         </div>
         <div className="skfiy-dashboard-key-value">
           <span>Provider</span>
-          <strong>{planner?.externalProviderLabel ?? planner?.label ?? "unknown"}</strong>
-          <span>Endpoint</span>
-          <strong>{planner?.externalEndpoint ?? planner?.endpoint ?? "not configured"}</strong>
+          <strong>{planner?.label ?? "unknown"}</strong>
         </div>
         {error && !planner ? (
           <div className="skfiy-dashboard-error skfiy-dashboard-provider-message" role="alert">
@@ -177,16 +171,6 @@ function AssistantProviderStateItem({
 function readPlannerProviderSettingsDetail(planner: DashboardProviderSettingsPlanner): string {
   if (planner.mode === "disabled") {
     return "Computer Use Planner is disabled.";
-  }
-
-  if (planner.mode === "external-cua") {
-    if (planner.externalEndpoint && planner.externalApiKeyConfigured) {
-      return "External CUA endpoint and API key are configured.";
-    }
-    if (planner.externalEndpoint) {
-      return "External CUA endpoint is configured; API key is missing.";
-    }
-    return "External CUA endpoint is missing.";
   }
 
   return "Local deterministic planner is selected for Computer Use.";

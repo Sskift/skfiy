@@ -5,8 +5,6 @@ import type { PlannerProviderSettings } from "./planner-provider-settings";
 function plannerSettings(update: Partial<PlannerProviderSettings> = {}): PlannerProviderSettings {
   return {
     mode: "local-deterministic",
-    externalProviderLabel: "External CUA",
-    externalApiKeyConfigured: false,
     ...update
   };
 }
@@ -23,37 +21,6 @@ describe("planner provider runtime gate", () => {
       decision: "unavailable",
       status: "failed",
       message: "Computer Use planner is disabled in settings."
-    });
-  });
-
-  it.each([
-    [
-      "endpoint",
-      { mode: "external-cua", externalApiKeyConfigured: true },
-      "External CUA endpoint is not configured. Set SKFIY_EXTERNAL_CUA_ENDPOINT."
-    ],
-    [
-      "API key",
-      { mode: "external-cua", externalEndpoint: "https://cua.example.test/plan", externalApiKeyConfigured: false },
-      "External CUA API key is not configured. Set SKFIY_EXTERNAL_CUA_API_KEY."
-    ]
-  ] satisfies Array<[string, Partial<PlannerProviderSettings>, string]>)("fails closed when external CUA %s is missing", (_name, settings, message) => {
-    expect(decidePlannerProviderRuntime(plannerSettings(settings))).toEqual({
-      decision: "unavailable",
-      status: "failed",
-      message
-    });
-  });
-
-  it("runs external CUA when endpoint and API key are configured", () => {
-    expect(decidePlannerProviderRuntime(plannerSettings({
-      mode: "external-cua",
-      externalEndpoint: "https://cua.example.test/plan",
-      externalApiKeyConfigured: true
-    }))).toEqual({
-      decision: "run-external-cua",
-      label: "External CUA",
-      endpoint: "https://cua.example.test/plan"
     });
   });
 });

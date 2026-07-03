@@ -109,9 +109,6 @@ export function createRuntimeSnapshotFromReplay({
       ...(latestApp?.name ? { targetApp: latestApp.name } : {}),
       ...(latestApp?.bundleId ? { targetBundleId: latestApp.bundleId } : {}),
       ...(replay.transcript.risk?.level ? { risk: replay.transcript.risk.level } : {}),
-      ...(replay.transcript.planner?.providerLabel
-        ? { plannerProvider: replay.transcript.planner.providerLabel }
-        : {}),
       approvalRequired: replay.transcript.approvalRequired || state === "approval_required",
       approvalState,
       stopState: isActiveTurnState(state) ? "available" : "inactive",

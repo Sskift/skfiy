@@ -49,7 +49,6 @@ import {
   readInitialPlannerProviderSettings
 } from "./planner-provider-settings.js";
 import { decidePlannerProviderRuntime } from "./planner-provider-runtime.js";
-import { createExternalCuaTerminalPlannerFromEnv } from "./external-cua-planner.js";
 import { readDesktopSessionDiagnosticsForRenderer } from "./desktop-session-diagnostics.js";
 import { resolveHelperPath as resolveDesktopHelperPath } from "./helper-path.js";
 import type { GhosttyTaskEvent } from "./orchestrator/events.js";
@@ -870,43 +869,10 @@ async function continueComputerUseTask({
       return;
     }
 
-    let plannedCommand: {
-      command: string;
-      providerLabel?: string;
-      rationale?: string;
-    } = { command };
-
-    if (plannerRuntime.decision === "run-external-cua") {
-      const plan = await createExternalCuaTerminalPlannerFromEnv(process.env)
-        .planTerminalCommand({ input: command, signal: controller.signal });
-      plannedCommand = {
-        command: plan.command,
-        providerLabel: plannerRuntime.label,
-        ...(plan.rationale ? { rationale: plan.rationale } : {})
-      };
-    }
-
-    if (plannedCommand.providerLabel) {
-      turnReplayStore.recordComputerUseEvent({
-        type: "planner_resolved",
-        providerLabel: plannedCommand.providerLabel,
-        input: command,
-        command: plannedCommand.command,
-        rationale: plannedCommand.rationale
-      });
-      emitTurnReplayTaskEvent(window, {
-        status: "executing",
-        message: plannedCommand.rationale
-          ? `${plannedCommand.providerLabel} planned: ${plannedCommand.command} (${plannedCommand.rationale})`
-          : `${plannedCommand.providerLabel} planned: ${plannedCommand.command}`,
-        command
-      });
-    }
-
     const helper = createDesktopHelper();
     const desktopClient = createGhosttyDesktopClient(helper);
 
-    for await (const taskEvent of runGhosttyCommandTask(desktopClient, plannedCommand.command, {
+    for await (const taskEvent of runGhosttyCommandTask(desktopClient, command, {
       approved,
       createScreenshotPath: (stage) => createScreenshotPath(`ghostty-${stage}`),
       signal: controller.signal
@@ -917,7 +883,7 @@ async function continueComputerUseTask({
 
       forwardComputerUseTaskEvent(window, taskEvent, {
         approved,
-        command: plannedCommand.command,
+        command,
         mode,
         route,
         toolIdentity

@@ -157,12 +157,8 @@ function summarizeDashboardPlannerProviderSettings(
   return {
     provider: summary.provider,
     mode: summary.mode,
-    label: summary.externalProviderLabel,
-    health: summary.mode === "disabled" ? "unavailable" : "available",
-    endpoint: summary.externalEndpoint,
-    externalProviderLabel: summary.externalProviderLabel,
-    externalEndpoint: summary.externalEndpoint,
-    externalApiKeyConfigured: summary.externalApiKeyConfigured
+    label: summary.mode === "disabled" ? "Disabled" : "Local deterministic",
+    health: summary.mode === "disabled" ? "unavailable" : "available"
   };
 }
 

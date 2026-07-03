@@ -18,12 +18,6 @@ function createReplay(): TurnReplay {
         reason: "Read-only terminal command.",
         requiresApproval: false
       },
-      planner: {
-        providerLabel: "External CUA",
-        input: "打开 Ghostty 执行 pwd 并截图",
-        command: "pwd",
-        rationale: "Read the current working directory."
-      },
       approvalRequired: false,
       apps: [
         {
@@ -42,7 +36,6 @@ function createReplay(): TurnReplay {
         }
       ],
       actions: [
-        { type: "plan", providerLabel: "External CUA", command: "pwd" },
         { type: "type_text", text: "pwd" },
         {
           type: "verify",
@@ -101,7 +94,6 @@ describe("runtime snapshot", () => {
         targetApp: "Ghostty",
         targetBundleId: "com.mitchellh.ghostty",
         risk: "low",
-        plannerProvider: "External CUA",
         approvalRequired: true,
         approvalState: "required",
         stopState: "available",
@@ -113,7 +105,7 @@ describe("runtime snapshot", () => {
         state: "available",
         outcome: "running",
         screenshotCount: 1,
-        actionCount: 3,
+        actionCount: 2,
         verificationCount: 1,
         timelineCount: 1,
         latestMessage: "Approval required (low): Read-only terminal command.",
@@ -260,12 +252,6 @@ describe("runtime snapshot", () => {
           apps: [],
           screenshots: [],
           actions: [
-            {
-              type: "plan",
-              providerLabel: "External CUA",
-              command: "echo api_key=abc123",
-              rationale: "Use Bearer abc.def as the session token."
-            },
             {
               type: "type_text",
               text: "password=hidden"

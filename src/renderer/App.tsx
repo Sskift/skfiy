@@ -64,7 +64,7 @@ export type AssistantAgentProviderReadiness =
   | "auth-or-permission-blocked"
   | "unconfigured"
   | "unavailable";
-export type PlannerProviderMode = "local-deterministic" | "external-cua" | "disabled";
+export type PlannerProviderMode = "local-deterministic" | "disabled";
 export type RiskLevel = "low" | "medium" | "high" | "blocked";
 export type TurnTranscriptOutcome =
   | "completed"
@@ -119,9 +119,6 @@ export interface AssistantAgentSettingsResponse {
 
 export interface PlannerProviderSettings {
   mode: PlannerProviderMode;
-  externalProviderLabel: string;
-  externalEndpoint?: string;
-  externalApiKeyConfigured: boolean;
 }
 
 export interface TurnTranscript {
@@ -389,7 +386,6 @@ const ASSISTANT_AGENT_OPTIONS: Array<{ mode: AssistantAgentMode; label: string; 
 
 const PLANNER_PROVIDER_OPTIONS: Array<{ mode: PlannerProviderMode; label: string; aria: string }> = [
   { mode: "local-deterministic", label: "本地确定性", aria: "选择本地确定性规划" },
-  { mode: "external-cua", label: "External CUA", aria: "选择 External CUA 规划" },
   { mode: "disabled", label: "关闭", aria: "选择关闭规划" }
 ];
 
@@ -458,9 +454,7 @@ const DEFAULT_ASSISTANT_AGENT_SETTINGS_RESPONSE: AssistantAgentSettingsResponse 
 };
 
 const DEFAULT_PLANNER_PROVIDER_SETTINGS: PlannerProviderSettings = {
-  mode: "local-deterministic",
-  externalProviderLabel: "External CUA",
-  externalApiKeyConfigured: false
+  mode: "local-deterministic"
 };
 
 const fallbackApi: DesktopApi = {
@@ -528,24 +522,6 @@ const fallbackApi: DesktopApi = {
   onStopTurnHotkey: () => () => undefined,
   onTaskEvent: () => () => undefined
 };
-
-function readExternalCuaStatusLabel(settings: PlannerProviderSettings): string {
-  const endpointConfigured = Boolean(settings.externalEndpoint?.trim());
-
-  if (endpointConfigured && settings.externalApiKeyConfigured) {
-    return "External CUA 已配置";
-  }
-
-  if (endpointConfigured) {
-    return "External CUA 缺少 API Key";
-  }
-
-  if (settings.externalApiKeyConfigured) {
-    return "External CUA 缺少 Endpoint";
-  }
-
-  return "External CUA 未配置";
-}
 
 function readAssistantAgentReadinessLabel(readiness: AssistantAgentProviderReadiness): string {
   if (readiness === "chat-ready") {
@@ -1603,11 +1579,7 @@ export default function App() {
                       <div className="app-policy-panel" aria-label="Computer Use Planner">
                         <div className="app-policy-heading">
                           <strong>Computer Use Planner</strong>
-                          <span>
-                            {plannerProviderSettings.mode === "external-cua"
-                              ? plannerProviderSettings.externalProviderLabel
-                              : "Computer Use"}
-                          </span>
+                          <span>Computer Use</span>
                         </div>
                         <div className="provider-switch" role="group" aria-label="Computer Use planner">
                           {PLANNER_PROVIDER_OPTIONS.map((option) => (
@@ -1622,12 +1594,6 @@ export default function App() {
                             </button>
                           ))}
                         </div>
-                        {plannerProviderSettings.mode === "external-cua" ? (
-                          <div className="provider-status-card" aria-label="External CUA 连接状态">
-                            <strong>{readExternalCuaStatusLabel(plannerProviderSettings)}</strong>
-                            <p>在 dashboard 中配置</p>
-                          </div>
-                        ) : null}
                       </div>
                     </div>
                   ) : null}

@@ -86,9 +86,7 @@ beforeEach(() => {
     ]
   };
   const plannerProviderSettings: PlannerProviderSettings = {
-    mode: "local-deterministic",
-    externalProviderLabel: "External CUA",
-    externalApiKeyConfigured: false
+    mode: "local-deterministic"
   };
 
   window.skfiy = {
@@ -393,7 +391,6 @@ describe("App", () => {
       expect(screen.getByText("Computer Use Planner")).toBeInTheDocument();
     });
     expect(screen.getByText("本地确定性")).toBeInTheDocument();
-    expect(screen.getByText("External CUA")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "选择本地确定性规划" })).toHaveAttribute(
       "aria-pressed",
       "true"

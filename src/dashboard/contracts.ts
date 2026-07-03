@@ -78,7 +78,6 @@ export interface DashboardChromeHostPolicyResponse {
 
 export type DashboardPlannerProviderMode =
   | "local-deterministic"
-  | "external-cua"
   | "disabled";
 
 export type DashboardAssistantAgentMode =
@@ -91,10 +90,6 @@ export interface DashboardProviderSettingsPlanner {
   mode: DashboardPlannerProviderMode;
   label: string;
   health: "available" | "unavailable" | "unknown" | string;
-  endpoint?: string;
-  externalProviderLabel: string;
-  externalEndpoint?: string;
-  externalApiKeyConfigured: boolean;
 }
 
 export interface DashboardProviderSettingsAssistant {

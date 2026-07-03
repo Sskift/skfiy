@@ -409,7 +409,6 @@ export function summarizeRuntimeCurrentTurn(currentTurn: Record<string, unknown>
     targetApp: readSanitizedString(currentTurn.targetApp),
     targetBundleId: readString(currentTurn.targetBundleId),
     risk: readString(currentTurn.risk),
-    plannerProvider: readString(currentTurn.plannerProvider),
     approvalRequired: readBoolean(currentTurn.approvalRequired),
     approvalState: readString(currentTurn.approvalState),
     stopState: readString(currentTurn.stopState),

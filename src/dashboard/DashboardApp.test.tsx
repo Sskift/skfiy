@@ -55,11 +55,9 @@ const providerSettings: DashboardProviderSettingsResponse = {
     },
     planner: {
       provider: "planner",
-      mode: "external-cua",
-      label: "OpenAI CUA",
-      health: "available",
-      externalProviderLabel: "OpenAI CUA",
-      externalApiKeyConfigured: false
+      mode: "local-deterministic",
+      label: "Local deterministic",
+      health: "available"
     }
   }
 };
