@@ -710,26 +710,26 @@ describe("App", () => {
       status: "approval_required",
       message: "Finder plan confirmation required before file operations.",
       finderPlanPreview: {
-        rootPath: "/tmp/skfiy-finder-smoke",
+        rootPath: "/tmp/skfiy-finder-fixture",
         operationCount: 6,
         destructiveOperationCount: 0,
         createFolders: [
-          "/tmp/skfiy-finder-smoke/Images",
-          "/tmp/skfiy-finder-smoke/Documents",
-          "/tmp/skfiy-finder-smoke/Code"
+          "/tmp/skfiy-finder-fixture/Images",
+          "/tmp/skfiy-finder-fixture/Documents",
+          "/tmp/skfiy-finder-fixture/Code"
         ],
         moveFiles: [
           {
-            from: "/tmp/skfiy-finder-smoke/photo.png",
-            to: "/tmp/skfiy-finder-smoke/Images/photo.png"
+            from: "/tmp/skfiy-finder-fixture/photo.png",
+            to: "/tmp/skfiy-finder-fixture/Images/photo.png"
           },
           {
-            from: "/tmp/skfiy-finder-smoke/notes.pdf",
-            to: "/tmp/skfiy-finder-smoke/Documents/notes.pdf"
+            from: "/tmp/skfiy-finder-fixture/notes.pdf",
+            to: "/tmp/skfiy-finder-fixture/Documents/notes.pdf"
           },
           {
-            from: "/tmp/skfiy-finder-smoke/script.ts",
-            to: "/tmp/skfiy-finder-smoke/Code/script.ts"
+            from: "/tmp/skfiy-finder-fixture/script.ts",
+            to: "/tmp/skfiy-finder-fixture/Code/script.ts"
           }
         ]
       }

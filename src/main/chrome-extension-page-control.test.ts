@@ -117,8 +117,8 @@ describe("Chrome extension page control invoker", () => {
       createConnectionRecord({
         requestId: "popup-observe-native-1",
         pageObservation: {
-          title: "skfiy observe smoke",
-          visibleText: "skfiy observe live smoke 2026-06-21 compiled binary path"
+          title: "Example page",
+          visibleText: "Current page text for Browser Context."
         }
       }),
       createConnectionRecord({ requestId: "page-control-health-after" })
@@ -142,7 +142,7 @@ describe("Chrome extension page control invoker", () => {
       extensionConnection: {
         requestId: "popup-observe-native-1",
         pageObservation: {
-          title: "skfiy observe smoke"
+          title: "Example page"
         }
       }
     });

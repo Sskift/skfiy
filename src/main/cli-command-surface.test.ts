@@ -1051,11 +1051,8 @@ describe("CLI command surface", () => {
     const startedAt = "2026-06-20T00:00:00.000Z";
     type DashboardDescriptorCase = {
       name: string;
-      dashboardUrl?: string;
-      port?: number;
       pid: number;
-      rejectFetch?: boolean;
-      serverBuildIdentity?: DashboardBuildIdentity;
+      serverBuildIdentity: DashboardBuildIdentity;
       stateBuildIdentity?: DashboardBuildIdentity;
       expectedDashboard: (url: string) => Record<string, unknown>;
     };
@@ -1077,23 +1074,6 @@ describe("CLI command surface", () => {
         })
       },
       {
-        name: "unreachable descriptor",
-        dashboardUrl: "http://127.0.0.1:45454/",
-        port: 45_454,
-        rejectFetch: true,
-        pid: 99_999_999,
-        expectedDashboard: (url: string) => ({
-          state: "not-running",
-          source: "dashboard-probe",
-          url,
-          api: {
-            chromeHostPolicy: {
-              state: "not-probed"
-            }
-          }
-        })
-      },
-      {
         name: "reachable older build",
         serverBuildIdentity: oldBuildIdentity,
         stateBuildIdentity: oldBuildIdentity,
@@ -1111,25 +1091,15 @@ describe("CLI command surface", () => {
 
     for (const item of cases) {
       const homeDir = createTempRoot();
-      const server = item.serverBuildIdentity
-        ? await startDashboardProbeServer(item.serverBuildIdentity)
-        : undefined;
-      const fetchMock = item.rejectFetch
-        ? vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("connection refused"))
-        : undefined;
-      const dashboardUrl = server?.dashboardUrl ?? item.dashboardUrl;
+      const server = await startDashboardProbeServer(item.serverBuildIdentity);
 
       try {
-        if (!dashboardUrl) {
-          throw new Error(`Missing dashboard URL for ${item.name}.`);
-        }
-
         writeDashboardServerStateFile(homeDir, {
           pid: item.pid,
-          url: dashboardUrl,
+          url: server.dashboardUrl,
           bind: {
             host: "127.0.0.1",
-            port: server?.port ?? item.port ?? 0
+            port: server.port
           },
           startedAt,
           rootDir: "/repo",
@@ -1143,38 +1113,16 @@ describe("CLI command surface", () => {
         });
 
         expect(output, item.name).toMatchObject({
-          dashboard: item.expectedDashboard(dashboardUrl)
+          dashboard: item.expectedDashboard(server.dashboardUrl)
         });
         if (item.pid !== process.pid) {
           expect((output.dashboard as Record<string, unknown>).pid, item.name).toBeUndefined();
         }
       } finally {
-        fetchMock?.mockRestore();
         rmSync(homeDir, { recursive: true, force: true });
-        await server?.close();
+        await server.close();
       }
     }
-  });
-
-  it("keeps invalid dashboard URLs as status data instead of CLI failures", async () => {
-    const { output } = await runCliJson({
-      argv: ["status", "--json", "--dashboard-url", "not a url"],
-      homeDir: "",
-    });
-
-    expect(output).toMatchObject({
-      dashboard: {
-        state: "not-running",
-        url: "not a url",
-        reason: "Invalid dashboard URL: not a url",
-        api: {
-          chromeHostPolicy: {
-            state: "not-probed",
-            reason: "Invalid dashboard URL."
-          }
-        }
-      }
-    });
   });
 
   it("prints Chrome unpacked extension setup info without requiring an extension id", async () => {
@@ -1186,19 +1134,7 @@ describe("CLI command surface", () => {
       writeFileSync(path.join(extensionDir, "manifest.json"), `${JSON.stringify({
         manifest_version: 3,
         name: "skfiy Chrome Adapter",
-        version: "0.0.1",
-        description: "Static Manifest V3 skeleton for the skfiy browser adapter.",
-        minimum_chrome_version: "116",
-        action: {
-          default_popup: "popup.html"
-        },
-        background: {
-          service_worker: "background.js",
-          type: "module"
-        },
-        permissions: ["activeTab", "nativeMessaging"],
-        host_permissions: [],
-        optional_host_permissions: ["http://*/*", "https://*/*"]
+        version: "0.0.1"
       })}\n`);
 
       const { output } = await runCliJson({

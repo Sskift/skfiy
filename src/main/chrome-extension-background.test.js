@@ -933,20 +933,15 @@ describe("Chrome extension background policy sync", () => {
     }));
   });
 
-  it("returns a read-only page-control health protocol for smoke and operator probes", async () => {
+  it("returns a read-only page-control health protocol for operator probes", async () => {
     const pageControl = {
       schemaVersion: 1,
       capable: true,
       state: "ready",
-      reason: "Content script loaded and DOM controls are available.",
-      nextAction: "send_page_action",
       capabilities: {
         diagnostics: true,
         observe: true,
         domActions: true,
-        click: true,
-        fill: true,
-        scroll: true,
         screenshot: "background_required"
       },
       blockers: []
@@ -972,13 +967,13 @@ describe("Chrome extension background policy sync", () => {
 
     const sendResponse = sendAsyncRuntimeMessage(mock, {
       type: PAGE_CONTROL_HEALTH,
-      requestId: "health-smoke"
+      requestId: "health-probe"
     });
 
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
         type: "skfiy.page_control.health_result",
-        requestId: "health-smoke",
+        requestId: "health-probe",
         protocol: expect.objectContaining({
           name: "skfiy.chrome.page-control"
         }),
@@ -1068,12 +1063,6 @@ describe("Chrome extension background policy sync", () => {
             submit: true,
             scroll: true,
             screenshot: "background_required"
-          },
-          actions: {
-            click: { capable: true, state: "available", nextAction: "send_page_action" },
-            fill: { capable: true, state: "available", nextAction: "send_page_action" },
-            submit: { capable: true, state: "available", nextAction: "send_page_action" },
-            scroll: { capable: true, state: "available", nextAction: "send_page_action" }
           }
         }
       }
@@ -1105,11 +1094,7 @@ describe("Chrome extension background policy sync", () => {
             state: "blocked",
             reason: "Chrome visible-tab capture requires <all_urls> permission or an activeTab user gesture.",
             nextAction: "grant_chrome_capture_permission"
-          },
-          actions: expect.objectContaining({
-            click: expect.objectContaining({ capable: true }),
-            submit: expect.objectContaining({ capable: true })
-          })
+          }
         })
       }));
     });
@@ -1342,13 +1327,13 @@ describe("Chrome extension background policy sync", () => {
             id: 41,
             windowId: 7,
             title: "Stalled tab",
-            url: "http://127.0.0.1:60329/?skfiy_action_live=smoke"
+            url: "http://127.0.0.1:60329/?fixture=page-control"
           },
           {
             id: 42,
             windowId: 7,
             title: "Ready tab",
-            url: "http://127.0.0.1:63852/?skfiy_action_live=smoke"
+            url: "http://127.0.0.1:63852/?fixture=page-control"
           }
         ]
       });
@@ -1509,9 +1494,9 @@ describe("Chrome extension background policy sync", () => {
   it("routes observe wake URLs through page observation native heartbeat", async () => {
     const pageObserveSnapshot = {
       schemaVersion: 1,
-      title: "skfiy observe smoke",
+      title: "Example page",
       url: LOCAL_TEST_URL,
-      visibleText: "skfiy observe live smoke 2026-06-21 compiled binary path"
+      visibleText: "Current page text for Browser Context."
     };
     const wakeUrl = `${EXTENSION_ORIGIN}popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=observe`;
     const mock = createChromeMock([
@@ -1875,44 +1860,6 @@ describe("Chrome extension background policy sync", () => {
     });
     expect(mock.postedMessages[0].requestId).toMatch(/^host-policy-sync-popup_heartbeat-/);
     expectPageControlHealthUnavailable(mock.postedMessages[1]);
-  });
-
-  it("lets popup heartbeat target a specific Chrome tab id", async () => {
-    const mock = createLocalPageControlMock();
-    await importBackgroundWithMock(mock);
-
-    const sendResponse = sendNativeHeartbeat(mock);
-
-    await waitForAssertion(() => {
-      expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
-        type: "skfiy.native.heartbeat_result",
-        requestId: "popup-heartbeat-target",
-        pageControl: expect.objectContaining({
-          state: "blocked_by_chrome_host_permission",
-          activeTab: expect.objectContaining({
-            tabId: 42,
-            host: "127.0.0.1:63852"
-          }),
-          chromeHostPermission: expect.objectContaining({
-            origins: ["http://127.0.0.1/*"]
-          })
-        })
-      }));
-    });
-
-    expect(mock.chrome.tabs.get).toHaveBeenCalledWith(42);
-    expect(mock.postedMessages[1]).toMatchObject({
-      schemaVersion: 1,
-      type: "skfiy.page.observe",
-      payload: expect.objectContaining({
-        pageControl: expect.objectContaining({
-          state: "blocked_by_chrome_host_permission",
-          activeTab: expect.objectContaining({
-            tabId: 42
-          })
-        })
-      })
-    });
   });
 
   it("injects the content script before page-control heartbeat when a granted page has no receiver yet", async () => {

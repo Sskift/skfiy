@@ -609,9 +609,9 @@ describe("Chrome Native Messaging bridge runtime", () => {
           }
         },
         pageObservation: {
-          title: "skfiy page control live test",
+          title: "skfiy page control fixture",
           url: "http://127.0.0.1:63852/",
-          visibleText: "skfiy chrome smoke ready"
+          visibleText: "skfiy chrome page control ready"
         }
       }
     });
@@ -639,9 +639,9 @@ describe("Chrome Native Messaging bridge runtime", () => {
         }
       },
       pageObservation: {
-        title: "skfiy page control live test",
+        title: "skfiy page control fixture",
         url: "http://127.0.0.1:63852/",
-        visibleText: "skfiy chrome smoke ready"
+        visibleText: "skfiy chrome page control ready"
       }
     })]);
   });
@@ -748,7 +748,7 @@ describe("Chrome Native Messaging bridge runtime", () => {
               id: 41,
               windowId: 7,
               title: "Ready tab",
-              url: "http://127.0.0.1:63852/?skfiy_action_live=smoke",
+              url: "http://127.0.0.1:63852/?fixture=page-control",
               host: "127.0.0.1:63852",
               scheme: "http",
               state: "eligible",
