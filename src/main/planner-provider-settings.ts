@@ -40,15 +40,6 @@ export function createPlannerProviderSettingsStore(
   };
 }
 
-export function summarizePlannerProviderSettings(
-  settings: PlannerProviderSettings
-) {
-  return {
-    provider: "planner",
-    mode: settings.mode
-  };
-}
-
 function isPlannerProviderMode(value: unknown): value is PlannerProviderMode {
   return (
     value === "local-deterministic"

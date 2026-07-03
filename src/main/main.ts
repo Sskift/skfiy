@@ -48,7 +48,6 @@ import {
   createPlannerProviderSettingsStore,
   readInitialPlannerProviderSettings
 } from "./planner-provider-settings.js";
-import { decidePlannerProviderRuntime } from "./planner-provider-runtime.js";
 import { readDesktopSessionDiagnosticsForRenderer } from "./desktop-session-diagnostics.js";
 import { resolveHelperPath as resolveDesktopHelperPath } from "./helper-path.js";
 import type { GhosttyTaskEvent } from "./orchestrator/events.js";
@@ -853,17 +852,16 @@ async function continueComputerUseTask({
       return;
     }
 
-    const plannerRuntime = decidePlannerProviderRuntime(plannerProviderSettingsStore.get());
-
-    if (plannerRuntime.decision === "unavailable") {
+    if (plannerProviderSettingsStore.get().mode === "disabled") {
+      const message = "Computer Use planner is disabled in settings.";
       pendingApproval = null;
       activeTaskController?.abort();
       activeTaskController = null;
       currentTaskId += 1;
-      completeComputerUseToolCall(toolIdentity, createToolResult("failed", plannerRuntime.message));
+      completeComputerUseToolCall(toolIdentity, createToolResult("failed", message));
       emitTaskEvent(window, {
-        status: plannerRuntime.status,
-        message: plannerRuntime.message,
+        status: "failed",
+        message,
         command
       });
       return;

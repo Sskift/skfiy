@@ -9,7 +9,6 @@ import {
 import {
   createPlannerProviderSettingsStore,
   readInitialPlannerProviderSettings,
-  summarizePlannerProviderSettings,
   type PlannerProviderSettings
 } from "./planner-provider-settings.js";
 
@@ -152,13 +151,11 @@ function shouldRedactAssistantExecutablePath(value: string): boolean {
 function summarizeDashboardPlannerProviderSettings(
   settings: PlannerProviderSettings
 ): Record<string, unknown> {
-  const summary = summarizePlannerProviderSettings(settings);
-
   return {
-    provider: summary.provider,
-    mode: summary.mode,
-    label: summary.mode === "disabled" ? "Disabled" : "Local deterministic",
-    health: summary.mode === "disabled" ? "unavailable" : "available"
+    provider: "planner",
+    mode: settings.mode,
+    label: settings.mode === "disabled" ? "Disabled" : "Local deterministic",
+    health: settings.mode === "disabled" ? "unavailable" : "available"
   };
 }
 
