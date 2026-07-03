@@ -542,20 +542,17 @@ function createUnknownPermissions(): Record<string, string> {
   };
 }
 
+const DASHBOARD_EXTENSION_OUTPUT_FIELDS = ["state", "reason", "liveConnection", "nextAction", "capabilities", "pageSafety", "pageControl", "hostPolicy"] as const;
+const DASHBOARD_EXTENSION_CONNECTION_OUTPUT_FIELDS = ["state", "liveConnection", "path", "reason", "ageSeconds", "observedAt", "launchOrigin", "messageType", "requestId"] as const;
+
 function sanitizeDashboardChromeExtensionStatus(
   extension: Record<string, unknown>
 ): Record<string, unknown> {
-  const {
-    pageObservation: _pageObservation,
-    latestCommand: _latestCommand,
-    connection,
-    ...safeExtension
-  } = extension;
-  const safeConnection = sanitizeDashboardChromeExtensionConnection(readRecord(connection));
+  const connection = sanitizeDashboardChromeExtensionConnection(readRecord(extension.connection));
 
   return {
-    ...safeExtension,
-    ...(safeConnection ? { connection: safeConnection } : {})
+    ...pickDefinedFields(extension, DASHBOARD_EXTENSION_OUTPUT_FIELDS),
+    ...(connection ? { connection } : {})
   };
 }
 
@@ -566,11 +563,14 @@ function sanitizeDashboardChromeExtensionConnection(
     return undefined;
   }
 
-  const {
-    pageObservation: _pageObservation,
-    latestCommand: _latestCommand,
-    ...safeConnection
-  } = connection;
+  return pickDefinedFields(connection, DASHBOARD_EXTENSION_CONNECTION_OUTPUT_FIELDS);
+}
 
-  return safeConnection;
+function pickDefinedFields(
+  record: Record<string, unknown>,
+  fields: readonly string[]
+): Record<string, unknown> {
+  return Object.fromEntries(
+    fields.flatMap((field) => record[field] === undefined ? [] : [[field, record[field]]])
+  );
 }

@@ -25,21 +25,6 @@ function createPageControlStatus({
     extension: {
       liveConnection: "connected",
       ...extension
-    },
-    cli: {
-      state: "installed",
-      path: "/repo/dist/skfiy"
-    },
-    app: {
-      state: "installed",
-      path: "/repo/dist/skfiy.app",
-      signing: {
-        state: "valid"
-      }
-    },
-    helper: {
-      state: "installed",
-      path: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper"
     }
   };
 }
@@ -52,6 +37,9 @@ describe("dashboard snapshot data", () => {
       status: createPageControlStatus({
         extension: {
           state: "connected",
+          untrustedPayload: {
+            visibleText: "token=untrusted-payload"
+          },
           pageObservation: {
             url: "https://example.test/form",
             title: "Example Form",
@@ -77,6 +65,7 @@ describe("dashboard snapshot data", () => {
     });
     expect(JSON.stringify(snapshot)).not.toContain("visibleText");
     expect(JSON.stringify(snapshot)).not.toContain("page-secret");
+    expect(JSON.stringify(snapshot)).not.toContain("untrusted-payload");
     expect(JSON.stringify(snapshot)).not.toContain("token=");
   });
 
@@ -97,11 +86,6 @@ describe("dashboard snapshot data", () => {
       generatedAt: "2026-06-20T00:00:00.000Z",
       descriptor: createDashboardDescriptor({ port: 8787 }),
       status: {
-        app: { state: "installed", path: "/repo/dist/skfiy.app" },
-        helper: {
-          state: "installed",
-          path: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper"
-        },
         permissions: {
           screenRecording: "granted",
           accessibility: "granted",
@@ -160,11 +144,6 @@ describe("dashboard snapshot data", () => {
           state: "controllable",
           frontmostBundleId: "com.google.Chrome",
           mainDisplayAsleep: false
-        },
-        nativeHost: {
-          state: "installed",
-          hostName: "com.sskift.skfiy",
-          manifestPath: "/Users/tester/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json"
         },
         extension: {
           state: "native-host-installed",
