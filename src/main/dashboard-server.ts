@@ -46,7 +46,8 @@ import {
 } from "./dashboard-browser-context-status.js";
 import {
   parseJsonObject,
-  readRequestBody
+  readRequestBody,
+  textResponse
 } from "./dashboard-server-utils.js";
 import {
   createDashboardProviderSettingsResponse,
@@ -545,22 +546,6 @@ function htmlResponse(html: string, bodyOverride?: string): DashboardHttpRespons
       "cache-control": "no-store"
     },
     body: bodyOverride ?? html
-  };
-}
-
-function textResponse(
-  status: number,
-  text: string,
-  headers: Record<string, string> = {},
-  bodyOverride?: string
-): DashboardHttpResponse {
-  return {
-    status,
-    headers: {
-      "content-type": "text/plain; charset=utf-8",
-      ...headers
-    },
-    body: bodyOverride ?? text
   };
 }
 

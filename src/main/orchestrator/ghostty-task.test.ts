@@ -217,6 +217,17 @@ function findPwdCommandTypeIndex(actions: readonly DesktopExecutableAction[]): n
   return actions.findIndex((action) => action.type === "type_text" && isPwdCommandText(action.text));
 }
 
+function findLastActivationIndex(actions: readonly DesktopExecutableAction[], pid: number): number {
+  for (let index = actions.length - 1; index >= 0; index -= 1) {
+    const action = actions[index];
+    if (action.type === "activate_app" && action.pid === pid) {
+      return index;
+    }
+  }
+
+  return -1;
+}
+
 function readLatestCompletionMarker(calls: unknown[][]): string | undefined {
   for (const text of readTypedTexts(calls).reverse()) {
     const match = text.match(/SKFIY DONE %s STATUS %s\\nSKFIY DONE %s STATUS %s\\n' '([A-Z]+)'/);
@@ -942,23 +953,11 @@ describe("runGhosttyCommandTask", () => {
 
     const events = await runPwdTask(client);
     const actions = readExecutedActions(client);
-    let lastActivationBeforeTyping = -1;
-    for (let index = actions.length - 1; index >= 0; index -= 1) {
-      const action = actions[index];
-      if (
-        action.type === "activate_app"
-        && action.bundleId === "com.mitchellh.ghostty"
-        && action.pid === 54502
-      ) {
-        lastActivationBeforeTyping = index;
-        break;
-      }
-    }
     const userTypeIndex = findPwdCommandTypeIndex(actions);
 
     expectCompletedCommand(events);
     expectBeforeRecovery(events, "activate", "Target app is running but not frontmost.");
-    expect(userTypeIndex).toBeGreaterThan(lastActivationBeforeTyping);
+    expect(userTypeIndex).toBeGreaterThan(findLastActivationIndex(actions, 54502));
   });
 
   it("recovers by opening a fresh skfiy Ghostty session when no target window is observable", async () => {

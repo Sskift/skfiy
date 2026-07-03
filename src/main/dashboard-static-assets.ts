@@ -1,6 +1,7 @@
 import { readFile as fsReadFile } from "node:fs/promises";
 import path from "node:path";
 import type { DashboardHttpResponse } from "./dashboard-server.js";
+import { textResponse } from "./dashboard-server-utils.js";
 
 export async function createBuiltDashboardHttpResponse({
   method,
@@ -105,20 +106,4 @@ function readDashboardAssetContentType(targetPath: string): string {
     return "application/json; charset=utf-8";
   }
   return "application/octet-stream";
-}
-
-function textResponse(
-  status: number,
-  text: string,
-  headers: Record<string, string> = {},
-  bodyOverride?: string
-): DashboardHttpResponse {
-  return {
-    status,
-    headers: {
-      "content-type": "text/plain; charset=utf-8",
-      ...headers
-    },
-    body: bodyOverride ?? text
-  };
 }

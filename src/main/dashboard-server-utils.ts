@@ -44,3 +44,19 @@ export function parseJsonObject(text: string): {
     };
   }
 }
+
+export function textResponse(
+  status: number,
+  text: string,
+  headers: Record<string, string> = {},
+  bodyOverride?: string
+) {
+  return {
+    status,
+    headers: {
+      "content-type": "text/plain; charset=utf-8",
+      ...headers
+    },
+    body: bodyOverride ?? text
+  };
+}
