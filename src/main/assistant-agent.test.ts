@@ -444,7 +444,7 @@ describe("assistant agent provider", () => {
   });
 
   it("treats desktop-sounding user text as chat unless the provider requests Computer Use", async () => {
-    const command = "打开 Chrome 测试页面 file:///tmp/skfiy-chrome.html 并提取正文";
+    const command = "在 Ghostty 执行 pwd";
     const runProcess = vi.fn(async () => ({ stdout: "agent reply", stderr: "" }));
 
     await expect(runTurn(command, runProcess, "turn-desktop")).resolves.toMatchObject({
@@ -465,7 +465,7 @@ describe("assistant agent provider", () => {
   });
 
   it("records planned Computer Use state only from a structured provider intent", async () => {
-    const command = "打开 Chrome 测试页面 file:///tmp/skfiy-chrome.html 并提取正文";
+    const command = "在 Ghostty 执行 pwd";
     const runProcess = vi.fn(async () => ({
       stdout: createComputerUseIntentReply("我会通过 skfiy 请求受控的 Computer Use。", command),
       stderr: ""
@@ -478,8 +478,8 @@ describe("assistant agent provider", () => {
       providerLabel: "Codex",
       message: "我会通过 skfiy 请求受控的 Computer Use。",
       route: {
-        kind: "chrome",
-        bundleId: "com.google.Chrome"
+        kind: "ghostty",
+        bundleId: "com.mitchellh.ghostty"
       },
       toolCalls: [
         {
@@ -491,8 +491,8 @@ describe("assistant agent provider", () => {
           input: {
             command,
             route: {
-              kind: "chrome",
-              bundleId: "com.google.Chrome"
+              kind: "ghostty",
+              bundleId: "com.mitchellh.ghostty"
             }
           }
         }

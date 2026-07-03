@@ -155,7 +155,7 @@ describe("runtime snapshot", () => {
     const snapshot = createRuntimeSnapshotFromReplay({
       replay: {
         transcript: {
-          command: "打开 Chrome 测试页面",
+          command: "在 Ghostty 执行 pwd",
           approvalRequired: true,
           apps: [],
           screenshots: [],
@@ -164,24 +164,24 @@ describe("runtime snapshot", () => {
               type: "tool_call",
               turnId: "turn-agent-1",
               toolCallId: "turn-agent-1-tool-1",
-              route: "chrome",
+              route: "ghostty",
               status: "planned",
-              command: "打开 Chrome 测试页面"
+              command: "在 Ghostty 执行 pwd"
             },
             {
               type: "approval_decision",
               turnId: "turn-agent-1",
               toolCallId: "turn-agent-1-tool-1",
-              route: "chrome",
+              route: "ghostty",
               decision: "approved"
             },
             {
               type: "tool_result",
               turnId: "turn-agent-1",
               toolCallId: "turn-agent-1-tool-1",
-              route: "chrome",
+              route: "ghostty",
               status: "completed",
-              summary: "Chrome page opened."
+              summary: "Ghostty command completed."
             }
           ],
           outcome: "completed"
@@ -189,17 +189,17 @@ describe("runtime snapshot", () => {
         timeline: [
           {
             status: "approval_required",
-            command: "打开 Chrome 测试页面",
+            command: "在 Ghostty 执行 pwd",
             turnId: "turn-agent-1",
             toolCallId: "turn-agent-1-tool-1",
-            route: "chrome"
+            route: "ghostty"
           },
           {
             status: "completed",
-            command: "打开 Chrome 测试页面",
+            command: "在 Ghostty 执行 pwd",
             turnId: "turn-agent-1",
             toolCallId: "turn-agent-1-tool-1",
-            route: "chrome"
+            route: "ghostty"
           }
         ]
       },
@@ -209,10 +209,10 @@ describe("runtime snapshot", () => {
     expect(snapshot).toMatchObject({
       currentTurn: {
         state: "completed",
-        command: "打开 Chrome 测试页面",
+        command: "在 Ghostty 执行 pwd",
         turnId: "turn-agent-1",
         toolCallId: "turn-agent-1-tool-1",
-        route: "chrome",
+        route: "ghostty",
         latestToolStatus: "completed",
         approvalRequired: true,
         approvalState: "approved",

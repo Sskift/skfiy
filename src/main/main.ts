@@ -42,8 +42,6 @@ import {
   type AssistantComputerUseToolIdentity,
   type AssistantComputerUseToolResult
 } from "./assistant-computer-use-executor.js";
-import { applyApprovedChromeTaskHostPolicy } from "./chrome-approval-policy.js";
-import { createChromeCdpClient } from "./chrome-cdp-client.js";
 import { readChromeExtensionConnectionStatus } from "./chrome-native-host.js";
 import { createTmuxSupervisionClient } from "./tmux-supervision-client.js";
 import {
@@ -54,10 +52,6 @@ import { decidePlannerProviderRuntime } from "./planner-provider-runtime.js";
 import { createExternalCuaTerminalPlannerFromEnv } from "./external-cua-planner.js";
 import { readDesktopSessionDiagnosticsForRenderer } from "./desktop-session-diagnostics.js";
 import { resolveHelperPath as resolveDesktopHelperPath } from "./helper-path.js";
-import {
-  runChromePageTask,
-  type ChromeTaskEvent
-} from "./orchestrator/chrome-task.js";
 import type { GhosttyTaskEvent } from "./orchestrator/events.js";
 import {
   runFinderOrganizationTask,
@@ -114,7 +108,6 @@ type TaskStatus =
 type PetWindowMode = "compact" | "expanded";
 type ComputerUseTaskEvent =
   | GhosttyTaskEvent
-  | ChromeTaskEvent
   | FinderTaskEvent
   | TmuxSupervisionTaskEvent;
 type ComputerUseCommandRoute = ExecutableCommandRoute;
@@ -148,11 +141,9 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const devServerUrl = process.env.SKFIY_DEV_SERVER_URL;
 app.setName("skfiy");
-const CHROME_CDP_ARG = "--skfiy-chrome-cdp-endpoint";
 const COMPACT_WINDOW_SIZE: Size = { width: 90, height: 66 };
 const EXPANDED_WINDOW_SIZE: Size = { width: 320, height: 500 };
 const appPolicySettingsStore = createAppPolicySettingsStore(readInitialAppPolicySettings());
-const chromeCdpEndpoint = readChromeCdpEndpoint(process.argv, process.env);
 const plannerProviderSettingsStore = createPlannerProviderSettingsStore(
   readInitialPlannerProviderSettings(process.env)
 );
@@ -434,32 +425,6 @@ function readDefaultApprovalBypass(env: NodeJS.ProcessEnv): boolean {
     && value !== "false"
     && value !== "strict"
     && value !== "ask";
-}
-
-function readChromeCdpEndpoint(argv: string[], env: NodeJS.ProcessEnv): string | undefined {
-  const cliEndpoint = readCliChromeCdpEndpoint(argv);
-
-  return cliEndpoint ?? readNonEmptyString(env.SKFIY_CHROME_CDP_ENDPOINT);
-}
-
-function readCliChromeCdpEndpoint(argv: string[]): string | undefined {
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index];
-
-    if (arg === CHROME_CDP_ARG) {
-      return readNonEmptyString(argv[index + 1]);
-    }
-
-    if (arg.startsWith(`${CHROME_CDP_ARG}=`)) {
-      return readNonEmptyString(arg.slice(CHROME_CDP_ARG.length + 1));
-    }
-  }
-
-  return undefined;
-}
-
-function readNonEmptyString(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
 
 function readPetWindowMode(value: unknown): PetWindowMode | undefined {
@@ -839,56 +804,6 @@ async function continueComputerUseTask({
     return;
   }
 
-  if (approved && route.kind === "chrome") {
-    const hostPolicyApproval = await applyApprovedChromeTaskHostPolicy({
-      command,
-      route,
-      homeDir: os.homedir()
-    });
-
-    if (hostPolicyApproval.status === "blocked") {
-      pendingApproval = null;
-      activeTaskController?.abort();
-      activeTaskController = null;
-      currentTaskId += 1;
-      completeComputerUseToolCall(
-        toolIdentity,
-        createToolResult("blocked", `Chrome host policy blocked this approved task: ${hostPolicyApproval.host}`)
-      );
-      emitTaskEvent(window, {
-        status: "blocked",
-        message: `Chrome host policy blocked this approved task: ${hostPolicyApproval.host}`,
-        command
-      });
-      return;
-    }
-
-    if (hostPolicyApproval.status === "failed") {
-      pendingApproval = null;
-      activeTaskController?.abort();
-      activeTaskController = null;
-      currentTaskId += 1;
-      completeComputerUseToolCall(
-        toolIdentity,
-        createToolResult("failed", `Chrome host policy approval failed: ${hostPolicyApproval.message}`)
-      );
-      emitTaskEvent(window, {
-        status: "failed",
-        message: `Chrome host policy approval failed: ${hostPolicyApproval.message}`,
-        command
-      });
-      return;
-    }
-
-    if (hostPolicyApproval.status === "updated") {
-      emitTurnReplayTaskEvent(window, {
-        status: "executing",
-        message: `Chrome host policy allowed for current turn: ${hostPolicyApproval.host}`,
-        command
-      });
-    }
-  }
-
   const taskId = currentTaskId + 1;
   currentTaskId = taskId;
   pendingApproval = null;
@@ -934,29 +849,6 @@ async function continueComputerUseTask({
           route,
           toolIdentity,
           recordReplay: false
-        });
-      }
-      return;
-    }
-
-    if (route.kind === "chrome") {
-      const chromeClient = chromeCdpEndpoint
-        ? createChromeCdpClient({ endpoint: chromeCdpEndpoint })
-        : undefined;
-
-      for await (const taskEvent of runChromePageTask(command, chromeClient, {
-        approved
-      })) {
-        if (controller.signal.aborted || taskId !== currentTaskId) {
-          return;
-        }
-
-        forwardComputerUseTaskEvent(window, taskEvent, {
-          approved,
-          command,
-          mode,
-          route,
-          toolIdentity
         });
       }
       return;

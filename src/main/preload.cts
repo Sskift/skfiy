@@ -995,7 +995,6 @@ function createDefaultAppPolicySettings(): AppPolicySettings {
   return {
     apps: [
       { name: "Ghostty", bundleId: "com.mitchellh.ghostty", policy: "allow" },
-      { name: "Chrome", bundleId: "com.google.Chrome", policy: "ask" },
       { name: "Finder", bundleId: "com.apple.finder", policy: "ask" }
     ]
   };

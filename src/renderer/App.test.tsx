@@ -82,7 +82,6 @@ beforeEach(() => {
   const appPolicySettings: AppPolicySettings = {
     apps: [
       { name: "Ghostty", bundleId: "com.mitchellh.ghostty", policy: "allow" },
-      { name: "Chrome", bundleId: "com.google.Chrome", policy: "ask" },
       { name: "Finder", bundleId: "com.apple.finder", policy: "ask" }
     ]
   };
@@ -366,20 +365,20 @@ describe("App", () => {
       "aria-pressed",
       "true"
     );
-    expect(screen.getByRole("button", { name: "询问 Chrome" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "询问 Finder" })).toHaveAttribute(
       "aria-pressed",
       "true"
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "拒绝 Chrome" }));
+    fireEvent.click(screen.getByRole("button", { name: "拒绝 Finder" }));
 
     await waitFor(() => {
       expect(api.setAppPolicy).toHaveBeenCalledWith({
-        bundleId: "com.google.Chrome",
+        bundleId: "com.apple.finder",
         policy: "deny"
       });
     });
-    expect(screen.getByRole("button", { name: "拒绝 Chrome" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "拒绝 Finder" })).toHaveAttribute(
       "aria-pressed",
       "true"
     );

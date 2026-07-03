@@ -8,13 +8,13 @@ import { createTurnReplayStore } from "./computer-use/turn-replay-store";
 
 describe("assistant-owned Computer Use executor", () => {
   const route = {
-    kind: "chrome",
-    bundleId: "com.google.Chrome"
+    kind: "ghostty",
+    bundleId: "com.mitchellh.ghostty"
   } as const;
   const baseToolCall = {
     turnId: "turn-agent-1",
     toolCallId: "turn-agent-1-tool-1",
-    command: "打开 Chrome 测试页面 file:///tmp/skfiy.html 并提取正文",
+    command: "在 Ghostty 执行 pwd",
     route,
     createdAt: "2026-06-22T10:00:00.000Z"
   };
@@ -34,14 +34,14 @@ describe("assistant-owned Computer Use executor", () => {
     expect(executor.requireApproval({
       turnId: "turn-agent-1",
       toolCallId: "turn-agent-1-tool-1",
-      reason: "Chrome navigation changes browser state."
+      reason: "Ghostty command requires approval."
     })).toMatchObject({
       turnId: "turn-agent-1",
       toolCallId: "turn-agent-1-tool-1",
       status: "approval_required",
       approval: {
         state: "required",
-        reason: "Chrome navigation changes browser state."
+        reason: "Ghostty command requires approval."
       }
     });
 
@@ -49,7 +49,7 @@ describe("assistant-owned Computer Use executor", () => {
       turnId: "turn-agent-1",
       toolCallId: "turn-agent-1-tool-1",
       decision: "denied",
-      reason: "User denied this browser mutation."
+      reason: "User denied this terminal command."
     });
 
     expect(denied).toMatchObject({
@@ -60,11 +60,11 @@ describe("assistant-owned Computer Use executor", () => {
       status: "denied",
       approval: {
         state: "denied",
-        reason: "User denied this browser mutation."
+        reason: "User denied this terminal command."
       },
       result: {
         status: "denied",
-        summary: "User denied this browser mutation."
+        summary: "User denied this terminal command."
       }
     });
     expect(executor.getPendingApproval({ turnId: "turn-agent-1", toolCallId: "turn-agent-1-tool-1" }))
@@ -123,7 +123,7 @@ describe("assistant-owned Computer Use executor", () => {
     executor.requireApproval({
       turnId: "turn-agent-1",
       toolCallId: "turn-agent-1-tool-1",
-      reason: "Browser mutation requires approval."
+      reason: "Terminal command requires approval."
     });
 
     const completed = executor.resumeApproval({
@@ -132,7 +132,7 @@ describe("assistant-owned Computer Use executor", () => {
       decision: "approved",
       result: {
         status: "completed",
-        summary: "Chrome page opened and body text extracted."
+        summary: "Ghostty command completed."
       }
     });
 
@@ -147,7 +147,7 @@ describe("assistant-owned Computer Use executor", () => {
       },
       result: {
         status: "completed",
-        summary: "Chrome page opened and body text extracted."
+        summary: "Ghostty command completed."
       }
     } satisfies Partial<AssistantComputerUseToolCall>);
     expect(replayStore.getReplay()).toMatchObject({
@@ -165,7 +165,7 @@ describe("assistant-owned Computer Use executor", () => {
             turnId: "turn-agent-1",
             toolCallId: "turn-agent-1-tool-1",
             status: "completed",
-            summary: "Chrome page opened and body text extracted."
+            summary: "Ghostty command completed."
           })
         ])
       },
@@ -252,7 +252,7 @@ describe("assistant-owned Computer Use executor", () => {
       toolCallId: "turn-agent-1-tool-1",
       result: {
         status: "completed",
-        summary: "Chrome page opened."
+        summary: "Ghostty command completed."
       }
     })).toMatchObject({
       turnId: "turn-agent-1",
@@ -263,7 +263,7 @@ describe("assistant-owned Computer Use executor", () => {
       },
       result: {
         status: "completed",
-        summary: "Chrome page opened."
+        summary: "Ghostty command completed."
       }
     });
 
@@ -288,7 +288,7 @@ describe("assistant-owned Computer Use executor", () => {
             turnId: "turn-agent-1",
             toolCallId: "turn-agent-1-tool-1",
             status: "completed",
-            summary: "Chrome page opened."
+            summary: "Ghostty command completed."
           })
         ])
       },
@@ -308,7 +308,7 @@ describe("assistant-owned Computer Use executor", () => {
     executor.requireApproval({
       turnId: "turn-agent-1",
       toolCallId: "turn-agent-1-tool-1",
-      reason: "Chrome navigation changes browser state."
+      reason: "Ghostty command requires approval."
     });
 
     expect(createRuntimeSnapshotFromReplay({
@@ -320,7 +320,7 @@ describe("assistant-owned Computer Use executor", () => {
         command: baseToolCall.command,
         turnId: "turn-agent-1",
         toolCallId: "turn-agent-1-tool-1",
-        route: "chrome",
+        route: "ghostty",
         approvalRequired: true,
         approvalState: "required",
         latestToolStatus: "approval_required"

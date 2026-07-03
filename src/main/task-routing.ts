@@ -1,16 +1,13 @@
-import { parseChromePageIntent } from "./orchestrator/chrome-task.js";
 import { parseFinderOrganizationIntent } from "./orchestrator/finder-task.js";
 import { parseTerminalIntent } from "../shared/terminal-intent.js";
 
 const GHOSTTY_BUNDLE_ID = "com.mitchellh.ghostty";
-const CHROME_BUNDLE_ID = "com.google.Chrome";
 const FINDER_BUNDLE_ID = "com.apple.finder";
 const GENERIC_VISIBLE_APP_CLARIFICATION_REASON =
-  "Generic visible-app control is a staged Computer Use readiness gap. Name a verified route (Ghostty, Chrome/Chromium, Finder, or money-run supervision) or wait for an adapter contract and quiet route validation.";
+  "Generic visible-app control is a staged Computer Use readiness gap. Current pet routes are Ghostty, Finder, and money-run supervision; Chrome/Chromium is handled through Browser Context/page-control.";
 
 export type ExecutableCommandRoute =
   | { kind: "ghostty"; bundleId: typeof GHOSTTY_BUNDLE_ID }
-  | { kind: "chrome"; bundleId: typeof CHROME_BUNDLE_ID }
   | { kind: "finder"; bundleId: typeof FINDER_BUNDLE_ID }
   | { kind: "tmux_supervision"; sessionName: string };
 
@@ -58,14 +55,6 @@ function selectBaseCommandRoute(command: string): CommandRoute {
     return {
       kind: "tmux_supervision",
       sessionName: moneyRunSessionName
-    };
-  }
-
-  const chromeIntent = parseChromePageIntent(command);
-  if (chromeIntent.ok) {
-    return {
-      kind: "chrome",
-      bundleId: CHROME_BUNDLE_ID
     };
   }
 
@@ -121,7 +110,6 @@ function selectBaseCommandRoute(command: string): CommandRoute {
 
 function isExecutableCommandRoute(route: CommandRoute): route is ExecutableCommandRoute {
   return route.kind === "ghostty"
-    || route.kind === "chrome"
     || route.kind === "finder"
     || route.kind === "tmux_supervision";
 }
@@ -130,8 +118,6 @@ function createRouteConfirmationReason(route: ExecutableCommandRoute): string {
   switch (route.kind) {
     case "ghostty":
       return "Route policy requires confirmation before continuing with Ghostty.";
-    case "chrome":
-      return "Route policy requires confirmation before continuing with Chrome.";
     case "finder":
       return "Route policy requires confirmation before continuing with Finder.";
     case "tmux_supervision":
@@ -258,20 +244,21 @@ function isRoutePolicyBlockedRequest(command: string, route: ExecutableCommandRo
 
 function isUnsupportedVisibleAppControlRequest(command: string): boolean {
   const normalized = command.trim().toLowerCase();
-  const asksForDesktopControl = /输入|点击|点|观察|查看|读取|截图|按|拖|滚动|\b(type|click|observe|watch|read|inspect|capture|press|drag|scroll)\b/u
+  const asksForDesktopControl = /输入|点击|点|打开|观察|查看|读取|截图|按|拖|滚动|\b(type|click|open|observe|watch|read|inspect|capture|press|drag|scroll)\b/u
     .test(normalized);
 
   if (!asksForDesktopControl) {
     return false;
   }
 
-  const namesSupportedApp = /\b(ghostty|chrome|chromium|finder)\b/u.test(normalized);
+  const namesSupportedApp = /\b(ghostty|finder)\b/u.test(normalized);
+  const namesBrowserContextTarget = /\b(chrome|chromium)\b/u.test(normalized);
   const namesUnsupportedApp = !namesSupportedApp
-    && /(?:用|在)\s+[a-z][a-z0-9 ._-]*\s*(?:输入|点击|点|观察|查看|读取|截图|按|拖|滚动)/u
+    && /(?:用|在)\s+[a-z][a-z0-9 ._-]*\s*(?:输入|点击|点|打开|观察|查看|读取|截图|按|拖|滚动)/u
       .test(normalized);
   const namesGenericVisibleTarget =
     /\b(any|current|frontmost)\s+visible\s+(app|application|window|button)\b|\bvisible\s+(app|application)\b|当前屏幕可见|屏幕可见|当前可见\s*(app|应用|程序|窗口|按钮)?|可见\s*(app|应用|程序|窗口|按钮)|任意.*(app|应用|程序)/u
       .test(normalized);
 
-  return namesUnsupportedApp || namesGenericVisibleTarget;
+  return namesBrowserContextTarget || namesUnsupportedApp || namesGenericVisibleTarget;
 }

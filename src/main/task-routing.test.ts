@@ -3,7 +3,6 @@ import { selectCommandRoute } from "./task-routing";
 
 describe("selectCommandRoute", () => {
   it.each([
-    ["Chromium page intent", "用 Chromium 打开 https://example.test/skfiy 并读取正文内容", { kind: "chrome", bundleId: "com.google.Chrome" }],
     ["current Finder folder", "整理 Finder 当前文件夹", { kind: "finder", bundleId: "com.apple.finder" }],
     ["tmux money-run", "监督 tmux money-run-goal 这个 session", { kind: "tmux_supervision", sessionName: "money-run-goal" }],
     ["explicit Ghostty", "在 Ghostty 执行 pwd", { kind: "ghostty", bundleId: "com.mitchellh.ghostty" }]
@@ -14,6 +13,7 @@ describe("selectCommandRoute", () => {
   it("treats generic visible-app control as a staged readiness gap", () => {
     for (const command of [
       "在 Safari 点击登录按钮",
+      "观察 Chrome 当前页面并提取正文",
       "观察当前可见 app"
     ]) {
       expect(selectCommandRoute(command)).toMatchObject({
@@ -54,6 +54,13 @@ describe("selectCommandRoute", () => {
         kind: "ghostty",
         bundleId: "com.mitchellh.ghostty"
       }
+    });
+  });
+
+  it("does not expose old Chrome CDP control as a pet route", () => {
+    expect(selectCommandRoute("用 Chromium 打开 https://example.test/skfiy 并读取正文内容")).toMatchObject({
+      kind: "needs_clarification",
+      reason: expect.stringContaining("Browser Context/page-control")
     });
   });
 

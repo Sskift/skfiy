@@ -135,38 +135,38 @@ describe("createTurnTranscript", () => {
         type: "tool_call",
         turnId: "turn-agent-1",
         toolCallId: "turn-agent-1-tool-1",
-        command: "打开 Chrome 测试页面",
-        route: "chrome",
+        command: "在 Ghostty 执行 pwd",
+        route: "ghostty",
         status: "planned"
       },
       {
         type: "tool_call",
         turnId: "turn-agent-1",
         toolCallId: "turn-agent-1-tool-1",
-        command: "打开 Chrome 测试页面",
-        route: "chrome",
+        command: "在 Ghostty 执行 pwd",
+        route: "ghostty",
         status: "approval_required"
       },
       {
         type: "approval_decision",
         turnId: "turn-agent-1",
         toolCallId: "turn-agent-1-tool-1",
-        command: "打开 Chrome 测试页面",
-        route: "chrome",
+        command: "在 Ghostty 执行 pwd",
+        route: "ghostty",
         decision: "denied",
-        reason: "User denied browser mutation."
+        reason: "User denied terminal command."
       },
       {
         type: "tool_result",
         turnId: "turn-agent-1",
         toolCallId: "turn-agent-1-tool-1",
-        command: "打开 Chrome 测试页面",
-        route: "chrome",
+        command: "在 Ghostty 执行 pwd",
+        route: "ghostty",
         status: "denied",
-        summary: "User denied browser mutation."
+        summary: "User denied terminal command."
       }
     ])).toMatchObject({
-      command: "打开 Chrome 测试页面",
+      command: "在 Ghostty 执行 pwd",
       approvalRequired: true,
       outcome: "denied",
       actions: [
@@ -174,31 +174,31 @@ describe("createTurnTranscript", () => {
           type: "tool_call",
           turnId: "turn-agent-1",
           toolCallId: "turn-agent-1-tool-1",
-          route: "chrome",
+          route: "ghostty",
           status: "planned"
         },
         {
           type: "tool_call",
           turnId: "turn-agent-1",
           toolCallId: "turn-agent-1-tool-1",
-          route: "chrome",
+          route: "ghostty",
           status: "approval_required"
         },
         {
           type: "approval_decision",
           turnId: "turn-agent-1",
           toolCallId: "turn-agent-1-tool-1",
-          route: "chrome",
+          route: "ghostty",
           decision: "denied",
-          reason: "User denied browser mutation."
+          reason: "User denied terminal command."
         },
         {
           type: "tool_result",
           turnId: "turn-agent-1",
           toolCallId: "turn-agent-1-tool-1",
-          route: "chrome",
+          route: "ghostty",
           status: "denied",
-          summary: "User denied browser mutation."
+          summary: "User denied terminal command."
         }
       ]
     });

@@ -87,23 +87,23 @@ describe("createTurnReplayStore", () => {
       type: "tool_call",
       turnId: "turn-agent-1",
       toolCallId: "turn-agent-1-tool-1",
-      command: "打开 Chrome 测试页面",
-      route: "chrome",
+      command: "在 Ghostty 执行 pwd",
+      route: "ghostty",
       status: "planned"
     });
     store.recordTaskEvent({
       status: "planned",
-      command: "打开 Chrome 测试页面",
+      command: "在 Ghostty 执行 pwd",
       turnId: "turn-agent-1",
       toolCallId: "turn-agent-1-tool-1",
-      route: "chrome"
+      route: "ghostty"
     });
     store.recordComputerUseEvent({
       type: "approval_decision",
       turnId: "turn-agent-1",
       toolCallId: "turn-agent-1-tool-1",
-      command: "打开 Chrome 测试页面",
-      route: "chrome",
+      command: "在 Ghostty 执行 pwd",
+      route: "ghostty",
       decision: "bypassed",
       reason: "Local validation bypass enabled."
     });
@@ -111,18 +111,18 @@ describe("createTurnReplayStore", () => {
       type: "tool_result",
       turnId: "turn-agent-1",
       toolCallId: "turn-agent-1-tool-1",
-      command: "打开 Chrome 测试页面",
-      route: "chrome",
+      command: "在 Ghostty 执行 pwd",
+      route: "ghostty",
       status: "completed",
-      summary: "Chrome page opened."
+      summary: "Ghostty command completed."
     });
     store.recordTaskEvent({
       status: "completed",
-      message: "Chrome page opened.",
-      command: "打开 Chrome 测试页面",
+      message: "Ghostty command completed.",
+      command: "在 Ghostty 执行 pwd",
       turnId: "turn-agent-1",
       toolCallId: "turn-agent-1-tool-1",
-      route: "chrome"
+      route: "ghostty"
     });
 
     expect(store.getReplay()).toMatchObject({
@@ -140,25 +140,25 @@ describe("createTurnReplayStore", () => {
             turnId: "turn-agent-1",
             toolCallId: "turn-agent-1-tool-1",
             status: "completed",
-            summary: "Chrome page opened."
+            summary: "Ghostty command completed."
           })
         ])
       },
       timeline: [
         {
           status: "planned",
-          command: "打开 Chrome 测试页面",
+          command: "在 Ghostty 执行 pwd",
           turnId: "turn-agent-1",
           toolCallId: "turn-agent-1-tool-1",
-          route: "chrome"
+          route: "ghostty"
         },
         {
           status: "completed",
-          message: "Chrome page opened.",
-          command: "打开 Chrome 测试页面",
+          message: "Ghostty command completed.",
+          command: "在 Ghostty 执行 pwd",
           turnId: "turn-agent-1",
           toolCallId: "turn-agent-1-tool-1",
-          route: "chrome"
+          route: "ghostty"
         }
       ]
     });
