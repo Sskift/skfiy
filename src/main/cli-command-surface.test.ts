@@ -586,12 +586,7 @@ describe("CLI command surface", () => {
         targetApp: "Chrome"
       }
     });
-    expect(runtimeSnapshot.replay).toMatchObject({
-      state: "available",
-      screenshotCount: 2,
-      actionCount: 3,
-      verificationCount: 1
-    });
+    expect(runtimeSnapshot).not.toHaveProperty("replay");
     expect(stdout).not.toContain("secret-token");
 
     rmSync(rootDir, { recursive: true, force: true });

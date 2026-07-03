@@ -1275,8 +1275,7 @@ function readCliRuntimeSnapshot(homeDir: string, generatedAt: string): Record<st
   const runtime = createRuntimeState({ homeDir, generatedAt });
   return stripFalseFreshInstall({
     ...runtime.status,
-    currentTurn: readRecord(runtime.status.currentTurn) ?? runtime.currentTurn,
-    replay: readRecord(runtime.status.replay) ?? runtime.replay
+    currentTurn: readRecord(runtime.status.currentTurn) ?? runtime.currentTurn
   });
 }
 
@@ -1286,7 +1285,7 @@ function stripFalseFreshInstall(status: Record<string, unknown>): Record<string,
     delete next.freshInstall;
   }
 
-  for (const key of ["currentTurn", "replay"]) {
+  for (const key of ["currentTurn"]) {
     const panel = readRecord(next[key]);
     if (panel?.freshInstall === false) {
       const nextPanel = { ...panel };

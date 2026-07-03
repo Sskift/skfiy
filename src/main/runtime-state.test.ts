@@ -156,54 +156,6 @@ describe("runtime state summary", () => {
     expect(JSON.stringify(summary)).not.toContain("old dashboard smoke turn");
   });
 
-  it("does not project older replay detail tails from older snapshot formats", () => {
-    const runtimePath = createRuntimeSnapshotStatePath(HOME_DIR);
-    const summary = createSummary(
-      {
-        [runtimePath]: JSON.stringify({
-          schemaVersion: RUNTIME_SNAPSHOT_SCHEMA_VERSION,
-          observedAt: "2026-06-20T00:00:00.000Z",
-          currentTurn: {
-            state: "completed",
-            source: "runtime-snapshot"
-          },
-          replay: {
-            state: "available",
-            outcome: "completed",
-            actionCount: 1,
-            timelineCount: 1,
-            latestToolCall: {
-              status: "completed"
-            },
-            actions: [
-              {
-                type: "tool_result",
-                command: "open page with token=old-secret"
-              }
-            ],
-            timelineTail: [
-              {
-                status: "completed",
-                command: "open page with token=old-secret"
-              }
-            ],
-            source: "runtime-snapshot"
-          }
-        })
-      },
-      "2026-06-20T00:00:30.000Z"
-    );
-
-    expect(summary.replay).toMatchObject({
-      state: "available",
-      outcome: "completed",
-      actionCount: 1,
-      timelineCount: 1,
-      source: "runtime-snapshot"
-    });
-    expect(JSON.stringify(summary)).not.toContain("old-secret");
-  });
-
   it("reports damaged snapshots as read-only invalid state", () => {
     const runtimePath = createRuntimeSnapshotStatePath(HOME_DIR);
     const files = {

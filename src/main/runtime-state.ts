@@ -7,7 +7,6 @@ import {
 } from "./runtime-snapshot.js";
 import {
   readBooleanValue as readBoolean,
-  readFiniteNumberValue as readNumber,
   readRecord,
   readStringValue as readString
 } from "./record-utils.js";
@@ -40,7 +39,6 @@ export interface RuntimeStateInput {
 
 export interface RuntimeState {
   currentTurn: Record<string, unknown>;
-  replay: Record<string, unknown>;
   status: Record<string, unknown>;
 }
 
@@ -64,11 +62,6 @@ export function createRuntimeState({
     return {
       currentTurn: {
         state: "unknown",
-        source: "runtime-snapshot",
-        reason
-      },
-      replay: {
-        state: "empty",
         source: "runtime-snapshot",
         reason
       },
@@ -156,7 +149,6 @@ export function createRuntimeState({
     const markerMetadata = createMarkerStatusMetadata(markerPath, marker);
     return {
       currentTurn: summarizeRuntimeCurrentTurn(currentTurn),
-      replay: summarizeRuntimeReplay(replay),
       status: compactRecord({
         state: "available",
         path: snapshotPath,
@@ -216,13 +208,6 @@ function createMissingSnapshotState({
 
     return {
       currentTurn,
-      replay: {
-        state: "empty",
-        source: "runtime-snapshot",
-        reason,
-        ...markerMetadata,
-        path: snapshotPath
-      },
       status: compactRecord({
         state,
         path: snapshotPath,
@@ -289,16 +274,8 @@ function createStaleSnapshotState({
     reason,
     ...markerMetadata
   };
-  const replayPanel = {
-    state: "empty",
-    source: "runtime-snapshot",
-    reason,
-    ...markerMetadata
-  };
-
   return {
     currentTurn: currentLiveTurn,
-    replay: replayPanel,
     status: compactRecord({
       state: "stale-after-turn",
       path: snapshotPath,
@@ -421,35 +398,15 @@ export function summarizeRuntimeCurrentTurn(currentTurn: Record<string, unknown>
   });
 }
 
-export function summarizeRuntimeReplay(replay: Record<string, unknown>): Record<string, unknown> {
-  return compactRecord({
-    state: readString(replay.state) ?? "unknown",
-    source: readString(replay.source) ?? "runtime-snapshot",
-    outcome: readString(replay.outcome),
-    screenshotCount: readNumber(replay.screenshotCount),
-    actionCount: readNumber(replay.actionCount),
-    verificationCount: readNumber(replay.verificationCount),
-    timelineCount: readNumber(replay.timelineCount),
-    latestMessage: readSanitizedString(replay.latestMessage)
-  });
-}
-
 function createRuntimeEmptyPanels(
   reason: string,
   pathValue?: string,
   metadata: Record<string, unknown> = {},
   currentTurnState = "unknown"
-): Pick<RuntimeState, "currentTurn" | "replay"> {
+): Pick<RuntimeState, "currentTurn"> {
   return {
     currentTurn: {
       state: currentTurnState,
-      source: "runtime-snapshot",
-      reason,
-      ...metadata,
-      ...(pathValue ? { path: pathValue } : {})
-    },
-    replay: {
-      state: "empty",
       source: "runtime-snapshot",
       reason,
       ...metadata,
