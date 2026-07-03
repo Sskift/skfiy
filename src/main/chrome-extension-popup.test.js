@@ -969,49 +969,6 @@ describe("Chrome extension popup policy sync status", () => {
     });
   });
 
-  it("auto-checks native heartbeat on the reload wake page", async () => {
-    const policy = createPolicy();
-    const mock = createPopupChromeMock({
-      policy,
-      onSendMessage: (message) => {
-        if (message.type === NATIVE_HEARTBEAT) {
-          return createPopupStatusResponse({
-            type: "skfiy.native.heartbeat_result",
-            requestId: "popup-wake-heartbeat",
-            policy,
-            syncStatus: createNativeSyncStatus({
-              updatedAt: "2026-06-21T08:00:00.000Z",
-              completedAt: "2026-06-21T08:00:00.000Z",
-              entryCount: 0,
-              nativeMessageType: "skfiy.host_policy.request",
-              nativeResponseType: "skfiy.native.response",
-              nativeResponseResult: "accepted"
-            }),
-            diagnostics: {
-              nativeHost: {
-                connectionState: "connected",
-                bridgeState: "connected",
-                launchOrigin: EXTENSION_ORIGIN
-              }
-            }
-          });
-        }
-
-        return createPopupStatusResponse({ policy });
-      }
-    });
-    await renderPopupWithMock(mock, "/popup.html?skfiyWake=1");
-
-    await waitForAssertion(() => {
-      expect(mock.sendMessage).toHaveBeenCalledWith(expect.objectContaining({
-        type: NATIVE_HEARTBEAT,
-        schemaVersion: 1
-      }));
-      expect(document.getElementById("native-heartbeat").textContent).toContain("Connected");
-      expect(document.getElementById("native-bridge-state").textContent).toBe("Connected");
-    });
-  });
-
   it("passes skfiyTargetTabId from wake URLs into automatic heartbeat checks", async () => {
     const policy = createPolicy();
     const sentMessages = [];
@@ -1032,7 +989,8 @@ describe("Chrome extension popup policy sync status", () => {
           },
           diagnostics: {
             nativeHost: {
-              connectionState: "connected"
+              connectionState: "connected",
+              bridgeState: "connected"
             },
             currentTab: {
               chromeHostPermission: {
@@ -1059,6 +1017,8 @@ describe("Chrome extension popup policy sync status", () => {
           tabId: 42
         })
       ]));
+      expect(document.getElementById("native-heartbeat").textContent).toContain("Connected");
+      expect(document.getElementById("native-bridge-state").textContent).toBe("Connected");
     });
   });
 
