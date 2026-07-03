@@ -610,8 +610,7 @@ describe("CLI command surface", () => {
         smoke: {
           pageControl: {
             state: "ready",
-            source: "old-smoke",
-            capabilities: { domActions: true }
+            source: "old-smoke"
           }
         }
       }
@@ -680,11 +679,7 @@ describe("CLI command surface", () => {
         },
         connection: createConnectedChromeExtensionConnection({
           pageControl: {
-            state: "ready",
-            capabilities: {
-              observe: true,
-              domActions: true
-            }
+            state: "ready"
           },
           pageObservation: {
             title: "old observed page",
@@ -700,15 +695,7 @@ describe("CLI command surface", () => {
           },
           latestCommand: {
             observedAt: "2026-06-18T00:00:00.000Z",
-            messageType: "skfiy.tabs.discover",
-            pageTabs: {
-              tabs: [
-                {
-                  title: "older tab discovery",
-                  url: "https://older.example.test/?token=old-secret"
-                }
-              ]
-            }
+            messageType: "skfiy.tabs.discover"
           }
         })
       }
@@ -876,20 +863,7 @@ describe("CLI command surface", () => {
           currentTab: {
             state: "available",
             pageControl: createReadyPageControl({
-              capabilities: { submit: true },
-              counts: {
-                interactiveElements: 4,
-                forms: 1,
-                fillableForms: 1,
-                sensitiveForms: 0
-              },
-              pageSafety: {
-                state: "clear"
-              },
-              sensitivePause: {
-                active: false
-              },
-              observedAt: "2026-06-20T00:00:00.000Z"
+              source: "extension.diagnostics.currentTab.pageControl"
             })
           }
         }
