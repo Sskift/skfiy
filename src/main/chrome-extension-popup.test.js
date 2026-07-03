@@ -12,7 +12,7 @@ import {
 const extensionRoot = path.join(process.cwd(), "chrome-extension");
 const {
   HOST_POLICY_SYNC_REFRESH, HOST_POLICY_SYNC_STATUS, NATIVE_HEARTBEAT, NATIVE_MESSAGE,
-  PAGE_ACTION, PAGE_CONTROL_WAKE, PAGE_OBSERVE, PAGE_SCREENSHOT, TABS_DISCOVER
+  PAGE_ACTION, PAGE_CONTROL_WAKE, PAGE_OBSERVE, TABS_DISCOVER
 } = MESSAGE_TYPES;
 const EXTENSION_ORIGIN = "chrome-extension://abcdefghijklmnopabcdefghijklmnop/";
 const EXAMPLE_HOST_PERMISSION_MESSAGE =
@@ -133,7 +133,7 @@ function createPopupChromeMock(options = {}) {
           id: tabId,
           ...(updateProperties ?? {})
         })),
-        captureVisibleTab: vi.fn(async () => options.captureVisibleTabDataUrl)
+        captureVisibleTab: vi.fn()
       }
     },
     storage,
