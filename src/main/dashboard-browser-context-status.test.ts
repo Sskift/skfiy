@@ -4,6 +4,7 @@ import {
   readDashboardPageControlOperatorNextAction,
   readDashboardPageControlBlockerCodes
 } from "./dashboard-browser-context-status";
+import { createBlockedMewPageControl } from "./browser-context-test-helpers";
 
 describe("dashboard browser context status", () => {
   it("normalizes blocker codes and unsupported current pages", () => {
@@ -30,23 +31,10 @@ describe("dashboard browser context status", () => {
   });
 
   it("expands page-control machine recovery actions for operators", () => {
-    const nextAction = readDashboardPageControlOperatorNextAction({
-      nextAction: "allow_host",
-      activeTab: {
-        host: "mew.bytedance.net"
-      },
-      chromeHostPermission: {
-        state: "missing",
-        origins: ["https://mew.bytedance.net/*"]
-      },
-      chromeCapturePermission: {
-        state: "missing",
-        origins: ["<all_urls>"]
-      },
-      blockers: [{
-        code: "blocked_by_host_policy"
-      }]
-    }, { state: "blocked_by_host_policy" });
+    const nextAction = readDashboardPageControlOperatorNextAction(
+      createBlockedMewPageControl(),
+      { state: "blocked_by_host_policy" }
+    );
 
     expect(nextAction).toContain(
       "skfiy chrome policy set --host mew.bytedance.net --action allow-current-turn"

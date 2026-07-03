@@ -4,6 +4,7 @@ import {
   createBrowserPageContextPromptBlock,
   normalizeBrowserPageContext
 } from "./browser-page-context";
+import { createBlockedMewPageControl } from "./browser-context-test-helpers";
 
 describe("browser page context", () => {
   it("creates a bounded prompt block from a ready page observation", () => {
@@ -37,25 +38,7 @@ describe("browser page context", () => {
     const context = createBrowserPageContextFromConnection({
       state: "connected",
       observedAt: "2026-06-23T00:00:00.000Z",
-      pageControl: {
-        state: "blocked_by_host_policy",
-        reason: "Host policy has not allowed this page.",
-        nextAction: "allow_host",
-        activeTab: {
-          host: "mew.bytedance.net"
-        },
-        chromeHostPermission: {
-          state: "missing",
-          origins: ["https://mew.bytedance.net/*"]
-        },
-        chromeCapturePermission: {
-          state: "missing",
-          origins: ["<all_urls>"]
-        },
-        blockers: [{
-          code: "blocked_by_host_policy"
-        }]
-      }
+      pageControl: createBlockedMewPageControl()
     });
 
     const promptBlock = createBrowserPageContextPromptBlock(context);

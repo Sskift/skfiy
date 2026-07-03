@@ -3,6 +3,11 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MESSAGE_TYPES } from "../../chrome-extension/protocol.js";
+import {
+  createCurrentTurnGrant,
+  readStorageSelection,
+  waitForAssertion
+} from "./chrome-extension-test-helpers.js";
 
 const extensionRoot = path.join(process.cwd(), "chrome-extension");
 const {
@@ -15,18 +20,6 @@ const EXAMPLE_HOST_PERMISSION_MESSAGE =
 const CAPTURE_PERMISSION_MESSAGE =
   "Chrome visible-tab capture requires <all_urls> permission or an activeTab user gesture.";
 
-function readStorageSelection(storage, keys) {
-  if (Array.isArray(keys)) {
-    return Object.fromEntries(keys.map((key) => [key, storage[key]]));
-  }
-
-  if (typeof keys === "string") {
-    return { [keys]: storage[keys] };
-  }
-
-  return { ...storage };
-}
-
 function installPopupDocument() {
   const html = readFileSync(path.join(extensionRoot, "popup.html"), "utf8").replace(
     '<script type="module" src="popup.js"></script>',
@@ -35,14 +28,6 @@ function installPopupDocument() {
   document.open();
   document.write(html);
   document.close();
-}
-
-function createCurrentTurnGrant(host = "turn.example") {
-  return {
-    host,
-    turnId: "turn-123",
-    expiresAt: "2099-01-01T00:00:00.000Z"
-  };
 }
 
 function createPolicy(overrides = {}) {
@@ -320,20 +305,6 @@ async function renderPopupWithMock(mock, url) {
     window.history.replaceState({}, "", url);
   }
   return importPopupWithMock(mock);
-}
-
-async function waitForAssertion(assertion) {
-  let lastError;
-  for (let index = 0; index < 25; index += 1) {
-    try {
-      assertion();
-      return;
-    } catch (error) {
-      lastError = error;
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-  }
-  throw lastError;
 }
 
 async function expectPopupWakeDelegation({

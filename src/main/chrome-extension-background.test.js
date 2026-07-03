@@ -6,6 +6,12 @@ import {
   HOST_POLICY_SYNC_STORAGE_KEY,
   MESSAGE_TYPES
 } from "../../chrome-extension/protocol.js";
+import {
+  createCurrentTurnGrant,
+  createEvent,
+  readStorageSelection,
+  waitForAssertion
+} from "./chrome-extension-test-helpers.js";
 
 const {
   HOST_POLICY_REQUEST, HOST_POLICY_SYNC_REFRESH, HOST_POLICY_SYNC_STATUS, NATIVE_HEARTBEAT,
@@ -15,45 +21,6 @@ const LOCAL_TEST_HOST = "127.0.0.1:63852";
 const LOCAL_TEST_ORIGIN = "http://127.0.0.1/*";
 const LOCAL_TEST_URL = `http://${LOCAL_TEST_HOST}/`;
 const EXTENSION_ORIGIN = "chrome-extension://abcdefghijklmnopabcdefghijklmnop/";
-
-function createCurrentTurnGrant(host = "turn.example") {
-  return {
-    host,
-    turnId: "turn-123",
-    expiresAt: "2099-01-01T00:00:00.000Z"
-  };
-}
-
-function createEvent() {
-  const listeners = [];
-  return {
-    listeners,
-    addListener: vi.fn((listener) => {
-      listeners.push(listener);
-    })
-  };
-}
-
-function readStorageSelection(storage, keys) {
-  if (Array.isArray(keys)) {
-    return Object.fromEntries(keys.map((key) => [key, storage[key]]));
-  }
-
-  if (typeof keys === "string") {
-    return { [keys]: storage[keys] };
-  }
-
-  if (keys && typeof keys === "object") {
-    return Object.fromEntries(
-      Object.entries(keys).map(([key, fallback]) => [
-        key,
-        Object.hasOwn(storage, key) ? storage[key] : fallback
-      ])
-    );
-  }
-
-  return { ...storage };
-}
 
 function createPolicyResponse(policy = {}) {
   return {
@@ -510,20 +477,6 @@ async function importBackground({ autoHeartbeat = false } = {}) {
 async function importBackgroundWithMock(mock, options) {
   globalThis.chrome = mock.chrome;
   return importBackground(options);
-}
-
-async function waitForAssertion(assertion) {
-  let lastError;
-  for (let index = 0; index < 25; index += 1) {
-    try {
-      assertion();
-      return;
-    } catch (error) {
-      lastError = error;
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-  }
-  throw lastError;
 }
 
 afterEach(() => {
