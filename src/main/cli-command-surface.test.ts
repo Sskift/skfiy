@@ -969,10 +969,8 @@ describe("CLI command surface", () => {
         statusInputs.push(input);
         return {
           app: { state: "installed", path: "/repo/dist/skfiy.app" },
-          cli: { state: "installed", path: REPO_CLI_PATH },
           helper: {
-            state: "missing",
-            path: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper"
+            state: "missing"
           },
           permissions: {
             screenRecording: "denied",
@@ -980,42 +978,19 @@ describe("CLI command surface", () => {
             finderAutomation: "unknown"
           },
           desktopSession: {
-            state: "blocked",
-            frontmostBundleId: "com.apple.loginwindow",
-            mainDisplayAsleep: true
+            state: "blocked"
           },
           extension: {
             state: "native-host-missing",
-            liveConnection: "unknown",
             hostPolicy: {
-              schemaVersion: 1,
-              state: "default",
-              path: CHROME_HOST_POLICY_PATH,
-              policy: {
-                defaultMode: "ask",
-                allowedHosts: [],
-                currentTurnGrants: [],
-                blockedHosts: []
-              }
+              path: CHROME_HOST_POLICY_PATH
             }
           },
           nativeHost: {
-            state: "missing",
-            cliShimPath: REPO_CLI_PATH,
-            extensionIds: [CHROME_EXTENSION_ID],
-            reason: "Chrome Native Messaging host manifest is not installed."
+            state: "missing"
           },
           dashboard: {
-            state: "not-running",
-            url: DASHBOARD_URL,
-            reason: "fetch failed",
-            api: {
-              chromeHostPolicy: {
-                state: "not-probed",
-                url: `${DASHBOARD_URL}api/chrome-host-policy`,
-                reason: "Dashboard descriptor is not reachable."
-              }
-            }
+            state: "not-running"
           }
         };
       },
