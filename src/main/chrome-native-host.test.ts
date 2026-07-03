@@ -63,6 +63,15 @@ function writeConnectionHeartbeat(
   return writeChromeExtensionConnectionHeartbeat({ homeDir: HOME_DIR, launchOrigin: EXTENSION_ORIGIN, ...input });
 }
 
+function writeReadyConnectionHeartbeat(input: Pick<Parameters<typeof writeConnectionHeartbeat>[0], "observedAt" | "io">) {
+  return writeConnectionHeartbeat({
+    ...input,
+    messageType: "skfiy.page.observe",
+    requestId: "page-control-health-tab_activated-1",
+    pageControl: { state: "ready" }
+  });
+}
+
 async function runFramedNativeHost(
   chunks: Buffer[],
   dispatchResult: Record<string, unknown> = { result: "accepted" }
@@ -321,13 +330,8 @@ describe("Chrome Native Messaging host plan", () => {
       io
     });
 
-    await writeConnectionHeartbeat({
+    await writeReadyConnectionHeartbeat({
       observedAt: "2026-06-21T11:05:01.000Z",
-      messageType: "skfiy.page.observe",
-      requestId: "page-control-health-tab_activated-1",
-      pageControl: {
-        state: "ready"
-      },
       io
     });
 
@@ -386,13 +390,8 @@ describe("Chrome Native Messaging host plan", () => {
       io
     });
 
-    await writeConnectionHeartbeat({
+    await writeReadyConnectionHeartbeat({
       observedAt: "2026-06-21T12:00:01.000Z",
-      messageType: "skfiy.page.observe",
-      requestId: "page-control-health-tab_activated-1",
-      pageControl: {
-        state: "ready"
-      },
       io
     });
 

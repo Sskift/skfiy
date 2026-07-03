@@ -85,6 +85,13 @@ function expectFinderActivation(actions: DesktopExecutableAction[]) {
   ]);
 }
 
+function expectFinderSelectionObserved(events: Array<Record<string, unknown>>, context: Record<string, unknown>) {
+  expect(events.find((event) => event.type === "finder_selection_observed")).toMatchObject({
+    type: "finder_selection_observed",
+    context
+  });
+}
+
 function createFinderDesktopClient({
   rootPath,
   targetPath,
@@ -329,17 +336,14 @@ describe("runFinderOrganizationTask", () => {
         type: "completed",
         summary: "Finder test folder organized."
       });
-      expect(events.find((event) => event.type === "finder_selection_observed")).toMatchObject({
-        type: "finder_selection_observed",
-        context: {
-          targetPath: parentPath,
-          selection: [
-            {
-              path: rootPath,
-              kind: "directory"
-            }
-          ]
-        }
+      expectFinderSelectionObserved(events, {
+        targetPath: parentPath,
+        selection: [
+          {
+            path: rootPath,
+            kind: "directory"
+          }
+        ]
       });
       await expectOrganizedFixture(rootPath);
     });
@@ -403,12 +407,9 @@ describe("runFinderOrganizationTask", () => {
         type: "completed",
         summary: "Finder test folder organized."
       });
-      expect(events.find((event) => event.type === "finder_selection_observed")).toMatchObject({
-        type: "finder_selection_observed",
-        context: {
-          targetPath: rootPath,
-          selection: []
-        }
+      expectFinderSelectionObserved(events, {
+        targetPath: rootPath,
+        selection: []
       });
       await expectOrganizedFixture(rootPath);
     });
@@ -689,19 +690,16 @@ describe("runFinderOrganizationTask", () => {
         })
       );
 
-      expect(events.find((event) => event.type === "finder_selection_observed")).toMatchObject({
-        type: "finder_selection_observed",
-        context: {
-          source: "finder-applescript",
-          frontmostBundleId: "com.apple.finder",
-          targetPath: rootPath,
-          selection: [
-            {
-              name: "photo.png",
-              kind: "file"
-            }
-          ]
-        }
+      expectFinderSelectionObserved(events, {
+        source: "finder-applescript",
+        frontmostBundleId: "com.apple.finder",
+        targetPath: rootPath,
+        selection: [
+          {
+            name: "photo.png",
+            kind: "file"
+          }
+        ]
       });
     });
   });

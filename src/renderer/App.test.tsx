@@ -12,6 +12,20 @@ import App, {
 let emitTaskEvent: (event: TaskEvent) => void;
 const PET_LABEL = /skfiy codex-style pet/i;
 
+function createDomRect(x: number, y: number, width = 90, height = 66): DOMRect {
+  return {
+    x,
+    y,
+    left: x,
+    top: y,
+    width,
+    height,
+    right: x + width,
+    bottom: y + height,
+    toJSON: () => ({})
+  } as DOMRect;
+}
+
 function createAssistantAgentFixture(mode: AssistantAgentMode): AssistantAgentSettingsResponse {
   return {
     settings: {
@@ -615,17 +629,7 @@ describe("App", () => {
     const pet = screen.getByLabelText(/skfiy codex-style pet/i);
     const api = window.skfiy as DesktopApi;
 
-    vi.spyOn(pet, "getBoundingClientRect").mockReturnValue({
-      x: 114,
-      y: 15,
-      left: 114,
-      top: 15,
-      width: 90,
-      height: 66,
-      right: 204,
-      bottom: 81,
-      toJSON: () => ({})
-    } as DOMRect);
+    vi.spyOn(pet, "getBoundingClientRect").mockReturnValue(createDomRect(114, 15));
 
     fireEvent.pointerDown(pet, { button: 0, pointerId: 7, screenX: 100, screenY: 100 });
     fireEvent.pointerMove(pet, { pointerId: 7, screenX: 112, screenY: 42 });
@@ -674,28 +678,8 @@ describe("App", () => {
     await screen.findByLabelText(/skfiy agent status/i);
 
     vi.spyOn(pet, "getBoundingClientRect")
-      .mockReturnValueOnce({
-        x: 114,
-        y: 433,
-        left: 114,
-        top: 433,
-        width: 90,
-        height: 66,
-        right: 204,
-        bottom: 499,
-        toJSON: () => ({})
-      } as DOMRect)
-      .mockReturnValue({
-        x: 114,
-        y: 15,
-        left: 114,
-        top: 15,
-        width: 90,
-        height: 66,
-        right: 204,
-        bottom: 81,
-        toJSON: () => ({})
-      } as DOMRect);
+      .mockReturnValueOnce(createDomRect(114, 433))
+      .mockReturnValue(createDomRect(114, 15));
 
     fireEvent.pointerDown(pet, { button: 0, pointerId: 3, screenX: 200, screenY: 200 });
     fireEvent.pointerMove(pet, { pointerId: 3, screenX: 210, screenY: 215 });

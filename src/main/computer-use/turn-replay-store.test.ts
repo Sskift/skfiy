@@ -1,20 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { createTurnReplayStore } from "./turn-replay-store";
 
+function recordPwdStarted(store: ReturnType<typeof createTurnReplayStore>) {
+  store.recordComputerUseEvent({
+    type: "started",
+    command: "pwd",
+    risk: {
+      level: "low",
+      reason: "Read-only terminal command.",
+      requiresApproval: false
+    }
+  });
+}
+
 describe("createTurnReplayStore", () => {
   it("summarizes the latest Computer Use turn with task timeline events", () => {
     const store = createTurnReplayStore();
 
     store.startTurn();
-    store.recordComputerUseEvent({
-      type: "started",
-      command: "pwd",
-      risk: {
-        level: "low",
-        reason: "Read-only terminal command.",
-        requiresApproval: false
-      }
-    });
+    recordPwdStarted(store);
     store.recordTaskEvent({
       status: "executing",
       message: "Risk low: Read-only terminal command."
@@ -66,15 +70,7 @@ describe("createTurnReplayStore", () => {
     const store = createTurnReplayStore();
 
     store.startTurn();
-    store.recordComputerUseEvent({
-      type: "started",
-      command: "pwd",
-      risk: {
-        level: "low",
-        reason: "Read-only terminal command.",
-        requiresApproval: false
-      }
-    });
+    recordPwdStarted(store);
     store.recordTaskEvent({
       status: "failed",
       message: "Accessibility permission is required."
@@ -212,15 +208,7 @@ describe("createTurnReplayStore", () => {
     });
 
     store.startTurn();
-    store.recordComputerUseEvent({
-      type: "started",
-      command: "pwd",
-      risk: {
-        level: "low",
-        reason: "Read-only terminal command.",
-        requiresApproval: false
-      }
-    });
+    recordPwdStarted(store);
     store.recordTaskEvent({
       status: "executing",
       message: "Typing command in Ghostty."
