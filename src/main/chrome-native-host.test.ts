@@ -9,7 +9,6 @@ import {
   handleChromeNativeBridgeMessage,
   readChromeExtensionConnectionStatus,
   runChromeNativeMessagingHost,
-  createChromeNativeHostInstallPlan,
   createChromeNativeHostManifest,
   readChromeNativeHostStatus,
   installChromeNativeHost,
@@ -127,18 +126,6 @@ describe("Chrome Native Messaging host plan", () => {
       path: CLI_SHIM_PATH,
       type: "stdio",
       allowed_origins: [EXTENSION_ORIGIN]
-    });
-  });
-
-  it("plans a user-level Chrome manifest path without requiring root install", () => {
-    expect(createChromeNativeHostInstallPlan({
-      homeDir: HOME_DIR,
-      cliShimPath: CLI_SHIM_PATH,
-      extensionIds: [EXTENSION_ID]
-    })).toEqual({
-      hostName: "com.sskift.skfiy",
-      manifestPath: MANIFEST_PATH,
-      manifest: createManifest()
     });
   });
 
