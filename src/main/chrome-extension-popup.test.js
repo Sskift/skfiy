@@ -361,55 +361,17 @@ describe("Chrome extension popup policy sync status", () => {
           nativeBridgeState: "connected"
         },
         diagnostics: {
-          nativeHost: {
-            connectionState: "connected"
-          },
-          hostPolicy: {
-            entryCount: 3
-          },
           currentTab: {
             state: "available",
             tabId: 1,
             host: "example.com",
-            hostPolicy: {
-              decision: "allowed"
-            },
             chromeHostPermission: {
               state: "granted",
               origins: ["https://example.com/*"]
             },
-            contentScript: {
-              state: "loaded",
-              sensitivePaused: false
-            },
             pageControl: {
               state: "ready",
-              capabilities: {
-                screenshot: true,
-                domActions: true,
-                click: true,
-                fill: true,
-                scroll: true
-              },
               reason: "Current page is ready for Computer Use controls."
-            }
-          },
-          session: {
-            state: "loaded",
-            host: "example.com",
-            contentScript: {
-              state: "loaded",
-              sensitivePaused: false
-            },
-            pageControl: {
-              state: "ready",
-              capabilities: {
-                screenshot: true,
-                domActions: true,
-                click: true,
-                fill: true,
-                scroll: true
-              }
             }
           }
         }
@@ -451,45 +413,17 @@ describe("Chrome extension popup policy sync status", () => {
           lastError: "Specified native messaging host not found."
         },
         diagnostics: {
-          nativeHost: {
-            connectionState: "unavailable"
-          },
-          hostPolicy: {
-            entryCount: 1
-          },
           currentTab: {
             state: "available",
             host: "example.com",
-            hostPolicy: {
-              decision: "allowed"
-            },
             chromeHostPermission: {
               state: "missing",
               origins: ["https://example.com/*"],
               message: EXAMPLE_HOST_PERMISSION_MESSAGE
             },
-            contentScript: {
-              state: "blocked_by_chrome_host_permission",
-              lastError: EXAMPLE_HOST_PERMISSION_MESSAGE
-            },
             pageControl: {
               state: "blocked_by_chrome_host_permission",
-              capabilities: {
-                screenshot: true,
-                domActions: false
-              },
               reason: EXAMPLE_HOST_PERMISSION_MESSAGE
-            }
-          },
-          session: {
-            state: "blocked_by_chrome_host_permission",
-            host: "example.com",
-            contentScript: {
-              state: "blocked_by_chrome_host_permission",
-              lastError: EXAMPLE_HOST_PERMISSION_MESSAGE
-            },
-            pageControl: {
-              state: "blocked_by_chrome_host_permission"
             }
           }
         }
@@ -540,18 +474,9 @@ describe("Chrome extension popup policy sync status", () => {
           nativeBridgeState: "connected"
         },
         diagnostics: {
-          nativeHost: {
-            connectionState: "connected"
-          },
-          hostPolicy: {
-            entryCount: 1
-          },
           currentTab: {
             state: "available",
             host: "example.com",
-            hostPolicy: {
-              decision: "allowed"
-            },
             chromeHostPermission: {
               state: "granted",
               origins: ["https://example.com/*"]
@@ -561,19 +486,8 @@ describe("Chrome extension popup policy sync status", () => {
               origins: ["<all_urls>"],
               message: CAPTURE_PERMISSION_MESSAGE
             },
-            contentScript: {
-              state: "loaded"
-            },
             pageControl: {
               state: "partial",
-              capabilities: {
-                screenshot: false,
-                domActions: true,
-                click: true,
-                fill: true,
-                submit: true,
-                scroll: true
-              },
               reason: CAPTURE_PERMISSION_MESSAGE
             }
           }
@@ -610,13 +524,9 @@ describe("Chrome extension popup policy sync status", () => {
       policy,
       syncStatus: createNativeSyncStatus(),
       diagnostics: {
-        nativeHost: {
-          connectionState: "connected"
-        },
         currentTab: {
           state: "available",
           host: "example.com",
-          hostPolicy: { decision: "allowed" },
           chromeHostPermission: {
             state: "missing",
             origins: ["https://example.com/*"],
@@ -627,13 +537,8 @@ describe("Chrome extension popup policy sync status", () => {
             origins: ["<all_urls>"],
             message: CAPTURE_PERMISSION_MESSAGE
           },
-          contentScript: { state: "blocked_by_chrome_host_permission" },
           pageControl: {
             state: "blocked_by_chrome_host_permission",
-            capabilities: {
-              screenshot: false,
-              domActions: false
-            },
             reason: EXAMPLE_HOST_PERMISSION_MESSAGE
           }
         }
@@ -700,8 +605,7 @@ describe("Chrome extension popup policy sync status", () => {
               host: "example.com",
               title: "Example"
             }
-          },
-          lastError: null
+          }
         }
       })
     });
@@ -739,18 +643,7 @@ describe("Chrome extension popup policy sync status", () => {
               nativeMessageType: "skfiy.host_policy.request",
               lastError: null,
               error: null
-            }),
-            diagnostics: {
-              nativeHost: {
-                bridgeState: "connected",
-                syncState: "synced",
-                policyState: "configured",
-                lastError: null
-              },
-              hostPolicy: {
-                entryCount: 1
-              }
-            }
+            })
           });
         }
 
@@ -768,21 +661,6 @@ describe("Chrome extension popup policy sync status", () => {
             nativeMessageType: null,
             lastError: null,
             error: null
-          },
-          diagnostics: {
-            nativeHost: {
-              bridgeState: "unknown",
-              syncState: "unknown",
-              policyState: null,
-              lastError: null
-            },
-            hostPolicy: {
-              defaultMode: "ask",
-              entryCount: 0,
-              allowedHosts: 0,
-              currentTurnGrants: 0,
-              blockedHosts: 0
-            }
           }
         });
       }
@@ -848,10 +726,6 @@ describe("Chrome extension popup policy sync status", () => {
               state: "missing",
               origins: ["<all_urls>"]
             }
-          },
-          hostPolicy: {
-            entryCount: 1,
-            currentTurnGrants: 1
           }
         }
       })
