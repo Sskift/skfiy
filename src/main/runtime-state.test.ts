@@ -7,6 +7,8 @@ import {
   RUNTIME_TURN_MARKER_SCHEMA_VERSION
 } from "./runtime-snapshot";
 
+const HOME_DIR = "/Users/tester";
+
 function createIo(files: Record<string, string>) {
   return {
     exists: (targetPath: string) => Object.hasOwn(files, targetPath),
@@ -15,13 +17,17 @@ function createIo(files: Record<string, string>) {
   };
 }
 
+function createSummary(files: Record<string, string>, generatedAt = "2026-06-20T00:00:00.000Z") {
+  return createRuntimeState({
+    homeDir: HOME_DIR,
+    generatedAt,
+    io: createIo(files)
+  });
+}
+
 describe("runtime state summary", () => {
   it("marks a missing snapshot with no marker as fresh install state", () => {
-    const summary = createRuntimeState({
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:00:00.000Z",
-      io: createIo({})
-    });
+    const summary = createSummary({});
 
     expect(summary.status).toMatchObject({
       state: "missing",
@@ -36,11 +42,9 @@ describe("runtime state summary", () => {
   });
 
   it("uses a recent turn marker when the runtime snapshot is missing", () => {
-    const markerPath = createRuntimeTurnMarkerStatePath("/Users/tester");
-    const summary = createRuntimeState({
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:05:00.000Z",
-      io: createIo({
+    const markerPath = createRuntimeTurnMarkerStatePath(HOME_DIR);
+    const summary = createSummary(
+      {
         [markerPath]: JSON.stringify({
           schemaVersion: RUNTIME_TURN_MARKER_SCHEMA_VERSION,
           observedAt: "2026-06-20T00:04:30.000Z",
@@ -50,8 +54,9 @@ describe("runtime state summary", () => {
             source: "runtime-turn-marker"
           }
         })
-      })
-    });
+      },
+      "2026-06-20T00:05:00.000Z"
+    );
 
     expect(summary.status).toMatchObject({
       state: "missing-after-turn",
@@ -68,12 +73,10 @@ describe("runtime state summary", () => {
   });
 
   it("uses a newer marker instead of stale snapshot turn state", () => {
-    const runtimePath = createRuntimeSnapshotStatePath("/Users/tester");
-    const markerPath = createRuntimeTurnMarkerStatePath("/Users/tester");
-    const summary = createRuntimeState({
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:05:00.000Z",
-      io: createIo({
+    const runtimePath = createRuntimeSnapshotStatePath(HOME_DIR);
+    const markerPath = createRuntimeTurnMarkerStatePath(HOME_DIR);
+    const summary = createSummary(
+      {
         [runtimePath]: JSON.stringify({
           schemaVersion: RUNTIME_SNAPSHOT_SCHEMA_VERSION,
           observedAt: "2026-06-20T00:00:00.000Z",
@@ -98,8 +101,9 @@ describe("runtime state summary", () => {
             source: "runtime-turn-marker"
           }
         })
-      })
-    });
+      },
+      "2026-06-20T00:05:00.000Z"
+    );
 
     expect(summary.status).toMatchObject({
       state: "stale-after-turn",
@@ -118,11 +122,9 @@ describe("runtime state summary", () => {
   });
 
   it("does not expose stale failed snapshots as current live turns", () => {
-    const runtimePath = createRuntimeSnapshotStatePath("/Users/tester");
-    const summary = createRuntimeState({
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:10:00.000Z",
-      io: createIo({
+    const runtimePath = createRuntimeSnapshotStatePath(HOME_DIR);
+    const summary = createSummary(
+      {
         [runtimePath]: JSON.stringify({
           schemaVersion: RUNTIME_SNAPSHOT_SCHEMA_VERSION,
           observedAt: "2026-06-20T00:00:00.000Z",
@@ -138,8 +140,9 @@ describe("runtime state summary", () => {
             source: "runtime-snapshot"
           }
         })
-      })
-    });
+      },
+      "2026-06-20T00:10:00.000Z"
+    );
 
     expect(summary.status).toMatchObject({
       state: "stale-after-turn",
@@ -154,11 +157,9 @@ describe("runtime state summary", () => {
   });
 
   it("does not project older replay detail tails from older snapshot formats", () => {
-    const runtimePath = createRuntimeSnapshotStatePath("/Users/tester");
-    const summary = createRuntimeState({
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:00:30.000Z",
-      io: createIo({
+    const runtimePath = createRuntimeSnapshotStatePath(HOME_DIR);
+    const summary = createSummary(
+      {
         [runtimePath]: JSON.stringify({
           schemaVersion: RUNTIME_SNAPSHOT_SCHEMA_VERSION,
           observedAt: "2026-06-20T00:00:00.000Z",
@@ -189,8 +190,9 @@ describe("runtime state summary", () => {
             source: "runtime-snapshot"
           }
         })
-      })
-    });
+      },
+      "2026-06-20T00:00:30.000Z"
+    );
 
     expect(summary.replay).toMatchObject({
       state: "available",
@@ -203,15 +205,11 @@ describe("runtime state summary", () => {
   });
 
   it("reports damaged snapshots as read-only invalid state", () => {
-    const runtimePath = createRuntimeSnapshotStatePath("/Users/tester");
+    const runtimePath = createRuntimeSnapshotStatePath(HOME_DIR);
     const files = {
       [runtimePath]: "{ damaged runtime snapshot"
     };
-    const summary = createRuntimeState({
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:00:00.000Z",
-      io: createIo(files)
-    });
+    const summary = createSummary(files);
 
     expect(files[runtimePath]).toBe("{ damaged runtime snapshot");
     expect(summary.status).toMatchObject({

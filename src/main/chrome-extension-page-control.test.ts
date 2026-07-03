@@ -49,6 +49,26 @@ function createReadyPageControlIo(overrides: Record<string, unknown> = {}): Chro
   });
 }
 
+function createLatestActionCommand(
+  requestId = "page-control-fill-cli-current",
+  result: Record<string, unknown> = {}
+) {
+  return {
+    latestCommand: {
+      observedAt: "2026-06-21T10:10:00.100Z",
+      messageType: "skfiy.page.action",
+      requestId,
+      pageActionResult: {
+        result: "passed",
+        action: "fill",
+        targetTabId: TARGET_TAB_ID,
+        selector: "#name",
+        ...result
+      }
+    }
+  };
+}
+
 function invokePageControl(
   overrides: Partial<ChromeExtensionPageControlInput> & Pick<ChromeExtensionPageControlInput, "action">
 ) {
@@ -204,17 +224,7 @@ describe("Chrome extension page control invoker", () => {
       openedUrls.push(url);
     });
     const io = createReadyPageControlIo({
-      latestCommand: {
-        observedAt: "2026-06-21T10:10:00.100Z",
-        messageType: "skfiy.page.action",
-        requestId: "page-control-fill-cli-previous",
-        pageActionResult: {
-          result: "passed",
-          action: "fill",
-          targetTabId: 42,
-          selector: "#name"
-        }
-      }
+      ...createLatestActionCommand("page-control-fill-cli-previous")
     });
 
     const result = await invokePageControl({
@@ -272,25 +282,20 @@ describe("Chrome extension page control invoker", () => {
         messageType: "skfiy.page.observe",
         requestId: "page-control-health-tab_activated-1",
         pageControl: { state: "partial" },
-        latestCommand: {
-          observedAt: "2026-06-21T10:10:00.100Z",
-          messageType: "skfiy.page.action",
-          requestId: "page-control-fill-cli-current",
-          pageActionResult: {
+        ...createLatestActionCommand(
+          "page-control-fill-cli-current",
+          {
             type: "skfiy.host_policy.response",
             requestId: "page-control-fill-cli-current",
             result: "blocked",
-            action: "fill",
             reason: "chrome_host_permission_missing",
             code: "chrome_host_permission_missing",
-            targetTabId: 42,
-            selector: "#name",
             chromeHostPermission: {
               state: "missing",
               origins: ["https://allowed.example/*"]
             }
           }
-        }
+        )
       },
       {}
     ]
@@ -387,17 +392,7 @@ describe("Chrome extension page control invoker", () => {
 
   it("verifies preserved command payload for the current request id", async () => {
     const io = createReadyPageControlIo({
-      latestCommand: {
-        observedAt: "2026-06-21T10:10:00.100Z",
-        messageType: "skfiy.page.action",
-        requestId: "page-control-fill-cli-current",
-        pageActionResult: {
-          result: "passed",
-          action: "fill",
-          targetTabId: 42,
-          selector: "#name"
-        }
-      }
+      ...createLatestActionCommand()
     });
 
     const result = await invokePageControl({

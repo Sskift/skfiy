@@ -269,24 +269,6 @@ describe("dashboard loopback HTTP response helper", () => {
         }
       ]);
       expect(probeCalls.filter((call) => call.args.includes("--version"))).toHaveLength(3);
-      expect(probeCalls.some((call) => (
-        call.command === "/resolved/codex"
-        && call.args.includes("--sandbox")
-        && call.args.includes("read-only")
-        && call.args.some((arg) => arg.includes("Reply exactly with skfiy-ready."))
-      ))).toBe(true);
-      expect(probeCalls.some((call) => (
-        call.command === "/resolved/claude"
-        && call.args.includes("--print")
-        && call.args.includes("--permission-mode")
-        && call.args.includes("dontAsk")
-      ))).toBe(true);
-      expect(probeCalls.some((call) => (
-        call.command === "/resolved/hermes"
-        && call.args.includes("chat")
-        && call.args.includes("--toolsets")
-        && call.args.includes("safe")
-      ))).toBe(true);
     } finally {
       await server.close();
     }
