@@ -167,6 +167,11 @@ function expectBeforeRecovery(
   });
 }
 
+function expectOpenedSessions(events: Array<{ type: string }>, pids: number[]): void {
+  expect(events.filter((event) => event.type === "session_opened"))
+    .toMatchObject(pids.map((pid) => ({ type: "session_opened", pid })));
+}
+
 function expectSensitiveUiBlocked(
   events: Array<{ type: string }>,
   client: MockDesktopClient,
@@ -532,10 +537,7 @@ describe("runGhosttyCommandTask", () => {
 
     expectCompletedCommand(events);
     expectBeforeRecovery(events, "open", "Target app is not running or has no observable windows.");
-    expect(events.filter((event) => event.type === "session_opened")).toMatchObject([
-      { type: "session_opened", pid: 54502 },
-      { type: "session_opened", pid: 54599 }
-    ]);
+    expectOpenedSessions(events, [54502, 54599]);
     expect(userTypeIndex).toBeGreaterThan(
       actions.findIndex((action) => action.type === "activate_app" && action.pid === 54599)
     );
@@ -990,16 +992,7 @@ describe("runGhosttyCommandTask", () => {
 
     expectCompletedCommand(events);
     expectBeforeRecovery(events, "open", "Target app is not running or has no observable windows.");
-    expect(events.filter((event) => event.type === "session_opened")).toMatchObject([
-      {
-        type: "session_opened",
-        pid: 54502
-      },
-      {
-        type: "session_opened",
-        pid: 54599
-      }
-    ]);
+    expectOpenedSessions(events, [54502, 54599]);
     expect(client.executeAction).toHaveBeenNthCalledWith(6, {
       type: "open_ghostty_session",
       title: SHELL_TITLE

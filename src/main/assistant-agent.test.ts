@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   type AssistantAgentProcessRunner,
+  type RunAssistantAgentTurnInput,
   buildAssistantAgentInvocation,
   readAssistantAgentProviderStates,
   readInitialAssistantAgentSettings,
@@ -33,6 +34,20 @@ describe("assistant agent provider", () => {
       }),
       "</skfiy-computer-use-intent>"
     ].join("\n");
+  }
+
+  function runTurn(
+    userInput: string,
+    runProcess: AssistantAgentProcessRunner,
+    turnId: string,
+    settings: RunAssistantAgentTurnInput["settings"] = baseSettings
+  ) {
+    return runAssistantAgentTurn(userInput, {
+      settings,
+      runProcess,
+      now: fixedNow,
+      createTurnId: () => turnId
+    });
   }
 
   it("defaults the pet background agent to Codex", () => {
@@ -297,15 +312,15 @@ describe("assistant agent provider", () => {
     const runProcess = vi.fn<AssistantAgentProcessRunner>()
       .mockResolvedValue({ stdout: "我是 skfiy。", stderr: "" });
 
-    await runAssistantAgentTurn("你是谁", {
-      settings: {
+    await runTurn(
+      "你是谁",
+      runProcess,
+      `turn-${mode}`,
+      {
         ...baseSettings,
         mode
-      },
-      runProcess,
-      now: fixedNow,
-      createTurnId: () => `turn-${mode}`
-    });
+      }
+    );
 
     const args = runProcess.mock.calls[0]?.[1] ?? [];
     const prompt = label === "Claude Code"
@@ -406,12 +421,7 @@ describe("assistant agent provider", () => {
   it("runs the configured provider and trims its response", async () => {
     const runProcess = vi.fn(async () => ({ stdout: "  agent reply\n", stderr: "" }));
 
-    await expect(runAssistantAgentTurn("hello", {
-      settings: baseSettings,
-      runProcess,
-      now: fixedNow,
-      createTurnId: () => "turn-provider"
-    })).resolves.toMatchObject({
+    await expect(runTurn("hello", runProcess, "turn-provider")).resolves.toMatchObject({
       id: "turn-provider",
       createdAt: "2026-06-22T10:00:00.000Z",
       status: "completed",
@@ -437,12 +447,7 @@ describe("assistant agent provider", () => {
     const command = "打开 Chrome 测试页面 file:///tmp/skfiy-chrome.html 并提取正文";
     const runProcess = vi.fn(async () => ({ stdout: "agent reply", stderr: "" }));
 
-    await expect(runAssistantAgentTurn(command, {
-      settings: baseSettings,
-      runProcess,
-      now: fixedNow,
-      createTurnId: () => "turn-desktop"
-    })).resolves.toMatchObject({
+    await expect(runTurn(command, runProcess, "turn-desktop")).resolves.toMatchObject({
       id: "turn-desktop",
       createdAt: "2026-06-22T10:00:00.000Z",
       status: "completed",
@@ -466,12 +471,7 @@ describe("assistant agent provider", () => {
       stderr: ""
     }));
 
-    await expect(runAssistantAgentTurn(command, {
-      settings: baseSettings,
-      runProcess,
-      now: fixedNow,
-      createTurnId: () => "turn-desktop"
-    })).resolves.toMatchObject({
+    await expect(runTurn(command, runProcess, "turn-desktop")).resolves.toMatchObject({
       id: "turn-desktop",
       createdAt: "2026-06-22T10:00:00.000Z",
       status: "completed",
@@ -510,12 +510,7 @@ describe("assistant agent provider", () => {
       stderr: ""
     }));
 
-    await expect(runAssistantAgentTurn(command, {
-      settings: baseSettings,
-      runProcess,
-      now: fixedNow,
-      createTurnId: () => "turn-confirmation"
-    })).resolves.toMatchObject({
+    await expect(runTurn(command, runProcess, "turn-confirmation")).resolves.toMatchObject({
       id: "turn-confirmation",
       createdAt: "2026-06-22T10:00:00.000Z",
       status: "completed",
@@ -557,12 +552,7 @@ describe("assistant agent provider", () => {
       stderr: ""
     }));
 
-    await expect(runAssistantAgentTurn("不要在 Ghostty 执行 pwd", {
-      settings: baseSettings,
-      runProcess,
-      now: fixedNow,
-      createTurnId: () => "turn-denied"
-    })).resolves.toMatchObject({
+    await expect(runTurn("不要在 Ghostty 执行 pwd", runProcess, "turn-denied")).resolves.toMatchObject({
       id: "turn-denied",
       createdAt: "2026-06-22T10:00:00.000Z",
       status: "completed",
@@ -592,12 +582,7 @@ describe("assistant agent provider", () => {
       stderr: ""
     }));
 
-    await expect(runAssistantAgentTurn("在 Ghostty 执行 rm -rf ~/Desktop", {
-      settings: baseSettings,
-      runProcess,
-      now: fixedNow,
-      createTurnId: () => "turn-blocked"
-    })).resolves.toMatchObject({
+    await expect(runTurn("在 Ghostty 执行 rm -rf ~/Desktop", runProcess, "turn-blocked")).resolves.toMatchObject({
       id: "turn-blocked",
       createdAt: "2026-06-22T10:00:00.000Z",
       status: "completed",
@@ -624,12 +609,7 @@ describe("assistant agent provider", () => {
       throw providerError;
     });
 
-    await expect(runAssistantAgentTurn("hello", {
-      settings: baseSettings,
-      runProcess,
-      now: fixedNow,
-      createTurnId: () => "turn-failed"
-    })).rejects.toMatchObject({
+    await expect(runTurn("hello", runProcess, "turn-failed")).rejects.toMatchObject({
       message: "provider offline",
       turn: {
         id: "turn-failed",

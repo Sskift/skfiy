@@ -1090,6 +1090,19 @@ function createHostPolicyResponse(message, host, policyDecision) {
   };
 }
 
+async function createHostPolicyRuntimeResponse(message) {
+  const { policy, syncStatus, diagnostics } = await readHostPolicySnapshot(message.tabId);
+  return {
+    type: MESSAGE_TYPES.HOST_POLICY_RESPONSE,
+    schemaVersion: MESSAGE_SCHEMA_VERSION,
+    requestId: message.requestId,
+    policy,
+    syncStatus,
+    pageControl: diagnostics.session.pageControl,
+    diagnostics
+  };
+}
+
 async function routePageMessage(message) {
   const tab = message.tabId ? await chrome.tabs.get(message.tabId) : await getActiveTab();
   const host = getHost(tab?.url ?? "");
@@ -1977,30 +1990,12 @@ async function handleRuntimeMessage(message) {
     message?.type === MESSAGE_TYPES.HOST_POLICY_REQUEST
     || message?.type === MESSAGE_TYPES.HOST_POLICY_SYNC_STATUS
   ) {
-    const { policy, syncStatus, diagnostics } = await readHostPolicySnapshot(message.tabId);
-    return {
-      type: MESSAGE_TYPES.HOST_POLICY_RESPONSE,
-      schemaVersion: MESSAGE_SCHEMA_VERSION,
-      requestId: message.requestId,
-      policy,
-      syncStatus,
-      pageControl: diagnostics.session.pageControl,
-      diagnostics
-    };
+    return createHostPolicyRuntimeResponse(message);
   }
 
   if (message?.type === MESSAGE_TYPES.HOST_POLICY_SYNC_REFRESH) {
     await syncHostPolicy("popup_manual");
-    const { policy, syncStatus, diagnostics } = await readHostPolicySnapshot(message.tabId);
-    return {
-      type: MESSAGE_TYPES.HOST_POLICY_RESPONSE,
-      schemaVersion: MESSAGE_SCHEMA_VERSION,
-      requestId: message.requestId,
-      policy,
-      syncStatus,
-      pageControl: diagnostics.session.pageControl,
-      diagnostics
-    };
+    return createHostPolicyRuntimeResponse(message);
   }
 
   if (message?.type === MESSAGE_TYPES.NATIVE_HEARTBEAT) {

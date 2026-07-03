@@ -230,6 +230,34 @@ function createObservePageMock({
   return { mock, sentMessages };
 }
 
+function expectObserveMessages(sentMessages, { source, include, nativeSource }) {
+  expect(sentMessages).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      type: PAGE_OBSERVE,
+      schemaVersion: 1,
+      payload: expect.objectContaining({
+        mode: "current_page",
+        ...(include ? { include } : {}),
+        source
+      })
+    }),
+    expect.objectContaining({
+      type: NATIVE_MESSAGE,
+      schemaVersion: 1,
+      payload: expect.objectContaining({
+        type: PAGE_OBSERVE,
+        payload: expect.objectContaining({
+          ...(nativeSource ? { source: nativeSource } : {}),
+          pageObservation: expect.objectContaining({
+            title: "Example page",
+            visibleText: "Current page text for skfiy."
+          })
+        })
+      })
+    })
+  ]));
+}
+
 function createTabsDiscoveryWakeMock({ failStatus = false } = {}) {
   return createPopupChromeMock({
     onSendMessage: async (message) => {
@@ -662,30 +690,10 @@ describe("Chrome extension popup policy sync status", () => {
       expect(mock.sendMessage).toHaveBeenCalledWith(expect.objectContaining({
         type: HOST_POLICY_SYNC_REFRESH
       }));
-      expect(sentMessages).toEqual(expect.arrayContaining([
-        expect.objectContaining({
-          type: PAGE_OBSERVE,
-          schemaVersion: 1,
-          payload: expect.objectContaining({
-            mode: "current_page",
-            source: "popup_grant_observe"
-          })
-        }),
-        expect.objectContaining({
-          type: NATIVE_MESSAGE,
-          schemaVersion: 1,
-          payload: expect.objectContaining({
-            type: PAGE_OBSERVE,
-            payload: expect.objectContaining({
-              source: "popup_grant_observe",
-              pageObservation: expect.objectContaining({
-                title: "Example page",
-                visibleText: "Current page text for skfiy."
-              })
-            })
-          })
-        })
-      ]));
+      expectObserveMessages(sentMessages, {
+        source: "popup_grant_observe",
+        nativeSource: "popup_grant_observe"
+      });
       expect(document.getElementById("native-bridge-state").textContent).toBe("Connected");
     });
   });
@@ -982,30 +990,10 @@ describe("Chrome extension popup policy sync status", () => {
     document.getElementById("heartbeat-button").click();
 
     await waitForAssertion(() => {
-      expect(sentMessages).toEqual(expect.arrayContaining([
-        expect.objectContaining({
-          type: PAGE_OBSERVE,
-          schemaVersion: 1,
-          payload: expect.objectContaining({
-            mode: "current_page",
-            include: ["title", "url", "visible_text", "forms", "interactive_elements"],
-            source: "popup_observe"
-          })
-        }),
-        expect.objectContaining({
-          type: NATIVE_MESSAGE,
-          schemaVersion: 1,
-          payload: expect.objectContaining({
-            type: PAGE_OBSERVE,
-            payload: expect.objectContaining({
-              pageObservation: expect.objectContaining({
-                title: "Example page",
-                visibleText: "Current page text for skfiy."
-              })
-            })
-          })
-        })
-      ]));
+      expectObserveMessages(sentMessages, {
+        source: "popup_observe",
+        include: ["title", "url", "visible_text", "forms", "interactive_elements"]
+      });
       expect(document.getElementById("native-bridge-state").textContent).toBe("Connected");
     });
   });
