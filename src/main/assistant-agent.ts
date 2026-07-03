@@ -124,6 +124,19 @@ export class AssistantAgentTurnRuntimeError extends Error {
   }
 }
 
+function createAssistantAgentErrorTurn(
+  base: Pick<AssistantAgentTurnResult, "id" | "createdAt" | "providerLabel">,
+  status: "failed" | "cancelled",
+  errorMessage: string,
+  cancellation: AssistantAgentTurnCancellation = { requested: false }
+): AssistantAgentTurnResult {
+  return {
+    ...base, status, message: "", error: { message: errorMessage },
+    route: createAssistantChatRoute(),
+    toolCalls: [], cancellation
+  };
+}
+
 const DEFAULT_ASSISTANT_AGENT_TIMEOUT_MS = 45_000;
 const READINESS_PROBE_TIMEOUT_MS = 5_000;
 const CODEX_PET_CHAT_MODEL = "gpt-5.5";
@@ -337,19 +350,15 @@ export async function runAssistantAgentTurn(
     browserPageContext
   );
   const providerLabel = invocation.label;
+  const turnBase = { id, createdAt, providerLabel };
 
   if (signal?.aborted) {
-    throw new AssistantAgentTurnRuntimeError({
-      id,
-      createdAt,
-      status: "cancelled",
-      providerLabel,
-      message: "",
-      error: { message: "Assistant agent turn was cancelled." },
-      route: createAssistantChatRoute(),
-      toolCalls: [],
-      cancellation: readAssistantAgentCancellation(signal)
-    });
+    throw new AssistantAgentTurnRuntimeError(createAssistantAgentErrorTurn(
+      turnBase,
+      "cancelled",
+      "Assistant agent turn was cancelled.",
+      readAssistantAgentCancellation(signal)
+    ));
   }
 
   let result: AssistantAgentProcessResult;
@@ -360,31 +369,21 @@ export async function runAssistantAgentTurn(
       signal
     });
   } catch (error) {
-    throw new AssistantAgentTurnRuntimeError({
-      id,
-      createdAt,
-      status: signal?.aborted ? "cancelled" : "failed",
-      providerLabel,
-      message: "",
-      error: { message: readErrorMessage(error) },
-      route: createAssistantChatRoute(),
-      toolCalls: [],
-      cancellation: readAssistantAgentCancellation(signal)
-    });
+    throw new AssistantAgentTurnRuntimeError(createAssistantAgentErrorTurn(
+      turnBase,
+      signal?.aborted ? "cancelled" : "failed",
+      readErrorMessage(error),
+      readAssistantAgentCancellation(signal)
+    ));
   }
 
   if (signal?.aborted) {
-    throw new AssistantAgentTurnRuntimeError({
-      id,
-      createdAt,
-      status: "cancelled",
-      providerLabel,
-      message: "",
-      error: { message: "Assistant agent turn was cancelled." },
-      route: createAssistantChatRoute(),
-      toolCalls: [],
-      cancellation: readAssistantAgentCancellation(signal)
-    });
+    throw new AssistantAgentTurnRuntimeError(createAssistantAgentErrorTurn(
+      turnBase,
+      "cancelled",
+      "Assistant agent turn was cancelled.",
+      readAssistantAgentCancellation(signal)
+    ));
   }
 
   const response = readAssistantAgentResponse(result.stdout);
@@ -406,17 +405,11 @@ export async function runAssistantAgentTurn(
   );
 
   if (!message) {
-    throw new AssistantAgentTurnRuntimeError({
-      id,
-      createdAt,
-      status: "failed",
-      providerLabel,
-      message: "",
-      error: { message: `${invocation.label} returned an empty assistant response.` },
-      route: createAssistantChatRoute(),
-      toolCalls: [],
-      cancellation: { requested: false }
-    });
+    throw new AssistantAgentTurnRuntimeError(createAssistantAgentErrorTurn(
+      turnBase,
+      "failed",
+      `${invocation.label} returned an empty assistant response.`
+    ));
   }
 
   return {

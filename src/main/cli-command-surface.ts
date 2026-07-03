@@ -839,15 +839,7 @@ async function runStatusCli({
       : formatStatusTextOutput(output));
     return 0;
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-
-    stderr.write(`${message}\n`);
-    stdout.write(`${JSON.stringify({
-      ...createCliOutput(invocation, { generatedAt }),
-      result: "error",
-      error: message
-    }, null, 2)}\n`);
-    return 1;
+    return writeCliCommandError(invocation, generatedAt, stdout, stderr, error);
   }
 }
 
@@ -895,16 +887,24 @@ async function runDoctorCli({
     }, null, 2)}\n`);
     return 0;
   } catch (error) {
-    const message = readErrorMessage(error);
-
-    stderr.write(`${message}\n`);
-    stdout.write(`${JSON.stringify({
-      ...createCliOutput(invocation, { generatedAt }),
-      result: "error",
-      error: message
-    }, null, 2)}\n`);
-    return 1;
+    return writeCliCommandError(invocation, generatedAt, stdout, stderr, error);
   }
+}
+
+function writeCliCommandError(
+  invocation: CliCommandInvocation,
+  generatedAt: string | undefined,
+  stdout: SkfiyCliIo,
+  stderr: SkfiyCliIo,
+  error: unknown
+): number {
+  const message = readErrorMessage(error);
+
+  stderr.write(`${message}\n`);
+  stdout.write(`${JSON.stringify({
+    ...createCliOutput(invocation, { generatedAt }), result: "error", error: message
+  }, null, 2)}\n`);
+  return 1;
 }
 
 function createStatusReaderInput({
@@ -3188,26 +3188,14 @@ async function runChromeNativeHostCli({
           nextAction: CHROME_EXTENSION_REGISTRATION_STALE_NEXT_ACTION
         }
         : tabDiscoveryResult;
-      stdout.write(`${JSON.stringify({
-        command: invocation.path,
-        generatedAt: generatedAt ?? new Date().toISOString(),
-        executesSystemMutation: true,
-        ...tabDiscoveryOutput
-      }, null, 2)}\n`);
-      return tabDiscoveryResult.result === "blocked" ? 1 : 0;
+      return writeChromeSubcommandResult(stdout, invocation, generatedAt, tabDiscoveryOutput);
     } catch (error) {
-      stdout.write(`${JSON.stringify({
-        schemaVersion: 1,
-        command: invocation.path,
-        generatedAt: generatedAt ?? new Date().toISOString(),
-        executesSystemMutation: true,
-        result: "blocked",
+      return writeChromeSubcommandError(stdout, invocation, generatedAt, {
         extensionId: invocation.options.extensionIds[0],
         reason: "chrome-tabs-command-error",
         error: readErrorMessage(error),
         nextAction: "Check that the skfiy Chrome extension is installed, connected to the native host, then retry `skfiy chrome tabs`."
-      }, null, 2)}\n`);
-      return 1;
+      });
     }
   }
 
@@ -3226,27 +3214,15 @@ async function runChromeNativeHostCli({
         generatedAt,
         io
       });
-      stdout.write(`${JSON.stringify({
-        command: invocation.path,
-        generatedAt: generatedAt ?? new Date().toISOString(),
-        executesSystemMutation: true,
-        ...pageControlResult
-      }, null, 2)}\n`);
-      return pageControlResult.result === "blocked" ? 1 : 0;
+      return writeChromeSubcommandResult(stdout, invocation, generatedAt, pageControlResult);
     } catch (error) {
-      stdout.write(`${JSON.stringify({
-        schemaVersion: 1,
-        command: invocation.path,
-        generatedAt: generatedAt ?? new Date().toISOString(),
-        executesSystemMutation: true,
-        result: "blocked",
+      return writeChromeSubcommandError(stdout, invocation, generatedAt, {
         action: invocation.subcommand,
         extensionId: invocation.options.extensionIds[0],
         reason: "page-control-command-error",
         error: readErrorMessage(error),
         nextAction: "Check that the skfiy Chrome extension is installed, connected to the native host, and allowed on the target page, then retry."
-      }, null, 2)}\n`);
-      return 1;
+      });
     }
   }
 
@@ -3271,6 +3247,26 @@ async function runChromeNativeHostCli({
     ...nativeHostMutationResult
   }, null, 2)}\n`);
   return 0;
+}
+
+function writeChromeSubcommandResult(
+  stdout: SkfiyCliIo,
+  invocation: Extract<CliCommandInvocation, { kind: "chrome" }>,
+  generatedAt: string | undefined,
+  output: object & { result?: unknown }
+): number {
+  stdout.write(`${JSON.stringify({ command: invocation.path, generatedAt: generatedAt ?? new Date().toISOString(), executesSystemMutation: true, ...output }, null, 2)}\n`);
+  return output.result === "blocked" ? 1 : 0;
+}
+
+function writeChromeSubcommandError(
+  stdout: SkfiyCliIo,
+  invocation: Extract<CliCommandInvocation, { kind: "chrome" }>,
+  generatedAt: string | undefined,
+  fields: Record<string, unknown>
+): number {
+  stdout.write(`${JSON.stringify({ schemaVersion: 1, command: invocation.path, generatedAt: generatedAt ?? new Date().toISOString(), executesSystemMutation: true, result: "blocked", ...fields }, null, 2)}\n`);
+  return 1;
 }
 
 function createChromePageControlRequestId(
