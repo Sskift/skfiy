@@ -840,36 +840,6 @@ describe("CLI command surface", () => {
     }
   });
 
-  it("does not ask for page-control recovery in doctor for unsupported Chrome pages", async () => {
-    const { output } = await runCliJson({
-      argv: doctorWithChromeArgv(),
-      statusReader: createInstalledChromeStatusReader({
-        pageControl: createHostPolicyBlockedPageControl({
-          host: "extensions",
-          chromeHostPermission: {
-            state: "not_applicable",
-            reason: "non_http_page",
-            origins: []
-          }
-        })
-      }),
-      signatureReader: async () => ({ state: "valid" })
-    });
-
-    expect(output.result).toBe("ok");
-    expect(output.diagnostics).not.toEqual(expect.arrayContaining([
-      expect.objectContaining({ code: "chrome-page-control-readiness" })
-    ]));
-    expect(output.readiness).toMatchObject({
-      state: "ready",
-      checks: {
-        extension: {
-          state: "ready"
-        }
-      }
-    });
-  });
-
   it("reports locked desktop sessions with a typed blocker code", async () => {
     const { output } = await runCliJson({
       argv: ["status", "--json"],

@@ -411,7 +411,8 @@ describe("App", () => {
     );
   });
 
-  it("shows background agent provider choices separately from Computer Use planner", async () => {
+  it("shows and updates background agent providers separately from Computer Use planner", async () => {
+    const api = window.skfiy as DesktopApi;
     await renderSettingsPanel();
 
     expect(await screen.findByText("Background Agent")).toBeInTheDocument();
@@ -419,19 +420,7 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: "选择 Claude Code background agent" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "选择 Hermes background agent" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("诊断/高级"));
-    expect(await screen.findByText("Computer Use Planner")).toBeInTheDocument();
-  });
-
-  it("selects Hermes as the background agent provider", async () => {
-    const api = window.skfiy as DesktopApi;
-    api.getAssistantAgentSettings = vi
-      .fn<DesktopApi["getAssistantAgentSettings"]>()
-      .mockResolvedValue(createAssistantAgentFixture("hermes"));
-
-    await renderSettingsPanel();
     fireEvent.click(await screen.findByRole("button", { name: "选择 Hermes background agent" }));
-
     await waitFor(() => {
       expect(api.setAssistantAgentSettings).toHaveBeenCalledWith({ mode: "hermes" });
     });
@@ -439,6 +428,9 @@ describe("App", () => {
       "aria-pressed",
       "true"
     );
+
+    fireEvent.click(screen.getByText("诊断/高级"));
+    expect(await screen.findByText("Computer Use Planner")).toBeInTheDocument();
   });
 
   it("switches from the agent panel to settings on right click", async () => {
