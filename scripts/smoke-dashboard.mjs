@@ -12,8 +12,7 @@ const DEFAULT_TIMEOUT_MS = 8_000;
 const DASHBOARD_ARGS = ["dashboard", "--no-open", "--port", "0", "--json"];
 const DEFAULT_OPTIONS = {
   cliPath: path.join(ROOT_DIR, "dist", "skfiy"),
-  timeoutMs: DEFAULT_TIMEOUT_MS,
-  help: false
+  timeoutMs: DEFAULT_TIMEOUT_MS
 };
 
 function parseDashboardSmokeArgs(argv, defaults) {
@@ -31,29 +30,12 @@ function parseDashboardSmokeArgs(argv, defaults) {
         options.timeoutMs = readPositiveInteger(readRequiredValue(argv, index, arg), arg);
         index += 1;
         break;
-      case "--help":
-      case "-h":
-        options.help = true;
-        break;
       default:
         throw new Error(`Unknown dashboard smoke option: ${arg}`);
     }
   }
 
   return options;
-}
-
-function createDashboardHelpText(defaults) {
-  return `Usage: npm run smoke:dashboard -- [options]
-
-Runs the built skfiy CLI through the quiet dashboard smoke lane:
-dist/skfiy -> skfiy dashboard --no-open --port 0 --json -> loopback dashboard server.
-
-Options:
-  --cli <path>          Built CLI path. Default: ${defaults.cliPath}
-  --timeout-ms <ms>     Wait time for CLI output and dashboard fetches. Default: ${defaults.timeoutMs}
-  -h, --help            Show this help.
-`;
 }
 
 function classifyDashboardSmokeState(state) {
@@ -198,8 +180,7 @@ async function readJsonResponse(url, timeoutMs) {
     };
   } catch (error) {
     return {
-      ...textResponse,
-      jsonParseError: error instanceof Error ? error.message : String(error)
+      ...textResponse
     };
   }
 }
@@ -256,14 +237,6 @@ function readPositiveInteger(value, name) {
 }
 
 async function main() {
-  const defaults = DEFAULT_OPTIONS;
-  const options = parseDashboardSmokeArgs(process.argv.slice(2), defaults);
-
-  if (options.help) {
-    process.stdout.write(createDashboardHelpText(defaults));
-    return;
-  }
-
   const output = {
     result: "not-run"
   };
@@ -271,6 +244,8 @@ async function main() {
   let isolatedHomeDir;
 
   try {
+    const options = parseDashboardSmokeArgs(process.argv.slice(2), DEFAULT_OPTIONS);
+
     assertDashboardSmokeReady(options);
     isolatedHomeDir = await mkdtemp(path.join(tmpdir(), "skfiy-dashboard-smoke-home-"));
 
