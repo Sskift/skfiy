@@ -9,6 +9,10 @@ import {
   runAssistantAgentTurn
 } from "./assistant-agent";
 
+type ReadinessProbe = NonNullable<
+  NonNullable<Parameters<typeof readAssistantAgentProviderStates>[1]>["runReadinessProbe"]
+>;
+
 describe("assistant agent provider", () => {
   const baseSettings = {
     mode: "codex" as const,
@@ -47,6 +51,14 @@ describe("assistant agent provider", () => {
       runProcess,
       now: fixedNow,
       createTurnId: () => turnId
+    });
+  }
+
+  function readProviderStatesWithProbe(runReadinessProbe: ReadinessProbe) {
+    return readAssistantAgentProviderStates(baseSettings, {
+      proveChatReadiness: true,
+      resolveExecutable: async (command) => `/resolved/${command}`,
+      runReadinessProbe
     });
   }
 
@@ -137,16 +149,12 @@ describe("assistant agent provider", () => {
 
   it("promotes a provider to chat-ready only after a safe dry-run answers", async () => {
     const probeCalls: Array<{ command: string; args: string[] }> = [];
-    const states = await readAssistantAgentProviderStates(baseSettings, {
-      proveChatReadiness: true,
-      resolveExecutable: async (command) => `/resolved/${command}`,
-      runReadinessProbe: async (command, args) => {
-        probeCalls.push({ command, args });
-        if (args.includes("--version")) {
-          return { stdout: "codex 1.2.3", stderr: "" };
-        }
-        return { stdout: "skfiy-ready", stderr: "" };
+    const states = await readProviderStatesWithProbe(async (command, args) => {
+      probeCalls.push({ command, args });
+      if (args.includes("--version")) {
+        return { stdout: "codex 1.2.3", stderr: "" };
       }
+      return { stdout: "skfiy-ready", stderr: "" };
     });
 
     expect(states.find((state) => state.id === "codex")).toMatchObject({
@@ -164,15 +172,11 @@ describe("assistant agent provider", () => {
   });
 
   it("reports auth or permission blockers from safe dry-run failures", async () => {
-    const states = await readAssistantAgentProviderStates(baseSettings, {
-      proveChatReadiness: true,
-      resolveExecutable: async (command) => `/resolved/${command}`,
-      runReadinessProbe: async (_command, args) => {
-        if (args.includes("--version")) {
-          return { stdout: "codex 1.2.3", stderr: "" };
-        }
-        throw new Error("Not authenticated. Run codex login.");
+    const states = await readProviderStatesWithProbe(async (_command, args) => {
+      if (args.includes("--version")) {
+        return { stdout: "codex 1.2.3", stderr: "" };
       }
+      throw new Error("Not authenticated. Run codex login.");
     });
 
     expect(states.find((state) => state.id === "codex")).toMatchObject({
@@ -183,15 +187,11 @@ describe("assistant agent provider", () => {
   });
 
   it("does not treat failed version checks as proven binary readiness", async () => {
-    const states = await readAssistantAgentProviderStates(baseSettings, {
-      proveChatReadiness: true,
-      resolveExecutable: async (command) => `/resolved/${command}`,
-      runReadinessProbe: async (_command, args) => {
-        if (args.includes("--version")) {
-          throw new Error("Command timed out after 5000ms: /resolved/hermes --version");
-        }
-        return { stdout: "skfiy-ready", stderr: "" };
+    const states = await readProviderStatesWithProbe(async (_command, args) => {
+      if (args.includes("--version")) {
+        throw new Error("Command timed out after 5000ms: /resolved/hermes --version");
       }
+      return { stdout: "skfiy-ready", stderr: "" };
     });
 
     expect(states.find((state) => state.id === "hermes")).toMatchObject({

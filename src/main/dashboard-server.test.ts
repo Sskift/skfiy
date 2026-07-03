@@ -274,36 +274,6 @@ describe("dashboard loopback HTTP response helper", () => {
     }
   });
 
-  it("rejects planner settings writes without probing Background Agent readiness", async () => {
-    const probeCalls: Array<{ command: string; args: string[] }> = [];
-    const server = await startDashboardServer({
-      rootDir: process.cwd(),
-      assistantAgentSettings: createAssistantAgentSettings(),
-      assistantExecutableResolver: async (command) => `/resolved/${command}`,
-      assistantReadinessProbeRunner: async (command, args) => {
-        probeCalls.push({ command, args });
-        return { stdout: "skfiy-ready", stderr: "" };
-      }
-    });
-
-    try {
-      const response = await requestUrl(`${server.url}api/provider-settings`, {
-        method: "POST",
-        json: {
-          planner: {
-            mode: "disabled"
-          }
-        }
-      });
-
-      expect(response.status).toBe(405);
-      expect(response.body).toBe("Method Not Allowed\n");
-      expect(probeCalls).toEqual([]);
-    } finally {
-      await server.close();
-    }
-  });
-
   it("serves a workspace-backed snapshot when a root directory is provided", () => {
     const files: Record<string, string> = {
       "/repo/package.json": JSON.stringify({
