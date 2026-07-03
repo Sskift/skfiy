@@ -177,6 +177,10 @@ export interface ChromeExtensionConnectionStatus {
   latestCommand?: ChromeExtensionCommandState;
 }
 
+export type ChromeExtensionConnectionHeartbeatParseResult =
+  | { result: "ok"; heartbeat: Record<string, unknown> }
+  | { result: "invalid"; status: ChromeExtensionConnectionStatus };
+
 export interface ChromeNativeMessagingHostIo {
   stdin: AsyncIterable<Buffer | Uint8Array | string>;
   stdout: {
@@ -506,28 +510,78 @@ export async function readChromeExtensionConnectionStatus({
     };
   }
 
-  let heartbeat: Record<string, unknown>;
+  const parsedHeartbeat = parseChromeExtensionConnectionHeartbeat(await io.readFile(statePath), statePath);
+  if (parsedHeartbeat.result === "invalid") {
+    return parsedHeartbeat.status;
+  }
+
+  const heartbeat = parsedHeartbeat.heartbeat;
+  const baseStatus = createChromeExtensionConnectionBaseStatus({
+    heartbeat,
+    statePath,
+    generatedAt
+  });
+  if (baseStatus.state === "invalid") {
+    return baseStatus;
+  }
+
+  const pageObservation = readRecord(heartbeat.pageObservation);
+  const pageActionResult = summarizePageActionResultForHeartbeat(heartbeat.pageActionResult);
+  const pageScreenshot = summarizePageScreenshotForHeartbeat(heartbeat.pageScreenshot);
+  const pageTabs = summarizePageTabsForHeartbeat(heartbeat.pageTabs);
+  const latestCommand = summarizeLatestCommandState(heartbeat.latestCommand);
+
+  return {
+    ...baseStatus,
+    ...(pageObservation ? { pageObservation } : {}),
+    ...(pageActionResult ? { pageActionResult } : {}),
+    ...(pageScreenshot ? { pageScreenshot } : {}),
+    ...(pageTabs ? { pageTabs } : {}),
+    ...(latestCommand ? { latestCommand } : {})
+  };
+}
+
+export function parseChromeExtensionConnectionHeartbeat(
+  content: string,
+  statePath: string
+): ChromeExtensionConnectionHeartbeatParseResult {
   try {
-    const parsed = JSON.parse(await io.readFile(statePath)) as unknown;
+    const parsed = JSON.parse(content) as unknown;
     const record = readRecord(parsed);
     if (!record) {
       return {
+        result: "invalid",
+        status: {
+          state: "invalid",
+          liveConnection: "unknown",
+          path: statePath,
+          reason: "Chrome extension connection heartbeat is not an object."
+        }
+      };
+    }
+    return { result: "ok", heartbeat: record };
+  } catch {
+    return {
+      result: "invalid",
+      status: {
         state: "invalid",
         liveConnection: "unknown",
         path: statePath,
-        reason: "Chrome extension connection heartbeat is not an object."
-      };
-    }
-    heartbeat = record;
-  } catch {
-    return {
-      state: "invalid",
-      liveConnection: "unknown",
-      path: statePath,
-      reason: "Chrome extension connection heartbeat is not valid JSON."
+        reason: "Chrome extension connection heartbeat is not valid JSON."
+      }
     };
   }
+}
 
+export function createChromeExtensionConnectionBaseStatus({
+  heartbeat,
+  statePath,
+  generatedAt
+}: {
+  heartbeat: Record<string, unknown>;
+  statePath: string;
+  generatedAt: string;
+}): ChromeExtensionConnectionStatus {
   const observedAt = typeof heartbeat.observedAt === "string" ? heartbeat.observedAt : undefined;
   const observedAtMs = observedAt ? Date.parse(observedAt) : NaN;
   const generatedAtMs = Date.parse(generatedAt);
@@ -542,6 +596,7 @@ export async function readChromeExtensionConnectionStatus({
 
   const ageSeconds = Math.max(0, Math.floor((generatedAtMs - observedAtMs) / 1000));
   const connected = ageSeconds <= CHROME_EXTENSION_CONNECTION_TTL_SECONDS;
+  const pageControl = readRecord(heartbeat.pageControl);
 
   return {
     state: connected ? "connected" : "stale",
@@ -552,20 +607,7 @@ export async function readChromeExtensionConnectionStatus({
     ...(typeof heartbeat.launchOrigin === "string" ? { launchOrigin: heartbeat.launchOrigin } : {}),
     ...(typeof heartbeat.messageType === "string" ? { messageType: heartbeat.messageType } : {}),
     ...(typeof heartbeat.requestId === "string" ? { requestId: heartbeat.requestId } : {}),
-    ...(readRecord(heartbeat.pageControl) ? { pageControl: readRecord(heartbeat.pageControl) } : {}),
-    ...(readRecord(heartbeat.pageObservation) ? { pageObservation: readRecord(heartbeat.pageObservation) } : {}),
-    ...(summarizePageActionResultForHeartbeat(heartbeat.pageActionResult)
-      ? { pageActionResult: summarizePageActionResultForHeartbeat(heartbeat.pageActionResult) }
-      : {}),
-    ...(summarizePageScreenshotForHeartbeat(heartbeat.pageScreenshot)
-      ? { pageScreenshot: summarizePageScreenshotForHeartbeat(heartbeat.pageScreenshot) }
-      : {}),
-    ...(summarizePageTabsForHeartbeat(heartbeat.pageTabs)
-      ? { pageTabs: summarizePageTabsForHeartbeat(heartbeat.pageTabs) }
-      : {}),
-    ...(summarizeLatestCommandState(heartbeat.latestCommand)
-      ? { latestCommand: summarizeLatestCommandState(heartbeat.latestCommand) }
-      : {})
+    ...(pageControl ? { pageControl } : {})
   };
 }
 

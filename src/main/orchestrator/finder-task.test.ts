@@ -74,6 +74,17 @@ function createFinderScreenshotPath(): string {
   return "/tmp/skfiy-finder-before.png";
 }
 
+function expectFinderActivation(actions: DesktopExecutableAction[]) {
+  expect(actions.slice(0, 2)).toEqual([
+    { type: "activate_app", bundleId: "com.apple.finder" },
+    {
+      type: "observe_app",
+      bundleId: "com.apple.finder",
+      screenshotOutputPath: createFinderScreenshotPath()
+    }
+  ]);
+}
+
 function createFinderDesktopClient({
   rootPath,
   targetPath,
@@ -387,14 +398,7 @@ describe("runFinderOrganizationTask", () => {
         })
       );
 
-      expect(actions.slice(0, 2)).toEqual([
-        { type: "activate_app", bundleId: "com.apple.finder" },
-        {
-          type: "observe_app",
-          bundleId: "com.apple.finder",
-          screenshotOutputPath: "/tmp/skfiy-finder-before.png"
-        }
-      ]);
+      expectFinderActivation(actions);
       expect(events.at(-1)).toMatchObject({
         type: "completed",
         summary: "Finder test folder organized."
@@ -469,14 +473,7 @@ describe("runFinderOrganizationTask", () => {
         })
       );
 
-      expect(actions.slice(0, 2)).toEqual([
-        { type: "activate_app", bundleId: "com.apple.finder" },
-        {
-          type: "observe_app",
-          bundleId: "com.apple.finder",
-          screenshotOutputPath: "/tmp/skfiy-finder-before.png"
-        }
-      ]);
+      expectFinderActivation(actions);
       expect(events.at(-1)).toMatchObject({
         type: "completed",
         summary: "Finder test folder organized."
@@ -510,20 +507,13 @@ describe("runFinderOrganizationTask", () => {
         })
       );
 
-      expect(actions.slice(0, 3)).toEqual([
-        { type: "activate_app", bundleId: "com.apple.finder" },
-        {
-          type: "observe_app",
-          bundleId: "com.apple.finder",
-          screenshotOutputPath: "/tmp/skfiy-finder-before.png"
-        },
-        {
-          type: "drag",
-          from: { x: 260, y: 360 },
-          to: { x: 580, y: 360 },
-          durationMs: 300
-        }
-      ]);
+      expectFinderActivation(actions);
+      expect(actions[2]).toEqual({
+        type: "drag",
+        from: { x: 260, y: 360 },
+        to: { x: 580, y: 360 },
+        durationMs: 300
+      });
       expect(events.at(-1)).toMatchObject({
         type: "completed",
         summary: "Finder test folder organized."

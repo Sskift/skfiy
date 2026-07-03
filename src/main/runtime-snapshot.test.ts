@@ -63,6 +63,25 @@ function createReplay(): TurnReplay {
   };
 }
 
+function createAtomicWriteIo(
+  files: Record<string, string>,
+  writes: string[],
+  renames: Array<[string, string]>
+) {
+  return {
+    mkdir: async () => {},
+    writeFile: async (targetPath: string, content: string) => {
+      writes.push(targetPath);
+      files[targetPath] = content;
+    },
+    rename: async (oldPath: string, newPath: string) => {
+      renames.push([oldPath, newPath]);
+      files[newPath] = files[oldPath];
+      delete files[oldPath];
+    }
+  };
+}
+
 describe("runtime snapshot", () => {
   it("summarizes active turn and replay state for dashboard panels", () => {
     expect(createRuntimeSnapshotStatePath("/Users/tester"))
@@ -349,18 +368,7 @@ describe("runtime snapshot", () => {
       homeDir: "/Users/tester",
       replay: createReplay(),
       observedAt: "2026-06-20T10:00:00.000Z",
-      io: {
-        mkdir: async () => {},
-        writeFile: async (targetPath, content) => {
-          writes.push(targetPath);
-          files[targetPath] = content;
-        },
-        rename: async (oldPath, newPath) => {
-          renames.push([oldPath, newPath]);
-          files[newPath] = files[oldPath];
-          delete files[oldPath];
-        }
-      }
+      io: createAtomicWriteIo(files, writes, renames)
     });
 
     expect(writes).toHaveLength(1);
@@ -409,18 +417,7 @@ describe("runtime snapshot", () => {
         command: "curl https://example.test?api_key=abc123"
       },
       observedAt: "2026-06-20T10:03:00.000Z",
-      io: {
-        mkdir: async () => {},
-        writeFile: async (targetPath, content) => {
-          writes.push(targetPath);
-          files[targetPath] = content;
-        },
-        rename: async (oldPath, newPath) => {
-          renames.push([oldPath, newPath]);
-          files[newPath] = files[oldPath];
-          delete files[oldPath];
-        }
-      }
+      io: createAtomicWriteIo(files, writes, renames)
     });
 
     expect(writes).toHaveLength(1);

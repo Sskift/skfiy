@@ -1,9 +1,10 @@
 import path from "node:path";
 import { createBrowserPageContextFromConnection } from "./browser-page-context.js";
 import {
-  CHROME_EXTENSION_CONNECTION_TTL_SECONDS,
   CHROME_NATIVE_HOST_NAME,
-  createChromeExtensionConnectionStatePath
+  createChromeExtensionConnectionBaseStatus,
+  createChromeExtensionConnectionStatePath,
+  parseChromeExtensionConnectionHeartbeat
 } from "./chrome-native-host.js";
 import {
   createChromeHostPolicyStatePath,
@@ -233,61 +234,32 @@ export function readWorkspaceChromeExtensionConnection({
     };
   }
 
-  let heartbeat: Record<string, unknown>;
-  try {
-    const parsed = JSON.parse(io.readFile(statePath)) as unknown;
-    const record = readRecord(parsed);
-    if (!record) {
-      return {
-        state: "invalid",
-        liveConnection: "unknown",
-        path: statePath,
-        reason: "Chrome extension connection heartbeat is not an object."
-      };
-    }
-    heartbeat = record;
-  } catch {
-    return {
-      state: "invalid",
-      liveConnection: "unknown",
-      path: statePath,
-      reason: "Chrome extension connection heartbeat is not valid JSON."
-    };
+  const parsedHeartbeat = parseChromeExtensionConnectionHeartbeat(io.readFile(statePath), statePath);
+  if (parsedHeartbeat.result === "invalid") {
+    return { ...parsedHeartbeat.status };
   }
 
-  const observedAt = typeof heartbeat.observedAt === "string" ? heartbeat.observedAt : undefined;
-  const observedAtMs = observedAt ? Date.parse(observedAt) : NaN;
-  const generatedAtMs = Date.parse(generatedAt);
-  if (!Number.isFinite(observedAtMs) || !Number.isFinite(generatedAtMs)) {
-    return {
-      state: "invalid",
-      liveConnection: "unknown",
-      path: statePath,
-      reason: "Chrome extension connection heartbeat has invalid timestamps."
-    };
+  const { heartbeat } = parsedHeartbeat;
+  const baseStatus = createChromeExtensionConnectionBaseStatus({
+    heartbeat,
+    statePath,
+    generatedAt
+  });
+  if (baseStatus.state === "invalid") {
+    return { ...baseStatus };
   }
 
-  const ageSeconds = Math.max(0, Math.floor((generatedAtMs - observedAtMs) / 1000));
-  const connected = ageSeconds <= CHROME_EXTENSION_CONNECTION_TTL_SECONDS;
   const browserContext = createDashboardBrowserContextSummary(
     createBrowserPageContextFromConnection({
       ...heartbeat,
-      state: connected ? "connected" : "stale",
-      observedAt
+      state: baseStatus.state,
+      observedAt: baseStatus.observedAt
     }),
     "runtime-heartbeat"
   );
 
   return {
-    state: connected ? "connected" : "stale",
-    liveConnection: connected ? "connected" : "stale",
-    path: statePath,
-    ageSeconds,
-    observedAt,
-    ...(typeof heartbeat.launchOrigin === "string" ? { launchOrigin: heartbeat.launchOrigin } : {}),
-    ...(typeof heartbeat.messageType === "string" ? { messageType: heartbeat.messageType } : {}),
-    ...(typeof heartbeat.requestId === "string" ? { requestId: heartbeat.requestId } : {}),
-    ...(readRecord(heartbeat.pageControl) ? { pageControl: readRecord(heartbeat.pageControl) } : {}),
+    ...baseStatus,
     ...(browserContext ? { browserContext } : {})
   };
 }

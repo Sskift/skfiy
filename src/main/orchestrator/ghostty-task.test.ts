@@ -87,6 +87,14 @@ function createCompletionLabel(calls: unknown[][]) {
   };
 }
 
+function createSensitiveLabel(text: string, width = 180) {
+  return {
+    text,
+    confidence: 0.91,
+    bounds: { x: 36, y: 160, width, height: 18 }
+  };
+}
+
 function createDesktopClient(): MockDesktopClient {
   const client: MockDesktopClient = {
     listApps: vi.fn(async () => [
@@ -140,6 +148,43 @@ function createScreenshotPath(stage: "before" | "after"): string {
 
 function runPwdTask(client: DesktopClient): Promise<Array<{ type: string }>> {
   return collectEvents(runGhosttyCommandTask(client, "pwd", { createScreenshotPath }));
+}
+
+function expectCompletedCommand(events: Array<{ type: string }>, command = "pwd"): void {
+  expect(events.at(-1)).toMatchObject({ type: "completed", command });
+}
+
+function expectBeforeRecovery(
+  events: Array<{ type: string }>,
+  action: "activate" | "open",
+  reason?: string
+): void {
+  expect(events.find((event) => event.type === "recovery_attempted")).toMatchObject({
+    type: "recovery_attempted",
+    stage: "before",
+    action,
+    ...(reason ? { reason } : {})
+  });
+}
+
+function expectSensitiveUiBlocked(
+  events: Array<{ type: string }>,
+  client: MockDesktopClient,
+  { beforeScreenshot = false }: { beforeScreenshot?: boolean } = {}
+): void {
+  if (beforeScreenshot) {
+    expect(events.some((event) => event.type === "screenshot_before")).toBe(true);
+  }
+  expect(events.some((event) => event.type === "session_initialized")).toBe(false);
+  expect(events.at(-1)).toMatchObject({
+    type: "verification_failed",
+    stage: "before",
+    reason: "Sensitive UI text is visible."
+  });
+  expect(client.executeAction).not.toHaveBeenCalledWith({
+    type: "type_text",
+    text: expect.stringMatching(/^pwd; __skfiy_status=/)
+  });
 }
 
 function readTypedTexts(calls: unknown[][]): string[] {
@@ -429,10 +474,7 @@ describe("runGhosttyCommandTask", () => {
     const events = await runPwdTask(client);
     const typedTexts = readTypedTexts(client.executeAction.mock.calls);
 
-    expect(events.at(-1)).toMatchObject({
-      type: "completed",
-      command: "pwd"
-    });
+    expectCompletedCommand(events);
     expect(typedTexts.filter(isShellInitializationText)).toHaveLength(2);
     expect(typedTexts.findIndex(isPwdCommandText)).toBeGreaterThan(
       typedTexts.findIndex(isShellInitializationText)
@@ -488,16 +530,8 @@ describe("runGhosttyCommandTask", () => {
     const actions = readExecutedActions(client);
     const userTypeIndex = findPwdCommandTypeIndex(actions);
 
-    expect(events.at(-1)).toMatchObject({
-      type: "completed",
-      command: "pwd"
-    });
-    expect(events.find((event) => event.type === "recovery_attempted")).toMatchObject({
-      type: "recovery_attempted",
-      stage: "before",
-      action: "open",
-      reason: "Target app is not running or has no observable windows."
-    });
+    expectCompletedCommand(events);
+    expectBeforeRecovery(events, "open", "Target app is not running or has no observable windows.");
     expect(events.filter((event) => event.type === "session_opened")).toMatchObject([
       { type: "session_opened", pid: 54502 },
       { type: "session_opened", pid: 54599 }
@@ -569,10 +603,7 @@ describe("runGhosttyCommandTask", () => {
 
     const events = await runPwdTask(client);
 
-    expect(events.at(-1)).toMatchObject({
-      type: "completed",
-      command: "pwd"
-    });
+    expectCompletedCommand(events);
     expect(afterObservationCount).toBeGreaterThan(1);
   });
 
@@ -605,27 +636,13 @@ describe("runGhosttyCommandTask", () => {
     const client = createDesktopClient();
     client.ocrImage.mockImplementation(async (inputPath: string) => ({
       labels: inputPath.includes("before")
-        ? [{
-            text: "Enter API token",
-            confidence: 0.91,
-            bounds: { x: 36, y: 160, width: 180, height: 18 }
-          }]
+        ? [createSensitiveLabel("Enter API token")]
         : []
     }));
 
     const events = await runPwdTask(client);
 
-    expect(events.some((event) => event.type === "screenshot_before")).toBe(true);
-    expect(events.some((event) => event.type === "session_initialized")).toBe(false);
-    expect(events.at(-1)).toMatchObject({
-      type: "verification_failed",
-      stage: "before",
-      reason: "Sensitive UI text is visible."
-    });
-    expect(client.executeAction).not.toHaveBeenCalledWith({
-      type: "type_text",
-      text: expect.stringMatching(/^pwd; __skfiy_status=/)
-    });
+    expectSensitiveUiBlocked(events, client, { beforeScreenshot: true });
   });
 
   it("rechecks sensitive OCR content after recovering the target app", async () => {
@@ -648,31 +665,14 @@ describe("runGhosttyCommandTask", () => {
     });
     client.ocrImage.mockImplementation(async () => ({
       labels: observeCount > 1
-        ? [{
-            text: "Private key passphrase",
-            confidence: 0.91,
-            bounds: { x: 36, y: 160, width: 220, height: 18 }
-          }]
+        ? [createSensitiveLabel("Private key passphrase", 220)]
         : []
     }));
 
     const events = await runPwdTask(client);
 
-    expect(events.find((event) => event.type === "recovery_attempted")).toMatchObject({
-      type: "recovery_attempted",
-      stage: "before",
-      action: "activate"
-    });
-    expect(events.some((event) => event.type === "session_initialized")).toBe(false);
-    expect(events.at(-1)).toMatchObject({
-      type: "verification_failed",
-      stage: "before",
-      reason: "Sensitive UI text is visible."
-    });
-    expect(client.executeAction).not.toHaveBeenCalledWith({
-      type: "type_text",
-      text: expect.stringMatching(/^pwd; __skfiy_status=/)
-    });
+    expectBeforeRecovery(events, "activate");
+    expectSensitiveUiBlocked(events, client);
   });
 
   it("blocks unrecognized natural language before opening Ghostty", async () => {
@@ -890,16 +890,8 @@ describe("runGhosttyCommandTask", () => {
 
     const events = await runPwdTask(client);
 
-    expect(events.at(-1)).toMatchObject({
-      type: "completed",
-      command: "pwd"
-    });
-    expect(events.find((event) => event.type === "recovery_attempted")).toMatchObject({
-      type: "recovery_attempted",
-      stage: "before",
-      action: "activate",
-      reason: "Target app is running but not frontmost."
-    });
+    expectCompletedCommand(events);
+    expectBeforeRecovery(events, "activate", "Target app is running but not frontmost.");
     expect(client.executeAction).toHaveBeenNthCalledWith(6, {
       type: "activate_app",
       bundleId: "com.mitchellh.ghostty",
@@ -962,16 +954,8 @@ describe("runGhosttyCommandTask", () => {
     }
     const userTypeIndex = findPwdCommandTypeIndex(actions);
 
-    expect(events.at(-1)).toMatchObject({
-      type: "completed",
-      command: "pwd"
-    });
-    expect(events.find((event) => event.type === "recovery_attempted")).toMatchObject({
-      type: "recovery_attempted",
-      stage: "before",
-      action: "activate",
-      reason: "Target app is running but not frontmost."
-    });
+    expectCompletedCommand(events);
+    expectBeforeRecovery(events, "activate", "Target app is running but not frontmost.");
     expect(userTypeIndex).toBeGreaterThan(lastActivationBeforeTyping);
   });
 
@@ -1004,16 +988,8 @@ describe("runGhosttyCommandTask", () => {
 
     const events = await runPwdTask(client);
 
-    expect(events.at(-1)).toMatchObject({
-      type: "completed",
-      command: "pwd"
-    });
-    expect(events.find((event) => event.type === "recovery_attempted")).toMatchObject({
-      type: "recovery_attempted",
-      stage: "before",
-      action: "open",
-      reason: "Target app is not running or has no observable windows."
-    });
+    expectCompletedCommand(events);
+    expectBeforeRecovery(events, "open", "Target app is not running or has no observable windows.");
     expect(events.filter((event) => event.type === "session_opened")).toMatchObject([
       {
         type: "session_opened",
@@ -1088,10 +1064,7 @@ describe("runGhosttyCommandTask", () => {
     );
 
     expect(events[1]).toMatchObject({ type: "approval_required" });
-    expect(events.at(-1)).toMatchObject({
-      type: "completed",
-      command: "sudo spctl --master-disable"
-    });
+    expectCompletedCommand(events, "sudo spctl --master-disable");
     expect(client.executeAction).toHaveBeenCalledWith({
       type: "type_text",
       text: expect.stringContaining("sudo spctl --master-disable; __skfiy_status=")

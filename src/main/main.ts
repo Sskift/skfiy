@@ -692,6 +692,49 @@ function createToolResultFromTaskEvent(event: ComputerUseTaskEvent): AssistantCo
   return undefined;
 }
 
+function forwardComputerUseTaskEvent(
+  window: BrowserWindow | null,
+  taskEvent: ComputerUseTaskEvent,
+  {
+    approved,
+    command,
+    mode,
+    route,
+    toolIdentity,
+    recordReplay = true
+  }: {
+    approved: boolean;
+    command: string;
+    mode: ManualMode;
+    route: ComputerUseCommandRoute;
+    toolIdentity: AssistantComputerUseToolIdentity;
+    recordReplay?: boolean;
+  }
+): void {
+  if (recordReplay && !("sessionName" in taskEvent)) {
+    turnReplayStore.recordComputerUseEvent(taskEvent);
+  }
+
+  if (taskEvent.type === "approval_required" && !approved) {
+    requireComputerUseApproval({
+      command: "command" in taskEvent ? taskEvent.command : command,
+      mode,
+      route,
+      toolIdentity,
+      reason: taskEvent.risk.reason
+    });
+  }
+
+  const result = createToolResultFromTaskEvent(taskEvent);
+  const taskStatus = createTaskEvent(taskEvent, mode);
+  if (result) {
+    completeComputerUseToolCall(toolIdentity, result);
+    emitTaskEvent(window, taskStatus);
+  } else {
+    emitTurnReplayTaskEvent(window, taskStatus);
+  }
+}
+
 function createToolResult(
   status: AssistantComputerUseTerminalStatus,
   summary: string
@@ -918,26 +961,13 @@ async function continueComputerUseTask({
           return;
         }
 
-        turnReplayStore.recordComputerUseEvent(taskEvent);
-
-        if (taskEvent.type === "approval_required" && !approved) {
-          requireComputerUseApproval({
-            command,
-            mode,
-            route,
-            toolIdentity,
-            reason: taskEvent.risk.reason
-          });
-        }
-
-        const result = createToolResultFromTaskEvent(taskEvent);
-        const taskStatus = createTaskEvent(taskEvent, mode);
-        if (result) {
-          completeComputerUseToolCall(toolIdentity, result);
-          emitTaskEvent(window, taskStatus);
-        } else {
-          emitTurnReplayTaskEvent(window, taskStatus);
-        }
+        forwardComputerUseTaskEvent(window, taskEvent, {
+          approved,
+          command,
+          mode,
+          route,
+          toolIdentity
+        });
       }
       return;
     }
@@ -1003,26 +1033,13 @@ async function continueComputerUseTask({
         return;
       }
 
-      turnReplayStore.recordComputerUseEvent(taskEvent);
-
-      if (taskEvent.type === "approval_required" && !approved) {
-        requireComputerUseApproval({
-          command: taskEvent.command,
-          mode,
-          route,
-          toolIdentity,
-          reason: taskEvent.risk.reason
-        });
-      }
-
-      const result = createToolResultFromTaskEvent(taskEvent);
-      const taskStatus = createTaskEvent(taskEvent, mode);
-      if (result) {
-        completeComputerUseToolCall(toolIdentity, result);
-        emitTaskEvent(window, taskStatus);
-      } else {
-        emitTurnReplayTaskEvent(window, taskStatus);
-      }
+      forwardComputerUseTaskEvent(window, taskEvent, {
+        approved,
+        command: plannedCommand.command,
+        mode,
+        route,
+        toolIdentity
+      });
     }
   } catch (error) {
     if (controller.signal.aborted || taskId !== currentTaskId) {
@@ -1077,24 +1094,14 @@ async function runTmuxSupervisionCommandTask(
         return;
       }
 
-      if (taskEvent.type === "approval_required" && !approved) {
-        requireComputerUseApproval({
-          command,
-          mode,
-          route,
-          toolIdentity,
-          reason: taskEvent.risk.reason
-        });
-      }
-
-      const result = createToolResultFromTaskEvent(taskEvent);
-      const taskStatus = createTaskEvent(taskEvent, mode);
-      if (result) {
-        completeComputerUseToolCall(toolIdentity, result);
-        emitTaskEvent(window, taskStatus);
-      } else {
-        emitTurnReplayTaskEvent(window, taskStatus);
-      }
+      forwardComputerUseTaskEvent(window, taskEvent, {
+        approved,
+        command,
+        mode,
+        route,
+        toolIdentity,
+        recordReplay: false
+      });
     }
   } catch (error) {
     if (controller.signal.aborted || taskId !== currentTaskId) {
