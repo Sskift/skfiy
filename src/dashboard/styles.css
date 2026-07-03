@@ -599,7 +599,6 @@ a:focus-visible {
   --skfiy-bg: #0b0912;
   --skfiy-bg-2: #111018;
   --skfiy-panel: rgba(25, 23, 37, 0.8);
-  --skfiy-panel-strong: rgba(29, 27, 42, 0.94);
   --skfiy-panel-soft: rgba(255, 255, 255, 0.065);
   --skfiy-line: rgba(187, 169, 255, 0.18);
   --skfiy-line-strong: rgba(45, 212, 191, 0.3);
@@ -607,8 +606,6 @@ a:focus-visible {
   --skfiy-muted: #a9b7c9;
   --skfiy-muted-2: #7f8da3;
   --skfiy-teal: #2dd4bf;
-  --skfiy-blue: #60a5fa;
-  --skfiy-violet: #a78bfa;
   --skfiy-amber: #f59e0b;
   --skfiy-rose: #fb7185;
   --skfiy-green: #86efac;

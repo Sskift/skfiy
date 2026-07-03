@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="1872" viewBox="0 0 1536 1872" shape-rendering="crispEdges">
+<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="1248" viewBox="0 0 1536 1248" shape-rendering="crispEdges">
   <title>skfiy black cat atlas</title>
   <defs>
     <g id="shadow">
@@ -134,14 +134,6 @@
         <use href="#spark"/>
       </g>
     </g>
-    <g id="pose-jump-a">
-      <g transform="translate(0 -18)">
-        <use href="#tail-up"/>
-        <use href="#cat-body"/>
-        <use href="#cat-head"/>
-        <use href="#eyes-happy"/>
-      </g>
-    </g>
     <g id="pose-wait-a">
       <use href="#tail-left"/>
       <use href="#cat-body"/>
@@ -195,56 +187,34 @@
   <use href="#pose-idle-c" x="576" y="0"/>
   <use href="#pose-idle-a" x="768" y="0"/>
   <use href="#pose-idle-b" x="960" y="0"/>
-  <use href="#pose-run-a" x="0" y="208"/>
-  <use href="#pose-run-b" x="192" y="208"/>
-  <use href="#pose-run-a" x="384" y="208"/>
-  <use href="#pose-run-b" x="576" y="208"/>
-  <use href="#pose-run-a" x="768" y="208"/>
-  <use href="#pose-run-b" x="960" y="208"/>
-  <use href="#pose-run-a" x="1152" y="208"/>
-  <use href="#pose-run-b" x="1344" y="208"/>
-  <g transform="translate(192 416) scale(-1 1)"><use href="#pose-run-a"/></g>
-  <g transform="translate(384 416) scale(-1 1)"><use href="#pose-run-b"/></g>
-  <g transform="translate(576 416) scale(-1 1)"><use href="#pose-run-a"/></g>
-  <g transform="translate(768 416) scale(-1 1)"><use href="#pose-run-b"/></g>
-  <g transform="translate(960 416) scale(-1 1)"><use href="#pose-run-a"/></g>
-  <g transform="translate(1152 416) scale(-1 1)"><use href="#pose-run-b"/></g>
-  <g transform="translate(1344 416) scale(-1 1)"><use href="#pose-run-a"/></g>
-  <g transform="translate(1536 416) scale(-1 1)"><use href="#pose-run-b"/></g>
-  <use href="#pose-wave-a" x="0" y="624"/>
-  <use href="#pose-wave-b" x="192" y="624"/>
-  <use href="#pose-wave-a" x="384" y="624"/>
-  <use href="#pose-wave-b" x="576" y="624"/>
-  <use href="#pose-wave-a" x="768" y="624"/>
-  <use href="#pose-wave-b" x="960" y="624"/>
-  <use href="#pose-jump-a" x="0" y="832"/>
-  <use href="#pose-idle-b" x="192" y="832"/>
-  <use href="#pose-jump-a" x="384" y="832"/>
-  <use href="#pose-idle-b" x="576" y="832"/>
-  <use href="#pose-jump-a" x="768" y="832"/>
-  <use href="#pose-idle-a" x="960" y="832"/>
-  <use href="#pose-failed-a" x="0" y="1040"/>
-  <use href="#pose-failed-b" x="192" y="1040"/>
-  <use href="#pose-failed-a" x="384" y="1040"/>
-  <use href="#pose-failed-b" x="576" y="1040"/>
-  <use href="#pose-wait-a" x="0" y="1248"/>
-  <use href="#pose-wait-b" x="192" y="1248"/>
-  <use href="#pose-wait-a" x="384" y="1248"/>
-  <use href="#pose-wait-b" x="576" y="1248"/>
-  <use href="#pose-wait-a" x="768" y="1248"/>
-  <use href="#pose-wait-b" x="960" y="1248"/>
-  <use href="#pose-run-a" x="0" y="1456"/>
-  <use href="#pose-run-b" x="192" y="1456"/>
-  <use href="#pose-run-a" x="384" y="1456"/>
-  <use href="#pose-run-b" x="576" y="1456"/>
-  <use href="#pose-run-a" x="768" y="1456"/>
-  <use href="#pose-run-b" x="960" y="1456"/>
-  <use href="#pose-run-a" x="1152" y="1456"/>
-  <use href="#pose-run-b" x="1344" y="1456"/>
-  <use href="#pose-review-a" x="0" y="1664"/>
-  <use href="#pose-review-b" x="192" y="1664"/>
-  <use href="#pose-review-a" x="384" y="1664"/>
-  <use href="#pose-review-b" x="576" y="1664"/>
-  <use href="#pose-review-a" x="768" y="1664"/>
-  <use href="#pose-review-b" x="960" y="1664"/>
+  <use href="#pose-wave-a" x="0" y="208"/>
+  <use href="#pose-wave-b" x="192" y="208"/>
+  <use href="#pose-wave-a" x="384" y="208"/>
+  <use href="#pose-wave-b" x="576" y="208"/>
+  <use href="#pose-wave-a" x="768" y="208"/>
+  <use href="#pose-wave-b" x="960" y="208"/>
+  <use href="#pose-failed-a" x="0" y="416"/>
+  <use href="#pose-failed-b" x="192" y="416"/>
+  <use href="#pose-failed-a" x="384" y="416"/>
+  <use href="#pose-failed-b" x="576" y="416"/>
+  <use href="#pose-wait-a" x="0" y="624"/>
+  <use href="#pose-wait-b" x="192" y="624"/>
+  <use href="#pose-wait-a" x="384" y="624"/>
+  <use href="#pose-wait-b" x="576" y="624"/>
+  <use href="#pose-wait-a" x="768" y="624"/>
+  <use href="#pose-wait-b" x="960" y="624"/>
+  <use href="#pose-run-a" x="0" y="832"/>
+  <use href="#pose-run-b" x="192" y="832"/>
+  <use href="#pose-run-a" x="384" y="832"/>
+  <use href="#pose-run-b" x="576" y="832"/>
+  <use href="#pose-run-a" x="768" y="832"/>
+  <use href="#pose-run-b" x="960" y="832"/>
+  <use href="#pose-run-a" x="1152" y="832"/>
+  <use href="#pose-run-b" x="1344" y="832"/>
+  <use href="#pose-review-a" x="0" y="1040"/>
+  <use href="#pose-review-b" x="192" y="1040"/>
+  <use href="#pose-review-a" x="384" y="1040"/>
+  <use href="#pose-review-b" x="576" y="1040"/>
+  <use href="#pose-review-a" x="768" y="1040"/>
+  <use href="#pose-review-b" x="960" y="1040"/>
 </svg>

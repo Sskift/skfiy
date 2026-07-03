@@ -17,10 +17,7 @@ export type TaskStatusName =
 
 export type PetAtlasState =
   | "idle"
-  | "running-right"
-  | "running-left"
   | "waving"
-  | "jumping"
   | "failed"
   | "waiting"
   | "running"
@@ -33,9 +30,6 @@ export interface PetAnimationState {
 }
 
 export interface PetAtlasManifest {
-  displayName: string;
-  slug: string;
-  asset: string;
   frameWidth: number;
   frameHeight: number;
   columns: number;
@@ -45,7 +39,6 @@ export interface PetAtlasManifest {
     hitboxHeight: number;
     visualScale?: number;
   };
-  notes?: string;
   states: Record<PetAtlasState, PetAnimationState>;
 }
 
