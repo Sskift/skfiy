@@ -29,14 +29,10 @@ describe("runtime state summary", () => {
     const summary = createSummary({});
 
     expect(summary.status).toMatchObject({
-      state: "missing",
-      emptyReasonCode: "runtime-snapshot-missing",
-      freshInstall: true
+      state: "missing"
     });
     expect(summary.currentTurn).toMatchObject({
-      state: "idle",
-      emptyReasonCode: "runtime-snapshot-missing",
-      freshInstall: true
+      state: "idle"
     });
   });
 
@@ -58,7 +54,6 @@ describe("runtime state summary", () => {
 
     expect(summary.status).toMatchObject({
       state: "missing-after-turn",
-      emptyReasonCode: "runtime-snapshot-missing-after-turn",
       markerAgeSeconds: 30
     });
     expect(summary.currentTurn).toMatchObject({
@@ -102,8 +97,7 @@ describe("runtime state summary", () => {
     });
     expect(summary.currentTurn).toMatchObject({
       state: "approval_required",
-      command: "newer marker command",
-      emptyReasonCode: "runtime-snapshot-stale-after-turn"
+      command: "newer marker command"
     });
     expect(JSON.stringify(summary)).not.toContain("Previous smoke failed.");
   });
@@ -126,8 +120,7 @@ describe("runtime state summary", () => {
     );
 
     expect(summary.status).toMatchObject({
-      state: "stale-after-turn",
-      emptyReasonCode: "runtime-snapshot-stale-after-turn"
+      state: "stale-after-turn"
     });
     expect(summary.currentTurn).toMatchObject({
       state: "unknown",
@@ -145,13 +138,10 @@ describe("runtime state summary", () => {
 
     expect(files[runtimePath]).toBe("{ damaged runtime snapshot");
     expect(summary.status).toMatchObject({
-      state: "invalid",
-      emptyReasonCode: "runtime-snapshot-invalid",
-      mutatesOnRead: false
+      state: "invalid"
     });
     expect(summary.currentTurn).toMatchObject({
-      state: "unknown",
-      emptyReasonCode: "runtime-snapshot-invalid"
+      state: "unknown"
     });
   });
 });

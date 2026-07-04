@@ -14,7 +14,6 @@ import {
 const RUNTIME_STATE_SKEW_SECONDS = 5;
 const RECENT_RUNTIME_TURN_MARKER_SECONDS = 300;
 const RUNTIME_SNAPSHOT_MISSING_REASON = "Runtime snapshot has not been recorded yet.";
-const RUNTIME_SNAPSHOT_MISSING_EMPTY_REASON_CODE = "runtime-snapshot-missing";
 const RUNTIME_SNAPSHOT_MISSING_AFTER_TURN_REASON =
   "Runtime snapshot is missing after a recent app turn was observed.";
 const RUNTIME_SNAPSHOT_MISSING_AFTER_STALE_TURN_REASON =
@@ -23,7 +22,6 @@ const RUNTIME_SNAPSHOT_STALE_AFTER_TURN_REASON =
   "Runtime snapshot is older than a recent app turn marker.";
 const RUNTIME_SNAPSHOT_STALE_BY_AGE_REASON =
   "Runtime snapshot is older than the live state freshness window.";
-const RUNTIME_SNAPSHOT_STALE_EMPTY_REASON_CODE = "runtime-snapshot-stale-after-turn";
 
 export interface RuntimeStateIo {
   exists: (targetPath: string) => boolean;
@@ -156,17 +154,10 @@ function createMissingSnapshotState({
 }): RuntimeState {
   if (marker) {
     const state = marker.state === "recent" ? "missing-after-turn" : "stale-after-turn";
-    const emptyReasonCode = state === "missing-after-turn"
-      ? "runtime-snapshot-missing-after-turn"
-      : "runtime-snapshot-stale-after-turn";
     const reason = marker.state === "recent"
       ? RUNTIME_SNAPSHOT_MISSING_AFTER_TURN_REASON
       : RUNTIME_SNAPSHOT_MISSING_AFTER_STALE_TURN_REASON;
-    const markerMetadata = {
-      emptyReasonCode,
-      freshInstall: false,
-      ...createMarkerStatusMetadata(marker)
-    };
+    const markerMetadata = createMarkerStatusMetadata(marker);
     const currentTurn = state === "stale-after-turn"
       ? {
           state: "unknown",
@@ -191,17 +182,12 @@ function createMissingSnapshotState({
   }
 
   const reason = RUNTIME_SNAPSHOT_MISSING_REASON;
-  const missingMetadata = {
-    emptyReasonCode: RUNTIME_SNAPSHOT_MISSING_EMPTY_REASON_CODE,
-    freshInstall: true
-  };
 
   return {
-    ...createRuntimeEmptyPanels(reason, missingMetadata, "idle"),
+    ...createRuntimeEmptyPanels(reason, "idle"),
     status: {
       state: "missing",
-      reason,
-      ...missingMetadata
+      reason
     }
   };
 }
@@ -218,9 +204,7 @@ function createStaleSnapshotState({
   staleByMarker: boolean;
 }): RuntimeState {
   const markerMetadata = {
-    freshInstall: false,
     stale: true,
-    emptyReasonCode: RUNTIME_SNAPSHOT_STALE_EMPTY_REASON_CODE,
     ...createMarkerStatusMetadata(marker),
     ...(typeof snapshotAgeSeconds === "number" ? { snapshotAgeSeconds } : {})
   };
@@ -254,14 +238,10 @@ function createInvalidSnapshotState({
   reason: string;
 }): RuntimeState {
   return {
-    ...createRuntimeEmptyPanels(reason, {
-      emptyReasonCode: "runtime-snapshot-invalid"
-    }),
+    ...createRuntimeEmptyPanels(reason),
     status: {
       state: "invalid",
-      reason,
-      emptyReasonCode: "runtime-snapshot-invalid",
-      mutatesOnRead: false
+      reason
     }
   };
 }
@@ -337,14 +317,12 @@ export function summarizeRuntimeCurrentTurn(currentTurn: Record<string, unknown>
 
 function createRuntimeEmptyPanels(
   reason: string,
-  metadata: Record<string, unknown> = {},
   currentTurnState = "unknown"
 ): Pick<RuntimeState, "currentTurn"> {
   return {
     currentTurn: {
       state: currentTurnState,
-      reason,
-      ...metadata
+      reason
     }
   };
 }

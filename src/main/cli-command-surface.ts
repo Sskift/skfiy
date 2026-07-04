@@ -1279,28 +1279,10 @@ function readCliRuntimeSnapshot(homeDir: string, generatedAt: string): Record<st
   }
 
   const runtime = createRuntimeState({ homeDir, generatedAt });
-  return stripFalseFreshInstall({
+  return {
     ...runtime.status,
     currentTurn: readRecord(runtime.status.currentTurn) ?? runtime.currentTurn
-  });
-}
-
-function stripFalseFreshInstall(status: Record<string, unknown>): Record<string, unknown> {
-  const next = { ...status };
-  if (next.freshInstall === false) {
-    delete next.freshInstall;
-  }
-
-  for (const key of ["currentTurn"]) {
-    const panel = readRecord(next[key]);
-    if (panel?.freshInstall === false) {
-      const nextPanel = { ...panel };
-      delete nextPanel.freshInstall;
-      next[key] = nextPanel;
-    }
-  }
-
-  return next;
+  };
 }
 
 function formatStatusTextOutput(output: Record<string, unknown>): string {
