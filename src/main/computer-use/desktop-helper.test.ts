@@ -3,6 +3,7 @@ import { DesktopHelperClient } from "./desktop-helper";
 import type { DesktopExecutableAction, DesktopHelperProcessResult, ProcessRunner } from "./types";
 
 const HELPER_PATH = "/tmp/skfiy-helper";
+const FINDER_FIXTURE_PATH = "/tmp/f";
 type HelperCall = { command: string; args: string[]; signal?: AbortSignal };
 
 function createClientWithResponses(responses: DesktopHelperProcessResult[]) {
@@ -44,14 +45,8 @@ function createFinderSelectionData() {
   return {
     source: "finder-applescript",
     frontmostBundleId: "com.apple.finder",
-    targetPath: "/tmp/skfiy-finder-fixture",
-    selection: [
-      {
-        path: "/tmp/skfiy-finder-fixture/photo.png",
-        name: "photo.png",
-        kind: "file"
-      }
-    ]
+    targetPath: FINDER_FIXTURE_PATH,
+    selection: [{ path: `${FINDER_FIXTURE_PATH}/photo.png`, name: "photo.png", kind: "file" }]
   };
 }
 
@@ -59,17 +54,17 @@ function createFinderItemLayoutData() {
   return {
     source: "finder-applescript-layout",
     frontmostBundleId: "com.apple.finder",
-    folderPath: "/tmp/skfiy-finder-fixture",
+    folderPath: FINDER_FIXTURE_PATH,
     items: [
       {
-        path: "/tmp/skfiy-finder-fixture/photo.png",
+        path: `${FINDER_FIXTURE_PATH}/photo.png`,
         name: "photo.png",
         kind: "file",
         center: { x: 160, y: 220 },
         bounds: { x: 128, y: 188, width: 64, height: 64 }
       },
       {
-        path: "/tmp/skfiy-finder-fixture/Images",
+        path: `${FINDER_FIXTURE_PATH}/Images`,
         name: "Images",
         kind: "directory",
         center: { x: 360, y: 220 },
@@ -331,14 +326,14 @@ describe("DesktopHelperClient", () => {
     ]);
 
     await expect(
-      client.getFinderItemLayout("/tmp/skfiy-finder-fixture", ["photo.png", "Images"])
+      client.getFinderItemLayout(FINDER_FIXTURE_PATH, ["photo.png", "Images"])
     ).resolves.toEqual(createFinderItemLayoutData());
 
     expectHelperArgs(calls, [
       [
         "get-finder-item-layout",
         "--folder",
-        "/tmp/skfiy-finder-fixture",
+        FINDER_FIXTURE_PATH,
         "--items",
         "photo.png,Images"
       ]

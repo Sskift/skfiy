@@ -11,6 +11,11 @@ import App, {
 
 let emitTaskEvent: (event: TaskEvent) => void;
 const PET_LABEL = /skfiy codex-style pet/i;
+const ASSISTANT_PROVIDER_FIXTURES = [
+  ["codex", "Codex", "codex", "/opt/homebrew/bin/codex"],
+  ["claude-code", "Claude Code", "claude", "/opt/homebrew/bin/claude"],
+  ["hermes", "Hermes", "hermes", "/Users/tester/.local/bin/hermes"]
+] as const;
 
 function createDomRect(x: number, y: number, width = 90, height = 66): DOMRect {
   return {
@@ -39,41 +44,17 @@ function createAssistantAgentFixture(mode: AssistantAgentMode): AssistantAgentSe
       cwd: "/repo",
       timeoutMs: 45_000
     },
-    providers: [
-      {
-        provider: "assistant",
-        id: "codex",
-        label: "Codex",
-        selected: mode === "codex",
-        configured: true,
-        executablePath: "codex",
-        executableSource: "default",
-        resolvedExecutablePath: "/opt/homebrew/bin/codex",
-        readiness: "chat-ready"
-      },
-      {
-        provider: "assistant",
-        id: "claude-code",
-        label: "Claude Code",
-        selected: mode === "claude-code",
-        configured: true,
-        executablePath: "claude",
-        executableSource: "default",
-        resolvedExecutablePath: "/opt/homebrew/bin/claude",
-        readiness: "chat-ready"
-      },
-      {
-        provider: "assistant",
-        id: "hermes",
-        label: "Hermes",
-        selected: mode === "hermes",
-        configured: true,
-        executablePath: "hermes",
-        executableSource: "default",
-        resolvedExecutablePath: "/Users/tester/.local/bin/hermes",
-        readiness: "chat-ready"
-      }
-    ]
+    providers: ASSISTANT_PROVIDER_FIXTURES.map(([id, label, executablePath, resolvedExecutablePath]) => ({
+      provider: "assistant",
+      id,
+      label,
+      selected: mode === id,
+      configured: true,
+      executablePath,
+      executableSource: "default",
+      resolvedExecutablePath,
+      readiness: "chat-ready"
+    }))
   };
 }
 
@@ -629,16 +610,11 @@ describe("App", () => {
       status: "approval_required",
       message: "Finder plan confirmation required before file operations.",
       finderPlanPreview: {
-        rootPath: "/tmp/skfiy-finder-fixture",
+        rootPath: "/tmp/f",
         operationCount: 1,
         destructiveOperationCount: 0,
-        createFolders: ["/tmp/skfiy-finder-fixture/Images"],
-        moveFiles: [
-          {
-            from: "/tmp/skfiy-finder-fixture/photo.png",
-            to: "/tmp/skfiy-finder-fixture/Images/photo.png"
-          }
-        ]
+        createFolders: ["/tmp/f/Images"],
+        moveFiles: [{ from: "/tmp/f/photo.png", to: "/tmp/f/Images/photo.png" }]
       }
     } as TaskEvent));
 
