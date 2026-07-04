@@ -137,6 +137,23 @@ function triggerWakeUrl(mock, url, {
   });
 }
 
+function createTabsWakeTabs(wakeUrl, { title, url, id = 41 }) {
+  return [
+    {
+      id: 99,
+      windowId: 7,
+      active: true,
+      url: wakeUrl
+    },
+    {
+      id,
+      windowId: 7,
+      title,
+      url
+    }
+  ];
+}
+
 async function importActionWakeBackground({
   grantedOrigins = [LOCAL_TEST_ORIGIN],
   pageActionResults = [{ result: "passed", action: "fill" }]
@@ -1153,25 +1170,16 @@ describe("Chrome extension background policy sync", () => {
   });
 
   it("runs tab discovery when the service worker starts after a tabs wake page already loaded", async () => {
+    const wakeUrl = "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=late-tabs&skfiyWakeAction=tabs";
     const mock = createChromeMock([
       createTabsDiscoverResponse(),
       createPolicyResponse({ allowedHosts: ["loaded.example"] }),
       createPageObserveResponse()
     ], {
-      allTabs: [
-        {
-          id: 99,
-          windowId: 7,
-          active: true,
-          url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=late-tabs&skfiyWakeAction=tabs"
-        },
-        {
-          id: 41,
-          windowId: 7,
-          title: "Loaded app",
-          url: "https://loaded.example/dashboard"
-        }
-      ]
+      allTabs: createTabsWakeTabs(wakeUrl, {
+        title: "Loaded app",
+        url: "https://loaded.example/dashboard"
+      })
     });
     await importBackgroundWithMock(mock, { autoHeartbeat: true });
     await new Promise((resolve) => setTimeout(resolve, 200));
@@ -1218,23 +1226,14 @@ describe("Chrome extension background policy sync", () => {
   });
 
   it("runs tab discovery from created wake tabs with request isolation and cleanup", async () => {
+    const wakeUrl = "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=created-tabs-immediate&skfiyWakeAction=tabs&skfiyRequestId=tabs-discover-immediate";
     const mock = createChromeMock([
       createTabsDiscoverResponse("tabs-discover-immediate")
     ], {
-      allTabs: [
-        {
-          id: 99,
-          windowId: 7,
-          active: true,
-          url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=created-tabs-immediate&skfiyWakeAction=tabs&skfiyRequestId=tabs-discover-immediate"
-        },
-        {
-          id: 41,
-          windowId: 7,
-          title: "Immediate app",
-          url: "https://immediate.example/dashboard"
-        }
-      ]
+      allTabs: createTabsWakeTabs(wakeUrl, {
+        title: "Immediate app",
+        url: "https://immediate.example/dashboard"
+      })
     });
     await importBackgroundWithMock(mock);
 
@@ -1242,11 +1241,8 @@ describe("Chrome extension background policy sync", () => {
       id: 99,
       windowId: 7,
       active: true,
-      url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=created-tabs-immediate&skfiyWakeAction=tabs&skfiyRequestId=tabs-discover-immediate"
+      url: wakeUrl
     });
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
 
     await waitForAssertion(() => {
       const discoveryMessage = mock.postedMessages.find((message) => message.type === TABS_DISCOVER);
@@ -1323,23 +1319,14 @@ describe("Chrome extension background policy sync", () => {
   });
 
   it("recovers tab discovery when an extension wake update omits the query string", async () => {
+    const wakeUrl = "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=recovered-tabs&skfiyWakeAction=tabs";
     const mock = createChromeMock([
       createTabsDiscoverResponse()
     ], {
-      allTabs: [
-        {
-          id: 99,
-          windowId: 7,
-          active: true,
-          url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=recovered-tabs&skfiyWakeAction=tabs"
-        },
-        {
-          id: 41,
-          windowId: 7,
-          title: "Recovered app",
-          url: "https://recovered.example/dashboard"
-        }
-      ]
+      allTabs: createTabsWakeTabs(wakeUrl, {
+        title: "Recovered app",
+        url: "https://recovered.example/dashboard"
+      })
     });
     await importBackgroundWithMock(mock);
 
