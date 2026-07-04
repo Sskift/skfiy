@@ -198,17 +198,6 @@ function expectObserveMessages(sentMessages, { source, include, nativeSource }) 
   });
 }
 
-async function importPopup() {
-  const popupUrl = pathToFileURL(path.join(extensionRoot, "popup.js"));
-  popupUrl.search = `?test=${Date.now()}-${Math.random()}`;
-  return import(popupUrl.href);
-}
-
-async function importPopupWithMock(mock) {
-  globalThis.chrome = mock.chrome;
-  return importPopup();
-}
-
 async function renderPopupWithMock(mock, url) {
   const html = readFileSync(path.join(extensionRoot, "popup.html"), "utf8").replace(
     '<script type="module" src="popup.js"></script>',
@@ -220,7 +209,10 @@ async function renderPopupWithMock(mock, url) {
   if (url) {
     window.history.replaceState({}, "", url);
   }
-  return importPopupWithMock(mock);
+  globalThis.chrome = mock.chrome;
+  const popupUrl = pathToFileURL(path.join(extensionRoot, "popup.js"));
+  popupUrl.search = `?test=${Date.now()}-${Math.random()}`;
+  return import(popupUrl.href);
 }
 
 async function expectPopupWakeDelegation({

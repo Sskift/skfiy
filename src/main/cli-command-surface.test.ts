@@ -212,21 +212,6 @@ async function runCliJson(
   stdout: string;
   stderr: string[];
 }> {
-  const { stdout, stderr } = await runCliRaw(input, expectedExitCode);
-  return {
-    output: JSON.parse(stdout),
-    stdout,
-    stderr
-  };
-}
-
-async function runCliRaw(
-  input: Omit<Parameters<typeof runSkfiyCli>[0], "stdout" | "stderr">,
-  expectedExitCode = 0
-): Promise<{
-  stdout: string;
-  stderr: string[];
-}> {
   const stdout: string[] = [];
   const stderr: string[] = [];
   const exitCode = await runSkfiyCli({
@@ -243,8 +228,10 @@ async function runCliRaw(
     expect(stderr).toEqual([]);
   }
 
+  const outputText = stdout.join("");
   return {
-    stdout: stdout.join(""),
+    output: JSON.parse(outputText),
+    stdout: outputText,
     stderr
   };
 }
@@ -279,13 +266,7 @@ function createChromeNativeHostManifestFixture(): string {
   });
 }
 
-async function startDashboardProbeServer(
-  buildIdentity: unknown
-): Promise<{
-  dashboardUrl: string;
-  port: number;
-  close: () => Promise<void>;
-}> {
+async function startDashboardProbeServer(buildIdentity: unknown) {
   const server = http.createServer((request, response) => {
     response.setHeader("content-type", "application/json");
 

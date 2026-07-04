@@ -266,15 +266,6 @@ async function fireWakeUrl(mock, url, options) {
   await new Promise((resolve) => setTimeout(resolve, 200));
 }
 
-async function fireWakeUrls(mock, wakeUrls) {
-  for (const [index, url] of wakeUrls.entries()) {
-    await fireWakeUrl(mock, url);
-    await waitForAssertion(() => {
-      expect(mock.postedMessages).toHaveLength(index + 1);
-    });
-  }
-}
-
 function createChromeMock(nativeResponses = [], options = {}) {
   const storage = {};
   const postedMessages = [];
@@ -450,16 +441,12 @@ function createChromeMock(nativeResponses = [], options = {}) {
   };
 }
 
-async function importBackground({ autoHeartbeat = false } = {}) {
+async function importBackgroundWithMock(mock, { autoHeartbeat = false } = {}) {
+  globalThis.chrome = mock.chrome;
   globalThis.__SKFIY_DISABLE_AUTO_HEARTBEAT = !autoHeartbeat;
   const backgroundUrl = pathToFileURL(path.join(process.cwd(), "chrome-extension", "background.js"));
   backgroundUrl.search = `?test=${Date.now()}-${Math.random()}`;
   return import(backgroundUrl.href);
-}
-
-async function importBackgroundWithMock(mock, options) {
-  globalThis.chrome = mock.chrome;
-  return importBackground(options);
 }
 
 afterEach(() => {
@@ -1465,12 +1452,15 @@ describe("Chrome extension background policy sync", () => {
     });
     await importLocalTargetBackground(mock);
 
-    const wakeUrls = [
+    for (const [index, url] of [
       `${EXTENSION_ORIGIN}popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=screenshot&skfiyRequestId=cli-screenshot-current`,
       `${EXTENSION_ORIGIN}popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=fill&skfiySelector=%23name&skfiyText=skfiy&skfiyRequestId=cli-fill-current`
-    ];
-
-    await fireWakeUrls(mock, wakeUrls);
+    ].entries()) {
+      await fireWakeUrl(mock, url);
+      await waitForAssertion(() => {
+        expect(mock.postedMessages).toHaveLength(index + 1);
+      });
+    }
 
     expect(mock.chrome.tabs.captureVisibleTab).toHaveBeenCalledWith(7, {
       format: "png"
