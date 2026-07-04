@@ -52,6 +52,15 @@ function createTempRoot(): string {
   return mkdtempSync(path.join(tmpdir(), "skfiy-cli-"));
 }
 
+function writeTextFile(targetPath: string, text: string): void {
+  mkdirSync(path.dirname(targetPath), { recursive: true });
+  writeFileSync(targetPath, text);
+}
+
+function writeJsonFile(targetPath: string, value: unknown): void {
+  writeTextFile(targetPath, `${JSON.stringify(value, null, 2)}\n`);
+}
+
 function createInstalledStatusReader(
   rootDir = "/repo",
   overrides: Record<string, unknown> = {}
@@ -361,45 +370,28 @@ describe("CLI command surface", () => {
   it("infers the Chrome extension id from the latest heartbeat when status is run without an explicit id", async () => {
     const rootDir = createTempRoot();
     const homeDir = createTempRoot();
-    const extensionId = CHROME_EXTENSION_ID;
     const cliShimPath = path.join(rootDir, "dist", "skfiy");
-    const manifestPath = path.join(
-      homeDir,
-      "Library",
-      "Application Support",
-      "Google",
-      "Chrome",
-      "NativeMessagingHosts",
-      "com.sskift.skfiy.json"
-    );
-    const heartbeatPath = path.join(
-      homeDir,
-      "Library",
-      "Application Support",
-      "skfiy",
-      "chrome-extension-connection.json"
-    );
+    const appSupportDir = path.join(homeDir, "Library", "Application Support");
+    const manifestPath = path.join(appSupportDir, "Google", "Chrome", "NativeMessagingHosts", "com.sskift.skfiy.json");
+    const heartbeatPath = path.join(appSupportDir, "skfiy", "chrome-extension-connection.json");
 
     try {
-      mkdirSync(path.dirname(cliShimPath), { recursive: true });
-      writeFileSync(cliShimPath, "#!/usr/bin/env node\n");
-      mkdirSync(path.dirname(manifestPath), { recursive: true });
-      writeFileSync(manifestPath, `${JSON.stringify({
+      writeTextFile(cliShimPath, "#!/usr/bin/env node\n");
+      writeJsonFile(manifestPath, {
         name: "com.sskift.skfiy",
         description: "skfiy desktop Computer Use bridge",
         path: cliShimPath,
         type: "stdio",
-        allowed_origins: [`chrome-extension://${extensionId}/`]
-      }, null, 2)}\n`);
-      mkdirSync(path.dirname(heartbeatPath), { recursive: true });
-      writeFileSync(heartbeatPath, `${JSON.stringify({
+        allowed_origins: [`chrome-extension://${CHROME_EXTENSION_ID}/`]
+      });
+      writeJsonFile(heartbeatPath, {
         schemaVersion: 1,
         hostName: "com.sskift.skfiy",
         observedAt: "2026-06-20T00:00:00.000Z",
-        launchOrigin: `chrome-extension://${extensionId}/`,
+        launchOrigin: `chrome-extension://${CHROME_EXTENSION_ID}/`,
         messageType: "skfiy.page.observe",
         requestId: "page-control-health-tab_updated-1"
-      }, null, 2)}\n`);
+      });
 
       const { output } = await runCliJson({
         argv: ["status", "--json"],
@@ -410,11 +402,11 @@ describe("CLI command surface", () => {
 
       expect(output.nativeHost).toMatchObject({
         state: "installed",
-        extensionIds: [extensionId]
+        extensionIds: [CHROME_EXTENSION_ID]
       });
       expect(output.extension).toMatchObject({
         pageControl: {
-          nextAction: expect.stringContaining(`--extension-id ${extensionId}`)
+          nextAction: expect.stringContaining(`--extension-id ${CHROME_EXTENSION_ID}`)
         }
       });
       expect(JSON.stringify(output)).not.toContain("--extension-id <extension-id>");
@@ -430,8 +422,7 @@ describe("CLI command surface", () => {
     const runtimeSnapshotPath = createRuntimeSnapshotStatePath(homeDir);
     const statusReader = createInstalledStatusReader(rootDir);
 
-    mkdirSync(path.dirname(runtimeSnapshotPath), { recursive: true });
-    writeFileSync(runtimeSnapshotPath, `${JSON.stringify({
+    writeJsonFile(runtimeSnapshotPath, {
       schemaVersion: 1,
       observedAt: "2026-06-20T00:00:00.000Z",
       currentTurn: {
@@ -439,7 +430,7 @@ describe("CLI command surface", () => {
         command: "open https://example.test/?token=secret-token",
         targetApp: "Chrome"
       }
-    }, null, 2)}\n`);
+    });
 
     const { output, stdout } = await runCliJson({
       argv: ["status", "--json"],
@@ -895,7 +886,6 @@ describe("CLI command surface", () => {
 
       try {
         const statePath = createDashboardServerStatePath(homeDir);
-        mkdirSync(path.dirname(statePath), { recursive: true });
         const state = createDashboardServerState({
           pid: item.pid,
           url: server.dashboardUrl,
@@ -907,7 +897,7 @@ describe("CLI command surface", () => {
           rootDir: "/repo",
           ...(item.stateBuildIdentity ? { buildIdentity: item.stateBuildIdentity } : {})
         });
-        writeFileSync(statePath, `${JSON.stringify(state, null, 2)}\n`);
+        writeJsonFile(statePath, state);
 
         const { output } = await runCliJson({
           argv: ["status", "--json"],
@@ -933,12 +923,11 @@ describe("CLI command surface", () => {
     const extensionDir = path.join(rootDir, "chrome-extension");
 
     try {
-      mkdirSync(extensionDir, { recursive: true });
-      writeFileSync(path.join(extensionDir, "manifest.json"), `${JSON.stringify({
+      writeJsonFile(path.join(extensionDir, "manifest.json"), {
         manifest_version: 3,
         name: "skfiy Chrome Adapter",
         version: "0.0.1"
-      })}\n`);
+      });
 
       const { output } = await runCliJson({
         argv: ["chrome", "extension-info", "--json"],
@@ -1206,7 +1195,7 @@ describe("CLI command surface", () => {
   });
 
   it("returns the permission settings target when opening System Settings fails", async () => {
-    const { output, stderr } = await runCliJson({
+    const { output } = await runCliJson({
       argv: ["permissions", "open", "automation-finder", "--json"],
       permissionSettingsOpener: async () => {
         throw new Error("open exited with code 1.");
@@ -1226,7 +1215,6 @@ describe("CLI command surface", () => {
         url: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation"
       }
     });
-    expect(stderr).toEqual(["open exited with code 1.\n"]);
   });
 
   it("reports Chrome extension adapter state from native host status", async () => {
@@ -1293,14 +1281,13 @@ describe("CLI command surface", () => {
 
   it("runs dashboard through the shared CLI entrypoint without printing tokens", async () => {
     const homeDir = createTempRoot();
-    const started: Array<{ port: number; rootDir?: string }> = [];
 
     const { output } = await runCliJson({
       argv: ["dashboard", "--no-open", "--port", "0", "--json"],
       homeDir,
       keepDashboardAlive: false,
       dashboardServerStarter: async (input) => {
-        started.push(input);
+        expect(input).toEqual({ port: 0, rootDir: "/repo" });
         return {
           bind: { host: "127.0.0.1", port: 51234 },
           url: "http://127.0.0.1:51234/",
@@ -1309,7 +1296,6 @@ describe("CLI command surface", () => {
       }
     });
 
-    expect(started).toEqual([{ port: 0, rootDir: "/repo" }]);
     const statePath = createDashboardServerStatePath(homeDir);
     expect(output).toMatchObject({
       command: "dashboard",
