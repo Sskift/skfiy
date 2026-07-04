@@ -193,7 +193,7 @@ describe("dashboard loopback HTTP response helper", () => {
     }
   });
 
-  it("serves provider settings without executable path evidence", async () => {
+  it("serves provider settings without executable paths", async () => {
     const server = await startDashboardServer({
       rootDir: process.cwd(),
       assistantAgentSettings: createAssistantAgentSettings({
