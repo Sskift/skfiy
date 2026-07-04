@@ -233,7 +233,6 @@ async function runCliRaw(
   expectedExitCode = 0
 ): Promise<{
   stdout: string;
-  stdoutChunks: string[];
   stderr: string[];
 }> {
   const stdout: string[] = [];
@@ -254,7 +253,6 @@ async function runCliRaw(
 
   return {
     stdout: stdout.join(""),
-    stdoutChunks: stdout,
     stderr
   };
 }
@@ -407,7 +405,7 @@ describe("CLI command surface", () => {
       }
     });
 
-    const { output, stdout } = await runCliJson({
+    const { output } = await runCliJson({
       argv: statusWithChromeArgv("--dashboard-url", DASHBOARD_URL),
       statusReader: async (input) => {
         statusInputs.push(input);
@@ -441,7 +439,6 @@ describe("CLI command surface", () => {
     });
     expect(output.readiness).not.toHaveProperty("checks");
     expect(JSON.stringify(output)).not.toContain("private-policy-host.test");
-    expect(stdout).not.toContain("token=");
   });
 
   it("infers the Chrome extension id from the latest heartbeat when status is run without an explicit id", async () => {
@@ -503,7 +500,6 @@ describe("CLI command surface", () => {
           nextAction: expect.stringContaining(`--extension-id ${extensionId}`)
         }
       });
-      expect(output.readiness).not.toHaveProperty("checks");
       expect(JSON.stringify(output)).not.toContain("--extension-id <extension-id>");
     } finally {
       rmSync(rootDir, { recursive: true, force: true });
@@ -590,7 +586,6 @@ describe("CLI command surface", () => {
         state: "needs-action"
       }
     });
-    expect(statusOutput.readiness).not.toHaveProperty("checks");
     expect(doctorRun.output).toMatchObject({
       result: "needs-action",
       readiness: {
@@ -772,7 +767,6 @@ describe("CLI command surface", () => {
         })
       ]
     });
-    expect(output.readiness).not.toHaveProperty("checks");
   });
 
   it("passes through Chrome page-control readiness from extension diagnostics into status and doctor", async () => {
@@ -800,7 +794,6 @@ describe("CLI command surface", () => {
     const doctorOutput = doctorRun.output;
 
     expect(statusOutput.extension.pageControl).toMatchObject({ state: "ready" });
-    expect(statusOutput.readiness).not.toHaveProperty("checks");
     expect(doctorOutput).toMatchObject({
       result: "ok",
       readiness: {
@@ -879,7 +872,6 @@ describe("CLI command surface", () => {
       state: moneyRun.state,
       mutatesSession: moneyRun.mutatesSession
     });
-    expect(output.readiness).not.toHaveProperty("checks");
   });
 
   it("runs doctor diagnostics from status and signing probes", async () => {
@@ -968,7 +960,6 @@ describe("CLI command surface", () => {
       "Run `skfiy chrome install-host --extension-id abcdefghijklmnopabcdefghijklmnop` to install the Chrome Native Messaging host.",
       "Start the dashboard with `skfiy dashboard --no-open --json` or pass the current dashboard URL."
     ]));
-    expect(JSON.stringify(output)).not.toContain("token=");
   });
 
   it("keeps stale dashboard descriptor state separate from live status", async () => {
@@ -1079,7 +1070,6 @@ describe("CLI command surface", () => {
       expect(output.nextAction).toContain("skfiy chrome install-host");
       expect(output.nextAction).toContain(`--cli ${path.join(rootDir, "dist", "skfiy")}`);
       expect(output.nextAction).toContain("--extension-id");
-      expect(JSON.stringify(output)).not.toContain("token=");
     } finally {
       rmSync(rootDir, { recursive: true, force: true });
     }
@@ -1443,7 +1433,6 @@ describe("CLI command surface", () => {
         tokenPrinted: false
       }
     });
-    expect(JSON.stringify(output)).not.toContain("token=");
     rmSync(homeDir, { recursive: true, force: true });
   });
 

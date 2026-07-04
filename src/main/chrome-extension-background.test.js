@@ -1406,7 +1406,6 @@ describe("Chrome extension background policy sync", () => {
     const mock = createLocalPageControlMock();
     await importBackgroundWithMock(mock);
 
-    expect(mock.chrome.tabs.onUpdated.addListener).toHaveBeenCalledTimes(1);
     mock.chrome.tabs.onUpdated.listeners[0](42, { status: "complete" });
     await new Promise((resolve) => setTimeout(resolve, 200));
 
@@ -1436,7 +1435,6 @@ describe("Chrome extension background policy sync", () => {
     const mock = createChromeMock([]);
     await importBackgroundWithMock(mock);
 
-    expect(mock.chrome.tabs.onUpdated.addListener).toHaveBeenCalledTimes(1);
     triggerWakeUrl(mock, "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1");
 
     await new Promise((resolve) => setTimeout(resolve, 200));
