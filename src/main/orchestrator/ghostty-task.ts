@@ -485,7 +485,6 @@ export async function* runGhosttyCommandTask(
     }
   );
   assertPlanSucceeded(typingResults);
-  yield* readActionVerifiedEvents(typingResults);
   yield {
     type: "typing",
     command
@@ -504,7 +503,6 @@ export async function* runGhosttyCommandTask(
     }
   );
   assertPlanSucceeded(submitResults);
-  yield* readActionVerifiedEvents(submitResults);
   yield {
     type: "submitted",
     key: "enter"
@@ -859,27 +857,8 @@ function verifyHelperAcceptedAction({
   }
 
   return {
-    status: "passed",
-    message: `${action.type} helper result accepted.`
+    status: "passed"
   };
-}
-
-function readActionVerifiedEvents(
-  results: readonly DesktopActionPlanStepResult[]
-): GhosttyTaskEvent[] {
-  return results.flatMap((step) => {
-    if (!step.verification || step.action.type === "wait") {
-      return [];
-    }
-
-    return [{
-      type: "action_verified",
-      actionType: step.action.type,
-      status: step.verification.status,
-      message: step.verification.status === "passed" ? step.verification.message : undefined,
-      reason: step.verification.status === "passed" ? undefined : step.verification.reason
-    }];
-  });
 }
 
 function isOpenGhosttySessionResult(

@@ -83,12 +83,6 @@ export type FinderTaskEvent =
       reason: string;
     }
   | {
-      type: "action_verified";
-      actionType: "create_folder" | "move_file" | "drag" | "item_drag_drop";
-      status: "passed";
-      message: string;
-    }
-  | {
       type: "verification_failed";
       stage: "input" | "file_operation" | "desktop_session" | "activate" | "observe" | "selection" | "layout" | "drag";
       reason: string;
@@ -277,12 +271,6 @@ export async function* runFinderOrganizationTask(
       }
 
       await mkdir(operation.path, { recursive: true });
-      yield {
-        type: "action_verified",
-        actionType: "create_folder",
-        status: "passed",
-        message: `Created folder: ${operation.path}`
-      };
       continue;
     }
 
@@ -300,12 +288,6 @@ export async function* runFinderOrganizationTask(
     }
 
     await rename(operation.from, operation.to);
-    yield {
-      type: "action_verified",
-      actionType: "move_file",
-      status: "passed",
-      message: `Moved file: ${operation.from} -> ${operation.to}`
-    };
   }
 
   yield {
@@ -502,13 +484,6 @@ async function* performFinderDragProbe(
     };
     return;
   }
-
-  yield {
-    type: "action_verified",
-    actionType: "drag",
-    status: "passed",
-    message: formatFinderDragProbeMessage(dragAction.action)
-  };
 }
 
 function createFinderDragProbeAction(appState: DesktopAppState):
@@ -650,21 +625,6 @@ async function* performFinderItemDragDrop(
     };
     return { ok: false, precreatedFolders };
   }
-
-  yield {
-    type: "action_verified",
-    actionType: "create_folder",
-    status: "passed",
-    message: `Created folder: ${move.targetFolderPath}`
-  };
-
-  yield {
-    type: "action_verified",
-    actionType: "item_drag_drop",
-    status: "passed",
-    message: `Dragged Finder item: ${move.from} -> ${move.to}`
-  };
-
   return {
     ok: true,
     skippedMoveFrom: move.from,
@@ -765,12 +725,6 @@ async function verifyFinderItemDragDropMove(
   }
 
   return { ok: true };
-}
-
-function formatFinderDragProbeMessage(
-  action: Extract<DesktopExecutableAction, { type: "drag" }>
-): string {
-  return `Finder drag probe from ${action.from.x},${action.from.y} to ${action.to.x},${action.to.y} over ${action.durationMs ?? FINDER_DRAG_PROBE_DURATION_MS}ms.`;
 }
 
 async function* observeFinderSelection(

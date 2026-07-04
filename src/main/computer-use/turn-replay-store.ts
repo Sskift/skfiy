@@ -10,7 +10,6 @@ export interface FinderPlanPreviewTranscriptPayload {
 
 type IgnoredComputerUseTurnEvent =
   | { type: "locating_app" }
-  | { type: "action_verified" }
   | { type: "recovery_attempted" }
   | { type: "finder_selection_observed" }
   | { type: "plan_preview" }

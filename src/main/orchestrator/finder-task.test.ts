@@ -509,16 +509,6 @@ describe("runFinderOrganizationTask", () => {
         type: "completed",
         summary: "Finder test folder organized."
       });
-      expect(events.find((event) => (
-        event.type === "action_verified"
-        && "actionType" in event
-        && event.actionType === "drag"
-      ))).toMatchObject({
-        type: "action_verified",
-        actionType: "drag",
-        status: "passed",
-        message: "Finder drag probe from 260,360 to 580,360 over 300ms."
-      });
       await expect(readFile(path.join(rootPath, "Images", "photo.png"), "utf8"))
         .resolves.toBe("image");
     });
@@ -586,12 +576,6 @@ describe("runFinderOrganizationTask", () => {
         to: { x: 360, y: 220 },
         durationMs: 300
       });
-      expect(events).toContainEqual({
-        type: "action_verified",
-        actionType: "item_drag_drop",
-        status: "passed",
-        message: `Dragged Finder item: ${path.join(rootPath, "photo.png")} -> ${path.join(rootPath, "Images", "photo.png")}`
-      });
       await expectOrganizedFixture(rootPath);
       await expectOriginalFilesRemoved(rootPath, ["photo.png"]);
     });
@@ -621,10 +605,6 @@ describe("runFinderOrganizationTask", () => {
         reason: "Automation permission is required to read Finder item layout."
       });
       expect(events.map((event) => event.type)).not.toContain("completed");
-      expect(events).not.toContainEqual(expect.objectContaining({
-        type: "action_verified",
-        actionType: "move_file"
-      }));
       expect(await readdir(rootPath)).toEqual(ORIGINAL_FIXTURE_FILES);
     });
   });
