@@ -468,7 +468,7 @@ function createCliOutput(
   if (invocation.kind === "status") {
     const status = {
       app: { state: "unknown" },
-      cli: { state: "unknown", path: invocation.options.cliShimPath },
+      cli: { state: "unknown" },
       helper: { state: "unknown" },
       permissions: {
         screenRecording: "unknown",
@@ -1008,7 +1008,7 @@ function createDoctorOutput({
     });
   }
 
-  if (helper?.state !== "installed" || helper?.path !== statusInput.helperPath) {
+  if (helper?.state !== "installed") {
     addDiagnostic({
       code: "helper-location",
       severity: "error",
@@ -1704,16 +1704,13 @@ async function readCliStatus(input: StatusReaderInput): Promise<Record<string, u
   const appExists = existsSync(input.appPath);
   const helperExists = existsSync(input.helperPath);
   const app = {
-    state: appExists ? "installed" : "missing",
-    path: input.appPath
+    state: appExists ? "installed" : "missing"
   };
   const cli = {
-    state: existsSync(input.cliShimPath) ? "installed" : "missing",
-    path: input.cliShimPath
+    state: existsSync(input.cliShimPath) ? "installed" : "missing"
   };
   const helper = {
-    state: helperExists ? "installed" : "missing",
-    path: input.helperPath
+    state: helperExists ? "installed" : "missing"
   };
   const extensionConnection = await readChromeExtensionConnectionForStatus(input);
   const effectiveInput = createStatusReaderInputWithInferredChromeExtensionIds(input, extensionConnection);
