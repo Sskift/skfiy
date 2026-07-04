@@ -6,7 +6,7 @@ primary job is ordinary assistant conversation through a selected provider
 (Codex, Claude Code, or Hermes). When the Background Agent explicitly asks
 skfiy for desktop control, skfiy turns that bounded intent into a permissioned
 Computer Use tool request, checks app policy, permissions, risk, and approval,
-and then records replay state.
+and then records current turn state.
 
 The final Computer Use goal is broad desktop/app control. Ghostty,
 Chromium/Chrome, Finder, and tmux are the verified routes in the current Repair

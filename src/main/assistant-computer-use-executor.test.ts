@@ -20,8 +20,7 @@ describe("assistant-owned Computer Use executor", () => {
   };
 
   it("preserves the same turn/tool continuation through approval denial", () => {
-    const replayStore = createTurnReplayStore();
-    const executor = createAssistantComputerUseExecutor({ replayStore });
+    const executor = createAssistantComputerUseExecutor();
 
     expect(executor.planToolCall(baseToolCall)).toMatchObject({
       turnId: "turn-agent-1",
@@ -69,55 +68,10 @@ describe("assistant-owned Computer Use executor", () => {
     });
     expect(executor.getPendingApproval({ turnId: "turn-agent-1", toolCallId: "turn-agent-1-tool-1" }))
       .toBeUndefined();
-    expect(replayStore.getReplay()).toMatchObject({
-      transcript: {
-        command: baseToolCall.command,
-        approvalRequired: true,
-        outcome: "denied",
-        actions: expect.arrayContaining([
-          expect.objectContaining({
-            type: "tool_call",
-            turnId: "turn-agent-1",
-            toolCallId: "turn-agent-1-tool-1",
-            status: "planned"
-          }),
-          expect.objectContaining({
-            type: "approval_decision",
-            turnId: "turn-agent-1",
-            toolCallId: "turn-agent-1-tool-1",
-            decision: "denied"
-          }),
-          expect.objectContaining({
-            type: "tool_result",
-            turnId: "turn-agent-1",
-            toolCallId: "turn-agent-1-tool-1",
-            status: "denied"
-          })
-        ])
-      },
-      timeline: [
-        {
-          status: "planned",
-          command: baseToolCall.command,
-          toolCallId: "turn-agent-1-tool-1"
-        },
-        {
-          status: "approval_required",
-          command: baseToolCall.command,
-          toolCallId: "turn-agent-1-tool-1"
-        },
-        {
-          status: "denied",
-          command: baseToolCall.command,
-          toolCallId: "turn-agent-1-tool-1"
-        }
-      ]
-    });
   });
 
   it("resumes approval to completion without starting a new command route", () => {
-    const replayStore = createTurnReplayStore();
-    const executor = createAssistantComputerUseExecutor({ replayStore });
+    const executor = createAssistantComputerUseExecutor();
 
     executor.planToolCall(baseToolCall);
     executor.requireApproval({
@@ -150,37 +104,10 @@ describe("assistant-owned Computer Use executor", () => {
         summary: "Ghostty command completed."
       }
     } satisfies Partial<AssistantComputerUseToolCall>);
-    expect(replayStore.getReplay()).toMatchObject({
-      transcript: {
-        outcome: "completed",
-        actions: expect.arrayContaining([
-          expect.objectContaining({
-            type: "approval_decision",
-            turnId: "turn-agent-1",
-            toolCallId: "turn-agent-1-tool-1",
-            decision: "approved"
-          }),
-          expect.objectContaining({
-            type: "tool_result",
-            turnId: "turn-agent-1",
-            toolCallId: "turn-agent-1-tool-1",
-            status: "completed",
-            summary: "Ghostty command completed."
-          })
-        ])
-      },
-      timeline: [
-        expect.objectContaining({ status: "planned" }),
-        expect.objectContaining({ status: "approval_required" }),
-        expect.objectContaining({ status: "running" }),
-        expect.objectContaining({ status: "completed" })
-      ]
-    });
   });
 
   it("records cancellation and approval bypass state for the same tool identity", () => {
-    const replayStore = createTurnReplayStore();
-    const executor = createAssistantComputerUseExecutor({ replayStore });
+    const executor = createAssistantComputerUseExecutor();
 
     executor.planToolCall(baseToolCall);
     executor.bypassApproval({
@@ -207,30 +134,10 @@ describe("assistant-owned Computer Use executor", () => {
         summary: "User pressed stop."
       }
     });
-    expect(replayStore.getReplay()).toMatchObject({
-      transcript: {
-        outcome: "cancelled",
-        actions: expect.arrayContaining([
-          expect.objectContaining({
-            type: "approval_decision",
-            turnId: "turn-agent-1",
-            toolCallId: "turn-agent-1-tool-1",
-            decision: "bypassed"
-          }),
-          expect.objectContaining({
-            type: "tool_result",
-            turnId: "turn-agent-1",
-            toolCallId: "turn-agent-1-tool-1",
-            status: "cancelled"
-          })
-        ])
-      }
-    });
   });
 
   it("records bypass, running, and completion state without changing tool identity", () => {
-    const replayStore = createTurnReplayStore();
-    const executor = createAssistantComputerUseExecutor({ replayStore });
+    const executor = createAssistantComputerUseExecutor();
 
     executor.planToolCall(baseToolCall);
     expect(executor.bypassApproval({
@@ -265,38 +172,6 @@ describe("assistant-owned Computer Use executor", () => {
         status: "completed",
         summary: "Ghostty command completed."
       }
-    });
-
-    expect(replayStore.getReplay()).toMatchObject({
-      transcript: {
-        outcome: "completed",
-        actions: expect.arrayContaining([
-          expect.objectContaining({
-            type: "approval_decision",
-            turnId: "turn-agent-1",
-            toolCallId: "turn-agent-1-tool-1",
-            decision: "bypassed"
-          }),
-          expect.objectContaining({
-            type: "tool_call",
-            turnId: "turn-agent-1",
-            toolCallId: "turn-agent-1-tool-1",
-            status: "running"
-          }),
-          expect.objectContaining({
-            type: "tool_result",
-            turnId: "turn-agent-1",
-            toolCallId: "turn-agent-1-tool-1",
-            status: "completed",
-            summary: "Ghostty command completed."
-          })
-        ])
-      },
-      timeline: [
-        expect.objectContaining({ status: "planned", toolCallId: "turn-agent-1-tool-1" }),
-        expect.objectContaining({ status: "running", toolCallId: "turn-agent-1-tool-1" }),
-        expect.objectContaining({ status: "completed", toolCallId: "turn-agent-1-tool-1" })
-      ]
     });
   });
 
