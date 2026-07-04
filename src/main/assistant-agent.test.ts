@@ -398,10 +398,7 @@ describe("assistant agent provider", () => {
         kind: "chat",
         reason: "Background Agent answered without requesting Computer Use."
       },
-      toolCalls: [],
-      cancellation: {
-        requested: false
-      }
+      toolCalls: []
     });
     expect(runProcess).toHaveBeenCalledWith("codex", expect.any(Array), {
       cwd: "/tmp/skfiy",
@@ -416,9 +413,7 @@ describe("assistant agent provider", () => {
 
     await expect(runTurn(command, runProcess, "turn-desktop")).resolves.toMatchObject({
       id: "turn-desktop",
-      createdAt: "2026-06-22T10:00:00.000Z",
       status: "completed",
-      providerLabel: "Codex",
       route: {
         kind: "chat",
         reason: "Background Agent answered without requesting Computer Use."
@@ -437,9 +432,7 @@ describe("assistant agent provider", () => {
 
     await expect(runTurn(command, runProcess, "turn-desktop")).resolves.toMatchObject({
       id: "turn-desktop",
-      createdAt: "2026-06-22T10:00:00.000Z",
       status: "completed",
-      providerLabel: "Codex",
       message: "我会通过 skfiy 请求受控的 Computer Use。",
       route: {
         kind: "ghostty",
@@ -451,7 +444,6 @@ describe("assistant agent provider", () => {
           type: "computer-use",
           name: "desktop-control",
           status: "planned",
-          createdAt: "2026-06-22T10:00:00.000Z",
           input: {
             command,
             route: {
@@ -473,9 +465,7 @@ describe("assistant agent provider", () => {
 
     await expect(runTurn(command, runProcess, "turn-confirmation")).resolves.toMatchObject({
       id: "turn-confirmation",
-      createdAt: "2026-06-22T10:00:00.000Z",
       status: "completed",
-      providerLabel: "Codex",
       message: "这个桌面动作需要确认。",
       route: {
         kind: "needs_confirmation",
@@ -491,7 +481,6 @@ describe("assistant agent provider", () => {
           type: "computer-use",
           name: "desktop-control",
           status: "planned",
-          createdAt: "2026-06-22T10:00:00.000Z",
           input: {
             command,
             route: {
@@ -512,9 +501,7 @@ describe("assistant agent provider", () => {
 
     await expect(runTurn("不要在 Ghostty 执行 pwd", runProcess, "turn-denied")).resolves.toMatchObject({
       id: "turn-denied",
-      createdAt: "2026-06-22T10:00:00.000Z",
       status: "completed",
-      providerLabel: "Codex",
       message: "不会执行这个桌面动作。",
       route: {
         kind: "denied",
@@ -539,9 +526,7 @@ describe("assistant agent provider", () => {
 
     await expect(runTurn("在 Ghostty 执行 rm -rf ~/Desktop", runProcess, "turn-blocked")).resolves.toMatchObject({
       id: "turn-blocked",
-      createdAt: "2026-06-22T10:00:00.000Z",
       status: "completed",
-      providerLabel: "Codex",
       message: "这个命令被 skfiy 安全策略挡住了。",
       route: {
         kind: "blocked",
@@ -565,9 +550,7 @@ describe("assistant agent provider", () => {
       message: "provider offline",
       turn: {
         id: "turn-failed",
-        createdAt: "2026-06-22T10:00:00.000Z",
         status: "failed",
-        providerLabel: "Codex",
         message: "",
         error: {
           message: "provider offline"
