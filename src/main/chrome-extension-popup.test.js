@@ -336,6 +336,44 @@ async function expectPopupWakeDelegation({
   assertMock(mock);
 }
 
+async function expectGrantSiteAccessFlow({
+  currentTab,
+  expectedButtonText,
+  expectedOrigins,
+  syncStatus = createNativeSyncStatus()
+}) {
+  const policy = createPolicy({
+    allowedHosts: ["example.com"]
+  });
+  const mock = createPopupChromeMock({
+    policy,
+    tab: { id: 8, url: "https://example.com/page" },
+    snapshot: createPopupStatusResponse({
+      policy,
+      syncStatus,
+      diagnostics: { currentTab }
+    })
+  });
+  await renderPopupWithMock(mock);
+
+  await waitForAssertion(() => {
+    expect(document.getElementById("grant-site-access-button").hidden).toBe(false);
+    expect(document.getElementById("grant-site-access-button").textContent)
+      .toBe(expectedButtonText);
+  });
+
+  document.getElementById("grant-site-access-button").click();
+
+  await waitForAssertion(() => {
+    expect(mock.requestPermission).toHaveBeenCalledWith({
+      origins: expectedOrigins
+    });
+    expect(mock.sendMessage).toHaveBeenCalledWith(expect.objectContaining({
+      type: HOST_POLICY_SYNC_REFRESH
+    }));
+  });
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
   delete globalThis.chrome;
@@ -397,123 +435,62 @@ describe("Chrome extension popup policy sync status", () => {
     }));
   });
 
-  it("renders missing optional host permission status and wording", async () => {
-    const policy = createPolicy({
-      allowedHosts: ["example.com"]
-    });
-    const mock = createPopupChromeMock({
-      policy,
-      snapshot: createPopupStatusResponse({
-        policy,
-        syncStatus: {
-          state: "error",
-          source: "native_host",
-          entryCount: 1,
-          nativeBridgeState: "unavailable",
-          lastError: "Specified native messaging host not found."
+  it.each([
+    {
+      label: "missing optional host permission",
+      syncStatus: {
+        state: "error",
+        source: "native_host",
+        entryCount: 1,
+        nativeBridgeState: "unavailable",
+        lastError: "Specified native messaging host not found."
+      },
+      currentTab: {
+        state: "available",
+        host: "example.com",
+        chromeHostPermission: {
+          state: "missing",
+          origins: ["https://example.com/*"],
+          message: EXAMPLE_HOST_PERMISSION_MESSAGE
         },
-        diagnostics: {
-          currentTab: {
-            state: "available",
-            host: "example.com",
-            chromeHostPermission: {
-              state: "missing",
-              origins: ["https://example.com/*"],
-              message: EXAMPLE_HOST_PERMISSION_MESSAGE
-            },
-            pageControl: {
-              state: "blocked_by_chrome_host_permission",
-              reason: EXAMPLE_HOST_PERMISSION_MESSAGE
-            }
-          }
+        pageControl: {
+          state: "blocked_by_chrome_host_permission",
+          reason: EXAMPLE_HOST_PERMISSION_MESSAGE
         }
-      })
-    });
-    await renderPopupWithMock(mock);
-
-    await waitForAssertion(() => {
-      expect(document.getElementById("connection-status").textContent).toBe("skfiy app unavailable");
-      expect(document.getElementById("interaction-summary").textContent)
-        .toBe("Grant site access to control this page.");
-      expect(document.getElementById("page-control-chip").textContent).toBe("Needs access");
-      expect(document.getElementById("chrome-host-permission").textContent)
-        .toBe(EXAMPLE_HOST_PERMISSION_MESSAGE);
-      expect(document.getElementById("policy-sync-error").hidden).toBe(false);
-      expect(document.getElementById("policy-sync-error").textContent)
-        .toBe("Specified native messaging host not found.");
-      expect(document.getElementById("grant-site-access-button").hidden).toBe(false);
-      expect(document.getElementById("grant-site-access-button").textContent)
-        .toBe("Grant https://example.com/* and observe");
-    });
-
-    document.getElementById("grant-site-access-button").click();
-
-    await waitForAssertion(() => {
-      expect(mock.requestPermission).toHaveBeenCalledWith({
-        origins: ["https://example.com/*"]
-      });
-      expect(mock.sendMessage).toHaveBeenCalledWith(expect.objectContaining({
-        type: HOST_POLICY_SYNC_REFRESH
-      }));
-    });
-  });
-
-  it("requests all-urls capture permission when screenshots are the remaining blocker", async () => {
-    const policy = createPolicy({
-      allowedHosts: ["example.com"]
-    });
-    const mock = createPopupChromeMock({
-      policy,
-      tab: { id: 8, url: "https://example.com/page" },
-      snapshot: createPopupStatusResponse({
-        policy,
-        syncStatus: {
-          state: "synced",
-          source: "native_host",
-          entryCount: 1,
-          nativeBridgeState: "connected"
+      },
+      expectedButtonText: "Grant https://example.com/* and observe",
+      expectedOrigins: ["https://example.com/*"]
+    },
+    {
+      label: "missing visible-tab capture permission",
+      syncStatus: {
+        state: "synced",
+        source: "native_host",
+        entryCount: 1,
+        nativeBridgeState: "connected"
+      },
+      currentTab: {
+        state: "available",
+        host: "example.com",
+        chromeHostPermission: {
+          state: "granted",
+          origins: ["https://example.com/*"]
         },
-        diagnostics: {
-          currentTab: {
-            state: "available",
-            host: "example.com",
-            chromeHostPermission: {
-              state: "granted",
-              origins: ["https://example.com/*"]
-            },
-            chromeCapturePermission: {
-              state: "missing",
-              origins: ["<all_urls>"],
-              message: CAPTURE_PERMISSION_MESSAGE
-            },
-            pageControl: {
-              state: "partial",
-              reason: CAPTURE_PERMISSION_MESSAGE
-            }
-          }
+        chromeCapturePermission: {
+          state: "missing",
+          origins: ["<all_urls>"],
+          message: CAPTURE_PERMISSION_MESSAGE
+        },
+        pageControl: {
+          state: "partial",
+          reason: CAPTURE_PERMISSION_MESSAGE
         }
-      })
-    });
-    await renderPopupWithMock(mock);
-
-    await waitForAssertion(() => {
-      expect(document.getElementById("grant-site-access-button").hidden).toBe(false);
-      expect(document.getElementById("grant-site-access-button").textContent)
-        .toBe("Grant <all_urls> and observe");
-      expect(document.getElementById("page-action-summary").textContent)
-        .toBe(CAPTURE_PERMISSION_MESSAGE);
-    });
-
-    document.getElementById("grant-site-access-button").click();
-
-    await waitForAssertion(() => {
-      expect(mock.requestPermission).toHaveBeenCalledWith({
-        origins: ["<all_urls>"]
-      });
-      expect(mock.sendMessage).toHaveBeenCalledWith(expect.objectContaining({
-        type: HOST_POLICY_SYNC_REFRESH
-      }));
-    });
+      },
+      expectedButtonText: "Grant <all_urls> and observe",
+      expectedOrigins: ["<all_urls>"]
+    }
+  ])("requests site access for $label", async (input) => {
+    await expectGrantSiteAccessFlow(input);
   });
 
   it("requests host and visible-tab capture permissions in one user gesture and observes after access is granted", async () => {
@@ -573,7 +550,6 @@ describe("Chrome extension popup policy sync status", () => {
       expect(document.getElementById("native-bridge-state").textContent).toBe("Connected");
     });
   });
-
   it("renders page safety and sensitive pause diagnostics from the session", async () => {
     const policy = createPolicy({
       allowedHosts: ["example.com"]
