@@ -630,25 +630,13 @@ describe("App", () => {
       message: "Finder plan confirmation required before file operations.",
       finderPlanPreview: {
         rootPath: "/tmp/skfiy-finder-fixture",
-        operationCount: 6,
+        operationCount: 1,
         destructiveOperationCount: 0,
-        createFolders: [
-          "/tmp/skfiy-finder-fixture/Images",
-          "/tmp/skfiy-finder-fixture/Documents",
-          "/tmp/skfiy-finder-fixture/Code"
-        ],
+        createFolders: ["/tmp/skfiy-finder-fixture/Images"],
         moveFiles: [
           {
             from: "/tmp/skfiy-finder-fixture/photo.png",
             to: "/tmp/skfiy-finder-fixture/Images/photo.png"
-          },
-          {
-            from: "/tmp/skfiy-finder-fixture/notes.pdf",
-            to: "/tmp/skfiy-finder-fixture/Documents/notes.pdf"
-          },
-          {
-            from: "/tmp/skfiy-finder-fixture/script.ts",
-            to: "/tmp/skfiy-finder-fixture/Code/script.ts"
           }
         ]
       }

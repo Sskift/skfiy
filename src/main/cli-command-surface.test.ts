@@ -1010,13 +1010,7 @@ describe("CLI command surface", () => {
         extensionConnection: createConnectedChromeExtensionConnection({
           observedAt: "2026-06-21T12:00:00.000Z",
           messageType: "skfiy.tabs.discover",
-          requestId: "tabs-discover-native-1",
-          pageTabs: {
-            tabs: [
-              { id: 42, state: "eligible" },
-              { id: 43, state: "blocked", blocker: "internal_chrome_page" }
-            ]
-          }
+          requestId: "tabs-discover-native-1"
         })
       };
     });
