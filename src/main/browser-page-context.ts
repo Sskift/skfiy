@@ -24,7 +24,6 @@ export interface BrowserPageContext {
   url?: string;
   title?: string;
   visibleText?: string;
-  observedAt?: string;
   reason?: string;
   nextAction?: string;
 }
@@ -39,7 +38,6 @@ export function createBrowserPageContextFromConnection(connection: unknown): Bro
   }
 
   const connectionState = readOptionalString(record.state);
-  const connectionObservedAt = readOptionalString(record.observedAt);
   const pageObservation = readRecord(record.pageObservation)
     ?? readRecord(readRecord(record.latestCommand)?.pageObservation);
   const pageControl = readRecord(record.pageControl)
@@ -48,7 +46,6 @@ export function createBrowserPageContextFromConnection(connection: unknown): Bro
   if (connectionState === "stale") {
     return normalizeBrowserPageContext({
       state: "stale",
-      observedAt: connectionObservedAt,
       reason: readOptionalString(record.reason)
         ?? "Chrome page context heartbeat is stale.",
       nextAction: "Refresh the skfiy Chrome extension before using Browser Context."
@@ -58,7 +55,6 @@ export function createBrowserPageContextFromConnection(connection: unknown): Bro
   if (connectionState === "invalid") {
     return normalizeBrowserPageContext({
       state: "unavailable",
-      observedAt: connectionObservedAt,
       reason: readOptionalString(record.reason)
         ?? "Chrome page context heartbeat is invalid.",
       nextAction: "Refresh the skfiy Chrome extension before using Browser Context."
@@ -71,7 +67,6 @@ export function createBrowserPageContextFromConnection(connection: unknown): Bro
       url: readOptionalString(pageObservation.url),
       title: readOptionalString(pageObservation.title),
       visibleText: readOptionalString(pageObservation.visibleText),
-      observedAt: readOptionalString(pageObservation.observedAt) ?? connectionObservedAt,
       reason: readOptionalString(pageControl?.reason) ?? readOptionalString(record.reason),
       nextAction: readChromePageControlOperatorNextAction(pageControl)
     });
@@ -80,7 +75,6 @@ export function createBrowserPageContextFromConnection(connection: unknown): Bro
   if (pageControl) {
     return normalizeBrowserPageContext({
       state: normalizeConnectionStateForContext(readOptionalString(pageControl.state) ?? connectionState),
-      observedAt: connectionObservedAt,
       reason: readOptionalString(pageControl.reason) ?? readOptionalString(record.reason),
       nextAction: readChromePageControlOperatorNextAction(pageControl)
     });
@@ -88,7 +82,6 @@ export function createBrowserPageContextFromConnection(connection: unknown): Bro
 
   return normalizeBrowserPageContext({
     state: connectionState === "connected" ? "missing" : normalizeConnectionStateForContext(connectionState),
-    observedAt: connectionObservedAt,
     reason: connectionState === "unavailable"
       ? readOptionalString(record.reason) ?? "Chrome page context is unavailable."
       : "Chrome page context has not been observed yet.",
@@ -115,7 +108,6 @@ export function normalizeBrowserPageContext(raw: unknown): BrowserPageContext {
     ...(readOptionalString(record.url) ? { url: readOptionalString(record.url) } : {}),
     ...(readOptionalString(record.title) ? { title: readOptionalString(record.title) } : {}),
     ...(visibleText ? { visibleText: visibleText.slice(0, MAX_VISIBLE_TEXT_CHARS) } : {}),
-    ...(readOptionalString(record.observedAt) ? { observedAt: readOptionalString(record.observedAt) } : {}),
     ...(readOptionalString(record.reason) ? { reason: readOptionalString(record.reason) } : {}),
     ...(readOptionalString(record.nextAction) ? { nextAction: readOptionalString(record.nextAction) } : {})
   };
@@ -129,7 +121,6 @@ export function createBrowserPageContextPromptBlock(context: BrowserPageContext)
         `State: ${context.state}`,
         `URL: ${context.url ?? "unknown"}`,
         `Title: ${context.title ?? "unknown"}`,
-        `Observed at: ${context.observedAt ?? "unknown"}`,
         "Visible text:",
         context.visibleText ?? ""
       ]

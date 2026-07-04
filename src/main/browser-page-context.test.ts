@@ -12,8 +12,7 @@ describe("browser page context", () => {
       state: "ready",
       url: "https://example.test/form",
       title: "Example Form",
-      visibleText: "Name Email Submit ".repeat(200),
-      observedAt: "2026-06-23T00:00:00.000Z"
+      visibleText: "Name Email Submit ".repeat(200)
     });
     const promptBlock = createBrowserPageContextPromptBlock(context);
 
@@ -37,7 +36,6 @@ describe("browser page context", () => {
   it("expands pageControl machine next actions before prompt injection", () => {
     const context = createBrowserPageContextFromConnection({
       state: "connected",
-      observedAt: "2026-06-23T00:00:00.000Z",
       pageControl: createBlockedMewPageControl()
     });
 
@@ -58,7 +56,6 @@ describe("browser page context", () => {
   it("reads the latest Chrome connection page observation", () => {
     const context = createBrowserPageContextFromConnection({
       state: "connected",
-      observedAt: "2026-06-23T00:00:00.000Z",
       pageObservation: {
         url: "https://example.test/dashboard",
         title: "Example Dashboard",
@@ -73,15 +70,13 @@ describe("browser page context", () => {
       state: "ready",
       url: "https://example.test/dashboard",
       title: "Example Dashboard",
-      visibleText: "Revenue Pending Tasks",
-      observedAt: "2026-06-23T00:00:00.000Z"
+      visibleText: "Revenue Pending Tasks"
     });
   });
 
   it("does not use stale page observations as ready prompt context", () => {
     const context = createBrowserPageContextFromConnection({
       state: "stale",
-      observedAt: "2026-06-22T00:00:00.000Z",
       pageObservation: {
         url: "https://example.test/old",
         title: "Old Page",
@@ -90,8 +85,7 @@ describe("browser page context", () => {
     });
 
     expect(context).toMatchObject({
-      state: "stale",
-      observedAt: "2026-06-22T00:00:00.000Z"
+      state: "stale"
     });
     expect(context.visibleText).toBeUndefined();
     expect(createBrowserPageContextPromptBlock(context)).toContain("Browser context unavailable");

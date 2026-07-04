@@ -61,7 +61,6 @@ function readDashboardBrowserContextFromRuntime(
     state: readNonEmptyStringValue(connection?.state)
       ?? readNonEmptyStringValue(extension?.liveConnection)
       ?? readNonEmptyStringValue(extension?.state),
-    observedAt: readNonEmptyStringValue(connection?.observedAt),
     reason: readNonEmptyStringValue(connection?.reason) ?? readNonEmptyStringValue(extension?.reason),
     pageControl: readRecord(extension?.pageControl) ?? readRecord(connection?.pageControl),
     pageObservation: readRecord(extension?.pageObservation) ?? readRecord(connection?.pageObservation),

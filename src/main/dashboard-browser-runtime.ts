@@ -240,8 +240,7 @@ export function readWorkspaceChromeExtensionConnection({
   const browserContext = createDashboardBrowserContextSummary(
     createBrowserPageContextFromConnection({
       ...heartbeat,
-      state: baseStatus.state,
-      observedAt: baseStatus.observedAt
+      state: baseStatus.state
     })
   );
 

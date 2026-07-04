@@ -1178,15 +1178,12 @@ function createDoctorOutput({
       finder: {
         automation: finderAutomation ?? {
           state: finderAutomationState,
-          permissionState: readString(permissions?.finderAutomation) ?? "unknown",
-          source: "live-permission-check"
+          permissionState: readString(permissions?.finderAutomation) ?? "unknown"
         }
       }
     },
     diagnostics,
-    nextActions,
-    status: withStatusReadiness(statusWithCapabilities, statusInput),
-    signature
+    nextActions
   };
 }
 

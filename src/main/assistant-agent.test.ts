@@ -294,8 +294,7 @@ describe("assistant agent provider", () => {
       state: "ready",
       url: "https://example.test/form",
       title: "Example Form",
-      visibleText: "Name Email Submit",
-      observedAt: "2026-06-23T00:00:00.000Z"
+      visibleText: "Name Email Submit"
     });
 
     const prompt = invocation?.args.at(-1) ?? "";
