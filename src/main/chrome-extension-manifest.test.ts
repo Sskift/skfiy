@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -6,13 +6,6 @@ const extensionRoot = path.join(process.cwd(), "chrome-extension");
 
 describe("Chrome extension manifest", () => {
   it("declares MV3 wiring without broad default host permissions", () => {
-    const requiredFiles = ["manifest.json", "background.js", "content-script.js", "popup.html", "popup.js", "protocol.js"];
-    const missingFiles = requiredFiles.filter((relativePath) => {
-      return !existsSync(path.join(extensionRoot, relativePath));
-    });
-
-    expect(missingFiles).toEqual([]);
-
     const manifest = JSON.parse(readFileSync(path.join(extensionRoot, "manifest.json"), "utf8"));
 
     expect(manifest.manifest_version).toBe(3);

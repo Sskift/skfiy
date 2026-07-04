@@ -114,6 +114,26 @@ function createReadyPageControl() {
   };
 }
 
+function createPageTabsFixture(overrides: Record<string, unknown> = {}) {
+  return {
+    result: "passed",
+    tabs: [
+      {
+        id: 42,
+        state: "eligible",
+        eligible: true
+      },
+      {
+        id: 43,
+        state: "blocked",
+        eligible: false,
+        blocker: "internal_chrome_page"
+      }
+    ],
+    ...overrides
+  };
+}
+
 describe("Chrome Native Messaging host plan", () => {
   it("creates the Chrome native host manifest for the packaged skfiy CLI", () => {
     expect(createChromeNativeHostManifest({
@@ -317,23 +337,7 @@ describe("Chrome Native Messaging host plan", () => {
       observedAt: "2026-06-21T12:00:00.000Z",
       messageType: "skfiy.tabs.discover",
       requestId: "tabs-discover-native-1",
-      pageTabs: {
-        result: "passed",
-        tabs: [
-          {
-            id: 42,
-            state: "eligible",
-            eligible: true
-          },
-          {
-            id: 43,
-            state: "blocked",
-            eligible: false,
-            blocker: "internal_chrome_page"
-          }
-        ],
-        visibleText: "must be dropped"
-      },
+      pageTabs: createPageTabsFixture({ visibleText: "must be dropped" }),
       io
     });
 
@@ -349,22 +353,7 @@ describe("Chrome Native Messaging host plan", () => {
         observedAt: "2026-06-21T12:00:00.000Z",
         messageType: "skfiy.tabs.discover",
         requestId: "tabs-discover-native-1",
-        pageTabs: {
-          result: "passed",
-          tabs: [
-            {
-              id: 42,
-              state: "eligible",
-              eligible: true
-            },
-            {
-              id: 43,
-              state: "blocked",
-              eligible: false,
-              blocker: "internal_chrome_page"
-            }
-          ]
-        }
+        pageTabs: createPageTabsFixture()
       }
     });
     expect(io.files[statePath]).not.toContain("must be dropped");
@@ -691,22 +680,7 @@ describe("Chrome Native Messaging bridge runtime", () => {
       type: "skfiy.tabs.discover",
       requestId: "request-tabs",
       payload: {
-        pageTabs: {
-          result: "passed",
-          tabs: [
-            {
-              id: 41,
-              state: "eligible",
-              eligible: true
-            },
-            {
-              id: 42,
-              state: "blocked",
-              eligible: false,
-              blocker: "internal_chrome_page"
-            }
-          ]
-        }
+        pageTabs: createPageTabsFixture()
       }
     });
     const { stdout, heartbeats } = await runFramedNativeHost([tabsFrame]);
@@ -721,21 +695,7 @@ describe("Chrome Native Messaging bridge runtime", () => {
         messageType: "skfiy.tabs.discover",
         requestId: "request-tabs",
         result: "accepted",
-        pageTabs: {
-          result: "passed",
-          tabs: [
-            expect.objectContaining({
-              id: 41,
-              state: "eligible",
-              eligible: true
-            }),
-            expect.objectContaining({
-              id: 42,
-              state: "blocked",
-              blocker: "internal_chrome_page"
-            })
-          ]
-        }
+        pageTabs: createPageTabsFixture()
       })
     ]);
   });
