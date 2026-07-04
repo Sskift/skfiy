@@ -538,10 +538,6 @@ function isTurnTranscriptOutcome(value: unknown): value is TurnTranscriptOutcome
   );
 }
 
-function isTaskStatus(value: unknown): value is TaskStatus {
-  return typeof value === "string" && taskStatuses.has(value as TaskStatus);
-}
-
 function isPermissionSummary(value: unknown): value is PermissionSummary {
   if (!value || typeof value !== "object") {
     return false;

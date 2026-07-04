@@ -11,7 +11,6 @@ import {
 import type {
   DesktopActionResult,
   FinderSelectionResult,
-  PermissionSummary,
   PermissionSettingsTarget
 } from "./computer-use/types.js";
 import {
