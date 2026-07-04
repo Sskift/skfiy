@@ -876,9 +876,7 @@ describe("CLI command surface", () => {
         session: "money-run",
         source: "tmux-read-only-probe",
         mutatesSession: false,
-        activePane: {
-          id: "%4"
-        },
+        summary: { activePaneIds: ["%4"] },
         recommendation: {
           action: "inspect_output",
           reason: "money-run recent output contains an obvious error marker in pane %4.",

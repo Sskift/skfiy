@@ -1,8 +1,5 @@
 import { readErrorMessage, runCommand } from "./cli-process.js";
-import type {
-  TmuxPaneSummary,
-  TmuxSupervisionReport
-} from "./computer-use/tmux-supervisor.js";
+import type { TmuxSupervisionReport } from "./computer-use/tmux-supervisor.js";
 import {
   createTmuxSupervisionClient,
   type RunTmuxCommand
@@ -23,6 +20,7 @@ export function createMoneyRunReadiness(status: Record<string, unknown>): Record
   const moneyRunState = readString(moneyRun?.state) ?? "unknown";
   const mutatesSession = moneyRun?.mutatesSession === true;
   const recommendation = readRecord(moneyRun?.recommendation);
+  const summary = readRecord(moneyRun?.summary);
   const activePane = readRecord(moneyRun?.activePane);
 
   if (moneyRunState === "unknown") {
@@ -38,7 +36,7 @@ export function createMoneyRunReadiness(status: Record<string, unknown>): Record
 
   const blockers: Array<Record<string, unknown>> = [];
   if (moneyRunState === "needs_attention") {
-    const paneId = readString(activePane?.id);
+    const paneId = readMoneyRunActivePaneId(summary, activePane);
 
     blockers.push({
       code: "money-run-needs-attention",
@@ -71,8 +69,7 @@ export function createMoneyRunReadiness(status: Record<string, unknown>): Record
     moneyRunState,
     source: readString(moneyRun?.source) ?? "tmux-read-only-probe",
     mutatesSession,
-    ...(readRecord(moneyRun?.summary) ? { summary: readRecord(moneyRun?.summary) } : {}),
-    ...(activePane ? { activePane } : {}),
+    ...(summary ? { summary } : {}),
     ...(recommendation ? { recommendation } : {}),
     blockers
   };
@@ -182,28 +179,26 @@ function createMoneyRunSnapshot({
   extra?: Record<string, unknown>;
   report: TmuxSupervisionReport;
 }): Record<string, unknown> {
-  const activePane = report.panes.find((pane) => pane.active);
-
   return {
     state: report.status,
     session: report.sessionName,
     source: MONEY_RUN_STATUS_SOURCE,
     mutatesSession: false,
     summary: report.summary,
-    ...(activePane ? { activePane: createActivePaneSummary(activePane) } : {}),
     signals: report.signals,
     recommendation: report.recommendation,
     ...extra
   };
 }
 
-function createActivePaneSummary(
-  pane: TmuxPaneSummary
-): Record<string, unknown> {
-  return {
-    id: pane.id,
-    windowName: pane.windowName,
-    currentCommand: pane.currentCommand,
-    title: pane.title
-  };
+function readMoneyRunActivePaneId(
+  summary: Record<string, unknown> | undefined,
+  activePane: Record<string, unknown> | undefined
+): string | undefined {
+  return readString(activePane?.id)
+    ?? (
+      Array.isArray(summary?.activePaneIds)
+        ? summary.activePaneIds.find((value): value is string => typeof value === "string")
+        : undefined
+    );
 }
