@@ -137,7 +137,7 @@ function triggerWakeUrl(mock, url, {
   });
 }
 
-function createTabsWakeTabs(wakeUrl, { title, url, id = 41 }) {
+function createTabsWakeTabs(wakeUrl, { url, id = 41 }) {
   return [
     {
       id: 99,
@@ -148,7 +148,6 @@ function createTabsWakeTabs(wakeUrl, { title, url, id = 41 }) {
     {
       id,
       windowId: 7,
-      title,
       url
     }
   ];
@@ -836,7 +835,6 @@ describe("Chrome extension background policy sync", () => {
       grantedOrigins: ["https://allowed.example/*", "<all_urls>"],
       contentScriptSession: {
         state: "loaded",
-        url: "https://allowed.example/dashboard",
         host: "allowed.example",
         pageControl: {
           state: "ready",
@@ -919,9 +917,7 @@ describe("Chrome extension background policy sync", () => {
       grantedOrigins: ["https://allowed.example/*", "<all_urls>"],
       contentScriptSession: {
         state: "loaded",
-        url: "https://allowed.example/dashboard",
         host: "allowed.example",
-        title: "Dashboard",
         pageControl,
         observedAt: "2026-06-20T10:08:00.000Z"
       }
@@ -1164,7 +1160,6 @@ describe("Chrome extension background policy sync", () => {
       createPageObserveResponse()
     ], {
       allTabs: createTabsWakeTabs(wakeUrl, {
-        title: "Loaded app",
         url: "https://loaded.example/dashboard"
       })
     });
@@ -1218,7 +1213,6 @@ describe("Chrome extension background policy sync", () => {
       createTabsDiscoverResponse("tabs-discover-immediate")
     ], {
       allTabs: createTabsWakeTabs(wakeUrl, {
-        title: "Immediate app",
         url: "https://immediate.example/dashboard"
       })
     });
@@ -1260,13 +1254,11 @@ describe("Chrome extension background policy sync", () => {
           {
             id: 41,
             windowId: 7,
-            title: "Stalled tab",
             url: "http://127.0.0.1:60329/?fixture=page-control"
           },
           {
             id: 42,
             windowId: 7,
-            title: "Ready tab",
             url: "http://127.0.0.1:63852/?fixture=page-control"
           }
         ]
@@ -1311,7 +1303,6 @@ describe("Chrome extension background policy sync", () => {
       createTabsDiscoverResponse()
     ], {
       allTabs: createTabsWakeTabs(wakeUrl, {
-        title: "Recovered app",
         url: "https://recovered.example/dashboard"
       })
     });
