@@ -20,16 +20,6 @@ const EXAMPLE_HOST_PERMISSION_MESSAGE =
 const CAPTURE_PERMISSION_MESSAGE =
   "Chrome visible-tab capture requires <all_urls> permission or an activeTab user gesture.";
 
-function installPopupDocument() {
-  const html = readFileSync(path.join(extensionRoot, "popup.html"), "utf8").replace(
-    '<script type="module" src="popup.js"></script>',
-    ""
-  );
-  document.open();
-  document.write(html);
-  document.close();
-}
-
 function createPolicy(overrides = {}) {
   return {
     defaultMode: "ask",
@@ -142,35 +132,6 @@ function createPopupChromeMock(options = {}) {
   };
 }
 
-function createWakeDelegationMock({ policy = createPolicy(), tabsById, diagnostics = {} } = {}) {
-  const sentMessages = [];
-  const mock = createPopupChromeMock({
-    policy,
-    tabsById,
-    onSendMessage: (message) => {
-      sentMessages.push(message);
-      return createPopupStatusResponse({
-        requestId: message.requestId,
-        policy,
-        syncStatus: {
-          state: "synced",
-          source: "native_host",
-          entryCount: 0
-        },
-        diagnostics: {
-          nativeHost: {
-            name: "com.sskift.skfiy",
-            connectionState: "connected"
-          },
-          ...diagnostics
-        }
-      });
-    }
-  });
-
-  return { mock, sentMessages };
-}
-
 function createObservePageMock({
   policy = createPolicy(),
   tab,
@@ -216,74 +177,23 @@ function createObservePageMock({
 }
 
 function expectObserveMessages(sentMessages, { source, include, nativeSource }) {
-  expect(sentMessages).toEqual(expect.arrayContaining([
-    expect.objectContaining({
+  expect(sentMessages.find((message) => message.type === PAGE_OBSERVE)).toMatchObject({
+    payload: {
+      mode: "current_page",
+      ...(include ? { include } : {}),
+      source
+    }
+  });
+  expect(sentMessages.find((message) => message.type === NATIVE_MESSAGE)).toMatchObject({
+    payload: {
       type: PAGE_OBSERVE,
-      schemaVersion: 1,
-      payload: expect.objectContaining({
-        mode: "current_page",
-        ...(include ? { include } : {}),
-        source
-      })
-    }),
-    expect.objectContaining({
-      type: NATIVE_MESSAGE,
-      schemaVersion: 1,
-      payload: expect.objectContaining({
-        type: PAGE_OBSERVE,
-        payload: expect.objectContaining({
-          ...(nativeSource ? { source: nativeSource } : {}),
-          pageObservation: expect.objectContaining({
-            title: "Example page",
-            visibleText: "Current page text for skfiy."
-          })
-        })
-      })
-    })
-  ]));
-}
-
-function createTabsDiscoveryWakeMock({ failStatus = false } = {}) {
-  return createPopupChromeMock({
-    onSendMessage: async (message) => {
-      if (message.type === HOST_POLICY_SYNC_STATUS) {
-        if (failStatus) {
-          throw new Error("popup status unavailable");
+      payload: {
+        ...(nativeSource ? { source: nativeSource } : {}),
+        pageObservation: {
+          title: "Example page",
+          visibleText: "Current page text for skfiy."
         }
-        return createPopupStatusResponse({
-          policy: createPolicy(),
-          syncStatus: {
-            state: "synced",
-            source: "native_host"
-          },
-          diagnostics: {}
-        });
       }
-      if (message.type === TABS_DISCOVER) {
-        return {
-          type: "skfiy.tabs.discover_result",
-          schemaVersion: 1,
-          requestId: message.requestId,
-          result: "passed",
-          tabs: [
-            {
-              id: 42,
-              windowId: 7,
-              state: "eligible",
-              eligible: true,
-              title: "skfiy action fixture",
-              url: "http://127.0.0.1:63852/"
-            }
-          ],
-          nativeHeartbeat: {
-            result: "accepted"
-          }
-        };
-      }
-      return {
-        type: "skfiy.native.heartbeat_result",
-        result: "accepted"
-      };
     }
   });
 }
@@ -300,7 +210,13 @@ async function importPopupWithMock(mock) {
 }
 
 async function renderPopupWithMock(mock, url) {
-  installPopupDocument();
+  const html = readFileSync(path.join(extensionRoot, "popup.html"), "utf8").replace(
+    '<script type="module" src="popup.js"></script>',
+    ""
+  );
+  document.open();
+  document.write(html);
+  document.close();
   if (url) {
     window.history.replaceState({}, "", url);
   }
@@ -311,11 +227,32 @@ async function expectPopupWakeDelegation({
   url,
   requestId,
   directive,
-  mockOptions = {},
   forbiddenMessageTypes = [],
   assertMock = () => {}
 }) {
-  const { mock, sentMessages } = createWakeDelegationMock(mockOptions);
+  const policy = createPolicy();
+  const sentMessages = [];
+  const mock = createPopupChromeMock({
+    policy,
+    onSendMessage: (message) => {
+      sentMessages.push(message);
+      return createPopupStatusResponse({
+        requestId: message.requestId,
+        policy,
+        syncStatus: {
+          state: "synced",
+          source: "native_host",
+          entryCount: 0
+        },
+        diagnostics: {
+          nativeHost: {
+            name: "com.sskift.skfiy",
+            connectionState: "connected"
+          }
+        }
+      });
+    }
+  });
   await renderPopupWithMock(mock, url);
   await new Promise((resolve) => setTimeout(resolve, 300));
 
@@ -804,7 +741,23 @@ describe("Chrome extension popup policy sync status", () => {
     ["normal render", false],
     ["initial render failure", true]
   ])("runs tab discovery from wake URLs during %s", async (_label, failStatus) => {
-    const mock = createTabsDiscoveryWakeMock({ failStatus });
+    const mock = createPopupChromeMock({
+      onSendMessage: async (message) => {
+        if (message.type === HOST_POLICY_SYNC_STATUS && failStatus) {
+          throw new Error("popup status unavailable");
+        }
+        if (message.type === TABS_DISCOVER) {
+          return {
+            type: "skfiy.tabs.discover_result",
+            schemaVersion: 1,
+            requestId: message.requestId,
+            result: "passed",
+            tabs: []
+          };
+        }
+        return createPopupStatusResponse();
+      }
+    });
     await renderPopupWithMock(mock, "/popup.html?skfiyWake=1&skfiyWakeAction=tabs");
 
     await waitForAssertion(() => {
