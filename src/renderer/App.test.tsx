@@ -98,28 +98,6 @@ beforeEach(() => {
       screenRecording: { state: "unknown" },
       accessibility: { state: "unknown" },
     }),
-    getPermissionDiagnostics: vi.fn<DesktopApi["getPermissionDiagnostics"]>().mockResolvedValue({
-      active: {
-        screenRecording: { state: "unknown" },
-        accessibility: { state: "unknown" },
-      },
-      appProcess: {
-        screenRecording: { state: "unknown" },
-        accessibility: { state: "unknown" },
-      },
-      helperProcess: {
-        screenRecording: { state: "unknown" },
-        accessibility: { state: "unknown" },
-      },
-      mismatches: [],
-      identity: {
-        appPath: "",
-        executablePath: "",
-        helperPath: "",
-        resourcesPath: "",
-        isPackaged: false
-      }
-    }),
     getDesktopSessionDiagnostics: vi
       .fn<DesktopApi["getDesktopSessionDiagnostics"]>()
       .mockResolvedValue({

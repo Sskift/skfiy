@@ -1,4 +1,4 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, screen, systemPreferences } from "electron";
+import { app, BrowserWindow, globalShortcut, ipcMain, screen } from "electron";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,7 +11,6 @@ import {
 import type {
   DesktopActionResult,
   FinderSelectionResult,
-  PermissionState,
   PermissionSummary,
   PermissionSettingsTarget
 } from "./computer-use/types.js";
@@ -60,10 +59,7 @@ import {
   runTmuxSupervisionTask,
   type TmuxSupervisionTaskEvent
 } from "./orchestrator/tmux-supervision-task.js";
-import {
-  readPermissionDiagnosticsForRenderer,
-  readPermissionsForRenderer
-} from "./permissions.js";
+import { readPermissionsForRenderer } from "./permissions.js";
 import type { ExecutableCommandRoute } from "./task-routing.js";
 import { readStartupWarnings } from "./startup-guard.js";
 import {
@@ -417,27 +413,6 @@ function readPermissionSettingsTarget(value: unknown): PermissionSettingsTarget 
     || value === "accessibility"
     ? value
     : undefined;
-}
-
-function readAppProcessPermissions(): PermissionSummary {
-  return {
-    screenRecording: {
-      state: readElectronMediaPermissionState(systemPreferences.getMediaAccessStatus("screen"))
-    },
-    accessibility: {
-      state: systemPreferences.isTrustedAccessibilityClient(false) ? "granted" : "denied"
-    }
-  };
-}
-
-function readElectronMediaPermissionState(
-  state: "not-determined" | "granted" | "denied" | "restricted" | "unknown"
-): PermissionState {
-  if (state === "restricted") {
-    return "denied";
-  }
-
-  return state;
 }
 
 function readFiniteNumber(value: unknown): number | undefined {
@@ -1279,26 +1254,6 @@ ipcMain.handle("skfiy:stop-task", async (event) => {
 
 ipcMain.handle("skfiy:get-permissions", async () => {
   return readPermissionsForRenderer({ helper: createDesktopHelper() });
-});
-
-ipcMain.handle("skfiy:get-permission-diagnostics", async () => {
-  const helper = createDesktopHelper();
-  const active = await readPermissionsForRenderer({ helper });
-
-  return readPermissionDiagnosticsForRenderer({
-    active,
-    appProcess: readAppProcessPermissions(),
-    helper: {
-      getPermissions: async () => active
-    },
-    identity: {
-      appPath: app.getAppPath(),
-      executablePath: process.execPath,
-      helperPath: resolveHelperPath(),
-      resourcesPath: process.resourcesPath,
-      isPackaged: app.isPackaged
-    }
-  });
 });
 
 ipcMain.handle("skfiy:get-desktop-session-diagnostics", async () => {

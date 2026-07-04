@@ -140,24 +140,6 @@ export interface PermissionSummary {
   accessibility: { state: PermissionState };
 }
 
-export interface PermissionDiagnostics {
-  active: PermissionSummary;
-  appProcess: PermissionSummary;
-  helperProcess: PermissionSummary;
-  mismatches: Array<{
-    permission: keyof PermissionSummary;
-    appProcess: PermissionState;
-    helperProcess: PermissionState;
-  }>;
-  identity: {
-    appPath: string;
-    executablePath: string;
-    helperPath: string;
-    resourcesPath: string;
-    isPackaged: boolean;
-  };
-}
-
 export interface DesktopSessionStatus {
   frontmostBundleId?: string;
   frontmostLocalizedName?: string;
@@ -223,7 +205,6 @@ export interface DesktopApi {
   denyTask: () => Promise<void>;
   stopTask: () => Promise<void>;
   getPermissions: () => Promise<PermissionSummary>;
-  getPermissionDiagnostics: () => Promise<PermissionDiagnostics>;
   getDesktopSessionDiagnostics: () => Promise<DesktopSessionDiagnostics>;
   openPermissionSettings: (permission: PermissionSettingsTarget) => Promise<void>;
   getStartupWarnings: () => Promise<StartupWarning[]>;
@@ -450,19 +431,6 @@ const fallbackApi: DesktopApi = {
   denyTask: async () => undefined,
   stopTask: async () => undefined,
   getPermissions: async () => UNKNOWN_PERMISSIONS,
-  getPermissionDiagnostics: async () => ({
-    active: UNKNOWN_PERMISSIONS,
-    appProcess: UNKNOWN_PERMISSIONS,
-    helperProcess: UNKNOWN_PERMISSIONS,
-    mismatches: [],
-    identity: {
-      appPath: "",
-      executablePath: "",
-      helperPath: "",
-      resourcesPath: "",
-      isPackaged: false
-    }
-  }),
   getDesktopSessionDiagnostics: async () => UNKNOWN_DESKTOP_SESSION_DIAGNOSTICS,
   openPermissionSettings: async () => undefined,
   getStartupWarnings: async () => [],
