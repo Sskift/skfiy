@@ -126,7 +126,6 @@ export async function readMoneyRunStatusForStatus(): Promise<Record<string, unkn
     }).observeSession(MONEY_RUN_SESSION_NAME);
 
     return createMoneyRunSnapshot({
-      activeTailPreview: { maxLength: 240, trim: true },
       extra: report.signals.some((signal) => signal.type === "no-session")
         ? {
             probeError: noSessionProbeError
@@ -177,14 +176,9 @@ function createMoneyRunProbeFailure({
 }
 
 function createMoneyRunSnapshot({
-  activeTailPreview = {},
   extra = {},
   report
 }: {
-  activeTailPreview?: {
-    maxLength?: number;
-    trim?: boolean;
-  };
   extra?: Record<string, unknown>;
   report: TmuxSupervisionReport;
 }): Record<string, unknown> {
@@ -196,7 +190,7 @@ function createMoneyRunSnapshot({
     source: MONEY_RUN_STATUS_SOURCE,
     mutatesSession: false,
     summary: report.summary,
-    ...(activePane ? { activePane: createActivePaneSummary(activePane, activeTailPreview) } : {}),
+    ...(activePane ? { activePane: createActivePaneSummary(activePane) } : {}),
     signals: report.signals,
     recommendation: report.recommendation,
     ...extra
@@ -204,22 +198,12 @@ function createMoneyRunSnapshot({
 }
 
 function createActivePaneSummary(
-  pane: TmuxPaneSummary,
-  options: { maxLength?: number; trim?: boolean }
+  pane: TmuxPaneSummary
 ): Record<string, unknown> {
   return {
     id: pane.id,
     windowName: pane.windowName,
     currentCommand: pane.currentCommand,
-    title: pane.title,
-    recentTailPreview: createTailPreview(pane.recentTail, options)
+    title: pane.title
   };
-}
-
-function createTailPreview(
-  value: string,
-  { maxLength = 240, trim = true }: { maxLength?: number; trim?: boolean }
-): string {
-  const preview = trim ? value.trim() : value;
-  return preview.length <= maxLength ? preview : `${preview.slice(0, maxLength)}...`;
 }
