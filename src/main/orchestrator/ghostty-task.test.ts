@@ -115,7 +115,6 @@ function createDesktopClient(): MockDesktopClient {
       controllable: true,
       frontmostBundleId: GHOSTTY_BUNDLE_ID,
       frontmostLocalizedName: "Ghostty",
-      frontmostProcessIdentifier: SHELL_PID,
       mainDisplayAsleep: false
     })),
     ocrImage: vi.fn(async (inputPath: string) => ({
@@ -326,7 +325,6 @@ describe("runGhosttyCommandTask", () => {
       controllable: false,
       frontmostBundleId: "com.apple.loginwindow",
       frontmostLocalizedName: "loginwindow",
-      frontmostProcessIdentifier: 591,
       mainDisplayAsleep: true
     });
 
@@ -340,7 +338,7 @@ describe("runGhosttyCommandTask", () => {
       {
         type: "verification_failed",
         stage: "desktop_session",
-        reason: "Main display is asleep and desktop session is locked by loginwindow (pid 591). Wake and unlock the Mac, then retry."
+        reason: "Main display is asleep and desktop session is locked by loginwindow. Wake and unlock the Mac, then retry."
       }
     ]);
     expect(client.executeAction).not.toHaveBeenCalled();

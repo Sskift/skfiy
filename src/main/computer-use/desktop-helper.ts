@@ -434,11 +434,6 @@ function readDesktopSessionStatus(
   };
   const frontmostBundleId = readOptionalString(record, "frontmostBundleId", commandName);
   const frontmostLocalizedName = readOptionalString(record, "frontmostLocalizedName", commandName);
-  const frontmostProcessIdentifier = readOptionalNumber(
-    record,
-    "frontmostProcessIdentifier",
-    commandName
-  );
   const mainDisplayAsleep = readOptionalBoolean(record, "mainDisplayAsleep", commandName);
 
   if (frontmostBundleId !== undefined) {
@@ -447,10 +442,6 @@ function readDesktopSessionStatus(
 
   if (frontmostLocalizedName !== undefined) {
     status.frontmostLocalizedName = frontmostLocalizedName;
-  }
-
-  if (frontmostProcessIdentifier !== undefined) {
-    status.frontmostProcessIdentifier = frontmostProcessIdentifier;
   }
 
   if (mainDisplayAsleep !== undefined) {

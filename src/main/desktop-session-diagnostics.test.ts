@@ -8,8 +8,7 @@ import type { DesktopSessionStatus } from "./computer-use/types";
 const LOGINWINDOW_STATUS: DesktopSessionStatus = {
   controllable: false,
   frontmostBundleId: "com.apple.loginwindow",
-  frontmostLocalizedName: "loginwindow",
-  frontmostProcessIdentifier: 591
+  frontmostLocalizedName: "loginwindow"
 };
 
 describe("readDesktopSessionDiagnosticsForRenderer", () => {
@@ -17,12 +16,12 @@ describe("readDesktopSessionDiagnosticsForRenderer", () => {
     [
       "loginwindow",
       LOGINWINDOW_STATUS,
-      "Desktop session is locked by loginwindow (pid 591). Unlock the Mac and keep the display awake, then retry."
+      "Desktop session is locked by loginwindow. Unlock the Mac and keep the display awake, then retry."
     ],
     [
       "sleeping loginwindow",
       { ...LOGINWINDOW_STATUS, mainDisplayAsleep: true },
-      "Main display is asleep and desktop session is locked by loginwindow (pid 591). Wake and unlock the Mac, then retry."
+      "Main display is asleep and desktop session is locked by loginwindow. Wake and unlock the Mac, then retry."
     ]
   ] satisfies Array<[string, DesktopSessionStatus, string]>)(
     "classifies %s as a desktop-session blocker",

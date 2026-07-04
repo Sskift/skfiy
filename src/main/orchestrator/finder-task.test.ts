@@ -281,7 +281,6 @@ describe("runFinderOrganizationTask", () => {
           controllable: false,
           frontmostBundleId: "com.apple.loginwindow",
           frontmostLocalizedName: "loginwindow",
-          frontmostProcessIdentifier: 591,
           mainDisplayAsleep: true
         })
       });
@@ -302,7 +301,7 @@ describe("runFinderOrganizationTask", () => {
       expect(events.at(-1)).toMatchObject({
         type: "verification_failed",
         stage: "desktop_session",
-        reason: "Main display is asleep and desktop session is locked by loginwindow (pid 591). Wake and unlock the Mac, then retry."
+        reason: "Main display is asleep and desktop session is locked by loginwindow. Wake and unlock the Mac, then retry."
       });
       expect(actions).toEqual([]);
       expect(await readdir(rootPath)).toEqual(ORIGINAL_FIXTURE_FILES);

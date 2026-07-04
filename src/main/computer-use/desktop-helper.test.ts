@@ -300,7 +300,6 @@ describe("DesktopHelperClient", () => {
         data: {
           frontmostBundleId: "com.apple.loginwindow",
           frontmostLocalizedName: "loginwindow",
-          frontmostProcessIdentifier: 123,
           mainDisplayAsleep: true,
           controllable: false
         }
@@ -310,7 +309,6 @@ describe("DesktopHelperClient", () => {
     await expect(client.getDesktopSessionStatus()).resolves.toEqual({
       frontmostBundleId: "com.apple.loginwindow",
       frontmostLocalizedName: "loginwindow",
-      frontmostProcessIdentifier: 123,
       mainDisplayAsleep: true,
       controllable: false
     });
