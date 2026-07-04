@@ -1,19 +1,13 @@
 # skfiy
 
-skfiy is a local-first macOS desktop pet that fronts a Background Agent, with a
-packaged CLI, local Dashboard, and adapters for validated local routes. The pet's
-primary job is ordinary assistant conversation through a selected provider
-(Codex, Claude Code, or Hermes). When the Background Agent explicitly asks
-skfiy for desktop control, skfiy turns that bounded intent into a permissioned
-Computer Use tool request, checks app policy, permissions, risk, and approval,
-and then records current turn state.
+skfiy is a local-first macOS desktop pet for a Background Agent. The pet chats
+through Codex, Claude Code, or Hermes; when the agent asks for desktop control,
+skfiy turns that bounded intent into a permissioned Computer Use request with
+app policy, permission, risk, approval, and current-turn state checks.
 
-The final Computer Use goal is broad desktop/app control. Ghostty,
-Chromium/Chrome, Finder, and tmux are the verified routes in the current Repair
-Gate; app-agnostic desktop primitives remain internal building blocks until a
-new route has an adapter contract, policy checks, and quiet validation.
-Generic visible-app control remains a staged readiness gap, not a permanent
-Computer Use boundary.
+The final Computer Use goal is broad desktop/app control. In the current Repair
+Gate, Ghostty, Chromium/Chrome, Finder, and tmux are the verified routes.
+Generic visible-app control is a staged readiness gap, not a permanent boundary.
 
 ## Documentation Map
 
@@ -35,27 +29,16 @@ Computer Use boundary.
 - Local-only execution; the helper does not send screenshots or command output
   to remote services by itself.
 
-## Desktop Pet Atlas
-
-The renderer maps main-process task states such as `idle`, `executing`,
-`waiting`, and `failed` to the bundled `skfiy-black-cat` atlas. Runtime skin
-import is not part of the Repair Gate surface.
-
 ## macOS Permissions
 
-The app needs two system permissions before it can execute Computer Use actions:
+Computer Use needs two system permissions:
 
 - **Screen Recording**: allows screenshots of the desktop or target window.
 - **Accessibility**: allows synthetic clicks, typing, key presses, and window
   focus changes.
 
-Open **System Settings > Privacy & Security** and grant these permissions to the
-compiled `skfiy.app` bundle used for local validation.
-
-Right-click the pet to view Screen Recording and Accessibility status, or to
-jump to the matching System Settings pane. skfiy only handles agent requests and
-authorized desktop actions; OS-level input methods remain outside the app and
-are not skfiy providers or product integrations.
+Grant them to the compiled `skfiy.app` bundle used for local validation. The
+pet settings panel shows current permission state and links to System Settings.
 
 Press `Escape` while the pet has focus, or `Control+Option+Shift+Escape`
 globally, to stop the current task turn.
@@ -66,7 +49,7 @@ The pet opens the Background Agent. The agent can answer, clarify, refuse, or
 ask skfiy to run a desktop-control intent. Computer Use is not a competing mode;
 it is the permissioned tool layer the agent calls for app control.
 
-By default the Background Agent uses Codex through `codex exec`. Configure the
+By default the Background Agent uses Codex through `codex exec`. Configure a
 provider explicitly when testing another CLI:
 
 - `SKFIY_ASSISTANT_AGENT=codex` to route pet chat through `codex exec`.
@@ -80,23 +63,12 @@ provider explicitly when testing another CLI:
 - `SKFIY_ASSISTANT_AGENT_TIMEOUT_MS=45000` to tune the bounded response wait.
 
 CLI providers are bounded, non-interactive answerers with the skfiy identity
-prompt injected. Codex runs read-only with `approval_policy="never"`, Claude
-Code runs in print mode with tools disabled, and Hermes uses bounded chat
-settings without `--oneshot` or `--yolo`. Providers must not execute desktop
-actions directly from pet chat; explicit app-control intents are admitted,
-checked, and executed by skfiy Computer Use orchestrators.
-
-Provider readiness is deliberately conservative. A discovered binary or version
-probe is reported as `version-ok`; only a bounded dry-run chat response is
-`chat-ready`. Auth, quota, or permission failures stay typed as provider
-blockers so the pet and Dashboard do not imply that a provider can answer when
-only the executable was found.
+prompt injected. Providers must not execute desktop actions directly from pet
+chat; explicit app-control intents are checked and executed by skfiy Computer
+Use orchestrators. Readiness only becomes `chat-ready` after a bounded dry-run
+chat response; auth, quota, or permission failures stay typed blockers.
 
 ## Safety Model
-
-skfiy treats each Computer Use turn as permissioned app control, with
-target-specific risk on top. Terminal control is currently the strictest adapter
-because shell commands can mutate the whole machine.
 
 For local pet and Computer Use validation, skfiy defaults to bypassing the
 per-turn app policy and risk approval pause so testers do not need to approve
@@ -115,14 +87,12 @@ helpers only.
 The local dashboard is an audit plane, not the primary pet UI. It binds to
 `127.0.0.1`, keeps tokens out of stdout by default, and first answers: can
 skfiy chat, can it see the current browser page, and is anything waiting on the
-user. Runtime and recovery detail lives below that scan.
+user. Runtime and recovery detail stays secondary.
 
 `skfiy status`, `skfiy doctor`, and Dashboard current state are based on live
-runtime, permission, provider, dashboard, and extension state. `skfiy status`
-also reports money-run readiness through a read-only tmux probe. Stale dashboard
-PID/build identity, stale runtime snapshots, stale Chrome heartbeats, locked
-sessions, missing TCC grants, Browser Context permission blockers, and provider
-auth blockers stay typed rather than becoming generic failures.
+runtime, permission, provider, dashboard, extension, and read-only money-run
+state. Stale or blocked state stays typed rather than becoming a generic
+failure.
 
 The Chrome extension path is an enhanced Browser Context and browser-control
 channel, not a replacement for OS Accessibility or Screen Recording. The MV3

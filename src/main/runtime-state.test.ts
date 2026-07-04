@@ -9,18 +9,14 @@ import {
 
 const HOME_DIR = "/Users/tester";
 
-function createIo(files: Record<string, string>) {
-  return {
-    exists: (targetPath: string) => Object.hasOwn(files, targetPath),
-    readFile: (targetPath: string) => files[targetPath]
-  };
-}
-
 function createSummary(files: Record<string, string>, generatedAt = "2026-06-20T00:00:00.000Z") {
   return createRuntimeState({
     homeDir: HOME_DIR,
     generatedAt,
-    io: createIo(files)
+    io: {
+      exists: (targetPath: string) => Object.hasOwn(files, targetPath),
+      readFile: (targetPath: string) => files[targetPath]
+    }
   });
 }
 

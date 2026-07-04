@@ -11,7 +11,7 @@ describe("DashboardBrowserSection", () => {
     }));
 
     render(<DashboardBrowserSection
-      chromeControl={createChromeControl()}
+      chromeControl={chromeControl}
       onRefresh={vi.fn(async () => undefined)}
       onRunChromeAccessRecovery={onRunChromeAccessRecovery}
     />);
@@ -27,43 +27,38 @@ describe("DashboardBrowserSection", () => {
   });
 });
 
-function createChromeControl(
-  overrides: Partial<DashboardChromeControlState> = {}
-): DashboardChromeControlState {
-  return {
-    label: "blocked_by_chrome_host_permission",
-    host: "mew-test.bytedance.net",
-    tabId: 1782098572,
-    extensionId: "plcpkkhlcacihjfohlojdknnkademlno",
-    liveConnection: "connected",
-    nativeHostState: "installed",
+const chromeControl: DashboardChromeControlState = {
+  label: "blocked_by_chrome_host_permission",
+  host: "mew-test.bytedance.net",
+  tabId: 1782098572,
+  extensionId: "plcpkkhlcacihjfohlojdknnkademlno",
+  liveConnection: "connected",
+  nativeHostState: "installed",
+  tone: "danger",
+  actionable: false,
+  reason: "Chrome host permission missing",
+  contentScript: "loaded",
+  siteAccessLane: "missing",
+  capturePermissionLane: "missing",
+  screenshotLane: "screenshot needs permission",
+  browserContext: {
+    state: "blocked",
+    label: "blocked",
     tone: "danger",
-    actionable: false,
     reason: "Chrome host permission missing",
-    contentScript: "loaded",
-    siteAccessLane: "missing",
-    capturePermissionLane: "missing",
-    screenshotLane: "screenshot needs permission",
-    browserContext: {
-      state: "blocked",
-      label: "blocked",
-      tone: "danger",
-      reason: "Chrome host permission missing",
-      nextAction: "Open access page."
-    },
-    browserContextAccessSteps: [
-      {
-        id: "open-skfiy-chrome-popup",
-        label: "Open access page",
-        detail: "Click Grant https://mew-test.bytedance.net/* + <all_urls> and observe.",
-        tone: "warning"
-      }
-    ],
-    hostPolicy: {
-      state: "configured",
-      defaultMode: "ask",
-      tone: "success"
-    },
-    ...overrides
-  };
-}
+    nextAction: "Open access page."
+  },
+  browserContextAccessSteps: [
+    {
+      id: "open-skfiy-chrome-popup",
+      label: "Open access page",
+      detail: "Click Grant https://mew-test.bytedance.net/* + <all_urls> and observe.",
+      tone: "warning"
+    }
+  ],
+  hostPolicy: {
+    state: "configured",
+    defaultMode: "ask",
+    tone: "success"
+  }
+};
