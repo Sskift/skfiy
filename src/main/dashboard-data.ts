@@ -18,6 +18,9 @@ import {
 } from "./dashboard-browser-context-status.js";
 import { createDashboardAlerts } from "./dashboard-alerts.js";
 import {
+  summarizeChromeHostPolicyState
+} from "./chrome-host-policy.js";
+import {
   createWorkspaceChromeExtensionStatus,
   readWorkspaceChromeExtensionConnection,
   readWorkspaceChromeHostPolicy,
@@ -545,6 +548,7 @@ function sanitizeDashboardChromeExtensionStatus(
 
   return {
     ...pickDefinedFields(extension, DASHBOARD_EXTENSION_OUTPUT_FIELDS),
+    hostPolicy: summarizeChromeHostPolicyState(readRecord(extension.hostPolicy)),
     ...(connection ? { connection } : {})
   };
 }

@@ -37,6 +37,13 @@ describe("dashboard snapshot data", () => {
       status: createPageControlStatus({
         extension: {
           state: "connected",
+          hostPolicy: {
+            state: "configured",
+            policy: {
+              defaultMode: "ask",
+              allowedHosts: ["private-policy-host.test"]
+            }
+          },
           untrustedPayload: {
             visibleText: "token=untrusted-payload"
           },
@@ -63,6 +70,15 @@ describe("dashboard snapshot data", () => {
     expect(JSON.stringify(snapshot)).not.toContain("visibleText");
     expect(JSON.stringify(snapshot)).not.toContain("page-secret");
     expect(JSON.stringify(snapshot)).not.toContain("untrusted-payload");
+    expect(snapshot.runtimeHealth.extension).toMatchObject({
+      hostPolicy: {
+        state: "configured",
+        policy: {
+          allowedHostCount: 1
+        }
+      }
+    });
+    expect(JSON.stringify(snapshot)).not.toContain("private-policy-host.test");
     expect(JSON.stringify(snapshot)).not.toContain("token=");
   });
 

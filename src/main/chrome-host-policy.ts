@@ -241,6 +241,29 @@ export function normalizeChromeHostPolicy(value: unknown): ChromeHostPolicy {
   };
 }
 
+export function summarizeChromeHostPolicyState(
+  value: ChromeHostPolicyState | Record<string, unknown> | undefined
+): Record<string, unknown> | undefined {
+  const record = readRecord(value);
+  if (!record) {
+    return undefined;
+  }
+
+  const policy = normalizeChromeHostPolicy(record.policy);
+
+  return {
+    schemaVersion: 1,
+    state: typeof record.state === "string" ? record.state : "unknown",
+    ...(typeof record.reason === "string" ? { reason: record.reason } : {}),
+    policy: {
+      defaultMode: policy.defaultMode,
+      allowedHostCount: policy.allowedHosts.length,
+      currentTurnGrantCount: policy.currentTurnGrants.length,
+      blockedHostCount: policy.blockedHosts.length
+    }
+  };
+}
+
 export function decideChromeHostPolicy(
   policy: ChromeHostPolicy,
   hostOrUrl: unknown,

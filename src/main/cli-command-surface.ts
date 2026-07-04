@@ -38,6 +38,7 @@ import {
   normalizeChromeHostPolicyAction,
   readChromeHostPolicyState,
   resetChromeHostPolicyState,
+  summarizeChromeHostPolicyState,
   writeChromeHostPolicyState,
   type ChromeHostPolicyAction,
   type ChromeHostPolicyState
@@ -1068,9 +1069,9 @@ function createDoctorOutput({
       },
       chrome: {
         extensionIds: statusInput.extensionIds,
-        extension: extension ?? { state: "unknown" },
+        extension: extension ? sanitizeChromeExtensionStatusForOutput(extension) : { state: "unknown" },
         nativeHost: sanitizeNativeHostStatusForOutput(nativeHost) ?? { state: "unknown" },
-        hostPolicy,
+        hostPolicy: summarizeChromeHostPolicyState(hostPolicy),
         pageSafety: pageSafety ?? createChromePageSafetyCapability({
           extensionState: "unknown",
           nativeHostState: readString(nativeHost?.state) ?? "unknown",
@@ -1148,10 +1149,14 @@ function sanitizeCliStatusForOutput<TStatus extends Record<string, unknown>>(
   status: TStatus
 ): Record<string, unknown> {
   const readiness = readRecord(status.readiness);
+  const extension = readRecord(status.extension);
   const nativeHost = readRecord(status.nativeHost);
 
   return {
     ...status,
+    ...(extension
+      ? { extension: sanitizeChromeExtensionStatusForOutput(extension) }
+      : {}),
     ...(readiness
       ? {
           readiness: compactRecord({
@@ -1820,7 +1825,7 @@ function sanitizeChromeExtensionStatusForOutput(
     nextAction: readString(extension.nextAction),
     pageSafety: readRecord(extension.pageSafety),
     pageControl: readRecord(extension.pageControl),
-    hostPolicy: readRecord(extension.hostPolicy),
+    hostPolicy: summarizeChromeHostPolicyState(readRecord(extension.hostPolicy)),
     ...(connection ? { connection } : {})
   });
 }
@@ -1867,7 +1872,7 @@ function createChromeExtensionStatusWithPageCapabilities(
     };
   }
 ): Record<string, unknown> {
-  const currentExtension = sanitizeChromeExtensionStatusForOutput(extension);
+  const currentExtension = extension;
   const pageSafety = readRecord(extension.pageSafety)
     ?? createChromePageSafetyCapability({
       extensionState: readString(extension.state) ?? "unknown",

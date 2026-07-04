@@ -392,6 +392,9 @@ describe("CLI command surface", () => {
       extension: {
         state: "connected",
         liveConnection: "connected",
+        hostPolicy: createChromeHostPolicy({
+          allowedHosts: ["private-policy-host.test"]
+        }),
         pageControl: createReadyPageControl({ source: "extension.pageControl" })
       },
       nativeHost: {
@@ -419,6 +422,12 @@ describe("CLI command surface", () => {
       dashboard: { state: "running" },
       extension: {
         state: "connected",
+        hostPolicy: {
+          state: "configured",
+          policy: {
+            allowedHostCount: 1
+          }
+        },
         pageControl: { state: "ready" }
       },
       moneyRun: {
@@ -432,6 +441,7 @@ describe("CLI command surface", () => {
       }
     });
     expect(output.readiness).not.toHaveProperty("checks");
+    expect(JSON.stringify(output)).not.toContain("private-policy-host.test");
     expect(stdout).not.toContain("token=");
   });
 
@@ -936,7 +946,9 @@ describe("CLI command surface", () => {
       chrome: {
         extension: { state: "native-host-missing" },
         nativeHost: { state: "missing" },
-        hostPolicy: { path: CHROME_HOST_POLICY_PATH },
+        hostPolicy: {
+          state: "unknown"
+        },
         pageSafety: { state: "needs-action" }
       }
     });

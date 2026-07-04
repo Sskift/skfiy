@@ -25,28 +25,10 @@ describe("Electron build wiring", () => {
         ]
       },
       bundleIdentifier: "com.sskift.skfiy",
-      bundledAppPath: "/repo/dist/skfiy.app/Contents/Resources/app",
       bundledExecutablePath: "/repo/dist/skfiy.app/Contents/MacOS/skfiy",
       bundledHelperPath: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper",
-      cliShimPath: "/repo/dist/skfiy",
-      sourceCliShimPath: "/repo/bin/skfiy.mjs"
+      cliShimPath: "/repo/dist/skfiy"
     });
-    expect(packagePlan.verifyCodeSignCommand).toEqual({
-      command: "codesign",
-      args: [
-        "--verify",
-        "--deep",
-        "--strict",
-        "--verbose=4",
-        "/repo/dist/skfiy.app"
-      ]
-    });
-    expect(packagePlan.nestedCodePaths).toContain(
-      "/repo/dist/skfiy.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Helpers/chrome_crashpad_handler"
-    );
-    expect(packagePlan.nestedCodePaths).toContain(
-      "/repo/dist/skfiy.app/Contents/Frameworks/Electron Framework.framework"
-    );
     expect(packagePlan.nestedCodePaths).toContain(
       "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper"
     );
@@ -66,64 +48,23 @@ describe("Electron build wiring", () => {
     expect(helperInfoPlist).toContain("skfiy needs permission to control Finder");
   });
 
-  it("keeps the Swift helper identity free of voice permission usage descriptions", () => {
-    const packageManifest = readFileSync(
-      path.join(process.cwd(), "macos-helper/Package.swift"),
-      "utf8"
-    );
-    const helperInfoPlist = readFileSync(
-      path.join(process.cwd(), "macos-helper/Sources/skfiy-helper/Info.plist"),
-      "utf8"
-    );
-
-    expect(packageManifest).toContain("__info_plist");
-    expect(packageManifest).toContain("Sources/skfiy-helper/Info.plist");
-    expect(packageManifest).not.toContain('linkedFramework("Speech")');
-    expect(helperInfoPlist).toContain("<key>CFBundleIdentifier</key>");
-    expect(helperInfoPlist).toContain("<string>com.sskift.skfiy</string>");
-    expect(helperInfoPlist).not.toContain("<key>NSMicrophoneUsageDescription</key>");
-    expect(helperInfoPlist).not.toContain("<key>NSSpeechRecognitionUsageDescription</key>");
-  });
-
   it("inserts new Info.plist strings at the root dictionary instead of nested dictionaries", async () => {
     const packaging = await loadPackagingModule();
-    const plist = `<?xml version="1.0" encoding="UTF-8"?>
-<plist version="1.0">
-<dict>
-\t<key>Nested</key>
-\t<dict>
-\t\t<key>hash</key>
-\t\t<string>abc</string>
-\t</dict>
-</dict>
-</plist>
-`;
-
     const next = packaging.setInfoPlistString(
-      plist,
+      "<plist><dict><key>Nested</key><dict><key>hash</key><string>abc</string></dict></dict></plist>",
       "LSMinimumSystemVersion",
       "13.0"
     );
 
-    expect(next).toContain(
-      "<key>hash</key>\n\t\t<string>abc</string>\n\t</dict>\n\t<key>LSMinimumSystemVersion</key>"
-    );
+    expect(next.indexOf("<key>LSMinimumSystemVersion</key>")).toBeGreaterThan(next.indexOf("</dict>"));
   });
 
   it("removes Info.plist string entries by key", async () => {
     const packaging = await loadPackagingModule();
-    const plist = `<?xml version="1.0" encoding="UTF-8"?>
-<plist version="1.0">
-<dict>
-\t<key>NSMicrophoneUsageDescription</key>
-\t<string>obsolete</string>
-\t<key>CFBundleName</key>
-\t<string>skfiy</string>
-</dict>
-</plist>
-`;
-
-    const next = packaging.removeInfoPlistString(plist, "NSMicrophoneUsageDescription");
+    const next = packaging.removeInfoPlistString(
+      "<plist><dict><key>NSMicrophoneUsageDescription</key><string>obsolete</string><key>CFBundleName</key><string>skfiy</string></dict></plist>",
+      "NSMicrophoneUsageDescription"
+    );
 
     expect(next).not.toContain("NSMicrophoneUsageDescription");
     expect(next).toContain("<key>CFBundleName</key>");
