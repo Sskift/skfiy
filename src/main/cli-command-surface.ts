@@ -1667,8 +1667,7 @@ function createPageControlReadinessBlocker(pageControl: Record<string, unknown>)
     code,
     message: readString(pageControl.reason)
       ?? "Chrome extension pageControl readiness has not been proven.",
-    state,
-    source: readString(pageControl.source) ?? "unknown"
+    state
   });
 }
 
@@ -2024,11 +2023,8 @@ function normalizeChromePageControlCapability({
   const existing = readDashboardPageControlRecordFromExtension(extension, readRecord(connection));
 
   if (existing) {
-    const summary = createDashboardPageControlSummary(existing.record, existing.source) ?? {};
-    const { capable: _capable, ...reported } = {
-      ...existing.record,
-      ...summary
-    };
+    const summary = createDashboardPageControlSummary(existing) ?? {};
+    const { capable: _capable, ...reported } = summary;
     const state = readString(reported.state) ?? "not-probed";
 
     return {
@@ -2036,8 +2032,7 @@ function normalizeChromePageControlCapability({
       schemaVersion: 1,
       capability: CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY,
       state,
-      source: readString(reported.source) ?? existing.source,
-      nextAction: readDashboardPageControlOperatorNextAction(existing.record, {
+      nextAction: readDashboardPageControlOperatorNextAction(existing, {
         state,
         readyAction: "Chrome extension page control is ready for the current page.",
         fallbackAction: `Refresh the skfiy Chrome extension, then rerun \`${formatCommandLine([

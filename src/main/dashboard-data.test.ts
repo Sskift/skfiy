@@ -44,7 +44,6 @@ describe("dashboard snapshot data", () => {
             url: "https://example.test/form",
             title: "Example Form",
             visibleText: "token=page-secret should not be exposed",
-            observedAt: "2026-06-23T00:00:00.000Z",
             pageControl: {
               state: "ready"
             }
@@ -57,10 +56,8 @@ describe("dashboard snapshot data", () => {
       browserContext: {
         schemaVersion: 1,
         state: "ready",
-        source: "runtime-health",
         url: "https://example.test/form",
-        title: "Example Form",
-        observedAt: "2026-06-23T00:00:00.000Z"
+        title: "Example Form"
       }
     });
     expect(JSON.stringify(snapshot)).not.toContain("visibleText");
@@ -179,11 +176,9 @@ describe("dashboard snapshot data", () => {
             schemaVersion: 1,
             state: "ready",
             reason: "Content script loaded and DOM controls are available.",
-            source: "extension-diagnostics",
             activeTab: {
               state: "available",
               tabId: 7,
-              windowId: 1,
               host: "example.test",
               scheme: "https"
             },
@@ -208,7 +203,6 @@ describe("dashboard snapshot data", () => {
       state: "connected",
       pageControl: {
         state: "ready",
-        source: "runtime-health",
         capable: true,
         activeTab: {
           host: "example.test"
@@ -243,7 +237,6 @@ describe("dashboard snapshot data", () => {
       state: "connected",
       pageControl: {
         state: "not-probed",
-        source: "dashboard-empty",
         capable: false,
         nextAction: "Probe pageControl readiness from Chrome extension diagnostics."
       }
@@ -266,7 +259,6 @@ describe("dashboard snapshot data", () => {
             schemaVersion: 1,
             state: "blocked_by_host_policy",
             reason: "Host policy has not allowed this page.",
-            source: "extension-diagnostics",
             capabilities: {
               domActions: false,
               screenshot: false,

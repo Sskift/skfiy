@@ -242,8 +242,7 @@ export function readWorkspaceChromeExtensionConnection({
       ...heartbeat,
       state: baseStatus.state,
       observedAt: baseStatus.observedAt
-    }),
-    "runtime-heartbeat"
+    })
   );
 
   return {

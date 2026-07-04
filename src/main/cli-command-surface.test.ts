@@ -206,11 +206,9 @@ function createHostPolicyBlockedPageControl({
     capable: false,
     state: "blocked_by_host_policy",
     reason: "Host policy has not allowed this page.",
-    source: "extension.connection.pageControl",
     activeTab: {
       state: "available",
       tabId: 42,
-      windowId: 7,
       ...(scheme ? { scheme } : {}),
       host
     },
@@ -625,8 +623,7 @@ describe("CLI command surface", () => {
         state: "ready"
       },
       pageControl: {
-        state: "needs-action",
-        source: "cli-status-derived"
+        state: "needs-action"
       }
     });
     expect(statusOutput.readiness.checks.extension).toMatchObject({
@@ -832,9 +829,7 @@ describe("CLI command surface", () => {
         diagnostics: {
           currentTab: {
             state: "available",
-            pageControl: createReadyPageControl({
-              source: "extension.diagnostics.currentTab.pageControl"
-            })
+            pageControl: createReadyPageControl()
           }
         }
       }
@@ -856,8 +851,7 @@ describe("CLI command surface", () => {
       pageControl: true
     });
     expect(statusOutput.readiness.checks.extension.pageControl).toMatchObject({
-      state: "ready",
-      source: "extension.diagnostics.currentTab.pageControl"
+      state: "ready"
     });
     expect(doctorOutput).toMatchObject({
       result: "ok",

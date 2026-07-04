@@ -36,7 +36,6 @@ export function readDashboardBrowserContextStatus(
   return {
     schemaVersion: 1,
     state: readDashboardBrowserContextProductState(context.state),
-    source: "dashboard-empty",
     reason: context.reason,
     nextAction: context.nextAction
   };
@@ -48,8 +47,7 @@ function readDashboardBrowserContextFromRuntime(
   const extension = readRecord(runtimeHealth.extension);
   const connection = readRecord(extension?.connection);
   const directContext = createDashboardBrowserContextSummary(
-    readRecord(extension?.browserContext) ?? readRecord(connection?.browserContext),
-    "runtime-health"
+    readRecord(extension?.browserContext) ?? readRecord(connection?.browserContext)
   );
   if (directContext) {
     return directContext;
@@ -68,12 +66,11 @@ function readDashboardBrowserContextFromRuntime(
     pageControl: readRecord(extension?.pageControl) ?? readRecord(connection?.pageControl),
     pageObservation: readRecord(extension?.pageObservation) ?? readRecord(connection?.pageObservation),
     latestCommand: readRecord(extension?.latestCommand) ?? readRecord(connection?.latestCommand)
-  }), "runtime-health");
+  }));
 }
 
 export function createDashboardBrowserContextSummary(
-  raw: unknown,
-  source: string
+  raw: unknown
 ): Record<string, unknown> | undefined {
   if (!readRecord(raw)) {
     return undefined;
@@ -83,10 +80,8 @@ export function createDashboardBrowserContextSummary(
   return {
     schemaVersion: 1,
     state: readDashboardBrowserContextProductState(context.state),
-    source,
     ...(context.url ? { url: context.url } : {}),
     ...(context.title ? { title: context.title } : {}),
-    ...(context.observedAt ? { observedAt: context.observedAt } : {}),
     ...(context.reason ? { reason: context.reason } : {}),
     ...(context.nextAction ? { nextAction: context.nextAction } : {})
   };
@@ -125,43 +120,34 @@ function readDashboardPageControlFromRuntime(
   );
 
   return candidate
-    ? createDashboardPageControlSummary(candidate.record, "runtime-health")
+    ? createDashboardPageControlSummary(candidate)
     : undefined;
 }
 
 export function readDashboardPageControlRecordFromExtension(
   extension: Record<string, unknown>,
   connection?: Record<string, unknown>
-): { record: Record<string, unknown>; source: string } | undefined {
+): Record<string, unknown> | undefined {
   const diagnostics = readRecord(extension.diagnostics);
 
   return readDashboardPageControlRecordFromCandidates([
-    { value: extension.pageControl, source: "extension.pageControl" },
-    { value: connection?.pageControl, source: "extension.connection.pageControl" },
-    { value: diagnostics?.pageControl, source: "extension.diagnostics.pageControl" },
-    {
-      value: readRecord(diagnostics?.currentTab)?.pageControl,
-      source: "extension.diagnostics.currentTab.pageControl"
-    },
-    {
-      value: readRecord(diagnostics?.session)?.pageControl,
-      source: "extension.diagnostics.session.pageControl"
-    },
-    { value: readRecord(extension.currentTab)?.pageControl, source: "extension.currentTab.pageControl" },
-    { value: readRecord(extension.session)?.pageControl, source: "extension.session.pageControl" }
+    extension.pageControl,
+    connection?.pageControl,
+    diagnostics?.pageControl,
+    readRecord(diagnostics?.currentTab)?.pageControl,
+    readRecord(diagnostics?.session)?.pageControl,
+    readRecord(extension.currentTab)?.pageControl,
+    readRecord(extension.session)?.pageControl
   ]);
 }
 
 function readDashboardPageControlRecordFromCandidates(
-  candidates: Array<{ value: unknown; source: string }>
-): { record: Record<string, unknown>; source: string } | undefined {
+  candidates: unknown[]
+): Record<string, unknown> | undefined {
   for (const candidate of candidates) {
-    const record = readRecord(candidate.value);
+    const record = readRecord(candidate);
     if (record) {
-      return {
-        record,
-        source: readNonEmptyStringValue(record.source) ?? candidate.source
-      };
+      return record;
     }
   }
 
@@ -169,8 +155,7 @@ function readDashboardPageControlRecordFromCandidates(
 }
 
 export function createDashboardPageControlSummary(
-  pageControl: Record<string, unknown> | undefined,
-  source: string
+  pageControl: Record<string, unknown> | undefined
 ): Record<string, unknown> | undefined {
   if (!pageControl) {
     return undefined;
@@ -181,7 +166,9 @@ export function createDashboardPageControlSummary(
   const activeTab = readDashboardPageControlActiveTab(readRecord(pageControl.activeTab));
   const contentScript = readDashboardPageControlContentScript(readRecord(pageControl.contentScript));
   const blockers = readDashboardPageControlBlockers(pageControl.blockers);
-  const counts = readDashboardPageControlCounts(readRecord(pageControl.counts));
+  const hostPolicy = readDashboardPageControlHostPolicy(readRecord(pageControl.hostPolicy));
+  const chromeHostPermission = readDashboardPageControlPermission(readRecord(pageControl.chromeHostPermission));
+  const chromeCapturePermission = readDashboardPageControlPermission(readRecord(pageControl.chromeCapturePermission));
   const reason = readNonEmptyStringValue(pageControl.reason)
     ?? readNonEmptyStringValue(blockers[0]?.message)
     ?? readNonEmptyStringValue(blockers[0]?.reason)
@@ -194,7 +181,6 @@ export function createDashboardPageControlSummary(
   return {
     schemaVersion: typeof pageControl.schemaVersion === "number" ? pageControl.schemaVersion : 1,
     state,
-    source,
     capable: typeof pageControl.capable === "boolean"
       ? pageControl.capable
       : isDashboardPageControlCapable(state, capabilities),
@@ -202,10 +188,11 @@ export function createDashboardPageControlSummary(
     ...(nextAction ? { nextAction } : {}),
     ...(activeTab ? { activeTab } : {}),
     ...(contentScript ? { contentScript } : {}),
+    ...(hostPolicy ? { hostPolicy } : {}),
+    ...(chromeHostPermission ? { chromeHostPermission } : {}),
+    ...(chromeCapturePermission ? { chromeCapturePermission } : {}),
     capabilities,
-    ...(blockers.length > 0 ? { blockers } : {}),
-    ...(counts ? { counts } : {}),
-    ...(typeof pageControl.observedAt === "string" ? { observedAt: pageControl.observedAt } : {})
+    ...(blockers.length > 0 ? { blockers } : {})
   };
 }
 
@@ -213,7 +200,6 @@ function createDashboardPageControlNotProbed(): Record<string, unknown> {
   return {
     schemaVersion: 1,
     state: "not-probed",
-    source: "dashboard-empty",
     capable: false,
     reason: "Chrome pageControl readiness has not been probed yet.",
     capabilities: {},
@@ -256,7 +242,6 @@ function readDashboardPageControlActiveTab(
   const summary: Record<string, unknown> = {
     ...(typeof activeTab.state === "string" ? { state: activeTab.state } : {}),
     ...(Number.isInteger(activeTab.tabId) ? { tabId: activeTab.tabId } : {}),
-    ...(Number.isInteger(activeTab.windowId) ? { windowId: activeTab.windowId } : {}),
     ...(typeof activeTab.host === "string" ? { host: activeTab.host } : {}),
     ...(typeof activeTab.scheme === "string" ? { scheme: activeTab.scheme } : {})
   };
@@ -272,9 +257,7 @@ function readDashboardPageControlContentScript(
   }
 
   const summary: Record<string, unknown> = {
-    ...(typeof contentScript.state === "string" ? { state: contentScript.state } : {}),
-    ...(typeof contentScript.reason === "string" ? { reason: contentScript.reason } : {}),
-    ...(typeof contentScript.lastError === "string" ? { lastError: contentScript.lastError } : {})
+    ...(typeof contentScript.state === "string" ? { state: contentScript.state } : {})
   };
 
   return Object.keys(summary).length > 0 ? summary : undefined;
@@ -294,24 +277,38 @@ function readDashboardPageControlBlockers(value: unknown): Array<Record<string, 
     : [];
 }
 
-function readDashboardPageControlCounts(
-  counts: Record<string, unknown> | undefined
+function readDashboardPageControlHostPolicy(
+  hostPolicy: Record<string, unknown> | undefined
 ): Record<string, unknown> | undefined {
-  if (!counts) {
+  if (!hostPolicy) {
     return undefined;
   }
 
-  const summary = [
-    "interactiveElements",
-    "forms",
-    "fillableForms",
-    "sensitiveForms"
-  ].reduce<Record<string, unknown>>((record, key) => {
-    if (Number.isFinite(counts[key])) {
-      record[key] = counts[key];
-    }
-    return record;
-  }, {});
+  const summary: Record<string, unknown> = {
+    ...(typeof hostPolicy.decision === "string" ? { decision: hostPolicy.decision } : {}),
+    ...(typeof hostPolicy.reason === "string" ? { reason: hostPolicy.reason } : {})
+  };
+
+  return Object.keys(summary).length > 0 ? summary : undefined;
+}
+
+function readDashboardPageControlPermission(
+  permission: Record<string, unknown> | undefined
+): Record<string, unknown> | undefined {
+  if (!permission) {
+    return undefined;
+  }
+
+  const origins = Array.isArray(permission.origins)
+    ? permission.origins.filter((origin): origin is string => typeof origin === "string" && origin.length > 0)
+    : [];
+  const summary: Record<string, unknown> = {
+    ...(typeof permission.state === "string" ? { state: permission.state } : {}),
+    ...(typeof permission.reason === "string" ? { reason: permission.reason } : {}),
+    ...(typeof permission.host === "string" ? { host: permission.host } : {}),
+    ...(typeof permission.origin === "string" ? { origin: permission.origin } : {}),
+    ...(origins.length > 0 ? { origins } : {})
+  };
 
   return Object.keys(summary).length > 0 ? summary : undefined;
 }
