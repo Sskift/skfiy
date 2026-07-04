@@ -21,8 +21,7 @@ describe("createTurnReplayStore", () => {
     recordPwdStarted(store);
     store.recordComputerUseEvent({
       type: "app_activated",
-      appName: "Ghostty",
-      bundleId: "com.mitchellh.ghostty"
+      appName: "Ghostty"
     });
     store.recordTaskEvent({
       status: "executing",
@@ -43,7 +42,6 @@ describe("createTurnReplayStore", () => {
         command: "pwd",
         risk: { level: "low" },
         targetApp: "Ghostty",
-        targetBundleId: "com.mitchellh.ghostty",
         outcome: "completed"
       },
       latestTaskEvent: { status: "completed", message: "Command submitted to Ghostty." }
@@ -74,50 +72,33 @@ describe("createTurnReplayStore", () => {
     expect(store.getReplay()?.transcript.outcome).toBe("failed");
   });
 
-  it("keeps turn/tool lifecycle identity across approval and completion", () => {
+  it("keeps approval state across tool lifecycle events", () => {
     const store = createTurnReplayStore();
 
     store.startTurn();
     store.recordComputerUseEvent({
       type: "tool_call",
-      turnId: "turn-agent-1",
-      toolCallId: "turn-agent-1-tool-1",
       command: "在 Ghostty 执行 pwd",
-      route: "ghostty",
       status: "planned"
     });
     store.recordTaskEvent({
       status: "planned",
-      command: "在 Ghostty 执行 pwd",
-      turnId: "turn-agent-1",
-      toolCallId: "turn-agent-1-tool-1",
-      route: "ghostty"
+      command: "在 Ghostty 执行 pwd"
     });
     store.recordComputerUseEvent({
       type: "approval_decision",
-      turnId: "turn-agent-1",
-      toolCallId: "turn-agent-1-tool-1",
       command: "在 Ghostty 执行 pwd",
-      route: "ghostty",
-      decision: "bypassed",
-      reason: "Local validation bypass enabled."
+      decision: "bypassed"
     });
     store.recordComputerUseEvent({
       type: "tool_result",
-      turnId: "turn-agent-1",
-      toolCallId: "turn-agent-1-tool-1",
       command: "在 Ghostty 执行 pwd",
-      route: "ghostty",
-      status: "completed",
-      summary: "Ghostty command completed."
+      status: "completed"
     });
     store.recordTaskEvent({
       status: "completed",
       message: "Ghostty command completed.",
-      command: "在 Ghostty 执行 pwd",
-      turnId: "turn-agent-1",
-      toolCallId: "turn-agent-1-tool-1",
-      route: "ghostty"
+      command: "在 Ghostty 执行 pwd"
     });
 
     expect(store.getReplay()).toMatchObject({
@@ -129,10 +110,7 @@ describe("createTurnReplayStore", () => {
       latestTaskEvent: {
         status: "completed",
         message: "Ghostty command completed.",
-        command: "在 Ghostty 执行 pwd",
-        turnId: "turn-agent-1",
-        toolCallId: "turn-agent-1-tool-1",
-        route: "ghostty"
+        command: "在 Ghostty 执行 pwd"
       }
     });
   });

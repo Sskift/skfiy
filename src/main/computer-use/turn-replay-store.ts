@@ -20,32 +20,21 @@ export type TurnReplayComputerUseEvent =
   | { type: "approval_required"; command: string; risk: RiskDecision }
   | {
     type: "tool_call";
-    turnId: string;
-    toolCallId: string;
     command: string;
-    route: string;
     status: "planned" | "approval_required" | "running" | "completed" | "denied" | "blocked" | "failed" | "cancelled";
   }
   | {
     type: "approval_decision";
-    turnId: string;
-    toolCallId: string;
     command: string;
-    route: string;
     decision: "approved" | "denied" | "bypassed";
-    reason?: string;
   }
   | {
     type: "tool_result";
-    turnId: string;
-    toolCallId: string;
     command: string;
-    route: string;
     status: "completed" | "denied" | "blocked" | "failed" | "cancelled";
-    summary?: string;
   }
-  | { type: "session_opened"; appName: string; title: string; pid: number }
-  | { type: "app_activated"; appName: string; bundleId: string; pid?: number }
+  | { type: "session_opened"; appName: string }
+  | { type: "app_activated"; appName: string }
   | { type: "verification_failed"; stage: string; reason: string }
   | {
     type: "plan_confirmation_required";
@@ -75,9 +64,6 @@ export interface TurnReplayTaskEvent {
   status: TurnReplayTaskStatus;
   message?: string;
   command?: string;
-  turnId?: string;
-  toolCallId?: string;
-  route?: string;
 }
 
 export type TurnReplayOutcome =
@@ -96,7 +82,6 @@ export interface TurnReplayTranscript {
   approvalRequired: boolean;
   approvalState?: "approved" | "denied" | "bypassed";
   targetApp?: string;
-  targetBundleId?: string;
   outcome: TurnReplayOutcome;
 }
 
@@ -228,7 +213,6 @@ function applyComputerUseEvent(
       break;
     case "app_activated":
       transcript.targetApp = event.appName;
-      transcript.targetBundleId = event.bundleId;
       break;
     case "session_opened":
       transcript.targetApp = event.appName;

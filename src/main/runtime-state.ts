@@ -358,17 +358,12 @@ export function summarizeRuntimeCurrentTurn(currentTurn: Record<string, unknown>
     source: readSanitizedString(currentTurn.source) ?? "runtime-snapshot",
     command: readSanitizedString(currentTurn.command),
     targetApp: readSanitizedString(currentTurn.targetApp),
-    targetBundleId: readString(currentTurn.targetBundleId),
     risk: readString(currentTurn.risk),
     approvalRequired: readBoolean(currentTurn.approvalRequired),
     approvalState: readString(currentTurn.approvalState),
     stopState: readString(currentTurn.stopState),
     updateSource: readString(currentTurn.updateSource),
-    latestMessage: readSanitizedString(currentTurn.latestMessage),
-    turnId: readString(currentTurn.turnId),
-    toolCallId: readString(currentTurn.toolCallId),
-    route: readString(currentTurn.route),
-    latestToolStatus: readString(currentTurn.latestToolStatus)
+    latestMessage: readSanitizedString(currentTurn.latestMessage)
   });
 }
 

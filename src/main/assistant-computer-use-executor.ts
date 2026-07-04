@@ -172,7 +172,7 @@ export function createAssistantComputerUseExecutor({
             summary
           }
         });
-        recordApprovalDecision(replayStore, next, "denied", input.reason);
+        recordApprovalDecision(replayStore, next, "denied");
         recordToolResult(replayStore, next);
         return next;
       }
@@ -186,7 +186,7 @@ export function createAssistantComputerUseExecutor({
           reason: input.reason
         }
       });
-      recordApprovalDecision(replayStore, approved, "approved", input.reason);
+      recordApprovalDecision(replayStore, approved, "approved");
       recordToolLifecycle(replayStore, approved);
 
       if (!input.result) {
@@ -216,7 +216,7 @@ export function createAssistantComputerUseExecutor({
         }
       });
 
-      recordApprovalDecision(replayStore, next, "bypassed", input.reason);
+      recordApprovalDecision(replayStore, next, "bypassed");
       recordToolLifecycle(replayStore, next);
       return next;
     },
@@ -270,10 +270,7 @@ function recordToolLifecycle(
 ): void {
   replayStore?.recordComputerUseEvent({
     type: "tool_call",
-    turnId: toolCall.turnId,
-    toolCallId: toolCall.toolCallId,
     command: toolCall.command,
-    route: toolCall.route.kind,
     status: toolCall.status
   });
   replayStore?.recordTaskEvent(createTaskEvent(toolCall, toolCall.status));
@@ -282,17 +279,12 @@ function recordToolLifecycle(
 function recordApprovalDecision(
   replayStore: AssistantComputerUseReplayStore | undefined,
   toolCall: AssistantComputerUseToolCall,
-  decision: "approved" | "denied" | "bypassed",
-  reason?: string
+  decision: "approved" | "denied" | "bypassed"
 ): void {
   replayStore?.recordComputerUseEvent({
     type: "approval_decision",
-    turnId: toolCall.turnId,
-    toolCallId: toolCall.toolCallId,
     command: toolCall.command,
-    route: toolCall.route.kind,
-    decision,
-    reason
+    decision
   });
 }
 
@@ -302,12 +294,8 @@ function recordToolResult(
 ): void {
   replayStore?.recordComputerUseEvent({
     type: "tool_result",
-    turnId: toolCall.turnId,
-    toolCallId: toolCall.toolCallId,
     command: toolCall.command,
-    route: toolCall.route.kind,
-    status: readTerminalStatus(toolCall),
-    summary: toolCall.result?.summary
+    status: readTerminalStatus(toolCall)
   });
   replayStore?.recordTaskEvent(createTaskEvent(toolCall, toolCall.status));
 }
@@ -337,9 +325,6 @@ function createTaskEvent(
   return {
     status: status as TurnReplayTaskStatus,
     command: toolCall.command,
-    turnId: toolCall.turnId,
-    toolCallId: toolCall.toolCallId,
-    route: toolCall.route.kind,
     ...(toolCall.result?.summary ? { message: toolCall.result.summary } : {})
   };
 }

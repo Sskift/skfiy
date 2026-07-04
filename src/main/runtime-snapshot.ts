@@ -97,16 +97,11 @@ export function createRuntimeSnapshotFromReplay({
       state,
       ...(replay.transcript.command ? { command: sanitizeRuntimeSnapshotText(replay.transcript.command) } : {}),
       ...(replay.transcript.targetApp ? { targetApp: replay.transcript.targetApp } : {}),
-      ...(replay.transcript.targetBundleId ? { targetBundleId: replay.transcript.targetBundleId } : {}),
       ...(replay.transcript.risk?.level ? { risk: replay.transcript.risk.level } : {}),
       approvalRequired: replay.transcript.approvalRequired || state === "approval_required",
       approvalState,
       stopState: isActiveTurnState(state) ? "available" : "inactive",
       ...(latestMessage ? { latestMessage } : {}),
-      ...(latestTaskEvent?.turnId ? { turnId: latestTaskEvent.turnId } : {}),
-      ...(latestTaskEvent?.toolCallId ? { toolCallId: latestTaskEvent.toolCallId } : {}),
-      ...(latestTaskEvent?.route ? { route: latestTaskEvent.route } : {}),
-      ...(latestTaskEvent?.status ? { latestToolStatus: latestTaskEvent.status } : {}),
       source: "runtime-snapshot"
     },
     currentTurn

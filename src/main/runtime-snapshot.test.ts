@@ -20,7 +20,6 @@ function createReplay(): TurnReplay {
       },
       approvalRequired: false,
       targetApp: "Ghostty",
-      targetBundleId: "com.mitchellh.ghostty",
       outcome: "running"
     },
     latestTaskEvent: {
@@ -67,13 +66,11 @@ describe("runtime snapshot", () => {
         state: "approval_required",
         command: "pwd",
         targetApp: "Ghostty",
-        targetBundleId: "com.mitchellh.ghostty",
         risk: "low",
         approvalRequired: true,
         approvalState: "required",
         stopState: "available",
         latestMessage: "Approval required (low): Read-only terminal command.",
-        latestToolStatus: "approval_required",
         source: "runtime-snapshot"
       }
     });
@@ -115,10 +112,7 @@ describe("runtime snapshot", () => {
         },
         latestTaskEvent: {
           status: "completed",
-          command: "在 Ghostty 执行 pwd",
-          turnId: "turn-agent-1",
-          toolCallId: "turn-agent-1-tool-1",
-          route: "ghostty"
+          command: "在 Ghostty 执行 pwd"
         }
       },
       observedAt: "2026-06-20T10:01:30.000Z"
@@ -128,10 +122,6 @@ describe("runtime snapshot", () => {
       currentTurn: {
         state: "completed",
         command: "在 Ghostty 执行 pwd",
-        turnId: "turn-agent-1",
-        toolCallId: "turn-agent-1-tool-1",
-        route: "ghostty",
-        latestToolStatus: "completed",
         approvalRequired: true,
         approvalState: "approved",
         stopState: "inactive"

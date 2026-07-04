@@ -175,7 +175,7 @@ describe("assistant-owned Computer Use executor", () => {
     });
   });
 
-  it("exposes lifecycle identity and state in runtime snapshots", () => {
+  it("exposes approval state in runtime snapshots", () => {
     const replayStore = createTurnReplayStore();
     const executor = createAssistantComputerUseExecutor({ replayStore });
 
@@ -193,12 +193,8 @@ describe("assistant-owned Computer Use executor", () => {
       currentTurn: {
         state: "approval_required",
         command: baseToolCall.command,
-        turnId: "turn-agent-1",
-        toolCallId: "turn-agent-1-tool-1",
-        route: "ghostty",
         approvalRequired: true,
-        approvalState: "required",
-        latestToolStatus: "approval_required"
+        approvalState: "required"
       }
     });
   });
