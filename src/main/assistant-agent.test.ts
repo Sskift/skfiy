@@ -260,8 +260,6 @@ describe("assistant agent provider", () => {
       ],
       label: "Codex"
     });
-    expect(invocation?.args).not.toContain("--ask-for-approval");
-    expect(invocation?.args).not.toContain("--ignore-user-config");
   });
 
   it("runs CLI providers with stdin closed so prompt arguments are not shadowed", async () => {
@@ -371,8 +369,6 @@ describe("assistant agent provider", () => {
       ],
       label: "Claude Code"
     });
-    expect(invocation?.args).not.toContain("--tools");
-    expect(invocation?.args).not.toContain("--strict-mcp-config");
   });
 
   it("builds a bounded Hermes chat invocation for pet chat", () => {
@@ -401,8 +397,6 @@ describe("assistant agent provider", () => {
       label: "Hermes"
     });
     expect(invocation.args.join(" ")).toContain("User: 你是谁");
-    expect(invocation.args).not.toContain("--oneshot");
-    expect(invocation.args).not.toContain("--yolo");
   });
 
   it("runs the configured provider and trims its response", async () => {

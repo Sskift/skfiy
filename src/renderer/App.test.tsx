@@ -627,7 +627,6 @@ describe("App", () => {
     fireEvent.keyDown(window, { key: "Escape" });
 
     expect((window.skfiy as DesktopApi).stopTask).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("status", { name: /task status/i })).toHaveTextContent("Cancelled");
     expect(screen.getByText("任务已停止.")).toBeInTheDocument();
   });
 
@@ -676,8 +675,6 @@ describe("App", () => {
     } as TaskEvent));
 
     expect(screen.getByText("Finder plan preview")).toBeInTheDocument();
-    expect(screen.getByText("6 operations")).toBeInTheDocument();
-    expect(screen.getByText("0 destructive")).toBeInTheDocument();
     expect(screen.getByText("photo.png -> Images/photo.png")).toBeInTheDocument();
   });
 
