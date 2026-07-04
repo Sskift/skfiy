@@ -23,13 +23,11 @@ function createReplay(): TurnReplay {
       targetBundleId: "com.mitchellh.ghostty",
       outcome: "running"
     },
-    timeline: [
-      {
-        status: "approval_required",
-        command: "pwd",
-        message: "Approval required (low): Read-only terminal command."
-      }
-    ]
+    latestTaskEvent: {
+      status: "approval_required",
+      command: "pwd",
+      message: "Approval required (low): Read-only terminal command."
+    }
   };
 }
 
@@ -115,22 +113,13 @@ describe("runtime snapshot", () => {
           approvalState: "approved",
           outcome: "completed"
         },
-        timeline: [
-          {
-            status: "approval_required",
-            command: "在 Ghostty 执行 pwd",
-            turnId: "turn-agent-1",
-            toolCallId: "turn-agent-1-tool-1",
-            route: "ghostty"
-          },
-          {
-            status: "completed",
-            command: "在 Ghostty 执行 pwd",
-            turnId: "turn-agent-1",
-            toolCallId: "turn-agent-1-tool-1",
-            route: "ghostty"
-          }
-        ]
+        latestTaskEvent: {
+          status: "completed",
+          command: "在 Ghostty 执行 pwd",
+          turnId: "turn-agent-1",
+          toolCallId: "turn-agent-1-tool-1",
+          route: "ghostty"
+        }
       },
       observedAt: "2026-06-20T10:01:30.000Z"
     });
@@ -177,13 +166,11 @@ describe("runtime snapshot", () => {
           approvalRequired: false,
           outcome: "running"
         },
-        timeline: [
-          {
-            status: "executing",
-            message: "Running with secret=shh",
-            command: "curl https://example.test?token=super-secret"
-          }
-        ]
+        latestTaskEvent: {
+          status: "executing",
+          message: "Running with secret=shh",
+          command: "curl https://example.test?token=super-secret"
+        }
       },
       observedAt: "2026-06-20T10:00:00.000Z"
     });

@@ -110,7 +110,7 @@ export interface TurnReplayTranscript {
 
 export interface TurnReplay {
   transcript: TurnReplayTranscript;
-  timeline: TurnReplayTaskEvent[];
+  latestTaskEvent?: TurnReplayTaskEvent;
 }
 
 export interface TurnReplayStoreOptions {
@@ -120,7 +120,7 @@ export interface TurnReplayStoreOptions {
 export function createTurnReplayStore(options: TurnReplayStoreOptions = {}) {
   let hasReplay = false;
   let transcript = createEmptyTranscript();
-  let timeline: TurnReplayTaskEvent[] = [];
+  let latestTaskEvent: TurnReplayTaskEvent | undefined;
 
   const notifyReplayChanged = () => {
     options.onReplayChanged?.(readReplay());
@@ -130,7 +130,7 @@ export function createTurnReplayStore(options: TurnReplayStoreOptions = {}) {
     startTurn(): void {
       hasReplay = true;
       transcript = createEmptyTranscript();
-      timeline = [];
+      latestTaskEvent = undefined;
       notifyReplayChanged();
     },
     recordComputerUseEvent(event: ComputerUseTurnEvent): void {
@@ -146,7 +146,7 @@ export function createTurnReplayStore(options: TurnReplayStoreOptions = {}) {
         return;
       }
 
-      timeline = [...timeline, { ...event }];
+      latestTaskEvent = { ...event };
 
       notifyReplayChanged();
     },
@@ -161,8 +161,8 @@ export function createTurnReplayStore(options: TurnReplayStoreOptions = {}) {
     }
 
     return {
-      transcript: readReplayTranscript(transcript, timeline),
-      timeline: timeline.map((event) => ({ ...event }))
+      transcript: readReplayTranscript(transcript, latestTaskEvent),
+      ...(latestTaskEvent ? { latestTaskEvent: { ...latestTaskEvent } } : {})
     };
   }
 }
@@ -176,9 +176,9 @@ function createEmptyTranscript(): TurnReplayTranscript {
 
 function readReplayTranscript(
   transcript: TurnReplayTranscript,
-  timeline: readonly TurnReplayTaskEvent[]
+  latestTaskEvent: TurnReplayTaskEvent | undefined
 ): TurnReplayTranscript {
-  const finalStatus = timeline.at(-1)?.status;
+  const finalStatus = latestTaskEvent?.status;
   const replayTranscript = {
     ...transcript,
     ...(transcript.risk ? { risk: { ...transcript.risk } } : {})

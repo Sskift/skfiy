@@ -85,10 +85,10 @@ export function createRuntimeSnapshotFromReplay({
     };
   }
 
-  const latestTimelineEvent = replay.timeline.at(-1);
-  const state = latestTimelineEvent?.status ?? readTurnStateFromOutcome(replay.transcript.outcome);
-  const latestMessage = latestTimelineEvent?.message
-    ? sanitizeRuntimeSnapshotText(latestTimelineEvent.message)
+  const latestTaskEvent = replay.latestTaskEvent;
+  const state = latestTaskEvent?.status ?? readTurnStateFromOutcome(replay.transcript.outcome);
+  const latestMessage = latestTaskEvent?.message
+    ? sanitizeRuntimeSnapshotText(latestTaskEvent.message)
     : undefined;
   const approvalState = readApprovalState(replay.transcript, state);
 
@@ -103,10 +103,10 @@ export function createRuntimeSnapshotFromReplay({
       approvalState,
       stopState: isActiveTurnState(state) ? "available" : "inactive",
       ...(latestMessage ? { latestMessage } : {}),
-      ...(latestTimelineEvent?.turnId ? { turnId: latestTimelineEvent.turnId } : {}),
-      ...(latestTimelineEvent?.toolCallId ? { toolCallId: latestTimelineEvent.toolCallId } : {}),
-      ...(latestTimelineEvent?.route ? { route: latestTimelineEvent.route } : {}),
-      ...(latestTimelineEvent?.status ? { latestToolStatus: latestTimelineEvent.status } : {}),
+      ...(latestTaskEvent?.turnId ? { turnId: latestTaskEvent.turnId } : {}),
+      ...(latestTaskEvent?.toolCallId ? { toolCallId: latestTaskEvent.toolCallId } : {}),
+      ...(latestTaskEvent?.route ? { route: latestTaskEvent.route } : {}),
+      ...(latestTaskEvent?.status ? { latestToolStatus: latestTaskEvent.status } : {}),
       source: "runtime-snapshot"
     },
     currentTurn
