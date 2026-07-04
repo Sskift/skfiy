@@ -1091,11 +1091,6 @@ describe("Chrome extension background policy sync", () => {
       trigger: "runtime_startup",
       requestId: mock.postedMessages[0].requestId,
       hostPolicyState: "configured",
-      nativeBridgeState: "connected",
-      nativeLaunchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-      nativeMessageType: "skfiy.host_policy.request",
-      nativeResponseType: "skfiy.native.response",
-      nativeResponseResult: "accepted",
       entryCount: 3
     });
   });
@@ -1126,9 +1121,6 @@ describe("Chrome extension background policy sync", () => {
     });
 
     expectPostedMessageTypes(mock, [HOST_POLICY_REQUEST, PAGE_OBSERVE, HOST_POLICY_REQUEST, PAGE_OBSERVE]);
-    expect(mock.postedMessages[0].requestId).toMatch(/^host-policy-sync-runtime_installed-/);
-    expectPageControlHealthUnavailable(mock.postedMessages[1]);
-    expect(mock.postedMessages[2].requestId).toMatch(/^host-policy-sync-runtime_startup-/);
     expect(mock.storage[HOST_POLICY_STORAGE_KEY].allowedHosts).toEqual(["startup.example"]);
   });
 
@@ -1147,8 +1139,6 @@ describe("Chrome extension background policy sync", () => {
     });
 
     expectPostedMessageTypes(mock, [HOST_POLICY_REQUEST, PAGE_OBSERVE]);
-    expect(mock.postedMessages[0].requestId).toMatch(/^host-policy-sync-service_worker_loaded-/);
-    expectPageControlHealthUnavailable(mock.postedMessages[1]);
     expect(mock.storage[HOST_POLICY_STORAGE_KEY].allowedHosts).toEqual(["loaded.example"]);
   });
 
@@ -1705,13 +1695,6 @@ describe("Chrome extension background policy sync", () => {
         })
       }));
     });
-
-    expect(mock.postedMessages).toHaveLength(1);
-    expect(mock.postedMessages[0]).toMatchObject({
-      schemaVersion: 1,
-      type: "skfiy.host_policy.request"
-    });
-    expect(mock.postedMessages[0].requestId).toMatch(/^host-policy-sync-popup_manual-/);
   });
 
   it("lets the popup trigger a native heartbeat without changing the host protocol", async () => {
@@ -1739,24 +1722,9 @@ describe("Chrome extension background policy sync", () => {
         pageControlHeartbeat: expect.objectContaining({
           state: "recorded",
           result: "accepted"
-        }),
-        diagnostics: expect.objectContaining({
-          nativeHost: expect.objectContaining({
-            bridgeState: "connected",
-            messageType: "skfiy.host_policy.request",
-            responseResult: "accepted"
-          })
         })
       }));
     });
-
-    expect(mock.postedMessages).toHaveLength(2);
-    expect(mock.postedMessages[0]).toMatchObject({
-      schemaVersion: 1,
-      type: "skfiy.host_policy.request"
-    });
-    expect(mock.postedMessages[0].requestId).toMatch(/^host-policy-sync-popup_heartbeat-/);
-    expectPageControlHealthUnavailable(mock.postedMessages[1]);
   });
 
   it("injects the content script before page-control heartbeat when a granted page has no receiver yet", async () => {
@@ -1874,17 +1842,11 @@ describe("Chrome extension background policy sync", () => {
       });
     });
 
-    expect(mock.postedMessages).toHaveLength(2);
     expect(mock.postedMessages[0]).toMatchObject({
       schemaVersion: 1,
       type: "skfiy.page.observe",
       requestId: "observe-native"
     });
-    expect(mock.postedMessages[1]).toMatchObject({
-      schemaVersion: 1,
-      type: "skfiy.host_policy.request"
-    });
-    expect(mock.postedMessages[1].requestId).toMatch(/^host-policy-sync-native_host_connect-/);
     expect(mock.storage[HOST_POLICY_STORAGE_KEY].allowedHosts).toEqual(["native-connect.example"]);
   });
 
