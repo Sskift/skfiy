@@ -1,7 +1,6 @@
 import path from "node:path";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import type { TurnReplay } from "./computer-use/turn-replay-store.js";
-import type { TurnTranscriptAction } from "./computer-use/turn-transcript.js";
 
 export const RUNTIME_SNAPSHOT_SCHEMA_VERSION = 1;
 export const RUNTIME_TURN_MARKER_SCHEMA_VERSION = 1;
@@ -87,7 +86,6 @@ export function createRuntimeSnapshotFromReplay({
   }
 
   const latestTimelineEvent = replay.timeline.at(-1);
-  const latestApp = replay.transcript.apps[0];
   const state = latestTimelineEvent?.status ?? readTurnStateFromOutcome(replay.transcript.outcome);
   const latestMessage = latestTimelineEvent?.message
     ? sanitizeRuntimeSnapshotText(latestTimelineEvent.message)
@@ -98,8 +96,8 @@ export function createRuntimeSnapshotFromReplay({
     {
       state,
       ...(replay.transcript.command ? { command: sanitizeRuntimeSnapshotText(replay.transcript.command) } : {}),
-      ...(latestApp?.name ? { targetApp: latestApp.name } : {}),
-      ...(latestApp?.bundleId ? { targetBundleId: latestApp.bundleId } : {}),
+      ...(replay.transcript.targetApp ? { targetApp: replay.transcript.targetApp } : {}),
+      ...(replay.transcript.targetBundleId ? { targetBundleId: replay.transcript.targetBundleId } : {}),
       ...(replay.transcript.risk?.level ? { risk: replay.transcript.risk.level } : {}),
       approvalRequired: replay.transcript.approvalRequired || state === "approval_required",
       approvalState,
@@ -283,14 +281,10 @@ function readRuntimeCurrentTurnCommand(
 
 function readApprovalState(transcript: {
   approvalRequired: boolean;
-  actions: TurnTranscriptAction[];
+  approvalState?: "approved" | "denied" | "bypassed";
 }, state: string): string {
-  const latestDecision = transcript.actions
-    .filter((action) => action.type === "approval_decision")
-    .at(-1);
-
-  if (latestDecision?.type === "approval_decision") {
-    return latestDecision.decision === "bypassed" ? "bypassed" : latestDecision.decision;
+  if (transcript.approvalState) {
+    return transcript.approvalState;
   }
 
   if (transcript.approvalRequired || state === "approval_required") {

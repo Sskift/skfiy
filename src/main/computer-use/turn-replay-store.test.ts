@@ -19,6 +19,11 @@ describe("createTurnReplayStore", () => {
 
     store.startTurn();
     recordPwdStarted(store);
+    store.recordComputerUseEvent({
+      type: "app_activated",
+      appName: "Ghostty",
+      bundleId: "com.mitchellh.ghostty"
+    });
     store.recordTaskEvent({
       status: "executing",
       message: "Risk low: Read-only terminal command."
@@ -38,10 +43,8 @@ describe("createTurnReplayStore", () => {
       transcript: {
         command: "pwd",
         risk: { level: "low" },
-        actions: [
-          { type: "type_text", text: "pwd" },
-          { type: "press_key", key: "enter" }
-        ],
+        targetApp: "Ghostty",
+        targetBundleId: "com.mitchellh.ghostty",
         outcome: "completed"
       },
       timeline: [
@@ -128,21 +131,8 @@ describe("createTurnReplayStore", () => {
     expect(store.getReplay()).toMatchObject({
       transcript: {
         outcome: "completed",
-        actions: expect.arrayContaining([
-          expect.objectContaining({
-            type: "approval_decision",
-            turnId: "turn-agent-1",
-            toolCallId: "turn-agent-1-tool-1",
-            decision: "bypassed"
-          }),
-          expect.objectContaining({
-            type: "tool_result",
-            turnId: "turn-agent-1",
-            toolCallId: "turn-agent-1-tool-1",
-            status: "completed",
-            summary: "Ghostty command completed."
-          })
-        ])
+        approvalRequired: true,
+        approvalState: "bypassed"
       },
       timeline: [
         {
@@ -183,7 +173,6 @@ describe("createTurnReplayStore", () => {
     expect(updates[0]).toMatchObject({
       transcript: {
         approvalRequired: false,
-        actions: [],
         outcome: "running"
       },
       timeline: []

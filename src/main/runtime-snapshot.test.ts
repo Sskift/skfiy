@@ -19,15 +19,8 @@ function createReplay(): TurnReplay {
         requiresApproval: false
       },
       approvalRequired: false,
-      apps: [
-        {
-          name: "Ghostty",
-          bundleId: "com.mitchellh.ghostty",
-          pid: 54502
-        }
-      ],
-      screenshots: [],
-      actions: [],
+      targetApp: "Ghostty",
+      targetBundleId: "com.mitchellh.ghostty",
       outcome: "running"
     },
     timeline: [
@@ -119,25 +112,7 @@ describe("runtime snapshot", () => {
         transcript: {
           command: "在 Ghostty 执行 pwd",
           approvalRequired: true,
-          apps: [],
-          screenshots: [],
-          actions: [
-            {
-              type: "approval_decision",
-              turnId: "turn-agent-1",
-              toolCallId: "turn-agent-1-tool-1",
-              route: "ghostty",
-              decision: "approved"
-            },
-            {
-              type: "tool_result",
-              turnId: "turn-agent-1",
-              toolCallId: "turn-agent-1-tool-1",
-              route: "ghostty",
-              status: "completed",
-              summary: "Ghostty command completed."
-            }
-          ],
+          approvalState: "approved",
           outcome: "completed"
         },
         timeline: [
@@ -200,9 +175,6 @@ describe("runtime snapshot", () => {
         transcript: {
           command: "curl https://example.test?token=super-secret",
           approvalRequired: false,
-          apps: [],
-          screenshots: [],
-          actions: [],
           outcome: "running"
         },
         timeline: [
