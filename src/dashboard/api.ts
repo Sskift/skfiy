@@ -1,7 +1,5 @@
 import type {
   DashboardChromeAccessRecoveryRequest,
-  DashboardChromeHostPolicyActionRequest,
-  DashboardChromeHostPolicyResponse,
   DashboardProviderSettingsResponse,
   DashboardSnapshot
 } from "./contracts";
@@ -20,30 +18,6 @@ export async function postChromeAccessRecovery(
   return fetchDashboardJson<Record<string, unknown>>(
     "/api/chrome-control-action",
     "Chrome access recovery failed",
-    {
-      method: "POST",
-      headers: {
-        "content-type": "application/json"
-      },
-      body: JSON.stringify(request)
-    }
-  );
-}
-
-export async function fetchChromeHostPolicy(): Promise<DashboardChromeHostPolicyResponse> {
-  return fetchDashboardJson<DashboardChromeHostPolicyResponse>(
-    "/api/chrome-host-policy",
-    "Chrome host policy request failed",
-    { cache: "no-store" }
-  );
-}
-
-export async function postChromeHostPolicyAction(
-  request: DashboardChromeHostPolicyActionRequest
-): Promise<DashboardChromeHostPolicyResponse> {
-  return fetchDashboardJson<DashboardChromeHostPolicyResponse>(
-    "/api/chrome-host-policy",
-    "Chrome host policy request failed",
     {
       method: "POST",
       headers: {

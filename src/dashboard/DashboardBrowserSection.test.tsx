@@ -13,10 +13,8 @@ describe("DashboardBrowserSection", () => {
 
     render(<DashboardBrowserSection
       chromeControl={createChromeControl()}
-      onLoadChromeHostPolicy={vi.fn()}
       onRefresh={onRefresh}
       onRunChromeAccessRecovery={onRunChromeAccessRecovery}
-      onSaveChromeHostPolicyAction={vi.fn()}
     />);
 
     const browser = screen.getByRole("region", { name: "Browser" });
@@ -29,50 +27,6 @@ describe("DashboardBrowserSection", () => {
     }));
     expect(onRefresh).toHaveBeenCalledTimes(1);
     expect(within(browser).getByText("Open access page: verified")).toBeInTheDocument();
-  });
-
-  it("updates Chrome host policy through local dashboard controls", async () => {
-    const policyRequests: unknown[] = [];
-    const onLoadChromeHostPolicy = vi.fn(async () => ({ hostPolicy: { state: "configured" } }));
-    const onRefresh = vi.fn(async () => undefined);
-    const onSaveChromeHostPolicyAction = vi.fn(async (request) => {
-      policyRequests.push(request);
-      return {
-        result: request.action === "reset" ? "reset" : "configured",
-        hostPolicy: { state: "configured" }
-      };
-    });
-
-    render(<DashboardBrowserSection
-      chromeControl={createChromeControl({ browserContextAccessSteps: [] })}
-      onLoadChromeHostPolicy={onLoadChromeHostPolicy}
-      onRefresh={onRefresh}
-      onRunChromeAccessRecovery={vi.fn()}
-      onSaveChromeHostPolicyAction={onSaveChromeHostPolicyAction}
-    />);
-
-    const form = screen.getByRole("form", { name: "Chrome host policy controls" });
-    fireEvent.click(within(form).getByRole("button", { name: "Refresh policy" }));
-    await waitFor(() => expect(onLoadChromeHostPolicy).toHaveBeenCalledTimes(1));
-    expect(within(form).getByText("Policy refreshed.")).toBeInTheDocument();
-
-    fireEvent.click(within(form).getByRole("button", { name: "Always allow" }));
-    expect(within(form).getByText("Enter a host before setting policy.")).toBeInTheDocument();
-    expect(policyRequests).toEqual([]);
-
-    fireEvent.change(within(form).getByLabelText("Chrome host policy host"), {
-      target: { value: "https://example.test/path" }
-    });
-    fireEvent.click(within(form).getByRole("button", { name: "Always allow" }));
-    await waitFor(() => expect(policyRequests).toEqual([{
-      action: "always-allow",
-      host: "https://example.test/path"
-    }]));
-    expect(within(form).getByText("Policy configured.")).toBeInTheDocument();
-
-    fireEvent.click(within(form).getByRole("button", { name: "Reset policy" }));
-    await waitFor(() => expect(policyRequests.at(-1)).toEqual({ action: "reset" }));
-    expect(onRefresh).toHaveBeenCalledTimes(3);
   });
 });
 

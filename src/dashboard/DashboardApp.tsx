@@ -12,16 +12,12 @@ import {
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  fetchChromeHostPolicy,
   fetchDashboardSnapshot,
   fetchProviderSettings,
-  postChromeAccessRecovery,
-  postChromeHostPolicyAction
+  postChromeAccessRecovery
 } from "./api";
 import type {
   DashboardChromeAccessRecoveryRequest,
-  DashboardChromeHostPolicyActionRequest,
-  DashboardChromeHostPolicyResponse,
   DashboardProviderSettingsResponse,
   DashboardSnapshot
 } from "./contracts";
@@ -44,15 +40,11 @@ import { StatusChip } from "./DashboardStatusChip";
 import { DashboardBrowserSection } from "./DashboardBrowserSection";
 
 export interface DashboardAppProps {
-  loadChromeHostPolicy?: () => Promise<DashboardChromeHostPolicyResponse>;
   loadSnapshot?: () => Promise<DashboardSnapshot>;
   loadProviderSettings?: () => Promise<DashboardProviderSettingsResponse>;
   runChromeAccessRecovery?: (
     request: DashboardChromeAccessRecoveryRequest
   ) => Promise<Record<string, unknown>>;
-  saveChromeHostPolicyAction?: (
-    request: DashboardChromeHostPolicyActionRequest
-  ) => Promise<DashboardChromeHostPolicyResponse>;
 }
 
 const NAV_ITEMS = [
@@ -63,11 +55,9 @@ const NAV_ITEMS = [
 ] as const;
 
 export function DashboardApp({
-  loadChromeHostPolicy = fetchChromeHostPolicy,
   loadSnapshot = fetchDashboardSnapshot,
   loadProviderSettings = fetchProviderSettings,
-  runChromeAccessRecovery = postChromeAccessRecovery,
-  saveChromeHostPolicyAction = postChromeHostPolicyAction
+  runChromeAccessRecovery = postChromeAccessRecovery
 }: DashboardAppProps) {
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null);
   const [providerSettings, setProviderSettings] = useState<DashboardProviderSettingsResponse | null>(null);
@@ -165,10 +155,8 @@ export function DashboardApp({
             providerSettings={providerSettings}
             providerSettingsError={providerSettingsError}
             isProviderSettingsLoading={isRefreshing && !providerSettings}
-            onLoadChromeHostPolicy={loadChromeHostPolicy}
             onRefresh={refresh}
             onRunChromeAccessRecovery={runChromeAccessRecovery}
-            onSaveChromeHostPolicyAction={saveChromeHostPolicyAction}
           />
         ) : (
           <DashboardLoading />
@@ -183,23 +171,17 @@ function DashboardContent({
   providerSettings,
   providerSettingsError,
   isProviderSettingsLoading,
-  onLoadChromeHostPolicy,
   onRefresh,
-  onRunChromeAccessRecovery,
-  onSaveChromeHostPolicyAction
+  onRunChromeAccessRecovery
 }: {
   snapshot: DashboardSnapshot;
   providerSettings: DashboardProviderSettingsResponse | null;
   providerSettingsError: string | null;
   isProviderSettingsLoading: boolean;
-  onLoadChromeHostPolicy: () => Promise<DashboardChromeHostPolicyResponse>;
   onRefresh: () => Promise<void>;
   onRunChromeAccessRecovery: (
     request: DashboardChromeAccessRecoveryRequest
   ) => Promise<Record<string, unknown>>;
-  onSaveChromeHostPolicyAction: (
-    request: DashboardChromeHostPolicyActionRequest
-  ) => Promise<DashboardChromeHostPolicyResponse>;
 }) {
   const chromeControl = useMemo(() => readChromeControlState(snapshot), [snapshot]);
   const chatReadiness = useMemo(() => readChatReadinessSummary({
@@ -313,10 +295,8 @@ function DashboardContent({
 
       <DashboardBrowserSection
         chromeControl={chromeControl}
-        onLoadChromeHostPolicy={onLoadChromeHostPolicy}
         onRefresh={onRefresh}
         onRunChromeAccessRecovery={onRunChromeAccessRecovery}
-        onSaveChromeHostPolicyAction={onSaveChromeHostPolicyAction}
       />
 
     </div>

@@ -1,27 +1,13 @@
-import { Chrome, RefreshCw, RotateCcw, ShieldCheck, TriangleAlert } from "lucide-react";
+import { Chrome, ShieldCheck } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
 import type {
-  DashboardChromeAccessRecoveryRequest,
-  DashboardChromeHostPolicyAction,
-  DashboardChromeHostPolicyActionRequest,
-  DashboardChromeHostPolicyResponse
+  DashboardChromeAccessRecoveryRequest
 } from "./contracts";
 import type { DashboardChromeControlState } from "./chrome-control-model";
 import type { Tone } from "./model";
 import { StatusChip } from "./DashboardStatusChip";
 
-type ChromeHostPolicyControlAction = DashboardChromeHostPolicyAction | "refresh";
-
-const CHROME_HOST_POLICY_ACTIONS: Array<{ action: ChromeHostPolicyControlAction; label: string; icon: typeof RefreshCw }> = [
-  { action: "refresh", label: "Refresh policy", icon: RefreshCw },
-  { action: "always-allow", label: "Always allow", icon: ShieldCheck },
-  { action: "allow-current-turn", label: "Allow current turn", icon: ShieldCheck },
-  { action: "block", label: "Block", icon: TriangleAlert },
-  { action: "ask", label: "Ask", icon: ShieldCheck },
-  { action: "reset", label: "Reset policy", icon: RotateCcw }
-];
-
-export function DashboardBrowserSection({ chromeControl, onLoadChromeHostPolicy, onRefresh, onRunChromeAccessRecovery, onSaveChromeHostPolicyAction }: DashboardBrowserSectionProps) {
+export function DashboardBrowserSection({ chromeControl, onRefresh, onRunChromeAccessRecovery }: DashboardBrowserSectionProps) {
   return (
     <section
       id="browser"
@@ -67,12 +53,6 @@ export function DashboardBrowserSection({ chromeControl, onLoadChromeHostPolicy,
               onRefresh={onRefresh}
               onRunAction={onRunChromeAccessRecovery}
             />
-            <ChromeHostPolicyControls
-              chromeControl={chromeControl}
-              onLoadPolicy={onLoadChromeHostPolicy}
-              onRefresh={onRefresh}
-              onSavePolicyAction={onSaveChromeHostPolicyAction}
-            />
           </div>
         </div>
       </div>
@@ -82,10 +62,8 @@ export function DashboardBrowserSection({ chromeControl, onLoadChromeHostPolicy,
 
 interface DashboardBrowserSectionProps {
   chromeControl: DashboardChromeControlState;
-  onLoadChromeHostPolicy: () => Promise<DashboardChromeHostPolicyResponse>;
   onRefresh: () => Promise<void>;
   onRunChromeAccessRecovery: (request: DashboardChromeAccessRecoveryRequest) => Promise<Record<string, unknown>>;
-  onSaveChromeHostPolicyAction: (request: DashboardChromeHostPolicyActionRequest) => Promise<DashboardChromeHostPolicyResponse>;
 }
 
 function BrowserControlKeyValues({ chromeControl }: { chromeControl: DashboardChromeControlState }) {
@@ -198,96 +176,6 @@ function ChromeAccessRecoveryAction({ chromeControl, onRefresh, onRunAction }: {
         {feedback}
       </p>
     </div>
-  );
-}
-
-function ChromeHostPolicyControls({ chromeControl, onLoadPolicy, onRefresh, onSavePolicyAction }: {
-  chromeControl: DashboardChromeControlState;
-  onLoadPolicy: () => Promise<DashboardChromeHostPolicyResponse>;
-  onRefresh: () => Promise<void>;
-  onSavePolicyAction: (request: DashboardChromeHostPolicyActionRequest) => Promise<DashboardChromeHostPolicyResponse>;
-}) {
-  const [host, setHost] = useState("");
-  const [busyAction, setBusyAction] = useState<ChromeHostPolicyControlAction | null>(null);
-  const [feedback, setFeedback] = useState("");
-  const [feedbackTone, setFeedbackTone] = useState<Tone>("neutral");
-
-  const updatePolicy = async (action: ChromeHostPolicyControlAction) => {
-    const trimmedHost = host.trim();
-    if (action !== "refresh" && action !== "reset" && !trimmedHost) {
-      setFeedbackTone("warning");
-      setFeedback("Enter a host before setting policy.");
-      return;
-    }
-
-    setBusyAction(action);
-    setFeedbackTone("neutral");
-    setFeedback(action === "refresh" ? "Refreshing policy..." : "Updating policy...");
-    try {
-      if (action === "refresh") {
-        await onLoadPolicy();
-        setFeedbackTone("success");
-        setFeedback("Policy refreshed.");
-        await onRefresh();
-        return;
-      }
-
-      const payload = await onSavePolicyAction(
-        action === "reset" ? { action } : { action, host: trimmedHost }
-      );
-      setFeedbackTone("success");
-      setFeedback(`Policy ${payload.result === "reset" ? "reset" : payload.result ?? "updated"}.`);
-      await onRefresh();
-    } catch (error) {
-      setFeedbackTone("danger");
-      setFeedback(readErrorMessage(error));
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  return (
-    <form
-      aria-label="Chrome host policy controls"
-      className="skfiy-dashboard-control-form"
-      onSubmit={(event) => event.preventDefault()}
-    >
-      <div className="skfiy-dashboard-control-fields skfiy-dashboard-control-fields--policy">
-        <div className="skfiy-dashboard-field">
-          <label htmlFor="chrome-host-policy-host">Host</label>
-          <input
-            id="chrome-host-policy-host"
-            aria-label="Chrome host policy host"
-            autoComplete="off"
-            onChange={(event) => setHost(event.target.value)}
-            placeholder={chromeControl.host === "No active ordinary page" ? "example.com" : chromeControl.host}
-            spellCheck={false}
-            type="text"
-            value={host}
-          />
-        </div>
-      </div>
-      <div className="skfiy-dashboard-control-actions">
-        {CHROME_HOST_POLICY_ACTIONS.map((item) => {
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.action}
-              className="skfiy-dashboard-button button"
-              disabled={busyAction !== null}
-              onClick={() => void updatePolicy(item.action)}
-              type="button"
-            >
-              <Icon size={15} aria-hidden="true" />
-              {busyAction === item.action ? "Working" : item.label}
-            </button>
-          );
-        })}
-      </div>
-      <p aria-live="polite" className="skfiy-dashboard-control-feedback" data-tone={feedbackTone}>
-        {feedback}
-      </p>
-    </form>
   );
 }
 
