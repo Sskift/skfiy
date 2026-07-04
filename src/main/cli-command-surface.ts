@@ -93,6 +93,29 @@ const SYSTEM_SETTINGS_PRIVACY_PANE_URL_PREFIX =
 const CHROME_EXTENSION_REGISTRATION_STALE_NEXT_ACTION =
   "Reload the skfiy extension card in Chrome Extension Manager so Chrome re-registers the MV3 service worker, then retry `skfiy chrome tabs`.";
 
+const CHROME_NATIVE_HOST_ADAPTER_STATES: Record<string, { state: string; reason: string }> = {
+  installed: {
+    state: "native-host-installed",
+    reason: "Chrome Native Messaging host is installed; no live Chrome extension connection has been observed yet."
+  },
+  missing: {
+    state: "native-host-missing",
+    reason: "Chrome Native Messaging host manifest is not installed."
+  },
+  "cli-missing": {
+    state: "native-host-cli-missing",
+    reason: "The Chrome Native Messaging host cannot run because the packaged skfiy CLI is missing."
+  },
+  mismatched: {
+    state: "native-host-mismatched",
+    reason: "Chrome Native Messaging host manifest points at a different skfiy CLI."
+  },
+  invalid: {
+    state: "native-host-invalid",
+    reason: "Chrome Native Messaging host manifest is invalid."
+  }
+};
+
 type ChromeExtensionRegistrationStatus = {
   state: "fresh" | "stale" | "missing" | "unknown" | "invalid";
   localManifestVersion?: string;
@@ -2060,23 +2083,29 @@ function createChromeExtensionAdapterStatus(
   connection?: ChromeExtensionConnectionStatus,
   hostPolicy?: ChromeHostPolicyState
 ): Record<string, unknown> {
+  const nativeHostState = readString(nativeHost.state) ?? "unknown";
+  const liveConnection = readConnectionState(connection);
+  const extensionIds = readStringArray(nativeHost.extensionIds);
+  const cliShimPath = readString(nativeHost.cliShimPath);
   const common = {
-    liveConnection: readConnectionState(connection),
+    liveConnection,
     ...(connection && connection.state !== "unknown"
       ? { connection: sanitizeChromeExtensionConnectionForOutput(connection) }
       : {}),
     ...(hostPolicy ? { hostPolicy } : {})
   };
-  const createSetupFields = (nativeHostState: string) => createChromeRecoveryFields({
-    nativeHostState,
-    liveConnection: readConnectionState(connection),
-    extensionIds: readStringArray(nativeHost.extensionIds),
-    cliShimPath: readString(nativeHost.cliShimPath),
-    nativeHostReason: readString(nativeHost.reason),
-    hostPolicy,
-    connectionPath: connection?.path,
-    connectionState: connection?.state,
-    connectionReason: connection?.reason
+  const createSetupFields = (setupNativeHostState: string) => ({
+    nextAction: createChromeRecoveryNextAction({
+      nativeHostState: setupNativeHostState,
+      liveConnection,
+      extensionIds,
+      cliShimPath,
+      nativeHostReason: readString(nativeHost.reason),
+      hostPolicy,
+      connectionPath: connection?.path,
+      connectionState: connection?.state,
+      connectionReason: connection?.reason
+    })
   });
   const withPageCapabilities = (extension: Record<string, unknown>) =>
     createChromeExtensionStatusWithPageCapabilities(extension, {
@@ -2084,8 +2113,8 @@ function createChromeExtensionAdapterStatus(
       connection,
       hostPolicy,
       context: {
-        extensionIds: readStringArray(nativeHost.extensionIds),
-        cliShimPath: readString(nativeHost.cliShimPath)
+        extensionIds,
+        cliShimPath
       }
     });
 
@@ -2093,61 +2122,19 @@ function createChromeExtensionAdapterStatus(
     return withPageCapabilities({
       state: "connected",
       ...common,
-      ...createSetupFields(readString(nativeHost.state) ?? "unknown")
+      ...createSetupFields(nativeHostState)
     });
   }
 
-  if (connection?.state === "stale" && nativeHost.state === "installed") {
+  const adapterState = CHROME_NATIVE_HOST_ADAPTER_STATES[nativeHostState];
+  if (adapterState) {
     return withPageCapabilities({
-      state: "native-host-installed",
+      state: adapterState.state,
       ...common,
-      ...createSetupFields("installed"),
-      reason: "Chrome extension native-message heartbeat is stale."
-    });
-  }
-
-  if (nativeHost.state === "installed") {
-    return withPageCapabilities({
-      state: "native-host-installed",
-      ...common,
-      ...createSetupFields("installed"),
-      reason: "Chrome Native Messaging host is installed; no live Chrome extension connection has been observed yet."
-    });
-  }
-
-  if (nativeHost.state === "missing") {
-    return withPageCapabilities({
-      state: "native-host-missing",
-      ...common,
-      ...createSetupFields("missing"),
-      reason: "Chrome Native Messaging host manifest is not installed."
-    });
-  }
-
-  if (nativeHost.state === "cli-missing") {
-    return withPageCapabilities({
-      state: "native-host-cli-missing",
-      ...common,
-      ...createSetupFields("cli-missing"),
-      reason: "The Chrome Native Messaging host cannot run because the packaged skfiy CLI is missing."
-    });
-  }
-
-  if (nativeHost.state === "mismatched") {
-    return withPageCapabilities({
-      state: "native-host-mismatched",
-      ...common,
-      ...createSetupFields("mismatched"),
-      reason: "Chrome Native Messaging host manifest points at a different skfiy CLI."
-    });
-  }
-
-  if (nativeHost.state === "invalid") {
-    return withPageCapabilities({
-      state: "native-host-invalid",
-      ...common,
-      ...createSetupFields("invalid"),
-      reason: "Chrome Native Messaging host manifest is invalid."
+      ...createSetupFields(nativeHostState),
+      reason: connection?.state === "stale" && nativeHostState === "installed"
+        ? "Chrome extension native-message heartbeat is stale."
+        : adapterState.reason
     });
   }
 
@@ -2156,12 +2143,6 @@ function createChromeExtensionAdapterStatus(
       ? nativeHost.reason
       : "Runtime Chrome extension connection is not probed by the CLI status command yet."
   ));
-}
-
-function createChromeRecoveryFields(input: ChromeSetupGuideInput): Record<string, unknown> {
-  return {
-    nextAction: createChromeRecoveryNextAction(input)
-  };
 }
 
 function createChromeRecoveryNextAction(input: ChromeSetupGuideInput): string {
