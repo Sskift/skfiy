@@ -7,12 +7,6 @@ const GRANTED_PERMISSIONS: PermissionSummary = {
   accessibility: { state: "granted" },
 };
 
-function createPermissionHelper(summary: PermissionSummary) {
-  return {
-    getPermissions: async () => summary
-  };
-}
-
 describe("readPermissionsForRenderer", () => {
   it("returns unknown permission states without escalating to a task failure", async () => {
     const onErrorMessages: string[] = [];
@@ -36,7 +30,9 @@ describe("readPermissionsForRenderer", () => {
   it("passes Computer Use permissions through to the renderer summary", async () => {
     await expect(
       readPermissionsForRenderer({
-        helper: createPermissionHelper(GRANTED_PERMISSIONS)
+        helper: {
+          getPermissions: async () => GRANTED_PERMISSIONS
+        }
       })
     ).resolves.toEqual(GRANTED_PERMISSIONS);
   });

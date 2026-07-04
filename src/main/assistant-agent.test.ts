@@ -308,8 +308,9 @@ describe("assistant agent provider", () => {
     );
 
     const args = runProcess.mock.calls[0]?.[1] ?? [];
-    const prompt = label === "Claude Code"
-      ? readArgValue(args, "--system-prompt")
+    const systemPromptIndex = args.indexOf("--system-prompt");
+    const prompt = label === "Claude Code" && systemPromptIndex >= 0
+      ? args[systemPromptIndex + 1] ?? ""
       : readProviderPrompt(label, args);
     const userPrompt = readProviderPrompt(label, args);
 
@@ -606,9 +607,4 @@ function readProviderPrompt(label: "Codex" | "Claude Code" | "Hermes", args: str
   }
 
   return args.at(-1) ?? "";
-}
-
-function readArgValue(args: string[], flag: string): string {
-  const index = args.indexOf(flag);
-  return index >= 0 ? args[index + 1] ?? "" : "";
 }

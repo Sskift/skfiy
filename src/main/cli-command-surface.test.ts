@@ -41,12 +41,8 @@ function chromeArgv(command: string, ...args: string[]): string[] {
   return ["chrome", command, "--extension-id", CHROME_EXTENSION_ID, ...args];
 }
 
-function statusArgv(...args: string[]): string[] {
-  return ["status", "--json", ...args];
-}
-
 function statusWithChromeArgv(...args: string[]): string[] {
-  return statusArgv("--extension-id", CHROME_EXTENSION_ID, ...args);
+  return ["status", "--json", "--extension-id", CHROME_EXTENSION_ID, ...args];
 }
 
 function doctorWithChromeArgv(...args: string[]): string[] {
@@ -95,7 +91,10 @@ function createInstalledChromeStatusReader({
   extension = {},
   hostPolicy,
   pageControl,
-  dashboard = createReachableDashboardStatus(),
+  dashboard = {
+    state: "running",
+    url: DASHBOARD_URL
+  },
   moneyRun
 }: {
   rootDir?: string;
@@ -121,13 +120,6 @@ function createInstalledChromeStatusReader({
     dashboard,
     ...(moneyRun ? { moneyRun } : {})
   });
-}
-
-function createReachableDashboardStatus(): Record<string, unknown> {
-  return {
-    state: "running",
-    url: DASHBOARD_URL
-  };
 }
 
 function createChromeHostPolicy(
@@ -289,34 +281,6 @@ function createConnectedChromeExtensionConnection(overrides: Record<string, unkn
   };
 }
 
-function createStaleChromeExtensionRegistrationFiles({
-  localVersion,
-  registeredVersion
-}: {
-  localVersion: string;
-  registeredVersion: string;
-}): Record<string, string> {
-  return {
-    "/repo/chrome-extension/manifest.json": JSON.stringify({
-      manifest_version: 3,
-      name: "skfiy Chrome Adapter",
-      version: localVersion
-    }),
-    "/Users/tester/Library/Application Support/Google/Chrome/Default/Secure Preferences": JSON.stringify({
-      extensions: {
-        settings: {
-          abcdefghijklmnopabcdefghijklmnop: {
-            path: "/repo/chrome-extension",
-            service_worker_registration_info: {
-              version: registeredVersion
-            }
-          }
-        }
-      }
-    })
-  };
-}
-
 function createChromeNativeHostManifestFixture(): string {
   return JSON.stringify({
     name: "com.sskift.skfiy",
@@ -370,16 +334,6 @@ async function startDashboardProbeServer(
       });
     })
   };
-}
-
-function writeDashboardServerStateFile(
-  homeDir: string,
-  state: Parameters<typeof createDashboardServerState>[0]
-): string {
-  const statePath = createDashboardServerStatePath(homeDir);
-  mkdirSync(path.dirname(statePath), { recursive: true });
-  writeFileSync(statePath, `${JSON.stringify(createDashboardServerState(state), null, 2)}\n`);
-  return statePath;
 }
 
 describe("CLI command surface", () => {
@@ -1007,7 +961,9 @@ describe("CLI command surface", () => {
       const server = await startDashboardProbeServer(item.serverBuildIdentity);
 
       try {
-        writeDashboardServerStateFile(homeDir, {
+        const statePath = createDashboardServerStatePath(homeDir);
+        mkdirSync(path.dirname(statePath), { recursive: true });
+        const state = createDashboardServerState({
           pid: item.pid,
           url: server.dashboardUrl,
           bind: {
@@ -1018,6 +974,7 @@ describe("CLI command surface", () => {
           rootDir: "/repo",
           ...(item.stateBuildIdentity ? { buildIdentity: item.stateBuildIdentity } : {})
         });
+        writeFileSync(statePath, `${JSON.stringify(state, null, 2)}\n`);
 
         const { output } = await runCliJson({
           argv: ["status", "--json"],
@@ -1162,10 +1119,25 @@ describe("CLI command surface", () => {
   });
 
   it("reports stale Chrome extension registration when chrome tabs cannot verify fresh discovery", async () => {
-    const files = createStaleChromeExtensionRegistrationFiles({
-      localVersion: "0.0.2",
-      registeredVersion: "0.0.1"
-    });
+    const files = {
+      "/repo/chrome-extension/manifest.json": JSON.stringify({
+        manifest_version: 3,
+        name: "skfiy Chrome Adapter",
+        version: "0.0.2"
+      }),
+      "/Users/tester/Library/Application Support/Google/Chrome/Default/Secure Preferences": JSON.stringify({
+        extensions: {
+          settings: {
+            abcdefghijklmnopabcdefghijklmnop: {
+              path: "/repo/chrome-extension",
+              service_worker_registration_info: {
+                version: "0.0.1"
+              }
+            }
+          }
+        }
+      })
+    };
     const chromeExtensionTabDiscoveryInvoker = vi.fn(async () => ({
       schemaVersion: 1 as const,
       result: "blocked" as const,
