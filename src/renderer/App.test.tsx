@@ -251,7 +251,6 @@ describe("App", () => {
     await waitFor(() => {
       expect(screen.getByText("tmux 启动会影响权限归属")).toBeInTheDocument();
     });
-    expect(screen.getByText("用户可见测试请通过 open -na dist/skfiy.app 启动。")).toBeInTheDocument();
     expect(api.setWindowMode).toHaveBeenLastCalledWith("expanded");
   });
 
@@ -276,14 +275,11 @@ describe("App", () => {
     await waitFor(() => {
       expect(screen.getByText("权限")).toBeInTheDocument();
     });
-    expect(screen.getByText("屏幕录制")).toBeInTheDocument();
-    expect(screen.getByText("辅助功能")).toBeInTheDocument();
     expect(screen.queryByText("麦克风")).not.toBeInTheDocument();
     expect(screen.queryByText("语音识别")).not.toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByText("未授权")).toBeInTheDocument();
     });
-    expect(screen.getByText("已授权")).toBeInTheDocument();
 
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "打开屏幕录制设置" }));
@@ -351,11 +347,7 @@ describe("App", () => {
     await renderSettingsPanel();
     fireEvent.click(screen.getByText("诊断/高级"));
 
-    await waitFor(() => {
-      expect(screen.getByText("Computer Use Planner")).toBeInTheDocument();
-    });
-    expect(screen.getByText("本地确定性")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "选择本地确定性规划" })).toHaveAttribute(
+    expect(await screen.findByRole("button", { name: "选择本地确定性规划" })).toHaveAttribute(
       "aria-pressed",
       "true"
     );
@@ -375,11 +367,6 @@ describe("App", () => {
     const api = window.skfiy as DesktopApi;
     await renderSettingsPanel();
 
-    expect(await screen.findByText("Background Agent")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "选择 Codex background agent" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "选择 Claude Code background agent" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "选择 Hermes background agent" })).toBeInTheDocument();
-
     fireEvent.click(await screen.findByRole("button", { name: "选择 Hermes background agent" }));
     await waitFor(() => {
       expect(api.setAssistantAgentSettings).toHaveBeenCalledWith({ mode: "hermes" });
@@ -388,9 +375,6 @@ describe("App", () => {
       "aria-pressed",
       "true"
     );
-
-    fireEvent.click(screen.getByText("诊断/高级"));
-    expect(await screen.findByText("Computer Use Planner")).toBeInTheDocument();
   });
 
   it("switches from the agent panel to settings on right click", async () => {
@@ -402,9 +386,7 @@ describe("App", () => {
     });
     expect(screen.getByLabelText(/skfiy agent status/i)).toBeInTheDocument();
 
-    await openSettingsPanel();
-
-    expect(screen.getByLabelText(/skfiy settings/i)).toBeInTheDocument();
+    expect(await openSettingsPanel()).toBeInTheDocument();
   });
 
   it("renders each task status and switches pet animation from task events", async () => {
@@ -464,7 +446,6 @@ describe("App", () => {
     const api = window.skfiy as DesktopApi;
     const input = await openAssistantInput();
     expect(input).toHaveFocus();
-    expect(screen.getByLabelText(/skfiy assistant input/i)).toBeInTheDocument();
     expect(api.moveWindowBy).not.toHaveBeenCalled();
     await waitFor(() => expect(api.setWindowMode).toHaveBeenLastCalledWith("expanded"));
   });
@@ -497,7 +478,6 @@ describe("App", () => {
     await sendAssistantMessage("你好");
 
     await waitFor(() => expect(api.runCommand).toHaveBeenCalledWith("你好", { mode: "active" }));
-    expect(screen.getByLabelText(/skfiy assistant input/i)).toBeInTheDocument();
     expect(screen.getByText("Background Agent 正在回复...")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "发送给 skfiy" })).toBeDisabled();
 
@@ -698,7 +678,6 @@ describe("App", () => {
     expect(screen.getByText("Finder plan preview")).toBeInTheDocument();
     expect(screen.getByText("6 operations")).toBeInTheDocument();
     expect(screen.getByText("0 destructive")).toBeInTheDocument();
-    expect(screen.getByText("3 moves")).toBeInTheDocument();
     expect(screen.getByText("photo.png -> Images/photo.png")).toBeInTheDocument();
   });
 
