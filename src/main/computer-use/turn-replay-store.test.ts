@@ -30,7 +30,6 @@ describe("createTurnReplayStore", () => {
     });
     store.recordComputerUseEvent({ type: "typing", command: "pwd" });
     store.recordTaskEvent({ status: "executing", message: "Typing command in Ghostty." });
-    store.recordComputerUseEvent({ type: "submitted", key: "enter" });
     store.recordTaskEvent({ status: "executing", message: "Submitted command with enter." });
     store.recordComputerUseEvent({
       type: "completed",

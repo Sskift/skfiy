@@ -1,5 +1,4 @@
 import type { RiskDecision } from "../../shared/types.js";
-import type { DesktopAppState, FinderSelectionResult } from "./types.js";
 
 export interface FinderPlanPreviewTranscriptPayload {
   rootPath: string;
@@ -9,7 +8,18 @@ export interface FinderPlanPreviewTranscriptPayload {
   moveFiles: Array<{ from: string; to: string }>;
 }
 
-export type ComputerUseTurnEvent =
+type IgnoredComputerUseTurnEvent =
+  | { type: "locating_app" }
+  | { type: "session_initialized" }
+  | { type: "action_verified" }
+  | { type: "recovery_attempted" }
+  | { type: "screenshot_before" }
+  | { type: "finder_selection_observed" }
+  | { type: "plan_preview" }
+  | { type: "submitted" }
+  | { type: "screenshot_after" };
+
+export type TurnReplayComputerUseEvent =
   | { type: "started"; command: string; risk: RiskDecision }
   | { type: "approval_required"; command: string; risk: RiskDecision }
   | {
@@ -38,22 +48,9 @@ export type ComputerUseTurnEvent =
     status: "completed" | "denied" | "blocked" | "failed" | "cancelled";
     summary?: string;
   }
-  | { type: "locating_app"; appName: string }
   | { type: "session_opened"; appName: string; title: string; pid: number }
   | { type: "app_activated"; appName: string; bundleId: string; pid?: number }
-  | { type: "session_initialized"; title: string; marker: string }
-  | {
-    type: "action_verified";
-    actionType: string;
-    status: "passed" | "failed" | "needs_user_confirmation";
-    message?: string;
-    reason?: string;
-  }
   | { type: "verification_failed"; stage: string; reason: string }
-  | { type: "recovery_attempted"; stage: string; action: "activate" | "open"; reason: string }
-  | { type: "screenshot_before"; path: string; observation: DesktopAppState }
-  | { type: "finder_selection_observed"; context: FinderSelectionResult }
-  | { type: "plan_preview"; preview: FinderPlanPreviewTranscriptPayload }
   | {
     type: "plan_confirmation_required";
     command: string;
@@ -61,9 +58,8 @@ export type ComputerUseTurnEvent =
     reason: string;
   }
   | { type: "typing"; command: string }
-  | { type: "submitted"; key: "enter" }
-  | { type: "screenshot_after"; path: string; observation: DesktopAppState }
-  | { type: "completed"; command: string; summary: string };
+  | { type: "completed"; command: string; summary: string }
+  | IgnoredComputerUseTurnEvent;
 
 export type TurnReplayTaskStatus =
   | "idle"
@@ -133,7 +129,7 @@ export function createTurnReplayStore(options: TurnReplayStoreOptions = {}) {
       latestTaskEvent = undefined;
       notifyReplayChanged();
     },
-    recordComputerUseEvent(event: ComputerUseTurnEvent): void {
+    recordComputerUseEvent(event: TurnReplayComputerUseEvent): void {
       if (!hasReplay) {
         return;
       }
@@ -201,7 +197,7 @@ function readReplayTranscript(
 
 function applyComputerUseEvent(
   transcript: TurnReplayTranscript,
-  event: ComputerUseTurnEvent
+  event: TurnReplayComputerUseEvent
 ): void {
   switch (event.type) {
     case "started":
