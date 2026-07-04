@@ -16,7 +16,7 @@ export const CHROME_NATIVE_HOST_NAME = "com.sskift.skfiy";
 const CHROME_NATIVE_MESSAGE_SCHEMA_VERSION = 1;
 export const CHROME_NATIVE_MESSAGE_MAX_BYTES = 1024 * 1024;
 const CHROME_NATIVE_RESPONSE_TYPE = "skfiy.native.response";
-export const CHROME_EXTENSION_CONNECTION_TTL_SECONDS = 300;
+const CHROME_EXTENSION_CONNECTION_TTL_SECONDS = 300;
 
 const CHROME_NATIVE_BRIDGE_MESSAGE_TYPES = new Set([
   "skfiy.page.observe",
@@ -226,7 +226,7 @@ export function createChromeNativeHostManifest({
   };
 }
 
-export function createChromeNativeHostInstallPlan({
+function createChromeNativeHostInstallPlan({
   homeDir,
   cliShimPath,
   extensionIds

@@ -306,7 +306,7 @@ export class DesktopHelperClient {
   }
 }
 
-export const runProcess: ProcessRunner = (
+const runProcess: ProcessRunner = (
   command,
   args,
   options
