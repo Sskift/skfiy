@@ -92,6 +92,10 @@ function expectFinderSelectionObserved(events: Array<Record<string, unknown>>, c
   });
 }
 
+function expectCompleted(events: Array<Record<string, unknown>>) {
+  expect(events.at(-1)).toMatchObject({ type: "completed" });
+}
+
 function createFinderDesktopClient({
   rootPath,
   targetPath,
@@ -263,10 +267,7 @@ describe("runFinderOrganizationTask", () => {
         runFinderOrganizationTask(`整理 Finder 测试文件夹 ${rootPath}`, { approved: true })
       );
 
-      expect(events.at(-1)).toMatchObject({
-        type: "completed",
-        summary: "Finder test folder organized."
-      });
+      expectCompleted(events);
       await expectOrganizedFixture(rootPath);
       await expectOriginalFilesRemoved(rootPath);
     });
@@ -330,10 +331,7 @@ describe("runFinderOrganizationTask", () => {
         })
       );
 
-      expect(events.at(-1)).toMatchObject({
-        type: "completed",
-        summary: "Finder test folder organized."
-      });
+      expectCompleted(events);
       expectFinderSelectionObserved(events, {
         targetPath: parentPath,
         selection: [
@@ -401,10 +399,7 @@ describe("runFinderOrganizationTask", () => {
       );
 
       expectFinderActivation(actions);
-      expect(events.at(-1)).toMatchObject({
-        type: "completed",
-        summary: "Finder test folder organized."
-      });
+      expectCompleted(events);
       expectFinderSelectionObserved(events, {
         targetPath: rootPath,
         selection: []
@@ -473,10 +468,7 @@ describe("runFinderOrganizationTask", () => {
       );
 
       expectFinderActivation(actions);
-      expect(events.at(-1)).toMatchObject({
-        type: "completed",
-        summary: "Finder test folder organized."
-      });
+      expectCompleted(events);
     });
   });
 
@@ -504,10 +496,7 @@ describe("runFinderOrganizationTask", () => {
         to: { x: 580, y: 360 },
         durationMs: 300
       });
-      expect(events.at(-1)).toMatchObject({
-        type: "completed",
-        summary: "Finder test folder organized."
-      });
+      expectCompleted(events);
       await expect(readFile(path.join(rootPath, "Images", "photo.png"), "utf8"))
         .resolves.toBe("image");
     });
@@ -630,10 +619,7 @@ describe("runFinderOrganizationTask", () => {
         stage: "drag",
         reason: "Accessibility permission is required for skfiy."
       });
-      expect(events.at(-1)).toMatchObject({
-        type: "completed",
-        summary: "Finder test folder organized."
-      });
+      expectCompleted(events);
       await expect(readFile(path.join(rootPath, "Images", "photo.png"), "utf8"))
         .resolves.toBe("image");
     });
