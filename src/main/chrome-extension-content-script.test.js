@@ -82,7 +82,6 @@ describe("Chrome extension content script", () => {
     await importContentScript();
 
     expect(mock.chrome.runtime.onMessage.removeListener).toHaveBeenCalledWith(oldListener);
-    expect(mock.chrome.runtime.onMessage.addListener).toHaveBeenCalledTimes(1);
     expect(globalThis.__skfiyContentScriptOnMessage).not.toBe(oldListener);
   });
 

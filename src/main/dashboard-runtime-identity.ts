@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const DASHBOARD_BUILD_IDENTITY_SCHEMA_VERSION = 1;
+const DASHBOARD_BUILD_IDENTITY_GIT_TIMEOUT_MS = 1_000;
 export const STALE_DASHBOARD_BUILD_MISMATCH_CODE = "stale-dashboard-build-mismatch";
 
 export interface DashboardBuildIdentity {
@@ -171,7 +172,8 @@ function readGitCommit(rootDir: string, io: DashboardBuildIdentityIo): string | 
 
   const result = spawnSync("git", ["rev-parse", "HEAD"], {
     cwd: rootDir,
-    encoding: "utf8"
+    encoding: "utf8",
+    timeout: DASHBOARD_BUILD_IDENTITY_GIT_TIMEOUT_MS
   });
   if (result.status !== 0) {
     return undefined;

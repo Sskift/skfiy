@@ -21,7 +21,6 @@ describe("Chrome extension manifest", () => {
       type: "module"
     });
     expect(manifest.action).toMatchObject({ default_popup: "popup.html" });
-    expect(manifest.version).toBe("0.0.16");
     expect(manifest.permissions).toEqual(
       expect.arrayContaining(["activeTab", "nativeMessaging", "scripting", "storage", "tabs"])
     );

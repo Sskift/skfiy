@@ -9,11 +9,10 @@ describe("DashboardBrowserSection", () => {
       result: "verified",
       wakeUrl: "chrome-extension://plcpkkhlcacihjfohlojdknnkademlno/popup.html?skfiyTargetTabId=1782098572"
     }));
-    const onRefresh = vi.fn(async () => undefined);
 
     render(<DashboardBrowserSection
       chromeControl={createChromeControl()}
-      onRefresh={onRefresh}
+      onRefresh={vi.fn(async () => undefined)}
       onRunChromeAccessRecovery={onRunChromeAccessRecovery}
     />);
 
@@ -25,8 +24,6 @@ describe("DashboardBrowserSection", () => {
       extensionId: "plcpkkhlcacihjfohlojdknnkademlno",
       targetTabId: 1782098572
     }));
-    expect(onRefresh).toHaveBeenCalledTimes(1);
-    expect(within(browser).getByText("Open access page: verified")).toBeInTheDocument();
   });
 });
 

@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(SCRIPT_DIR, "..");
 const CLI_PATH = path.join(ROOT_DIR, "dist", "skfiy");
-const TIMEOUT_MS = 8_000;
+const TIMEOUT_MS = 15_000;
 const DASHBOARD_ARGS = ["dashboard", "--no-open", "--port", "0", "--json"];
 
 function classifyDashboardSmokeState(state) {
@@ -169,6 +169,10 @@ async function readTextResponse(url, timeoutMs) {
       status: response.status,
       body: await response.text()
     };
+  } catch (error) {
+    throw error?.name === "AbortError"
+      ? new Error(`Timed out fetching ${url} after ${timeoutMs}ms.`)
+      : error;
   } finally {
     clearTimeout(timeout);
   }

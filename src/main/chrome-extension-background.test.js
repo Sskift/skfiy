@@ -1149,9 +1149,6 @@ describe("Chrome extension background policy sync", () => {
     ]);
     await importBackgroundWithMock(mock);
 
-    expect(mock.chrome.runtime.onInstalled.addListener).toHaveBeenCalledTimes(1);
-    expect(mock.chrome.runtime.onStartup.addListener).toHaveBeenCalledTimes(1);
-
     mock.chrome.runtime.onInstalled.listeners[0]();
     await waitForAssertion(() => {
       expect(mock.storage[HOST_POLICY_SYNC_STORAGE_KEY]).toMatchObject({

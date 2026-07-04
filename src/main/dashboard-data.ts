@@ -27,6 +27,8 @@ import {
   readWorkspaceChromeNativeHost
 } from "./dashboard-browser-runtime.js";
 
+const DASHBOARD_WORKSPACE_PROBE_TIMEOUT_MS = 2_000;
+
 export interface DashboardSnapshotInput {
   generatedAt?: string;
   descriptor: DashboardDescriptor;
@@ -355,7 +357,8 @@ function readCodeSignatureSync(appPath: string): Record<string, unknown> {
     "--verbose=2",
     appPath
   ], {
-    encoding: "utf8"
+    encoding: "utf8",
+    timeout: DASHBOARD_WORKSPACE_PROBE_TIMEOUT_MS
   });
 
   if (verify.status !== 0) {
@@ -371,7 +374,8 @@ function readCodeSignatureSync(appPath: string): Record<string, unknown> {
     "-",
     appPath
   ], {
-    encoding: "utf8"
+    encoding: "utf8",
+    timeout: DASHBOARD_WORKSPACE_PROBE_TIMEOUT_MS
   });
   const requirement = `${details.stdout ?? ""}${details.stderr ?? ""}`.trim();
 
@@ -407,7 +411,8 @@ function readHelperJsonSync(
   commandName: string
 ): Record<string, unknown> {
   const result = spawnSync(helperPath, args, {
-    encoding: "utf8"
+    encoding: "utf8",
+    timeout: DASHBOARD_WORKSPACE_PROBE_TIMEOUT_MS
   });
 
   if (result.status !== 0) {

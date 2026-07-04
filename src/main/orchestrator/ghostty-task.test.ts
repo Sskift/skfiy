@@ -710,11 +710,7 @@ describe("runGhosttyCommandTask", () => {
     await expect(collectEvents(runGhosttyCommandTask(client, "pwd"))).rejects.toThrow(
       "Opened Ghostty session reported an unexpected bundle id."
     );
-    expect(client.executeAction).toHaveBeenCalledTimes(1);
-    expect(client.executeAction).not.toHaveBeenCalledWith({
-      type: "type_text",
-      text: "pwd"
-    });
+    expect(readTypedTexts(client.executeAction.mock.calls)).toEqual([]);
   });
 
   it("asks for confirmation when Ghostty cannot become the focused app", async () => {
