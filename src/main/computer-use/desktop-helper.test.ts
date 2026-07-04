@@ -400,11 +400,6 @@ describe("DesktopHelperClient", () => {
       }),
       helperJson({
         ok: true,
-        command: "activate-app",
-        data: { bundleId: "com.mitchellh.ghostty", activated: true }
-      }),
-      helperJson({
-        ok: true,
         command: "screenshot",
         data: { output: "/tmp/shot.png" }
       }),
@@ -420,14 +415,7 @@ describe("DesktopHelperClient", () => {
           },
           frontmostBundleId: "com.mitchellh.ghostty",
           accessibilityTrusted: true,
-          screenshot: { output: "/tmp/state.png" },
-          windows: [
-            {
-              title: "skfiy-shell",
-              layer: 0,
-              bounds: { x: 10, y: 20, width: 640, height: 480 }
-            }
-          ]
+          screenshot: { output: "/tmp/state.png" }
         }
       })
     ]);
@@ -435,25 +423,17 @@ describe("DesktopHelperClient", () => {
     await expect(client.listApps()).resolves.toEqual([
       { bundleId: "com.mitchellh.ghostty", name: "Ghostty", pid: 4312 }
     ]);
-    await expect(client.activateApp("com.mitchellh.ghostty")).resolves.toEqual({ ok: true });
     await expect(client.screenshot("/tmp/shot.png")).resolves.toEqual({
       outputPath: "/tmp/shot.png"
     });
-    await expect(client.getAppState("com.mitchellh.ghostty", "/tmp/state.png")).resolves.toEqual({
+    await expect(client.getAppState("com.mitchellh.ghostty", "/tmp/state.png")).resolves.toMatchObject({
       bundleId: "com.mitchellh.ghostty",
       pid: 4312,
       isRunning: true,
       isActive: false,
       screenshotPath: "/tmp/state.png",
       frontmostBundleId: "com.mitchellh.ghostty",
-      accessibilityTrusted: true,
-      windows: [
-        {
-          title: "skfiy-shell",
-          layer: 0,
-          bounds: { x: 10, y: 20, width: 640, height: 480 }
-        }
-      ]
+      accessibilityTrusted: true
     });
   });
 

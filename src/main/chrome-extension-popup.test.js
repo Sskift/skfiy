@@ -644,41 +644,15 @@ describe("Chrome extension popup policy sync status", () => {
   });
 
   it("passes skfiyTargetTabId from wake URLs into automatic heartbeat checks", async () => {
-    const policy = createPolicy();
     const sentMessages = [];
     const mock = createPopupChromeMock({
-      policy,
       onSendMessage: (message) => {
         sentMessages.push(message);
         return createPopupStatusResponse({
           type: message.type === NATIVE_HEARTBEAT
             ? "skfiy.native.heartbeat_result"
             : "skfiy.host_policy.response",
-          requestId: message.requestId,
-          policy,
-          syncStatus: {
-            state: "synced",
-            source: "native_host",
-            entryCount: 0
-          },
-          diagnostics: {
-            nativeHost: {
-              connectionState: "connected",
-              bridgeState: "connected"
-            },
-            currentTab: {
-              chromeHostPermission: {
-                state: "not_applicable",
-                origins: []
-              }
-            },
-            session: {
-              pageControl: {
-                state: "unavailable",
-                capabilities: {}
-              }
-            }
-          }
+          requestId: message.requestId
         });
       }
     });
