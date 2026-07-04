@@ -2073,13 +2073,14 @@ function createChromePageSafetyCapability({
     capability: CHROME_EXTENSION_PAGE_SAFETY_CAPABILITY,
     capable,
     state,
-    nextAction: createChromePageSafetyNextAction({
-      capable,
-      nativeHostState,
-      hostPolicyState,
-      connectionState,
-      connectionMessageType,
-      extensionIds
+    ...(capable ? {} : {
+      nextAction: createChromePageSafetyNextAction({
+        nativeHostState,
+        hostPolicyState,
+        connectionState,
+        connectionMessageType,
+        extensionIds
+      })
     })
   };
 }
@@ -2111,14 +2112,12 @@ function hasChromePageSafetySignal({
 }
 
 function createChromePageSafetyNextAction({
-  capable,
   nativeHostState,
   hostPolicyState,
   connectionState,
   connectionMessageType,
   extensionIds
 }: {
-  capable: boolean;
   nativeHostState: string;
   hostPolicyState: string;
   connectionState: string;
@@ -2127,9 +2126,6 @@ function createChromePageSafetyNextAction({
 }): string {
   const extensionId = extensionIds[0] ?? "<extension-id>";
 
-  if (capable) {
-    return "Chrome extension page safety is ready when a fresh page observation heartbeat and ask-by-default host policy are present.";
-  }
   if (nativeHostState !== "installed") {
     return `Run \`skfiy chrome install-host --extension-id ${extensionId}\` before relying on Chrome page-safety readiness.`;
   }
