@@ -50,18 +50,7 @@ interface TaskEvent {
   status: TaskStatus;
   message?: string;
   command?: string;
-  finderPlanPreview?: FinderPlanPreview;
-}
-
-interface FinderPlanPreview {
-  rootPath: string;
-  operationCount: number;
-  destructiveOperationCount: number;
-  createFolders: string[];
-  moveFiles: Array<{
-    from: string;
-    to: string;
-  }>;
+  finderPlanPreview?: unknown;
 }
 
 interface ControlledAppPolicyEntry {
