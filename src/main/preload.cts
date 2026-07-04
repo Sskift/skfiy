@@ -50,9 +50,7 @@ interface TaskEvent {
   status: TaskStatus;
   message?: string;
   command?: string;
-  finderSelection?: FinderSelectionResult;
   finderPlanPreview?: FinderPlanPreview;
-  tmuxSupervisionReport?: unknown;
 }
 
 interface FinderPlanPreview {
@@ -63,17 +61,6 @@ interface FinderPlanPreview {
   moveFiles: Array<{
     from: string;
     to: string;
-  }>;
-}
-
-interface FinderSelectionResult {
-  source: "finder-applescript";
-  frontmostBundleId?: string;
-  targetPath?: string;
-  selection: Array<{
-    path: string;
-    name: string;
-    kind: "file" | "directory" | "other";
   }>;
 }
 

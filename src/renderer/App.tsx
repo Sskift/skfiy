@@ -203,9 +203,7 @@ export interface TaskEvent {
   status: TaskStatus;
   message?: string;
   command?: string;
-  finderSelection?: FinderSelectionResult;
   finderPlanPreview?: FinderPlanPreview;
-  tmuxSupervisionReport?: unknown;
 }
 
 export interface FinderPlanPreview {
@@ -216,17 +214,6 @@ export interface FinderPlanPreview {
   moveFiles: Array<{
     from: string;
     to: string;
-  }>;
-}
-
-export interface FinderSelectionResult {
-  source: "finder-applescript";
-  frontmostBundleId?: string;
-  targetPath?: string;
-  selection: Array<{
-    path: string;
-    name: string;
-    kind: "file" | "directory" | "other";
   }>;
 }
 

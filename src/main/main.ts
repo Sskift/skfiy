@@ -15,7 +15,6 @@ import type {
   PermissionSummary,
   PermissionSettingsTarget
 } from "./computer-use/types.js";
-import type { TmuxSupervisionReport } from "./computer-use/tmux-supervisor.js";
 import {
   createAppPolicySettingsStore,
   decideAppPolicy,
@@ -113,9 +112,7 @@ interface TaskEvent {
   status: TaskStatus;
   message?: string;
   command?: string;
-  finderSelection?: FinderSelectionResult;
   finderPlanPreview?: FinderPlanPreview;
-  tmuxSupervisionReport?: TmuxSupervisionReport;
 }
 
 interface PendingApproval extends AssistantComputerUseToolIdentity {
@@ -335,8 +332,7 @@ function createTaskEvent(event: ComputerUseTaskEvent, mode: ManualMode): TaskEve
     case "finder_selection_observed":
       return {
         status: "observing",
-        message: `${prefix}Observed Finder selection: ${formatFinderSelectionSummary(event.context)}`,
-        finderSelection: event.context
+        message: `${prefix}Observed Finder selection: ${formatFinderSelectionSummary(event.context)}`
       };
     case "plan_preview":
       return {
@@ -369,8 +365,7 @@ function createTaskEvent(event: ComputerUseTaskEvent, mode: ManualMode): TaskEve
     case "completed":
       return {
         status: "completed",
-        message: event.summary,
-        ...("report" in event ? { tmuxSupervisionReport: event.report } : {})
+        message: event.summary
       };
   }
 
