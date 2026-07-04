@@ -70,8 +70,6 @@ export type FinderTaskEvent =
     }
   | {
       type: "screenshot_before";
-      path: string;
-      observation: DesktopAppState;
     }
   | {
       type: "finder_selection_observed";
@@ -454,9 +452,7 @@ async function* observeFinder(
   }
 
   yield {
-    type: "screenshot_before",
-    path: observationResult.result.screenshotPath,
-    observation: observationResult.result
+    type: "screenshot_before"
   };
 
   const selection = yield* observeFinderSelection(options.desktopClient);

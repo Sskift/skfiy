@@ -288,30 +288,9 @@ describe("runGhosttyCommandTask", () => {
       "screenshot_after",
       "completed"
     ]);
-    expect(events.find((event) => event.type === "session_initialized")).toMatchObject({
-      type: "session_initialized",
-      title: SHELL_TITLE,
-      marker: "skfiy"
-    });
-    expect(events.find((event) => event.type === "screenshot_before")).toMatchObject({
-      type: "screenshot_before",
-      path: "/tmp/before.png",
-      observation: {
-        screenshotPath: "/tmp/before.png",
-        pid: SHELL_PID,
-        frontmostBundleId: GHOSTTY_BUNDLE_ID,
-        accessibilityTrusted: true,
-        windows: [createGhosttyWindow()]
-      }
-    });
-    expect(events.find((event) => event.type === "screenshot_after")).toMatchObject({
-      type: "screenshot_after",
-      path: "/tmp/after.png",
-      observation: {
-        screenshotPath: "/tmp/after.png",
-        accessibilityTrusted: true
-      }
-    });
+    expect(events.find((event) => event.type === "session_initialized")).toEqual({ type: "session_initialized" });
+    expect(events.find((event) => event.type === "screenshot_before")).toEqual({ type: "screenshot_before" });
+    expect(events.find((event) => event.type === "screenshot_after")).toEqual({ type: "screenshot_after" });
     expect(client.listApps).not.toHaveBeenCalled();
     expect(client.executeAction).toHaveBeenNthCalledWith(1, {
       type: "open_ghostty_session",
@@ -393,18 +372,7 @@ describe("runGhosttyCommandTask", () => {
 
     const events = await runPwdTask(client);
 
-    expect(events.find((event) => event.type === "screenshot_before")).toMatchObject({
-      observation: {
-        ocrLabels: [
-          createReadyLabel(),
-          {
-            text: "pwd",
-            confidence: 0.88,
-            bounds: { x: 36, y: 88, width: 42, height: 18 }
-          }
-        ]
-      }
-    });
+    expect(events.find((event) => event.type === "screenshot_before")).toEqual({ type: "screenshot_before" });
     expect(client.ocrImage).toHaveBeenCalledWith("/tmp/before.png");
     expect(client.ocrImage).toHaveBeenCalledWith("/tmp/after.png");
     expect(client.executeAction).not.toHaveBeenCalledWith({

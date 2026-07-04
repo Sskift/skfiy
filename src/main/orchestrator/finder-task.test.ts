@@ -479,15 +479,7 @@ describe("runFinderOrganizationTask", () => {
         type: "completed",
         summary: "Finder test folder organized."
       });
-      expect(events.find((event) => event.type === "screenshot_before")).toMatchObject({
-        type: "screenshot_before",
-        path: "/tmp/skfiy-finder-before.png",
-        observation: {
-          bundleId: "com.apple.finder",
-          frontmostBundleId: "com.apple.finder",
-          accessibilityTrusted: true
-        }
-      });
+      expect(events.find((event) => event.type === "screenshot_before")).toEqual({ type: "screenshot_before" });
     });
   });
 

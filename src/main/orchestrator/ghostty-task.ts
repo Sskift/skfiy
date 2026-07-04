@@ -284,9 +284,7 @@ export async function* runGhosttyCommandTask(
         sessionInitialized = true;
       }
       yield {
-        type: "screenshot_before",
-        path: before.screenshotPath,
-        observation: before
+        type: "screenshot_before"
       };
 
       const readyBeforeRecovery = yield* recoverBeforeIfNeeded(
@@ -344,9 +342,7 @@ export async function* runGhosttyCommandTask(
           sessionInitialized = true;
         }
         yield {
-          type: "screenshot_before",
-          path: before.screenshotPath,
-          observation: before
+          type: "screenshot_before"
         };
 
         const recoveredBeforeRecovery = decideAppRecovery(before, createGhosttyRecoveryTarget(session.pid));
@@ -484,9 +480,7 @@ export async function* runGhosttyCommandTask(
         sessionInitialized = true;
       }
       yield {
-        type: "screenshot_before",
-        path: before.screenshotPath,
-        observation: before
+        type: "screenshot_before"
       };
     }
   }
@@ -544,9 +538,7 @@ export async function* runGhosttyCommandTask(
   );
   const after = afterResult.observation;
   yield {
-    type: "screenshot_after",
-    path: after.screenshotPath,
-    observation: after
+    type: "screenshot_after"
   };
 
   const afterVerificationFailure = readOwnedGhosttySessionFailure(after, session.pid);
@@ -590,9 +582,7 @@ function createVerifiableTerminalCommand(command: string, completionMarker: stri
 
 function createSessionInitializedEvent(): GhosttyTaskEvent {
   return {
-    type: "session_initialized",
-    title: SKFIY_GHOSTTY_SESSION_TITLE,
-    marker: SKFIY_GHOSTTY_SESSION_MARKER
+    type: "session_initialized"
   };
 }
 
@@ -738,9 +728,7 @@ async function* observeBeforeScreenshot(
   }
 
   yield {
-    type: "screenshot_before",
-    path: before.screenshotPath,
-    observation: before
+    type: "screenshot_before"
   };
 
   return {
