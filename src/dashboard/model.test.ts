@@ -96,7 +96,6 @@ describe("readUserAttentionSummary", () => {
       ...createSnapshot(),
       currentTurn: {
         state: "unknown",
-        source: "runtime-snapshot",
         emptyReasonCode: "runtime-snapshot-invalid"
       },
       alerts: [

@@ -101,8 +101,7 @@ export function createRuntimeSnapshotFromReplay({
       approvalRequired: replay.transcript.approvalRequired || state === "approval_required",
       approvalState,
       stopState: isActiveTurnState(state) ? "available" : "inactive",
-      ...(latestMessage ? { latestMessage } : {}),
-      source: "runtime-snapshot"
+      ...(latestMessage ? { latestMessage } : {})
     },
     currentTurn
   );
@@ -121,10 +120,7 @@ export function createRuntimeTurnMarker({
   return {
     schemaVersion: RUNTIME_TURN_MARKER_SCHEMA_VERSION,
     observedAt,
-    currentTurn: {
-      ...createRuntimeCurrentTurnPanel(currentTurn),
-      source: "runtime-turn-marker"
-    }
+    currentTurn: createRuntimeCurrentTurnPanel(currentTurn)
   };
 }
 
@@ -222,9 +218,7 @@ function createRuntimeCurrentTurnPanel(
     approvalRequired: state === "approval_required",
     approvalState: state === "approval_required" ? "required" : "not-required",
     stopState: isActiveTurnState(state) ? "available" : "inactive",
-    ...(message ? { latestMessage: message } : {}),
-    source: "runtime-snapshot",
-    ...(currentTurn ? { updateSource: "live-task-event" } : {})
+    ...(message ? { latestMessage: message } : {})
   };
 }
 
@@ -250,8 +244,7 @@ function mergeRuntimeCurrentTurnPanel(
     approvalState: base.approvalRequired === true || nextState === "approval_required"
       ? "required"
       : "not-required",
-    stopState: isActiveTurnState(nextState) ? "available" : "inactive",
-    updateSource: "live-task-event"
+    stopState: isActiveTurnState(nextState) ? "available" : "inactive"
   };
 }
 

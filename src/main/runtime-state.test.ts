@@ -49,8 +49,7 @@ describe("runtime state summary", () => {
           observedAt: "2026-06-20T00:04:30.000Z",
           currentTurn: {
             state: "executing",
-            command: "open Chrome with token=marker-secret",
-            source: "runtime-turn-marker"
+            command: "open Chrome with token=marker-secret"
           }
         })
       },
@@ -60,13 +59,11 @@ describe("runtime state summary", () => {
     expect(summary.status).toMatchObject({
       state: "missing-after-turn",
       emptyReasonCode: "runtime-snapshot-missing-after-turn",
-      markerPath,
       markerAgeSeconds: 30
     });
     expect(summary.currentTurn).toMatchObject({
       state: "executing",
-      command: "open Chrome with redacted=[redacted]",
-      source: "runtime-turn-marker"
+      command: "open Chrome with redacted=[redacted]"
     });
     expect(JSON.stringify(summary)).not.toContain("marker-secret");
   });
@@ -82,8 +79,7 @@ describe("runtime state summary", () => {
           currentTurn: {
             state: "failed",
             command: "old smoke failure",
-            latestMessage: "Previous smoke failed.",
-            source: "runtime-snapshot"
+            latestMessage: "Previous smoke failed."
           }
         }),
         [markerPath]: JSON.stringify({
@@ -91,8 +87,7 @@ describe("runtime state summary", () => {
           observedAt: "2026-06-20T00:04:30.000Z",
           currentTurn: {
             state: "approval_required",
-            command: "newer marker command",
-            source: "runtime-turn-marker"
+            command: "newer marker command"
           }
         })
       },
@@ -102,14 +97,12 @@ describe("runtime state summary", () => {
     expect(summary.status).toMatchObject({
       state: "stale-after-turn",
       stale: true,
-      markerPath,
       markerAgeSeconds: 30,
       snapshotAgeSeconds: 300
     });
     expect(summary.currentTurn).toMatchObject({
       state: "approval_required",
       command: "newer marker command",
-      source: "runtime-turn-marker",
       emptyReasonCode: "runtime-snapshot-stale-after-turn"
     });
     expect(JSON.stringify(summary)).not.toContain("Previous smoke failed.");
@@ -125,8 +118,7 @@ describe("runtime state summary", () => {
           currentTurn: {
             state: "failed",
             command: "old dashboard smoke turn",
-            latestMessage: "Previous smoke failed.",
-            source: "runtime-snapshot"
+            latestMessage: "Previous smoke failed."
           }
         })
       },
@@ -139,7 +131,6 @@ describe("runtime state summary", () => {
     });
     expect(summary.currentTurn).toMatchObject({
       state: "unknown",
-      source: "runtime-snapshot",
       stale: true
     });
     expect(JSON.stringify(summary)).not.toContain("old dashboard smoke turn");
@@ -155,13 +146,11 @@ describe("runtime state summary", () => {
     expect(files[runtimePath]).toBe("{ damaged runtime snapshot");
     expect(summary.status).toMatchObject({
       state: "invalid",
-      path: runtimePath,
       emptyReasonCode: "runtime-snapshot-invalid",
       mutatesOnRead: false
     });
     expect(summary.currentTurn).toMatchObject({
       state: "unknown",
-      source: "runtime-snapshot",
       emptyReasonCode: "runtime-snapshot-invalid"
     });
   });

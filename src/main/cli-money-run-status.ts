@@ -21,6 +21,8 @@ export function createMoneyRunReadiness(status: Record<string, unknown>): Record
   const recommendation = readRecord(moneyRun?.recommendation);
   const summary = readRecord(moneyRun?.summary);
   const activePane = readRecord(moneyRun?.activePane);
+  const reason = readString(moneyRun?.reason) ?? readString(recommendation?.reason);
+  const action = readString(moneyRun?.action) ?? readString(recommendation?.action);
 
   if (moneyRunState === "unknown") {
     return {
@@ -35,14 +37,13 @@ export function createMoneyRunReadiness(status: Record<string, unknown>): Record
 
   const blockers: Array<Record<string, unknown>> = [];
   if (moneyRunState === "needs_attention") {
-    const paneId = readMoneyRunActivePaneId(summary, activePane);
+    const paneId = readMoneyRunActivePaneId(moneyRun ?? {}, summary, activePane);
 
     blockers.push({
       code: "money-run-needs-attention",
-      message: readString(recommendation?.reason)
-        ?? "money-run tmux supervision needs operator inspection.",
+      message: reason ?? "money-run tmux supervision needs operator inspection.",
       state: moneyRunState,
-      action: readString(recommendation?.action) ?? "inspect_output",
+      action: action ?? "inspect_output",
       mutatesSession: readBoolean(recommendation?.mutatesSession) ?? mutatesSession,
       ...(paneId ? { paneId } : {})
     });
@@ -67,8 +68,6 @@ export function createMoneyRunReadiness(status: Record<string, unknown>): Record
     session: readString(moneyRun?.session) ?? MONEY_RUN_SESSION_NAME,
     moneyRunState,
     mutatesSession,
-    ...(summary ? { summary } : {}),
-    ...(recommendation ? { recommendation } : {}),
     blockers
   };
 }
@@ -83,13 +82,9 @@ export function createUnknownMoneyRunStatus(): Record<string, unknown> {
 }
 
 export async function readMoneyRunStatusForStatus(): Promise<Record<string, unknown>> {
-  let noSessionProbeError: string | undefined;
   const runTmux: RunTmuxCommand = async (args, options = {}) => {
     try {
       const result = await runCommand("tmux", args, { timeoutMs: TMUX_PROBE_TIMEOUT_MS });
-      if (args[0] === "has-session" && result.exitCode !== 0) {
-        noSessionProbeError = (result.stderr || result.stdout || "").trim() || undefined;
-      }
       return {
         exitCode: result.exitCode,
         stdout: result.stdout,
@@ -101,9 +96,6 @@ export async function readMoneyRunStatusForStatus(): Promise<Record<string, unkn
         stdout: "",
         stderr: readErrorMessage(error)
       };
-      if (args[0] === "has-session") {
-        noSessionProbeError = failure.stderr;
-      }
 
       if (options.allowFailure) {
         return failure;
@@ -119,15 +111,7 @@ export async function readMoneyRunStatusForStatus(): Promise<Record<string, unkn
       runTmux
     }).observeSession(MONEY_RUN_SESSION_NAME);
 
-    return createMoneyRunSnapshot({
-      extra: report.signals.some((signal) => signal.type === "no-session")
-        ? {
-            probeError: noSessionProbeError
-              ?? report.signals.find((signal) => signal.type === "no-session")?.message
-          }
-        : {},
-      report,
-    });
+    return createMoneyRunSnapshot(report);
   } catch (error) {
     return createMoneyRunProbeFailure({
       reason: readErrorMessage(error)
@@ -146,54 +130,54 @@ function createMoneyRunProbeFailure({
     state: "blocked",
     session: sessionName,
     mutatesSession: false,
-    summary: {
-      windowCount: 0,
-      paneCount: 0,
-      activePaneIds: [],
-      deadPaneIds: []
-    },
-    signals: [
-      {
-        type: "probe-error",
-        severity: "blocked",
-        message: reason
-      }
-    ],
-    recommendation: {
-      action: "inspect_state",
-      reason,
-      mutatesSession: false
-    },
-    probeError: reason
+    action: "inspect_state",
+    reason
   };
 }
 
-function createMoneyRunSnapshot({
-  extra = {},
-  report
-}: {
-  extra?: Record<string, unknown>;
-  report: TmuxSupervisionReport;
-}): Record<string, unknown> {
-  return {
+function createMoneyRunSnapshot(report: TmuxSupervisionReport): Record<string, unknown> {
+  const shouldReportAction = report.status !== "observing";
+
+  return compactRecord({
     state: report.status,
     session: report.sessionName,
     mutatesSession: false,
-    summary: report.summary,
-    signals: report.signals,
-    recommendation: report.recommendation,
-    ...extra
-  };
+    action: shouldReportAction ? report.recommendation.action : undefined,
+    reason: shouldReportAction ? report.recommendation.reason : undefined,
+    activePaneId: shouldReportAction ? readReportPaneId(report) : undefined
+  });
 }
 
 function readMoneyRunActivePaneId(
+  moneyRun: Record<string, unknown>,
   summary: Record<string, unknown> | undefined,
   activePane: Record<string, unknown> | undefined
 ): string | undefined {
-  return readString(activePane?.id)
+  return readString(moneyRun.activePaneId)
+    ?? readString(activePane?.id)
     ?? (
       Array.isArray(summary?.activePaneIds)
         ? summary.activePaneIds.find((value): value is string => typeof value === "string")
         : undefined
     );
+}
+
+function readReportPaneId(report: TmuxSupervisionReport): string | undefined {
+  for (const signal of report.signals) {
+    if ("paneId" in signal) {
+      return signal.paneId;
+    }
+  }
+
+  return report.summary.activePaneIds[0];
+}
+
+function compactRecord<T extends Record<string, unknown>>(record: T): Record<string, unknown> {
+  const compacted: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(record)) {
+    if (value !== undefined) {
+      compacted[key] = value;
+    }
+  }
+  return compacted;
 }

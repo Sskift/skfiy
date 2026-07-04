@@ -1265,8 +1265,7 @@ function readCliRuntimeSnapshot(homeDir: string, generatedAt: string): Record<st
     return {
       state: "not-probed",
       currentTurn: {
-        state: "unknown",
-        source: "runtime-snapshot"
+        state: "unknown"
       },
       reason: "Home directory is required to locate the runtime snapshot."
     };

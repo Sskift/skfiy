@@ -562,7 +562,6 @@ describe("CLI command surface", () => {
 
     expect(runtimeSnapshot).toMatchObject({
       state: "available",
-      path: runtimeSnapshotPath,
       observedAt: "2026-06-20T00:00:00.000Z",
       currentTurn: {
         state: "approval_required",
@@ -858,12 +857,9 @@ describe("CLI command surface", () => {
         state: "needs_attention",
         session: "money-run",
         mutatesSession: false,
-        summary: { activePaneIds: ["%4"] },
-        recommendation: {
-          action: "inspect_output",
-          reason: "money-run recent output contains an obvious error marker in pane %4.",
-          mutatesSession: false
-        }
+        activePaneId: "%4",
+        action: "inspect_output",
+        reason: "money-run recent output contains an obvious error marker in pane %4."
       },
       expected: {
         state: "needs-action",
@@ -884,11 +880,8 @@ describe("CLI command surface", () => {
         state: "observing",
         session: "money-run",
         mutatesSession: true,
-        recommendation: {
-          action: "continue_observing",
-          reason: "unexpected mutating probe",
-          mutatesSession: false
-        }
+        action: "continue_observing",
+        reason: "unexpected mutating probe"
       },
       expected: {
         state: "needs-action",

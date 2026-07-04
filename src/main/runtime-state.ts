@@ -58,15 +58,13 @@ export function createRuntimeState({
     return {
       currentTurn: {
         state: "unknown",
-        source: "runtime-snapshot",
         reason
       },
       status: {
         state: "unavailable",
         reason,
         currentTurn: {
-          state: "unknown",
-          source: "runtime-snapshot"
+          state: "unknown"
         }
       }
     };
@@ -78,8 +76,6 @@ export function createRuntimeState({
 
   if (!io.exists(snapshotPath)) {
     return createMissingSnapshotState({
-      snapshotPath,
-      markerPath,
       marker
     });
   }
@@ -90,10 +86,9 @@ export function createRuntimeState({
   } catch (error) {
     const reason = readErrorMessage(error);
     return {
-      ...createRuntimeEmptyPanels(reason, snapshotPath),
+      ...createRuntimeEmptyPanels(reason),
       status: {
         state: "unavailable",
-        path: snapshotPath,
         reason
       }
     };
@@ -112,15 +107,13 @@ export function createRuntimeState({
       || !currentTurn
     ) {
       return createInvalidSnapshotState({
-        snapshotPath,
         reason: "Runtime snapshot is not a valid skfiy snapshot."
       });
     }
 
     if (readRuntimeStateSourceKind(snapshot, currentTurn, replay) === "smoke") {
       return createInvalidSnapshotState({
-        snapshotPath,
-        reason: "Runtime snapshot was produced by smoke automation and is not live state."
+        reason: "Runtime snapshot is not live state."
       });
     }
 
@@ -132,21 +125,18 @@ export function createRuntimeState({
 
     if (staleByMarker || staleByAge) {
       return createStaleSnapshotState({
-        snapshotPath,
         observedAt,
         snapshotAgeSeconds,
-        markerPath,
         marker,
         staleByMarker
       });
     }
 
-    const markerMetadata = createMarkerStatusMetadata(markerPath, marker);
+    const markerMetadata = createMarkerStatusMetadata(marker);
     return {
       currentTurn: summarizeRuntimeCurrentTurn(currentTurn),
       status: compactRecord({
         state: "available",
-        path: snapshotPath,
         observedAt,
         ageSeconds: snapshotAgeSeconds,
         ...markerMetadata
@@ -154,19 +144,14 @@ export function createRuntimeState({
     };
   } catch (error) {
     return createInvalidSnapshotState({
-      snapshotPath,
       reason: readErrorMessage(error)
     });
   }
 }
 
 function createMissingSnapshotState({
-  snapshotPath,
-  markerPath,
   marker
 }: {
-  snapshotPath: string;
-  markerPath: string;
   marker: RuntimeTurnMarkerState | undefined;
 }): RuntimeState {
   if (marker) {
@@ -180,29 +165,25 @@ function createMissingSnapshotState({
     const markerMetadata = {
       emptyReasonCode,
       freshInstall: false,
-      ...createMarkerStatusMetadata(markerPath, marker)
+      ...createMarkerStatusMetadata(marker)
     };
     const currentTurn = state === "stale-after-turn"
       ? {
           state: "unknown",
-          source: "runtime-turn-marker",
           reason,
-          ...markerMetadata,
-          path: snapshotPath
+          ...markerMetadata
         }
       : {
           state: readString(marker.currentTurn.state) ?? "idle",
           ...marker.currentTurn,
           reason,
-          ...markerMetadata,
-          path: snapshotPath
+          ...markerMetadata
         };
 
     return {
       currentTurn,
       status: compactRecord({
         state,
-        path: snapshotPath,
         reason,
         ...markerMetadata
       })
@@ -216,10 +197,9 @@ function createMissingSnapshotState({
   };
 
   return {
-    ...createRuntimeEmptyPanels(reason, snapshotPath, missingMetadata, "idle"),
+    ...createRuntimeEmptyPanels(reason, missingMetadata, "idle"),
     status: {
       state: "missing",
-      path: snapshotPath,
       reason,
       ...missingMetadata
     }
@@ -227,17 +207,13 @@ function createMissingSnapshotState({
 }
 
 function createStaleSnapshotState({
-  snapshotPath,
   observedAt,
   snapshotAgeSeconds,
-  markerPath,
   marker,
   staleByMarker
 }: {
-  snapshotPath: string;
   observedAt: string;
   snapshotAgeSeconds: number | undefined;
-  markerPath: string;
   marker: RuntimeTurnMarkerState | undefined;
   staleByMarker: boolean;
 }): RuntimeState {
@@ -245,7 +221,7 @@ function createStaleSnapshotState({
     freshInstall: false,
     stale: true,
     emptyReasonCode: RUNTIME_SNAPSHOT_STALE_EMPTY_REASON_CODE,
-    ...createMarkerStatusMetadata(markerPath, marker),
+    ...createMarkerStatusMetadata(marker),
     ...(typeof snapshotAgeSeconds === "number" ? { snapshotAgeSeconds } : {})
   };
   const reason = staleByMarker
@@ -255,8 +231,7 @@ function createStaleSnapshotState({
     ...(staleByMarker && marker
       ? marker.currentTurn
       : {
-          state: "unknown",
-          source: "runtime-snapshot"
+          state: "unknown"
         }),
     reason,
     ...markerMetadata
@@ -265,7 +240,6 @@ function createStaleSnapshotState({
     currentTurn: currentLiveTurn,
     status: compactRecord({
       state: "stale-after-turn",
-      path: snapshotPath,
       observedAt,
       ageSeconds: snapshotAgeSeconds,
       reason,
@@ -275,19 +249,16 @@ function createStaleSnapshotState({
 }
 
 function createInvalidSnapshotState({
-  snapshotPath,
   reason
 }: {
-  snapshotPath: string;
   reason: string;
 }): RuntimeState {
   return {
-    ...createRuntimeEmptyPanels(reason, snapshotPath, {
+    ...createRuntimeEmptyPanels(reason, {
       emptyReasonCode: "runtime-snapshot-invalid"
     }),
     status: {
       state: "invalid",
-      path: snapshotPath,
       reason,
       emptyReasonCode: "runtime-snapshot-invalid",
       mutatesOnRead: false
@@ -347,7 +318,6 @@ function summarizeRuntimeTurnMarkerCurrentTurn(
   return summarizeRuntimeCurrentTurn({
     ...currentTurn,
     state,
-    source: "runtime-turn-marker",
     ...(latestMessage ? { latestMessage } : {})
   });
 }
@@ -355,47 +325,36 @@ function summarizeRuntimeTurnMarkerCurrentTurn(
 export function summarizeRuntimeCurrentTurn(currentTurn: Record<string, unknown>): Record<string, unknown> {
   return compactRecord({
     state: readSanitizedString(currentTurn.state) ?? "unknown",
-    source: readSanitizedString(currentTurn.source) ?? "runtime-snapshot",
     command: readSanitizedString(currentTurn.command),
     targetApp: readSanitizedString(currentTurn.targetApp),
     risk: readString(currentTurn.risk),
     approvalRequired: readBoolean(currentTurn.approvalRequired),
     approvalState: readString(currentTurn.approvalState),
     stopState: readString(currentTurn.stopState),
-    updateSource: readString(currentTurn.updateSource),
     latestMessage: readSanitizedString(currentTurn.latestMessage)
   });
 }
 
 function createRuntimeEmptyPanels(
   reason: string,
-  pathValue?: string,
   metadata: Record<string, unknown> = {},
   currentTurnState = "unknown"
 ): Pick<RuntimeState, "currentTurn"> {
   return {
     currentTurn: {
       state: currentTurnState,
-      source: "runtime-snapshot",
       reason,
-      ...metadata,
-      ...(pathValue ? { path: pathValue } : {})
+      ...metadata
     }
   };
 }
 
-function createMarkerStatusMetadata(
-  markerPath: string,
-  marker: RuntimeTurnMarkerState | undefined
-): Record<string, unknown> {
+function createMarkerStatusMetadata(marker: RuntimeTurnMarkerState | undefined): Record<string, unknown> {
   if (!marker) {
     return {};
   }
 
   return {
-    markerPath,
-    markerObservedAt: marker.observedAt,
-    markerState: marker.state,
     ...(typeof marker.ageSeconds === "number" ? { markerAgeSeconds: marker.ageSeconds } : {})
   };
 }

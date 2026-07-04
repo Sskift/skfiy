@@ -70,8 +70,7 @@ describe("runtime snapshot", () => {
         approvalRequired: true,
         approvalState: "required",
         stopState: "available",
-        latestMessage: "Approval required (low): Read-only terminal command.",
-        source: "runtime-snapshot"
+        latestMessage: "Approval required (low): Read-only terminal command."
       }
     });
   });
@@ -94,9 +93,7 @@ describe("runtime snapshot", () => {
         latestMessage: "Observing Ghostty.",
         approvalRequired: false,
         approvalState: "not-required",
-        stopState: "available",
-        source: "runtime-snapshot",
-        updateSource: "live-task-event"
+        stopState: "available"
       }
     });
   });
@@ -142,7 +139,6 @@ describe("runtime snapshot", () => {
         state: "completed",
         command: "pwd",
         latestMessage: "Task completed.",
-        updateSource: "live-task-event",
         stopState: "inactive"
       }
     });
@@ -247,8 +243,6 @@ describe("runtime snapshot", () => {
       observedAt: "2026-06-20T10:03:00.000Z",
       currentTurn: {
         state: "executing",
-        source: "runtime-turn-marker",
-        updateSource: "live-task-event",
         command: "curl https://example.test?api_key=[redacted]",
         latestMessage: "Using Bearer [redacted] and token=[redacted]"
       }
@@ -271,8 +265,7 @@ describe("runtime snapshot", () => {
     expect(JSON.parse(files[markerPath])).toMatchObject({
       schemaVersion: 1,
       currentTurn: {
-        state: "executing",
-        source: "runtime-turn-marker"
+        state: "executing"
       }
     });
     expect(files[markerPath]).not.toContain("super-secret");
