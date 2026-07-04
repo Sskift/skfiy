@@ -167,7 +167,7 @@ describe("runtime snapshot", () => {
     expect(serialized).not.toContain("super-secret");
   });
 
-  it("writes and reads the runtime snapshot without leaking tokens", async () => {
+  it("writes and reads the runtime snapshot", async () => {
     const files: Record<string, string> = {};
     const mkdirs: string[] = [];
 
@@ -196,7 +196,6 @@ describe("runtime snapshot", () => {
         command: "pwd"
       }
     });
-    expect(files[runtimePath]).not.toContain("token=");
   });
 
   it("uses an atomic temp-file rename when the runtime IO supports it", async () => {

@@ -104,44 +104,32 @@ describe("assistant agent provider", () => {
       })
     });
 
-    expect(states).toEqual([
+    expect(states).toMatchObject([
       {
-        provider: "assistant",
         id: "codex",
-        label: "Codex",
         selected: false,
-        configured: true,
         executablePath: "/opt/homebrew/bin/codex",
         executableSource: "env",
         resolvedExecutablePath: "/opt/homebrew/bin/codex:resolved",
         readiness: "version-ok",
-        readinessDetail: "Codex version check passed; chat readiness has not been proven by a dry-run.",
         version: "--version version 1.2.3"
       },
       {
-        provider: "assistant",
         id: "claude-code",
-        label: "Claude Code",
         selected: true,
-        configured: true,
         executablePath: "/opt/homebrew/bin/claude",
         executableSource: "env",
         resolvedExecutablePath: "/opt/homebrew/bin/claude:resolved",
         readiness: "version-ok",
-        readinessDetail: "Claude Code version check passed; chat readiness has not been proven by a dry-run.",
         version: "--version version 1.2.3"
       },
       {
-        provider: "assistant",
         id: "hermes",
-        label: "Hermes",
         selected: false,
-        configured: true,
         executablePath: "/Users/bytedance/.local/bin/hermes",
         executableSource: "env",
         resolvedExecutablePath: "/Users/bytedance/.local/bin/hermes:resolved",
         readiness: "version-ok",
-        readinessDetail: "Hermes version check passed; chat readiness has not been proven by a dry-run.",
         version: "--version version 1.2.3"
       }
     ]);

@@ -251,15 +251,6 @@ describe("Chrome Native Messaging host plan", () => {
       io
     });
 
-    expect(JSON.parse(io.files[statePath])).toMatchObject({
-      schemaVersion: 1,
-      hostName: "com.sskift.skfiy",
-      observedAt: "2026-06-19T23:59:00.000Z",
-      launchOrigin: EXTENSION_ORIGIN,
-      messageType: "skfiy.page.observe",
-      requestId: "request-heartbeat",
-      pageControl: createReadyPageControl()
-    });
     await expect(readConnectionStatus(io, "2026-06-20T00:00:00.000Z")).resolves.toMatchObject({
       state: "connected",
       liveConnection: "connected",

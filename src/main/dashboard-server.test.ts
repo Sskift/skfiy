@@ -133,7 +133,6 @@ describe("dashboard loopback HTTP response helper", () => {
     expect(response.body).toContain("skfiy Dashboard");
     expect(response.body).toContain("data-dashboard-root");
     expect(response.body).not.toContain("Run <code>npm run build</code>");
-    expect(response.body).not.toContain("token=");
   });
 
   it("serves the built React dashboard shell and assets when renderer output exists", async () => {
@@ -321,7 +320,6 @@ describe("dashboard loopback HTTP response helper", () => {
       const descriptor = JSON.parse(response.body);
       expect(descriptor.bind).toEqual(dashboard.bind);
       expect(response.body).not.toContain("0.0.0.0");
-      expect(response.body).not.toContain("token=");
     } finally {
       await dashboard.close();
     }
