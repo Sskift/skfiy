@@ -69,9 +69,6 @@ export type FinderTaskEvent =
       bundleId: string;
     }
   | {
-      type: "screenshot_before";
-    }
-  | {
       type: "finder_selection_observed";
       context: FinderSelectionResult;
     }
@@ -450,10 +447,6 @@ async function* observeFinder(
     };
     return { ok: false };
   }
-
-  yield {
-    type: "screenshot_before"
-  };
 
   const selection = yield* observeFinderSelection(options.desktopClient);
   return { ok: true, appState: observationResult.result, selection };

@@ -244,7 +244,6 @@ describe("runFinderOrganizationTask", () => {
         "started",
         "locating_app",
         "app_activated",
-        "screenshot_before",
         "finder_selection_observed",
         "plan_preview",
         "plan_confirmation_required"
@@ -479,7 +478,6 @@ describe("runFinderOrganizationTask", () => {
         type: "completed",
         summary: "Finder test folder organized."
       });
-      expect(events.find((event) => event.type === "screenshot_before")).toEqual({ type: "screenshot_before" });
     });
   });
 

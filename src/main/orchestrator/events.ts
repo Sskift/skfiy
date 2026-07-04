@@ -28,9 +28,6 @@ export type GhosttyTaskEvent =
       pid?: number;
     }
   | {
-      type: "session_initialized";
-    }
-  | {
       type: "action_verified";
       actionType: string;
       status: "passed" | "failed" | "needs_user_confirmation";
@@ -49,18 +46,12 @@ export type GhosttyTaskEvent =
       reason: string;
     }
   | {
-      type: "screenshot_before";
-    }
-  | {
       type: "typing";
       command: string;
     }
   | {
       type: "submitted";
       key: "enter";
-    }
-  | {
-      type: "screenshot_after";
     }
   | {
       type: "completed";

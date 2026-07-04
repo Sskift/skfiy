@@ -203,13 +203,8 @@ function expectOpenedSessions(events: Array<{ type: string }>, pids: number[]): 
 
 function expectSensitiveUiBlocked(
   events: Array<{ type: string }>,
-  client: MockDesktopClient,
-  { beforeScreenshot = false }: { beforeScreenshot?: boolean } = {}
+  client: MockDesktopClient
 ): void {
-  if (beforeScreenshot) {
-    expect(events.some((event) => event.type === "screenshot_before")).toBe(true);
-  }
-  expect(events.some((event) => event.type === "session_initialized")).toBe(false);
   expect(events.at(-1)).toMatchObject({
     type: "verification_failed",
     stage: "before",
@@ -279,18 +274,12 @@ describe("runGhosttyCommandTask", () => {
       "locating_app",
       "session_opened",
       "app_activated",
-      "session_initialized",
-      "screenshot_before",
       "action_verified",
       "typing",
       "action_verified",
       "submitted",
-      "screenshot_after",
       "completed"
     ]);
-    expect(events.find((event) => event.type === "session_initialized")).toEqual({ type: "session_initialized" });
-    expect(events.find((event) => event.type === "screenshot_before")).toEqual({ type: "screenshot_before" });
-    expect(events.find((event) => event.type === "screenshot_after")).toEqual({ type: "screenshot_after" });
     expect(client.listApps).not.toHaveBeenCalled();
     expect(client.executeAction).toHaveBeenNthCalledWith(1, {
       type: "open_ghostty_session",
@@ -372,7 +361,6 @@ describe("runGhosttyCommandTask", () => {
 
     const events = await runPwdTask(client);
 
-    expect(events.find((event) => event.type === "screenshot_before")).toEqual({ type: "screenshot_before" });
     expect(client.ocrImage).toHaveBeenCalledWith("/tmp/before.png");
     expect(client.ocrImage).toHaveBeenCalledWith("/tmp/after.png");
     expect(client.executeAction).not.toHaveBeenCalledWith({
@@ -400,9 +388,6 @@ describe("runGhosttyCommandTask", () => {
         message: "press_key helper result accepted."
       }
     ]));
-    expect(events.findIndex((event) => event.type === "action_verified")).toBeGreaterThan(
-      events.findIndex((event) => event.type === "screenshot_before")
-    );
   });
 
   it("initializes the skfiy shell marker before observing or typing the user command", async () => {
@@ -459,7 +444,6 @@ describe("runGhosttyCommandTask", () => {
       stage: "initialize",
       reason: "Ghostty shell ready marker was not observed."
     });
-    expect(events.some((event) => event.type === "session_initialized")).toBe(false);
   }, 10000);
 
   it("reinitializes the skfiy shell once when the ready marker is missing after launch", async () => {
@@ -601,7 +585,7 @@ describe("runGhosttyCommandTask", () => {
 
     const events = await runPwdTask(client);
 
-    expectSensitiveUiBlocked(events, client, { beforeScreenshot: true });
+    expectSensitiveUiBlocked(events, client);
   });
 
   it("rechecks sensitive OCR content after recovering the target app", async () => {
@@ -738,10 +722,8 @@ describe("runGhosttyCommandTask", () => {
       "started",
       "locating_app",
       "session_opened",
-      "app_activated",
-      "screenshot_before"
+      "app_activated"
     ]);
-    expect(events.some((event) => event.type === "session_initialized")).toBe(false);
     expect(client.executeAction).toHaveBeenCalledTimes(5);
   });
 
@@ -934,7 +916,6 @@ describe("runGhosttyCommandTask", () => {
 
     const events = await runPwdTask(client);
 
-    expect(events.some((event) => event.type === "screenshot_after")).toBe(true);
     expect(events.at(-1)).toMatchObject({
       type: "verification_failed",
       stage: "after",

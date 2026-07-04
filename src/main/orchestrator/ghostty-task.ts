@@ -280,12 +280,8 @@ export async function* runGhosttyCommandTask(
 
     if (readyResult.markerObserved) {
       if (!sessionInitialized) {
-        yield createSessionInitializedEvent();
         sessionInitialized = true;
       }
-      yield {
-        type: "screenshot_before"
-      };
 
       const readyBeforeRecovery = yield* recoverBeforeIfNeeded(
         client,
@@ -338,12 +334,8 @@ export async function* runGhosttyCommandTask(
         }
 
         if (!sessionInitialized) {
-          yield createSessionInitializedEvent();
           sessionInitialized = true;
         }
-        yield {
-          type: "screenshot_before"
-        };
 
         const recoveredBeforeRecovery = decideAppRecovery(before, createGhosttyRecoveryTarget(session.pid));
         if (recoveredBeforeRecovery.type !== "continue") {
@@ -476,12 +468,8 @@ export async function* runGhosttyCommandTask(
       }
 
       if (!sessionInitialized) {
-        yield createSessionInitializedEvent();
         sessionInitialized = true;
       }
-      yield {
-        type: "screenshot_before"
-      };
     }
   }
 
@@ -537,9 +525,6 @@ export async function* runGhosttyCommandTask(
     COMMAND_COMPLETION_OBSERVE_ATTEMPTS
   );
   const after = afterResult.observation;
-  yield {
-    type: "screenshot_after"
-  };
 
   const afterVerificationFailure = readOwnedGhosttySessionFailure(after, session.pid);
   if (afterVerificationFailure) {
@@ -578,12 +563,6 @@ function createCommandCompletionMarker(): string {
 function createVerifiableTerminalCommand(command: string, completionMarker: string): string {
   const markerSuffix = completionMarker.replace(/^SKFIY_DONE_/, "");
   return `${command}; __skfiy_status="$?"; printf '\\nSKFIY DONE %s STATUS %s\\nSKFIY DONE %s STATUS %s\\n' '${markerSuffix}' "$__skfiy_status" '${markerSuffix}' "$__skfiy_status"`;
-}
-
-function createSessionInitializedEvent(): GhosttyTaskEvent {
-  return {
-    type: "session_initialized"
-  };
 }
 
 function encodeMarkerSerial(value: number): string {
@@ -723,13 +702,8 @@ async function* observeBeforeScreenshot(
 
   let nextSessionInitialized = sessionInitialized;
   if (!nextSessionInitialized && hasTerminalTextMarker(before, SKFIY_GHOSTTY_READY_MARKER)) {
-    yield createSessionInitializedEvent();
     nextSessionInitialized = true;
   }
-
-  yield {
-    type: "screenshot_before"
-  };
 
   return {
     before,

@@ -10,14 +10,11 @@ export interface FinderPlanPreviewTranscriptPayload {
 
 type IgnoredComputerUseTurnEvent =
   | { type: "locating_app" }
-  | { type: "session_initialized" }
   | { type: "action_verified" }
   | { type: "recovery_attempted" }
-  | { type: "screenshot_before" }
   | { type: "finder_selection_observed" }
   | { type: "plan_preview" }
-  | { type: "submitted" }
-  | { type: "screenshot_after" };
+  | { type: "submitted" };
 
 export type TurnReplayComputerUseEvent =
   | { type: "started"; command: string; risk: RiskDecision }
