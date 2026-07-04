@@ -918,11 +918,13 @@ function createDoctorOutput({
   const dashboard = readRecord(statusWithCapabilities.dashboard);
   const finder = readRecord(statusWithCapabilities.finder);
   const finderAutomation = readRecord(finder?.automation);
+  const finderAutomationPermission = readString(permissions?.finderAutomation) ?? "unknown";
   const finderAutomationState =
     readString(finderAutomation?.state)
-    ?? createFinderAutomationState(readString(permissions?.finderAutomation));
+    ?? (finderAutomationPermission === "granted" ? "granted" : "unknown");
   const pageSafety = readRecord(extension?.pageSafety);
   const pageControl = readRecord(extension?.pageControl);
+  const pageControlState = readString(pageControl?.state) ?? "not-probed";
   const hostPolicy = readRecord(extension?.hostPolicy) ?? {
     state: statusInput.homeDir ? "unknown" : "not-probed",
     path: statusInput.homeDir ? createChromeHostPolicyStatePath(statusInput.homeDir) : undefined,
@@ -1034,17 +1036,24 @@ function createDoctorOutput({
     });
   }
 
-  if (shouldReportPageControlReadinessDiagnostic(hostPolicy, pageControl)) {
+  if (
+    !pageControl
+    || (
+      pageControlState !== "ready"
+      && !isDashboardPageControlUnsupportedPage(pageControl)
+      && !isResolvedHostPolicyPageControlBlocker(
+        pageControl,
+        hostPolicy as unknown as ChromeHostPolicyState | undefined
+      )
+    )
+  ) {
     addDiagnostic({
       code: "chrome-page-control-readiness",
-      severity: pageControl?.state === "not-probed" ? "info" : "warning",
+      severity: pageControlState === "not-probed" ? "info" : "warning",
       message: readString(pageControl?.reason)
         ?? "Chrome extension page control readiness has not been proven.",
       nextAction: readString(pageControl?.nextAction)
-        ?? createChromePageControlFallbackNextAction(
-          readString(pageControl?.state) ?? "not-probed",
-          statusInput.extensionIds
-        )
+        ?? createChromePageControlFallbackNextAction(pageControlState, statusInput.extensionIds)
     });
   }
 
@@ -1089,28 +1098,13 @@ function createDoctorOutput({
       finder: {
         automation: finderAutomation ?? {
           state: finderAutomationState,
-          permissionState: readString(permissions?.finderAutomation) ?? "unknown"
+          permissionState: finderAutomationPermission
         }
       }
     },
     diagnostics,
     nextActions
   };
-}
-
-function shouldReportPageControlReadinessDiagnostic(
-  hostPolicy: Record<string, unknown> | undefined,
-  pageControl: Record<string, unknown> | undefined
-): boolean {
-  return !pageControl
-    || (
-      readString(pageControl.state) !== "ready"
-      && !isDashboardPageControlUnsupportedPage(pageControl)
-      && !isResolvedHostPolicyPageControlBlocker(
-        pageControl,
-        hostPolicy as unknown as ChromeHostPolicyState | undefined
-      )
-    );
 }
 
 function withStatusReadiness<TStatus extends Record<string, unknown>>(
@@ -1172,27 +1166,20 @@ function sanitizeCliStatusForOutput<TStatus extends Record<string, unknown>>(
   };
 }
 
-function createBinaryStatusSummary(status: Record<string, unknown>): Record<string, unknown> {
+function formatBinaryReadinessText(status: Record<string, unknown>): string {
   const app = readRecord(status.app);
   const cli = readRecord(status.cli);
   const helper = readRecord(status.helper);
   const appState = readString(app?.state) ?? "unknown";
   const cliState = readString(cli?.state) ?? "unknown";
   const helperState = readString(helper?.state) ?? "unknown";
-  const ready = appState === "installed"
-    && cliState === "installed"
-    && helperState === "installed";
+  const state = appState === "installed" && cliState === "installed" && helperState === "installed"
+    ? "ready"
+    : [appState, cliState, helperState].every((item) => item === "unknown")
+      ? "unknown"
+      : "needs-action";
 
-  return {
-    state: ready
-      ? "ready"
-      : [appState, cliState, helperState].every((state) => state === "unknown")
-        ? "unknown"
-        : "needs-action",
-    app: { state: appState },
-    cli: { state: cliState },
-    helper: { state: helperState }
-  };
+  return `state=${state} app=${appState} cli=${cliState} helper=${helperState}`;
 }
 
 function readCliRuntimeSnapshot(homeDir: string, generatedAt: string): Record<string, unknown> {
@@ -1221,25 +1208,13 @@ function formatStatusTextOutput(output: Record<string, unknown>): string {
   const lines = [
     "skfiy status",
     `readiness: ${readString(readiness?.state) ?? "unknown"}`,
-    `binary: ${formatBinaryReadinessText(createBinaryStatusSummary(output))}`,
-    `extension page control: ${formatPageControlText(readRecord(extension?.pageControl))}`,
+    `binary: ${formatBinaryReadinessText(output)}`,
+    `extension page control: state=${readString(readRecord(extension?.pageControl)?.state) ?? "unknown"}`,
     `runtime-snapshot: ${formatRuntimeSnapshotText(runtimeSnapshot)}`,
     `current-turn: ${formatCurrentTurnText(currentTurn)}`
   ];
 
   return `${lines.join("\n")}\n`;
-}
-
-function formatBinaryReadinessText(binary: Record<string, unknown> | undefined): string {
-  const app = readRecord(binary?.app);
-  const cli = readRecord(binary?.cli);
-  const helper = readRecord(binary?.helper);
-
-  return `state=${readString(binary?.state) ?? "unknown"} app=${readString(app?.state) ?? "unknown"} cli=${readString(cli?.state) ?? "unknown"} helper=${readString(helper?.state) ?? "unknown"}`;
-}
-
-function formatPageControlText(pageControl: Record<string, unknown> | undefined): string {
-  return `state=${readString(pageControl?.state) ?? "unknown"}`;
 }
 
 function formatRuntimeSnapshotText(runtimeSnapshot: Record<string, unknown> | undefined): string {
@@ -1291,14 +1266,6 @@ function withChromePageCapabilityStatus<TStatus extends Record<string, unknown>>
       }
     )
   };
-}
-
-function createFinderAutomationState(permissionState: string | undefined): string {
-  if (permissionState === "granted") {
-    return "granted";
-  }
-
-  return "unknown";
 }
 
 function compactRecord(record: Record<string, unknown>): Record<string, unknown> {
@@ -1380,40 +1347,27 @@ function createRuntimeReadiness(status: Record<string, unknown>): Record<string,
     };
   }
 
-  const blockers: Array<Record<string, unknown>> = [];
-
-  addStateBlocker(blockers, "app-not-installed", "App bundle is not installed.", appState, "installed");
-  addStateBlocker(blockers, "cli-not-installed", "Packaged CLI is not installed.", cliState, "installed");
-  addStateBlocker(blockers, "helper-not-installed", "Desktop helper is not installed.", helperState, "installed");
-  addStateBlocker(
-    blockers,
-    "screen-recording-not-granted",
-    "Screen Recording is required for observation.",
-    screenRecording,
-    "granted"
-  );
-  addStateBlocker(
-    blockers,
-    "accessibility-not-granted",
-    "Accessibility is required for desktop control.",
-    accessibility,
-    "granted"
+  const blockers: Array<Record<string, unknown>> = [
+    ["app-not-installed", "App bundle is not installed.", appState, "installed"],
+    ["cli-not-installed", "Packaged CLI is not installed.", cliState, "installed"],
+    ["helper-not-installed", "Desktop helper is not installed.", helperState, "installed"],
+    ["screen-recording-not-granted", "Screen Recording is required for observation.", screenRecording, "granted"],
+    ["accessibility-not-granted", "Accessibility is required for desktop control.", accessibility, "granted"]
+  ].flatMap(([code, message, state, expected]) =>
+    state === expected ? [] : [{ code, message, state, expected }]
   );
   if (desktopSessionState !== "controllable") {
+    const frontmostBundleId = readString(desktopSession?.frontmostBundleId);
+    const frontmostLocalizedName = readString(desktopSession?.frontmostLocalizedName);
+    const mainDisplayAsleep = readBoolean(desktopSession?.mainDisplayAsleep);
     blockers.push({
       code: "desktop-session-blocked",
       message: "The active desktop session must be controllable.",
       state: desktopSessionState,
       expected: "controllable",
-      ...(readString(desktopSession?.frontmostBundleId)
-        ? { frontmostBundleId: readString(desktopSession?.frontmostBundleId) }
-        : {}),
-      ...(readString(desktopSession?.frontmostLocalizedName)
-        ? { frontmostLocalizedName: readString(desktopSession?.frontmostLocalizedName) }
-        : {}),
-      ...(readBoolean(desktopSession?.mainDisplayAsleep) !== undefined
-        ? { mainDisplayAsleep: readBoolean(desktopSession?.mainDisplayAsleep) }
-        : {})
+      ...(frontmostBundleId ? { frontmostBundleId } : {}),
+      ...(frontmostLocalizedName ? { frontmostLocalizedName } : {}),
+      ...(mainDisplayAsleep !== undefined ? { mainDisplayAsleep } : {})
     });
   }
 
@@ -1592,25 +1546,6 @@ function isResolvedHostPolicyPageControlBlocker(
   }
 
   return decideChromeHostPolicy(hostPolicy.policy, host).decision === "allow";
-}
-
-function addStateBlocker(
-  blockers: Array<Record<string, unknown>>,
-  code: string,
-  message: string,
-  actual: string,
-  expected: string
-): void {
-  if (actual === expected) {
-    return;
-  }
-
-  blockers.push({
-    code,
-    message,
-    state: actual,
-    expected
-  });
 }
 
 function readBlockers(check: Record<string, unknown>): Array<Record<string, unknown>> {
@@ -2052,19 +1987,18 @@ function createChromePageSafetyCapability({
     connectionState === "connected"
     && connectionMessageType === CHROME_PAGE_OBSERVE_MESSAGE_TYPE;
   const capable = nativeMessagingReady && hostPolicyFailClosed && pageObservationHeartbeat;
+  const hasSignal = [
+    extensionState,
+    nativeHostState,
+    liveConnection,
+    hostPolicyState,
+    connectionState
+  ].some((value) => value !== "unknown") || Boolean(connectionMessageType) || extensionIds.length > 0;
   const state = capable
     ? "ready"
     : hostPolicyState === "invalid" || nativeHostState === "invalid"
       ? "blocked"
-      : hasChromePageSafetySignal({
-          extensionState,
-          nativeHostState,
-          liveConnection,
-          hostPolicyState,
-          connectionState,
-          connectionMessageType,
-          extensionIds
-        })
+      : hasSignal
         ? "needs-action"
         : "unknown";
 
@@ -2083,32 +2017,6 @@ function createChromePageSafetyCapability({
       })
     })
   };
-}
-
-function hasChromePageSafetySignal({
-  extensionState,
-  nativeHostState,
-  liveConnection,
-  hostPolicyState,
-  connectionState,
-  connectionMessageType,
-  extensionIds
-}: {
-  extensionState: string;
-  nativeHostState: string;
-  liveConnection: string;
-  hostPolicyState: string;
-  connectionState: string;
-  connectionMessageType?: string;
-  extensionIds: string[];
-}): boolean {
-  return extensionState !== "unknown"
-    || nativeHostState !== "unknown"
-    || liveConnection !== "unknown"
-    || hostPolicyState !== "unknown"
-    || connectionState !== "unknown"
-    || Boolean(connectionMessageType)
-    || extensionIds.length > 0;
 }
 
 function createChromePageSafetyNextAction({
