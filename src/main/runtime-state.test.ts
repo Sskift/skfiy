@@ -12,8 +12,7 @@ const HOME_DIR = "/Users/tester";
 function createIo(files: Record<string, string>) {
   return {
     exists: (targetPath: string) => Object.hasOwn(files, targetPath),
-    readFile: (targetPath: string) => files[targetPath],
-    stat: () => ({ mtimeMs: 0 })
+    readFile: (targetPath: string) => files[targetPath]
   };
 }
 

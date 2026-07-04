@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import {
   createRuntimeSnapshotStatePath,
   createRuntimeTurnMarkerStatePath,
@@ -28,7 +28,6 @@ const RUNTIME_SNAPSHOT_STALE_EMPTY_REASON_CODE = "runtime-snapshot-stale-after-t
 export interface RuntimeStateIo {
   exists: (targetPath: string) => boolean;
   readFile: (targetPath: string) => string;
-  stat?: (targetPath: string) => { mtimeMs: number };
 }
 
 export interface RuntimeStateInput {
@@ -44,11 +43,8 @@ export interface RuntimeState {
 
 interface RuntimeTurnMarkerState {
   state: "recent" | "stale";
-  path: string;
   observedAt: string;
-  mtimeMs?: number;
   ageSeconds?: number;
-  recent: boolean;
   currentTurn: Record<string, unknown>;
 }
 
@@ -184,10 +180,7 @@ function createMissingSnapshotState({
     const markerMetadata = {
       emptyReasonCode,
       freshInstall: false,
-      markerPath,
-      markerObservedAt: marker.observedAt,
-      markerState: marker.state,
-      ...(typeof marker.ageSeconds === "number" ? { markerAgeSeconds: marker.ageSeconds } : {})
+      ...createMarkerStatusMetadata(markerPath, marker)
     };
     const currentTurn = state === "stale-after-turn"
       ? {
@@ -252,12 +245,7 @@ function createStaleSnapshotState({
     freshInstall: false,
     stale: true,
     emptyReasonCode: RUNTIME_SNAPSHOT_STALE_EMPTY_REASON_CODE,
-    ...(marker ? {
-      markerPath,
-      markerObservedAt: marker.observedAt,
-      markerState: marker.state
-    } : {}),
-    ...(typeof marker?.ageSeconds === "number" ? { markerAgeSeconds: marker.ageSeconds } : {}),
+    ...createMarkerStatusMetadata(markerPath, marker),
     ...(typeof snapshotAgeSeconds === "number" ? { snapshotAgeSeconds } : {})
   };
   const reason = staleByMarker
@@ -318,15 +306,8 @@ function readRuntimeTurnMarkerState(
 
   try {
     const parsed = readRecord(JSON.parse(io.readFile(markerPath)));
-    const nestedTurn =
-      readRecord(parsed?.currentTurn)
-      ?? readRecord(parsed?.turn)
-      ?? readRecord(parsed?.event)
-      ?? parsed;
-    const observedAt =
-      readString(parsed?.observedAt)
-      ?? readString(parsed?.updatedAt)
-      ?? readString(parsed?.lastTurnAt);
+    const nestedTurn = readRecord(parsed?.currentTurn);
+    const observedAt = readString(parsed?.observedAt);
 
     if (
       parsed?.schemaVersion !== RUNTIME_TURN_MARKER_SCHEMA_VERSION
@@ -339,17 +320,11 @@ function readRuntimeTurnMarkerState(
       return undefined;
     }
 
-    const mtimeMs = readMtimeMs(io, markerPath);
-    const ageSeconds =
-      readObservedAgeSeconds(observedAt, generatedAt)
-      ?? readFileAgeSeconds(mtimeMs, generatedAt);
+    const ageSeconds = readObservedAgeSeconds(observedAt, generatedAt);
     const recent = ageSeconds !== undefined && ageSeconds <= RECENT_RUNTIME_TURN_MARKER_SECONDS;
     const marker: RuntimeTurnMarkerState = {
       state: recent ? "recent" : "stale",
-      path: markerPath,
       observedAt,
-      recent,
-      ...(mtimeMs !== undefined ? { mtimeMs } : {}),
       ...(ageSeconds !== undefined ? { ageSeconds } : {}),
       currentTurn: summarizeRuntimeTurnMarkerCurrentTurn(nestedTurn)
     };
@@ -443,15 +418,6 @@ function readObservedAgeSeconds(observedAt: string | undefined, generatedAt: str
     : undefined;
 }
 
-function readFileAgeSeconds(mtimeMs: number | undefined, generatedAt: string): number | undefined {
-  const generatedAtMs = Date.parse(generatedAt);
-  if (!Number.isFinite(generatedAtMs) || !Number.isFinite(mtimeMs)) {
-    return undefined;
-  }
-
-  return Math.max(0, Math.floor((generatedAtMs - Number(mtimeMs)) / 1000));
-}
-
 function isRuntimeSnapshotOlderThanMarker(snapshotObservedAt: string, markerObservedAt: string): boolean {
   const snapshotObservedAtMs = Date.parse(snapshotObservedAt);
   const markerObservedAtMs = Date.parse(markerObservedAt);
@@ -497,14 +463,6 @@ function compactRecord<T extends Record<string, unknown>>(record: T): Record<str
   return compacted;
 }
 
-function readMtimeMs(io: RuntimeStateIo, targetPath: string): number | undefined {
-  try {
-    return io.stat?.(targetPath).mtimeMs;
-  } catch {
-    return undefined;
-  }
-}
-
 function readErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -512,7 +470,6 @@ function readErrorMessage(error: unknown): string {
 function createDefaultRuntimeStateIo(): RuntimeStateIo {
   return {
     exists: (targetPath) => existsSync(targetPath),
-    readFile: (targetPath) => readFileSync(targetPath, "utf8"),
-    stat: (targetPath) => statSync(targetPath)
+    readFile: (targetPath) => readFileSync(targetPath, "utf8")
   };
 }
