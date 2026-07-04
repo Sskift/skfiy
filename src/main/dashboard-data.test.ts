@@ -112,7 +112,6 @@ describe("dashboard snapshot data", () => {
     });
     expect(snapshot.currentTurn.command).toBe("整理 Finder 当前文件夹 redacted=[redacted]");
     expect(snapshot.alerts).toEqual(expect.arrayContaining([
-      expect.objectContaining({ code: "desktop-session-blocked" }),
       expect.objectContaining({ code: "desktop-session-loginwindow" }),
       expect.objectContaining({ code: "desktop-display-asleep" }),
       expect.objectContaining({ code: "finder-automation-unknown" }),

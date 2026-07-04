@@ -20,6 +20,10 @@ export function createDashboardAlerts({
   const nativeHost = readRecord(runtimeHealth.nativeHost);
   const runtimeSnapshot = readRecord(runtimeHealth.runtimeSnapshot);
   const pageControl = readDashboardPageControlStatus(runtimeHealth);
+  const desktopLocked = desktopSession?.frontmostBundleId === "com.apple.loginwindow"
+    || desktopSession?.ioConsoleLocked === true
+    || desktopSession?.cgSessionScreenIsLocked === true;
+  const mainDisplayAsleep = desktopSession?.mainDisplayAsleep === true;
 
   if (permissions.screenRecording !== "granted") {
     alerts.push({ code: "screen-recording-missing", severity: "error", message: "Screen Recording is not granted." });
@@ -27,14 +31,10 @@ export function createDashboardAlerts({
   if (permissions.accessibility !== "granted") {
     alerts.push({ code: "accessibility-missing", severity: "error", message: "Accessibility is not granted." });
   }
-  if (desktopSession?.state === "blocked" || desktopSession?.mainDisplayAsleep === true) {
+  if (desktopSession?.state === "blocked" && !desktopLocked && !mainDisplayAsleep) {
     alerts.push({ code: "desktop-session-blocked", severity: "error", message: "Desktop session is blocked or asleep." });
   }
-  if (
-    desktopSession?.frontmostBundleId === "com.apple.loginwindow"
-    || desktopSession?.ioConsoleLocked === true
-    || desktopSession?.cgSessionScreenIsLocked === true
-  ) {
+  if (desktopLocked) {
     alerts.push({
       code: "desktop-session-loginwindow",
       severity: "error",
@@ -42,7 +42,7 @@ export function createDashboardAlerts({
       ...stringFields(desktopSession, ["frontmostBundleId", "frontmostLocalizedName"])
     });
   }
-  if (desktopSession?.mainDisplayAsleep === true) {
+  if (mainDisplayAsleep) {
     alerts.push({ code: "desktop-display-asleep", severity: "error", message: "Main display is asleep.", mainDisplayAsleep: true });
   }
   if (permissions.finderAutomation !== "granted") {
