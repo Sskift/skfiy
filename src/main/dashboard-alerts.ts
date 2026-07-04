@@ -65,8 +65,7 @@ export function createDashboardAlerts({
     alerts.push({
       code: "chrome-extension-heartbeat-missing",
       severity: "warning",
-      message: "Chrome Native Messaging host is installed, but no live extension heartbeat has been observed.",
-      ...stringFields(nativeHost, ["manifestPath"])
+      message: "Chrome Native Messaging host is installed, but no live extension heartbeat has been observed."
     });
   }
 
@@ -74,16 +73,14 @@ export function createDashboardAlerts({
     alerts.push({
       code: "chrome-native-host-missing",
       severity: "warning",
-      message: "Chrome Native Messaging host manifest is not installed.",
-      ...stringFields(nativeHost, ["manifestPath"])
+      message: "Chrome Native Messaging host manifest is not installed."
     });
   }
   if (nativeHost?.state === "mismatched" || nativeHost?.state === "invalid" || nativeHost?.state === "cli-missing") {
     alerts.push({
       code: `chrome-native-host-${nativeHost.state}`,
       severity: "warning",
-      message: typeof nativeHost.reason === "string" ? nativeHost.reason : "Chrome Native Messaging host is not ready.",
-      ...stringFields(nativeHost, ["manifestPath"])
+      message: typeof nativeHost.reason === "string" ? nativeHost.reason : "Chrome Native Messaging host is not ready."
     });
   }
 
@@ -121,7 +118,7 @@ export function createDashboardAlerts({
       code: "runtime-snapshot-invalid",
       severity: "warning",
       message: "Runtime snapshot is invalid; run explicit runtime repair before trusting live turn state.",
-      ...stringFields(runtimeSnapshot, ["path", "reason"])
+      ...stringFields(runtimeSnapshot, ["reason"])
     });
   }
   if (runtimeSnapshot?.state === "missing-after-turn" || runtimeSnapshot?.state === "stale-after-turn") {
@@ -132,7 +129,6 @@ export function createDashboardAlerts({
       message: staleAfterTurn
         ? "Runtime snapshot is older than a recent runtime turn marker."
         : "Runtime snapshot is missing even though an app turn marker exists.",
-      ...stringFields(runtimeSnapshot, ["path", "markerPath", "markerObservedAt", "markerState"]),
       ...numberFields(runtimeSnapshot, ["markerAgeSeconds", "snapshotAgeSeconds"])
     });
   }
