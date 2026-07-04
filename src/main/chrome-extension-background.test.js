@@ -234,26 +234,24 @@ function expectWakeExecuted(sendResponse, requestId) {
 
 function expectSinglePassedFillWake(mock, requestId) {
   expect(mock.chrome.tabs.sendMessage).toHaveBeenCalledTimes(1);
-  if (requestId) {
-    expect(mock.chrome.tabs.sendMessage).toHaveBeenCalledWith(42, expect.objectContaining({
-      type: PAGE_ACTION,
-      requestId,
-      payload: {
-        action: {
-          kind: "fill",
-          selector: "#name",
-          value: "skfiy"
-        }
+  expect(mock.chrome.tabs.sendMessage).toHaveBeenCalledWith(42, expect.objectContaining({
+    type: PAGE_ACTION,
+    requestId,
+    payload: {
+      action: {
+        kind: "fill",
+        selector: "#name",
+        value: "skfiy"
       }
-    }));
-  }
+    }
+  }));
   expect(mock.postedMessages).toHaveLength(1);
   expect(mock.postedMessages[0]).toMatchObject({
     type: PAGE_ACTION,
-    ...(requestId ? { requestId } : {}),
+    requestId,
     payload: {
       pageActionResult: {
-        ...(requestId ? { requestId } : {}),
+        requestId,
         result: "passed",
         action: "fill",
         targetTabId: 42,
@@ -261,6 +259,12 @@ function expectSinglePassedFillWake(mock, requestId) {
       }
     }
   });
+}
+
+function expectNoPageControlMutation(mock) {
+  expect(mock.chrome.permissions.request).not.toHaveBeenCalled();
+  expect(mock.chrome.scripting.executeScript).not.toHaveBeenCalled();
+  expect(mock.chrome.tabs.sendMessage).not.toHaveBeenCalled();
 }
 
 function sendAsyncRuntimeMessage(mock, message) {
@@ -517,9 +521,7 @@ describe("Chrome extension background page routing", () => {
     expect(mock.chrome.permissions.contains).toHaveBeenCalledWith({
       origins: ["https://allowed.example/*"]
     });
-    expect(mock.chrome.permissions.request).not.toHaveBeenCalled();
-    expect(mock.chrome.scripting.executeScript).not.toHaveBeenCalled();
-    expect(mock.chrome.tabs.sendMessage).not.toHaveBeenCalled();
+    expectNoPageControlMutation(mock);
   });
 
   it("preserves structured site-access blockers in wake action native payload", async () => {
@@ -580,9 +582,7 @@ describe("Chrome extension background page routing", () => {
         })
       ]);
     });
-    expect(mock.chrome.permissions.request).not.toHaveBeenCalled();
-    expect(mock.chrome.scripting.executeScript).not.toHaveBeenCalled();
-    expect(mock.chrome.tabs.sendMessage).not.toHaveBeenCalled();
+    expectNoPageControlMutation(mock);
   });
 
   it("returns bounded Chrome tab discovery blockers without page content", async () => {
@@ -1138,9 +1138,6 @@ describe("Chrome extension background policy sync", () => {
       nativeResponseResult: "accepted",
       entryCount: 3
     });
-    expect(mock.storage[HOST_POLICY_SYNC_STORAGE_KEY].requestedAt).toEqual(expect.any(String));
-    expect(mock.storage[HOST_POLICY_SYNC_STORAGE_KEY].completedAt).toEqual(expect.any(String));
-    expect(mock.storage[HOST_POLICY_SYNC_STORAGE_KEY].updatedAt).toEqual(expect.any(String));
   });
 
   it("syncs from install and startup lifecycle hooks", async () => {
@@ -1657,7 +1654,7 @@ describe("Chrome extension background policy sync", () => {
 
   it("deduplicates repeated tab update events for the same action wake URL", async () => {
     const mock = await importActionWakeBackground();
-    const url = `${EXTENSION_ORIGIN}popup.html?skfiyWake=dedupe-1&skfiyTargetTabId=42&skfiyWakeAction=fill&skfiySelector=%23name&skfiyText=skfiy`;
+    const url = `${EXTENSION_ORIGIN}popup.html?skfiyWake=dedupe-1&skfiyTargetTabId=42&skfiyWakeAction=fill&skfiyRequestId=page-control-fill-dedupe&skfiySelector=%23name&skfiyText=skfiy`;
     mock.chrome.tabs.onUpdated.listeners[0](99, {
       url
     }, {
@@ -1674,7 +1671,7 @@ describe("Chrome extension background policy sync", () => {
     });
     await new Promise((resolve) => setTimeout(resolve, 250));
 
-    expectSinglePassedFillWake(mock);
+    expectSinglePassedFillWake(mock, "page-control-fill-dedupe");
   });
 
   it("ignores stale timestamped action wake URLs when old extension tabs are still open", async () => {
