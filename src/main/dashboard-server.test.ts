@@ -334,30 +334,9 @@ describe("dashboard loopback HTTP response helper", () => {
           extensionIds: ["plcpkkhlcacihjfohlojdknnkademlno"]
         },
         pageControl: {
-          state: "blocked_by_chrome_host_permission",
-          capable: false,
           activeTab: {
-            state: "available",
-            tabId: 1782096947,
-            host: "mew-test.bytedance.net",
-            scheme: "https"
-          },
-          hostPolicy: {
-            decision: "allowed"
-          },
-          chromeHostPermission: {
-            state: "missing",
-            origins: ["https://mew-test.bytedance.net/*"]
-          },
-          chromeCapturePermission: {
-            state: "missing",
-            origins: ["<all_urls>"]
-          },
-          capabilities: {
-            domActions: false,
-            screenshot: false
-          },
-          blockers: [{ code: "blocked_by_chrome_host_permission" }]
+            tabId: 1782096947
+          }
         }
       }),
       chromeAccessRecoveryOpener: async (input) => {
@@ -400,19 +379,10 @@ describe("dashboard loopback HTTP response helper", () => {
       rootDir: "/repo",
       createSnapshot: () => createChromeControlDashboardSnapshot({
         pageControl: {
-          state: "unavailable",
-          capable: false,
           activeTab: {
-            state: "blocked",
             tabId: 1782096947,
-            host: "chrome://extensions",
             scheme: "chrome"
-          },
-          capabilities: {
-            domActions: false,
-            screenshot: false
-          },
-          blockers: [{ code: "internal_chrome_page" }]
+          }
         }
       })
     });

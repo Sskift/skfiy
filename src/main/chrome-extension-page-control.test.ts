@@ -158,10 +158,7 @@ describe("Chrome extension page control invoker", () => {
       requestId: "page-control-screenshot-native-1",
       pageScreenshot: {
         result: "passed",
-        tabId: 42,
-        format: "png",
-        hasDataUrl: true,
-        dataUrlBytes: 128
+        hasDataUrl: true
       }
     });
 
@@ -189,11 +186,7 @@ describe("Chrome extension page control invoker", () => {
         requestId: "popup-screenshot-native-1",
         pageScreenshot: {
           result: "passed",
-          tabId: 42,
-          targetTabId: 42,
-          format: "png",
-          hasDataUrl: true,
-          dataUrlBytes: 128
+          hasDataUrl: true
         }
       }
     });
@@ -447,9 +440,6 @@ describe("Chrome extension page control invoker", () => {
         pageScreenshot: {
           result: "blocked",
           reason: "Either the '<all_urls>' or 'activeTab' permission is required.",
-          tabId: 42,
-          targetTabId: 42,
-          format: "png",
           hasDataUrl: false
         }
       }
@@ -551,12 +541,6 @@ describe("Chrome extension page control invoker", () => {
           tabs: [
             {
               id: 42,
-              windowId: 7,
-              active: true,
-              title: "Allowed app",
-              url: "https://allowed.example/dashboard",
-              host: "allowed.example",
-              scheme: "https:",
               state: "eligible",
               eligible: true
             }
@@ -607,11 +591,6 @@ describe("Chrome extension page control invoker", () => {
           tabs: [
             {
               id: 42,
-              windowId: 7,
-              title: "Stale app",
-              url: "https://stale.example/dashboard",
-              host: "stale.example",
-              scheme: "https:",
               state: "eligible",
               eligible: true
             }
