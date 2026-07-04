@@ -13,18 +13,6 @@ import {
   type DashboardSnapshotInput
 } from "./dashboard-data.js";
 import {
-  applyChromeHostPolicyAction,
-  createChromeHostPolicyActionGrantMetadata,
-  createDefaultChromeHostPolicy,
-  decideChromeHostPolicy,
-  normalizeChromeHostPolicyAction,
-  readChromeHostPolicyState,
-  resetChromeHostPolicyState,
-  writeChromeHostPolicyState,
-  type ChromeHostPolicyAction,
-  type ChromeHostPolicyResetIo
-} from "./chrome-host-policy.js";
-import {
   createDashboardBuildIdentity
 } from "./dashboard-runtime-identity.js";
 import {
@@ -65,7 +53,6 @@ export interface DashboardHttpResponse {
 export interface DashboardHttpResponseOptions extends DashboardDescriptorInput {
   rootDir?: string;
   homeDir?: string;
-  chromeHostPolicyIo?: ChromeHostPolicyResetIo;
   chromeAccessRecoveryOpener?: DashboardChromeAccessRecoveryOpener;
   assistantAgentSettings?: AssistantAgentSettings;
   assistantExecutableResolver?: AssistantAgentExecutableResolver;
@@ -99,7 +86,6 @@ type DashboardApiHandler = (
 ) => Promise<DashboardHttpResponse>;
 
 const DASHBOARD_API_HANDLERS: Record<string, DashboardApiHandler> = {
-  "/api/chrome-host-policy": createDashboardChromeHostPolicyResponse,
   "/api/chrome-control-action": createDashboardChromeAccessRecoveryResponse,
   "/api/provider-settings": createDashboardProviderSettingsResponse
 };
@@ -284,7 +270,6 @@ function createDescriptorFromOptions(
     createSnapshot: _createSnapshot,
     rootDir: _rootDir,
     homeDir: _homeDir,
-    chromeHostPolicyIo: _chromeHostPolicyIo,
     chromeAccessRecoveryOpener: _chromeAccessRecoveryOpener,
     assistantAgentSettings: _assistantAgentSettings,
     assistantExecutableResolver: _assistantExecutableResolver,
@@ -296,100 +281,6 @@ function createDescriptorFromOptions(
   return createDescriptor({
     ...descriptorInput,
     buildIdentity: createDashboardBuildIdentity({ rootDir: options.rootDir })
-  });
-}
-
-async function createDashboardChromeHostPolicyResponse(
-  request: DashboardHttpRequest,
-  options: DashboardHttpResponseOptions = {}
-): Promise<DashboardHttpResponse> {
-  const method = (request.method ?? "GET").toUpperCase();
-
-  if (method !== "GET" && method !== "HEAD" && method !== "POST") {
-    return textResponse(405, "Method Not Allowed\n", {
-      allow: "GET, HEAD, POST"
-    });
-  }
-
-  const homeDir = options.homeDir ?? process.env.HOME ?? "";
-  if (!homeDir) {
-    return jsonResponse({
-      result: "error",
-      error: {
-        code: "home-dir-required",
-        message: "Home directory is required to locate the Chrome host policy state."
-      }
-    }, method === "HEAD" ? "" : undefined, 503);
-  }
-
-  if (method === "GET" || method === "HEAD") {
-    const hostPolicy = await readChromeHostPolicyState({
-      homeDir,
-      io: options.chromeHostPolicyIo
-    });
-
-    return jsonResponse({
-      hostPolicy
-    }, method === "HEAD" ? "" : undefined);
-  }
-
-  const body = parseJsonObject(request.body ?? "");
-  if (!body.ok) {
-    return createDashboardChromePolicyErrorResponse({
-      code: "invalid-json",
-      message: body.error
-    });
-  }
-
-  const action = normalizeDashboardChromePolicyAction(body.value.action);
-  if (!action) {
-    return createDashboardChromePolicyErrorResponse({
-      code: "unknown-action",
-      message: "Chrome host policy action must be always-allow, allow-current-turn, block, ask, or reset."
-    });
-  }
-
-  if (action === "reset") {
-    const hostPolicy = await resetChromeHostPolicyState({
-      homeDir,
-      io: options.chromeHostPolicyIo
-    });
-
-    return jsonResponse({
-      result: "reset",
-      hostPolicy
-    });
-  }
-
-  const host = normalizeDashboardChromePolicyHost(body.value.host);
-  if (!host) {
-    return createDashboardChromePolicyErrorResponse({
-      code: "host-required",
-      message: "Chrome host policy set requires a valid host."
-    });
-  }
-
-  const current = await readChromeHostPolicyState({
-    homeDir,
-    io: options.chromeHostPolicyIo
-  });
-  const generatedAt = new Date().toISOString();
-  const policy = applyChromeHostPolicyAction(current.policy, {
-    action,
-    host,
-    ...createChromeHostPolicyActionGrantMetadata(action, generatedAt, "dashboard")
-  });
-  const hostPolicy = await writeChromeHostPolicyState({
-    homeDir,
-    policy,
-    io: options.chromeHostPolicyIo
-  });
-
-  return jsonResponse({
-    result: "configured",
-    action,
-    host,
-    hostPolicy
   });
 }
 
@@ -657,16 +548,6 @@ function readErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function createDashboardChromePolicyErrorResponse({
-  code,
-  message
-}: {
-  code: string;
-  message: string;
-}): DashboardHttpResponse {
-  return createDashboardErrorResponse("error", { code, message });
-}
-
 function createDashboardChromeAccessRecoveryErrorResponse({
   code,
   message
@@ -695,20 +576,4 @@ function createDashboardErrorResponse(
       message
     }
   }, undefined, status);
-}
-
-function normalizeDashboardChromePolicyAction(
-  value: unknown
-): ChromeHostPolicyAction | "reset" | undefined {
-  if (value === "reset") {
-    return "reset";
-  }
-
-  return normalizeChromeHostPolicyAction(value);
-}
-
-function normalizeDashboardChromePolicyHost(value: unknown): string | undefined {
-  const decision = decideChromeHostPolicy(createDefaultChromeHostPolicy(), value);
-
-  return decision.host || undefined;
 }
