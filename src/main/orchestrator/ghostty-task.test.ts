@@ -355,7 +355,7 @@ describe("runGhosttyCommandTask", () => {
       }
     ]);
 
-    const events = await runPwdTask(client);
+    await runPwdTask(client);
 
     expect(client.ocrImage).toHaveBeenCalledWith("/tmp/before.png");
     expect(client.ocrImage).toHaveBeenCalledWith("/tmp/after.png");

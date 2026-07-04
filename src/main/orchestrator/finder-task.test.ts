@@ -558,13 +558,11 @@ describe("runFinderOrganizationTask", () => {
           };
         }
       });
-      const events = await collectEvents(
-        runFinderOrganizationTask(`拖放 Finder 测试文件夹 ${rootPath}`, {
-          approved: true,
-          desktopClient,
-          createScreenshotPath: createFinderScreenshotPath
-        })
-      );
+      await collectEvents(runFinderOrganizationTask(`拖放 Finder 测试文件夹 ${rootPath}`, {
+        approved: true,
+        desktopClient,
+        createScreenshotPath: createFinderScreenshotPath
+      }));
 
       expect(layoutRequests).toEqual([
         { folderPath: rootPath, itemNames: ["photo.png", "Images"] }

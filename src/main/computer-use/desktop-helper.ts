@@ -1014,24 +1014,6 @@ function readNumber(
   return value;
 }
 
-function readOptionalNumber(
-  record: Record<string, unknown>,
-  key: string,
-  commandName: string
-): number | undefined {
-  const value = record[key];
-
-  if (value === undefined || value === null) {
-    return undefined;
-  }
-
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    throw invalidShape(commandName, `expected ${key} to be a finite number when provided`);
-  }
-
-  return value;
-}
-
 function readProcessIdentifier(
   record: Record<string, unknown>,
   commandName: string

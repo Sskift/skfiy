@@ -52,7 +52,6 @@ import {
 import { createRuntimeState } from "./runtime-state.js";
 import {
   createMoneyRunReadiness,
-  createUnknownMoneyRunStatus,
   readMoneyRunStatusForStatus
 } from "./cli-money-run-status.js";
 import {
