@@ -424,10 +424,7 @@ describe("assistant agent provider", () => {
         reason: "Background Agent answered without requesting Computer Use."
       },
       message: "agent reply",
-      toolCalls: [],
-      cancellation: {
-        requested: false
-      }
+      toolCalls: []
     });
   });
 
@@ -463,10 +460,7 @@ describe("assistant agent provider", () => {
             }
           }
         }
-      ],
-      cancellation: {
-        requested: false
-      }
+      ]
     });
   });
 
@@ -506,10 +500,7 @@ describe("assistant agent provider", () => {
             }
           }
         }
-      ],
-      cancellation: {
-        requested: false
-      }
+      ]
     });
   });
 
@@ -533,10 +524,7 @@ describe("assistant agent provider", () => {
           bundleId: "com.mitchellh.ghostty"
         }
       },
-      toolCalls: [],
-      cancellation: {
-        requested: false
-      }
+      toolCalls: []
     });
   });
 
@@ -563,10 +551,7 @@ describe("assistant agent provider", () => {
           bundleId: "com.mitchellh.ghostty"
         }
       },
-      toolCalls: [],
-      cancellation: {
-        requested: false
-      }
+      toolCalls: []
     });
   });
 
@@ -591,10 +576,7 @@ describe("assistant agent provider", () => {
           kind: "chat",
           reason: "Background Agent answered without requesting Computer Use."
         },
-        toolCalls: [],
-        cancellation: {
-          requested: false
-        }
+        toolCalls: []
       }
     });
   });

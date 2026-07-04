@@ -18,8 +18,7 @@ import {
   createDashboardServerStatePath
 } from "./dashboard-server-state";
 import {
-  createDashboardBuildIdentity,
-  type DashboardBuildIdentity
+  createDashboardBuildIdentity
 } from "./dashboard-runtime-identity";
 import type {
   ChromeExtensionPageControlInput,
@@ -795,40 +794,26 @@ describe("CLI command surface", () => {
   it("runs doctor diagnostics from status and signing probes", async () => {
     const { output } = await runCliJson({
       argv: doctorWithChromeArgv("--dashboard-url", DASHBOARD_URL),
-      statusReader: async () => {
-        return {
-          app: { state: "installed", path: "/repo/dist/skfiy.app" },
-          helper: {
-            state: "missing"
-          },
-          permissions: {
-            screenRecording: "denied",
-            accessibility: "not-determined",
-            finderAutomation: "unknown"
-          },
-          desktopSession: {
-            state: "blocked"
-          },
-          extension: {
-            state: "native-host-missing",
-            hostPolicy: {
-              path: CHROME_HOST_POLICY_PATH
-            }
-          },
-          nativeHost: {
-            state: "missing"
-          },
-          dashboard: {
-            state: "not-running"
-          }
-        };
-      },
-      signatureReader: async () => {
-        return {
-          state: "invalid",
-          reason: "designated requirement does not include com.sskift.skfiy"
-        };
-      }
+      statusReader: async () => ({
+        app: { state: "installed", path: "/repo/dist/skfiy.app" },
+        helper: { state: "missing" },
+        permissions: {
+          screenRecording: "denied",
+          accessibility: "not-determined",
+          finderAutomation: "unknown"
+        },
+        desktopSession: { state: "blocked" },
+        extension: {
+          state: "native-host-missing",
+          hostPolicy: { path: CHROME_HOST_POLICY_PATH }
+        },
+        nativeHost: { state: "missing" },
+        dashboard: { state: "not-running" }
+      }),
+      signatureReader: async () => ({
+        state: "invalid",
+        reason: "designated requirement does not include com.sskift.skfiy"
+      })
     });
 
     expect(output).toMatchObject({
@@ -873,20 +858,13 @@ describe("CLI command surface", () => {
 
   it("keeps stale dashboard descriptor state separate from live status", async () => {
     const startedAt = "2026-06-20T00:00:00.000Z";
-    type DashboardDescriptorCase = {
-      name: string;
-      pid: number;
-      serverBuildIdentity: DashboardBuildIdentity;
-      stateBuildIdentity?: DashboardBuildIdentity;
-      expectedDashboard: (url: string) => Record<string, unknown>;
-    };
     const oldBuildIdentity = {
       schemaVersion: 1,
       rootDir: "/repo",
       packageVersion: "0.1.0",
       fingerprint: "old-dashboard-build"
     } as const;
-    const cases: DashboardDescriptorCase[] = [
+    const cases = [
       {
         name: "reachable current descriptor",
         serverBuildIdentity: createDashboardBuildIdentity({ rootDir: "/repo" }),
