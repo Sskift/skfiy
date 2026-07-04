@@ -2,6 +2,14 @@ import { describe, expect, it } from "vitest";
 import { createDashboardDescriptor } from "./dashboard-status";
 import { createDashboardSnapshot } from "./dashboard-data";
 
+const createSnapshot = (
+  input: Omit<Parameters<typeof createDashboardSnapshot>[0], "generatedAt" | "descriptor">
+) => createDashboardSnapshot({
+  generatedAt: "2026-06-20T00:00:00.000Z",
+  descriptor: createDashboardDescriptor({ port: 8787 }),
+  ...input
+});
+
 function createPageControlStatus(extension: Record<string, unknown>): Record<string, unknown> {
   return {
     permissions: {
@@ -10,14 +18,9 @@ function createPageControlStatus(extension: Record<string, unknown>): Record<str
       finderAutomation: "granted"
     },
     desktopSession: {
-      state: "controllable",
-      frontmostBundleId: "com.google.Chrome",
-      mainDisplayAsleep: false
+      state: "controllable"
     },
-    nativeHost: {
-      state: "installed",
-      hostName: "com.sskift.skfiy"
-    },
+    nativeHost: { state: "installed" },
     extension: {
       liveConnection: "connected",
       ...extension
@@ -27,9 +30,7 @@ function createPageControlStatus(extension: Record<string, unknown>): Record<str
 
 describe("dashboard snapshot data", () => {
   it("adds ready Browser Context summary without exposing page text", () => {
-    const snapshot = createDashboardSnapshot({
-      generatedAt: "2026-06-23T00:00:00.000Z",
-      descriptor: createDashboardDescriptor({ port: 8787 }),
+    const snapshot = createSnapshot({
       status: createPageControlStatus({
         state: "connected",
         hostPolicy: {
@@ -80,9 +81,7 @@ describe("dashboard snapshot data", () => {
       targetApp: "Finder",
       latestAction: { command: "echo token=current-secret" }
     };
-    const snapshot = createDashboardSnapshot({
-      generatedAt: "2026-06-20T00:00:00.000Z",
-      descriptor: createDashboardDescriptor({ port: 8787 }),
+    const snapshot = createSnapshot({
       status: {
         permissions: {
           screenRecording: "granted",
@@ -125,30 +124,16 @@ describe("dashboard snapshot data", () => {
   });
 
   it("adds precise stale heartbeat and missing TCC alerts for operator dashboards", () => {
-    const snapshot = createDashboardSnapshot({
-      generatedAt: "2026-06-20T00:00:00.000Z",
-      descriptor: createDashboardDescriptor({ port: 8787 }),
-      status: {
-        permissions: {
-          screenRecording: "granted",
-          accessibility: "granted",
-          finderAutomation: "granted"
-        },
-        desktopSession: {
-          state: "controllable",
-          frontmostBundleId: "com.google.Chrome",
-          mainDisplayAsleep: false
-        },
-        extension: {
-          state: "native-host-installed",
+    const snapshot = createSnapshot({
+      status: createPageControlStatus({
+        state: "native-host-installed",
+        liveConnection: "stale",
+        connection: {
+          state: "stale",
           liveConnection: "stale",
-          connection: {
-            state: "stale",
-            liveConnection: "stale",
-            ageSeconds: 7200
-          }
+          ageSeconds: 7200
         }
-      }
+      })
     });
 
     expect(snapshot.alerts).toContainEqual(expect.objectContaining({
@@ -162,9 +147,7 @@ describe("dashboard snapshot data", () => {
   });
 
   it("normalizes connected Chrome pageControl readiness from runtime health", () => {
-    const snapshot = createDashboardSnapshot({
-      generatedAt: "2026-06-20T00:00:00.000Z",
-      descriptor: createDashboardDescriptor({ port: 8787 }),
+    const snapshot = createSnapshot({
       status: createPageControlStatus({
         state: "connected",
         pageControl: {
@@ -213,9 +196,7 @@ describe("dashboard snapshot data", () => {
   });
 
   it("synthesizes not-probed pageControl and alerts when connected Chrome has no readiness signal", () => {
-    const snapshot = createDashboardSnapshot({
-      generatedAt: "2026-06-20T00:00:00.000Z",
-      descriptor: createDashboardDescriptor({ port: 8787 }),
+    const snapshot = createSnapshot({
       status: createPageControlStatus({
         state: "connected"
       })
@@ -235,9 +216,7 @@ describe("dashboard snapshot data", () => {
   });
 
   it("classifies policy-blocked pageControl separately from missing readiness", () => {
-    const snapshot = createDashboardSnapshot({
-      generatedAt: "2026-06-20T00:00:00.000Z",
-      descriptor: createDashboardDescriptor({ port: 8787 }),
+    const snapshot = createSnapshot({
       status: createPageControlStatus({
         state: "connected",
         pageControl: {

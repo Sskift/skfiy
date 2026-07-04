@@ -240,7 +240,7 @@ function readDashboardPageControlActiveTab(
     ...(typeof activeTab.scheme === "string" ? { scheme: activeTab.scheme } : {})
   };
 
-  return Object.keys(summary).length > 0 ? summary : undefined;
+  return optionalRecord(summary);
 }
 
 function readDashboardPageControlContentScript(
@@ -250,11 +250,7 @@ function readDashboardPageControlContentScript(
     return undefined;
   }
 
-  const summary: Record<string, unknown> = {
-    ...(typeof contentScript.state === "string" ? { state: contentScript.state } : {})
-  };
-
-  return Object.keys(summary).length > 0 ? summary : undefined;
+  return typeof contentScript.state === "string" ? { state: contentScript.state } : undefined;
 }
 
 function readDashboardPageControlBlockers(value: unknown): Array<Record<string, string>> {
@@ -283,7 +279,7 @@ function readDashboardPageControlHostPolicy(
     ...(typeof hostPolicy.reason === "string" ? { reason: hostPolicy.reason } : {})
   };
 
-  return Object.keys(summary).length > 0 ? summary : undefined;
+  return optionalRecord(summary);
 }
 
 function readDashboardPageControlPermission(
@@ -303,7 +299,11 @@ function readDashboardPageControlPermission(
     ...(origins.length > 0 ? { origins } : {})
   };
 
-  return Object.keys(summary).length > 0 ? summary : undefined;
+  return optionalRecord(summary);
+}
+
+function optionalRecord(record: Record<string, unknown>): Record<string, unknown> | undefined {
+  return Object.keys(record).length > 0 ? record : undefined;
 }
 
 function readDashboardPageControlNextAction(
