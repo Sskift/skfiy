@@ -318,7 +318,7 @@ function readDashboardPageControlNextAction(
     return "Probe pageControl readiness from Chrome extension diagnostics.";
   }
   if (state === "blocked_by_host_policy" || blockerCode === "blocked_by_host_policy") {
-    return "Allow the current host in dashboard Chrome policy, then rerun diagnostics.";
+    return "Run `skfiy chrome policy set --host <host> --action allow-current-turn`, then rerun diagnostics.";
   }
   if (state === "blocked_by_chrome_host_permission" || blockerCode === "blocked_by_chrome_host_permission") {
     return "Grant Chrome host permission for the current page, then rerun diagnostics.";

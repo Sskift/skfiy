@@ -267,7 +267,7 @@ describe("dashboard snapshot data", () => {
     expect(snapshot.alerts).toContainEqual(expect.objectContaining({
       code: "page-control-policy-blocked",
       state: "blocked_by_host_policy",
-      nextAction: "Allow the current host in dashboard Chrome policy, then rerun diagnostics."
+      nextAction: "Run `skfiy chrome policy set --host <host> --action allow-current-turn`, then rerun diagnostics."
     }));
     expect(snapshot.runtimeHealth.extension).toMatchObject({
       browserContext: {

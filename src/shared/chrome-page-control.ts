@@ -199,8 +199,8 @@ export function readChromePageControlOperatorNextAction(
     || blockerCodes.includes("blocked_by_host_policy")
   ) {
     actions.push(host
-      ? `Run \`${formatCommandLine(["skfiy", "chrome", "policy", "set", "--host", host, "--action", "allow-current-turn"])}\` or approve the host in Dashboard Chrome policy.`
-      : "Allow the current host in Dashboard Chrome policy.");
+      ? `Run \`${formatCommandLine(["skfiy", "chrome", "policy", "set", "--host", host, "--action", "allow-current-turn"])}\`.`
+      : "Run `skfiy chrome policy set --host <host> --action allow-current-turn` after identifying the current host.");
   }
   if (chromePopupGrantOrigins.length > 0) {
     actions.push(
