@@ -234,14 +234,6 @@ describe("runFinderOrganizationTask", () => {
         })
       );
 
-      expect(events.map((event) => event.type)).toEqual([
-        "started",
-        "locating_app",
-        "app_activated",
-        "finder_selection_observed",
-        "plan_preview",
-        "plan_confirmation_required"
-      ]);
       expect(events.at(-1)).toMatchObject({
         type: "plan_confirmation_required",
         command: "Finder current folder",

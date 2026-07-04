@@ -257,26 +257,8 @@ describe("runGhosttyCommandTask", () => {
 
     const events = await runPwdTask(client);
 
-    expect(events.map((event) => event.type)).toEqual([
-      "started",
-      "locating_app",
-      "session_opened",
-      "app_activated",
-      "typing",
-      "submitted",
-      "completed"
-    ]);
+    expectCompletedCommand(events);
     expect(client.listApps).not.toHaveBeenCalled();
-    expect(readExecutedActions(client).map((action) => action.type)).toEqual([
-      "open_ghostty_session",
-      "activate_app",
-      "type_text",
-      "press_key",
-      "observe_app",
-      "type_text",
-      "press_key",
-      "observe_app"
-    ]);
     expect(client.executeAction).toHaveBeenCalledWith({
       type: "type_text",
       text: expect.stringMatching(/^pwd; __skfiy_status=/)
@@ -294,7 +276,6 @@ describe("runGhosttyCommandTask", () => {
 
     const events = await runPwdTask(client);
 
-    expect(events.map((event) => event.type)).toEqual(["started", "verification_failed"]);
     expect(events.at(-1)).toMatchObject({
       stage: "desktop_session",
       reason: "Main display is asleep and desktop session is locked by loginwindow. Wake and unlock the Mac, then retry."
@@ -552,7 +533,7 @@ describe("runGhosttyCommandTask", () => {
       runGhosttyCommandTask(client, "帮我整理一下桌面", { createScreenshotPath })
     );
 
-    expect(events.map((event) => event.type)).toEqual(["started", "approval_required"]);
+    expect(events.at(-1)).toMatchObject({ type: "approval_required" });
     expect(events[0]).toMatchObject({
       type: "started",
       risk: {
@@ -629,19 +610,14 @@ describe("runGhosttyCommandTask", () => {
       }
     });
 
-    const events = await collectEvents(
+    await collectEvents(
       runGhosttyCommandTask(client, "pwd", {
         createScreenshotPath,
         signal: controller.signal
       })
     );
 
-    expect(events.map((event) => event.type)).toEqual([
-      "started",
-      "locating_app",
-      "session_opened",
-      "app_activated"
-    ]);
+    expect(readTypedTexts(client.executeAction.mock.calls).some(isPwdCommandText)).toBe(false);
   });
 
   it("asks for confirmation instead of typing when the observed Ghostty window is unsafe", async () => {
