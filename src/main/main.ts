@@ -282,7 +282,7 @@ function createTaskEvent(event: ComputerUseTaskEvent, mode: ManualMode): TaskEve
     case "session_opened":
       return {
         status: "observing",
-        message: `${prefix}Opened ${event.appName} session: ${event.title}.`
+        message: `${prefix}Opened ${event.appName} session.`
       };
     case "app_activated":
       return {
@@ -292,7 +292,7 @@ function createTaskEvent(event: ComputerUseTaskEvent, mode: ManualMode): TaskEve
     case "session_initialized":
       return {
         status: "executing",
-        message: `${prefix}Initialized Ghostty session marker: ${event.title}.`
+        message: `${prefix}Initialized Ghostty session marker.`
       };
     case "action_verified":
       return {
@@ -321,7 +321,7 @@ function createTaskEvent(event: ComputerUseTaskEvent, mode: ManualMode): TaskEve
     case "screenshot_before":
       return {
         status: "observing",
-        message: `${prefix}Captured before screenshot: ${event.path}`
+        message: `${prefix}Captured before screenshot.`
       };
     case "finder_selection_observed":
       return {
@@ -354,7 +354,7 @@ function createTaskEvent(event: ComputerUseTaskEvent, mode: ManualMode): TaskEve
     case "screenshot_after":
       return {
         status: "observing",
-        message: `${prefix}Captured after screenshot: ${event.path}`
+        message: `${prefix}Captured after screenshot.`
       };
     case "completed":
       return {
