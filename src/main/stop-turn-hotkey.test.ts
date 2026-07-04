@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  readStopTurnHotkeyStatus,
   registerStopTurnHotkey,
   STOP_TURN_ACCELERATOR
 } from "./stop-turn-hotkey";
@@ -50,18 +49,5 @@ describe("registerStopTurnHotkey", () => {
     callback?.();
 
     expect(send).not.toHaveBeenCalled();
-  });
-
-  it("reports the runtime registration state", () => {
-    expect(readStopTurnHotkeyStatus(true)).toEqual({
-      accelerator: STOP_TURN_ACCELERATOR,
-      label: "Ctrl Opt Shift Esc",
-      registered: true
-    });
-    expect(readStopTurnHotkeyStatus(false)).toEqual({
-      accelerator: STOP_TURN_ACCELERATOR,
-      label: "Ctrl Opt Shift Esc",
-      registered: false
-    });
   });
 });

@@ -159,14 +159,6 @@ export interface StartupWarning {
   message: string;
 }
 
-export interface RuntimeStatus {
-  stopTurnHotkey: {
-    accelerator: string;
-    label: string;
-    registered: boolean;
-  };
-}
-
 export interface WindowBounds {
   x: number;
   y: number;
@@ -219,7 +211,6 @@ export interface DesktopApi {
     update: Partial<Pick<PlannerProviderSettings, "mode">>
   ) => Promise<PlannerProviderSettings>;
   getTurnReplay: () => Promise<TurnReplay | null>;
-  getRuntimeStatus: () => Promise<RuntimeStatus>;
   getWindowBounds: () => Promise<WindowBounds | null>;
   moveWindowBy: (deltaX: number, deltaY: number, visibleRect?: VisiblePetRect) => void;
   setWindowMode: (mode: PetWindowMode) => void;
@@ -464,13 +455,6 @@ const fallbackApi: DesktopApi = {
     mode: update.mode ?? DEFAULT_PLANNER_PROVIDER_SETTINGS.mode
   }),
   getTurnReplay: async () => null,
-  getRuntimeStatus: async () => ({
-    stopTurnHotkey: {
-      accelerator: "",
-      label: "",
-      registered: false
-    }
-  }),
   getWindowBounds: async () => null,
   moveWindowBy: () => undefined,
   setWindowMode: () => undefined,

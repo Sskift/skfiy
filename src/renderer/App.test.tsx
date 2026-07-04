@@ -135,13 +135,6 @@ beforeEach(() => {
         mode: update.mode ?? plannerProviderSettings.mode
       })),
     getTurnReplay: vi.fn<DesktopApi["getTurnReplay"]>().mockResolvedValue(null),
-    getRuntimeStatus: vi.fn<DesktopApi["getRuntimeStatus"]>().mockResolvedValue({
-      stopTurnHotkey: {
-        accelerator: "Control+Alt+Shift+Esc",
-        label: "Ctrl Opt Shift Esc",
-        registered: true
-      }
-    }),
     getWindowBounds: vi.fn<DesktopApi["getWindowBounds"]>().mockResolvedValue({
       x: 100,
       y: 100,

@@ -63,7 +63,6 @@ import { readPermissionsForRenderer } from "./permissions.js";
 import type { ExecutableCommandRoute } from "./task-routing.js";
 import { readStartupWarnings } from "./startup-guard.js";
 import {
-  readStopTurnHotkeyStatus,
   registerStopTurnHotkey,
   STOP_TURN_ACCELERATOR
 } from "./stop-turn-hotkey.js";
@@ -1345,12 +1344,6 @@ ipcMain.handle("skfiy:get-turn-replay", () => {
       ...(replay.transcript.risk ? { risk: { ...replay.transcript.risk } } : {}),
       outcome: replay.transcript.outcome
     }
-  };
-});
-
-ipcMain.handle("skfiy:get-runtime-status", () => {
-  return {
-    stopTurnHotkey: readStopTurnHotkeyStatus(stopTurnHotkeyRegistered)
   };
 });
 

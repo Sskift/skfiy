@@ -1,12 +1,5 @@
 export const STOP_TURN_ACCELERATOR = "Control+Alt+Shift+Esc";
-const STOP_TURN_LABEL = "Ctrl Opt Shift Esc";
 const STOP_TURN_CHANNEL = "skfiy:stop-turn-hotkey";
-
-export interface StopTurnHotkeyStatus {
-  accelerator: string;
-  label: string;
-  registered: boolean;
-}
 
 interface HotkeyRegistry {
   register(accelerator: string, callback: () => void): boolean;
@@ -35,12 +28,4 @@ export function registerStopTurnHotkey({
 
     window.webContents.send(STOP_TURN_CHANNEL);
   });
-}
-
-export function readStopTurnHotkeyStatus(registered: boolean): StopTurnHotkeyStatus {
-  return {
-    accelerator: STOP_TURN_ACCELERATOR,
-    label: STOP_TURN_LABEL,
-    registered
-  };
 }

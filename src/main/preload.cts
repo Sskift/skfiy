@@ -136,14 +136,6 @@ interface StartupWarning {
   message: string;
 }
 
-interface RuntimeStatus {
-  stopTurnHotkey: {
-    accelerator: string;
-    label: string;
-    registered: boolean;
-  };
-}
-
 interface WindowBounds {
   x: number;
   y: number;
@@ -178,7 +170,6 @@ interface DesktopApi {
     update: Partial<Pick<PlannerProviderSettings, "mode">>
   ) => Promise<PlannerProviderSettings>;
   getTurnReplay: () => Promise<TurnReplay | null>;
-  getRuntimeStatus: () => Promise<RuntimeStatus>;
   getWindowBounds: () => Promise<WindowBounds | null>;
   moveWindowBy: (deltaX: number, deltaY: number, visibleRect?: VisiblePetRect) => void;
   setWindowMode: (mode: PetWindowMode) => void;
@@ -294,18 +285,6 @@ const api: DesktopApi = {
   async getTurnReplay() {
     const payload = await ipcRenderer.invoke("skfiy:get-turn-replay");
     return isTurnReplay(payload) ? payload : null;
-  },
-  async getRuntimeStatus() {
-    const payload = await ipcRenderer.invoke("skfiy:get-runtime-status");
-    return isRuntimeStatus(payload)
-      ? payload
-      : {
-        stopTurnHotkey: {
-          accelerator: "",
-          label: "",
-          registered: false
-        }
-      };
   },
   async getWindowBounds() {
     const payload = await ipcRenderer.invoke("skfiy:get-window-bounds");
@@ -665,22 +644,6 @@ function isStartupWarning(value: unknown): value is StartupWarning {
 
 function isStartupWarningId(value: unknown): value is StartupWarningId {
   return value === "tmux-launch" || value === "dev-server" || value === "unbundled-electron";
-}
-
-function isRuntimeStatus(value: unknown): value is RuntimeStatus {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-
-  const status = value as Partial<RuntimeStatus>;
-  const stopTurnHotkey = status.stopTurnHotkey;
-  return (
-    Boolean(stopTurnHotkey)
-    && typeof stopTurnHotkey === "object"
-    && typeof stopTurnHotkey.accelerator === "string"
-    && typeof stopTurnHotkey.label === "string"
-    && typeof stopTurnHotkey.registered === "boolean"
-  );
 }
 
 function createUnknownPermissionSummary(): PermissionSummary {
