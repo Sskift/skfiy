@@ -85,7 +85,6 @@ function createInstalledStatusReader(
     moneyRun: {
       state: "observing",
       session: "money-run",
-      source: "tmux-read-only-probe",
       mutatesSession: false
     },
     ...overrides
@@ -722,7 +721,6 @@ describe("CLI command surface", () => {
         moneyRun: {
           state: "observing",
           session: "money-run",
-          source: "tmux-read-only-probe",
           mutatesSession: false
         }
       },
@@ -782,7 +780,6 @@ describe("CLI command surface", () => {
         moneyRun: {
           state: "observing",
           session: "money-run",
-          source: "tmux-read-only-probe",
           mutatesSession: false
         }
       })
@@ -860,7 +857,6 @@ describe("CLI command surface", () => {
       moneyRun: {
         state: "needs_attention",
         session: "money-run",
-        source: "tmux-read-only-probe",
         mutatesSession: false,
         summary: { activePaneIds: ["%4"] },
         recommendation: {
@@ -887,7 +883,6 @@ describe("CLI command surface", () => {
       moneyRun: {
         state: "observing",
         session: "money-run",
-        source: "tmux-read-only-probe",
         mutatesSession: true,
         recommendation: {
           action: "continue_observing",
@@ -1023,7 +1018,6 @@ describe("CLI command surface", () => {
         pid: 99_999_999,
         expectedDashboard: (url: string) => ({
           state: "running",
-          source: "dashboard-probe",
           url
         })
       },
@@ -1034,7 +1028,6 @@ describe("CLI command surface", () => {
         pid: process.pid,
         expectedDashboard: () => ({
           state: "stale",
-          source: "dashboard-server-state",
           stale: true,
           blocker: {
             code: "stale-dashboard-build-mismatch"

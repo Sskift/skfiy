@@ -2525,8 +2525,6 @@ async function readDashboardStatus(
     return {
       state: "not-running",
       url: effectiveDashboardUrl,
-      ...(discovered ? { source: "dashboard-server-state" } : {}),
-      ...(readString(discovered?.statePath) ? { statePath: readString(discovered?.statePath) } : {}),
       reason: `Invalid dashboard URL: ${effectiveDashboardUrl}`,
       api: {
         chromeHostPolicy: {
@@ -2548,7 +2546,6 @@ async function readDashboardStatus(
     return {
       state: descriptorProbe.state === "blocked" ? "blocked" : "not-running",
       url: effectiveDashboardUrl,
-      ...(discovered ? { source: "dashboard-probe" } : {}),
       status: descriptorProbe.status,
       reason: descriptorProbe.reason,
       api: {
@@ -2579,10 +2576,7 @@ async function readDashboardStatus(
   return {
     state: stale ? "stale" : "running",
     url: effectiveDashboardUrl,
-    ...createReachableDashboardDiscoveryMetadata({
-      discovered,
-      usingDefaultDashboardUrl
-    }),
+    ...createReachableDashboardMetadata(discovered),
     stale,
     runtimeIdentity,
     ...(stale
@@ -2600,30 +2594,18 @@ async function readDashboardStatus(
   };
 }
 
-function createReachableDashboardDiscoveryMetadata({
-  discovered,
-  usingDefaultDashboardUrl
-}: {
-  discovered: Record<string, unknown> | undefined;
-  usingDefaultDashboardUrl: boolean;
-}): Record<string, unknown> {
-  if (usingDefaultDashboardUrl) {
-    return { source: "default-dashboard-url" };
-  }
-
+function createReachableDashboardMetadata(
+  discovered: Record<string, unknown> | undefined
+): Record<string, unknown> {
   if (!discovered) {
     return {};
   }
 
   if (readString(discovered.state) === "not-running") {
-    return compactRecord({
-      source: "dashboard-probe"
-    });
+    return {};
   }
 
   return compactRecord({
-    source: "dashboard-server-state",
-    statePath: readString(discovered.statePath),
     pid: readNumber(discovered.pid),
     startedAt: readString(discovered.startedAt)
   });
@@ -2634,7 +2616,6 @@ function readDashboardStatusFromState(homeDir: string | undefined): Record<strin
   if (!result.state) {
     return {
       state: "not-running",
-      ...(result.statePath ? { statePath: result.statePath } : {}),
       ...(result.reason ? { reason: result.reason } : {})
     };
   }
@@ -2642,8 +2623,6 @@ function readDashboardStatusFromState(homeDir: string | undefined): Record<strin
   if (!isPidRunning(result.state.pid)) {
     return {
       state: "not-running",
-      source: "dashboard-server-state",
-      statePath: result.statePath,
       url: result.state.url,
       pid: result.state.pid,
       startedAt: result.state.startedAt,
@@ -2654,8 +2633,6 @@ function readDashboardStatusFromState(homeDir: string | undefined): Record<strin
 
   return {
     state: "unknown",
-    source: "dashboard-server-state",
-    statePath: result.statePath,
     url: result.state.url,
     pid: result.state.pid,
     startedAt: result.state.startedAt,

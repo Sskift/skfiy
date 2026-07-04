@@ -112,8 +112,7 @@ describe("readUserAttentionSummary", () => {
       title: "Waiting on you",
       value: "runtime-snapshot-invalid",
       detail: "Runtime snapshot is invalid; run explicit runtime repair before trusting live turn state.",
-      tone: "warning",
-      source: "Runtime snapshot"
+      tone: "warning"
     });
   });
 
@@ -143,8 +142,7 @@ describe("readUserAttentionSummary", () => {
       title: "Waiting on you",
       value: "Prepare Browser Context",
       detail: "Grant site access",
-      tone: "danger",
-      source: "Browser Context"
+      tone: "danger"
     });
   });
 

@@ -333,7 +333,7 @@ function DashboardFirstScan({
         summary={browserSummary}
       />
       <FirstScanCard
-        description={userAttention.source}
+        description="User action"
         icon={<TriangleAlert size={18} aria-hidden="true" />}
         summary={userAttention}
       />

@@ -25,10 +25,7 @@ interface DashboardOperatorScanSummary {
 }
 
 export type DashboardChatReadinessSummary = DashboardOperatorScanSummary;
-
-export interface DashboardUserAttentionSummary extends DashboardOperatorScanSummary {
-  source: string;
-}
+export type DashboardUserAttentionSummary = DashboardOperatorScanSummary;
 
 interface DashboardComputerUseReadiness {
   desktop: {
@@ -148,8 +145,7 @@ export function readUserAttentionSummary(snapshot: DashboardSnapshot): Dashboard
       title: "Waiting on you",
       value: code,
       detail: readString(runtimeSnapshotAlert.message) ?? "Runtime snapshot could not be trusted.",
-      tone,
-      source: "Runtime snapshot"
+      tone
     };
   }
 
@@ -159,8 +155,7 @@ export function readUserAttentionSummary(snapshot: DashboardSnapshot): Dashboard
       title: "Waiting on you",
       value: "Prepare Browser Context",
       detail: chromeControl.browserContext.nextAction,
-      tone: chromeControl.browserContext.tone,
-      source: "Browser Context"
+      tone: chromeControl.browserContext.tone
     };
   }
 
@@ -169,8 +164,7 @@ export function readUserAttentionSummary(snapshot: DashboardSnapshot): Dashboard
       title: "Waiting on you",
       value: "Prepare browser control",
       detail: chromeControl.nextAction,
-      tone: chromeControl.tone,
-      source: "Browser"
+      tone: chromeControl.tone
     };
   }
 
@@ -186,8 +180,7 @@ export function readUserAttentionSummary(snapshot: DashboardSnapshot): Dashboard
       title: "Waiting on you",
       value: readString(visibleAlert.code) ?? "Dashboard alert",
       detail: alertDetail,
-      tone: readAlertTone(visibleAlert),
-      source: "Dashboard alert"
+      tone: readAlertTone(visibleAlert)
     };
   }
 
@@ -195,8 +188,7 @@ export function readUserAttentionSummary(snapshot: DashboardSnapshot): Dashboard
     title: "Waiting on you",
     value: "No action needed",
     detail: readCurrentTurnMessage(snapshot),
-    tone: "success",
-    source: "Ready"
+    tone: "success"
   };
 }
 
@@ -253,8 +245,7 @@ function readPendingApprovalSummary(snapshot: DashboardSnapshot): DashboardUserA
       value: "Review pending approval",
       detail: readString(snapshot.currentTurn.command)
         ?? readCurrentTurnMessage(snapshot),
-      tone: "warning",
-      source: "Current turn"
+      tone: "warning"
     };
   }
 

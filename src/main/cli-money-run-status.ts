@@ -11,7 +11,6 @@ import {
 } from "./record-utils.js";
 
 const MONEY_RUN_SESSION_NAME = "money-run";
-const MONEY_RUN_STATUS_SOURCE = "tmux-read-only-probe";
 const TMUX_TAIL_LINES = 120;
 const TMUX_PROBE_TIMEOUT_MS = 1_500;
 
@@ -67,7 +66,6 @@ export function createMoneyRunReadiness(status: Record<string, unknown>): Record
     ready: blockers.length === 0,
     session: readString(moneyRun?.session) ?? MONEY_RUN_SESSION_NAME,
     moneyRunState,
-    source: readString(moneyRun?.source) ?? "tmux-read-only-probe",
     mutatesSession,
     ...(summary ? { summary } : {}),
     ...(recommendation ? { recommendation } : {}),
@@ -79,7 +77,6 @@ export function createUnknownMoneyRunStatus(): Record<string, unknown> {
   return {
     state: "unknown",
     session: MONEY_RUN_SESSION_NAME,
-    source: "tmux-read-only-probe",
     mutatesSession: false,
     reason: "money-run tmux supervision has not been probed yet."
   };
@@ -148,7 +145,6 @@ function createMoneyRunProbeFailure({
   return {
     state: "blocked",
     session: sessionName,
-    source: MONEY_RUN_STATUS_SOURCE,
     mutatesSession: false,
     summary: {
       windowCount: 0,
@@ -182,7 +178,6 @@ function createMoneyRunSnapshot({
   return {
     state: report.status,
     session: report.sessionName,
-    source: MONEY_RUN_STATUS_SOURCE,
     mutatesSession: false,
     summary: report.summary,
     signals: report.signals,
