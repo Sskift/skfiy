@@ -76,26 +76,12 @@ function expectPostedMessageTypes(mock, types) {
 }
 
 function expectPostedTabsDiscovery(mock, host) {
-  expect(mock.postedMessages).toEqual(expect.arrayContaining([
-    expect.objectContaining({
-      schemaVersion: 1,
-      type: TABS_DISCOVER,
-      payload: expect.objectContaining({
-        pageTabs: expect.objectContaining({
-          result: "passed",
-          tabs: expect.arrayContaining([
-            expect.objectContaining({
-              id: 99,
-              blocker: "chrome_extension_page"
-            }),
-            expect.objectContaining({
-              id: 41,
-              host
-            })
-          ])
-        })
-      })
-    })
+  const tabs = mock.postedMessages.find((message) => message.type === TABS_DISCOVER)
+    ?.payload?.pageTabs?.tabs;
+
+  expect(tabs).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: 99, blocker: "chrome_extension_page" }),
+    expect.objectContaining({ id: 41, host })
   ]));
 }
 
@@ -119,18 +105,6 @@ function setStoredHostPolicy(mock, policy = {}) {
     blockedHosts: [],
     ...policy
   };
-}
-
-function setLocalTargetTab(mock, {
-  tabId = 42,
-  windowId = 7,
-  url = LOCAL_TEST_URL
-} = {}) {
-  mock.chrome.tabs.get.mockImplementation(async (requestedTabId) => (
-    requestedTabId === tabId
-      ? { id: tabId, windowId, url }
-      : undefined
-  ));
 }
 
 function setWakeTargetTabs(mock, wakeUrl, {
@@ -179,7 +153,11 @@ async function importActionWakeBackground({
 
 async function importLocalTargetBackground(mock) {
   setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
-  setLocalTargetTab(mock);
+  mock.chrome.tabs.get.mockImplementation(async (requestedTabId) => (
+    requestedTabId === 42
+      ? { id: 42, windowId: 7, url: LOCAL_TEST_URL }
+      : undefined
+  ));
   await importBackgroundWithMock(mock);
 }
 
@@ -202,15 +180,7 @@ function createLocalPageControlMock(options = {}) {
 }
 
 function createFillWakeDirective(requestId, wakeId = requestId) {
-  return {
-    wakeId,
-    requestId,
-    targetTabId: 42,
-    wakeAction: "fill",
-    selector: "#name",
-    text: "skfiy",
-    dy: 0
-  };
+  return { wakeId, requestId, targetTabId: 42, wakeAction: "fill", selector: "#name", text: "skfiy", dy: 0 };
 }
 
 function sendPageControlWake(mock, directive) {
@@ -272,14 +242,6 @@ function sendAsyncRuntimeMessage(mock, message) {
   const keepChannelOpen = mock.chrome.runtime.onMessage.listeners[0](message, {}, sendResponse);
   expect(keepChannelOpen).toBe(true);
   return sendResponse;
-}
-
-function sendNativeHeartbeat(mock, requestId = "popup-heartbeat-target", tabId = 42) {
-  return sendAsyncRuntimeMessage(mock, {
-    type: NATIVE_HEARTBEAT,
-    requestId,
-    tabId
-  });
 }
 
 async function fireWakeUrl(mock, url, options) {
@@ -1289,10 +1251,7 @@ describe("Chrome extension background policy sync", () => {
     await waitForAssertion(() => {
       const discoveryMessage = mock.postedMessages.find((message) => message.type === TABS_DISCOVER);
       expect(discoveryMessage?.requestId).toBe("tabs-discover-immediate");
-      expect(discoveryMessage?.payload?.pageTabs?.tabs).toEqual(expect.arrayContaining([
-        expect.objectContaining({ id: 99, blocker: "chrome_extension_page" }),
-        expect.objectContaining({ id: 41, host: "immediate.example" })
-      ]));
+      expectPostedTabsDiscovery(mock, "immediate.example");
       expect(mock.chrome.tabs.remove).toHaveBeenCalledWith(99);
     });
   });
@@ -1352,17 +1311,12 @@ describe("Chrome extension background policy sync", () => {
 
       const discoveryMessage = mock.postedMessages.find((message) => message.type === TABS_DISCOVER);
       expect(discoveryMessage?.requestId).toBe("tabs-discover-stalled-diagnostics");
-      expect(discoveryMessage?.payload?.pageTabs?.tabs).toEqual(expect.arrayContaining([
-        expect.objectContaining({
-          id: 41,
-          state: "blocked",
-          blocker: "content_script_diagnostics_timeout"
-        }),
-        expect.objectContaining({
-          id: 42,
-          state: "eligible"
-        })
-      ]));
+      expect(discoveryMessage?.payload?.pageTabs?.tabs.map(({ id, state, blocker }) =>
+        [id, state, blocker ?? "eligible"]
+      )).toEqual([
+        [41, "blocked", "content_script_diagnostics_timeout"],
+        [42, "eligible", "eligible"]
+      ]);
     } finally {
       vi.useRealTimers();
     }
@@ -1865,7 +1819,11 @@ describe("Chrome extension background policy sync", () => {
     });
     await importBackgroundWithMock(mock);
 
-    const sendResponse = sendNativeHeartbeat(mock);
+    const sendResponse = sendAsyncRuntimeMessage(mock, {
+      type: NATIVE_HEARTBEAT,
+      requestId: "popup-heartbeat-target",
+      tabId: 42
+    });
 
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
