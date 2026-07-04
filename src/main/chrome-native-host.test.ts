@@ -110,8 +110,7 @@ function createReadyPageControl() {
     capabilities: {
       screenshot: true,
       domActions: true
-    },
-    source: "extension.diagnostics.currentTab.pageControl"
+    }
   };
 }
 
