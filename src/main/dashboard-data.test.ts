@@ -2,11 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createDashboardDescriptor } from "./dashboard-status";
 import { createDashboardSnapshot } from "./dashboard-data";
 
-function createPageControlStatus({
-  extension
-}: {
-  extension: Record<string, unknown>;
-}): Record<string, unknown> {
+function createPageControlStatus(extension: Record<string, unknown>): Record<string, unknown> {
   return {
     permissions: {
       screenRecording: "granted",
@@ -35,25 +31,23 @@ describe("dashboard snapshot data", () => {
       generatedAt: "2026-06-23T00:00:00.000Z",
       descriptor: createDashboardDescriptor({ port: 8787 }),
       status: createPageControlStatus({
-        extension: {
-          state: "connected",
-          hostPolicy: {
-            state: "configured",
-            policy: {
-              defaultMode: "ask",
-              allowedHosts: ["private-policy-host.test"]
-            }
-          },
-          untrustedPayload: {
-            visibleText: "token=untrusted-payload"
-          },
-          pageObservation: {
-            url: "https://example.test/form",
-            title: "Example Form",
-            visibleText: "token=page-secret should not be exposed",
-            pageControl: {
-              state: "ready"
-            }
+        state: "connected",
+        hostPolicy: {
+          state: "configured",
+          policy: {
+            defaultMode: "ask",
+            allowedHosts: ["private-policy-host.test"]
+          }
+        },
+        untrustedPayload: {
+          visibleText: "token=untrusted-payload"
+        },
+        pageObservation: {
+          url: "https://example.test/form",
+          title: "Example Form",
+          visibleText: "token=page-secret should not be exposed",
+          pageControl: {
+            state: "ready"
           }
         }
       })
@@ -176,27 +170,25 @@ describe("dashboard snapshot data", () => {
       generatedAt: "2026-06-20T00:00:00.000Z",
       descriptor: createDashboardDescriptor({ port: 8787 }),
       status: createPageControlStatus({
-        extension: {
-          state: "connected",
-          pageControl: {
-            schemaVersion: 1,
-            state: "ready",
-            reason: "Content script loaded and DOM controls are available.",
-            activeTab: {
-              state: "available",
-              tabId: 7,
-              host: "example.test",
-              scheme: "https"
-            },
-            contentScript: {
-              state: "loaded"
-            },
-            capabilities: {
-              domActions: true,
-              screenshot: true
-            },
-            nextAction: "Ready for pageControl actions."
-          }
+        state: "connected",
+        pageControl: {
+          schemaVersion: 1,
+          state: "ready",
+          reason: "Content script loaded and DOM controls are available.",
+          activeTab: {
+            state: "available",
+            tabId: 7,
+            host: "example.test",
+            scheme: "https"
+          },
+          contentScript: {
+            state: "loaded"
+          },
+          capabilities: {
+            domActions: true,
+            screenshot: true
+          },
+          nextAction: "Ready for pageControl actions."
         }
       })
     });
@@ -229,9 +221,7 @@ describe("dashboard snapshot data", () => {
       generatedAt: "2026-06-20T00:00:00.000Z",
       descriptor: createDashboardDescriptor({ port: 8787 }),
       status: createPageControlStatus({
-        extension: {
-          state: "connected"
-        }
+        state: "connected"
       })
     });
 
@@ -255,24 +245,22 @@ describe("dashboard snapshot data", () => {
       generatedAt: "2026-06-20T00:00:00.000Z",
       descriptor: createDashboardDescriptor({ port: 8787 }),
       status: createPageControlStatus({
-        extension: {
-          state: "connected",
-          pageControl: {
-            schemaVersion: 1,
-            state: "blocked_by_host_policy",
-            reason: "Host policy has not allowed this page.",
-            capabilities: {
-              domActions: false,
-              screenshot: false
-            },
-            blockers: [
-              {
-                code: "blocked_by_host_policy",
-                reason: "host_policy_blocked",
-                message: "Host policy has not allowed this page."
-              }
-            ]
-          }
+        state: "connected",
+        pageControl: {
+          schemaVersion: 1,
+          state: "blocked_by_host_policy",
+          reason: "Host policy has not allowed this page.",
+          capabilities: {
+            domActions: false,
+            screenshot: false
+          },
+          blockers: [
+            {
+              code: "blocked_by_host_policy",
+              reason: "host_policy_blocked",
+              message: "Host policy has not allowed this page."
+            }
+          ]
         }
       })
     });

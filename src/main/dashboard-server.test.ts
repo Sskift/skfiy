@@ -20,30 +20,6 @@ type DashboardAssistantAgentSettings = NonNullable<
   DashboardHttpResponseOptions["assistantAgentSettings"]
 >;
 
-function readUrl(url: string): Promise<{
-  status: number;
-  headers: http.IncomingHttpHeaders;
-  body: string;
-}> {
-  return new Promise((resolve, reject) => {
-    http.get(url, (response) => {
-      let body = "";
-
-      response.setEncoding("utf8");
-      response.on("data", (chunk) => {
-        body += chunk;
-      });
-      response.on("end", () => {
-        resolve({
-          status: response.statusCode ?? 0,
-          headers: response.headers,
-          body
-        });
-      });
-    }).on("error", reject);
-  });
-}
-
 function requestUrl(
   url: string,
   {
@@ -174,13 +150,13 @@ describe("dashboard loopback HTTP response helper", () => {
 
       const server = await startDashboardServer({ rootDir });
       try {
-        const shell = await readUrl(server.url);
+        const shell = await requestUrl(server.url);
         expect(shell.status).toBe(200);
         expect(shell.headers["content-type"]).toBe("text/html; charset=utf-8");
         expect(shell.body).toContain('id="dashboard-root"');
         expect(shell.body).toContain("dashboard-test.js");
 
-        const asset = await readUrl(`${server.url}assets/dashboard-test.js`);
+        const asset = await requestUrl(`${server.url}assets/dashboard-test.js`);
         expect(asset.status).toBe(200);
         expect(asset.headers["content-type"]).toBe("text/javascript; charset=utf-8");
         expect(asset.headers["cache-control"]).toContain("immutable");
@@ -209,7 +185,7 @@ describe("dashboard loopback HTTP response helper", () => {
       }
     });
     try {
-      const initial = await readUrl(`${server.url}api/provider-settings`);
+      const initial = await requestUrl(`${server.url}api/provider-settings`);
       expect(initial.status).toBe(200);
       expect(initial.headers["content-type"]).toBe("application/json; charset=utf-8");
 
@@ -247,7 +223,7 @@ describe("dashboard loopback HTTP response helper", () => {
     });
 
     try {
-      const response = await readUrl(`${server.url}api/provider-settings`);
+      const response = await requestUrl(`${server.url}api/provider-settings`);
       const payload = JSON.parse(response.body);
 
       expect(response.status).toBe(200);
@@ -338,7 +314,7 @@ describe("dashboard loopback HTTP response helper", () => {
       expect(dashboard.bind.host).toBe("127.0.0.1");
       expect(dashboard.url).toBe(`http://127.0.0.1:${dashboard.bind.port}/`);
 
-      const response = await readUrl(`${dashboard.url}descriptor.json`);
+      const response = await requestUrl(`${dashboard.url}descriptor.json`);
       expect(response.status).toBe(200);
       expect(response.headers["content-type"]).toBe("application/json; charset=utf-8");
 
