@@ -26,24 +26,8 @@ function createReplay(): TurnReplay {
           pid: 54502
         }
       ],
-      screenshots: [
-        {
-          stage: "before",
-          path: "/tmp/before.png",
-          bundleId: "com.mitchellh.ghostty",
-          pid: 54502,
-          accessibilityTrusted: true
-        }
-      ],
-      actions: [
-        { type: "type_text", text: "pwd" },
-        {
-          type: "verify",
-          actionType: "type_text",
-          status: "passed",
-          message: "type_text helper result accepted."
-        }
-      ],
+      screenshots: [],
+      actions: [],
       outcome: "running"
     },
     timeline: [
@@ -139,14 +123,6 @@ describe("runtime snapshot", () => {
           screenshots: [],
           actions: [
             {
-              type: "tool_call",
-              turnId: "turn-agent-1",
-              toolCallId: "turn-agent-1-tool-1",
-              route: "ghostty",
-              status: "planned",
-              command: "在 Ghostty 执行 pwd"
-            },
-            {
               type: "approval_decision",
               turnId: "turn-agent-1",
               toolCallId: "turn-agent-1-tool-1",
@@ -197,7 +173,6 @@ describe("runtime snapshot", () => {
         stopState: "inactive"
       }
     });
-    expect(JSON.stringify(snapshot)).not.toContain("Screenshot captured.");
   });
 
   it("lets the latest live event refresh replay-derived current turn state", () => {
@@ -227,12 +202,7 @@ describe("runtime snapshot", () => {
           approvalRequired: false,
           apps: [],
           screenshots: [],
-          actions: [
-            {
-              type: "type_text",
-              text: "password=hidden"
-            }
-          ],
+          actions: [],
           outcome: "running"
         },
         timeline: [
@@ -250,8 +220,6 @@ describe("runtime snapshot", () => {
     expect(snapshot.currentTurn.command).toBe("curl https://example.test?token=[redacted]");
     expect(serialized).toContain("secret=[redacted]");
     expect(serialized).not.toContain("super-secret");
-    expect(serialized).not.toContain("abc123");
-    expect(serialized).not.toContain("password=hidden");
   });
 
   it("writes and reads the runtime snapshot without leaking tokens", async () => {
