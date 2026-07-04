@@ -2502,7 +2502,6 @@ async function readDashboardStatus(
       api: {
         chromeHostPolicy: {
           state: "not-probed",
-          url: chromeHostPolicyApiUrl,
           reason: "Invalid dashboard URL."
         }
       }
@@ -2524,7 +2523,6 @@ async function readDashboardStatus(
       api: {
         chromeHostPolicy: {
           state: "not-probed",
-          url: chromeHostPolicyApiUrl,
           reason: "Dashboard descriptor is not reachable."
         }
       }
@@ -2661,7 +2659,6 @@ async function fetchDashboardJson(
     if (!response.ok) {
       return {
         state: "blocked",
-        url: targetUrl,
         status: response.status
       };
     }
@@ -2670,14 +2667,12 @@ async function fetchDashboardJson(
 
     return {
       state: "reachable",
-      url: targetUrl,
       status: response.status,
       body
     };
   } catch (error) {
     return {
       state: "not-running",
-      url: targetUrl,
       reason: readErrorMessage(error)
     };
   } finally {
