@@ -166,7 +166,7 @@ export function createDashboardWorkspaceSnapshot({
     io
   });
 
-  const snapshot = createDashboardSnapshot({
+  return createDashboardSnapshot({
     generatedAt: snapshotGeneratedAt,
     descriptor,
     status: {
@@ -201,8 +201,6 @@ export function createDashboardWorkspaceSnapshot({
     },
     currentTurn: runtimeSnapshot.currentTurn
   });
-
-  return snapshot;
 }
 
 function readPackageInfo(

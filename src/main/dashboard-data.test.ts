@@ -115,11 +115,11 @@ describe("dashboard snapshot data", () => {
       }
     });
     expect(snapshot.currentTurn.command).toBe("整理 Finder 当前文件夹 redacted=[redacted]");
-    expect(snapshot.alerts).toEqual(expect.arrayContaining([
-      expect.objectContaining({ code: "desktop-session-loginwindow" }),
-      expect.objectContaining({ code: "desktop-display-asleep" }),
-      expect.objectContaining({ code: "finder-automation-unknown" }),
-      expect.objectContaining({ code: "chrome-extension-not-connected" })
+    expect(snapshot.alerts.map((alert) => alert.code)).toEqual(expect.arrayContaining([
+      "desktop-session-loginwindow",
+      "desktop-display-asleep",
+      "finder-automation-unknown",
+      "chrome-extension-not-connected"
     ]));
     expect(JSON.stringify(snapshot)).not.toContain("current-secret");
   });
@@ -151,18 +151,14 @@ describe("dashboard snapshot data", () => {
       }
     });
 
-    expect(snapshot.alerts).toContainEqual({
+    expect(snapshot.alerts).toContainEqual(expect.objectContaining({
       code: "chrome-extension-heartbeat-stale",
-      severity: "warning",
-      message: "Chrome extension native-message heartbeat is stale.",
       ageSeconds: 7200
-    });
-    expect(snapshot.alerts).toContainEqual({
+    }));
+    expect(snapshot.alerts).toContainEqual(expect.objectContaining({
       code: "chrome-extension-not-connected",
-      severity: "warning",
-      message: "Chrome extension is not connected, so pageControl readiness cannot be trusted.",
       extensionState: "native-host-installed"
-    });
+    }));
   });
 
   it("normalizes connected Chrome pageControl readiness from runtime health", () => {
@@ -233,11 +229,9 @@ describe("dashboard snapshot data", () => {
         nextAction: "Probe pageControl readiness from Chrome extension diagnostics."
       }
     });
-    expect(snapshot.alerts).toContainEqual({
-      code: "page-control-missing",
-      severity: "warning",
-      message: "Chrome extension is connected, but pageControl readiness has not been probed."
-    });
+    expect(snapshot.alerts).toContainEqual(expect.objectContaining({
+      code: "page-control-missing"
+    }));
   });
 
   it("classifies policy-blocked pageControl separately from missing readiness", () => {

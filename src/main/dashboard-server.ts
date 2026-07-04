@@ -370,21 +370,20 @@ function createSnapshotFromOptions(
   descriptor: DashboardDescriptor
 ): DashboardSnapshot {
   const { createSnapshot, rootDir, workspaceIo } = options;
-  let snapshot: DashboardSnapshot;
 
   if (createSnapshot) {
-    snapshot = createSnapshot({ descriptor });
-  } else if (rootDir) {
-    snapshot = createDashboardWorkspaceSnapshot({
+    return createSnapshot({ descriptor });
+  }
+
+  if (rootDir) {
+    return createDashboardWorkspaceSnapshot({
       rootDir,
       descriptor,
       io: workspaceIo
     });
-  } else {
-    snapshot = createDashboardSnapshot({ descriptor });
   }
 
-  return snapshot;
+  return createDashboardSnapshot({ descriptor });
 }
 
 function parseDashboardRequestUrl(url: string | URL): URL {

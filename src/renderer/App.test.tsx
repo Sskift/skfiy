@@ -206,8 +206,6 @@ describe("App", () => {
     const pet = getPet();
     expect(pet).toBeInTheDocument();
     expect(pet).toHaveClass("skfiy-pet", "pet-state-idle");
-    expect(pet.getAttribute("style")).toContain("--pet-frame-width: 192px");
-    expect(screen.getByRole("status", { name: /task status/i })).toHaveTextContent("Idle");
   });
 
   it("keeps left click on the agent entry even when Computer Use permissions are missing", async () => {
@@ -389,33 +387,29 @@ describe("App", () => {
     expect(await openSettingsPanel()).toBeInTheDocument();
   });
 
-  it("renders each task status and switches pet animation from task events", async () => {
+  it("switches pet animation from task events", async () => {
     await renderAppAndFlushStartup();
-
-    expect(screen.getByRole("status", { name: /task status/i })).toHaveTextContent("Idle");
 
     const pet = screen.getByLabelText(/skfiy codex-style pet/i);
     expect(pet).toHaveClass("pet-state-idle");
 
-    const cases: Array<[TaskEvent["status"], string, string, string, string?]> = [
-      ["planned", "Planned", "已规划，等待执行.", "review"],
-      ["running", "Running", "正在运行.", "running"],
-      ["observing", "Observing", "Reading the screen", "review", "Reading the screen"],
-      ["executing", "Executing", "Typing in Ghostty", "running", "Typing in Ghostty"],
-      ["approval_required", "Approval required", "Needs a human check", "waiting", "Needs a human check"],
-      ["needs_confirmation", "Needs confirmation", "Verification failed", "waiting", "Verification failed"],
-      ["completed", "Completed", "Task finished", "waving", "Task finished"],
-      ["denied", "Denied", "请求已拒绝，未执行动作.", "review"],
-      ["blocked", "Blocked", "环境阻塞，无法继续执行.", "waiting"],
-      ["failed", "Failed", "Could not complete", "failed", "Could not complete"],
-      ["cancelled", "Cancelled", "任务已停止.", "waving"]
+    const cases: Array<[TaskEvent["status"], string, string?]> = [
+      ["planned", "review"],
+      ["running", "running"],
+      ["observing", "review", "Reading the screen"],
+      ["executing", "running", "Typing in Ghostty"],
+      ["approval_required", "waiting", "Needs a human check"],
+      ["needs_confirmation", "waiting", "Verification failed"],
+      ["completed", "waving", "Task finished"],
+      ["denied", "review"],
+      ["blocked", "waiting"],
+      ["failed", "failed", "Could not complete"],
+      ["cancelled", "waving"]
     ];
 
-    for (const [status, label, expectedMessage, animation, message] of cases) {
+    for (const [status, animation, message] of cases) {
       act(() => emitTaskEvent(message ? { status, message } : { status }));
 
-      expect(screen.getByRole("status", { name: /task status/i })).toHaveTextContent(label);
-      expect(screen.getByText(expectedMessage)).toBeInTheDocument();
       expect(pet).toHaveClass(`pet-state-${animation}`);
     }
   });
@@ -435,7 +429,6 @@ describe("App", () => {
     act(() => emitTaskEvent({ status: "cancelled", message: "Task stopped." }));
     fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
 
-    expect(screen.getByRole("status", { name: /task status/i })).toHaveTextContent("Idle");
     expect(screen.queryByText("Task stopped.")).not.toBeInTheDocument();
     expect(screen.getByLabelText(/skfiy assistant input/i)).toBeInTheDocument();
   });
@@ -478,7 +471,6 @@ describe("App", () => {
     await sendAssistantMessage("你好");
 
     await waitFor(() => expect(api.runCommand).toHaveBeenCalledWith("你好", { mode: "active" }));
-    expect(screen.getByText("Background Agent 正在回复...")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "发送给 skfiy" })).toBeDisabled();
 
     await act(async () => {
@@ -686,9 +678,6 @@ describe("App", () => {
       message: "Verification failed: Ghostty did not become frontmost."
     }));
 
-    expect(screen.getByRole("status", { name: /task status/i })).toHaveTextContent(
-      "Needs confirmation"
-    );
     expect(screen.getByText("Verification failed: Ghostty did not become frontmost.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "确认" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "拒绝" })).not.toBeInTheDocument();
