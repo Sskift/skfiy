@@ -1345,14 +1345,11 @@ function formatCurrentTurnText(currentTurn: Record<string, unknown> | undefined)
   const targetApp = readString(currentTurn?.targetApp);
   const latestMessage = readString(currentTurn?.latestMessage);
   const state = readString(currentTurn?.state) ?? "unknown";
-  const source = readString(currentTurn?.updateSource)
-    ?? (state === "unknown" ? readString(currentTurn?.source) : undefined);
   const parts = [
     state,
     targetApp ? `target=${targetApp}` : undefined,
     readString(currentTurn?.approvalState) ? `approval=${readString(currentTurn?.approvalState)}` : undefined,
     readString(currentTurn?.stopState) ? `stop=${readString(currentTurn?.stopState)}` : undefined,
-    source ? `source=${source}` : undefined,
     command ? `command=${JSON.stringify(command)}` : undefined,
     latestMessage ? `message=${JSON.stringify(latestMessage)}` : undefined
   ].filter(Boolean);
@@ -2074,7 +2071,6 @@ function createChromePageControlFallback({
     state,
     reason: createChromePageControlFallbackReason(state, extensionState, nativeHostState, liveConnection),
     capabilities: {},
-    source: state === "not-probed" ? "not-probed" : "cli-status-derived",
     nextAction: createChromePageControlFallbackNextAction(state, extensionIds)
   };
 }
