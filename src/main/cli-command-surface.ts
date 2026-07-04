@@ -501,7 +501,7 @@ function createCliOutput(
       schemaVersion: 1,
       command: "status",
       generatedAt,
-      ...withStatusReadiness(status, invocation.options)
+      ...sanitizeCliStatusForOutput(withStatusReadiness(status, invocation.options))
     };
   }
 
@@ -1224,10 +1224,22 @@ function withCliRuntimeSnapshot<TStatus extends Record<string, unknown>>(
 function sanitizeCliStatusForOutput<TStatus extends Record<string, unknown>>(
   status: TStatus
 ): Record<string, unknown> {
+  const readiness = readRecord(status.readiness);
+  const nativeHost = readRecord(status.nativeHost);
+
   return {
     ...status,
-    ...(readRecord(status.nativeHost)
-      ? { nativeHost: sanitizeNativeHostStatusForOutput(readRecord(status.nativeHost)) }
+    ...(readiness
+      ? {
+          readiness: compactRecord({
+            state: readString(readiness.state),
+            ready: readBoolean(readiness.ready),
+            blockers: Array.isArray(readiness.blockers) ? readiness.blockers : undefined
+          })
+        }
+      : {}),
+    ...(nativeHost
+      ? { nativeHost: sanitizeNativeHostStatusForOutput(nativeHost) }
       : {})
   };
 }

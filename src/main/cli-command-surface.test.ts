@@ -284,10 +284,6 @@ async function runChromeStatusWithFiles(files: Record<string, string>) {
   });
 }
 
-function readCliReadinessCheck(output: Record<string, unknown>, check: string): unknown {
-  return (output.readiness as { checks?: Record<string, unknown> } | undefined)?.checks?.[check];
-}
-
 function createConnectedChromeExtensionConnection(overrides: Record<string, unknown> = {}) {
   return {
     state: "connected" as const,
@@ -449,15 +445,7 @@ describe("CLI command surface", () => {
         blockers: []
       }
     });
-    expect(readCliReadinessCheck(output, "extension")).toMatchObject({
-      state: "ready",
-      ready: true
-    });
-    expect(readCliReadinessCheck(output, "moneyRun")).toMatchObject({
-      state: "ready",
-      ready: true,
-      mutatesSession: false
-    });
+    expect(output.readiness).not.toHaveProperty("checks");
     expect(stdout).not.toContain("token=");
   });
 
@@ -520,10 +508,7 @@ describe("CLI command surface", () => {
           nextAction: expect.stringContaining(`--extension-id ${extensionId}`)
         }
       });
-      expect(readCliReadinessCheck(output, "extension")).toMatchObject({
-        nativeHostState: "installed",
-        extensionIds: [extensionId]
-      });
+      expect(output.readiness).not.toHaveProperty("checks");
       expect(JSON.stringify(output)).not.toContain("--extension-id <extension-id>");
     } finally {
       rmSync(rootDir, { recursive: true, force: true });
@@ -610,10 +595,7 @@ describe("CLI command surface", () => {
         state: "needs-action"
       }
     });
-    expect(statusOutput.readiness.checks.extension).toMatchObject({
-      pageSafety: { state: "ready" },
-      pageControl: { state: "needs-action" }
-    });
+    expect(statusOutput.readiness).not.toHaveProperty("checks");
     expect(doctorRun.output).toMatchObject({
       result: "needs-action",
       readiness: {
@@ -757,7 +739,7 @@ describe("CLI command surface", () => {
     expect(readiness.state).toBe(expectedState);
     expect(readiness.blockers).toEqual(expectedBlockers);
     if (expectedPageControl) {
-      expect(readiness.checks.extension.pageControl).toMatchObject(expectedPageControl);
+      expect((output.extension as Record<string, any>).pageControl).toMatchObject(expectedPageControl);
     }
   });
 
@@ -783,29 +765,19 @@ describe("CLI command surface", () => {
 
     expect(output.readiness).toMatchObject({
       state: "needs-action",
-      checks: {
-        runtime: {
-          state: "needs-action",
-          desktopSessionState: "blocked",
-          blockers: [
-            {
-              code: "desktop-session-blocked",
-              state: "blocked",
-              expected: "controllable",
-              frontmostBundleId: "com.apple.loginwindow",
-              frontmostLocalizedName: "loginwindow",
-              mainDisplayAsleep: false
-            }
-          ]
-        }
-      },
       blockers: [
-        {
+        expect.objectContaining({
           area: "runtime",
-          code: "desktop-session-blocked"
-        }
+          code: "desktop-session-blocked",
+          state: "blocked",
+          expected: "controllable",
+          frontmostBundleId: "com.apple.loginwindow",
+          frontmostLocalizedName: "loginwindow",
+          mainDisplayAsleep: false
+        })
       ]
     });
+    expect(output.readiness).not.toHaveProperty("checks");
   });
 
   it("passes through Chrome page-control readiness from extension diagnostics into status and doctor", async () => {
@@ -833,9 +805,7 @@ describe("CLI command surface", () => {
     const doctorOutput = doctorRun.output;
 
     expect(statusOutput.extension.pageControl).toMatchObject({ state: "ready" });
-    expect(statusOutput.readiness.checks.extension.pageControl).toMatchObject({
-      state: "ready"
-    });
+    expect(statusOutput.readiness).not.toHaveProperty("checks");
     expect(doctorOutput).toMatchObject({
       result: "ok",
       readiness: {
@@ -898,7 +868,23 @@ describe("CLI command surface", () => {
       statusReader: createInstalledStatusReader("/repo", { moneyRun })
     });
 
-    expect(readCliReadinessCheck(output, "moneyRun")).toMatchObject(expected);
+    expect(output.readiness).toMatchObject({
+      state: expected.state,
+      ready: expected.ready,
+      blockers: expect.arrayContaining(
+        expected.blockers.map((blocker: Record<string, unknown>) =>
+          expect.objectContaining({
+            area: "moneyRun",
+            ...blocker
+          })
+        )
+      )
+    });
+    expect(output.moneyRun).toMatchObject({
+      state: moneyRun.state,
+      mutatesSession: moneyRun.mutatesSession
+    });
+    expect(output.readiness).not.toHaveProperty("checks");
   });
 
   it("runs doctor diagnostics from status and signing probes", async () => {

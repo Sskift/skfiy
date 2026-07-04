@@ -11,7 +11,7 @@ import {
   createEvent,
   readStorageSelection,
   waitForAssertion
-} from "./chrome-extension-test-helpers.js";
+} from "../test/chrome-extension-test-helpers.js";
 
 const {
   HOST_POLICY_REQUEST, HOST_POLICY_SYNC_REFRESH, HOST_POLICY_SYNC_STATUS, NATIVE_HEARTBEAT,

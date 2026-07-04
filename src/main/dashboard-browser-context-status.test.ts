@@ -4,7 +4,7 @@ import {
   readDashboardPageControlOperatorNextAction,
   readDashboardPageControlBlockerCodes
 } from "./dashboard-browser-context-status";
-import { createBlockedMewPageControl } from "./browser-context-test-helpers";
+import { createBlockedMewPageControl } from "../test/browser-context-test-helpers";
 
 describe("dashboard browser context status", () => {
   it("normalizes blocker codes and unsupported current pages", () => {

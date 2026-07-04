@@ -4,7 +4,7 @@ import {
   createBrowserPageContextPromptBlock,
   normalizeBrowserPageContext
 } from "./browser-page-context";
-import { createBlockedMewPageControl } from "./browser-context-test-helpers";
+import { createBlockedMewPageControl } from "../test/browser-context-test-helpers";
 
 describe("browser page context", () => {
   it("creates a bounded prompt block from a ready page observation", () => {

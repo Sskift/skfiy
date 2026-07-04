@@ -7,7 +7,7 @@ import {
   createCurrentTurnGrant,
   readStorageSelection,
   waitForAssertion
-} from "./chrome-extension-test-helpers.js";
+} from "../test/chrome-extension-test-helpers.js";
 
 const extensionRoot = path.join(process.cwd(), "chrome-extension");
 const {
