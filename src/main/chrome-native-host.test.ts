@@ -281,10 +281,7 @@ describe("Chrome Native Messaging host plan", () => {
         type: "skfiy.page.screenshot_result",
         requestId: "popup-screenshot-1",
         result: "passed",
-        tabId: 42,
         targetTabId: 42,
-        host: "127.0.0.1:63852",
-        format: "png",
         dataUrl: `data:image/png;base64,${"a".repeat(256)}`
       },
       io
@@ -325,27 +322,17 @@ describe("Chrome Native Messaging host plan", () => {
         tabs: [
           {
             id: 42,
-            windowId: 7,
-            title: "Allowed app",
-            url: "https://allowed.example/dashboard",
-            host: "allowed.example",
             state: "eligible",
             eligible: true
           },
           {
             id: 43,
-            windowId: 7,
-            title: "Extensions",
-            url: "chrome://extensions/",
-            host: "",
             state: "blocked",
             eligible: false,
-            blocker: "internal_chrome_page",
-            nextAction: "Open a normal HTTP(S) page before asking skfiy to control Chrome."
+            blocker: "internal_chrome_page"
           }
         ],
-        visibleText: "must be dropped",
-        cookies: "must be dropped"
+        visibleText: "must be dropped"
       },
       io
     });
@@ -624,8 +611,7 @@ describe("Chrome Native Messaging bridge runtime", () => {
       payload: {
         action: {
           kind: "fill",
-          selector: "#name",
-          value: "skfiy visible"
+          selector: "#name"
         },
         pageActionResult: {
           type: "skfiy.page.action_result",
@@ -643,15 +629,12 @@ describe("Chrome Native Messaging bridge runtime", () => {
       type: "skfiy.page.screenshot",
       requestId: "request-screenshot",
       payload: {
-        format: "png",
         pageScreenshot: {
           type: "skfiy.page.screenshot_result",
           requestId: "screenshot-result",
           result: "captured",
           tabId: 42,
           targetTabId: 42,
-          host: "127.0.0.1:63852",
-          format: "png",
           dataUrl: screenshotDataUrl
         }
       }
@@ -693,8 +676,6 @@ describe("Chrome Native Messaging bridge runtime", () => {
           result: "captured",
           tabId: 42,
           targetTabId: 42,
-          host: "127.0.0.1:63852",
-          format: "png",
           hasDataUrl: true,
           dataUrlBytes: screenshotDataUrl.length
         }
@@ -715,25 +696,14 @@ describe("Chrome Native Messaging bridge runtime", () => {
           tabs: [
             {
               id: 41,
-              windowId: 7,
-              title: "Ready tab",
-              url: "http://127.0.0.1:63852/?fixture=page-control",
-              host: "127.0.0.1:63852",
-              scheme: "http",
               state: "eligible",
               eligible: true
             },
             {
               id: 42,
-              windowId: 7,
-              title: "Extensions",
-              url: "chrome://extensions/",
-              host: "extensions",
-              scheme: "chrome",
               state: "blocked",
               eligible: false,
-              blocker: "internal_chrome_page",
-              nextAction: "Open a normal HTTP(S) page before asking skfiy to control Chrome."
+              blocker: "internal_chrome_page"
             }
           ]
         }
