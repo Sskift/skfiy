@@ -10,7 +10,6 @@ import {
   createChromeHostPolicyStatePath,
   createDefaultChromeHostPolicy,
   normalizeChromeHostPolicy,
-  type ChromeHostPolicy,
   type ChromeHostPolicyState
 } from "./chrome-host-policy.js";
 import {
@@ -18,17 +17,6 @@ import {
 } from "./dashboard-browser-context-status.js";
 import { readRecord } from "./record-utils.js";
 import type { DashboardWorkspaceIo } from "./dashboard-data.js";
-
-type DashboardChromeHostPolicySource =
-  | "default-policy"
-  | "chrome-host-policy-file"
-  | "invalid-chrome-host-policy-file";
-
-type DashboardChromeHostPolicyState = ChromeHostPolicyState & {
-  source: DashboardChromeHostPolicySource;
-  updatedAt?: string;
-  entries: Array<Record<string, unknown>>;
-};
 
 export function readWorkspaceChromeNativeHost({
   cliPath,
@@ -140,7 +128,7 @@ export function readWorkspaceChromeNativeHost({
 export function createWorkspaceChromeExtensionStatus(
   nativeHost: Record<string, unknown>,
   connection?: Record<string, unknown>,
-  hostPolicy?: DashboardChromeHostPolicyState
+  hostPolicy?: ChromeHostPolicyState
 ): Record<string, unknown> {
   const common = {
     liveConnection: readWorkspaceConnectionState(connection),
@@ -266,7 +254,7 @@ export function readWorkspaceChromeExtensionConnection({
 
 export function readWorkspaceChromeHostPolicy(
   io: DashboardWorkspaceIo
-): DashboardChromeHostPolicyState | undefined {
+): ChromeHostPolicyState | undefined {
   const homeDir = io.homeDir?.();
   if (!homeDir) {
     return undefined;
@@ -274,96 +262,43 @@ export function readWorkspaceChromeHostPolicy(
 
   const statePath = createChromeHostPolicyStatePath(homeDir);
   if (!io.exists(statePath)) {
-    return createDashboardChromeHostPolicyState({
+    return {
       schemaVersion: 1,
       state: "default",
       path: statePath,
       policy: createDefaultChromeHostPolicy(),
       reason: "Chrome host policy has not been configured yet."
-    }, "default-policy");
+    };
   }
-  const updatedAt = readWorkspaceFileUpdatedAt(statePath, io);
 
   try {
     const parsed = JSON.parse(io.readFile(statePath)) as unknown;
     const record = readRecord(parsed);
     if (!record) {
-      return createDashboardChromeHostPolicyState({
+      return {
         schemaVersion: 1,
         state: "invalid",
         path: statePath,
         policy: createDefaultChromeHostPolicy(),
         reason: "Chrome host policy file is not an object."
-      }, "invalid-chrome-host-policy-file", updatedAt);
+      };
     }
 
-    return createDashboardChromeHostPolicyState({
+    return {
       schemaVersion: 1,
       state: "configured",
       path: statePath,
       policy: normalizeChromeHostPolicy(record.policy)
-    }, "chrome-host-policy-file", updatedAt);
+    };
   } catch {
-    return createDashboardChromeHostPolicyState({
+    return {
       schemaVersion: 1,
       state: "invalid",
       path: statePath,
       policy: createDefaultChromeHostPolicy(),
       reason: "Chrome host policy file is not valid JSON."
-    }, "invalid-chrome-host-policy-file", updatedAt);
+    };
   }
-}
-
-function createDashboardChromeHostPolicyState(
-  state: ChromeHostPolicyState,
-  source: DashboardChromeHostPolicySource,
-  updatedAt?: string
-): DashboardChromeHostPolicyState {
-  return {
-    ...state,
-    source,
-    ...(updatedAt ? { updatedAt } : {}),
-    entries: createChromeHostPolicyEntries(state.policy)
-  };
-}
-
-function createChromeHostPolicyEntries(policy: ChromeHostPolicy): Array<Record<string, unknown>> {
-  return [
-    ...policy.allowedHosts.map((host) => ({
-      host,
-      scope: "always",
-      decision: "allow"
-    })),
-    ...policy.currentTurnGrants.map((grant) => ({
-      host: grant.host,
-      scope: "current-turn",
-      decision: "allow",
-      turnId: grant.turnId,
-      expiresAt: grant.expiresAt,
-      ...(grant.createdAt ? { createdAt: grant.createdAt } : {})
-    })),
-    ...policy.blockedHosts.map((host) => ({
-      host,
-      scope: "host",
-      decision: "block"
-    }))
-  ];
-}
-
-function readWorkspaceFileUpdatedAt(
-  targetPath: string,
-  io: DashboardWorkspaceIo
-): string | undefined {
-  try {
-    const mtimeMs = io.stat(targetPath).mtimeMs;
-    if (Number.isFinite(mtimeMs)) {
-      return new Date(mtimeMs).toISOString();
-    }
-  } catch {
-    return undefined;
-  }
-
-  return undefined;
 }
 
 function readWorkspaceConnectionState(connection: Record<string, unknown> | undefined): string {
