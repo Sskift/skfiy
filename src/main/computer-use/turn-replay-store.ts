@@ -110,7 +110,11 @@ export function createTurnReplayStore(options: TurnReplayStoreOptions = {}) {
         return;
       }
 
-      latestTaskEvent = { ...event };
+      latestTaskEvent = {
+        status: event.status,
+        ...(event.message ? { message: event.message } : {}),
+        ...(event.command ? { command: event.command } : {})
+      };
 
       notifyReplayChanged();
     },

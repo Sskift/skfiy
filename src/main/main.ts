@@ -5,8 +5,7 @@ import { fileURLToPath } from "node:url";
 import { DesktopHelperClient } from "./computer-use/desktop-helper.js";
 import {
   createTurnReplayStore,
-  type TurnReplay,
-  type TurnReplayTaskEvent
+  type TurnReplay
 } from "./computer-use/turn-replay-store.js";
 import type {
   DesktopActionResult,
@@ -207,7 +206,7 @@ function emitTaskEvent(window: BrowserWindow | null, event: TaskEvent) {
 }
 
 function emitTurnReplayTaskEvent(window: BrowserWindow | null, event: TaskEvent): void {
-  turnReplayStore.recordTaskEvent(readTurnReplayTaskEvent(event));
+  turnReplayStore.recordTaskEvent(event);
   emitTaskEvent(window, event);
 }
 
@@ -374,14 +373,6 @@ function readDefaultApprovalBypass(env: NodeJS.ProcessEnv): boolean {
 
 function readPetWindowMode(value: unknown): PetWindowMode | undefined {
   return value === "compact" || value === "expanded" ? value : undefined;
-}
-
-function readTurnReplayTaskEvent(event: TaskEvent): TurnReplayTaskEvent {
-  return {
-    status: event.status,
-    message: event.message,
-    command: event.command
-  };
 }
 
 function readPermissionSettingsTarget(value: unknown): PermissionSettingsTarget | undefined {
@@ -556,6 +547,13 @@ function cancelActiveComputerUseToolCall(reason: string): void {
   }
 }
 
+function abortCurrentTaskRun(): void {
+  pendingApproval = null;
+  activeTaskController?.abort();
+  activeTaskController = null;
+  currentTaskId += 1;
+}
+
 function isSameComputerUseToolIdentity(
   left: AssistantComputerUseToolIdentity | null,
   right: AssistantComputerUseToolIdentity
@@ -589,21 +587,15 @@ function forwardComputerUseTaskEvent(
     command,
     mode,
     route,
-    toolIdentity,
-    recordReplay = true
+    toolIdentity
   }: {
     approved: boolean;
     command: string;
     mode: ManualMode;
     route: ComputerUseCommandRoute;
     toolIdentity: AssistantComputerUseToolIdentity;
-    recordReplay?: boolean;
   }
 ): void {
-  if (recordReplay && !("sessionName" in taskEvent)) {
-    turnReplayStore.recordComputerUseEvent(taskEvent);
-  }
-
   if (taskEvent.type === "approval_required" && !approved) {
     requireComputerUseApproval({
       command: "command" in taskEvent ? taskEvent.command : command,
@@ -696,10 +688,7 @@ async function continueComputerUseTask({
   const appPolicy = decideAppPolicy(appPolicySettingsStore.get(), route.bundleId);
 
   if (appPolicy.decision === "deny") {
-    pendingApproval = null;
-    activeTaskController?.abort();
-    activeTaskController = null;
-    currentTaskId += 1;
+    abortCurrentTaskRun();
     completeComputerUseToolCall(toolIdentity, createToolResult("blocked", appPolicy.reason));
     emitTaskEvent(window, {
       status: "blocked",
@@ -710,9 +699,7 @@ async function continueComputerUseTask({
   }
 
   if (appPolicy.decision === "ask" && !approved) {
-    activeTaskController?.abort();
-    activeTaskController = null;
-    currentTaskId += 1;
+    abortCurrentTaskRun();
     requireComputerUseApproval({
       command,
       mode,
@@ -771,8 +758,7 @@ async function continueComputerUseTask({
           command,
           mode,
           route,
-          toolIdentity,
-          recordReplay: false
+          toolIdentity
         });
       }
       return;
@@ -780,10 +766,7 @@ async function continueComputerUseTask({
 
     if (plannerProviderSettingsStore.get().mode === "disabled") {
       const message = "Computer Use planner is disabled in settings.";
-      pendingApproval = null;
-      activeTaskController?.abort();
-      activeTaskController = null;
-      currentTaskId += 1;
+      abortCurrentTaskRun();
       completeComputerUseToolCall(toolIdentity, createToolResult("failed", message));
       emitTaskEvent(window, {
         status: "failed",
@@ -805,6 +788,7 @@ async function continueComputerUseTask({
         return;
       }
 
+      turnReplayStore.recordComputerUseEvent(taskEvent);
       forwardComputerUseTaskEvent(window, taskEvent, {
         approved,
         command,
@@ -871,8 +855,7 @@ async function runTmuxSupervisionCommandTask(
         command,
         mode,
         route,
-        toolIdentity,
-        recordReplay: false
+        toolIdentity
       });
     }
   } catch (error) {
@@ -909,10 +892,7 @@ async function runCommandTask(
   const route = assistantTurn.route;
 
   if (route.kind === "chat") {
-    pendingApproval = null;
-    activeTaskController?.abort();
-    activeTaskController = null;
-    currentTaskId += 1;
+    abortCurrentTaskRun();
     emitTurnReplayTaskEvent(window, {
       status: assistantTurn.status === "completed" ? "completed" : "failed",
       message: createAssistantAgentTaskMessage(assistantTurn)
@@ -921,10 +901,7 @@ async function runCommandTask(
   }
 
   if (assistantTurn.status !== "completed") {
-    pendingApproval = null;
-    activeTaskController?.abort();
-    activeTaskController = null;
-    currentTaskId += 1;
+    abortCurrentTaskRun();
     emitTurnReplayTaskEvent(window, {
       status: "failed",
       message: createAssistantAgentTaskMessage(assistantTurn),
@@ -934,10 +911,7 @@ async function runCommandTask(
   }
 
   if (route.kind === "needs_clarification") {
-    pendingApproval = null;
-    activeTaskController?.abort();
-    activeTaskController = null;
-    currentTaskId += 1;
+    abortCurrentTaskRun();
     emitTurnReplayTaskEvent(window, {
       status: "needs_confirmation",
       message: `${route.reason} 请明确目标应用和动作。`
@@ -946,10 +920,7 @@ async function runCommandTask(
   }
 
   if (route.kind === "denied" || route.kind === "blocked") {
-    pendingApproval = null;
-    activeTaskController?.abort();
-    activeTaskController = null;
-    currentTaskId += 1;
+    abortCurrentTaskRun();
     emitTurnReplayTaskEvent(window, {
       status: route.kind,
       message: route.reason,
@@ -972,9 +943,7 @@ async function runCommandTask(
     createdAt: plannedToolCall.createdAt
   });
   if (route.kind === "needs_confirmation" && !approved) {
-    activeTaskController?.abort();
-    activeTaskController = null;
-    currentTaskId += 1;
+    abortCurrentTaskRun();
     requireComputerUseApproval({
       command,
       mode,
@@ -1200,11 +1169,8 @@ ipcMain.handle("skfiy:deny-task", async (event) => {
     });
   }
 
-  pendingApproval = null;
-  activeTaskController?.abort();
-  activeTaskController = null;
+  abortCurrentTaskRun();
   activeComputerUseToolIdentity = null;
-  currentTaskId += 1;
 
   emitTaskEvent(window, {
     status: approval ? "denied" : "idle",
@@ -1216,11 +1182,8 @@ ipcMain.handle("skfiy:deny-task", async (event) => {
 ipcMain.handle("skfiy:stop-task", async (event) => {
   const window = BrowserWindow.fromWebContents(event.sender);
   cancelActiveComputerUseToolCall("Task stopped.");
-  pendingApproval = null;
-  activeTaskController?.abort();
-  activeTaskController = null;
+  abortCurrentTaskRun();
   activeComputerUseToolIdentity = null;
-  currentTaskId += 1;
 
   emitTaskEvent(window, {
     status: "cancelled",
