@@ -77,28 +77,7 @@ export interface ChromeNativeHostStatus {
   manifestPath: string;
   cliShimPath: string;
   extensionIds: string[];
-  expectedAllowedOrigins: string[];
-  allowedOrigins: string[];
-  installedCliShimPath?: string;
-  installedAllowedOrigins?: string[];
-  manifestDiagnostics: ChromeNativeHostManifestDiagnostics;
   reason: string;
-}
-
-export interface ChromeNativeHostManifestDiagnostics {
-  cliShimExists: boolean;
-  manifestExists: boolean;
-  manifestValidJson: boolean;
-  manifestMatches: boolean;
-  expectedPath: string;
-  expectedAllowedOrigins: string[];
-  extensionIds: string[];
-  installedPath?: string;
-  installedAllowedOrigins?: string[];
-  missingAllowedOrigins: string[];
-  extraAllowedOrigins: string[];
-  missingExtensionIds: string[];
-  mismatchedFields: string[];
 }
 
 export interface ChromeNativeBridgeMessage {
@@ -311,59 +290,29 @@ export async function readChromeNativeHostStatus({
   });
 
   if (!(await io.exists(cliShimPath))) {
-    return createStatus(plan, "cli-missing", `skfiy CLI shim is missing at ${cliShimPath}.`, {
-      cliShimExists: false,
-      manifestExists: false
-    });
+    return createStatus(plan, "cli-missing", `skfiy CLI shim is missing at ${cliShimPath}.`);
   }
 
   if (!(await io.exists(plan.manifestPath))) {
-    return createStatus(plan, "missing", "Chrome Native Messaging host manifest is not installed.", {
-      cliShimExists: true,
-      manifestExists: false
-    });
+    return createStatus(plan, "missing", "Chrome Native Messaging host manifest is not installed.");
   }
 
   let installedManifest: ChromeNativeHostManifest;
   try {
     installedManifest = JSON.parse(await io.readFile(plan.manifestPath)) as ChromeNativeHostManifest;
   } catch {
-    return createStatus(plan, "invalid", "Chrome Native Messaging host manifest is not valid JSON.", {
-      cliShimExists: true,
-      manifestExists: true,
-      manifestValidJson: false
-    });
+    return createStatus(plan, "invalid", "Chrome Native Messaging host manifest is not valid JSON.");
   }
 
-  const diagnostics = createManifestDiagnostics(plan, {
-    cliShimExists: true,
-    manifestExists: true,
-    manifestValidJson: true,
-    installedManifest
-  });
-
-  if (!diagnostics.manifestMatches) {
+  if (collectManifestMismatches(plan.manifest, installedManifest).length > 0) {
     return createStatus(
       plan,
       "mismatched",
-      "Chrome Native Messaging host manifest does not match the current skfiy CLI.",
-      {
-        cliShimExists: true,
-        manifestExists: true,
-        manifestValidJson: true,
-        installedManifest,
-        diagnostics
-      }
+      "Chrome Native Messaging host manifest does not match the current skfiy CLI."
     );
   }
 
-  return createStatus(plan, "installed", "Chrome Native Messaging host is installed.", {
-    cliShimExists: true,
-    manifestExists: true,
-    manifestValidJson: true,
-    installedManifest,
-    diagnostics
-  });
+  return createStatus(plan, "installed", "Chrome Native Messaging host is installed.");
 }
 
 export function createChromeExtensionConnectionStatePath(homeDir: string): string {
@@ -851,95 +800,44 @@ export async function handleChromeNativeBridgeMessage(
 function createStatus(
   plan: ChromeNativeHostInstallPlan,
   state: ChromeNativeHostStatus["state"],
-  reason: string,
-  input: {
-    cliShimExists: boolean;
-    manifestExists: boolean;
-    manifestValidJson?: boolean;
-    installedManifest?: Partial<ChromeNativeHostManifest>;
-    diagnostics?: ChromeNativeHostManifestDiagnostics;
-  }
+  reason: string
 ): ChromeNativeHostStatus {
-  const diagnostics = input.diagnostics ?? createManifestDiagnostics(plan, input);
-
   return {
     state,
     hostName: plan.hostName,
     manifestPath: plan.manifestPath,
     cliShimPath: plan.manifest.path,
-    extensionIds: diagnostics.extensionIds,
-    expectedAllowedOrigins: diagnostics.expectedAllowedOrigins,
-    allowedOrigins: plan.manifest.allowed_origins,
-    ...(diagnostics.installedPath ? { installedCliShimPath: diagnostics.installedPath } : {}),
-    ...(diagnostics.installedAllowedOrigins ? { installedAllowedOrigins: diagnostics.installedAllowedOrigins } : {}),
-    manifestDiagnostics: diagnostics,
+    extensionIds: plan.manifest.allowed_origins.map(readExtensionIdFromAllowedOrigin).filter(Boolean),
     reason
-  };
-}
-
-function createManifestDiagnostics(
-  plan: ChromeNativeHostInstallPlan,
-  input: {
-    cliShimExists: boolean;
-    manifestExists: boolean;
-    manifestValidJson?: boolean;
-    installedManifest?: Partial<ChromeNativeHostManifest>;
-  }
-): ChromeNativeHostManifestDiagnostics {
-  const expectedAllowedOrigins = plan.manifest.allowed_origins;
-  const installedAllowedOrigins = Array.isArray(input.installedManifest?.allowed_origins)
-    ? input.installedManifest.allowed_origins.filter((origin): origin is string => typeof origin === "string")
-    : undefined;
-  const missingAllowedOrigins = installedAllowedOrigins
-    ? expectedAllowedOrigins.filter((origin) => !installedAllowedOrigins.includes(origin))
-    : [...expectedAllowedOrigins];
-  const extraAllowedOrigins = installedAllowedOrigins
-    ? installedAllowedOrigins.filter((origin) => !expectedAllowedOrigins.includes(origin))
-    : [];
-  const mismatchedFields = collectManifestMismatches(plan.manifest, input.installedManifest, {
-    installedAllowedOrigins,
-    missingAllowedOrigins,
-    extraAllowedOrigins
-  });
-
-  return {
-    cliShimExists: input.cliShimExists,
-    manifestExists: input.manifestExists,
-    manifestValidJson: input.manifestValidJson ?? input.manifestExists,
-    manifestMatches: mismatchedFields.length === 0,
-    expectedPath: plan.manifest.path,
-    expectedAllowedOrigins,
-    extensionIds: expectedAllowedOrigins.map(readExtensionIdFromAllowedOrigin).filter(Boolean),
-    ...(typeof input.installedManifest?.path === "string" ? { installedPath: input.installedManifest.path } : {}),
-    ...(installedAllowedOrigins ? { installedAllowedOrigins } : {}),
-    missingAllowedOrigins,
-    extraAllowedOrigins,
-    missingExtensionIds: missingAllowedOrigins.map(readExtensionIdFromAllowedOrigin).filter(Boolean),
-    mismatchedFields
   };
 }
 
 function collectManifestMismatches(
   expected: ChromeNativeHostManifest,
-  installed: Partial<ChromeNativeHostManifest> | undefined,
-  origins: {
-    installedAllowedOrigins?: string[];
-    missingAllowedOrigins: string[];
-    extraAllowedOrigins: string[];
-  }
+  installed: Partial<ChromeNativeHostManifest> | undefined
 ): string[] {
   if (!installed) {
     return ["manifest"];
   }
+
+  const installedAllowedOrigins = Array.isArray(installed.allowed_origins)
+    ? installed.allowed_origins.filter((origin): origin is string => typeof origin === "string")
+    : undefined;
+  const missingAllowedOrigins = installedAllowedOrigins
+    ? expected.allowed_origins.filter((origin) => !installedAllowedOrigins.includes(origin))
+    : [...expected.allowed_origins];
+  const extraAllowedOrigins = installedAllowedOrigins
+    ? installedAllowedOrigins.filter((origin) => !expected.allowed_origins.includes(origin))
+    : [];
 
   return [
     installed.name === expected.name ? "" : "name",
     installed.description === expected.description ? "" : "description",
     installed.path === expected.path ? "" : "path",
     installed.type === expected.type ? "" : "type",
-    Array.isArray(origins.installedAllowedOrigins)
-      && origins.missingAllowedOrigins.length === 0
-      && origins.extraAllowedOrigins.length === 0
+    Array.isArray(installedAllowedOrigins)
+      && missingAllowedOrigins.length === 0
+      && extraAllowedOrigins.length === 0
       ? ""
       : "allowed_origins"
   ].filter(Boolean);

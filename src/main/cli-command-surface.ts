@@ -828,7 +828,7 @@ async function runStatusCli({
       schemaVersion: 1,
       command: "status",
       generatedAt: effectiveGeneratedAt,
-      ...status
+      ...sanitizeCliStatusForOutput(status)
     };
 
     stdout.write(invocation.json
@@ -1146,7 +1146,7 @@ function createDoctorOutput({
       chrome: {
         extensionIds: statusInput.extensionIds,
         extension: extension ?? { state: "unknown" },
-        nativeHost: nativeHost ?? { state: "unknown" },
+        nativeHost: sanitizeNativeHostStatusForOutput(nativeHost) ?? { state: "unknown" },
         hostPolicy,
         pageSafety: pageSafety ?? createChromePageSafetyCapability({
           extensionState: "unknown",
@@ -1218,6 +1218,17 @@ function withCliRuntimeSnapshot<TStatus extends Record<string, unknown>>(
   return {
     ...status,
     runtimeSnapshot
+  };
+}
+
+function sanitizeCliStatusForOutput<TStatus extends Record<string, unknown>>(
+  status: TStatus
+): Record<string, unknown> {
+  return {
+    ...status,
+    ...(readRecord(status.nativeHost)
+      ? { nativeHost: sanitizeNativeHostStatusForOutput(readRecord(status.nativeHost)) }
+      : {})
   };
 }
 
@@ -1903,6 +1914,21 @@ function sanitizeChromeExtensionStatusForOutput(
   });
 }
 
+function sanitizeNativeHostStatusForOutput(
+  nativeHost: Record<string, unknown> | undefined
+): Record<string, unknown> | undefined {
+  if (!nativeHost) {
+    return undefined;
+  }
+
+  return compactRecord({
+    state: readString(nativeHost.state),
+    hostName: readString(nativeHost.hostName),
+    extensionIds: readStringArray(nativeHost.extensionIds),
+    reason: readString(nativeHost.reason)
+  });
+}
+
 function sanitizeChromeExtensionConnectionForOutput(
   connection: ChromeExtensionConnectionStatus | Record<string, unknown> | undefined
 ): Record<string, unknown> | undefined {
@@ -2211,7 +2237,6 @@ function createChromeExtensionAdapterStatus(
     reason?: unknown;
     cliShimPath?: unknown;
     extensionIds?: unknown;
-    allowedOrigins?: unknown;
   },
   connection?: ChromeExtensionConnectionStatus,
   hostPolicy?: ChromeHostPolicyState
@@ -2226,7 +2251,7 @@ function createChromeExtensionAdapterStatus(
   const createSetupFields = (nativeHostState: string) => createChromeRecoveryFields({
     nativeHostState,
     liveConnection: readConnectionState(connection),
-    extensionIds: readExtensionIdsFromAdapterInput(nativeHost),
+    extensionIds: readStringArray(nativeHost.extensionIds),
     cliShimPath: readString(nativeHost.cliShimPath),
     nativeHostReason: readString(nativeHost.reason),
     hostPolicy,
@@ -2240,7 +2265,7 @@ function createChromeExtensionAdapterStatus(
       connection,
       hostPolicy,
       context: {
-        extensionIds: readExtensionIdsFromAdapterInput(nativeHost),
+        extensionIds: readStringArray(nativeHost.extensionIds),
         cliShimPath: readString(nativeHost.cliShimPath)
       }
     });
@@ -2400,25 +2425,6 @@ function formatCommandLine(commandLine: string[]): string {
 
 function dedupeStrings(values: string[]): string[] {
   return [...new Set(values.filter((value) => value.length > 0))];
-}
-
-function readExtensionIdsFromAdapterInput(nativeHost: {
-  extensionIds?: unknown;
-  allowedOrigins?: unknown;
-}): string[] {
-  const extensionIds = readStringArray(nativeHost.extensionIds);
-
-  if (extensionIds.length > 0) {
-    return extensionIds;
-  }
-
-  return readStringArray(nativeHost.allowedOrigins)
-    .map((origin) => {
-      const match = origin.match(/^chrome-extension:\/\/([^/]+)\/$/);
-
-      return match?.[1] ?? "";
-    })
-    .filter(Boolean);
 }
 
 async function readChromeExtensionConnectionForStatus(
@@ -3076,7 +3082,7 @@ async function runChromeNativeHostCli({
         ...extension,
         nextAction
       },
-      nativeHost
+      nativeHost: sanitizeNativeHostStatusForOutput(nativeHost as unknown as Record<string, unknown>)
     }, null, 2)}\n`);
     return 0;
   }

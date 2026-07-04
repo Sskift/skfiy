@@ -513,10 +513,7 @@ describe("CLI command surface", () => {
 
       expect(output.nativeHost).toMatchObject({
         state: "installed",
-        manifestPath,
-        cliShimPath,
-        extensionIds: [extensionId],
-        allowedOrigins: [`chrome-extension://${extensionId}/`]
+        extensionIds: [extensionId]
       });
       expect(output.extension).toMatchObject({
         pageControl: {

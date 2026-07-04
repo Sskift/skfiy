@@ -166,13 +166,7 @@ describe("Chrome Native Messaging host plan", () => {
           hostName: "com.sskift.skfiy",
           manifestPath: MANIFEST_PATH,
           cliShimPath: CLI_SHIM_PATH,
-          allowedOrigins: [EXTENSION_ORIGIN],
-          manifestDiagnostics: {
-            manifestMatches: true,
-            missingAllowedOrigins: [],
-            extraAllowedOrigins: [],
-            mismatchedFields: []
-          },
+          extensionIds: [EXTENSION_ID],
           reason: "Chrome Native Messaging host is installed."
         }
       ],
@@ -191,15 +185,7 @@ describe("Chrome Native Messaging host plan", () => {
         }),
         {
           state: "mismatched",
-          reason: "Chrome Native Messaging host manifest does not match the current skfiy CLI.",
-          installedCliShimPath: "/tmp/old-skfiy",
-          manifestDiagnostics: expect.objectContaining({
-            manifestMatches: false,
-            installedPath: "/tmp/old-skfiy",
-            mismatchedFields: ["path"],
-            missingAllowedOrigins: [],
-            missingExtensionIds: []
-          })
+          reason: "Chrome Native Messaging host manifest does not match the current skfiy CLI."
         }
       ]
     ] as const) {
@@ -207,7 +193,7 @@ describe("Chrome Native Messaging host plan", () => {
     }
   });
 
-  it("pinpoints native host manifest extension origin drift", async () => {
+  it("reports native host manifest extension origin drift", async () => {
     const secondExtensionId = "bcdefghijklmnopabcdefghijklmnopa";
     const extraOrigin = "chrome-extension://ponmlkjihgfedcbaponmlkjihgfedcba/";
     const manifest = createManifest();
@@ -222,15 +208,8 @@ describe("Chrome Native Messaging host plan", () => {
       })
     })).resolves.toMatchObject({
       state: "mismatched",
-      installedAllowedOrigins: [EXTENSION_ORIGIN, extraOrigin],
-      manifestDiagnostics: {
-        manifestMatches: false,
-        expectedAllowedOrigins: expect.arrayContaining([`chrome-extension://${secondExtensionId}/`]),
-        missingAllowedOrigins: [`chrome-extension://${secondExtensionId}/`],
-        extraAllowedOrigins: [extraOrigin],
-        missingExtensionIds: [secondExtensionId],
-        mismatchedFields: ["allowed_origins"]
-      }
+      extensionIds: [EXTENSION_ID, secondExtensionId],
+      reason: "Chrome Native Messaging host manifest does not match the current skfiy CLI."
     });
   });
 
