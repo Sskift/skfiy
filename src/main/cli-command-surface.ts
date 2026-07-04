@@ -1822,7 +1822,6 @@ function sanitizeChromeExtensionStatusForOutput(
     state: readString(extension.state),
     reason: readString(extension.reason),
     liveConnection: readString(extension.liveConnection),
-    nextAction: readString(extension.nextAction),
     pageSafety: readRecord(extension.pageSafety),
     pageControl: readRecord(extension.pageControl),
     hostPolicy: summarizeChromeHostPolicyState(readRecord(extension.hostPolicy)),
