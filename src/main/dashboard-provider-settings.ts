@@ -82,7 +82,7 @@ function summarizeAssistantAgentSettings({
     timeoutMs: settings.timeoutMs,
     providers: states.map(summarizeAssistantProviderState),
     ...(selectedProvider?.readinessDetail ? { detail: selectedProvider.readinessDetail } : {}),
-    ...(selectedProvider?.lastError ? { lastError: selectedProvider.lastError } : {})
+    ...(selectedProvider?.lastError ? { lastError: summarizeAssistantProviderError(selectedProvider) } : {})
   };
 }
 
@@ -96,38 +96,29 @@ function summarizeAssistantProviderState(
     selected: state.selected,
     configured: state.configured,
     readiness: state.readiness,
-    binarySource: state.executableSource,
-    ...(state.executablePath
-      ? { binaryPath: summarizeAssistantExecutablePath(state.executablePath, state.executableSource, state.id) }
-      : {}),
-    ...(state.resolvedExecutablePath ? { resolvedBinaryPath: state.resolvedExecutablePath } : {}),
-    ...(state.version ? { version: state.version } : {}),
     ...(state.readinessDetail ? { readinessDetail: state.readinessDetail } : {}),
-    ...(state.lastError ? { lastError: state.lastError } : {})
+    ...(state.lastError ? { lastError: summarizeAssistantProviderError(state) } : {})
   };
 }
 
-function summarizeAssistantExecutablePath(
-  executablePath: string,
-  executableSource: string,
-  providerId: AssistantAgentProviderState["id"]
-): string {
-  const trimmed = executablePath.trim();
-  if (executableSource === "env" && shouldRedactAssistantExecutablePath(trimmed)) {
-    if (providerId === "claude-code") {
-      return "configured via SKFIY_CLAUDE_CODE_BIN";
-    }
-    if (providerId === "hermes") {
-      return "configured via SKFIY_HERMES_BIN";
-    }
-    return "configured via SKFIY_CODEX_BIN";
+function summarizeAssistantProviderError(state: AssistantAgentProviderState): string {
+  let message = state.lastError ?? "";
+  const redactionCandidates = [state.resolvedExecutablePath, state.executablePath]
+    .map((executable) => executable?.trim() ?? "")
+    .filter(shouldRedactAssistantExecutableReference)
+    .sort((left, right) => right.length - left.length);
+
+  for (const executable of redactionCandidates) {
+    message = message.split(executable).join(`${state.label} executable`);
   }
 
-  return trimmed;
+  return message;
 }
 
-function shouldRedactAssistantExecutablePath(value: string): boolean {
-  return /secret|token=|apikey|api_key|password/i.test(value);
+function shouldRedactAssistantExecutableReference(value: string): boolean {
+  return value.includes("/")
+    || value.includes("\\")
+    || /secret|token=|apikey|api_key|password/i.test(value);
 }
 
 function jsonResponse(

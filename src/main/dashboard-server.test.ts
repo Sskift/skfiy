@@ -193,7 +193,7 @@ describe("dashboard loopback HTTP response helper", () => {
     }
   });
 
-  it("serves redacted provider settings for the dashboard", async () => {
+  it("serves provider settings without executable path evidence", async () => {
     const server = await startDashboardServer({
       rootDir: process.cwd(),
       assistantAgentSettings: createAssistantAgentSettings({
@@ -221,6 +221,8 @@ describe("dashboard loopback HTTP response helper", () => {
         timeoutMs: 12_000
       });
       expect(initialPayload.providers).not.toHaveProperty("planner");
+      expect(JSON.stringify(initialPayload)).not.toContain("/opt/homebrew/bin/codex");
+      expect(JSON.stringify(initialPayload)).not.toContain("/repo?token=assistant-secret");
     } finally {
       await server.close();
     }
@@ -252,22 +254,20 @@ describe("dashboard loopback HTTP response helper", () => {
       expect(payload.providers.assistant.providers).toMatchObject([
         {
           id: "codex",
-          readiness: "chat-ready",
-          version: "/resolved/codex 1.2.3"
+          readiness: "chat-ready"
         },
         {
           id: "claude-code",
           readiness: "auth-or-permission-blocked",
-          version: "/resolved/claude 1.2.3",
           lastError: "Not authenticated. Run claude login."
         },
         {
           id: "hermes",
-          readiness: "chat-ready",
-          version: "/resolved/hermes 1.2.3"
+          readiness: "chat-ready"
         }
       ]);
       expect(probeCalls.filter((call) => call.args.includes("--version"))).toHaveLength(3);
+      expect(JSON.stringify(payload)).not.toContain("/resolved/");
     } finally {
       await server.close();
     }

@@ -28,9 +28,6 @@ export interface DashboardAssistantProviderStatus {
     | "unavailable"
     | "unknown"
     | string;
-  binaryPath?: string;
-  binarySource: "default" | "env" | string;
-  resolvedBinaryPath?: string;
   readinessDetail?: string;
   lastError?: string;
 }
@@ -89,7 +86,6 @@ export interface DashboardProviderSettingsAssistant {
   configured: boolean;
   readiness: string;
   detail?: string;
-  readinessDetail?: string;
   lastError?: string;
   timeoutMs: number;
   providers: DashboardAssistantProviderStatus[];

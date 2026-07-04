@@ -119,9 +119,8 @@ export function readChatReadinessSummary({
   const selectedProvider = assistant?.providers?.find((provider) => provider.selected) ?? assistant?.providers?.[0];
   const readiness = readAssistantReadinessState(assistant, selectedProvider);
   const tone = readAssistantReadinessTone(readiness, assistant?.health);
-  const detail = assistant?.readinessDetail
+  const detail = assistant?.detail
     ?? selectedProvider?.readinessDetail
-    ?? assistant?.detail
     ?? "Background Agent readiness has not reported detail.";
 
   return {

@@ -68,10 +68,6 @@ function AssistantProviderStateItem({
 }: {
   provider: DashboardAssistantProviderStatus;
 }) {
-  const resolvedBinaryPath = provider.resolvedBinaryPath && provider.resolvedBinaryPath !== provider.binaryPath
-    ? provider.resolvedBinaryPath
-    : undefined;
-
   return (
     <div className="skfiy-dashboard-assistant-provider-item">
       <div className="skfiy-dashboard-assistant-provider-heading">
@@ -90,17 +86,6 @@ function AssistantProviderStateItem({
         <StatusChip tone={provider.configured ? "success" : "warning"}>
           {provider.configured ? "configured" : "unconfigured"}
         </StatusChip>
-        <StatusChip tone="neutral">source {provider.binarySource}</StatusChip>
-      </div>
-      <div className="skfiy-dashboard-key-value">
-        <span>Binary</span>
-        <strong>{provider.binaryPath ?? "not configured"}</strong>
-        {resolvedBinaryPath ? (
-          <>
-            <span>Resolved</span>
-            <strong>{resolvedBinaryPath}</strong>
-          </>
-        ) : null}
       </div>
       {provider.lastError ? (
         <p className="skfiy-dashboard-muted-message">{provider.lastError}</p>
