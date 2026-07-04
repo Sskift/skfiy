@@ -982,14 +982,6 @@ function createDoctorOutput({
       ? "Chrome host policy was not included in status output."
       : "Home directory is required to locate the Chrome host policy file."
   };
-  const dashboardApi = readRecord(readRecord(dashboard?.api)?.chromeHostPolicy) ?? {
-    state: statusInput.dashboardUrl ? "unknown" : "not-probed",
-    url: createDashboardApiUrl(statusInput.dashboardUrl),
-    reason: statusInput.dashboardUrl
-      ? "Dashboard Chrome host policy API was not included in status output."
-      : "Pass --dashboard-url <url> to probe dashboard API reachability."
-  };
-
   if (app?.state !== "installed") {
     addDiagnostic({
       code: "app-missing",
@@ -1083,19 +1075,6 @@ function createDoctorOutput({
     });
   }
 
-  if (
-    statusInput.dashboardUrl
-    && dashboard?.state === "running"
-    && dashboardApi.state !== "reachable"
-  ) {
-    addDiagnostic({
-      code: "dashboard-api-unreachable",
-      severity: "warning",
-      message: "The dashboard is running, but its Chrome host policy API is not reachable.",
-      nextAction: "Restart `skfiy dashboard --no-open --json` and rerun `skfiy doctor --json --dashboard-url <url>`."
-    });
-  }
-
   if (hostPolicy.state === "invalid") {
     addDiagnostic({
       code: "chrome-host-policy-invalid",
@@ -1138,10 +1117,7 @@ function createDoctorOutput({
       },
       dashboard: {
         state: dashboard?.state ?? "unknown",
-        url: statusInput.dashboardUrl,
-        api: {
-          chromeHostPolicy: dashboardApi
-        }
+        url: statusInput.dashboardUrl
       },
       chrome: {
         extensionIds: statusInput.extensionIds,
@@ -1509,9 +1485,7 @@ function createDashboardReadiness(
   context: { dashboardUrl?: string }
 ): Record<string, unknown> {
   const dashboard = readRecord(status.dashboard);
-  const api = readRecord(readRecord(dashboard?.api)?.chromeHostPolicy);
   const dashboardState = readString(dashboard?.state) ?? "unknown";
-  const apiState = readString(api?.state);
 
   if (dashboardState === "unknown") {
     return {
@@ -1547,7 +1521,6 @@ function createDashboardReadiness(
     ...(readString(dashboard?.url) || context.dashboardUrl
       ? { url: sanitizeDashboardUrlForOutput(readString(dashboard?.url) ?? context.dashboardUrl ?? "") }
       : {}),
-    ...(apiState ? { chromeHostPolicyApiState: apiState } : {}),
     blockers
   };
 }
@@ -2492,19 +2465,12 @@ async function readDashboardStatus(
   }
 
   const descriptorUrl = createDashboardDescriptorUrl(effectiveDashboardUrl);
-  const chromeHostPolicyApiUrl = createDashboardApiUrl(effectiveDashboardUrl);
 
-  if (!descriptorUrl || !chromeHostPolicyApiUrl) {
+  if (!descriptorUrl) {
     return {
       state: "not-running",
       url: effectiveDashboardUrl,
-      reason: `Invalid dashboard URL: ${effectiveDashboardUrl}`,
-      api: {
-        chromeHostPolicy: {
-          state: "not-probed",
-          reason: "Invalid dashboard URL."
-        }
-      }
+      reason: `Invalid dashboard URL: ${effectiveDashboardUrl}`
     };
   }
 
@@ -2519,13 +2485,7 @@ async function readDashboardStatus(
       state: descriptorProbe.state === "blocked" ? "blocked" : "not-running",
       url: effectiveDashboardUrl,
       status: descriptorProbe.status,
-      reason: descriptorProbe.reason,
-      api: {
-        chromeHostPolicy: {
-          state: "not-probed",
-          reason: "Dashboard descriptor is not reachable."
-        }
-      }
+      reason: descriptorProbe.reason
     };
   }
 
@@ -2558,10 +2518,7 @@ async function readDashboardStatus(
         }
       }
       : {}),
-    descriptor: descriptorProbe.body,
-    api: {
-      chromeHostPolicy: await fetchDashboardJson(chromeHostPolicyApiUrl)
-    }
+    descriptor: descriptorProbe.body
   };
 }
 
@@ -2623,10 +2580,6 @@ function isPidRunning(pid: number): boolean {
 
 function createDashboardDescriptorUrl(dashboardUrl: string | undefined): string | undefined {
   return createDashboardRelativeUrl("/descriptor.json", dashboardUrl);
-}
-
-function createDashboardApiUrl(dashboardUrl: string | undefined): string | undefined {
-  return createDashboardRelativeUrl("/api/chrome-host-policy", dashboardUrl);
 }
 
 function createDashboardRelativeUrl(

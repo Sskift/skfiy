@@ -127,12 +127,7 @@ function createInstalledChromeStatusReader({
 function createReachableDashboardStatus(): Record<string, unknown> {
   return {
     state: "running",
-    url: DASHBOARD_URL,
-    api: {
-      chromeHostPolicy: {
-        state: "reachable"
-      }
-    }
+    url: DASHBOARD_URL
   };
 }
 
@@ -351,15 +346,6 @@ async function startDashboardProbeServer(
         name: "skfiy-dashboard",
         bind: { host: "127.0.0.1", port: 0 },
         runtime: { buildIdentity }
-      }));
-      return;
-    }
-
-    if (request.url === "/api/chrome-host-policy") {
-      response.end(JSON.stringify({
-        schemaVersion: 1,
-        source: "dashboard",
-        hostPolicy: { state: "default" }
       }));
       return;
     }
