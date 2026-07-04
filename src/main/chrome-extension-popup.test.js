@@ -267,8 +267,7 @@ async function expectPopupWakeDelegation({
 
 async function expectGrantSiteAccessFlow({
   currentTab,
-  expectedOrigins,
-  syncStatus = createNativeSyncStatus()
+  expectedOrigins
 }) {
   const policy = createPolicy({
     allowedHosts: ["example.com"]
@@ -278,7 +277,6 @@ async function expectGrantSiteAccessFlow({
     tab: { id: 8, url: "https://example.com/page" },
     snapshot: createPopupStatusResponse({
       policy,
-      syncStatus,
       diagnostics: { currentTab }
     })
   });
@@ -318,12 +316,7 @@ describe("Chrome extension popup policy sync status", () => {
       policy,
       snapshot: createPopupStatusResponse({
         policy,
-        syncStatus: {
-          state: "synced",
-          source: "native_host",
-          entryCount: 3,
-          nativeBridgeState: "connected"
-        },
+        syncStatus: createNativeSyncStatus({ entryCount: 3 }),
         diagnostics: {
           currentTab: {
             state: "available",
@@ -357,13 +350,6 @@ describe("Chrome extension popup policy sync status", () => {
   it.each([
     {
       label: "missing optional host permission",
-      syncStatus: {
-        state: "error",
-        source: "native_host",
-        entryCount: 1,
-        nativeBridgeState: "unavailable",
-        lastError: "Specified native messaging host not found."
-      },
       currentTab: {
         state: "available",
         host: "example.com",
@@ -381,12 +367,6 @@ describe("Chrome extension popup policy sync status", () => {
     },
     {
       label: "missing visible-tab capture permission",
-      syncStatus: {
-        state: "synced",
-        source: "native_host",
-        entryCount: 1,
-        nativeBridgeState: "connected"
-      },
       currentTab: {
         state: "available",
         host: "example.com",
@@ -416,7 +396,6 @@ describe("Chrome extension popup policy sync status", () => {
     });
     const baseSnapshot = createPopupStatusResponse({
       policy,
-      syncStatus: createNativeSyncStatus(),
       diagnostics: {
         currentTab: {
           state: "available",
@@ -472,14 +451,6 @@ describe("Chrome extension popup policy sync status", () => {
       policy,
       snapshot: createPopupStatusResponse({
         policy,
-        syncStatus: createNativeSyncStatus({
-          updatedAt: "2026-06-20T10:04:00.000Z",
-          hostPolicyState: "configured",
-          nativeHostPolicyState: "configured",
-          nativeMessageType: "skfiy.host_policy.request",
-          lastError: null,
-          error: null
-        }),
         diagnostics: {
           session: {
             state: "loaded",
@@ -520,32 +491,12 @@ describe("Chrome extension popup policy sync status", () => {
           return createPopupStatusResponse({
             requestId: "popup-refresh",
             policy: refreshedPolicy,
-            syncStatus: createNativeSyncStatus({
-              updatedAt: "2026-06-20T10:02:00.000Z",
-              hostPolicyState: "configured",
-              nativeHostPolicyState: "configured",
-              nativeMessageType: "skfiy.host_policy.request",
-              lastError: null,
-              error: null
-            })
+            syncStatus: createNativeSyncStatus()
           });
         }
 
         return createPopupStatusResponse({
-          policy: initialPolicy,
-          syncStatus: {
-            state: "unknown",
-            source: "local_storage",
-            updatedAt: null,
-            entryCount: 0,
-            hostPolicyState: null,
-            nativeHostPolicyState: null,
-            nativeBridgeState: "unknown",
-            nativeLaunchOrigin: null,
-            nativeMessageType: null,
-            lastError: null,
-            error: null
-          }
+          policy: initialPolicy
         });
       }
     });
@@ -582,12 +533,6 @@ describe("Chrome extension popup policy sync status", () => {
       onSendMessage: (message) => createPopupStatusResponse({
         requestId: message.requestId,
         policy,
-        syncStatus: createNativeSyncStatus({
-          updatedAt: "2026-06-20T10:02:00.000Z",
-          nativeMessageType: message.type,
-          lastError: null,
-          error: null
-        }),
         diagnostics: {
           currentTab: {
             state: "available",
