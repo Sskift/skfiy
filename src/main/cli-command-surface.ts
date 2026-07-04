@@ -1719,11 +1719,11 @@ async function readDesktopSessionForStatus(
   helper: Pick<DesktopHelperClient, "getDesktopSessionStatus">
 ): Promise<Record<string, unknown>> {
   try {
-    const status = await helper.getDesktopSessionStatus();
+    const { controllable, ...details } = await helper.getDesktopSessionStatus();
 
     return {
-      state: status.controllable ? "controllable" : "blocked",
-      ...status
+      state: controllable ? "controllable" : "blocked",
+      ...details
     };
   } catch (error) {
     return {

@@ -344,10 +344,10 @@ function readWorkspaceDesktopSession(
       };
     }
 
-    const status = { ...desktopSession };
+    const { controllable: _controllable, ...status } = desktopSession;
     return {
       ...status,
-      state: readDesktopSessionState(status)
+      state: readDesktopSessionState(desktopSession)
     };
   } catch (error) {
     return {

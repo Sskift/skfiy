@@ -300,7 +300,6 @@ function readDashboardPageControlPermission(
     ...(typeof permission.state === "string" ? { state: permission.state } : {}),
     ...(typeof permission.reason === "string" ? { reason: permission.reason } : {}),
     ...(typeof permission.host === "string" ? { host: permission.host } : {}),
-    ...(typeof permission.origin === "string" ? { origin: permission.origin } : {}),
     ...(origins.length > 0 ? { origins } : {})
   };
 
