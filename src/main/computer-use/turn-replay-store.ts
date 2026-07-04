@@ -1,13 +1,5 @@
 import type { RiskDecision } from "../../shared/types.js";
 
-export interface FinderPlanPreviewTranscriptPayload {
-  rootPath: string;
-  operationCount: number;
-  destructiveOperationCount: number;
-  createFolders: string[];
-  moveFiles: Array<{ from: string; to: string }>;
-}
-
 type IgnoredComputerUseTurnEvent =
   | { type: "locating_app" }
   | { type: "recovery_attempted" }
@@ -35,15 +27,10 @@ export type TurnReplayComputerUseEvent =
   }
   | { type: "session_opened"; appName: string }
   | { type: "app_activated"; appName: string }
-  | { type: "verification_failed"; stage: string; reason: string }
-  | {
-    type: "plan_confirmation_required";
-    command: string;
-    preview: FinderPlanPreviewTranscriptPayload;
-    reason: string;
-  }
+  | { type: "verification_failed" }
+  | { type: "plan_confirmation_required"; command: string }
   | { type: "typing"; command: string }
-  | { type: "completed"; command: string; summary: string }
+  | { type: "completed"; command: string }
   | IgnoredComputerUseTurnEvent;
 
 export type TurnReplayTaskStatus =

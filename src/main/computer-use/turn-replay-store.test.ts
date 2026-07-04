@@ -14,27 +14,13 @@ function recordPwdStarted(store: ReturnType<typeof createTurnReplayStore>) {
 }
 
 describe("createTurnReplayStore", () => {
-  it("summarizes the latest Computer Use turn with the latest task event", () => {
+  it("summarizes the latest Computer Use turn", () => {
     const store = createTurnReplayStore();
 
     store.startTurn();
     recordPwdStarted(store);
-    store.recordComputerUseEvent({
-      type: "app_activated",
-      appName: "Ghostty"
-    });
-    store.recordTaskEvent({
-      status: "executing",
-      message: "Risk low: Read-only terminal command."
-    });
-    store.recordComputerUseEvent({ type: "typing", command: "pwd" });
-    store.recordTaskEvent({ status: "executing", message: "Typing command in Ghostty." });
-    store.recordTaskEvent({ status: "executing", message: "Submitted command with enter." });
-    store.recordComputerUseEvent({
-      type: "completed",
-      command: "pwd",
-      summary: "Command submitted to Ghostty."
-    });
+    store.recordComputerUseEvent({ type: "app_activated", appName: "Ghostty" });
+    store.recordComputerUseEvent({ type: "completed", command: "pwd" });
     store.recordTaskEvent({ status: "completed", message: "Command submitted to Ghostty." });
 
     expect(store.getReplay()).toMatchObject({

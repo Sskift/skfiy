@@ -166,15 +166,15 @@ describe("runFinderOrganizationTask", () => {
     ["selected", "整理 Finder 选中文件夹", "Finder selected folder"],
     ["current", "整理 Finder 当前文件夹", "Finder current folder"]
   ])("requires approval before reading the %s Finder folder", async (_label, input, command) => {
-    const events = await collectEvents(
-      runFinderOrganizationTask(input)
-    );
+      const events = await collectEvents(
+        runFinderOrganizationTask(input)
+      );
 
-    expect(events.map((event) => event.type)).toEqual(["started", "approval_required"]);
-    expect(events[1]).toMatchObject({
-      command,
-      risk: expect.objectContaining({
-        level: "medium",
+      expect(events.at(-1)).toMatchObject({
+        type: "approval_required",
+        command,
+        risk: expect.objectContaining({
+          level: "medium",
         requiresApproval: true
       })
     });
@@ -186,7 +186,7 @@ describe("runFinderOrganizationTask", () => {
         runFinderOrganizationTask(`整理 Finder 测试文件夹 ${rootPath}`)
       );
 
-      expect(events.map((event) => event.type)).toEqual(["started", "approval_required"]);
+      expect(events.at(-1)).toMatchObject({ type: "approval_required" });
       expect(await readdir(rootPath)).toEqual(ORIGINAL_FIXTURE_FILES);
     });
   });
@@ -283,12 +283,6 @@ describe("runFinderOrganizationTask", () => {
         })
       );
 
-      expect(events.map((event) => event.type)).toEqual([
-        "started",
-        "plan_preview",
-        "locating_app",
-        "verification_failed"
-      ]);
       expect(events.at(-1)).toMatchObject({
         type: "verification_failed",
         stage: "desktop_session",

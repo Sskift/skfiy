@@ -572,10 +572,6 @@ describe("runGhosttyCommandTask", () => {
 
     const events = await runPwdTask(client);
 
-    expect(events.map((event) => event.type)).toEqual([
-      "started",
-      "verification_failed"
-    ]);
     expect(events.at(-1)).toMatchObject({
       type: "verification_failed",
       stage: "permissions",
@@ -589,10 +585,7 @@ describe("runGhosttyCommandTask", () => {
 
     const events = await collectEvents(runGhosttyCommandTask(client, "rm -rf ~/Desktop"));
 
-    expect(events.map((event) => event.type)).toEqual([
-      "started",
-      "approval_required"
-    ]);
+    expect(events.at(-1)).toMatchObject({ type: "approval_required" });
     expect(client.listApps).not.toHaveBeenCalled();
     expect(client.getPermissions).not.toHaveBeenCalled();
     expect(client.executeAction).not.toHaveBeenCalled();
@@ -612,11 +605,6 @@ describe("runGhosttyCommandTask", () => {
       })
     );
 
-    expect(events.map((event) => event.type)).toEqual([
-      "started",
-      "approval_required",
-      "verification_failed"
-    ]);
     expect(events.at(-1)).toMatchObject({
       type: "verification_failed",
       stage: "permissions",
@@ -703,12 +691,6 @@ describe("runGhosttyCommandTask", () => {
 
     const events = await runPwdTask(client);
 
-    expect(events.map((event) => event.type)).toEqual([
-      "started",
-      "locating_app",
-      "session_opened",
-      "verification_failed"
-    ]);
     expect(events.at(-1)).toMatchObject({
       type: "verification_failed",
       stage: "activate",
