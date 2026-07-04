@@ -187,11 +187,7 @@ describe("dashboard snapshot data", () => {
             },
             capabilities: {
               domActions: true,
-              screenshot: true,
-              click: true,
-              fill: true,
-              submit: true,
-              scroll: true
+              screenshot: true
             },
             nextAction: "Ready for pageControl actions."
           }
@@ -261,11 +257,7 @@ describe("dashboard snapshot data", () => {
             reason: "Host policy has not allowed this page.",
             capabilities: {
               domActions: false,
-              screenshot: false,
-              click: false,
-              fill: false,
-              submit: false,
-              scroll: false
+              screenshot: false
             },
             blockers: [
               {

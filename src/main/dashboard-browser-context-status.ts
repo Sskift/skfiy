@@ -215,14 +215,9 @@ function readDashboardPageControlCapabilities(
   }
 
   return [
-    "diagnostics",
     "observe",
     "domActions",
-    "screenshot",
-    "click",
-    "fill",
-    "submit",
-    "scroll"
+    "screenshot"
   ].reduce<Record<string, unknown>>((summary, key) => {
     const value = capabilities[key];
     if (typeof value === "boolean" || typeof value === "string") {
@@ -352,12 +347,9 @@ function isDashboardPageControlCapable(
   capabilities: Record<string, unknown>
 ): boolean {
   const hasReadyCapability = [
+    capabilities.observe,
     capabilities.domActions,
-    capabilities.screenshot,
-    capabilities.click,
-    capabilities.fill,
-    capabilities.submit,
-    capabilities.scroll
+    capabilities.screenshot
   ].some((value) => value === true || value === "background_required");
 
   return ["ready", "sensitive-paused", "needs_confirmation"].includes(state) && hasReadyCapability;

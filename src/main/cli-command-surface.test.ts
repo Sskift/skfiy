@@ -164,12 +164,8 @@ function createReadyPageControl({
     state: "ready",
     reason: "Current page is ready for Computer Use controls.",
     capabilities: {
-      diagnostics: true,
       observe: true,
       domActions: true,
-      click: true,
-      fill: true,
-      scroll: true,
       screenshot: true,
       ...capabilities
     },
