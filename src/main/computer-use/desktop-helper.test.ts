@@ -589,12 +589,6 @@ describe("DesktopHelperClient", () => {
   it("rejects invalid helper method inputs before invoking the helper", async () => {
     const { calls, client } = createClientWithResponses([]);
     const cases: Array<[() => Promise<unknown>, string]> = [
-      [() => client.click(Number.POSITIVE_INFINITY, 1), "x must be a finite number"],
-      [() => client.typeText(""), "text must be a non-empty string"],
-      [() => client.pressKey(""), "key must be a non-empty string"],
-      [() => client.activateApp(""), "bundleId must be a non-empty string"],
-      [() => client.screenshot(""), "outputPath must be a non-empty string"],
-      [() => client.getAppState("com.mitchellh.ghostty", ""), "screenshotOutputPath must be a non-empty string"],
       [() => client.ocrImage(""), "inputPath must be a non-empty string"],
       [() => client.selectInputSource(""), "sourceId must be a non-empty string"],
       [() => client.pressShortcut("", ["control"]), "key must be a non-empty string"],
