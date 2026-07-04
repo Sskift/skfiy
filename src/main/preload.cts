@@ -50,8 +50,6 @@ interface TaskEvent {
   status: TaskStatus;
   message?: string;
   command?: string;
-  replayReset?: boolean;
-  replayRecord?: ObserveAppReplayRecord;
   finderSelection?: FinderSelectionResult;
   finderPlanPreview?: FinderPlanPreview;
   tmuxSupervisionReport?: unknown;
@@ -76,36 +74,6 @@ interface FinderSelectionResult {
     path: string;
     name: string;
     kind: "file" | "directory" | "other";
-  }>;
-}
-
-interface ObserveAppReplayRecord {
-  stage: "before" | "after";
-  bundleId: string;
-  isRunning: boolean;
-  isActive: boolean;
-  screenshotPath: string;
-  frontmostBundleId?: string;
-  accessibilityTrusted?: boolean;
-  windows?: Array<{
-    title?: string;
-    layer: number;
-    bounds: {
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-    };
-  }>;
-  ocrLabels?: Array<{
-    text: string;
-    confidence: number;
-    bounds: {
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-    };
   }>;
 }
 
@@ -161,41 +129,11 @@ interface TurnTranscript {
     reason: string;
     requiresApproval: boolean;
   };
-  approvalRequired: boolean;
-  apps: Array<{
-    name: string;
-    bundleId?: string;
-    pid?: number;
-  }>;
-  screenshots: Array<{
-    stage: "before" | "after";
-    path: string;
-    bundleId: string;
-    pid?: number;
-    accessibilityTrusted?: boolean;
-  }>;
-  actions: Array<{
-    type: string;
-    appName?: string;
-    bundleId?: string;
-    pid?: number;
-    text?: string;
-    key?: string;
-    action?: string;
-    stage?: string;
-    reason?: string;
-    command?: string;
-  }>;
   outcome: TurnTranscriptOutcome;
 }
 
 interface TurnReplay {
   transcript: TurnTranscript;
-  timeline: Array<{
-    status: TaskStatus;
-    message?: string;
-    command?: string;
-  }>;
 }
 
 interface PermissionSummary {
@@ -632,8 +570,7 @@ function isTurnReplay(value: unknown): value is TurnReplay {
   }
 
   const replay = value as Partial<TurnReplay>;
-  return isTurnTranscript(replay.transcript) && Array.isArray(replay.timeline)
-    && replay.timeline.every(isTurnReplayTimelineEvent);
+  return isTurnTranscript(replay.transcript);
 }
 
 function isTurnTranscript(value: unknown): value is TurnTranscript {
@@ -645,13 +582,6 @@ function isTurnTranscript(value: unknown): value is TurnTranscript {
   return (
     (transcript.command === undefined || typeof transcript.command === "string")
     && (transcript.risk === undefined || isRiskDecision(transcript.risk))
-    && typeof transcript.approvalRequired === "boolean"
-    && Array.isArray(transcript.apps)
-    && transcript.apps.every(isTurnTranscriptApp)
-    && Array.isArray(transcript.screenshots)
-    && transcript.screenshots.every(isTurnTranscriptScreenshot)
-    && Array.isArray(transcript.actions)
-    && transcript.actions.every(isTurnTranscriptAction)
     && isTurnTranscriptOutcome(transcript.outcome)
   );
 }
@@ -673,59 +603,6 @@ function isRiskLevel(value: unknown): value is RiskLevel {
   return value === "low" || value === "medium" || value === "high" || value === "blocked";
 }
 
-function isTurnTranscriptApp(value: unknown): value is TurnTranscript["apps"][number] {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-
-  const app = value as TurnTranscript["apps"][number];
-  return (
-    typeof app.name === "string"
-    && (app.bundleId === undefined || typeof app.bundleId === "string")
-    && (app.pid === undefined || typeof app.pid === "number")
-  );
-}
-
-function isTurnTranscriptScreenshot(
-  value: unknown
-): value is TurnTranscript["screenshots"][number] {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-
-  const screenshot = value as TurnTranscript["screenshots"][number];
-  return (
-    (screenshot.stage === "before" || screenshot.stage === "after")
-    && typeof screenshot.path === "string"
-    && typeof screenshot.bundleId === "string"
-    && (screenshot.pid === undefined || typeof screenshot.pid === "number")
-    && (
-      screenshot.accessibilityTrusted === undefined
-      || typeof screenshot.accessibilityTrusted === "boolean"
-    )
-  );
-}
-
-function isTurnTranscriptAction(value: unknown): value is TurnTranscript["actions"][number] {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-
-  const action = value as TurnTranscript["actions"][number];
-  return (
-    typeof action.type === "string"
-    && (action.appName === undefined || typeof action.appName === "string")
-    && (action.bundleId === undefined || typeof action.bundleId === "string")
-    && (action.pid === undefined || typeof action.pid === "number")
-    && (action.text === undefined || typeof action.text === "string")
-    && (action.key === undefined || typeof action.key === "string")
-    && (action.action === undefined || typeof action.action === "string")
-    && (action.stage === undefined || typeof action.stage === "string")
-    && (action.reason === undefined || typeof action.reason === "string")
-    && (action.command === undefined || typeof action.command === "string")
-  );
-}
-
 function isTurnTranscriptOutcome(value: unknown): value is TurnTranscriptOutcome {
   return (
     value === "completed"
@@ -736,21 +613,6 @@ function isTurnTranscriptOutcome(value: unknown): value is TurnTranscriptOutcome
     || value === "cancelled"
     || value === "failed"
     || value === "running"
-  );
-}
-
-function isTurnReplayTimelineEvent(
-  value: unknown
-): value is TurnReplay["timeline"][number] {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-
-  const event = value as TurnReplay["timeline"][number];
-  return (
-    isTaskStatus(event.status)
-    && (event.message === undefined || typeof event.message === "string")
-    && (event.command === undefined || typeof event.command === "string")
   );
 }
 

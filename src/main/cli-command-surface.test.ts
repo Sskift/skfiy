@@ -1271,48 +1271,40 @@ describe("CLI command surface", () => {
     {
       subcommand: "observe",
       argv: chromeArgv("observe", "--target-tab-id", "42"),
-      expectedInput: { action: "observe", targetTabId: 42 },
-      expectedOutputShape: { action: "observe" }
+      expectedInput: { action: "observe", targetTabId: 42 }
     },
     {
       subcommand: "screenshot",
       argv: chromeArgv("screenshot", "--target-tab-id", "42"),
-      expectedInput: { action: "screenshot", targetTabId: 42 },
-      expectedOutputShape: { action: "screenshot" }
+      expectedInput: { action: "screenshot", targetTabId: 42 }
     },
     {
       subcommand: "click",
       argv: chromeArgv("click", "--target-tab-id", "42", "--selector", "#submit"),
-      expectedInput: { action: "click", targetTabId: 42, selector: "#submit" },
-      expectedOutputShape: { action: "click" }
+      expectedInput: { action: "click", targetTabId: 42, selector: "#submit" }
     },
     {
       subcommand: "fill",
       argv: chromeArgv("fill", "--target-tab-id", "42", "--selector", "#name", "--text", "skfiy"),
-      expectedInput: { action: "fill", targetTabId: 42, selector: "#name", text: "skfiy" },
-      expectedOutputShape: { action: "fill" }
+      expectedInput: { action: "fill", targetTabId: 42, selector: "#name", text: "skfiy" }
     },
     {
       subcommand: "submit",
       argv: chromeArgv("submit", "--target-tab-id", "42", "--selector", "form"),
-      expectedInput: { action: "submit", targetTabId: 42, selector: "form" },
-      expectedOutputShape: { action: "submit" }
+      expectedInput: { action: "submit", targetTabId: 42, selector: "form" }
     },
     {
       subcommand: "scroll",
       argv: chromeArgv("scroll", "--target-tab-id", "42", "--dy", "600"),
-      expectedInput: { action: "scroll", targetTabId: 42, dy: 600 },
-      expectedOutputShape: { action: "scroll" }
+      expectedInput: { action: "scroll", targetTabId: 42, dy: 600 }
     }
   ] satisfies Array<{
     subcommand: string;
     argv: string[];
     expectedInput: Partial<ChromeExtensionPageControlInput> & { action: ChromeExtensionPageControlInput["action"] };
-    expectedOutputShape: { action: ChromeExtensionPageControlInput["action"] };
   }>)("runs chrome $subcommand through the extension page-control invoker", async ({
     argv,
-    expectedInput,
-    expectedOutputShape
+    expectedInput
   }) => {
     const chromeExtensionPageControlInvoker = vi.fn(async (input) => {
       expect(input).toMatchObject({
@@ -1342,7 +1334,7 @@ describe("CLI command surface", () => {
       command: `chrome ${expectedInput.action}`,
       result: "verified",
       executesSystemMutation: true,
-      ...expectedOutputShape
+      action: expectedInput.action
     });
     expect(chromeExtensionPageControlInvoker).toHaveBeenCalledTimes(1);
   });

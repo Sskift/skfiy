@@ -10,7 +10,6 @@ import {
 } from "./computer-use/turn-replay-store.js";
 import type {
   DesktopActionResult,
-  DesktopAppState,
   FinderSelectionResult,
   PermissionState,
   PermissionSummary,
@@ -114,8 +113,6 @@ interface TaskEvent {
   status: TaskStatus;
   message?: string;
   command?: string;
-  replayReset?: boolean;
-  replayRecord?: ObserveAppReplayRecord;
   finderSelection?: FinderSelectionResult;
   finderPlanPreview?: FinderPlanPreview;
   tmuxSupervisionReport?: TmuxSupervisionReport;
@@ -127,10 +124,6 @@ interface PendingApproval extends AssistantComputerUseToolIdentity {
   route: ComputerUseCommandRoute;
   planApproved?: boolean;
   approvedPlanPreview?: FinderPlanPreview;
-}
-
-interface ObserveAppReplayRecord extends DesktopAppState {
-  stage: "before" | "after";
 }
 
 interface VisiblePetRect extends Point, Size {}
@@ -277,8 +270,7 @@ function createTaskEvent(event: ComputerUseTaskEvent, mode: ManualMode): TaskEve
     case "started":
       return {
         status: "executing",
-        message: `${prefix}Risk ${event.risk.level}: ${event.risk.reason}`,
-        replayReset: true
+        message: `${prefix}Risk ${event.risk.level}: ${event.risk.reason}`
       };
     case "approval_required":
       return {
@@ -338,8 +330,7 @@ function createTaskEvent(event: ComputerUseTaskEvent, mode: ManualMode): TaskEve
     case "screenshot_before":
       return {
         status: "observing",
-        message: `${prefix}Captured before screenshot: ${event.path}`,
-        replayRecord: createObserveAppReplayRecord("before", event.observation)
+        message: `${prefix}Captured before screenshot: ${event.path}`
       };
     case "finder_selection_observed":
       return {
@@ -373,8 +364,7 @@ function createTaskEvent(event: ComputerUseTaskEvent, mode: ManualMode): TaskEve
     case "screenshot_after":
       return {
         status: "observing",
-        message: `${prefix}Captured after screenshot: ${event.path}`,
-        replayRecord: createObserveAppReplayRecord("after", event.observation)
+        message: `${prefix}Captured after screenshot: ${event.path}`
       };
     case "completed":
       return {
@@ -394,16 +384,6 @@ function formatFinderSelectionSummary(context: FinderSelectionResult): string {
   const target = context.targetPath ?? "unknown folder";
   const count = context.selection.length;
   return `${count} selected item${count === 1 ? "" : "s"} in ${target}.`;
-}
-
-function createObserveAppReplayRecord(
-  stage: "before" | "after",
-  observation: DesktopAppState
-): ObserveAppReplayRecord {
-  return {
-    ...observation,
-    stage
-  };
 }
 
 function createDesktopHelper(): DesktopHelperClient {
@@ -1404,7 +1384,18 @@ ipcMain.handle("skfiy:set-assistant-agent-settings", async (_event, update: unkn
 });
 
 ipcMain.handle("skfiy:get-turn-replay", () => {
-  return turnReplayStore.getReplay();
+  const replay = turnReplayStore.getReplay();
+  if (!replay) {
+    return null;
+  }
+
+  return {
+    transcript: {
+      ...(replay.transcript.command ? { command: replay.transcript.command } : {}),
+      ...(replay.transcript.risk ? { risk: { ...replay.transcript.risk } } : {}),
+      outcome: replay.transcript.outcome
+    }
+  };
 });
 
 ipcMain.handle("skfiy:get-runtime-status", () => {
