@@ -10,28 +10,25 @@ import {
   readNestedString,
   readNumber,
   readRecord,
-  readRecordArray,
   readString,
   readStringArray,
   titleize
 } from "./dashboard-model-utils";
 
 interface DashboardChromeHostPolicySummary {
-  state: string; reason?: string; defaultMode: string; entries: string[]; tone: Tone;
+  state: string; reason?: string; defaultMode: string; tone: Tone;
 }
 
 type DashboardBrowserContextState = "ready" | "blocked" | "missing" | "stale" | "not-probed";
 
 interface DashboardBrowserContextSummary {
-  state: DashboardBrowserContextState; label: string; tone: Tone; source?: string; url?: string; title?: string; observedAt?: string; reason: string; nextAction?: string;
+  state: DashboardBrowserContextState; label: string; tone: Tone; url?: string; title?: string; reason: string; nextAction?: string;
 }
 
 export interface DashboardChromeControlState {
   label: string;
   host: string;
-  activeTabLabel: string;
   tabId?: number;
-  windowId?: number;
   extensionId?: string;
   chromeAppName?: string;
   liveConnection: string;
@@ -67,7 +64,6 @@ export function readChromeControlState(snapshot: DashboardSnapshot): DashboardCh
     : state === "ready";
   const host = readString(activeTab?.host) ?? "No active ordinary page";
   const tabId = readNumber(activeTab?.tabId);
-  const windowId = readNumber(activeTab?.windowId);
   const extensionId = readChromeExtensionId(extension, nativeHost);
   const liveConnection = readString(extension?.liveConnection)
     ?? readNestedString(extension ?? {}, ["connection", "liveConnection"])
@@ -99,9 +95,7 @@ export function readChromeControlState(snapshot: DashboardSnapshot): DashboardCh
   return {
     label: state,
     host,
-    activeTabLabel: Number.isInteger(tabId) ? `${host} tab ${tabId}` : host,
     tabId,
-    windowId,
     extensionId,
     chromeAppName: readString(extension?.chromeAppName),
     liveConnection,
@@ -150,10 +144,8 @@ function readDashboardBrowserContextSummary(
         : state === "stale" || state === "not-probed"
           ? "warning"
           : "neutral",
-    source: readString(browserContext?.source),
     url,
     title,
-    observedAt: readString(browserContext?.observedAt),
     reason,
     nextAction
   };
@@ -220,50 +212,14 @@ function readChromeHostPolicySummary(
   hostPolicy: Record<string, unknown> | undefined
 ): DashboardChromeHostPolicySummary {
   const policy = readRecord(hostPolicy?.policy);
-  const entries = summarizeChromeHostPolicyEntries(readChromeHostPolicyEntries(hostPolicy, policy));
   const state = readString(hostPolicy?.state) ?? "unknown";
 
   return {
     state,
     reason: readString(hostPolicy?.reason),
     defaultMode: readString(policy?.defaultMode) ?? "ask",
-    entries,
     tone: state === "invalid" ? "danger" : state === "configured" ? "success" : "warning"
   };
-}
-
-function summarizeChromeHostPolicyEntries(entries: string[]): string[] {
-  const maxVisibleEntries = 12;
-  if (entries.length <= maxVisibleEntries) {
-    return entries;
-  }
-
-  return [
-    ...entries.slice(0, maxVisibleEntries),
-    `and ${entries.length - maxVisibleEntries} more`
-  ];
-}
-
-function readChromeHostPolicyEntries(
-  hostPolicy: Record<string, unknown> | undefined,
-  policy: Record<string, unknown> | undefined
-): string[] {
-  const entries = readRecordArray(hostPolicy?.entries).map((entry) => [
-    readString(entry.decision) ?? "policy",
-    readString(entry.scope) ?? "host",
-    readString(entry.host) ?? "unknown"
-  ].join(":"));
-  if (entries.length > 0) {
-    return entries;
-  }
-
-  return [
-    ...readStringArray(policy?.allowedHosts).map((host) => `allow:always:${host}`),
-    ...readRecordArray(policy?.currentTurnGrants).map((grant) =>
-      `allow:current-turn:${readString(grant.host) ?? "unknown"}:${readString(grant.turnId) ?? "unknown"}`
-    ),
-    ...readStringArray(policy?.blockedHosts).map((host) => `block:host:${host}`)
-  ];
 }
 
 function isChromeControlActionable({

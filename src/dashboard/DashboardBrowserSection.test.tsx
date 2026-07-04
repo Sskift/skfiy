@@ -82,9 +82,7 @@ function createChromeControl(
   return {
     label: "blocked_by_chrome_host_permission",
     host: "mew-test.bytedance.net",
-    activeTabLabel: "mew-test.bytedance.net tab 1782098572",
     tabId: 1782098572,
-    windowId: 1782098107,
     extensionId: "plcpkkhlcacihjfohlojdknnkademlno",
     liveConnection: "connected",
     nativeHostState: "installed",
@@ -113,7 +111,6 @@ function createChromeControl(
     hostPolicy: {
       state: "configured",
       defaultMode: "ask",
-      entries: ["allow:current-turn:mew-test.bytedance.net"],
       tone: "success"
     },
     ...overrides

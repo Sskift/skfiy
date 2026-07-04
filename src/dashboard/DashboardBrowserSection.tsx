@@ -91,7 +91,7 @@ interface DashboardBrowserSectionProps {
 function BrowserControlKeyValues({ chromeControl }: { chromeControl: DashboardChromeControlState }) {
   const rows: Array<[string, ReactNode]> = [
     ["State", <StatusChip tone={chromeControl.tone}>{chromeControl.label}</StatusChip>],
-    ["Active tab", <strong>{chromeControl.activeTabLabel}</strong>],
+    ["Active tab", <strong>{chromeControl.host}</strong>],
     ["Browser Context", <StatusChip tone={chromeControl.browserContext.tone}>{chromeControl.browserContext.state}</StatusChip>],
     ["Chrome", <strong>{chromeControl.liveConnection}</strong>],
     ["Native host", <strong>{chromeControl.nativeHostState}</strong>],
@@ -122,15 +122,6 @@ function ChromeHostPolicyState({ chromeControl }: { chromeControl: DashboardChro
         <strong>{chromeControl.hostPolicy.reason ?? "No host policy reason reported."}</strong>
         <span>Default</span>
         <strong>{chromeControl.hostPolicy.defaultMode}</strong>
-      </div>
-      <div className="skfiy-dashboard-inline-list">
-        {chromeControl.hostPolicy.entries.length > 0 ? (
-          chromeControl.hostPolicy.entries.map((entry) => (
-            <StatusChip key={entry} tone="neutral">{entry}</StatusChip>
-          ))
-        ) : (
-          <StatusChip tone="neutral">none</StatusChip>
-        )}
       </div>
     </div>
   );
