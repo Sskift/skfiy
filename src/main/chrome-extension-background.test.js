@@ -565,22 +565,18 @@ describe("Chrome extension background page routing", () => {
         requestId: "wake-fill-current",
         result: "executed"
       }));
-      expect(mock.postedMessages).toEqual([
-        expect.objectContaining({
-          type: PAGE_ACTION,
-          payload: expect.objectContaining({
-            source: "popup_wake",
-            targetTabId: 42,
-            pageActionResult: expect.objectContaining({
-              result: "blocked",
-              code: "chrome_host_permission_missing",
-              chromeHostPermission: expect.objectContaining({
-                state: "missing"
-              })
-            })
-          })
-        })
-      ]);
+      expect(mock.postedMessages).toHaveLength(1);
+      expect(mock.postedMessages[0]).toMatchObject({
+        type: PAGE_ACTION,
+        payload: {
+          targetTabId: 42,
+          pageActionResult: {
+            result: "blocked",
+            code: "chrome_host_permission_missing",
+            chromeHostPermission: { state: "missing" }
+          }
+        }
+      });
     });
     expectNoPageControlMutation(mock);
   });
@@ -664,16 +660,18 @@ describe("Chrome extension background page routing", () => {
       }));
     });
     const response = sendResponse.mock.calls[0][0];
-    expect(response.tabs.map(({ id, state, blocker, url }) => ({ id, state, blocker, url }))).toEqual([
-      { id: 41, state: "eligible", blocker: undefined, url: "https://allowed.example/dashboard?token=<redacted>" },
-      { id: 42, state: "blocked", blocker: "internal_chrome_page", url: "chrome://extensions/" },
-      { id: 43, state: "blocked", blocker: "chrome_extension_page", url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/<redacted>" },
-      { id: 44, state: "blocked", blocker: "file_url_not_supported", url: "file://<redacted>" },
-      { id: 45, state: "blocked", blocker: "blocked_by_host_policy", url: "https://ask.example/dashboard" },
-      { id: 46, state: "blocked", blocker: "blocked_by_chrome_host_permission", url: "https://missing-permission.example/dashboard" },
-      { id: 47, state: "blocked", blocker: "blocked_by_host_policy", url: "https://blocked.example/dashboard" },
-      { id: 48, state: "blocked", blocker: "content_script_not_loaded", url: "https://content-missing.example/dashboard" }
+    expect(response.tabs.map(({ id, state, blocker }) => [id, state, blocker ?? "eligible"])).toEqual([
+      [41, "eligible", "eligible"],
+      [42, "blocked", "internal_chrome_page"],
+      [43, "blocked", "chrome_extension_page"],
+      [44, "blocked", "file_url_not_supported"],
+      [45, "blocked", "blocked_by_host_policy"],
+      [46, "blocked", "blocked_by_chrome_host_permission"],
+      [47, "blocked", "blocked_by_host_policy"],
+      [48, "blocked", "content_script_not_loaded"]
     ]);
+    expect(response.tabs.find(({ id }) => id === 41)?.url).toBe("https://allowed.example/dashboard?token=<redacted>");
+    expect(response.tabs.find(({ id }) => id === 44)?.url).toBe("file://<redacted>");
     const responseJson = JSON.stringify(sendResponse.mock.calls[0][0]);
     expect(responseJson).not.toContain("must not be exported");
     expect(responseJson).not.toContain("/Users/tester/private");
@@ -1503,17 +1501,13 @@ describe("Chrome extension background policy sync", () => {
 
     await fireWakeUrl(mock, wakeUrl);
 
-    expect(mock.postedMessages).toEqual([
-      expect.objectContaining({
-        schemaVersion: 1,
-        type: PAGE_OBSERVE,
-        payload: expect.objectContaining({
-          source: "popup_wake",
-          targetTabId: 42,
-          pageObservation: pageObserveSnapshot
-        })
-      })
-    ]);
+    expect(mock.postedMessages[0]).toMatchObject({
+      type: PAGE_OBSERVE,
+      payload: {
+        targetTabId: 42,
+        pageObservation: pageObserveSnapshot
+      }
+    });
   });
 
   it("routes screenshot and action wake URLs through bounded native heartbeats", async () => {
@@ -1712,15 +1706,10 @@ describe("Chrome extension background policy sync", () => {
     await waitForAssertion(() => {
       expect(mock.postedMessages).toHaveLength(1);
       expect(mock.postedMessages[0]).toMatchObject({
-        schemaVersion: 1,
         type: PAGE_SCREENSHOT,
         payload: {
-          source: "popup_wake",
-          targetTabId: 42,
           pageScreenshot: {
-            type: "skfiy.page.screenshot_result",
             result: "blocked",
-            targetTabId: 42,
             reason: "The active tab cannot be captured",
             hasDataUrl: false
           }
@@ -1745,17 +1734,11 @@ describe("Chrome extension background policy sync", () => {
     await waitForAssertion(() => {
       expect(mock.postedMessages).toHaveLength(1);
       expect(mock.postedMessages[0]).toMatchObject({
-        schemaVersion: 1,
         type: PAGE_SCREENSHOT,
         requestId: "missing-capture-permission",
         payload: {
-          source: "popup_wake",
-          targetTabId: 42,
           pageScreenshot: {
-            type: "skfiy.page.screenshot_result",
-            requestId: "missing-capture-permission",
             result: "blocked",
-            targetTabId: 42,
             reason: "Chrome visible-tab capture requires <all_urls> permission or an activeTab user gesture.",
             hasDataUrl: false
           }

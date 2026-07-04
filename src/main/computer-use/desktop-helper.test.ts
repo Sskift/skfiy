@@ -3,9 +3,10 @@ import { DesktopHelperClient } from "./desktop-helper";
 import type { DesktopExecutableAction, DesktopHelperProcessResult, ProcessRunner } from "./types";
 
 const HELPER_PATH = "/tmp/skfiy-helper";
+type HelperCall = { command: string; args: string[]; signal?: AbortSignal };
 
 function createClientWithResponses(responses: DesktopHelperProcessResult[]) {
-  const calls: Array<{ command: string; args: string[]; signal?: AbortSignal }> = [];
+  const calls: HelperCall[] = [];
   const runner: ProcessRunner = async (command, args, options?: { signal?: AbortSignal }) => {
     calls.push({ command, args: [...args], signal: options?.signal });
     const response = responses.shift();
@@ -26,8 +27,9 @@ function createClientWithResponses(responses: DesktopHelperProcessResult[]) {
   };
 }
 
-function helperCall(args: string[]) {
-  return { command: HELPER_PATH, args };
+function expectHelperArgs(calls: HelperCall[], expectedArgs: string[][]) {
+  expect(calls.map(({ command }) => command)).toEqual(expectedArgs.map(() => HELPER_PATH));
+  expect(calls.map(({ args }) => args)).toEqual(expectedArgs);
 }
 
 function helperJson(payload: unknown): DesktopHelperProcessResult {
@@ -96,12 +98,12 @@ describe("DesktopHelperClient", () => {
     await client.getPermissions();
     await client.openPermissionSettings("screen-recording");
 
-    expect(calls).toEqual([
-      helperCall(["list-apps"]),
-      helperCall(["select-input-source", "--source-id", "com.example.inputmethod.pinyin"]),
-      helperCall(["double-tap-fn"]),
-      helperCall(["permissions-status"]),
-      helperCall(["open-permission-settings", "--permission", "screen-recording"])
+    expectHelperArgs(calls, [
+      ["list-apps"],
+      ["select-input-source", "--source-id", "com.example.inputmethod.pinyin"],
+      ["double-tap-fn"],
+      ["permissions-status"],
+      ["open-permission-settings", "--permission", "screen-recording"]
     ]);
   });
 
@@ -160,28 +162,28 @@ describe("DesktopHelperClient", () => {
       durationMs: 250
     });
 
-    expect(calls).toEqual([
-      helperCall([
+    expectHelperArgs(calls, [
+      [
         "open-ghostty-session",
         "--title",
         "skfiy-shell",
         "--working-directory",
         "/Users/bytedance"
-      ]),
-      helperCall(["activate-app", "--bundle-id", "com.mitchellh.ghostty"]),
-      helperCall(["screenshot", "--output", "/tmp/action-shot.png"]),
-      helperCall(["click", "--x", "12", "--y", "34"]),
-      helperCall(["type-text", "--text", "hello"]),
-      helperCall(["press-key", "--key", "enter"]),
-      helperCall([
+      ],
+      ["activate-app", "--bundle-id", "com.mitchellh.ghostty"],
+      ["screenshot", "--output", "/tmp/action-shot.png"],
+      ["click", "--x", "12", "--y", "34"],
+      ["type-text", "--text", "hello"],
+      ["press-key", "--key", "enter"],
+      [
         "press-shortcut",
         "--key",
         "space",
         "--modifiers",
         "control,option,command,shift"
-      ]),
-      helperCall(["scroll", "--delta-x", "0", "--delta-y", "-420"]),
-      helperCall([
+      ],
+      ["scroll", "--delta-x", "0", "--delta-y", "-420"],
+      [
         "drag",
         "--from-x",
         "10",
@@ -193,7 +195,7 @@ describe("DesktopHelperClient", () => {
         "220",
         "--duration-ms",
         "250"
-      ])
+      ]
     ]);
   });
 
@@ -225,13 +227,13 @@ describe("DesktopHelperClient", () => {
       screenshotPath: "/tmp/state.png"
     });
 
-    expect(calls[1]).toEqual(helperCall([
+    expectHelperArgs(calls.slice(1), [[
       "get-app-state",
       "--bundle-id",
       "com.mitchellh.ghostty",
       "--screenshot-output",
       "/tmp/state.png"
-    ]));
+    ]]);
   });
 
   it("parses permission status responses", async () => {
@@ -272,9 +274,7 @@ describe("DesktopHelperClient", () => {
       mainDisplayAsleep: true,
       controllable: false
     });
-    expect(calls).toEqual([
-      helperCall(["desktop-session-status"])
-    ]);
+    expectHelperArgs(calls, [["desktop-session-status"]]);
   });
 
   it("parses OCR labels from screenshot image responses", async () => {
@@ -304,9 +304,7 @@ describe("DesktopHelperClient", () => {
       ]
     });
 
-    expect(calls).toEqual([
-      helperCall(["ocr-image", "--input", "/tmp/ghostty.png"])
-    ]);
+    expectHelperArgs(calls, [["ocr-image", "--input", "/tmp/ghostty.png"]]);
   });
 
   it("reads semantic Finder selection context from the helper", async () => {
@@ -320,9 +318,7 @@ describe("DesktopHelperClient", () => {
 
     await expect(client.getFinderSelection()).resolves.toEqual(createFinderSelectionData());
 
-    expect(calls).toEqual([
-      helperCall(["get-finder-selection"])
-    ]);
+    expectHelperArgs(calls, [["get-finder-selection"]]);
   });
 
   it("reads Finder item layout coordinates from the helper", async () => {
@@ -338,14 +334,14 @@ describe("DesktopHelperClient", () => {
       client.getFinderItemLayout("/tmp/skfiy-finder-fixture", ["photo.png", "Images"])
     ).resolves.toEqual(createFinderItemLayoutData());
 
-    expect(calls).toEqual([
-      helperCall([
+    expectHelperArgs(calls, [
+      [
         "get-finder-item-layout",
         "--folder",
         "/tmp/skfiy-finder-fixture",
         "--items",
         "photo.png,Images"
-      ])
+      ]
     ]);
   });
 
@@ -373,8 +369,8 @@ describe("DesktopHelperClient", () => {
       screenshotPath: "/tmp/observed.png"
     });
 
-    expect(calls).toEqual([
-      helperCall([
+    expectHelperArgs(calls, [
+      [
         "get-app-state",
         "--bundle-id",
         "com.mitchellh.ghostty",
@@ -382,7 +378,7 @@ describe("DesktopHelperClient", () => {
         "54502",
         "--screenshot-output",
         "/tmp/observed.png"
-      ])
+      ]
     ]);
   });
 

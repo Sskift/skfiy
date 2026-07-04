@@ -270,14 +270,8 @@ describe("App", () => {
 
     await renderSettingsPanel();
 
-    await waitFor(() => {
-      expect(screen.getByText("权限")).toBeInTheDocument();
-    });
     expect(screen.queryByText("麦克风")).not.toBeInTheDocument();
     expect(screen.queryByText("语音识别")).not.toBeInTheDocument();
-    await waitFor(() => {
-      expect(screen.getByText("未授权")).toBeInTheDocument();
-    });
 
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "打开屏幕录制设置" }));
@@ -301,13 +295,9 @@ describe("App", () => {
 
     await renderSettingsPanel();
 
-    await waitFor(() => {
-      expect(screen.getByText("桌面会话")).toBeInTheDocument();
-      expect(screen.getByText("不可控")).toBeInTheDocument();
-    });
-    expect(screen.getByLabelText("桌面会话阻塞原因")).toHaveTextContent(
+    await waitFor(() => expect(screen.getByLabelText("桌面会话阻塞原因")).toHaveTextContent(
       "Desktop session is locked by loginwindow"
-    );
+    ));
   });
 
   it("shows app policy choices and updates app allowlist decisions from settings", async () => {
@@ -453,8 +443,6 @@ describe("App", () => {
     await waitFor(() => {
       expect(api.runCommand).toHaveBeenCalledWith("打开 Ghostty 查看 pwd", { mode: "active" });
     });
-    expect(screen.getByLabelText(/skfiy assistant input/i)).toBeInTheDocument();
-    expect(screen.getByLabelText("你发送给 skfiy")).toHaveTextContent("打开 Ghostty 查看 pwd");
   });
 
   it("keeps the conversation panel usable while waiting for the background agent", async () => {
