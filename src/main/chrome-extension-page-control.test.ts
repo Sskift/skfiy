@@ -69,6 +69,39 @@ function createLatestActionCommand(
   };
 }
 
+function createLatestScreenshotCommand(
+  requestId = "popup-screenshot-native-1",
+  pageScreenshot: Record<string, unknown> = {},
+  observedAt = "2026-06-21T10:10:00.100Z"
+) {
+  return {
+    latestCommand: {
+      observedAt,
+      messageType: "skfiy.page.screenshot",
+      requestId,
+      pageScreenshot: {
+        result: "passed",
+        hasDataUrl: true,
+        ...pageScreenshot
+      }
+    }
+  };
+}
+
+function createLatestTabsCommand(requestId: string) {
+  return {
+    latestCommand: {
+      observedAt: "2026-06-21T10:10:01.000Z",
+      messageType: "skfiy.tabs.discover",
+      requestId,
+      pageTabs: {
+        result: "passed",
+        tabs: [{ id: TARGET_TAB_ID, state: "eligible", eligible: true }]
+      }
+    }
+  };
+}
+
 function invokePageControl(
   overrides: Partial<ChromeExtensionPageControlInput> & Pick<ChromeExtensionPageControlInput, "action">
 ) {
@@ -179,17 +212,7 @@ describe("Chrome extension page control invoker", () => {
   });
 
   it("verifies a screenshot command preserved under a later readiness heartbeat", async () => {
-    const io = createReadyPageControlIo({
-      latestCommand: {
-        observedAt: "2026-06-21T10:10:00.100Z",
-        messageType: "skfiy.page.screenshot",
-        requestId: "popup-screenshot-native-1",
-        pageScreenshot: {
-          result: "passed",
-          hasDataUrl: true
-        }
-      }
-    });
+    const io = createReadyPageControlIo(createLatestScreenshotCommand());
 
     const result = await invokePageControl({
       action: "screenshot",
@@ -373,18 +396,11 @@ describe("Chrome extension page control invoker", () => {
   });
 
   it("does not verify a preserved command recorded before the request started", async () => {
-    const io = createReadyPageControlIo({
-      latestCommand: {
-        observedAt: "2026-06-21T10:09:59.999Z",
-        messageType: "skfiy.page.screenshot",
-        requestId: "popup-screenshot-native-old",
-        pageScreenshot: {
-          result: "passed",
-          hasDataUrl: true,
-          dataUrlBytes: 128
-        }
-      }
-    });
+    const io = createReadyPageControlIo(createLatestScreenshotCommand(
+      "popup-screenshot-native-old",
+      { dataUrlBytes: 128 },
+      "2026-06-21T10:09:59.999Z"
+    ));
 
     const result = await invokePageControl({
       action: "screenshot",
@@ -432,18 +448,14 @@ describe("Chrome extension page control invoker", () => {
   });
 
   it("maps preserved screenshot capture permission errors to an actionable blocker", async () => {
-    const io = createReadyPageControlIo({
-      latestCommand: {
-        observedAt: "2026-06-21T10:10:00.100Z",
-        messageType: "skfiy.page.screenshot",
-        requestId: "popup-screenshot-native-1",
-        pageScreenshot: {
-          result: "blocked",
-          reason: "Either the '<all_urls>' or 'activeTab' permission is required.",
-          hasDataUrl: false
-        }
+    const io = createReadyPageControlIo(createLatestScreenshotCommand(
+      "popup-screenshot-native-1",
+      {
+        result: "blocked",
+        reason: "Either the '<all_urls>' or 'activeTab' permission is required.",
+        hasDataUrl: false
       }
-    });
+    ));
 
     const result = await invokePageControl({
       action: "screenshot",
@@ -532,21 +544,7 @@ describe("Chrome extension page control invoker", () => {
     const io = createConnectionIo({
       messageType: "skfiy.page.observe",
       requestId: "page-control-health-popup_wake-1",
-      latestCommand: {
-        observedAt: "2026-06-21T10:10:01.000Z",
-        messageType: "skfiy.tabs.discover",
-        requestId: "tabs-discover-cli-test",
-        pageTabs: {
-          result: "passed",
-          tabs: [
-            {
-              id: 42,
-              state: "eligible",
-              eligible: true
-            }
-          ]
-        }
-      }
+      ...createLatestTabsCommand("tabs-discover-cli-test")
     });
 
     const result = await invokeTabDiscovery({
@@ -582,21 +580,7 @@ describe("Chrome extension page control invoker", () => {
     const io = createConnectionIo({
       messageType: "skfiy.page.observe",
       requestId: "page-control-health-popup_wake-1",
-      latestCommand: {
-        observedAt: "2026-06-21T10:10:01.000Z",
-        messageType: "skfiy.tabs.discover",
-        requestId: "tabs-discover-cli-stale",
-        pageTabs: {
-          result: "passed",
-          tabs: [
-            {
-              id: 42,
-              state: "eligible",
-              eligible: true
-            }
-          ]
-        }
-      }
+      ...createLatestTabsCommand("tabs-discover-cli-stale")
     });
 
     const result = await invokeTabDiscovery({

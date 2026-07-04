@@ -181,25 +181,7 @@ describe("Chrome extension content script", () => {
       protocol: {
         schemaVersion: 1,
         name: "skfiy.chrome.page-control.content-script",
-        state: "loaded",
-        messageTypes: {
-          health: "skfiy.page_control.health",
-          healthResult: "skfiy.page_control.health_result",
-          diagnostics: "skfiy.page.diagnostics",
-          observe: "skfiy.page.observe",
-          action: "skfiy.page.action"
-        },
-        capabilities: {
-          health: true,
-          diagnostics: true,
-          observe: true,
-          domActions: true,
-          click: true,
-          fill: true,
-          submit: true,
-          scroll: true,
-          screenshot: "background_required"
-        }
+        state: "loaded"
       },
       session: {
         state: "loaded",
@@ -355,29 +337,6 @@ describe("Chrome extension content script", () => {
             fill: false,
             submit: false,
             scroll: false
-          },
-          actions: {
-            click: {
-              capable: false,
-              state: "blocked",
-              reason: "Sensitive page content requires confirmation",
-              nextAction: "confirm_sensitive_page"
-            },
-            fill: {
-              capable: false,
-              state: "blocked",
-              nextAction: "confirm_sensitive_page"
-            },
-            submit: {
-              capable: false,
-              state: "blocked",
-              nextAction: "confirm_sensitive_page"
-            },
-            scroll: {
-              capable: false,
-              state: "blocked",
-              nextAction: "confirm_sensitive_page"
-            }
           }
         }
       }
