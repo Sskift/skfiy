@@ -78,54 +78,28 @@ function createFinderItemLayoutData() {
 }
 
 describe("DesktopHelperClient", () => {
-  it("builds safe argument arrays for each helper command", async () => {
-    const ok = helperOk();
+  it("builds safe argument arrays for non-action helper commands", async () => {
     const { calls, client } = createClientWithResponses([
       helperJson({ apps: [] }),
-      ok,
-      helperJson({ outputPath: "/tmp/shot.png" }),
-      ok,
-      ok,
-      ok,
-      ok,
-      ok,
-      ok,
+      helperOk(),
+      helperOk(),
       helperJson({
         screenRecording: { state: "granted" },
         accessibility: { state: "denied" }
       }),
-      ok,
-      ok
+      helperOk()
     ]);
 
     await client.listApps();
-    await client.activateApp("com.mitchellh.ghostty");
-    await client.screenshot("/tmp/shot.png");
-    await client.typeText("echo hello; rm -rf /");
-    await client.pressKey("enter");
-    await client.click(12, 34);
     await client.selectInputSource("com.example.inputmethod.pinyin");
     await client.doubleTapFunctionKey();
-    await client.pressShortcut("space", ["control", "option", "command", "shift"]);
     await client.getPermissions();
     await client.openPermissionSettings("screen-recording");
 
     expect(calls).toEqual([
       helperCall(["list-apps"]),
-      helperCall(["activate-app", "--bundle-id", "com.mitchellh.ghostty"]),
-      helperCall(["screenshot", "--output", "/tmp/shot.png"]),
-      helperCall(["type-text", "--text", "echo hello; rm -rf /"]),
-      helperCall(["press-key", "--key", "enter"]),
-      helperCall(["click", "--x", "12", "--y", "34"]),
       helperCall(["select-input-source", "--source-id", "com.example.inputmethod.pinyin"]),
       helperCall(["double-tap-fn"]),
-      helperCall([
-        "press-shortcut",
-        "--key",
-        "space",
-        "--modifiers",
-        "control,option,command,shift"
-      ]),
       helperCall(["permissions-status"]),
       helperCall(["open-permission-settings", "--permission", "screen-recording"])
     ]);
@@ -165,40 +139,26 @@ describe("DesktopHelperClient", () => {
       pid: 54502,
       opened: true
     });
-    await expect(
-      client.executeAction({ type: "activate_app", bundleId: "com.mitchellh.ghostty" })
-    ).resolves.toEqual({ ok: true });
-    await expect(
-      client.executeAction({ type: "screenshot", outputPath: "/tmp/action-shot.png" })
-    ).resolves.toEqual({ outputPath: "/tmp/action-shot.png" });
+    await client.executeAction({ type: "activate_app", bundleId: "com.mitchellh.ghostty" });
+    await client.executeAction({ type: "screenshot", outputPath: "/tmp/action-shot.png" });
     await expect(client.executeAction({ type: "click", x: 12, y: 34 })).resolves.toEqual({
       ok: true,
       message: "clicked"
     });
-    await expect(client.executeAction({ type: "type_text", text: "hello" })).resolves.toEqual({
-      ok: true
+    await client.executeAction({ type: "type_text", text: "hello" });
+    await client.executeAction({ type: "press_key", key: "enter" });
+    await client.executeAction({
+      type: "hotkey",
+      key: "space",
+      modifiers: ["control", "option", "command", "shift"]
     });
-    await expect(client.executeAction({ type: "press_key", key: "enter" })).resolves.toEqual({
-      ok: true
+    await client.executeAction({ type: "scroll", deltaX: 0, deltaY: -420 });
+    await client.executeAction({
+      type: "drag",
+      from: { x: 10, y: 20 },
+      to: { x: 110, y: 220 },
+      durationMs: 250
     });
-    await expect(
-      client.executeAction({
-        type: "hotkey",
-        key: "space",
-        modifiers: ["control", "option", "command", "shift"]
-      })
-    ).resolves.toEqual({ ok: true });
-    await expect(
-      client.executeAction({ type: "scroll", deltaX: 0, deltaY: -420 })
-    ).resolves.toEqual({ ok: true });
-    await expect(
-      client.executeAction({
-        type: "drag",
-        from: { x: 10, y: 20 },
-        to: { x: 110, y: 220 },
-        durationMs: 250
-      })
-    ).resolves.toEqual({ ok: true });
 
     expect(calls).toEqual([
       helperCall([

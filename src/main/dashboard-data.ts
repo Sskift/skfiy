@@ -158,7 +158,11 @@ export function createDashboardWorkspaceSnapshot({
     io
   });
   const hostPolicy = readWorkspaceChromeHostPolicy(io);
-  const runtimeSnapshot = readWorkspaceRuntimeSnapshot(io, snapshotGeneratedAt);
+  const runtimeSnapshot = createRuntimeState({
+    homeDir: io.homeDir?.(),
+    generatedAt: snapshotGeneratedAt,
+    io
+  });
 
   const snapshot = createDashboardSnapshot({
     generatedAt: snapshotGeneratedAt,
@@ -224,20 +228,6 @@ function readPackageInfo(
       reason: error instanceof Error ? error.message : String(error)
     };
   }
-}
-
-function readWorkspaceRuntimeSnapshot(
-  io: DashboardWorkspaceIo,
-  observedAt: string
-): {
-  currentTurn: Record<string, unknown>;
-  status: Record<string, unknown>;
-} {
-  return createRuntimeState({
-    homeDir: io.homeDir?.(),
-    generatedAt: observedAt,
-    io
-  });
 }
 
 function createDefaultDashboardWorkspaceIo(): DashboardWorkspaceIo {

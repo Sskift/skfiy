@@ -67,9 +67,8 @@ describe("dashboard snapshot data", () => {
         title: "Example Form"
       }
     });
-    expect(JSON.stringify(snapshot)).not.toContain("visibleText");
-    expect(JSON.stringify(snapshot)).not.toContain("page-secret");
-    expect(JSON.stringify(snapshot)).not.toContain("untrusted-payload");
+    const serialized = JSON.stringify(snapshot);
+    expect(serialized).not.toMatch(/visibleText|page-secret|untrusted-payload|private-policy-host\.test|token=/);
     expect(snapshot.runtimeHealth.extension).toMatchObject({
       hostPolicy: {
         state: "configured",
@@ -78,8 +77,6 @@ describe("dashboard snapshot data", () => {
         }
       }
     });
-    expect(JSON.stringify(snapshot)).not.toContain("private-policy-host.test");
-    expect(JSON.stringify(snapshot)).not.toContain("token=");
   });
 
   it("passes through runtime panels and raises live desktop alerts", () => {

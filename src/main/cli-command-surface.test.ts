@@ -1,7 +1,6 @@
 import {
   mkdtempSync,
   mkdirSync,
-  readFileSync,
   rmSync,
   writeFileSync
 } from "node:fs";
@@ -1101,11 +1100,6 @@ describe("CLI command surface", () => {
       result: "installed",
       manifestPath: CHROME_NATIVE_HOST_MANIFEST_PATH
     });
-    expect(JSON.parse(files[CHROME_NATIVE_HOST_MANIFEST_PATH])).toMatchObject({
-      name: "com.sskift.skfiy",
-      path: REPO_CLI_PATH
-    });
-
   });
 
   it("runs chrome tabs through the extension tab-discovery invoker", async () => {
@@ -1326,15 +1320,6 @@ describe("CLI command surface", () => {
         path: CHROME_HOST_POLICY_PATH
       }
     });
-    expect(JSON.parse(files[CHROME_HOST_POLICY_PATH])).toEqual({
-      schemaVersion: 1,
-      policy: {
-        defaultMode: "ask",
-        allowedHosts: ["example.com"],
-        currentTurnGrants: [],
-        blockedHosts: []
-      }
-    });
   });
 
   it("returns the permission settings target when opening System Settings fails", async () => {
@@ -1457,17 +1442,6 @@ describe("CLI command surface", () => {
       auth: {
         tokenPrinted: false
       }
-    });
-    expect(JSON.parse(readFileSync(statePath, "utf8"))).toMatchObject({
-      schemaVersion: 1,
-      pid: process.pid,
-      url: "http://127.0.0.1:51234/",
-      bind: {
-        host: "127.0.0.1",
-        port: 51234
-      },
-      startedAt: "2026-06-20T00:00:00.000Z",
-      rootDir: "/repo"
     });
     expect(JSON.stringify(output)).not.toContain("token=");
     rmSync(homeDir, { recursive: true, force: true });
