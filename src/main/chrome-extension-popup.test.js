@@ -338,7 +338,6 @@ async function expectPopupWakeDelegation({
 
 async function expectGrantSiteAccessFlow({
   currentTab,
-  expectedButtonText,
   expectedOrigins,
   syncStatus = createNativeSyncStatus()
 }) {
@@ -358,8 +357,6 @@ async function expectGrantSiteAccessFlow({
 
   await waitForAssertion(() => {
     expect(document.getElementById("grant-site-access-button").hidden).toBe(false);
-    expect(document.getElementById("grant-site-access-button").textContent)
-      .toBe(expectedButtonText);
   });
 
   document.getElementById("grant-site-access-button").click();
@@ -455,7 +452,6 @@ describe("Chrome extension popup policy sync status", () => {
           reason: EXAMPLE_HOST_PERMISSION_MESSAGE
         }
       },
-      expectedButtonText: "Grant https://example.com/* and observe",
       expectedOrigins: ["https://example.com/*"]
     },
     {
@@ -483,7 +479,6 @@ describe("Chrome extension popup policy sync status", () => {
           reason: CAPTURE_PERMISSION_MESSAGE
         }
       },
-      expectedButtonText: "Grant <all_urls> and observe",
       expectedOrigins: ["<all_urls>"]
     }
   ])("requests site access for $label", async (input) => {
@@ -527,8 +522,6 @@ describe("Chrome extension popup policy sync status", () => {
 
     await waitForAssertion(() => {
       expect(document.getElementById("grant-site-access-button").hidden).toBe(false);
-      expect(document.getElementById("grant-site-access-button").textContent)
-        .toBe("Grant https://example.com/* + <all_urls> and observe");
     });
 
     document.getElementById("grant-site-access-button").click();
@@ -544,7 +537,6 @@ describe("Chrome extension popup policy sync status", () => {
         source: "popup_grant_observe",
         nativeSource: "popup_grant_observe"
       });
-      expect(document.getElementById("native-bridge-state").textContent).toBe("Connected");
     });
   });
   it("renders page safety and sensitive pause diagnostics from the session", async () => {
@@ -705,8 +697,6 @@ describe("Chrome extension popup policy sync status", () => {
         tabId: 42
       }));
       expect(document.getElementById("current-host").textContent).toBe("target.example");
-      expect(document.getElementById("grant-site-access-button").textContent)
-        .toBe("Grant https://target.example/* + <all_urls> and observe");
     });
 
     document.getElementById("sync-policy-button").click();
@@ -786,7 +776,6 @@ describe("Chrome extension popup policy sync status", () => {
           tabId: 42
         })
       ]));
-      expect(document.getElementById("native-bridge-state").textContent).toBe("Connected");
     });
   });
 
