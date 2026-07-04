@@ -95,7 +95,6 @@ function createChromeControl(
     siteAccessLane: "missing",
     capturePermissionLane: "missing",
     screenshotLane: "screenshot needs permission",
-    tabDiscoveryLabel: "ready",
     browserContext: {
       state: "blocked",
       label: "blocked",

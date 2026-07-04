@@ -45,7 +45,7 @@ export function DashboardBrowserSection({ chromeControl, onLoadChromeHostPolicy,
           </div>
           <div className="skfiy-dashboard-card-content">
             <BrowserControlKeyValues chromeControl={chromeControl} />
-            {[chromeControl.reason, chromeControl.browserContext.reason, chromeControl.browserContext.nextAction, chromeControl.nextAction, chromeControl.tabDiscoveryReason]
+            {[chromeControl.reason, chromeControl.browserContext.reason, chromeControl.browserContext.nextAction, chromeControl.nextAction]
               .filter((message): message is string => Boolean(message))
               .map((message, index) => <p key={`${index}-${message}`} className="skfiy-dashboard-muted-message">{message}</p>)}
             {chromeControl.browserContextAccessSteps.length > 0 ? (
@@ -91,18 +91,14 @@ interface DashboardBrowserSectionProps {
 function BrowserControlKeyValues({ chromeControl }: { chromeControl: DashboardChromeControlState }) {
   const rows: Array<[string, ReactNode]> = [
     ["State", <StatusChip tone={chromeControl.tone}>{chromeControl.label}</StatusChip>],
-    ["Extension id", <strong>{chromeControl.extensionId ?? "unknown"}</strong>],
     ["Active tab", <strong>{chromeControl.activeTabLabel}</strong>],
     ["Browser Context", <StatusChip tone={chromeControl.browserContext.tone}>{chromeControl.browserContext.state}</StatusChip>],
-    ["Page title", <strong>{chromeControl.browserContext.title ?? "unknown"}</strong>],
-    ["Page URL", <strong>{chromeControl.browserContext.url ?? "unknown"}</strong>],
     ["Chrome", <strong>{chromeControl.liveConnection}</strong>],
     ["Native host", <strong>{chromeControl.nativeHostState}</strong>],
     ["Script", <strong>{chromeControl.contentScript ?? "unknown"}</strong>],
     ["Site access", <strong>{chromeControl.siteAccessLane}</strong>],
     ["Capture permission", <strong>{chromeControl.capturePermissionLane}</strong>],
     ["Screenshot", <strong>{chromeControl.screenshotLane}</strong>],
-    ["Tab discovery", <strong>{chromeControl.tabDiscoveryLabel}</strong>],
     ["Host policy", <StatusChip tone={chromeControl.hostPolicy.tone}>{chromeControl.hostPolicy.state}</StatusChip>]
   ];
 

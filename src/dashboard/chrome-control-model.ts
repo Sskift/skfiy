@@ -17,7 +17,7 @@ import {
 } from "./dashboard-model-utils";
 
 interface DashboardChromeHostPolicySummary {
-  state: string; reason?: string; source?: string; updatedAt?: string; defaultMode: string; entries: string[]; tone: Tone;
+  state: string; reason?: string; defaultMode: string; entries: string[]; tone: Tone;
 }
 
 type DashboardBrowserContextState = "ready" | "blocked" | "missing" | "stale" | "not-probed";
@@ -45,8 +45,6 @@ export interface DashboardChromeControlState {
   siteAccessLane: string;
   capturePermissionLane: string;
   screenshotLane: string;
-  tabDiscoveryLabel: string;
-  tabDiscoveryReason?: string;
   browserContext: DashboardBrowserContextSummary;
   browserContextAccessSteps: ChromePageControlAccessStep[];
   hostPolicy: DashboardChromeHostPolicySummary;
@@ -80,7 +78,6 @@ export function readChromeControlState(snapshot: DashboardSnapshot): DashboardCh
     ?? readString(extension?.nativeHostState)
     ?? "unknown";
   const screenshotLane = readChromeScreenshotLane(pageControl, capabilities);
-  const tabDiscovery = readChromeTabDiscoverySummary(extension);
   const hostPolicy = readChromeHostPolicySummary(
     readRecord(extension?.hostPolicy)
       ?? readRecord(snapshot.runtimeHealth.chromeHostPolicy)
@@ -122,8 +119,6 @@ export function readChromeControlState(snapshot: DashboardSnapshot): DashboardCh
     siteAccessLane: readChromePermissionLane(chromeHostPermission, capabilities?.observe),
     capturePermissionLane: readChromePermissionLane(chromeCapturePermission, capabilities?.screenshot),
     screenshotLane,
-    tabDiscoveryLabel: tabDiscovery.label,
-    tabDiscoveryReason: tabDiscovery.reason,
     browserContext,
     browserContextAccessSteps,
     hostPolicy
@@ -221,30 +216,6 @@ function readChromePermissionLane(
   return "unknown";
 }
 
-function readChromeTabDiscoverySummary(extension: Record<string, unknown> | undefined): {
-  label: string;
-  reason?: string;
-} {
-  const candidate = [
-    readRecord(extension?.tabDiscovery),
-    readRecord(extension?.pageTabs)
-  ].find(Boolean);
-  if (!candidate) {
-    return { label: "not-probed" };
-  }
-
-  const state = readString(candidate.state)
-    ?? readString(candidate.result)
-    ?? "reported";
-  const tabCount = readRecordArray(candidate.tabs).length;
-  const reason = readString(candidate.reason);
-
-  return {
-    label: tabCount > 0 ? `${state} · ${tabCount} tab${tabCount === 1 ? "" : "s"}` : state,
-    reason
-  };
-}
-
 function readChromeHostPolicySummary(
   hostPolicy: Record<string, unknown> | undefined
 ): DashboardChromeHostPolicySummary {
@@ -255,8 +226,6 @@ function readChromeHostPolicySummary(
   return {
     state,
     reason: readString(hostPolicy?.reason),
-    source: readString(hostPolicy?.source),
-    updatedAt: readString(hostPolicy?.updatedAt),
     defaultMode: readString(policy?.defaultMode) ?? "ask",
     entries,
     tone: state === "invalid" ? "danger" : state === "configured" ? "success" : "warning"
