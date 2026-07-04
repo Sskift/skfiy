@@ -73,7 +73,7 @@ export function readChromeControlState(snapshot: DashboardSnapshot): DashboardCh
   const nativeHostState = readString(nativeHost?.state)
     ?? readString(extension?.nativeHostState)
     ?? "unknown";
-  const screenshotLane = readChromeScreenshotLane(pageControl, capabilities);
+  const screenshotLane = readChromeScreenshotLane(capabilities);
   const hostPolicy = readChromeHostPolicySummary(
     readRecord(extension?.hostPolicy)
       ?? readRecord(snapshot.runtimeHealth.chromeHostPolicy)
@@ -174,10 +174,7 @@ function readChromeExtensionIdFromAllowedOrigins(origins: string[]): string | un
   return undefined;
 }
 
-function readChromeScreenshotLane(
-  pageControl: Record<string, unknown> | undefined,
-  capabilities: Record<string, unknown> | undefined
-): string {
+function readChromeScreenshotLane(capabilities: Record<string, unknown> | undefined): string {
   const screenshot = capabilities?.screenshot;
   const domActions = capabilities?.domActions;
   if (domActions === true && screenshot !== true) {
@@ -185,9 +182,6 @@ function readChromeScreenshotLane(
   }
   if (screenshot === true) {
     return "ready";
-  }
-  if (isChromePageControlUnsupportedPage(pageControl)) {
-    return "blocked";
   }
 
   return "blocked";

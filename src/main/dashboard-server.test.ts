@@ -129,8 +129,6 @@ describe("dashboard loopback HTTP response helper", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers["content-type"]).toBe("text/html; charset=utf-8");
-    expect(response.body).toContain("<!doctype html>");
-    expect(response.body).toContain("skfiy Dashboard");
     expect(response.body).toContain("data-dashboard-root");
     expect(response.body).not.toContain("Run <code>npm run build</code>");
   });

@@ -39,8 +39,6 @@ export interface DashboardSnapshotInput {
 export interface DashboardWorkspaceIo {
   exists: (targetPath: string) => boolean;
   readFile: (targetPath: string) => string;
-  writeFile?: (targetPath: string, content: string) => void;
-  rename?: (fromPath: string, toPath: string) => void;
   readdir: (targetPath: string) => string[];
   stat: (targetPath: string) => { mtimeMs: number };
   homeDir?: () => string | undefined;
@@ -49,7 +47,6 @@ export interface DashboardWorkspaceIo {
   codeSignature?: (appPath: string) => Record<string, unknown>;
   permissions?: (helperPath: string) => Record<string, unknown>;
   desktopSession?: (helperPath: string) => Record<string, unknown>;
-  gitHead?: (rootDir: string) => Record<string, unknown>;
 }
 
 export interface DashboardWorkspaceSnapshotInput {
@@ -234,8 +231,6 @@ function createDefaultDashboardWorkspaceIo(): DashboardWorkspaceIo {
   return {
     exists: (targetPath) => fs.existsSync(targetPath),
     readFile: (targetPath) => fs.readFileSync(targetPath, "utf8"),
-    writeFile: (targetPath, content) => fs.writeFileSync(targetPath, content),
-    rename: (fromPath, toPath) => fs.renameSync(fromPath, toPath),
     readdir: (targetPath) => fs.readdirSync(targetPath),
     stat: (targetPath) => fs.statSync(targetPath),
     homeDir: () => process.env.HOME,

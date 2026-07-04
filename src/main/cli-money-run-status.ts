@@ -72,15 +72,6 @@ export function createMoneyRunReadiness(status: Record<string, unknown>): Record
   };
 }
 
-export function createUnknownMoneyRunStatus(): Record<string, unknown> {
-  return {
-    state: "unknown",
-    session: MONEY_RUN_SESSION_NAME,
-    mutatesSession: false,
-    reason: "money-run tmux supervision has not been probed yet."
-  };
-}
-
 export async function readMoneyRunStatusForStatus(): Promise<Record<string, unknown>> {
   const runTmux: RunTmuxCommand = async (args, options = {}) => {
     try {
