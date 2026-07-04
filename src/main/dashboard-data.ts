@@ -536,7 +536,7 @@ function createUnknownPermissions(): Record<string, string> {
 }
 
 const DASHBOARD_EXTENSION_OUTPUT_FIELDS = ["state", "reason", "liveConnection", "nextAction", "capabilities", "pageSafety", "pageControl", "hostPolicy"] as const;
-const DASHBOARD_EXTENSION_CONNECTION_OUTPUT_FIELDS = ["state", "liveConnection", "path", "reason", "ageSeconds", "observedAt", "launchOrigin", "messageType", "requestId"] as const;
+const DASHBOARD_EXTENSION_CONNECTION_OUTPUT_FIELDS = ["state", "liveConnection", "reason", "ageSeconds"] as const;
 
 function sanitizeDashboardChromeExtensionStatus(
   extension: Record<string, unknown>

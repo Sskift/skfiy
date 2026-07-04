@@ -59,8 +59,7 @@ export function createDashboardAlerts({
       code: "chrome-extension-heartbeat-stale",
       severity: "warning",
       message: "Chrome extension native-message heartbeat is stale.",
-      ...numberFields(connection, ["ageSeconds"]),
-      ...stringFields(connection, ["path", "observedAt"])
+      ...numberFields(connection, ["ageSeconds"])
     });
   } else if (extension?.state === "native-host-installed" && extension?.liveConnection !== "connected") {
     alerts.push({

@@ -520,9 +520,6 @@ describe("CLI command surface", () => {
         allowedOrigins: [`chrome-extension://${extensionId}/`]
       });
       expect(output.extension).toMatchObject({
-        connection: {
-          launchOrigin: `chrome-extension://${extensionId}/`
-        },
         pageControl: {
           nextAction: expect.stringContaining(`--extension-id ${extensionId}`)
         }
@@ -680,8 +677,7 @@ describe("CLI command surface", () => {
         state: "ready"
       },
       connection: {
-        state: "connected",
-        messageType: "skfiy.page.observe"
+        state: "connected"
       }
     });
     const extension = output.extension as Record<string, any>;
@@ -1447,8 +1443,7 @@ describe("CLI command surface", () => {
         state: "connected",
         liveConnection: "connected",
         connection: {
-          state: "connected",
-          messageType: "skfiy.page.observe"
+          state: "connected"
         },
         pageControl: {
           schemaVersion: 1,

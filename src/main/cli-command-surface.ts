@@ -1323,7 +1323,7 @@ function formatBinaryReadinessText(binary: Record<string, unknown> | undefined):
 }
 
 function formatPageControlText(pageControl: Record<string, unknown> | undefined): string {
-  return `state=${readString(pageControl?.state) ?? "unknown"} source=${readString(pageControl?.source) ?? "unknown"}`;
+  return `state=${readString(pageControl?.state) ?? "unknown"}`;
 }
 
 function formatRuntimeSnapshotText(runtimeSnapshot: Record<string, unknown> | undefined): string {
@@ -1936,13 +1936,8 @@ function sanitizeChromeExtensionConnectionForOutput(
   return compactRecord({
     state: readString(connection.state),
     liveConnection: readString(connection.liveConnection),
-    path: readString(connection.path),
     reason: readString(connection.reason),
-    ageSeconds: readNumber(connection.ageSeconds),
-    observedAt: readString(connection.observedAt),
-    launchOrigin: readString(connection.launchOrigin),
-    messageType: readString(connection.messageType),
-    requestId: readString(connection.requestId)
+    ageSeconds: readNumber(connection.ageSeconds)
   });
 }
 

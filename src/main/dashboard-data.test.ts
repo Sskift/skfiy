@@ -138,12 +138,7 @@ describe("dashboard snapshot data", () => {
           connection: {
             state: "stale",
             liveConnection: "stale",
-            path: "/Users/tester/Library/Application Support/skfiy/chrome-extension-connection.json",
-            ageSeconds: 7200,
-            observedAt: "2026-06-19T22:00:00.000Z",
-            launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
-            messageType: "skfiy.page.observe",
-            requestId: "old-request"
+            ageSeconds: 7200
           }
         }
       }
@@ -153,9 +148,7 @@ describe("dashboard snapshot data", () => {
       code: "chrome-extension-heartbeat-stale",
       severity: "warning",
       message: "Chrome extension native-message heartbeat is stale.",
-      ageSeconds: 7200,
-      path: "/Users/tester/Library/Application Support/skfiy/chrome-extension-connection.json",
-      observedAt: "2026-06-19T22:00:00.000Z"
+      ageSeconds: 7200
     });
     expect(snapshot.alerts).toContainEqual({
       code: "chrome-extension-not-connected",
