@@ -1332,9 +1332,7 @@ function formatRuntimeSnapshotText(runtimeSnapshot: Record<string, unknown> | un
   const parts = [
     readString(runtimeSnapshot?.state) ?? "unknown",
     ageSeconds !== undefined ? `age=${ageSeconds}s` : undefined,
-    markerAgeSeconds !== undefined ? `marker-age=${markerAgeSeconds}s` : undefined,
-    readString(runtimeSnapshot?.path) ? `path=${readString(runtimeSnapshot?.path)}` : undefined,
-    readString(runtimeSnapshot?.markerPath) ? `marker=${readString(runtimeSnapshot?.markerPath)}` : undefined
+    markerAgeSeconds !== undefined ? `marker-age=${markerAgeSeconds}s` : undefined
   ].filter(Boolean);
 
   return parts.join(" ");
