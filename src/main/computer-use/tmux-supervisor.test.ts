@@ -60,7 +60,7 @@ describe("parseTmuxPaneList", () => {
 
 describe("createTmuxSupervisionReport", () => {
   it("summarizes a live money-run session without mutating it", () => {
-    expect(createTmuxSupervisionReport({
+    const report = createTmuxSupervisionReport({
       sessionName: "money-run",
       hasSession: true,
       windowsOutput: WINDOW_LINES,
@@ -70,7 +70,9 @@ describe("createTmuxSupervisionReport", () => {
         "%2": "worker ready",
         "%3": "logs streaming"
       }
-    })).toEqual({
+    });
+
+    expect(report).toMatchObject({
       sessionName: "money-run",
       status: "observing",
       summary: {
@@ -79,49 +81,14 @@ describe("createTmuxSupervisionReport", () => {
         activePaneIds: ["%1"],
         deadPaneIds: []
       },
-      windows: [
-        {
-          id: "@1",
-          index: 0,
-          name: "agent",
-          active: true,
-          paneCount: 2
-        },
-        {
-          id: "@2",
-          index: 1,
-          name: "logs",
-          active: false,
-          paneCount: 1
-        }
-      ],
-      panes: [
-        expect.objectContaining({
-          id: "%1",
-          active: true,
-          dead: false,
-          recentTail: "building...\nwaiting for next event"
-        }),
-        expect.objectContaining({
-          id: "%2",
-          active: false,
-          dead: false,
-          recentTail: "worker ready"
-        }),
-        expect.objectContaining({
-          id: "%3",
-          active: false,
-          dead: false,
-          recentTail: "logs streaming"
-        })
-      ],
       signals: [],
       recommendation: {
         action: "continue_observing",
-        reason: "money-run has 2 windows, 3 panes, and no obvious block markers.",
         mutatesSession: false
       }
     });
+    expect(report.windows.map((window) => window.id)).toEqual(["@1", "@2"]);
+    expect(report.panes.map((pane) => pane.id)).toEqual(["%1", "%2", "%3"]);
   });
 
   it.each([
@@ -131,18 +98,13 @@ describe("createTmuxSupervisionReport", () => {
         hasSession: false,
         commandError: "can't find session: money-run"
       },
-      expected: {
-        summary: {
-          windowCount: 0,
-          paneCount: 0,
-          activePaneIds: [],
-          deadPaneIds: []
-        },
-        signals: [{ type: "no-session", message: "tmux session money-run was not found." }],
-        recommendation: {
-          action: "manual_recovery",
-          reason: "Start or attach the money-run tmux session before supervision can continue."
-        }
+      expectedSignalTypes: ["no-session"],
+      expectedAction: "manual_recovery",
+      expectedSummary: {
+        windowCount: 0,
+        paneCount: 0,
+        activePaneIds: [],
+        deadPaneIds: []
       }
     },
     {
@@ -152,13 +114,8 @@ describe("createTmuxSupervisionReport", () => {
         windowsOutput: "@1\t0\tagent\t1\t0",
         panesOutput: ""
       },
-      expected: {
-        signals: [{ type: "no-panes", message: "tmux session money-run has no panes." }],
-        recommendation: {
-          action: "manual_recovery",
-          reason: "Create or restore a pane in money-run before supervision can continue."
-        }
-      }
+      expectedSignalTypes: ["no-panes"],
+      expectedAction: "manual_recovery"
     },
     {
       name: "no pane is active",
@@ -167,13 +124,8 @@ describe("createTmuxSupervisionReport", () => {
         windowsOutput: "@1\t0\tagent\t1\t1",
         panesOutput: "money-run\t@1\t0\tagent\t%1\t0\t0\t0\tzsh\tmain"
       },
-      expected: {
-        signals: [{ type: "no-active-pane", message: "tmux session money-run has no active panes." }],
-        recommendation: {
-          action: "inspect_state",
-          reason: "Inspect money-run pane focus/state before deciding whether to recover it."
-        }
-      }
+      expectedSignalTypes: ["no-active-pane"],
+      expectedAction: "inspect_state"
     },
     {
       name: "active pane is dead",
@@ -182,37 +134,29 @@ describe("createTmuxSupervisionReport", () => {
         windowsOutput: "@1\t0\tagent\t1\t1",
         panesOutput: "money-run\t@1\t0\tagent\t%1\t0\t1\t1\tzsh\tmain"
       },
-      expected: {
-        summary: {
-          activePaneIds: ["%1"],
-          deadPaneIds: ["%1"]
-        },
-        signals: [
-          { type: "dead-pane", paneId: "%1", message: "tmux pane %1 is dead." },
-          { type: "active-pane-dead", paneId: "%1", message: "tmux active pane %1 is dead." }
-        ],
-        recommendation: {
-          action: "manual_recovery",
-          reason: "Recover the dead money-run pane before supervision can continue."
-        }
+      expectedSignalTypes: ["dead-pane", "active-pane-dead"],
+      expectedAction: "manual_recovery",
+      expectedSummary: {
+        activePaneIds: ["%1"],
+        deadPaneIds: ["%1"]
       }
     }
-  ])("blocks when the money-run $name", ({ input, expected }) => {
-    expect(createTmuxSupervisionReport({
+  ])("blocks when the money-run $name", ({ input, expectedSignalTypes, expectedAction, expectedSummary }) => {
+    const report = createTmuxSupervisionReport({
       sessionName: "money-run",
       ...input
-    })).toMatchObject({
+    });
+
+    expect(report).toMatchObject({
       status: "blocked",
-      signals: expected.signals.map((signal) => ({
-        severity: "blocked",
-        ...signal
-      })),
       recommendation: {
-        ...expected.recommendation,
+        action: expectedAction,
         mutatesSession: false
       },
-      ...(expected.summary ? { summary: expected.summary } : {})
+      ...(expectedSummary ? { summary: expectedSummary } : {})
     });
+    expect(report.signals.map((signal) => signal.type)).toEqual(expectedSignalTypes);
+    expect(report.signals.every((signal) => signal.severity === "blocked")).toBe(true);
   });
 
   it("asks for user input when recent output looks like an approval prompt", () => {

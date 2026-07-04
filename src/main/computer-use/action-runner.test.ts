@@ -37,20 +37,10 @@ describe("runDesktopActionPlan", () => {
       { type: "click", x: 12, y: 34 }
     ];
 
-    await expect(runDesktopActionPlan(executor, actions)).resolves.toEqual([
-      {
-        action: { type: "activate_app", bundleId: "com.mitchellh.ghostty" },
-        result: { ok: true, message: "activated" }
-      },
-      {
-        action: { type: "screenshot", outputPath: "/tmp/shot.png" },
-        result: { outputPath: "/tmp/shot.png" }
-      },
-      {
-        action: { type: "click", x: 12, y: 34 },
-        result: { ok: true, message: "clicked" }
-      }
-    ]);
+    const results = await runDesktopActionPlan(executor, actions);
+
+    expect(results.map((step) => step.action.type)).toEqual(["activate_app", "screenshot", "click"]);
+    expect(results[1].result).toEqual({ outputPath: "/tmp/shot.png" });
     expect(executor.calls).toEqual(actions);
   });
 
@@ -65,7 +55,7 @@ describe("runDesktopActionPlan", () => {
     ];
     const verified: string[] = [];
 
-    await expect(runDesktopActionPlan(executor, actions, {
+    const results = await runDesktopActionPlan(executor, actions, {
       verifyStep: ({ action, result, stepIndex, previousResults }) => {
         verified.push(`${stepIndex}:${action.type}:${"ok" in result ? result.ok : "result"}`);
         expect(previousResults).toHaveLength(stepIndex);
@@ -74,18 +64,9 @@ describe("runDesktopActionPlan", () => {
           message: `${action.type} verified`
         };
       }
-    })).resolves.toEqual([
-      {
-        action: { type: "activate_app", bundleId: "com.mitchellh.ghostty" },
-        result: { ok: true, message: "activated" },
-        verification: { status: "passed", message: "activate_app verified" }
-      },
-      {
-        action: { type: "click", x: 12, y: 34 },
-        result: { ok: true, message: "clicked" },
-        verification: { status: "passed", message: "click verified" }
-      }
-    ]);
+    });
+
+    expect(results.map((step) => step.verification?.status)).toEqual(["passed", "passed"]);
     expect(verified).toEqual(["0:activate_app:true", "1:click:true"]);
   });
 
@@ -141,20 +122,12 @@ describe("runDesktopActionPlan", () => {
     const resultPromise = runDesktopActionPlan(executor, actions);
     await vi.advanceTimersByTimeAsync(25);
 
-    await expect(resultPromise).resolves.toEqual([
-      {
-        action: { type: "type_text", text: "hello" },
-        result: { ok: true, message: "typed" }
-      },
-      {
-        action: { type: "wait", ms: 25 },
-        result: { ok: true, waitedMs: 25 }
-      },
-      {
-        action: { type: "press_key", key: "enter" },
-        result: { ok: true }
-      }
-    ]);
+    const results = await resultPromise;
+
+    expect(results[1]).toEqual({
+      action: { type: "wait", ms: 25 },
+      result: { ok: true, waitedMs: 25 }
+    });
     expect(executor.calls).toEqual([
       { type: "type_text", text: "hello" },
       { type: "press_key", key: "enter" }

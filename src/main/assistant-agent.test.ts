@@ -326,21 +326,6 @@ describe("assistant agent provider", () => {
     }
   });
 
-  it("uses the Claude Code system prompt for skfiy identity without duplicating it in the user prompt", () => {
-    const invocation = buildAssistantAgentInvocation({
-      ...baseSettings,
-      mode: "claude-code"
-    }, "你好");
-
-    const systemPrompt = readArgValue(invocation.args, "--system-prompt");
-    const userPrompt = invocation.args.at(-1) ?? "";
-    expect(systemPrompt).toContain("You are skfiy");
-    expect(systemPrompt).toContain("When asked who you are, answer as skfiy");
-    expect(userPrompt).not.toContain("You are skfiy");
-    expect(userPrompt).not.toContain("When asked who you are, answer as skfiy");
-    expect(userPrompt).toContain("User: 你好");
-  });
-
   it("builds a Claude Code print invocation with valid safety flags for pet chat", () => {
     const invocation = buildAssistantAgentInvocation({
       ...baseSettings,

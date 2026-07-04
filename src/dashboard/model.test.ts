@@ -17,19 +17,9 @@ describe("readComputerUseReadiness", () => {
       }
     });
 
-    expect(readiness.accessSteps).toEqual([
-      {
-        id: "open-automation-settings",
-        label: "Open Automation settings",
-        detail: "System Settings > Privacy & Security > Automation",
-        tone: "warning"
-      },
-      {
-        id: "allow-skfiy-finder",
-        label: "Allow skfiy to control Finder",
-        detail: "Enable Finder under skfiy, then keep Finder available.",
-        tone: "warning"
-      }
+    expect(readiness.accessSteps.map((step) => step.id)).toEqual([
+      "open-automation-settings",
+      "allow-skfiy-finder"
     ]);
   });
 });

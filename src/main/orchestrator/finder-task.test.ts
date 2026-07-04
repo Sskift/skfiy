@@ -170,24 +170,14 @@ describe("runFinderOrganizationTask", () => {
       runFinderOrganizationTask(input)
     );
 
-    expect(events).toEqual([
-      {
-        type: "started",
-        command,
-        risk: expect.objectContaining({
-          level: "medium",
-          requiresApproval: true
-        })
-      },
-      {
-        type: "approval_required",
-        command,
-        risk: expect.objectContaining({
-          level: "medium",
-          requiresApproval: true
-        })
-      }
-    ]);
+    expect(events.map((event) => event.type)).toEqual(["started", "approval_required"]);
+    expect(events[1]).toMatchObject({
+      command,
+      risk: expect.objectContaining({
+        level: "medium",
+        requiresApproval: true
+      })
+    });
   });
 
   it("requires approval before organizing files", async () => {

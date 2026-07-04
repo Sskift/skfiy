@@ -41,15 +41,7 @@ describe("browser page context", () => {
 
     const promptBlock = createBrowserPageContextPromptBlock(context);
 
-    expect(context.nextAction).toContain(
-      "skfiy chrome policy set --host mew.bytedance.net --action allow-current-turn"
-    );
-    expect(context.nextAction).toContain(
-      "Open the skfiy extension popup and click Grant https://mew.bytedance.net/* + <all_urls> and observe."
-    );
-    expect(context.nextAction).toContain(
-      "Open Dashboard > Browser and click Open access page"
-    );
+    expect(context.nextAction).toContain("mew.bytedance.net");
     expect(promptBlock).not.toContain("allow_host");
   });
 

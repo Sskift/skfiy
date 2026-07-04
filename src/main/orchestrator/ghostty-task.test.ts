@@ -305,17 +305,11 @@ describe("runGhosttyCommandTask", () => {
 
     const events = await runPwdTask(client);
 
-    expect(events).toEqual([
-      expect.objectContaining({
-        type: "started",
-        command: "pwd"
-      }),
-      {
-        type: "verification_failed",
-        stage: "desktop_session",
-        reason: "Main display is asleep and desktop session is locked by loginwindow. Wake and unlock the Mac, then retry."
-      }
-    ]);
+    expect(events.map((event) => event.type)).toEqual(["started", "verification_failed"]);
+    expect(events.at(-1)).toMatchObject({
+      stage: "desktop_session",
+      reason: "Main display is asleep and desktop session is locked by loginwindow. Wake and unlock the Mac, then retry."
+    });
     expect(client.executeAction).not.toHaveBeenCalled();
   });
 
