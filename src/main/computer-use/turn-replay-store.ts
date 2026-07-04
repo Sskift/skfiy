@@ -118,9 +118,8 @@ export interface TurnReplayStoreOptions {
 }
 
 export function createTurnReplayStore(options: TurnReplayStoreOptions = {}) {
-  let active = false;
   let hasReplay = false;
-  let computerUseEvents: ComputerUseTurnEvent[] = [];
+  let transcript = createEmptyTranscript();
   let timeline: TurnReplayTaskEvent[] = [];
 
   const notifyReplayChanged = () => {
@@ -129,9 +128,8 @@ export function createTurnReplayStore(options: TurnReplayStoreOptions = {}) {
 
   return {
     startTurn(): void {
-      active = true;
       hasReplay = true;
-      computerUseEvents = [];
+      transcript = createEmptyTranscript();
       timeline = [];
       notifyReplayChanged();
     },
@@ -140,11 +138,7 @@ export function createTurnReplayStore(options: TurnReplayStoreOptions = {}) {
         return;
       }
 
-      computerUseEvents = [...computerUseEvents, event];
-
-      if (event.type === "completed") {
-        active = false;
-      }
+      applyComputerUseEvent(transcript, event);
       notifyReplayChanged();
     },
     recordTaskEvent(event: TurnReplayTaskEvent): void {
@@ -154,17 +148,6 @@ export function createTurnReplayStore(options: TurnReplayStoreOptions = {}) {
 
       timeline = [...timeline, { ...event }];
 
-      if (
-        event.status === "completed"
-        || event.status === "failed"
-        || event.status === "denied"
-        || event.status === "blocked"
-        || event.status === "cancelled"
-        || event.status === "needs_confirmation"
-        || event.status === "idle"
-      ) {
-        active = false;
-      }
       notifyReplayChanged();
     },
     getReplay(): TurnReplay | null {
@@ -173,23 +156,33 @@ export function createTurnReplayStore(options: TurnReplayStoreOptions = {}) {
   };
 
   function readReplay(): TurnReplay | null {
-    if (!hasReplay && !active) {
+    if (!hasReplay) {
       return null;
     }
 
     return {
-      transcript: createReplayTranscript(computerUseEvents, timeline),
+      transcript: readReplayTranscript(transcript, timeline),
       timeline: timeline.map((event) => ({ ...event }))
     };
   }
 }
 
-function createReplayTranscript(
-  events: readonly ComputerUseTurnEvent[],
+function createEmptyTranscript(): TurnReplayTranscript {
+  return {
+    approvalRequired: false,
+    outcome: "running"
+  };
+}
+
+function readReplayTranscript(
+  transcript: TurnReplayTranscript,
   timeline: readonly TurnReplayTaskEvent[]
 ): TurnReplayTranscript {
-  const transcript = summarizeComputerUseEvents(events);
   const finalStatus = timeline.at(-1)?.status;
+  const replayTranscript = {
+    ...transcript,
+    ...(transcript.risk ? { risk: { ...transcript.risk } } : {})
+  };
 
   if (
     finalStatus === "failed"
@@ -198,76 +191,70 @@ function createReplayTranscript(
     || finalStatus === "cancelled"
   ) {
     return {
-      ...transcript,
+      ...replayTranscript,
       outcome: finalStatus
     };
   }
 
-  return transcript;
+  return replayTranscript;
 }
 
-function summarizeComputerUseEvents(events: readonly ComputerUseTurnEvent[]): TurnReplayTranscript {
-  const transcript: TurnReplayTranscript = {
-    approvalRequired: false,
-    outcome: "running"
-  };
-
-  for (const event of events) {
-    switch (event.type) {
-      case "started":
-        transcript.command = event.command;
-        transcript.risk = event.risk;
-        break;
-      case "approval_required":
-        transcript.command = event.command;
-        transcript.risk = event.risk;
+function applyComputerUseEvent(
+  transcript: TurnReplayTranscript,
+  event: ComputerUseTurnEvent
+): void {
+  switch (event.type) {
+    case "started":
+      transcript.command = event.command;
+      transcript.risk = event.risk;
+      break;
+    case "approval_required":
+      transcript.command = event.command;
+      transcript.risk = event.risk;
+      transcript.approvalRequired = true;
+      transcript.outcome = "approval_required";
+      break;
+    case "tool_call":
+      transcript.command = event.command;
+      if (event.status === "approval_required") {
         transcript.approvalRequired = true;
         transcript.outcome = "approval_required";
-        break;
-      case "tool_call":
-        transcript.command = event.command;
-        if (event.status === "approval_required") {
-          transcript.approvalRequired = true;
-          transcript.outcome = "approval_required";
-        } else if (event.status === "running" || event.status === "planned") {
-          transcript.outcome = "running";
-        } else {
-          transcript.outcome = event.status;
-        }
-        break;
-      case "approval_decision":
-        transcript.command = event.command;
-        transcript.approvalRequired = true;
-        transcript.approvalState = event.decision;
-        break;
-      case "tool_result":
-        transcript.command = event.command;
+      } else if (event.status === "running" || event.status === "planned") {
+        transcript.outcome = "running";
+      } else {
         transcript.outcome = event.status;
-        break;
-      case "app_activated":
-        transcript.targetApp = event.appName;
-        transcript.targetBundleId = event.bundleId;
-        break;
-      case "session_opened":
-        transcript.targetApp = event.appName;
-        break;
-      case "plan_confirmation_required":
-        transcript.command = event.command;
-        transcript.approvalRequired = true;
-        transcript.outcome = "approval_required";
-        break;
-      case "typing":
-      case "completed":
-        transcript.command = event.command;
-        if (event.type === "completed") {
-          transcript.outcome = "completed";
-        }
-        break;
-      case "verification_failed":
-        transcript.outcome = "verification_failed";
-        break;
-    }
+      }
+      break;
+    case "approval_decision":
+      transcript.command = event.command;
+      transcript.approvalRequired = true;
+      transcript.approvalState = event.decision;
+      break;
+    case "tool_result":
+      transcript.command = event.command;
+      transcript.outcome = event.status;
+      break;
+    case "app_activated":
+      transcript.targetApp = event.appName;
+      transcript.targetBundleId = event.bundleId;
+      break;
+    case "session_opened":
+      transcript.targetApp = event.appName;
+      break;
+    case "plan_confirmation_required":
+      transcript.command = event.command;
+      transcript.approvalRequired = true;
+      transcript.outcome = "approval_required";
+      break;
+    case "typing":
+    case "completed":
+      transcript.command = event.command;
+      if (event.type === "completed") {
+        transcript.outcome = "completed";
+      }
+      break;
+    case "verification_failed":
+      transcript.outcome = "verification_failed";
+      break;
   }
-
-  return transcript;
 }
