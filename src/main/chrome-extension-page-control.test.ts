@@ -223,9 +223,7 @@ describe("Chrome extension page control invoker", () => {
     const opener = vi.fn(async (url: string) => {
       openedUrls.push(url);
     });
-    const io = createReadyPageControlIo({
-      ...createLatestActionCommand("page-control-fill-cli-previous")
-    });
+    const io = createReadyPageControlIo(createLatestActionCommand("page-control-fill-cli-previous"));
 
     const result = await invokePageControl({
       action: "fill",
@@ -360,9 +358,7 @@ describe("Chrome extension page control invoker", () => {
   });
 
   it("verifies preserved command payload for the current request id", async () => {
-    const io = createReadyPageControlIo({
-      ...createLatestActionCommand()
-    });
+    const io = createReadyPageControlIo(createLatestActionCommand());
 
     const result = await invokePageControl({
       action: "fill",

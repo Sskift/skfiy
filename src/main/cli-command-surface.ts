@@ -518,19 +518,8 @@ function sanitizeSensitiveString(value: string): string {
 function isSensitiveFieldName(value: string): boolean {
   const normalized = value.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-  return new Set([
-    "token",
-    "accesstoken",
-    "refreshtoken",
-    "idtoken",
-    "apikey",
-    "authorization",
-    "cookie",
-    "setcookie",
-    "secret",
-    "clientsecret",
-    "password"
-  ]).has(normalized);
+  return /^(?:token|accesstoken|refreshtoken|idtoken|apikey|authorization|cookie|setcookie|secret|clientsecret|password)$/
+    .test(normalized);
 }
 
 function createPermissionSettingsOpenOutput({

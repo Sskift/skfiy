@@ -1,8 +1,7 @@
 import { readRecord } from "./record-utils.js";
 import {
   isDashboardPageControlPolicyBlocked,
-  isDashboardPageControlUncontrollable,
-  readDashboardPageControlStatus
+  isDashboardPageControlUncontrollable
 } from "./dashboard-browser-context-status.js";
 
 type DashboardAlert = Record<string, unknown>;
@@ -19,7 +18,7 @@ export function createDashboardAlerts({
   const extension = readRecord(runtimeHealth.extension);
   const nativeHost = readRecord(runtimeHealth.nativeHost);
   const runtimeSnapshot = readRecord(runtimeHealth.runtimeSnapshot);
-  const pageControl = readDashboardPageControlStatus(runtimeHealth);
+  const pageControl = readRecord(extension?.pageControl) ?? { state: "not-probed" };
   const desktopLocked = desktopSession?.frontmostBundleId === "com.apple.loginwindow"
     || desktopSession?.ioConsoleLocked === true
     || desktopSession?.cgSessionScreenIsLocked === true;

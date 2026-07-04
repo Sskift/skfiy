@@ -358,12 +358,8 @@ export function isDashboardPageControlUncontrollable(
 ): boolean {
   const state = typeof pageControl.state === "string" ? pageControl.state : "";
   const capabilities = readRecord(pageControl.capabilities) ?? {};
-  const blockedStates = new Set([
-    "unavailable",
-    "active_tab_unavailable",
-    "content_script_not_loaded",
-    "not_loaded"
-  ]);
 
-  return blockedStates.has(state) || pageControl.capable === false || !isDashboardPageControlCapable(state, capabilities);
+  return ["unavailable", "active_tab_unavailable", "content_script_not_loaded", "not_loaded"].includes(state)
+    || pageControl.capable === false
+    || !isDashboardPageControlCapable(state, capabilities);
 }

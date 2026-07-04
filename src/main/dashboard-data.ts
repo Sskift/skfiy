@@ -469,9 +469,8 @@ function createPermissionStates(permissions: Record<string, unknown>): Record<st
 function readPermissionState(value: unknown): string {
   const record = readRecord(value);
   const state = record ? record.state ?? readNativePermissionStatus(record) : value;
-  const knownStates = new Set(["granted", "denied", "not-determined", "unknown"]);
 
-  return typeof state === "string" && knownStates.has(state) ? state : "unknown";
+  return typeof state === "string" && ["granted", "denied", "not-determined", "unknown"].includes(state) ? state : "unknown";
 }
 
 function readNativePermissionStatus(record: Record<string, unknown>): string {

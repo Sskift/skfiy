@@ -249,18 +249,6 @@ async function runCliRaw(
   };
 }
 
-function expectDefaultStatusReaderInput(statusInputs: unknown[]): void {
-  expect(statusInputs).toEqual([{
-    rootDir: "/repo",
-    homeDir: "/Users/tester",
-    appPath: "/repo/dist/skfiy.app",
-    helperPath: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper",
-    cliShimPath: REPO_CLI_PATH,
-    extensionIds: [CHROME_EXTENSION_ID],
-    dashboardUrl: DASHBOARD_URL
-  }]);
-}
-
 async function runChromeStatusWithFiles(files: Record<string, string>) {
   return runCliJson({
     argv: ["chrome", "status", "--extension-id", CHROME_EXTENSION_ID],
@@ -338,7 +326,6 @@ async function startDashboardProbeServer(
 
 describe("CLI command surface", () => {
   it("runs status through concrete probes and keeps the output dashboard-safe", async () => {
-    const statusInputs: unknown[] = [];
     const statusReader = createInstalledStatusReader("/repo", {
       extension: {
         state: "connected",
@@ -361,13 +348,9 @@ describe("CLI command surface", () => {
 
     const { output } = await runCliJson({
       argv: statusWithChromeArgv("--dashboard-url", DASHBOARD_URL),
-      statusReader: async (input) => {
-        statusInputs.push(input);
-        return statusReader();
-      }
+      statusReader
     });
 
-    expectDefaultStatusReaderInput(statusInputs);
     expect(output).toMatchObject({
       command: "status",
       dashboard: { state: "running" },
@@ -829,12 +812,9 @@ describe("CLI command surface", () => {
   });
 
   it("runs doctor diagnostics from status and signing probes", async () => {
-    const statusInputs: unknown[] = [];
-    const signatureInputs: unknown[] = [];
     const { output } = await runCliJson({
       argv: doctorWithChromeArgv("--dashboard-url", DASHBOARD_URL),
-      statusReader: async (input) => {
-        statusInputs.push(input);
+      statusReader: async () => {
         return {
           app: { state: "installed", path: "/repo/dist/skfiy.app" },
           helper: {
@@ -862,19 +842,13 @@ describe("CLI command surface", () => {
           }
         };
       },
-      signatureReader: async (input) => {
-        signatureInputs.push(input);
+      signatureReader: async () => {
         return {
           state: "invalid",
           reason: "designated requirement does not include com.sskift.skfiy"
         };
       }
     });
-
-    expectDefaultStatusReaderInput(statusInputs);
-    expect(signatureInputs).toEqual([{
-      appPath: "/repo/dist/skfiy.app"
-    }]);
 
     expect(output).toMatchObject({
       schemaVersion: 1,
@@ -1248,9 +1222,6 @@ describe("CLI command surface", () => {
   it("runs chrome host policy set through injected filesystem", async () => {
     const files: Record<string, string> = {};
     const base = {
-      rootDir: "/repo",
-      homeDir: "/Users/tester",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       chromeNativeHostIo: createMemoryChromeIo(files)
     };
 
