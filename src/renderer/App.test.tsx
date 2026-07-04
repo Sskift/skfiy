@@ -102,7 +102,6 @@ beforeEach(() => {
       .fn<DesktopApi["getDesktopSessionDiagnostics"]>()
       .mockResolvedValue({
         state: "unknown",
-        status: null,
         reason: "Desktop session status is unknown."
       }),
     openPermissionSettings: vi.fn<DesktopApi["openPermissionSettings"]>().mockResolvedValue(
@@ -303,12 +302,6 @@ describe("App", () => {
       .fn<DesktopApi["getDesktopSessionDiagnostics"]>()
       .mockResolvedValue({
         state: "blocked",
-        status: {
-          controllable: false,
-          frontmostBundleId: "com.apple.loginwindow",
-          frontmostLocalizedName: "loginwindow",
-          frontmostProcessIdentifier: 591
-        },
         reason: "Desktop session is locked by loginwindow (pid 591). Unlock the Mac and keep the display awake, then retry."
       });
 

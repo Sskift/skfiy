@@ -117,16 +117,8 @@ interface PermissionSummary {
   accessibility: { state: PermissionState };
 }
 
-interface DesktopSessionStatus {
-  frontmostBundleId?: string;
-  frontmostLocalizedName?: string;
-  frontmostProcessIdentifier?: number;
-  controllable: boolean;
-}
-
 interface DesktopSessionDiagnostics {
   state: DesktopSessionDiagnosticState;
-  status: DesktopSessionStatus | null;
   reason: string;
 }
 
@@ -570,31 +562,7 @@ function isDesktopSessionDiagnostics(value: unknown): value is DesktopSessionDia
   const diagnostics = value as Partial<DesktopSessionDiagnostics>;
   return (
     isDesktopSessionDiagnosticState(diagnostics.state)
-    && (diagnostics.status === null || isDesktopSessionStatus(diagnostics.status))
     && typeof diagnostics.reason === "string"
-  );
-}
-
-function isDesktopSessionStatus(value: unknown): value is DesktopSessionStatus {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-
-  const status = value as Partial<DesktopSessionStatus>;
-  return (
-    typeof status.controllable === "boolean"
-    && (
-      status.frontmostBundleId === undefined
-      || typeof status.frontmostBundleId === "string"
-    )
-    && (
-      status.frontmostLocalizedName === undefined
-      || typeof status.frontmostLocalizedName === "string"
-    )
-    && (
-      status.frontmostProcessIdentifier === undefined
-      || typeof status.frontmostProcessIdentifier === "number"
-    )
   );
 }
 
@@ -656,7 +624,6 @@ function createUnknownPermissionSummary(): PermissionSummary {
 function createUnknownDesktopSessionDiagnostics(): DesktopSessionDiagnostics {
   return {
     state: "unknown",
-    status: null,
     reason: "Desktop session status is unknown."
   };
 }

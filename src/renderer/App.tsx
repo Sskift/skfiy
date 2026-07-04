@@ -140,16 +140,8 @@ export interface PermissionSummary {
   accessibility: { state: PermissionState };
 }
 
-export interface DesktopSessionStatus {
-  frontmostBundleId?: string;
-  frontmostLocalizedName?: string;
-  frontmostProcessIdentifier?: number;
-  controllable: boolean;
-}
-
 export interface DesktopSessionDiagnostics {
   state: DesktopSessionDiagnosticState;
-  status: DesktopSessionStatus | null;
   reason: string;
 }
 
@@ -355,7 +347,6 @@ const UNKNOWN_PERMISSIONS: PermissionSummary = {
 
 const UNKNOWN_DESKTOP_SESSION_DIAGNOSTICS: DesktopSessionDiagnostics = {
   state: "unknown",
-  status: null,
   reason: "Desktop session status is unknown."
 };
 
