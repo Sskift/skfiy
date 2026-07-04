@@ -5,6 +5,16 @@ import type { TurnReplay } from "./computer-use/turn-replay-store.js";
 export const RUNTIME_SNAPSHOT_SCHEMA_VERSION = 1;
 export const RUNTIME_TURN_MARKER_SCHEMA_VERSION = 1;
 const MAX_RUNTIME_SNAPSHOT_TEXT_LENGTH = 500;
+const RUNTIME_OUTCOME_TURN_STATES: Record<string, string> = {
+  approval_required: "approval_required",
+  verification_failed: "needs_confirmation",
+  failed: "failed",
+  completed: "completed",
+  denied: "denied",
+  blocked: "blocked",
+  cancelled: "cancelled"
+};
+const ACTIVE_TURN_STATES = new Set(["planned", "observing", "executing", "running", "approval_required"]);
 
 export interface RuntimeSnapshotIo {
   mkdir: (targetPath: string) => Promise<void>;
@@ -177,32 +187,11 @@ export async function writeRuntimeTurnMarker({
 }
 
 function readTurnStateFromOutcome(outcome: string): string {
-  switch (outcome) {
-    case "approval_required":
-      return "approval_required";
-    case "verification_failed":
-      return "needs_confirmation";
-    case "failed":
-      return "failed";
-    case "completed":
-      return "completed";
-    case "denied":
-      return "denied";
-    case "blocked":
-      return "blocked";
-    case "cancelled":
-      return "cancelled";
-    default:
-      return "executing";
-  }
+  return RUNTIME_OUTCOME_TURN_STATES[outcome] ?? "executing";
 }
 
 function isActiveTurnState(state: string): boolean {
-  return state === "planned"
-    || state === "observing"
-    || state === "executing"
-    || state === "running"
-    || state === "approval_required";
+  return ACTIVE_TURN_STATES.has(state);
 }
 
 function createRuntimeCurrentTurnPanel(

@@ -520,14 +520,9 @@ function completeComputerUseToolCall(
   if (isSameComputerUseToolIdentity(activeComputerUseToolIdentity, identity)) {
     activeComputerUseToolIdentity = null;
   }
-  if (
-    pendingApproval
-    && pendingApproval.turnId === identity.turnId
-    && pendingApproval.toolCallId === identity.toolCallId
-  ) {
+  if (isSameComputerUseToolIdentity(pendingApproval, identity)) {
     pendingApproval = null;
   }
-
 }
 
 function cancelActiveComputerUseToolCall(reason: string): void {

@@ -173,14 +173,13 @@ function applyComputerUseEvent(
 ): void {
   switch (event.type) {
     case "started":
-      transcript.command = event.command;
-      transcript.risk = event.risk;
-      break;
     case "approval_required":
       transcript.command = event.command;
       transcript.risk = event.risk;
-      transcript.approvalRequired = true;
-      transcript.outcome = "approval_required";
+      if (event.type === "approval_required") {
+        transcript.approvalRequired = true;
+        transcript.outcome = "approval_required";
+      }
       break;
     case "tool_call":
       transcript.command = event.command;
@@ -202,10 +201,8 @@ function applyComputerUseEvent(
       transcript.command = event.command;
       transcript.outcome = event.status;
       break;
-    case "app_activated":
-      transcript.targetApp = event.appName;
-      break;
     case "session_opened":
+    case "app_activated":
       transcript.targetApp = event.appName;
       break;
     case "plan_confirmation_required":
