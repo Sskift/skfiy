@@ -447,76 +447,20 @@ function normalizeCliCommand(
 }
 
 function createCliOutput(
-  invocation: CliCommandInvocation,
+  invocation: Extract<CliCommandInvocation, { kind: "commands" }>,
   options: CreateCliOutputOptions = {}
 ): Record<string, unknown> {
   const generatedAt = options.generatedAt ?? new Date().toISOString();
+  const surface = createCliCommandSurface();
 
-  if (invocation.kind === "commands") {
-    const surface = createCliCommandSurface();
-
-    return {
-      schemaVersion: 1,
-      command: invocation.path,
-      generatedAt,
-      result: "available",
-      commandCount: surface.commands.length,
-      surface
-    };
-  }
-
-  if (invocation.kind === "status") {
-    const status = {
-      app: { state: "unknown" },
-      cli: { state: "unknown" },
-      helper: { state: "unknown" },
-      permissions: {
-        screenRecording: "unknown",
-        accessibility: "unknown",
-        finderAutomation: "unknown"
-      },
-      desktopSession: { state: "unknown" },
-      extension: createChromeExtensionStatusWithPageCapabilities({
-        state: "unknown"
-      }, {
-        nativeHost: {
-          state: "unknown",
-          cliShimPath: invocation.options.cliShimPath,
-          extensionIds: invocation.options.extensionIds
-        },
-        context: invocation.options
-      }),
-      nativeHost: {
-        state: "unknown",
-        cliShimPath: invocation.options.cliShimPath,
-        extensionIds: invocation.options.extensionIds
-      },
-      dashboard: invocation.options.dashboardUrl
-        ? { state: "unknown", url: invocation.options.dashboardUrl }
-        : { state: "not-running" },
-      moneyRun: createUnknownMoneyRunStatus()
-    };
-
-    return {
-      schemaVersion: 1,
-      command: "status",
-      generatedAt,
-      ...sanitizeCliStatusForOutput(withStatusReadiness(status, invocation.options))
-    };
-  }
-
-  if (invocation.kind === "doctor") {
-    return {
-      schemaVersion: 1,
-      command: "doctor",
-      generatedAt,
-      result: "not-run",
-      diagnostics: [],
-      nextActions: []
-    };
-  }
-
-  throw new Error("Unsupported CLI invocation.");
+  return {
+    schemaVersion: 1,
+    command: invocation.path,
+    generatedAt,
+    result: "available",
+    commandCount: surface.commands.length,
+    surface
+  };
 }
 
 function sanitizeDashboardUrlForOutput(value: string): string {
@@ -889,7 +833,7 @@ async function runDoctorCli({
 }
 
 function writeCliCommandError(
-  invocation: CliCommandInvocation,
+  invocation: Extract<CliCommandInvocation, { kind: "status" | "doctor" }>,
   generatedAt: string | undefined,
   stdout: SkfiyCliIo,
   stderr: SkfiyCliIo,
@@ -899,7 +843,11 @@ function writeCliCommandError(
 
   stderr.write(`${message}\n`);
   stdout.write(`${JSON.stringify({
-    ...createCliOutput(invocation, { generatedAt }), result: "error", error: message
+    schemaVersion: 1,
+    command: invocation.path,
+    generatedAt: generatedAt ?? new Date().toISOString(),
+    result: "error",
+    error: message
   }, null, 2)}\n`);
   return 1;
 }
