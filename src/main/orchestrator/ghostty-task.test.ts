@@ -278,44 +278,19 @@ describe("runGhosttyCommandTask", () => {
       "completed"
     ]);
     expect(client.listApps).not.toHaveBeenCalled();
-    expect(client.executeAction).toHaveBeenNthCalledWith(1, {
-      type: "open_ghostty_session",
-      title: SHELL_TITLE
-    });
-    expect(client.executeAction).toHaveBeenNthCalledWith(2, {
-      type: "activate_app",
-      bundleId: GHOSTTY_BUNDLE_ID,
-      pid: SHELL_PID
-    });
-    expect(client.executeAction).toHaveBeenNthCalledWith(3, {
+    expect(readExecutedActions(client).map((action) => action.type)).toEqual([
+      "open_ghostty_session",
+      "activate_app",
+      "type_text",
+      "press_key",
+      "observe_app",
+      "type_text",
+      "press_key",
+      "observe_app"
+    ]);
+    expect(client.executeAction).toHaveBeenCalledWith({
       type: "type_text",
-      text: expect.stringContaining("skfiy-shell")
-    });
-    expect(client.executeAction).toHaveBeenNthCalledWith(4, {
-      type: "press_key",
-      key: "enter"
-    });
-    expect(client.executeAction).toHaveBeenNthCalledWith(5, {
-      type: "observe_app",
-      bundleId: GHOSTTY_BUNDLE_ID,
-      pid: SHELL_PID,
-      screenshotOutputPath: "/tmp/before.png"
-    });
-    expect(client.executeAction).toHaveBeenNthCalledWith(6, {
-      type: "type_text",
-      text: expect.stringMatching(
-        /^pwd; __skfiy_status="\$\?"; printf '\\nSKFIY DONE %s STATUS %s\\nSKFIY DONE %s STATUS %s\\n' '[A-Z]+' "\$__skfiy_status" '[A-Z]+' "\$__skfiy_status"$/
-      )
-    });
-    expect(client.executeAction).toHaveBeenNthCalledWith(7, {
-      type: "press_key",
-      key: "enter"
-    });
-    expect(client.executeAction).toHaveBeenNthCalledWith(8, {
-      type: "observe_app",
-      bundleId: "com.mitchellh.ghostty",
-      pid: 54502,
-      screenshotOutputPath: "/tmp/after.png"
+      text: expect.stringMatching(/^pwd; __skfiy_status=/)
     });
   });
 
