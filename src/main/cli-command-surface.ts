@@ -512,16 +512,7 @@ function createCliOutput(
       generatedAt,
       result: "not-run",
       diagnostics: [],
-      nextActions: [],
-      capabilities: {
-        chromeExtensionPageSafety: false,
-        chromeExtensionPageControl: false
-      },
-      statusProbe: {
-        extensionIds: invocation.options.extensionIds,
-        dashboardUrl: invocation.options.dashboardUrl,
-        capabilities: [CHROME_EXTENSION_PAGE_SAFETY_CAPABILITY, CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY]
-      }
+      nextActions: []
     };
   }
 
@@ -1134,10 +1125,6 @@ function createDoctorOutput({
 
   return {
     result: diagnostics.length === 0 ? "ok" : "needs-action",
-    capabilities: {
-      chromeExtensionPageSafety: pageSafety?.capable === true,
-      chromeExtensionPageControl: pageControl?.state === "ready"
-    },
     readiness,
     preflight: {
       runtime: {
@@ -1909,7 +1896,6 @@ function sanitizeChromeExtensionStatusForOutput(
     reason: readString(extension.reason),
     liveConnection: readString(extension.liveConnection),
     nextAction: readString(extension.nextAction),
-    capabilities: readRecord(extension.capabilities),
     pageSafety: readRecord(extension.pageSafety),
     pageControl: readRecord(extension.pageControl),
     hostPolicy: readRecord(extension.hostPolicy),
@@ -1945,7 +1931,6 @@ function createChromeExtensionStatusWithPageCapabilities(
   }
 ): Record<string, unknown> {
   const currentExtension = sanitizeChromeExtensionStatusForOutput(extension);
-  const capabilities = readRecord(extension.capabilities) ?? {};
   const pageSafety = readRecord(extension.pageSafety)
     ?? createChromePageSafetyCapability({
       extensionState: readString(extension.state) ?? "unknown",
@@ -1971,11 +1956,6 @@ function createChromeExtensionStatusWithPageCapabilities(
 
   return {
     ...currentExtension,
-    capabilities: {
-      ...capabilities,
-      pageSafety: pageSafety.capable === true,
-      pageControl: pageControl.state === "ready"
-    },
     pageSafety,
     pageControl
   };

@@ -606,10 +606,6 @@ describe("CLI command surface", () => {
     const statusOutput = statusRun.output as Record<string, any>;
 
     expect(statusOutput.extension).toMatchObject({
-      capabilities: {
-        pageSafety: true,
-        pageControl: false
-      },
       pageSafety: {
         state: "ready"
       },
@@ -623,9 +619,13 @@ describe("CLI command surface", () => {
     });
     expect(doctorRun.output).toMatchObject({
       result: "needs-action",
-      capabilities: {
-        chromeExtensionPageSafety: true,
-        chromeExtensionPageControl: false
+      readiness: {
+        checks: {
+          extension: {
+            pageSafety: { state: "ready" },
+            pageControl: { state: "needs-action" }
+          }
+        }
       },
       diagnostics: expect.arrayContaining([
         expect.objectContaining({
@@ -835,16 +835,18 @@ describe("CLI command surface", () => {
     const statusOutput = statusRun.output as Record<string, any>;
     const doctorOutput = doctorRun.output;
 
-    expect(statusOutput.extension.capabilities).toMatchObject({
-      pageControl: true
-    });
+    expect(statusOutput.extension.pageControl).toMatchObject({ state: "ready" });
     expect(statusOutput.readiness.checks.extension.pageControl).toMatchObject({
       state: "ready"
     });
     expect(doctorOutput).toMatchObject({
       result: "ok",
-      capabilities: {
-        chromeExtensionPageControl: true
+      readiness: {
+        checks: {
+          extension: {
+            pageControl: { state: "ready" }
+          }
+        }
       },
       diagnostics: []
     });
@@ -1393,9 +1395,6 @@ describe("CLI command surface", () => {
       },
       extension: {
         state: "native-host-installed",
-        capabilities: {
-          pageSafety: false
-        },
         pageSafety: {
           state: "needs-action"
         },
