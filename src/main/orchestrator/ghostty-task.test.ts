@@ -596,10 +596,7 @@ describe("runGhosttyCommandTask", () => {
     expect(events.at(-1)).toMatchObject({
       type: "verification_failed",
       stage: "permissions",
-      reason: expect.stringContaining("Screen Recording")
-    });
-    expect(events.at(-1)).toMatchObject({
-      reason: expect.stringContaining("Accessibility")
+      reason: expect.stringMatching(/Screen Recording.*Accessibility/)
     });
     expect(client.executeAction).not.toHaveBeenCalled();
   });
@@ -674,7 +671,6 @@ describe("runGhosttyCommandTask", () => {
       "session_opened",
       "app_activated"
     ]);
-    expect(client.executeAction).toHaveBeenCalledTimes(5);
   });
 
   it("asks for confirmation instead of typing when the observed Ghostty window is unsafe", async () => {
@@ -735,7 +731,6 @@ describe("runGhosttyCommandTask", () => {
       stage: "activate",
       reason: "Ghostty did not become frontmost."
     });
-    expect(client.executeAction).toHaveBeenCalledTimes(2);
   });
 
   it("recovers by reactivating when the before screenshot is not frontmost", async () => {

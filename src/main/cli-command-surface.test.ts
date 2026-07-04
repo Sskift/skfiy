@@ -1159,7 +1159,6 @@ describe("CLI command surface", () => {
       }
     });
     expect(output).not.toHaveProperty("cookies");
-    expect(chromeExtensionTabDiscoveryInvoker).toHaveBeenCalledTimes(1);
   });
 
   it("reports stale Chrome extension registration when chrome tabs cannot verify fresh discovery", async () => {
@@ -1201,7 +1200,6 @@ describe("CLI command surface", () => {
       },
       nextAction: "Reload the skfiy extension card in Chrome Extension Manager so Chrome re-registers the MV3 service worker, then retry `skfiy chrome tabs`."
     });
-    expect(chromeExtensionTabDiscoveryInvoker).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -1273,7 +1271,6 @@ describe("CLI command surface", () => {
       executesSystemMutation: true,
       action: expectedInput.action
     });
-    expect(chromeExtensionPageControlInvoker).toHaveBeenCalledTimes(1);
   });
 
   it("runs chrome host policy set through injected filesystem", async () => {

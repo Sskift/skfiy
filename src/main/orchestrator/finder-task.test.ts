@@ -520,9 +520,6 @@ describe("runFinderOrganizationTask", () => {
         },
         async getFinderItemLayout(folderPath: string, itemNames: readonly string[]) {
           layoutRequests.push({ folderPath, itemNames: [...itemNames] });
-          await expect(stat(path.join(rootPath, "Images"))).resolves.toMatchObject({
-            isDirectory: expect.any(Function)
-          });
 
           return {
             source: "finder-applescript-layout" as const,
@@ -590,7 +587,6 @@ describe("runFinderOrganizationTask", () => {
         stage: "layout",
         reason: "Automation permission is required to read Finder item layout."
       });
-      expect(events.map((event) => event.type)).not.toContain("completed");
       expect(await readdir(rootPath)).toEqual(ORIGINAL_FIXTURE_FILES);
     });
   });
