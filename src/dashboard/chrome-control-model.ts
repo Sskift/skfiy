@@ -55,7 +55,6 @@ export interface DashboardChromeControlState {
 export function readChromeControlState(snapshot: DashboardSnapshot): DashboardChromeControlState {
   const extension = readRecord(snapshot.runtimeHealth.extension);
   const nativeHost = readRecord(snapshot.runtimeHealth.nativeHost);
-  const desktopSession = readRecord(snapshot.runtimeHealth.desktopSession);
   const pageControl = readRecord(extension?.pageControl);
   const activeTab = readRecord(pageControl?.activeTab);
   const capabilities = readRecord(pageControl?.capabilities);
@@ -88,7 +87,6 @@ export function readChromeControlState(snapshot: DashboardSnapshot): DashboardCh
       ?? readRecord(pageControl?.hostPolicy)
   );
   const actionable = isChromeControlActionable({
-    desktopSession,
     extension,
     liveConnection,
     nativeHostState,
@@ -301,14 +299,12 @@ function readChromeHostPolicyEntries(
 
 function isChromeControlActionable({
   capabilities,
-  desktopSession,
   extension,
   liveConnection,
   nativeHostState,
   pageControl
 }: {
   capabilities: Record<string, unknown> | undefined;
-  desktopSession: Record<string, unknown> | undefined;
   extension: Record<string, unknown> | undefined;
   liveConnection: string;
   nativeHostState: string;
@@ -316,12 +312,6 @@ function isChromeControlActionable({
 }): boolean {
   const state = readString(pageControl?.state) ?? "";
   const blockerCodes = readChromePageControlBlockerCodes(pageControl);
-  if (
-    (nativeHostState !== "installed" || liveConnection !== "connected" || readString(extension?.state) === "stale")
-    && isDesktopLockedForChromeRefresh(desktopSession)
-  ) {
-    return false;
-  }
   if (nativeHostState !== "installed" || liveConnection !== "connected" || readString(extension?.state) === "stale") {
     return false;
   }
@@ -361,14 +351,4 @@ function readChromeActionUnavailableReason({
   }
 
   return undefined;
-}
-
-function isDesktopLockedForChromeRefresh(
-  desktopSession: Record<string, unknown> | undefined
-): boolean {
-  return readString(desktopSession?.state) === "blocked"
-    || desktopSession?.mainDisplayAsleep === true
-    || desktopSession?.cgSessionScreenIsLocked === true
-    || desktopSession?.ioConsoleLocked === true
-    || readString(desktopSession?.frontmostBundleId) === "com.apple.loginwindow";
 }
