@@ -224,20 +224,14 @@ describe("dashboard loopback HTTP response helper", () => {
       const payload = JSON.parse(response.body);
 
       expect(response.status).toBe(200);
-      expect(payload.providers.assistant.providers).toMatchObject([
-        {
-          id: "codex",
-          readiness: "chat-ready"
-        },
-        {
-          id: "claude-code",
-          readiness: "auth-or-permission-blocked",
-          lastError: "Not authenticated. Run claude login."
-        },
-        {
-          id: "hermes",
-          readiness: "chat-ready"
-        }
+      expect(payload.providers.assistant.providers.map((provider: Record<string, unknown>) => [
+        provider.id,
+        provider.readiness,
+        provider.lastError
+      ])).toEqual([
+        ["codex", "chat-ready", undefined],
+        ["claude-code", "auth-or-permission-blocked", "Not authenticated. Run claude login."],
+        ["hermes", "chat-ready", undefined]
       ]);
       expect(probeCalls.filter((call) => call.args.includes("--version"))).toHaveLength(3);
       expect(JSON.stringify(payload)).not.toContain("/resolved/");

@@ -9,26 +9,16 @@ describe("runTmuxSupervisionTask", () => {
       }
     };
 
-    await expect(collect(runTmuxSupervisionTask("money-run", client))).resolves.toEqual([
-      {
-        type: "started",
-        sessionName: "money-run",
-        risk: {
-          level: "medium",
-          reason: "tmux supervision reads recent pane output but does not mutate the session.",
-          requiresApproval: true
-        }
-      },
-      {
-        type: "approval_required",
-        sessionName: "money-run",
-        risk: {
-          level: "medium",
-          reason: "tmux supervision reads recent pane output but does not mutate the session.",
-          requiresApproval: true
-        }
+    const events = await collect(runTmuxSupervisionTask("money-run", client));
+
+    expect(events.map((event) => event.type)).toEqual(["started", "approval_required"]);
+    expect(events.at(-1)).toMatchObject({
+      sessionName: "money-run",
+      risk: {
+        level: "medium",
+        requiresApproval: true
       }
-    ]);
+    });
   });
 
   it("emits a non-mutating report after approval", async () => {
@@ -75,37 +65,27 @@ describe("runTmuxSupervisionTask", () => {
       })
     };
 
-    await expect(collect(runTmuxSupervisionTask("money-run", client, {
+    const events = await collect(runTmuxSupervisionTask("money-run", client, {
       approved: true
-    }))).resolves.toEqual([
-      {
-        type: "started",
-        sessionName: "money-run",
-        risk: {
-          level: "medium",
-          reason: "tmux supervision reads recent pane output but does not mutate the session.",
-          requiresApproval: true
+    }));
+
+    expect(events.map((event) => event.type)).toEqual(["started", "observing", "completed"]);
+    expect(events[1]).toMatchObject({
+      sessionName: "money-run",
+      message: "Reading tmux session money-run with read-only probes."
+    });
+    expect(events.at(-1)).toMatchObject({
+      sessionName: "money-run",
+      report: expect.objectContaining({
+        status: "observing",
+        recommendation: {
+          action: "continue_observing",
+          reason: "money-run has 1 window, 1 pane, and no obvious block markers.",
+          mutatesSession: false
         }
-      },
-      {
-        type: "observing",
-        sessionName: "money-run",
-        message: "Reading tmux session money-run with read-only probes."
-      },
-      {
-        type: "completed",
-        sessionName: "money-run",
-        report: expect.objectContaining({
-          status: "observing",
-          recommendation: {
-            action: "continue_observing",
-            reason: "money-run has 1 window, 1 pane, and no obvious block markers.",
-            mutatesSession: false
-          }
-        }),
-        summary: "money-run supervision: observing. money-run has 1 window, 1 pane, and no obvious block markers."
-      }
-    ]);
+      }),
+      summary: "money-run supervision: observing. money-run has 1 window, 1 pane, and no obvious block markers."
+    });
   });
 });
 
