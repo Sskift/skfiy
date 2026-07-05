@@ -214,89 +214,6 @@ async function renderPopupWithMock(mock, url) {
   return import(popupUrl.href);
 }
 
-async function expectPopupWakeDelegation({
-  url,
-  requestId,
-  directive,
-  forbiddenMessageTypes = [],
-  assertMock = () => {}
-}) {
-  const policy = createPolicy();
-  const sentMessages = [];
-  const mock = createPopupChromeMock({
-    policy,
-    onSendMessage: (message) => {
-      sentMessages.push(message);
-      return createPopupStatusResponse({
-        requestId: message.requestId,
-        policy,
-        syncStatus: {
-          state: "synced",
-          source: "native_host",
-          entryCount: 0
-        },
-        diagnostics: {
-          nativeHost: {
-            name: "com.sskift.skfiy",
-            connectionState: "connected"
-          }
-        }
-      });
-    }
-  });
-  await renderPopupWithMock(mock, url);
-  await new Promise((resolve) => setTimeout(resolve, 300));
-
-  expect(sentMessages).toContainEqual(expect.objectContaining({
-    type: PAGE_CONTROL_WAKE,
-    schemaVersion: 1,
-    requestId,
-    directive: expect.objectContaining({
-      wakeId: "1",
-      requestId,
-      targetTabId: 42,
-      ...directive
-    })
-  }));
-  for (const type of forbiddenMessageTypes) {
-    expect(sentMessages.filter((message) => message.type === type)).toEqual([]);
-  }
-  assertMock(mock);
-}
-
-async function expectGrantSiteAccessFlow({
-  currentTab,
-  expectedOrigins
-}) {
-  const policy = createPolicy({
-    allowedHosts: ["example.com"]
-  });
-  const mock = createPopupChromeMock({
-    policy,
-    tab: { id: 8, url: "https://example.com/page" },
-    snapshot: createPopupStatusResponse({
-      policy,
-      diagnostics: { currentTab }
-    })
-  });
-  await renderPopupWithMock(mock);
-
-  await waitForAssertion(() => {
-    expect(document.getElementById("grant-site-access-button").hidden).toBe(false);
-  });
-
-  document.getElementById("grant-site-access-button").click();
-
-  await waitForAssertion(() => {
-    expect(mock.requestPermission).toHaveBeenCalledWith({
-      origins: expectedOrigins
-    });
-    expect(mock.sendMessage).toHaveBeenCalledWith(expect.objectContaining({
-      type: HOST_POLICY_SYNC_REFRESH
-    }));
-  });
-}
-
 afterEach(() => {
   vi.restoreAllMocks();
   delete globalThis.chrome;
@@ -385,8 +302,30 @@ describe("Chrome extension popup policy sync status", () => {
       },
       expectedOrigins: ["<all_urls>"]
     }
-  ])("requests site access for $label", async (input) => {
-    await expectGrantSiteAccessFlow(input);
+  ])("requests site access for $label", async ({ currentTab, expectedOrigins }) => {
+    const policy = createPolicy({ allowedHosts: ["example.com"] });
+    const mock = createPopupChromeMock({
+      policy,
+      tab: { id: 8, url: "https://example.com/page" },
+      snapshot: createPopupStatusResponse({
+        policy,
+        diagnostics: { currentTab }
+      })
+    });
+    await renderPopupWithMock(mock);
+
+    await waitForAssertion(() => {
+      expect(document.getElementById("grant-site-access-button").hidden).toBe(false);
+    });
+
+    document.getElementById("grant-site-access-button").click();
+
+    await waitForAssertion(() => {
+      expect(mock.requestPermission).toHaveBeenCalledWith({ origins: expectedOrigins });
+      expect(mock.sendMessage).toHaveBeenCalledWith(expect.objectContaining({
+        type: HOST_POLICY_SYNC_REFRESH
+      }));
+    });
   });
 
   it("requests host and visible-tab capture permissions in one user gesture and observes after access is granted", async () => {
@@ -480,16 +419,13 @@ describe("Chrome extension popup policy sync status", () => {
 
   it("lets the user manually refresh host policy from the popup", async () => {
     const initialPolicy = createPolicy();
-    const refreshedPolicy = createPolicy({
-      allowedHosts: ["example.com"]
-    });
     const mock = createPopupChromeMock({
       policy: initialPolicy,
       onSendMessage: (message) => {
         if (message.type === HOST_POLICY_SYNC_REFRESH) {
           return createPopupStatusResponse({
             requestId: "popup-refresh",
-            policy: refreshedPolicy,
+            policy: createPolicy({ allowedHosts: ["example.com"] }),
             syncStatus: createNativeSyncStatus()
           });
         }
@@ -643,8 +579,54 @@ describe("Chrome extension popup policy sync status", () => {
       },
       forbiddenMessageTypes: [PAGE_ACTION, NATIVE_MESSAGE]
     }
-  ])("delegates $label wake URLs to the background", async (input) => {
-    await expectPopupWakeDelegation(input);
+  ])("delegates $label wake URLs to the background", async ({
+    url,
+    requestId,
+    directive,
+    forbiddenMessageTypes = [],
+    assertMock = () => {}
+  }) => {
+    const policy = createPolicy();
+    const sentMessages = [];
+    const mock = createPopupChromeMock({
+      policy,
+      onSendMessage: (message) => {
+        sentMessages.push(message);
+        return createPopupStatusResponse({
+          requestId: message.requestId,
+          policy,
+          syncStatus: {
+            state: "synced",
+            source: "native_host",
+            entryCount: 0
+          },
+          diagnostics: {
+            nativeHost: {
+              name: "com.sskift.skfiy",
+              connectionState: "connected"
+            }
+          }
+        });
+      }
+    });
+    await renderPopupWithMock(mock, url);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    expect(sentMessages).toContainEqual(expect.objectContaining({
+      type: PAGE_CONTROL_WAKE,
+      schemaVersion: 1,
+      requestId,
+      directive: expect.objectContaining({
+        wakeId: "1",
+        requestId,
+        targetTabId: 42,
+        ...directive
+      })
+    }));
+    for (const type of forbiddenMessageTypes) {
+      expect(sentMessages.filter((message) => message.type === type)).toEqual([]);
+    }
+    assertMock(mock);
   });
 
   it.each([
