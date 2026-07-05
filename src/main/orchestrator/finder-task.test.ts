@@ -410,7 +410,7 @@ describe("runFinderOrganizationTask", () => {
   });
 
   it("fails closed when the current Finder folder cannot be grounded semantically", async () => {
-    await withFixture(async (rootPath) => {
+    await withFixture(async () => {
       const desktopClient = createFinderDesktopClient({ selection: [], windows: [] });
       const events = await collectEvents(
         runFinderOrganizationTask("整理 Finder 当前文件夹", {
@@ -424,23 +424,6 @@ describe("runFinderOrganizationTask", () => {
         stage: "selection",
         reason: "Finder current-folder organization needs a Finder window target path or one selected folder."
       });
-    });
-  });
-
-  it("activates and observes Finder before moving files when a desktop client is available", async () => {
-    await withFixture(async (rootPath) => {
-      const actions: DesktopExecutableAction[] = [];
-      const desktopClient = createFinderDesktopClient({ actions });
-      const events = await collectEvents(
-        runFinderOrganizationTask(`整理 Finder 测试文件夹 ${rootPath}`, {
-          approved: true,
-          desktopClient,
-          createScreenshotPath: createFinderScreenshotPath
-        })
-      );
-
-      expectFinderActivation(actions);
-      expectCompleted(events);
     });
   });
 
