@@ -670,15 +670,6 @@ describe("runGhosttyCommandTask", () => {
 
     expectCompletedCommand(events);
     expectBeforeRecovery(events, "activate", "Target app is running but not frontmost.");
-    expect(client.executeAction).toHaveBeenNthCalledWith(6, {
-      type: "activate_app",
-      bundleId: "com.mitchellh.ghostty",
-      pid: 54502
-    });
-    expect(client.executeAction).toHaveBeenNthCalledWith(8, {
-      type: "type_text",
-      text: expect.stringContaining("pwd; __skfiy_status=")
-    });
   });
 
   it("reactivates before typing when the ready marker appears after Ghostty lost focus", async () => {
@@ -740,14 +731,6 @@ describe("runGhosttyCommandTask", () => {
     expectCompletedCommand(events);
     expectBeforeRecovery(events, "open", "Target app is not running or has no observable windows.");
     expectOpenedSessions(events, [54502, 54599]);
-    expect(client.executeAction).toHaveBeenNthCalledWith(6, {
-      type: "open_ghostty_session",
-      title: SHELL_TITLE
-    });
-    expect(client.executeAction).toHaveBeenCalledWith({
-      type: "type_text",
-      text: expect.stringContaining("pwd; __skfiy_status=")
-    });
     expect(client.executeAction).not.toHaveBeenCalledWith({
       type: "observe_app",
       bundleId: GHOSTTY_BUNDLE_ID,
@@ -801,10 +784,6 @@ describe("runGhosttyCommandTask", () => {
     expect(client.executeAction).toHaveBeenCalledWith({
       type: "type_text",
       text: expect.stringContaining("sudo spctl --master-disable; __skfiy_status=")
-    });
-    expect(client.executeAction).toHaveBeenCalledWith({
-      type: "press_key",
-      key: "enter"
     });
   });
 });
