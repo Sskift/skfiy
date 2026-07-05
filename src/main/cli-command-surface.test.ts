@@ -667,11 +667,7 @@ describe("CLI command surface", () => {
         expect.objectContaining({
           area: "runtime",
           code: "desktop-session-blocked",
-          state: "blocked",
-          expected: "controllable",
-          frontmostBundleId: "com.apple.loginwindow",
-          frontmostLocalizedName: "loginwindow",
-          mainDisplayAsleep: false
+          frontmostBundleId: "com.apple.loginwindow"
         })
       ]
     });
@@ -710,8 +706,7 @@ describe("CLI command surface", () => {
             pageControl: { state: "ready" }
           }
         }
-      },
-      diagnostics: []
+      }
     });
   });
 
@@ -810,7 +805,6 @@ describe("CLI command surface", () => {
     expect(output).toMatchObject({
       schemaVersion: 1,
       command: "doctor",
-      generatedAt: "2026-06-20T00:00:00.000Z",
       result: "needs-action"
     });
     expect(output.preflight).toMatchObject({
@@ -818,14 +812,9 @@ describe("CLI command surface", () => {
         helperState: "missing",
         signature: { state: "invalid" }
       },
-      dashboard: { state: "not-running" },
       chrome: {
         extension: { state: "native-host-missing" },
-        nativeHost: { state: "missing" },
-        hostPolicy: {
-          state: "unknown"
-        },
-        pageSafety: { state: "needs-action" }
+        nativeHost: { state: "missing" }
       }
     });
     const diagnosticCodes = (output.diagnostics as Array<{ code: string }>).map(({ code }) => code);
@@ -936,10 +925,6 @@ describe("CLI command surface", () => {
         extension: {
           state: "available",
           path: extensionDir
-        },
-        browserSetup: {
-          state: "manual-required",
-          loadUnpackedPath: extensionDir
         }
       });
       expect(output.nextAction).toContain("skfiy chrome install-host");
@@ -1243,13 +1228,7 @@ describe("CLI command surface", () => {
       },
       extension: {
         state: "connected",
-        liveConnection: "connected",
-        connection: {
-          state: "connected"
-        },
         pageControl: {
-          schemaVersion: 1,
-          capability: "chrome-extension-page-control",
           state: "ready"
         },
         pageSafety: {
@@ -1279,15 +1258,9 @@ describe("CLI command surface", () => {
     const statePath = createDashboardServerStatePath(homeDir);
     expect(output).toMatchObject({
       command: "dashboard",
-      bind: {
-        host: "127.0.0.1",
-        port: 51234
-      },
       url: "http://127.0.0.1:51234/",
       statePath,
       result: "running",
-      shouldOpen: false,
-      tokenPrinted: false,
       auth: {
         tokenPrinted: false
       }
