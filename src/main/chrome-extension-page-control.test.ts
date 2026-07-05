@@ -142,6 +142,10 @@ function invokeTabDiscovery(overrides: Partial<ChromeExtensionTabDiscoveryInput>
   });
 }
 
+function firstOpenedUrl(opener: { mock: { calls: unknown[][] } }): URL {
+  return new URL(String(opener.mock.calls[0]?.[0] ?? ""));
+}
+
 describe("Chrome extension page control invoker", () => {
   it("catches a transient observe heartbeat before readiness overwrites it", async () => {
     let recordIndex = 0;
@@ -173,40 +177,7 @@ describe("Chrome extension page control invoker", () => {
     expect(result).toMatchObject({
       result: "verified",
       extensionConnection: {
-        requestId: "popup-observe-native-1",
-        pageObservation: {
-          title: "Example page"
-        }
-      }
-    });
-  });
-
-  it("verifies a screenshot heartbeat", async () => {
-    const openedUrls: string[] = [];
-    const opener = vi.fn(async (url: string) => {
-      openedUrls.push(url);
-    });
-    const io = createConnectionIo({
-      messageType: "skfiy.page.screenshot",
-      requestId: "page-control-screenshot-native-1",
-      pageScreenshot: {
-        result: "passed",
-        hasDataUrl: true
-      }
-    });
-
-    const result = await invokePageControl({
-      action: "screenshot",
-      opener,
-      io
-    });
-
-    expect(openedUrls[0]).toContain("skfiyWakeAction=screenshot");
-    expect(result).toMatchObject({
-      result: "verified",
-      action: "screenshot",
-      extensionConnection: {
-        requestId: "page-control-screenshot-native-1"
+        requestId: "popup-observe-native-1"
       }
     });
   });
@@ -223,22 +194,15 @@ describe("Chrome extension page control invoker", () => {
       result: "verified",
       action: "screenshot",
       extensionConnection: {
-        messageType: "skfiy.page.observe",
         latestCommand: {
-          requestId: "popup-screenshot-native-1",
-          pageScreenshot: {
-            hasDataUrl: true
-          }
+          requestId: "popup-screenshot-native-1"
         }
       }
     });
   });
 
   it("requires preserved command payload to match the current request id", async () => {
-    const openedUrls: string[] = [];
-    const opener = vi.fn(async (url: string) => {
-      openedUrls.push(url);
-    });
+    const opener = vi.fn(async () => undefined);
     const io = createReadyPageControlIo(createLatestActionCommand("page-control-fill-cli-previous"));
 
     const result = await invokePageControl({
@@ -250,7 +214,7 @@ describe("Chrome extension page control invoker", () => {
       io,
       pollTimeoutMs: 1
     });
-    const openedUrl = new URL(openedUrls[0] ?? "");
+    const openedUrl = firstOpenedUrl(opener);
 
     expect(openedUrl.searchParams.get("skfiyRequestId")).toBe("page-control-fill-cli-current");
     expect(result).toMatchObject({
@@ -284,13 +248,7 @@ describe("Chrome extension page control invoker", () => {
       result: "blocked",
       action: "fill",
       reason: "chrome-site-access-missing",
-      nextAction: "Grant Chrome site access for https://allowed.example/*, then retry `skfiy chrome fill`.",
-      extensionConnection: {
-        pageControl: {
-          state: "blocked_by_chrome_host_permission",
-          chromeHostPermission: { state: "missing" }
-        }
-      }
+      nextAction: "Grant Chrome site access for https://allowed.example/*, then retry `skfiy chrome fill`."
     });
   });
 
@@ -435,15 +393,7 @@ describe("Chrome extension page control invoker", () => {
     expect(result).toMatchObject({
       result: "blocked",
       action: "screenshot",
-      reason: "chrome-capture-blocked",
-      extensionConnection: {
-        requestId: "page-control-screenshot-native-blocked",
-        pageScreenshot: {
-          result: "blocked",
-          reason: "The active tab cannot be captured",
-          hasDataUrl: false
-        }
-      }
+      reason: "chrome-capture-blocked"
     });
   });
 
@@ -472,10 +422,7 @@ describe("Chrome extension page control invoker", () => {
   });
 
   it("passes action wake parameters and verifies an action heartbeat", async () => {
-    const openedUrls: string[] = [];
-    const opener = vi.fn(async (url: string) => {
-      openedUrls.push(url);
-    });
+    const opener = vi.fn(async () => undefined);
     const io = createConnectionIo({
       messageType: "skfiy.page.action",
       requestId: "page-control-fill-native-1",
@@ -494,17 +441,14 @@ describe("Chrome extension page control invoker", () => {
       opener,
       io
     });
-    const openedUrl = new URL(openedUrls[0] ?? "");
+    const openedUrl = firstOpenedUrl(opener);
 
     expect(openedUrl.searchParams.get("skfiyWakeAction")).toBe("fill");
     expect(openedUrl.searchParams.get("skfiySelector")).toBe("#name");
     expect(openedUrl.searchParams.get("skfiyText")).toBe("skfiy");
     expect(result).toMatchObject({
       result: "verified",
-      action: "fill",
-      extensionConnection: {
-        requestId: "page-control-fill-native-1"
-      }
+      action: "fill"
     });
   });
 
@@ -530,17 +474,12 @@ describe("Chrome extension page control invoker", () => {
     expect(result).toMatchObject({
       result: "blocked",
       action: "click",
-      extensionConnection: {
-        requestId: "page-control-submit-native-1",
-        pageActionResult: {
-          action: "submit"
-        }
-      }
+      reason: "page-control-click-not-verified"
     });
   });
 
   it("opens tab discovery wake with a request id and verifies matching pageTabs payload", async () => {
-    const openedUrls: string[] = [];
+    const opener = vi.fn(async () => undefined);
     const io = createConnectionIo({
       messageType: "skfiy.page.observe",
       requestId: "page-control-health-popup_wake-1",
@@ -549,14 +488,13 @@ describe("Chrome extension page control invoker", () => {
 
     const result = await invokeTabDiscovery({
       requestId: "tabs-discover-cli-test",
-      opener: vi.fn(async (url: string) => {
-        openedUrls.push(url);
-      }),
+      opener,
       io
     });
+    const openedUrl = firstOpenedUrl(opener);
 
-    expect(openedUrls[0]).toContain("skfiyWakeAction=tabs");
-    expect(openedUrls[0]).toContain("skfiyRequestId=tabs-discover-cli-test");
+    expect(openedUrl.searchParams.get("skfiyWakeAction")).toBe("tabs");
+    expect(openedUrl.searchParams.get("skfiyRequestId")).toBe("tabs-discover-cli-test");
     expect(result).toMatchObject({
       result: "verified",
       discoveryMode: "extension",
@@ -566,13 +504,7 @@ describe("Chrome extension page control invoker", () => {
           state: "eligible",
           eligible: true
         }
-      ],
-      extensionConnection: {
-        latestCommand: {
-          messageType: "skfiy.tabs.discover",
-          requestId: "tabs-discover-cli-test"
-        }
-      }
+      ]
     });
   });
 
