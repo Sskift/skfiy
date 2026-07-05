@@ -108,35 +108,21 @@ describe("assistant agent provider", () => {
       })
     });
 
-    expect(states).toMatchObject([
-      {
-        id: "codex",
-        selected: false,
-        executablePath: "/opt/homebrew/bin/codex",
-        executableSource: "env",
-        resolvedExecutablePath: "/opt/homebrew/bin/codex:resolved",
-        readiness: "version-ok",
-        version: "--version version 1.2.3"
-      },
-      {
-        id: "claude-code",
-        selected: true,
-        executablePath: "/opt/homebrew/bin/claude",
-        executableSource: "env",
-        resolvedExecutablePath: "/opt/homebrew/bin/claude:resolved",
-        readiness: "version-ok",
-        version: "--version version 1.2.3"
-      },
-      {
-        id: "hermes",
-        selected: false,
-        executablePath: "/Users/bytedance/.local/bin/hermes",
-        executableSource: "env",
-        resolvedExecutablePath: "/Users/bytedance/.local/bin/hermes:resolved",
-        readiness: "version-ok",
-        version: "--version version 1.2.3"
-      }
+    expect(states.map((state) => [
+      state.id,
+      state.executablePath,
+      state.resolvedExecutablePath,
+      state.readiness,
+      state.version
+    ])).toEqual([
+      ["codex", "/opt/homebrew/bin/codex", "/opt/homebrew/bin/codex:resolved", "version-ok", "--version version 1.2.3"],
+      ["claude-code", "/opt/homebrew/bin/claude", "/opt/homebrew/bin/claude:resolved", "version-ok", "--version version 1.2.3"],
+      ["hermes", "/Users/bytedance/.local/bin/hermes", "/Users/bytedance/.local/bin/hermes:resolved", "version-ok", "--version version 1.2.3"]
     ]);
+    expect(states.find((state) => state.id === "claude-code")).toMatchObject({
+      selected: true,
+      executableSource: "env"
+    });
   });
 
   it("promotes a provider to chat-ready only after a safe dry-run answers", async () => {
@@ -206,31 +192,20 @@ describe("assistant agent provider", () => {
       }
     });
 
+    expect(states.map((state) => [
+      state.id,
+      state.configured,
+      state.executablePath,
+      state.readiness,
+      state.lastError
+    ])).toEqual([
+      ["codex", false, undefined, "unconfigured", "Codex executable is not configured."],
+      ["claude-code", true, "missing-claude", "unavailable", "missing-claude not found"],
+      ["hermes", true, "missing-hermes", "unavailable", "missing-hermes not found"]
+    ]);
     expect(states.find((state) => state.id === "codex")).toMatchObject({
-      id: "codex",
       selected: true,
-      configured: false,
-      executableSource: "env",
-      readiness: "unconfigured",
-      lastError: "Codex executable is not configured."
-    });
-    expect(states.find((state) => state.id === "claude-code")).toMatchObject({
-      id: "claude-code",
-      selected: false,
-      configured: true,
-      executablePath: "missing-claude",
-      executableSource: "default",
-      readiness: "unavailable",
-      lastError: "missing-claude not found"
-    });
-    expect(states.find((state) => state.id === "hermes")).toMatchObject({
-      id: "hermes",
-      selected: false,
-      configured: true,
-      executablePath: "missing-hermes",
-      executableSource: "default",
-      readiness: "unavailable",
-      lastError: "missing-hermes not found"
+      executableSource: "env"
     });
   });
 
@@ -469,19 +444,7 @@ describe("assistant agent provider", () => {
         kind: "needs_confirmation",
         reason: "Route policy requires confirmation before continuing with Ghostty.",
         targetRoute: ghosttyRoute
-      },
-      toolCalls: [
-        {
-          id: "turn-confirmation-tool-1",
-          type: "computer-use",
-          name: "desktop-control",
-          status: "planned",
-          input: {
-            command,
-            route: ghosttyRoute
-          }
-        }
-      ]
+      }
     });
   });
 

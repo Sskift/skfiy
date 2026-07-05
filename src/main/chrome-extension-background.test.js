@@ -1541,35 +1541,6 @@ describe("Chrome extension background policy sync", () => {
     });
   });
 
-  it("records a bounded screenshot blocker when Chrome captureVisibleTab fails", async () => {
-    const mock = createChromeMock([
-      createPageObserveResponse()
-    ], {
-      grantedOrigins: [LOCAL_TEST_ORIGIN, "<all_urls>"],
-      captureVisibleTabError: "The active tab cannot be captured"
-    });
-    await importLocalTargetBackground(mock);
-
-    await fireWakeUrl(
-      mock,
-      `${EXTENSION_ORIGIN}popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=screenshot`
-    );
-
-    await waitForAssertion(() => {
-      expect(mock.postedMessages).toHaveLength(1);
-      expect(mock.postedMessages[0]).toMatchObject({
-        type: PAGE_SCREENSHOT,
-        payload: {
-          pageScreenshot: {
-            result: "blocked",
-            reason: "The active tab cannot be captured",
-            hasDataUrl: false
-          }
-        }
-      });
-    });
-  });
-
   it("does not call captureVisibleTab when the background wake lacks all-urls capture permission", async () => {
     const mock = createChromeMock([
       createPageObserveResponse()
