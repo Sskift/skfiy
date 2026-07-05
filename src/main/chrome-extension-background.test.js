@@ -267,8 +267,7 @@ function createChromeMock(nativeResponses = [], options = {}) {
       version: "0.0.1",
       minimum_chrome_version: "116",
       permissions: ["activeTab", "nativeMessaging", "scripting", "storage", "tabs"],
-      optional_host_permissions: ["http://*/*", "https://*/*"],
-      ...(options.manifest ?? {})
+      optional_host_permissions: ["http://*/*", "https://*/*"]
     })),
     connectNative: vi.fn(() => {
       const onMessage = createEvent();
@@ -397,12 +396,7 @@ function createChromeMock(nativeResponses = [], options = {}) {
           }
           return undefined;
         }),
-        captureVisibleTab: vi.fn(async () => {
-          if (options.captureVisibleTabError) {
-            throw new Error(options.captureVisibleTabError);
-          }
-          return options.captureVisibleTabDataUrl;
-        })
+        captureVisibleTab: vi.fn(async () => options.captureVisibleTabDataUrl)
       },
       scripting: {
         executeScript: vi.fn()

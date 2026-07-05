@@ -88,8 +88,7 @@ function createPopupStatusResponse({
 
 function createPopupChromeMock(options = {}) {
   const storage = {
-    skfiyHostPolicy: options.policy ?? createPolicy(),
-    lastSensitivePause: options.sensitivePause
+    skfiyHostPolicy: options.policy ?? createPolicy()
   };
   const tab = options.tab ?? { id: 1, url: "https://example.com/page" };
   const sendMessage = vi.fn(async (message) => {
@@ -98,7 +97,7 @@ function createPopupChromeMock(options = {}) {
     }
     return options.snapshot;
   });
-  const requestPermission = vi.fn(async () => options.permissionGranted ?? true);
+  const requestPermission = vi.fn(async () => true);
 
   return {
     chrome: {
