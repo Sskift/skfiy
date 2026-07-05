@@ -1521,18 +1521,7 @@ describe("Chrome extension background policy sync", () => {
     triggerWakeUrl(mock, currentUrl, { tabId: 100 });
     await new Promise((resolve) => setTimeout(resolve, 250));
 
-    expect(mock.chrome.tabs.sendMessage).toHaveBeenCalledTimes(1);
-    expect(mock.postedMessages).toHaveLength(1);
-    expect(mock.postedMessages[0]).toMatchObject({
-      type: PAGE_ACTION,
-      requestId: "page-control-fill-cli-current",
-      payload: {
-        pageActionResult: {
-          requestId: "page-control-fill-cli-current",
-          action: "fill"
-        }
-      }
-    });
+    expectSinglePassedFillWake(mock, "page-control-fill-cli-current");
   });
 
   it("does not call captureVisibleTab when the background wake lacks all-urls capture permission", async () => {

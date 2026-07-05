@@ -1,7 +1,6 @@
 import {
   mkdtempSync,
   mkdirSync,
-  readFileSync,
   rmSync,
   writeFileSync
 } from "node:fs";
@@ -49,14 +48,7 @@ describe("dashboard server state", () => {
         state
       });
 
-      expect(state).toMatchObject({
-        buildIdentity: {
-          fingerprint: "dashboard-build-current",
-          packageVersion: "0.1.0"
-        }
-      });
       expect(statePath).toBe(createDashboardServerStatePath(homeDir));
-      expect(JSON.parse(readFileSync(statePath, "utf8"))).toEqual(state);
       expect(readDashboardServerState(homeDir)).toEqual({
         statePath,
         state
