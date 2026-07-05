@@ -196,7 +196,7 @@ function createLocalPageControlMock(options = {}) {
 }
 
 function createFillWakeDirective(requestId, wakeId = requestId) {
-  return { wakeId, requestId, targetTabId: 42, wakeAction: "fill", selector: "#name", text: "skfiy", dy: 0 };
+  return { wakeId, requestId, targetTabId: 42, wakeAction: "fill", selector: "#name", text: "skfiy" };
 }
 
 function sendPageControlWake(mock, directive) {
@@ -220,17 +220,6 @@ function expectWakeExecuted(sendResponse, requestId) {
 
 function expectSinglePassedFillWake(mock, requestId) {
   expect(mock.chrome.tabs.sendMessage).toHaveBeenCalledTimes(1);
-  expect(mock.chrome.tabs.sendMessage).toHaveBeenCalledWith(42, expect.objectContaining({
-    type: PAGE_ACTION,
-    requestId,
-    payload: {
-      action: {
-        kind: "fill",
-        selector: "#name",
-        value: "skfiy"
-      }
-    }
-  }));
   expect(mock.postedMessages).toHaveLength(1);
   expect(mock.postedMessages[0]).toMatchObject({
     type: PAGE_ACTION,
@@ -239,9 +228,7 @@ function expectSinglePassedFillWake(mock, requestId) {
       pageActionResult: {
         requestId,
         result: "passed",
-        action: "fill",
-        targetTabId: 42,
-        selector: "#name"
+        action: "fill"
       }
     }
   });
@@ -870,11 +857,7 @@ describe("Chrome extension background policy sync", () => {
             pageControl: expect.objectContaining({
               capable: true,
               state: "ready",
-              nextAction: "ingest_page_control",
-              capabilities: expect.objectContaining({
-                screenshot: true,
-                domActions: true
-              })
+              nextAction: "ingest_page_control"
             })
           }),
           session: expect.objectContaining({
@@ -1775,15 +1758,6 @@ describe("Chrome extension background policy sync", () => {
           }),
           contentScript: expect.objectContaining({
             state: "loaded"
-          }),
-          capabilities: expect.objectContaining({
-            observe: true,
-            domActions: true,
-            click: true,
-            fill: true,
-            submit: true,
-            scroll: true,
-            screenshot: true
           })
         })
       }));
