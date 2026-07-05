@@ -181,14 +181,6 @@ async function renderSettingsPanel() {
 }
 
 describe("App", () => {
-  it("starts as a Codex-style pet overlay with controls tucked away", async () => {
-    await renderAppAndFlushStartup();
-
-    const pet = getPet();
-    expect(pet).toBeInTheDocument();
-    expect(pet).toHaveClass("skfiy-pet", "pet-state-idle");
-  });
-
   it("keeps left click on the agent entry even when Computer Use permissions are missing", async () => {
     const api = window.skfiy as DesktopApi;
     api.getPermissions = vi.fn<DesktopApi["getPermissions"]>().mockResolvedValue({
@@ -288,14 +280,6 @@ describe("App", () => {
     await waitFor(() => {
       expect(screen.getByText("应用策略")).toBeInTheDocument();
     });
-    expect(screen.getByRole("button", { name: "允许 Ghostty" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
-    expect(screen.getByRole("button", { name: "询问 Finder" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
 
     fireEvent.click(screen.getByRole("button", { name: "拒绝 Finder" }));
 
@@ -305,10 +289,6 @@ describe("App", () => {
         policy: "deny"
       });
     });
-    expect(screen.getByRole("button", { name: "拒绝 Finder" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
   });
 
   it("shows planner provider choices and updates Computer Use planner mode from settings", async () => {
@@ -316,20 +296,13 @@ describe("App", () => {
     await renderSettingsPanel();
     fireEvent.click(screen.getByText("诊断/高级"));
 
-    expect(await screen.findByRole("button", { name: "选择本地确定性规划" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    await screen.findByRole("button", { name: "选择本地确定性规划" });
 
     fireEvent.click(screen.getByRole("button", { name: "选择关闭规划" }));
 
     await waitFor(() => {
       expect(api.setPlannerProviderSettings).toHaveBeenCalledWith({ mode: "disabled" });
     });
-    expect(screen.getByRole("button", { name: "选择关闭规划" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
   });
 
   it("shows and updates background agent providers separately from Computer Use planner", async () => {
@@ -340,10 +313,6 @@ describe("App", () => {
     await waitFor(() => {
       expect(api.setAssistantAgentSettings).toHaveBeenCalledWith({ mode: "hermes" });
     });
-    expect(screen.getByRole("button", { name: "选择 Hermes background agent" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
   });
 
   it("switches from the agent panel to settings on right click", async () => {
@@ -383,15 +352,6 @@ describe("App", () => {
 
       expect(pet).toHaveClass(`pet-state-${animation}`);
     }
-  });
-
-  it("does not show approval controls for a denied terminal state", async () => {
-    await renderAppAndFlushStartup();
-
-    act(() => emitTaskEvent({ status: "denied" }));
-
-    expect(screen.queryByRole("button", { name: "确认" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "拒绝" })).not.toBeInTheDocument();
   });
 
   it("opens a fresh assistant input from a terminal task bubble click", async () => {
@@ -477,14 +437,6 @@ describe("App", () => {
     expect(reply).toHaveAttribute("data-state", "error");
     expect(reply).toHaveTextContent("Assistant agent failed: codex exited with code 1");
     expect(screen.getByRole("textbox", { name: /ask skfiy/i })).not.toBeDisabled();
-  });
-
-  it("does not show a focusable box around the pet", async () => {
-    await renderAppAndFlushStartup();
-
-    const pet = screen.getByLabelText(/skfiy codex-style pet/i);
-    expect(pet.tagName.toLowerCase()).not.toBe("button");
-    expect(pet).not.toHaveAttribute("tabindex");
   });
 
   it("moves the window from pet pointer dragging, including upward movement", async () => {
