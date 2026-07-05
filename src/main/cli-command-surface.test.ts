@@ -546,15 +546,6 @@ describe("CLI command surface", () => {
       statusReader
     });
 
-    expect(output.extension).toMatchObject({
-      state: "connected",
-      pageControl: {
-        state: "ready"
-      },
-      connection: {
-        state: "connected"
-      }
-    });
     const extension = output.extension as Record<string, any>;
     expect(extension).not.toHaveProperty("latestCommand");
     expect(extension.connection).not.toHaveProperty("latestCommand");

@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { selectCommandRoute } from "./task-routing";
 
+const GHOSTTY_ROUTE = { kind: "ghostty" as const, bundleId: "com.mitchellh.ghostty" };
+
 describe("selectCommandRoute", () => {
   it.each([
     ["current Finder folder", "整理 Finder 当前文件夹", { kind: "finder", bundleId: "com.apple.finder" }],
     ["tmux money-run", "监督 tmux money-run-goal 这个 session", { kind: "tmux_supervision", sessionName: "money-run-goal" }],
-    ["explicit Ghostty", "在 Ghostty 执行 pwd", { kind: "ghostty", bundleId: "com.mitchellh.ghostty" }]
+    ["explicit Ghostty", "在 Ghostty 执行 pwd", GHOSTTY_ROUTE]
   ])("routes verified lane: %s", (_name, command, expected) => {
     expect(selectCommandRoute(command)).toEqual(expected);
   });
@@ -27,10 +29,7 @@ describe("selectCommandRoute", () => {
     expect(selectCommandRoute("在 Ghostty 执行 pwd，先等我确认")).toEqual({
       kind: "needs_confirmation",
       reason: "Route policy requires confirmation before continuing with Ghostty.",
-      targetRoute: {
-        kind: "ghostty",
-        bundleId: "com.mitchellh.ghostty"
-      }
+      targetRoute: GHOSTTY_ROUTE
     });
     expect(selectCommandRoute("在 Safari 点击登录按钮，先等我确认")).toMatchObject({
       kind: "needs_clarification"
@@ -38,10 +37,7 @@ describe("selectCommandRoute", () => {
     expect(selectCommandRoute("不要在 Ghostty 执行 pwd")).toEqual({
       kind: "denied",
       reason: "User denied this desktop control request.",
-      targetRoute: {
-        kind: "ghostty",
-        bundleId: "com.mitchellh.ghostty"
-      }
+      targetRoute: GHOSTTY_ROUTE
     });
     expect(selectCommandRoute("不要在 Safari 点击登录按钮")).toEqual({
       kind: "denied",
@@ -50,10 +46,7 @@ describe("selectCommandRoute", () => {
     expect(selectCommandRoute("在 Ghostty 执行 rm -rf ~/Desktop")).toEqual({
       kind: "blocked",
       reason: "Route policy blocks destructive or sensitive terminal commands before Computer Use.",
-      targetRoute: {
-        kind: "ghostty",
-        bundleId: "com.mitchellh.ghostty"
-      }
+      targetRoute: GHOSTTY_ROUTE
     });
   });
 
@@ -72,9 +65,6 @@ describe("selectCommandRoute", () => {
       });
     }
 
-    expect(selectCommandRoute("你好 skfiy，在 Ghostty 执行 pwd")).toEqual({
-      kind: "ghostty",
-      bundleId: "com.mitchellh.ghostty"
-    });
+    expect(selectCommandRoute("你好 skfiy，在 Ghostty 执行 pwd")).toEqual(GHOSTTY_ROUTE);
   });
 });
