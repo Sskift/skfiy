@@ -1,9 +1,9 @@
 import type { DashboardSnapshot } from "./contracts";
 import type { Tone } from "./model";
 import {
+  isChromePageControlPolicyBlocked,
   isChromePageControlUnsupportedPage,
   readChromePageControlAccessSteps,
-  readChromePageControlBlockerCodes,
   type ChromePageControlAccessStep
 } from "../shared/chrome-page-control";
 import {
@@ -230,19 +230,13 @@ function isChromeControlActionable({
   pageControl: Record<string, unknown> | undefined;
 }): boolean {
   const state = readString(pageControl?.state) ?? "";
-  const blockerCodes = readChromePageControlBlockerCodes(pageControl);
   if (nativeHostState !== "installed" || liveConnection !== "connected" || readString(extension?.state) === "stale") {
     return false;
   }
   if (isChromePageControlUnsupportedPage(pageControl)) {
     return false;
   }
-  if (
-    state === "blocked_by_host_policy"
-    || state === "blocked_by_chrome_host_permission"
-    || blockerCodes.includes("blocked_by_host_policy")
-    || blockerCodes.includes("blocked_by_chrome_host_permission")
-  ) {
+  if (isChromePageControlPolicyBlocked(pageControl)) {
     return false;
   }
 
