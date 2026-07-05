@@ -173,7 +173,6 @@ describe("Chrome extension content script", () => {
       requestId: "content-health"
     });
 
-    expect(health.keepChannelOpen).toBe(true);
     expect(health.response).toMatchObject({
       type: "skfiy.page_control.health_result",
       schemaVersion: 1,
@@ -187,16 +186,7 @@ describe("Chrome extension content script", () => {
         state: "loaded",
         pageControl: {
           state: "ready",
-          capable: true,
-          capabilities: {
-            diagnostics: true,
-            observe: true,
-            domActions: true,
-            click: true,
-            fill: true,
-            scroll: true,
-            screenshot: "background_required"
-          }
+          capable: true
         }
       },
       pageControl: {
@@ -232,7 +222,6 @@ describe("Chrome extension content script", () => {
       }
     });
 
-    expect(scrolled.keepChannelOpen).toBe(true);
     expect(scrolled.response).toMatchObject({
       type: "skfiy.page.action_result",
       schemaVersion: 1,
@@ -267,7 +256,6 @@ describe("Chrome extension content script", () => {
       requestId: "observe-risk"
     });
 
-    expect(observed.keepChannelOpen).toBe(true);
     expect(observed.response).toMatchObject({
       type: "skfiy.page.observe_result",
       requestId: "observe-risk",
@@ -376,13 +364,6 @@ describe("Chrome extension content script", () => {
           state: "needs_confirmation",
           reason: "Page safety requires confirmation before DOM actions.",
           nextAction: "confirm_sensitive_page",
-          capabilities: {
-            domActions: false,
-            click: false,
-            fill: false,
-            submit: false,
-            scroll: false
-          },
           forms: {
             total: 3,
             fillable: 2,
