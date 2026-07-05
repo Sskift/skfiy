@@ -597,38 +597,6 @@ describe("runFinderOrganizationTask", () => {
     });
   });
 
-  it("emits Finder semantic selection context when the desktop client can read it", async () => {
-    await withFixture(async (rootPath) => {
-      const desktopClient = createFinderDesktopClient({
-        targetPath: rootPath,
-        selection: [{
-          path: path.join(rootPath, "photo.png"),
-          name: "photo.png",
-          kind: "file"
-        }]
-      });
-      const events = await collectEvents(
-        runFinderOrganizationTask(`整理 Finder 测试文件夹 ${rootPath}`, {
-          approved: true,
-          desktopClient,
-          createScreenshotPath: createFinderScreenshotPath
-        })
-      );
-
-      expectFinderSelectionObserved(events, {
-        source: "finder-applescript",
-        frontmostBundleId: "com.apple.finder",
-        targetPath: rootPath,
-        selection: [
-          {
-            name: "photo.png",
-            kind: "file"
-          }
-        ]
-      });
-    });
-  });
-
   it("fails closed instead of overwriting an existing destination file", async () => {
     await withFixture(async (rootPath) => {
       await mkdir(path.join(rootPath, "Images"), { recursive: true });

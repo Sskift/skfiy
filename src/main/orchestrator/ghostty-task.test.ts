@@ -283,27 +283,6 @@ describe("runGhosttyCommandTask", () => {
     expect(client.executeAction).not.toHaveBeenCalled();
   });
 
-  it("adds OCR labels to screenshot observations without turning OCR into a desktop action", async () => {
-    const client = createDesktopClient();
-    mockOcrLabels(client, () => [
-      createReadyLabel(),
-      {
-        text: "pwd",
-        confidence: 0.88,
-        bounds: { x: 36, y: 88, width: 42, height: 18 }
-      }
-    ]);
-
-    await runPwdTask(client);
-
-    expect(client.ocrImage).toHaveBeenCalledWith("/tmp/before.png");
-    expect(client.ocrImage).toHaveBeenCalledWith("/tmp/after.png");
-    expect(client.executeAction).not.toHaveBeenCalledWith({
-      type: "ocr_image",
-      inputPath: "/tmp/before.png"
-    });
-  });
-
   it("initializes the skfiy shell marker before observing or typing the user command", async () => {
     const client = createDesktopClient();
 

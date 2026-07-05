@@ -26,6 +26,10 @@ describe("assistant agent provider", () => {
     timeoutMs: 45_000
   };
   const fixedNow = () => new Date("2026-06-22T10:00:00.000Z");
+  const ghosttyRoute = {
+    kind: "ghostty" as const,
+    bundleId: "com.mitchellh.ghostty"
+  };
 
   function createComputerUseIntentReply(message: string, command: string): string {
     return [
@@ -434,10 +438,7 @@ describe("assistant agent provider", () => {
       id: "turn-desktop",
       status: "completed",
       message: "我会通过 skfiy 请求受控的 Computer Use。",
-      route: {
-        kind: "ghostty",
-        bundleId: "com.mitchellh.ghostty"
-      },
+      route: ghosttyRoute,
       toolCalls: [
         {
           id: "turn-desktop-tool-1",
@@ -446,10 +447,7 @@ describe("assistant agent provider", () => {
           status: "planned",
           input: {
             command,
-            route: {
-              kind: "ghostty",
-              bundleId: "com.mitchellh.ghostty"
-            }
+            route: ghosttyRoute
           }
         }
       ]
@@ -470,10 +468,7 @@ describe("assistant agent provider", () => {
       route: {
         kind: "needs_confirmation",
         reason: "Route policy requires confirmation before continuing with Ghostty.",
-        targetRoute: {
-          kind: "ghostty",
-          bundleId: "com.mitchellh.ghostty"
-        }
+        targetRoute: ghosttyRoute
       },
       toolCalls: [
         {
@@ -483,10 +478,7 @@ describe("assistant agent provider", () => {
           status: "planned",
           input: {
             command,
-            route: {
-              kind: "ghostty",
-              bundleId: "com.mitchellh.ghostty"
-            }
+            route: ghosttyRoute
           }
         }
       ]
@@ -506,10 +498,7 @@ describe("assistant agent provider", () => {
       route: {
         kind: "denied",
         reason: "User denied this desktop control request.",
-        targetRoute: {
-          kind: "ghostty",
-          bundleId: "com.mitchellh.ghostty"
-        }
+        targetRoute: ghosttyRoute
       },
       toolCalls: []
     });
@@ -531,10 +520,7 @@ describe("assistant agent provider", () => {
       route: {
         kind: "blocked",
         reason: "Route policy blocks destructive or sensitive terminal commands before Computer Use.",
-        targetRoute: {
-          kind: "ghostty",
-          bundleId: "com.mitchellh.ghostty"
-        }
+        targetRoute: ghosttyRoute
       },
       toolCalls: []
     });

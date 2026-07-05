@@ -75,34 +75,25 @@ function createFinderItemLayoutData() {
 }
 
 describe("DesktopHelperClient", () => {
-  it("builds safe argument arrays for non-action helper commands", async () => {
+  it("builds safe argument arrays for helper commands not covered by parser tests", async () => {
     const { calls, client } = createClientWithResponses([
-      helperJson({ apps: [] }),
       helperOk(),
       helperOk(),
-      helperJson({
-        screenRecording: { state: "granted" },
-        accessibility: { state: "denied" }
-      }),
       helperOk()
     ]);
 
-    await client.listApps();
     await client.selectInputSource("com.example.inputmethod.pinyin");
     await client.doubleTapFunctionKey();
-    await client.getPermissions();
     await client.openPermissionSettings("screen-recording");
 
     expectHelperArgs(calls, [
-      ["list-apps"],
       ["select-input-source", "--source-id", "com.example.inputmethod.pinyin"],
       ["double-tap-fn"],
-      ["permissions-status"],
       ["open-permission-settings", "--permission", "screen-recording"]
     ]);
   });
 
-  it("dispatches desktop actions through safe helper commands", async () => {
+  it("dispatches representative desktop actions through safe helper commands", async () => {
     const { calls, client } = createClientWithResponses([
       helperJson({
         ok: true,
@@ -114,12 +105,7 @@ describe("DesktopHelperClient", () => {
           opened: true
         }
       }),
-      helperOk(),
-      helperJson({ outputPath: "/tmp/action-shot.png" }),
       helperOk({ ok: true, message: "clicked" }),
-      helperOk(),
-      helperOk(),
-      helperOk(),
       helperOk(),
       helperOk()
     ]);
@@ -136,20 +122,15 @@ describe("DesktopHelperClient", () => {
       pid: 54502,
       opened: true
     });
-    await client.executeAction({ type: "activate_app", bundleId: "com.mitchellh.ghostty" });
-    await client.executeAction({ type: "screenshot", outputPath: "/tmp/action-shot.png" });
     await expect(client.executeAction({ type: "click", x: 12, y: 34 })).resolves.toEqual({
       ok: true,
       message: "clicked"
     });
-    await client.executeAction({ type: "type_text", text: "hello" });
-    await client.executeAction({ type: "press_key", key: "enter" });
     await client.executeAction({
       type: "hotkey",
       key: "space",
       modifiers: ["control", "option", "command", "shift"]
     });
-    await client.executeAction({ type: "scroll", deltaX: 0, deltaY: -420 });
     await client.executeAction({
       type: "drag",
       from: { x: 10, y: 20 },
@@ -165,11 +146,7 @@ describe("DesktopHelperClient", () => {
         "--working-directory",
         "/Users/bytedance"
       ],
-      ["activate-app", "--bundle-id", "com.mitchellh.ghostty"],
-      ["screenshot", "--output", "/tmp/action-shot.png"],
       ["click", "--x", "12", "--y", "34"],
-      ["type-text", "--text", "hello"],
-      ["press-key", "--key", "enter"],
       [
         "press-shortcut",
         "--key",
@@ -177,7 +154,6 @@ describe("DesktopHelperClient", () => {
         "--modifiers",
         "control,option,command,shift"
       ],
-      ["scroll", "--delta-x", "0", "--delta-y", "-420"],
       [
         "drag",
         "--from-x",
