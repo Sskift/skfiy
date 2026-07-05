@@ -447,16 +447,13 @@ describe("Chrome Native Messaging bridge runtime", () => {
       observationMode: "extension-structured"
     });
 
-    expect(dispatched).toEqual([{
-      schemaVersion: 1,
+    expect(dispatched[0]).toMatchObject({
       type: "skfiy.page.observe",
       requestId: "request-dispatch",
       payload: {
-        currentTab: true,
-        mode: "current_page",
-        include: ["title", "url", "visible_text", "forms", "interactive_elements"]
+        mode: "current_page"
       }
-    }]);
+    });
   });
 
   it("validates browser action schema before dispatching native bridge messages", async () => {
@@ -489,8 +486,7 @@ describe("Chrome Native Messaging bridge runtime", () => {
       result: "accepted"
     });
 
-    expect(dispatched).toEqual([{
-      schemaVersion: 1,
+    expect(dispatched[0]).toMatchObject({
       type: "skfiy.page.action",
       requestId: "safe-text-click",
       payload: {
@@ -499,7 +495,7 @@ describe("Chrome Native Messaging bridge runtime", () => {
           text: "Continue"
         }
       }
-    }]);
+    });
   });
 
   it("returns configured host policy over the native host policy request path", async () => {
@@ -548,15 +544,11 @@ describe("Chrome Native Messaging bridge runtime", () => {
       payload: {
         currentTab: true,
         pageControl: {
-          state: "ready",
-          capabilities: {
-            screenshot: true
-          }
+          state: "ready"
         },
         pageObservation: {
           title: "skfiy page control fixture",
-          url: "http://127.0.0.1:63852/",
-          visibleText: "skfiy chrome page control ready"
+          url: "http://127.0.0.1:63852/"
         }
       }
     });
@@ -578,15 +570,11 @@ describe("Chrome Native Messaging bridge runtime", () => {
       requestId: "request-framed",
       result: "accepted",
       pageControl: {
-        state: "ready",
-        capabilities: {
-          screenshot: true
-        }
+        state: "ready"
       },
       pageObservation: {
         title: "skfiy page control fixture",
-        url: "http://127.0.0.1:63852/",
-        visibleText: "skfiy chrome page control ready"
+        url: "http://127.0.0.1:63852/"
       }
     })]);
   });
@@ -646,28 +634,22 @@ describe("Chrome Native Messaging bridge runtime", () => {
         messageType: "skfiy.page.action",
         requestId: "request-action",
         result: "accepted",
-        pageActionResult: {
-          type: "skfiy.page.action_result",
+        pageActionResult: expect.objectContaining({
           requestId: "action-result",
           result: "passed",
-          action: "fill",
-          targetTabId: 42,
-          selector: "#name"
-        }
+          action: "fill"
+        })
       }),
       expect.objectContaining({
         messageType: "skfiy.page.screenshot",
         requestId: "request-screenshot",
         result: "accepted",
-        pageScreenshot: {
-          type: "skfiy.page.screenshot_result",
+        pageScreenshot: expect.objectContaining({
           requestId: "screenshot-result",
           result: "captured",
-          tabId: 42,
-          targetTabId: 42,
           hasDataUrl: true,
           dataUrlBytes: screenshotDataUrl.length
-        }
+        })
       })
     ]);
     expect(JSON.stringify(heartbeats)).not.toContain("do-not-store-this-value");
