@@ -26,17 +26,12 @@ async function collectEvents(task: AsyncGenerator<{ type: string }>) {
   return events;
 }
 
-async function createFixture() {
+async function withFixture<T>(run: (rootPath: string) => Promise<T>): Promise<T> {
   const rootPath = await mkdtemp(path.join(os.tmpdir(), "skfiy-finder-task-"));
   for (const item of FIXTURE_ITEMS) {
     await writeFile(path.join(rootPath, item.fileName), item.content);
   }
 
-  return rootPath;
-}
-
-async function withFixture<T>(run: (rootPath: string) => Promise<T>): Promise<T> {
-  const rootPath = await createFixture();
   try {
     return await run(rootPath);
   } finally {

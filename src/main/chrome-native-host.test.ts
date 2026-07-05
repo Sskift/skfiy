@@ -104,16 +104,6 @@ async function runFramedNativeHost(
   return { stdout, heartbeats };
 }
 
-function createReadyPageControl() {
-  return {
-    state: "ready",
-    capabilities: {
-      screenshot: true,
-      domActions: true
-    }
-  };
-}
-
 function createPageTabsFixture(overrides: Record<string, unknown> = {}) {
   return {
     result: "passed",
@@ -267,7 +257,7 @@ describe("Chrome Native Messaging host plan", () => {
       observedAt: "2026-06-19T23:59:00.000Z",
       messageType: "skfiy.page.observe",
       requestId: "request-heartbeat",
-      pageControl: createReadyPageControl(),
+      pageControl: { state: "ready" },
       io
     });
 
