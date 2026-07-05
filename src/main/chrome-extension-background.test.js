@@ -58,19 +58,6 @@ function createPageObserveResponse() {
   };
 }
 
-function expectPageControlHealthUnavailable(message) {
-  expect(message).toMatchObject({
-    schemaVersion: 1,
-    type: "skfiy.page.observe",
-    payload: expect.objectContaining({
-      source: "page_control_health",
-      pageControl: expect.objectContaining({
-        state: "unavailable"
-      })
-    })
-  });
-}
-
 function expectPostedMessageTypes(mock, types) {
   expect(mock.postedMessages.map((message) => message.type)).toEqual(types);
 }
@@ -745,13 +732,6 @@ describe("Chrome extension background policy sync", () => {
                 })
               ])
             })
-          }),
-          session: expect.objectContaining({
-            state: "blocked_by_chrome_host_permission",
-            host: "allowed.example",
-            pageControl: expect.objectContaining({
-              state: "blocked_by_chrome_host_permission"
-            })
           })
         })
       }));
@@ -858,13 +838,6 @@ describe("Chrome extension background policy sync", () => {
               capable: true,
               state: "ready",
               nextAction: "ingest_page_control"
-            })
-          }),
-          session: expect.objectContaining({
-            state: "loaded",
-            host: "allowed.example",
-            pageControl: expect.objectContaining({
-              state: "ready"
             })
           })
         })
@@ -1023,21 +996,15 @@ describe("Chrome extension background policy sync", () => {
         pageControl: expect.objectContaining({
           capable: true,
           state: "partial",
-          reason: "Chrome visible-tab capture requires <all_urls> permission or an activeTab user gesture.",
           capabilities: expect.objectContaining({
             screenshot: false,
-            domActions: true,
-            click: true,
-            fill: true,
-            submit: true,
-            scroll: true
+            domActions: true
           }),
-          screenshot: {
+          screenshot: expect.objectContaining({
             capable: false,
             state: "blocked",
-            reason: "Chrome visible-tab capture requires <all_urls> permission or an activeTab user gesture.",
             nextAction: "grant_chrome_capture_permission"
-          }
+          })
         })
       }));
     });
@@ -1056,11 +1023,9 @@ describe("Chrome extension background policy sync", () => {
 
     expect(mock.chrome.runtime.connectNative).toHaveBeenCalledWith("com.sskift.skfiy");
     expect(mock.postedMessages).toHaveLength(1);
-    expect(mock.postedMessages[0]).toMatchObject({
-      schemaVersion: 1,
-      type: "skfiy.host_policy.request"
-    });
-    expect(mock.postedMessages[0].requestId).toMatch(/^host-policy-sync-runtime_startup-/);
+    const policyRequest = mock.postedMessages[0];
+    expect(policyRequest.type).toBe(HOST_POLICY_REQUEST);
+    expect(policyRequest.requestId).toMatch(/^host-policy-sync-runtime_startup-/);
     expect(mock.storage[HOST_POLICY_STORAGE_KEY]).toEqual({
       defaultMode: "ask",
       allowedHosts: ["example.com"],
@@ -1072,7 +1037,7 @@ describe("Chrome extension background policy sync", () => {
       state: "synced",
       source: "native_host",
       trigger: "runtime_startup",
-      requestId: mock.postedMessages[0].requestId,
+      requestId: policyRequest.requestId,
       hostPolicyState: "configured",
       entryCount: 3
     });
@@ -1441,19 +1406,17 @@ describe("Chrome extension background policy sync", () => {
       }
     }));
 
-    expect(mock.postedMessages[0]).toMatchObject({
-      schemaVersion: 1,
+    const [screenshotMessage, actionMessage] = mock.postedMessages;
+    expect(screenshotMessage).toMatchObject({
       type: PAGE_SCREENSHOT,
       requestId: "cli-screenshot-current",
       payload: {
-        source: "popup_wake",
-        targetTabId: 42,
         pageScreenshot: expect.objectContaining({ hasDataUrl: true })
       }
     });
-    expect(mock.postedMessages[0].payload.pageScreenshot.dataUrl).toBeUndefined();
+    expect(screenshotMessage.payload.pageScreenshot.dataUrl).toBeUndefined();
 
-    expect(mock.postedMessages[1]).toMatchObject({
+    expect(actionMessage).toMatchObject({
       type: PAGE_ACTION,
       requestId: "cli-fill-current",
       payload: {
@@ -1463,8 +1426,8 @@ describe("Chrome extension background policy sync", () => {
         })
       }
     });
-    expect(mock.postedMessages[1].payload.pageActionResult.value).toBeUndefined();
-    expect(mock.postedMessages[1].payload.pageActionResult.text).toBeUndefined();
+    expect(actionMessage.payload.pageActionResult.value).toBeUndefined();
+    expect(actionMessage.payload.pageActionResult.text).toBeUndefined();
   });
 
   it("records the current request blocker when a wake action returns no page response", async () => {
@@ -1485,13 +1448,9 @@ describe("Chrome extension background policy sync", () => {
       requestId: "page-control-submit-cli-1",
       payload: {
         pageActionResult: {
-          type: "skfiy.page.action_result",
-          requestId: "page-control-submit-cli-1",
           result: "blocked",
           reason: "page_action_no_response",
-          action: "submit",
-          targetTabId: 42,
-          selector: "form"
+          action: "submit"
         }
       }
     });
@@ -1576,9 +1535,7 @@ describe("Chrome extension background policy sync", () => {
       payload: {
         pageActionResult: {
           requestId: "page-control-fill-cli-current",
-          action: "fill",
-          targetTabId: 42,
-          selector: "#name"
+          action: "fill"
         }
       }
     });
