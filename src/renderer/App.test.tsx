@@ -558,7 +558,6 @@ describe("App", () => {
         rootPath: "/tmp/f",
         operationCount: 1,
         destructiveOperationCount: 0,
-        createFolders: ["/tmp/f/Images"],
         moveFiles: [{ from: "/tmp/f/photo.png", to: "/tmp/f/Images/photo.png" }]
       }
     } as TaskEvent));

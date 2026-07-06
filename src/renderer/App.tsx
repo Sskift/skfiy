@@ -169,7 +169,6 @@ export interface FinderPlanPreview {
   rootPath: string;
   operationCount: number;
   destructiveOperationCount: number;
-  createFolders: string[];
   moveFiles: Array<{
     from: string;
     to: string;
@@ -820,8 +819,7 @@ export default function App() {
   const [turnReplay, setTurnReplay] = useState<TurnReplay | null>(null);
   const [task, setTask] = useState<TaskView>({
     status: "idle",
-    message: STATUS_COPY.idle.message,
-    finderPlanPreview: undefined
+    message: STATUS_COPY.idle.message
   });
   const assistantInputRef = useRef<HTMLTextAreaElement | null>(null);
   const petDragRef = useRef<PetDragState | null>(null);
@@ -1197,8 +1195,7 @@ export default function App() {
     ) {
       setTask({
         status: "idle",
-        message: STATUS_COPY.idle.message,
-        finderPlanPreview: undefined
+        message: STATUS_COPY.idle.message
       });
       setDetailsOpen(false);
       setAssistantPanelOpen(true);
@@ -1232,7 +1229,6 @@ export default function App() {
     ?? assistantAgentSettings.providers.find((provider) => provider.id === assistantAgentSettings.settings.mode)
     ?? DEFAULT_ASSISTANT_AGENT_SETTINGS_RESPONSE.providers[0];
   const selectedAssistantAgentProviderDetail = [
-    `${selectedAssistantAgentProvider.label} · ${readAssistantAgentReadinessLabel(selectedAssistantAgentProvider.readiness)}`,
     ...(selectedAssistantAgentProvider.readinessDetail ? [selectedAssistantAgentProvider.readinessDetail] : []),
     `binary ${selectedAssistantAgentProvider.executablePath ?? "not configured"}`,
     `cwd ${assistantAgentSettings.settings.cwd || "default"}`,
