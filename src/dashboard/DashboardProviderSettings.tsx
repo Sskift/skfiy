@@ -6,6 +6,14 @@ import type {
 import type { Tone } from "./model";
 import { StatusChip } from "./DashboardStatusChip";
 
+const ASSISTANT_READINESS_TONES: Record<string, Tone> = {
+  "auth-or-permission-blocked": "danger",
+  "chat-ready": "success",
+  "unavailable": "danger",
+  "unconfigured": "danger",
+  "version-check-failed": "danger"
+};
+
 export function AssistantProviderSettingsPanel({
   assistant,
   error,
@@ -16,6 +24,12 @@ export function AssistantProviderSettingsPanel({
   isLoading: boolean;
 }) {
   const providers = assistant?.providers ?? [];
+  const health = assistant?.health ?? "unknown";
+  const healthTone = health === "available"
+    ? "success"
+    : health === "unavailable"
+      ? "danger"
+      : "warning";
 
   return (
     <div
@@ -33,8 +47,8 @@ export function AssistantProviderSettingsPanel({
       </div>
       <div className="skfiy-dashboard-card-content">
         <div className="skfiy-dashboard-inline-list" aria-label="Assistant provider settings status">
-          <StatusChip tone={readHealthTone(assistant?.health ?? "unknown")}>
-            {assistant?.health ?? (isLoading ? "loading settings" : "unknown")}
+          <StatusChip tone={healthTone}>
+            {assistant?.health ?? (isLoading ? "loading settings" : health)}
           </StatusChip>
           <StatusChip tone={assistant?.selectedProvider ? "success" : "warning"}>
             selected {assistant?.selectedProvider ?? "unknown"}
@@ -80,7 +94,7 @@ function AssistantProviderStateItem({
         </StatusChip>
       </div>
       <div className="skfiy-dashboard-inline-list">
-        <StatusChip tone={readAssistantReadinessTone(provider.readiness)}>
+        <StatusChip tone={ASSISTANT_READINESS_TONES[provider.readiness] ?? "warning"}>
           readiness {provider.readiness}
         </StatusChip>
         <StatusChip tone={provider.configured ? "success" : "warning"}>
@@ -92,31 +106,4 @@ function AssistantProviderStateItem({
       ) : null}
     </div>
   );
-}
-
-function readHealthTone(health: string): Tone {
-  if (health === "available") {
-    return "success";
-  }
-  if (health === "unavailable") {
-    return "danger";
-  }
-
-  return "warning";
-}
-
-function readAssistantReadinessTone(readiness: string): Tone {
-  if (readiness === "chat-ready") {
-    return "success";
-  }
-  if (
-    readiness === "unavailable"
-    || readiness === "unconfigured"
-    || readiness === "version-check-failed"
-    || readiness === "auth-or-permission-blocked"
-  ) {
-    return "danger";
-  }
-
-  return "warning";
 }
