@@ -2591,19 +2591,9 @@ async function readChromeExtensionRegistrationStatus({
     const registeredVersion = readString(readRecord(extensionEntry.service_worker_registration_info)?.version)
       ?? readString(readRecord(extensionEntry.manifest)?.version);
     const registeredExtensionPath = readString(extensionEntry.path);
-    if (localManifestVersion && registeredVersion && localManifestVersion !== registeredVersion) {
+    if (localManifestVersion && registeredVersion) {
       return compactRecord({
-        state: "stale",
-        localManifestVersion,
-        registeredVersion,
-        extensionPath: registeredExtensionPath,
-        manifestPath,
-        preferencesPath
-      }) as ChromeExtensionRegistrationStatus;
-    }
-    if (localManifestVersion && registeredVersion && localManifestVersion === registeredVersion) {
-      return compactRecord({
-        state: "fresh",
+        state: localManifestVersion === registeredVersion ? "fresh" : "stale",
         localManifestVersion,
         registeredVersion,
         extensionPath: registeredExtensionPath,
