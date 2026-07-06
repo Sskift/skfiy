@@ -533,27 +533,8 @@ function readMissingPermissionRows(permissions: PermissionSummary): typeof PERMI
   );
 }
 
-function readDesktopSessionPermissionState(
-  diagnostics: DesktopSessionDiagnostics
-): PermissionState {
-  if (diagnostics.state === "controllable") {
-    return "granted";
-  }
-
-  if (diagnostics.state === "blocked") {
-    return "denied";
-  }
-
-  return "unknown";
-}
-
 function readVisiblePetRect(rect: DOMRect): VisiblePetRect {
-  return {
-    x: rect.x,
-    y: rect.y,
-    width: rect.width,
-    height: rect.height
-  };
+  return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
 }
 
 function canStopTurn(status: TaskStatus): boolean {
@@ -1371,6 +1352,11 @@ export default function App() {
     ?? assistantAgentSettings.providers.find((provider) => provider.id === assistantAgentSettings.settings.mode)
     ?? DEFAULT_ASSISTANT_AGENT_SETTINGS_RESPONSE.providers[0];
   const permissionOnboardingRows = readMissingPermissionRows(permissions);
+  const desktopSessionPermissionState = desktopSessionDiagnostics.state === "controllable"
+    ? "granted"
+    : desktopSessionDiagnostics.state === "blocked"
+      ? "denied"
+      : "unknown";
 
   useEffect(() => {
     api.setWindowMode(showPanel ? "expanded" : "compact");
@@ -1520,7 +1506,7 @@ export default function App() {
                   <div className="permissions-list">
                     <div className="permission-row desktop-session-row">
                       <span>桌面会话</span>
-                      <strong data-state={readDesktopSessionPermissionState(desktopSessionDiagnostics)}>
+                      <strong data-state={desktopSessionPermissionState}>
                         {permissionsLoading
                           ? "检查中"
                           : DESKTOP_SESSION_STATE_COPY[desktopSessionDiagnostics.state]}
