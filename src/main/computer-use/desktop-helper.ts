@@ -503,21 +503,22 @@ function readActionResult(payload: unknown, commandName: string): DesktopHelperA
   const message = readOptionalString(record, "message", commandName);
 
   if (typeof record.ok === "boolean") {
-    return message === undefined ? { ok: record.ok } : { ok: record.ok, message };
+    return createActionResult(record.ok, message);
   }
 
   if (typeof record.activated === "boolean") {
-    const activationMessage = message ?? readActivationMessage(record);
-    return activationMessage === undefined
-      ? { ok: record.activated }
-      : { ok: record.activated, message: activationMessage };
+    return createActionResult(record.activated, message ?? readActivationMessage(record));
   }
 
   if (typeof record.opened === "boolean") {
-    return message === undefined ? { ok: record.opened } : { ok: record.opened, message };
+    return createActionResult(record.opened, message);
   }
 
-  return message === undefined ? { ok: true } : { ok: true, message };
+  return createActionResult(true, message);
+}
+
+function createActionResult(ok: boolean, message: string | undefined): DesktopHelperActionResult {
+  return message === undefined ? { ok } : { ok, message };
 }
 
 function readActivationMessage(record: Record<string, unknown>): string | undefined {
@@ -933,9 +934,7 @@ function readOptionalString(
 ): string | undefined {
   const value = record[key];
 
-  if (value === undefined || value === null) {
-    return undefined;
-  }
+  if (value === undefined || value === null) return undefined;
 
   if (typeof value !== "string") {
     throw invalidShape(commandName, `expected ${key} to be a string when provided`);
@@ -951,9 +950,7 @@ function readOptionalStringArray(
 ): string[] | undefined {
   const value = record[key];
 
-  if (value === undefined || value === null) {
-    return undefined;
-  }
+  if (value === undefined || value === null) return undefined;
 
   if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
     throw invalidShape(commandName, `expected ${key} to be an array of strings when provided`);
@@ -983,9 +980,7 @@ function readOptionalBoolean(
 ): boolean | undefined {
   const value = record[key];
 
-  if (value === undefined || value === null) {
-    return undefined;
-  }
+  if (value === undefined || value === null) return undefined;
 
   if (typeof value !== "boolean") {
     throw invalidShape(commandName, `expected ${key} to be a boolean when provided`);
@@ -1012,12 +1007,10 @@ function readProcessIdentifier(
   record: Record<string, unknown>,
   commandName: string
 ): number {
-  const value = record.pid ?? record.processIdentifier;
-
-  if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) {
+  const value = readOptionalProcessIdentifier(record, commandName);
+  if (value === undefined) {
     throw invalidShape(commandName, "expected pid/processIdentifier to be a positive integer");
   }
-
   return value;
 }
 
@@ -1027,9 +1020,7 @@ function readOptionalProcessIdentifier(
 ): number | undefined {
   const value = record.pid ?? record.processIdentifier;
 
-  if (value === undefined || value === null) {
-    return undefined;
-  }
+  if (value === undefined || value === null) return undefined;
 
   if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) {
     throw invalidShape(commandName, "expected pid/processIdentifier to be a positive integer when provided");
