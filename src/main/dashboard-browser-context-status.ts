@@ -20,8 +20,14 @@ export {
 export function readDashboardPageControlStatus(
   runtimeHealth: Record<string, unknown>
 ): Record<string, unknown> {
-  return readDashboardPageControlFromRuntime(runtimeHealth)
-    ?? createDashboardPageControlNotProbed();
+  return readDashboardPageControlFromRuntime(runtimeHealth) ?? {
+    schemaVersion: 1,
+    state: "not-probed",
+    capable: false,
+    reason: "Chrome pageControl readiness has not been probed yet.",
+    capabilities: {},
+    nextAction: "Probe pageControl readiness from Chrome extension diagnostics."
+  };
 }
 
 export function readDashboardBrowserContextStatus(
@@ -192,17 +198,6 @@ export function createDashboardPageControlSummary(
     ...(chromeCapturePermission ? { chromeCapturePermission } : {}),
     capabilities,
     ...(blockers.length > 0 ? { blockers } : {})
-  };
-}
-
-function createDashboardPageControlNotProbed(): Record<string, unknown> {
-  return {
-    schemaVersion: 1,
-    state: "not-probed",
-    capable: false,
-    reason: "Chrome pageControl readiness has not been probed yet.",
-    capabilities: {},
-    nextAction: "Probe pageControl readiness from Chrome extension diagnostics."
   };
 }
 

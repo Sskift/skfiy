@@ -90,6 +90,19 @@ const DASHBOARD_API_HANDLERS: Record<string, DashboardApiHandler> = {
   "/api/chrome-control-action": createDashboardChromeAccessRecoveryResponse,
   "/api/provider-settings": createDashboardProviderSettingsResponse
 };
+const DASHBOARD_FALLBACK_HTML = [
+  "<!doctype html>",
+  "<html lang=\"en\">",
+  "<head>",
+  "<meta charset=\"utf-8\" />",
+  "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\" />",
+  "<title>skfiy Dashboard</title>",
+  "</head>",
+  "<body>",
+  "<main data-dashboard-root></main>",
+  "</body>",
+  "</html>"
+].join("\n");
 
 export function createDashboardHttpResponse(
   request: DashboardHttpRequest,
@@ -120,7 +133,7 @@ export function createDashboardHttpResponse(
   }
 
   if (url.pathname === "/" || url.pathname === "/index.html") {
-    return htmlResponse(renderDashboardHtml(), body);
+    return htmlResponse(DASHBOARD_FALLBACK_HTML, body);
   }
 
   return textResponse(404, "Not Found\n", {}, body);
@@ -202,12 +215,19 @@ async function handleDashboardServerRequest({
   const requestUrl = request.url ?? "/";
   const requestMethod = (request.method ?? "GET").toUpperCase();
   const url = parseDashboardRequestUrl(requestUrl);
-  const liveOptions = createLiveDashboardOptions(options, server);
+  const liveOptions = {
+    ...options,
+    port: readServerPort(server)
+  };
 
   const apiHandler = DASHBOARD_API_HANDLERS[url.pathname];
   if (apiHandler) {
     const dashboardResponse = await apiHandler(
-      await createDashboardApiRequest(request, requestUrl, requestMethod),
+      {
+        method: request.method,
+        url: requestUrl,
+        body: requestMethod === "POST" ? await readRequestBody(request) : ""
+      },
       liveOptions
     );
 
@@ -231,28 +251,6 @@ async function handleDashboardServerRequest({
   }, liveOptions);
 
   sendDashboardResponse(response, dashboardResponse);
-}
-
-async function createDashboardApiRequest(
-  request: http.IncomingMessage,
-  requestUrl: string,
-  requestMethod: string
-): Promise<DashboardHttpRequest> {
-  return {
-    method: request.method,
-    url: requestUrl,
-    body: requestMethod === "POST" ? await readRequestBody(request) : ""
-  };
-}
-
-function createLiveDashboardOptions(
-  options: DashboardHttpResponseOptions,
-  server: http.Server
-): DashboardHttpResponseOptions {
-  return {
-    ...options,
-    port: readServerPort(server)
-  };
 }
 
 function sendDashboardResponse(
@@ -353,7 +351,7 @@ async function createDashboardChromeAccessRecoveryResponse(
     await opener({ url: wakeUrl, chromeAppName });
   } catch (error) {
     result = "failed";
-    blockerReason = readErrorMessage(error);
+    blockerReason = error instanceof Error ? error.message : String(error);
   }
 
   return jsonResponse({
@@ -414,22 +412,6 @@ function htmlResponse(html: string, bodyOverride?: string): DashboardHttpRespons
     },
     body: bodyOverride ?? html
   };
-}
-
-function renderDashboardHtml(): string {
-  return [
-    "<!doctype html>",
-    "<html lang=\"en\">",
-    "<head>",
-    "<meta charset=\"utf-8\" />",
-    "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\" />",
-    "<title>skfiy Dashboard</title>",
-    "</head>",
-    "<body>",
-    "<main data-dashboard-root></main>",
-    "</body>",
-    "</html>"
-  ].join("\n");
 }
 
 function normalizeDashboardChromeAccessRecoveryAction(value: unknown): "open-popup" | undefined {
@@ -529,10 +511,6 @@ function openDashboardChromeAccessRecoveryPopup({
   });
 }
 
-function readErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 function createDashboardChromeAccessRecoveryErrorResponse({
   code,
   message
@@ -540,25 +518,11 @@ function createDashboardChromeAccessRecoveryErrorResponse({
   code: string;
   message: string;
 }): DashboardHttpResponse {
-  return createDashboardErrorResponse("blocked", { code, message });
-}
-
-function createDashboardErrorResponse(
-  result: "error" | "blocked",
-  {
-    code,
-    message
-  }: {
-    code: string;
-    message: string;
-  },
-  status = 400
-): DashboardHttpResponse {
   return jsonResponse({
-    result,
+    result: "blocked",
     error: {
       code,
       message
     }
-  }, undefined, status);
+  }, undefined, 400);
 }
