@@ -55,12 +55,8 @@ function readDashboardBrowserContextFromRuntime(
   const directContext = createDashboardBrowserContextSummary(
     readRecord(extension?.browserContext) ?? readRecord(connection?.browserContext)
   );
-  if (directContext) {
+  if (directContext || (!extension && !connection)) {
     return directContext;
-  }
-
-  if (!extension && !connection) {
-    return undefined;
   }
 
   return createDashboardBrowserContextSummary(createBrowserPageContextFromConnection({
@@ -115,18 +111,12 @@ function readDashboardPageControlFromRuntime(
   runtimeHealth: Record<string, unknown>
 ): Record<string, unknown> | undefined {
   const extension = readRecord(runtimeHealth.extension);
-  if (!extension) {
-    return undefined;
-  }
-
-  const candidate = readDashboardPageControlRecordFromExtension(
-    extension,
-    readRecord(extension.connection)
-  );
-
-  return candidate
-    ? createDashboardPageControlSummary(candidate)
-    : undefined;
+  return createDashboardPageControlSummary(extension
+    ? readDashboardPageControlRecordFromExtension(
+        extension,
+        readRecord(extension.connection)
+      )
+    : undefined);
 }
 
 export function readDashboardPageControlRecordFromExtension(
@@ -149,14 +139,9 @@ export function readDashboardPageControlRecordFromExtension(
 function readDashboardPageControlRecordFromCandidates(
   candidates: unknown[]
 ): Record<string, unknown> | undefined {
-  for (const candidate of candidates) {
-    const record = readRecord(candidate);
-    if (record) {
-      return record;
-    }
-  }
-
-  return undefined;
+  return candidates
+    .map(readRecord)
+    .find((record): record is Record<string, unknown> => Boolean(record));
 }
 
 export function createDashboardPageControlSummary(
