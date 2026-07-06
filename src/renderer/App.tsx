@@ -647,21 +647,6 @@ function getPermissionHealthCopy(
   };
 }
 
-function getPolicySummary(settings: AppPolicySettings): string {
-  const askCount = settings.apps.filter((entry) => entry.policy === "ask").length;
-  const denyCount = settings.apps.filter((entry) => entry.policy === "deny").length;
-
-  if (denyCount > 0) {
-    return `${denyCount} 个应用已阻止，${askCount} 个应用执行前询问`;
-  }
-
-  if (askCount > 0) {
-    return `${askCount} 个应用执行前询问`;
-  }
-
-  return "常用应用已允许";
-}
-
 function getRecentExecutionCopy(replay: TurnReplay | null): {
   label: string;
   detail: string;
@@ -757,6 +742,13 @@ function UserDashboardPanel({
   const recent = getRecentExecutionCopy(turnReplay);
   const canStop = canStopTurn(task.status);
   const canApprove = task.status === "approval_required";
+  const askCount = appPolicySettings.apps.filter((entry) => entry.policy === "ask").length;
+  const denyCount = appPolicySettings.apps.filter((entry) => entry.policy === "deny").length;
+  const policySummary = denyCount > 0
+    ? `${denyCount} 个应用已阻止，${askCount} 个应用执行前询问`
+    : askCount > 0
+      ? `${askCount} 个应用执行前询问`
+      : "常用应用已允许";
 
   return (
     <section className="dashboard-panel" aria-label="用户态 dashboard">
@@ -778,7 +770,7 @@ function UserDashboardPanel({
         <DashboardSignal
           icon={permissionHealth.tone === "success" ? <ShieldCheck size={14} /> : <ShieldQuestion size={14} />}
           label={permissionsLoading ? "正在检查授权" : permissionHealth.label}
-          detail={`${permissionHealth.detail} · ${getPolicySummary(appPolicySettings)}`}
+          detail={`${permissionHealth.detail} · ${policySummary}`}
           tone={permissionHealth.tone}
         />
         <DashboardSignal
