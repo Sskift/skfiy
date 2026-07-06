@@ -95,8 +95,7 @@ describe("createTmuxSupervisionReport", () => {
     {
       name: "session does not exist",
       input: {
-        hasSession: false,
-        commandError: "can't find session: money-run"
+        hasSession: false
       },
       expectedSignalTypes: ["no-session"],
       expectedAction: "manual_recovery",

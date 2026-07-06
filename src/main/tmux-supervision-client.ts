@@ -60,8 +60,7 @@ export function createTmuxSupervisionClient({
       if (sessionProbe.exitCode !== 0) {
         return createTmuxSupervisionReport({
           sessionName,
-          hasSession: false,
-          commandError: sessionProbe.stderr
+          hasSession: false
         });
       }
 

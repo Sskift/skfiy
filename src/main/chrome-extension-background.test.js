@@ -1332,38 +1332,16 @@ describe("Chrome extension background policy sync", () => {
     });
   });
 
-  it("routes observe wake URLs through page observation native heartbeat", async () => {
+  it("routes wake URLs through bounded native heartbeats", async () => {
     const pageObserveSnapshot = {
       schemaVersion: 1,
       title: "Example page",
       url: LOCAL_TEST_URL,
       visibleText: "Current page text for Browser Context."
     };
-    const wakeUrl = `${EXTENSION_ORIGIN}popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=observe`;
-    const mock = createChromeMock([
-      createPageObserveResponse()
-    ], {
-      grantedOrigins: [LOCAL_TEST_ORIGIN, "<all_urls>"],
-      pageObserveSnapshot
-    });
-    setStoredHostPolicy(mock, { allowedHosts: [LOCAL_TEST_HOST] });
-    setWakeTargetTabs(mock, wakeUrl);
-    await importBackgroundWithMock(mock);
-
-    await fireWakeUrl(mock, wakeUrl);
-
-    expect(mock.postedMessages[0]).toMatchObject({
-      type: PAGE_OBSERVE,
-      payload: {
-        targetTabId: 42,
-        pageObservation: pageObserveSnapshot
-      }
-    });
-  });
-
-  it("routes screenshot and action wake URLs through bounded native heartbeats", async () => {
     const screenshotDataUrl = `data:image/png;base64,${"a".repeat(2048)}`;
     const mock = createChromeMock([
+      createPageObserveResponse(),
       createPageObserveResponse(),
       createPageObserveResponse()
     ], {
@@ -1371,11 +1349,13 @@ describe("Chrome extension background policy sync", () => {
       captureVisibleTabDataUrl: screenshotDataUrl,
       pageActionResults: [
         { result: "passed", action: "fill" }
-      ]
+      ],
+      pageObserveSnapshot
     });
     await importLocalTargetBackground(mock);
 
     for (const [index, url] of [
+      `${EXTENSION_ORIGIN}popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=observe`,
       `${EXTENSION_ORIGIN}popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=screenshot&skfiyRequestId=cli-screenshot-current`,
       `${EXTENSION_ORIGIN}popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=fill&skfiySelector=%23name&skfiyText=skfiy&skfiyRequestId=cli-fill-current`
     ].entries()) {
@@ -1400,7 +1380,15 @@ describe("Chrome extension background policy sync", () => {
       }
     }));
 
-    const [screenshotMessage, actionMessage] = mock.postedMessages;
+    const [observeMessage, screenshotMessage, actionMessage] = mock.postedMessages;
+    expect(observeMessage).toMatchObject({
+      type: PAGE_OBSERVE,
+      payload: {
+        targetTabId: 42,
+        pageObservation: pageObserveSnapshot
+      }
+    });
+
     expect(screenshotMessage).toMatchObject({
       type: PAGE_SCREENSHOT,
       requestId: "cli-screenshot-current",

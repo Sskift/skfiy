@@ -91,7 +91,6 @@ export interface CreateTmuxSupervisionReportInput {
   windowsOutput?: string;
   panesOutput?: string;
   paneTails?: Record<string, string | undefined>;
-  commandError?: string;
   maxTailCharacters?: number;
 }
 
@@ -216,27 +215,18 @@ function createNoSessionReport(sessionName: string): TmuxSupervisionReport {
     severity: "blocked",
     message: `tmux session ${sessionName} was not found.`
   };
+  const summary = createSummary([], []);
 
   return {
     sessionName,
     status: "blocked",
-    summary: {
-      windowCount: 0,
-      paneCount: 0,
-      activePaneIds: [],
-      deadPaneIds: []
-    },
+    summary,
     windows: [],
     panes: [],
     signals: [signal],
     recommendation: createRecommendation({
       sessionName,
-      summary: {
-        windowCount: 0,
-        paneCount: 0,
-        activePaneIds: [],
-        deadPaneIds: []
-      },
+      summary,
       signals: [signal]
     })
   };

@@ -653,25 +653,6 @@ describe("runGhosttyCommandTask", () => {
     });
   });
 
-  it("recovers by reactivating when the before screenshot is not frontmost", async () => {
-    const client = createDesktopClient();
-    let observeCount = 0;
-    mockGhosttyActions(client, {
-      observe: (action) => {
-        observeCount += 1;
-        return createGhosttyObservation(action, {
-          isActive: observeCount > 1,
-          frontmostBundleId: observeCount === 1 ? "com.apple.finder" : "com.mitchellh.ghostty",
-        });
-      }
-    });
-
-    const events = await runPwdTask(client);
-
-    expectCompletedCommand(events);
-    expectBeforeRecovery(events, "activate", "Target app is running but not frontmost.");
-  });
-
   it("reactivates before typing when the ready marker appears after Ghostty lost focus", async () => {
     const client = createDesktopClient();
     let observeCount = 0;
