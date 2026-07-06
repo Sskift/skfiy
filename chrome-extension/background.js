@@ -932,9 +932,6 @@ function createPageControlReadiness(capabilities, currentTab) {
       reason: contentScript.sensitivePauseReason ?? null,
       kind: contentScript.sensitivePauseKind ?? null
     },
-    forms: contentControl.forms ?? null,
-    sensitiveForms: contentControl.sensitiveForms ?? [],
-    counts: contentControl.counts ?? null,
     observedAt: contentScript.observedAt ?? null
   };
 }

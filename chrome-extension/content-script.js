@@ -12,6 +12,7 @@ const MESSAGE_TYPES = Object.freeze({
   PAGE_CONTROL_HEALTH_RESULT: "skfiy.page_control.health_result",
   PAGE_SENSITIVE_PAUSE: "skfiy.page.sensitive_pause"
 });
+const INTERACTIVE_SELECTOR = "a, button, input, textarea, select, [role], [tabindex]";
 
 const SENSITIVE_FIELD_PATTERNS = [
   /password/i,
@@ -112,9 +113,7 @@ function collectFormMetadata() {
 }
 
 function collectInteractiveElements() {
-  return Array.from(
-    document.querySelectorAll("a, button, input, textarea, select, [role], [tabindex]")
-  )
+  return Array.from(document.querySelectorAll(INTERACTIVE_SELECTOR))
     .filter(isVisible)
     .slice(0, 300)
     .map((element, index) => ({
@@ -143,7 +142,6 @@ function readPageControlReadiness(
   const sensitivePauseReason = document.documentElement.getAttribute("data-skfiy-sensitive-paused");
   const sensitivePauseKind = document.documentElement.getAttribute("data-skfiy-sensitive-pause-kind");
   const fillableForms = forms.filter((element) => ["input", "textarea", "select"].includes(element.tag));
-  const sensitiveForms = forms.filter((element) => element.sensitive);
   const pageNeedsConfirmation = pageSafety.state === "needs_confirmation";
   const blockedReason = sensitivePauseReason
     ?? (pageNeedsConfirmation ? "Page safety requires confirmation before DOM actions." : null);
@@ -205,25 +203,6 @@ function readPageControlReadiness(
       screenshot: "background_required"
     },
     actions,
-    forms: {
-      total: forms.length,
-      fillable: fillableForms.length,
-      sensitive: sensitiveForms.length
-    },
-    sensitiveForms: sensitiveForms.map((element) => ({
-      id: element.id,
-      tag: element.tag,
-      type: element.type,
-      label: element.label,
-      role: element.role,
-      bounds: element.bounds
-    })),
-    counts: {
-      interactiveElements: interactiveElements.length,
-      forms: forms.length,
-      fillableForms: fillableForms.length,
-      sensitiveForms: sensitiveForms.length
-    },
     pageSafety,
     sensitivePause: {
       active: Boolean(sensitivePauseReason),
@@ -376,7 +355,7 @@ function elementByText(text) {
     return null;
   }
 
-  return Array.from(document.querySelectorAll("a, button, input, textarea, select, [role], [tabindex]"))
+  return Array.from(document.querySelectorAll(INTERACTIVE_SELECTOR))
     .filter(isVisible)
     .find((element) => accessibleNameFor(element).toLowerCase().includes(wanted)) ?? null;
 }
@@ -388,7 +367,7 @@ function elementByRole(role, name = "") {
     return null;
   }
 
-  return Array.from(document.querySelectorAll("a, button, input, textarea, select, [role], [tabindex]"))
+  return Array.from(document.querySelectorAll(INTERACTIVE_SELECTOR))
     .filter(isVisible)
     .find((element) => {
       const roleMatches = roleFor(element).toLowerCase() === wantedRole;

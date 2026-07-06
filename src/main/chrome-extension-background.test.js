@@ -1638,10 +1638,6 @@ describe("Chrome extension background policy sync", () => {
               fill: true,
               submit: true,
               scroll: true
-            },
-            counts: {
-              interactiveElements: 3,
-              forms: 1
             }
           }
         }

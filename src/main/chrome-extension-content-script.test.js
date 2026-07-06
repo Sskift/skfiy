@@ -134,18 +134,6 @@ describe("Chrome extension content script", () => {
             submit: { state: "available", nextAction: "send_page_action" },
             scroll: { state: "available", nextAction: "send_page_action" }
           },
-          forms: {
-            total: 2,
-            fillable: 1,
-            sensitive: 0
-          },
-          sensitiveForms: [],
-          counts: {
-            interactiveElements: 3,
-            forms: 2,
-            fillableForms: 1,
-            sensitiveForms: 0
-          },
           sensitivePause: {
             active: false
           }
@@ -331,7 +319,7 @@ describe("Chrome extension content script", () => {
     });
   });
 
-  it("reports sensitive form metadata without advertising executable actions", async () => {
+  it("blocks executable actions on sensitive form pages", async () => {
     const mock = createChromeMock();
     globalThis.chrome = mock.chrome;
     document.title = "Sign in";
@@ -364,24 +352,11 @@ describe("Chrome extension content script", () => {
           state: "needs_confirmation",
           reason: "Page safety requires confirmation before DOM actions.",
           nextAction: "confirm_sensitive_page",
-          forms: {
-            total: 3,
-            fillable: 2,
-            sensitive: 2
-          },
-          sensitiveForms: expect.arrayContaining([
-            expect.objectContaining({
-              id: "form-0",
-              tag: "input",
-              type: "password",
-              label: "Password"
-            }),
-            expect.objectContaining({
-              id: "form-1",
-              tag: "input",
-              label: "One-time code"
-            })
-          ])
+          capabilities: {
+            domActions: false,
+            fill: false,
+            submit: false
+          }
         }
       }
     });
