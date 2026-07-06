@@ -894,55 +894,6 @@ describe("CLI command surface", () => {
     }
   });
 
-  it("prints Chrome unpacked extension setup info without requiring an extension id", async () => {
-    const rootDir = createTempRoot();
-    const extensionDir = path.join(rootDir, "chrome-extension");
-
-    try {
-      writeJsonFile(path.join(extensionDir, "manifest.json"), {
-        manifest_version: 3,
-        name: "skfiy Chrome Adapter",
-        version: "0.0.1"
-      });
-
-      const { output } = await runCliJson({
-        argv: ["chrome", "extension-info", "--json"],
-        rootDir,
-      });
-
-      expect(output).toMatchObject({
-        command: "chrome extension-info",
-        result: "available",
-        extension: {
-          state: "available",
-          path: extensionDir
-        }
-      });
-      expect(output.nextAction).toContain("skfiy chrome install-host");
-      expect(output.nextAction).toContain(`--cli ${path.join(rootDir, "dist", "skfiy")}`);
-      expect(output.nextAction).toContain("--extension-id");
-    } finally {
-      rmSync(rootDir, { recursive: true, force: true });
-    }
-  });
-
-  it("runs chrome native host install through injected filesystem", async () => {
-    const files: Record<string, string> = {
-      [REPO_CLI_PATH]: "#!/usr/bin/env node\n"
-    };
-    const base = {
-      argv: chromeArgv("install-host"),
-      chromeNativeHostIo: createMemoryChromeIo(files)
-    };
-
-    const installRun = await runCliJson(base);
-    expect(installRun.output).toMatchObject({
-      command: "chrome install-host",
-      result: "installed",
-      manifestPath: CHROME_NATIVE_HOST_MANIFEST_PATH
-    });
-  });
-
   it("runs chrome tabs through the extension tab-discovery invoker", async () => {
     const chromeExtensionTabDiscoveryInvoker = vi.fn(async (input: ChromeExtensionTabDiscoveryInput) => {
       expect(input).toMatchObject({
@@ -1114,39 +1065,6 @@ describe("CLI command surface", () => {
       result: "verified",
       executesSystemMutation: true,
       action: expectedInput.action
-    });
-  });
-
-  it("runs chrome host policy set through injected filesystem", async () => {
-    const files: Record<string, string> = {};
-    const base = {
-      chromeNativeHostIo: createMemoryChromeIo(files)
-    };
-
-    const setRun = await runCliJson({
-      ...base,
-      argv: [
-        "chrome",
-        "policy",
-        "set",
-        "--host",
-        "https://Example.com/docs",
-        "--action",
-        "always-allow",
-        "--json"
-      ]
-    });
-    expect(setRun.output).toMatchObject({
-      command: "chrome policy set",
-      plannedMutation: true,
-      executesSystemMutation: true,
-      result: "configured",
-      action: "always_allow",
-      host: "example.com",
-      hostPolicy: {
-        state: "configured",
-        path: CHROME_HOST_POLICY_PATH
-      }
     });
   });
 

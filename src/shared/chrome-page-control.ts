@@ -156,11 +156,9 @@ export function readChromePageControlOperatorNextAction(
 ): string | undefined {
   const reportedNextAction = readString(pageControl?.nextAction);
 
-  if (!reportedNextAction) {
-    return undefined;
-  }
   if (
-    reportedNextAction !== "allow_host"
+    reportedNextAction
+    && reportedNextAction !== "allow_host"
     && reportedNextAction !== "grant_chrome_host_permission"
     && reportedNextAction !== "grant_chrome_capture_permission"
     && reportedNextAction !== "send_page_action"
@@ -171,6 +169,8 @@ export function readChromePageControlOperatorNextAction(
   const activeTab = readRecord(pageControl?.activeTab);
   const chromeHostPermission = readRecord(pageControl?.chromeHostPermission);
   const chromeCapturePermission = readRecord(pageControl?.chromeCapturePermission);
+  const contentScript = readRecord(pageControl?.contentScript);
+  const capabilities = readRecord(pageControl?.capabilities);
   const blockerCodes = readChromePageControlBlockerCodes(pageControl);
   const host = readString(activeTab?.host)
     ?? readString(chromeHostPermission?.host)
@@ -192,7 +192,10 @@ export function readChromePageControlOperatorNextAction(
   const actions: string[] = [];
 
   if (state === "ready") {
-    return readyAction;
+    return reportedNextAction ? readyAction : undefined;
+  }
+  if (state === "not-probed") {
+    return "Probe pageControl readiness from Chrome extension diagnostics.";
   }
   if (
     reportedNextAction === "allow_host"
@@ -202,7 +205,7 @@ export function readChromePageControlOperatorNextAction(
     const hostArg = host && /^[A-Za-z0-9_./:@%#{}=-]+$/.test(host) ? host : JSON.stringify(host);
     actions.push(host
       ? `Run \`skfiy chrome policy set --host ${hostArg} --action allow-current-turn\`.`
-      : "Run `skfiy chrome policy set --host <host> --action allow-current-turn` after identifying the current host.");
+      : "Run `skfiy chrome policy set --host <host> --action allow-current-turn`, then rerun diagnostics.");
   }
   if (chromePopupGrantOrigins.length > 0) {
     actions.push(
@@ -213,8 +216,38 @@ export function readChromePageControlOperatorNextAction(
     );
   }
   if (actions.length === 0) {
-    actions.push(fallbackAction);
+    if (reportedNextAction) {
+      actions.push(fallbackAction);
+    } else if (
+      state === "content_script_not_loaded"
+      || state === "not_loaded"
+      || readString(contentScript?.state) === "not_loaded"
+      || readString(contentScript?.state) === "not_queried"
+    ) {
+      actions.push("Reload the active page or extension so the content script can report controls.");
+    } else if (
+      state === "unavailable"
+      || state === "active_tab_unavailable"
+      || blockerCodes.includes("active_tab_unavailable")
+    ) {
+      actions.push("Open an active Chrome tab and rerun extension diagnostics.");
+    } else if (!isChromePageControlCapable(state, capabilities)) {
+      actions.push("Restore DOM actions or screenshot capability before using pageControl.");
+    }
   }
 
-  return actions.join(" ");
+  return actions.length > 0 ? actions.join(" ") : undefined;
+}
+
+export function isChromePageControlCapable(
+  state: string,
+  capabilities: Record<string, unknown> | undefined
+): boolean {
+  const hasReadyCapability = [
+    capabilities?.observe,
+    capabilities?.domActions,
+    capabilities?.screenshot
+  ].some((value) => value === true || value === "background_required");
+
+  return ["ready", "sensitive-paused", "needs_confirmation"].includes(state) && hasReadyCapability;
 }

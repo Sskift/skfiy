@@ -8,6 +8,7 @@ import {
   readRecord
 } from "../shared/record-utils.js";
 import {
+  isChromePageControlCapable as isDashboardPageControlCapable,
   readChromePageControlOperatorNextAction as readDashboardPageControlOperatorNextAction
 } from "../shared/chrome-page-control.js";
 
@@ -168,9 +169,8 @@ export function createDashboardPageControlSummary(
     ?? readNonEmptyStringValue(blockers[0]?.reason)
     ?? (state === "not-probed" ? "Chrome pageControl readiness has not been probed yet." : undefined);
   const nextAction = readDashboardPageControlOperatorNextAction(pageControl, { state })
-    ?? readNonEmptyStringValue(pageControl.nextAction)
     ?? readNonEmptyStringValue(pageControl.guidance)
-    ?? readDashboardPageControlNextAction(state, capabilities, contentScript, blockers);
+    ?? readNonEmptyStringValue(pageControl.nextAction);
 
   return {
     schemaVersion: typeof pageControl.schemaVersion === "number" ? pageControl.schemaVersion : 1,
@@ -247,53 +247,6 @@ function readDashboardPageControlPermission(
 
 function optionalRecord(record: Record<string, unknown>): Record<string, unknown> | undefined {
   return Object.keys(record).length > 0 ? record : undefined;
-}
-
-function readDashboardPageControlNextAction(
-  state: string,
-  capabilities: Record<string, unknown>,
-  contentScript: Record<string, unknown> | undefined,
-  blockers: Array<Record<string, string>>
-): string | undefined {
-  const blockerCode = blockers[0]?.code;
-  if (state === "not-probed") {
-    return "Probe pageControl readiness from Chrome extension diagnostics.";
-  }
-  if (state === "blocked_by_host_policy" || blockerCode === "blocked_by_host_policy") {
-    return "Run `skfiy chrome policy set --host <host> --action allow-current-turn`, then rerun diagnostics.";
-  }
-  if (state === "blocked_by_chrome_host_permission" || blockerCode === "blocked_by_chrome_host_permission") {
-    return "Grant Chrome host permission for the current page, then rerun diagnostics.";
-  }
-  if (
-    state === "content_script_not_loaded"
-    || state === "not_loaded"
-    || contentScript?.state === "not_loaded"
-    || contentScript?.state === "not_queried"
-  ) {
-    return "Reload the active page or extension so the content script can report controls.";
-  }
-  if (state === "unavailable" || state === "active_tab_unavailable" || blockerCode === "active_tab_unavailable") {
-    return "Open an active Chrome tab and rerun extension diagnostics.";
-  }
-  if (!isDashboardPageControlCapable(state, capabilities)) {
-    return "Restore DOM actions or screenshot capability before using pageControl.";
-  }
-
-  return undefined;
-}
-
-function isDashboardPageControlCapable(
-  state: string,
-  capabilities: Record<string, unknown>
-): boolean {
-  const hasReadyCapability = [
-    capabilities.observe,
-    capabilities.domActions,
-    capabilities.screenshot
-  ].some((value) => value === true || value === "background_required");
-
-  return ["ready", "sensitive-paused", "needs_confirmation"].includes(state) && hasReadyCapability;
 }
 
 export function isDashboardPageControlUncontrollable(
