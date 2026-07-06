@@ -26,6 +26,11 @@ const EXTENSION_ORIGIN = `chrome-extension://${EXTENSION_ID}/`;
 const HOME_DIR = "/Users/tester";
 const CLI_SHIM_PATH = "/repo/dist/skfiy";
 const CLI_SHIM = "#!/usr/bin/env node\n";
+const READY_PAGE_CONTROL = { state: "ready" };
+const PAGE_OBSERVATION_FIXTURE = {
+  title: "skfiy page control fixture",
+  url: "http://127.0.0.1:63852/"
+};
 const MANIFEST_PATH =
   `${HOME_DIR}/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json`;
 
@@ -71,7 +76,7 @@ function writeReadyConnectionHeartbeat(input: Pick<Parameters<typeof writeConnec
     ...input,
     messageType: "skfiy.page.observe",
     requestId: "page-control-health-tab_activated-1",
-    pageControl: { state: "ready" }
+    pageControl: READY_PAGE_CONTROL
   });
 }
 
@@ -245,11 +250,8 @@ describe("Chrome Native Messaging host plan", () => {
       reason: "No Chrome extension connection heartbeat has been recorded."
     });
 
-    await writeConnectionHeartbeat({
+    await writeReadyConnectionHeartbeat({
       observedAt: "2026-06-19T23:59:00.000Z",
-      messageType: "skfiy.page.observe",
-      requestId: "request-heartbeat",
-      pageControl: { state: "ready" },
       io
     });
 
@@ -518,13 +520,8 @@ describe("Chrome Native Messaging bridge runtime", () => {
       requestId: "request-framed",
       payload: {
         currentTab: true,
-        pageControl: {
-          state: "ready"
-        },
-        pageObservation: {
-          title: "skfiy page control fixture",
-          url: "http://127.0.0.1:63852/"
-        }
+        pageControl: READY_PAGE_CONTROL,
+        pageObservation: PAGE_OBSERVATION_FIXTURE
       }
     });
     const { stdout, heartbeats } = await runFramedNativeHost(
@@ -541,13 +538,8 @@ describe("Chrome Native Messaging bridge runtime", () => {
       messageType: "skfiy.page.observe",
       requestId: "request-framed",
       result: "accepted",
-      pageControl: {
-        state: "ready"
-      },
-      pageObservation: {
-        title: "skfiy page control fixture",
-        url: "http://127.0.0.1:63852/"
-      }
+      pageControl: READY_PAGE_CONTROL,
+      pageObservation: PAGE_OBSERVATION_FIXTURE
     })]);
   });
 
