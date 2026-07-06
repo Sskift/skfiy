@@ -8,7 +8,7 @@ import {
   createBrowserPageContextPromptBlock,
   type BrowserPageContext
 } from "./browser-page-context.js";
-import { readErrorMessage } from "./cli-process.js";
+import { readErrorMessage } from "../shared/record-utils.js";
 import { selectCommandRoute, type CommandRoute, type ExecutableCommandRoute } from "./task-routing.js";
 
 export type AssistantAgentMode = "codex" | "claude-code" | "hermes";

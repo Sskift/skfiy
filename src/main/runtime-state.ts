@@ -11,7 +11,7 @@ import {
   readBooleanValue as readBoolean,
   readRecord,
   readStringValue as readString
-} from "./record-utils.js";
+} from "../shared/record-utils.js";
 
 const RUNTIME_STATE_SKEW_SECONDS = 5;
 const RECENT_RUNTIME_TURN_MARKER_SECONDS = 300;

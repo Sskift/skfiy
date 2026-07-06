@@ -79,7 +79,7 @@ import {
   writeRuntimeTurnMarker,
   type RuntimeSnapshotCurrentTurnInput
 } from "./runtime-snapshot.js";
-import { readFiniteNumberValue as readFiniteNumber } from "./record-utils.js";
+import { readFiniteNumberValue as readFiniteNumber } from "../shared/record-utils.js";
 
 type ManualMode = "active" | "quiet";
 type TaskStatus =

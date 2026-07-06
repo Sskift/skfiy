@@ -14,6 +14,10 @@ export function readStringArrayValue(value: unknown): string[] {
     : [];
 }
 
+export function readNonEmptyStringArrayValue(value: unknown): string[] {
+  return readStringArrayValue(value).filter((item) => item.trim().length > 0);
+}
+
 export function readNonEmptyStringValue(value: unknown): string | undefined {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
 }

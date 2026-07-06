@@ -5,7 +5,7 @@ import {
 import {
   readNonEmptyStringValue,
   readRecord
-} from "./record-utils.js";
+} from "../shared/record-utils.js";
 import {
   readChromePageControlOperatorNextAction as readDashboardPageControlOperatorNextAction
 } from "../shared/chrome-page-control.js";
@@ -229,10 +229,8 @@ function readDashboardPageControlActiveTab(
   }
 
   const summary: Record<string, unknown> = {
-    ...(typeof activeTab.state === "string" ? { state: activeTab.state } : {}),
+    ...(readDashboardPageControlStringFields(activeTab, ["state", "host", "scheme"]) ?? {}),
     ...(Number.isInteger(activeTab.tabId) ? { tabId: activeTab.tabId } : {}),
-    ...(typeof activeTab.host === "string" ? { host: activeTab.host } : {}),
-    ...(typeof activeTab.scheme === "string" ? { scheme: activeTab.scheme } : {})
   };
 
   return optionalRecord(summary);
@@ -241,11 +239,7 @@ function readDashboardPageControlActiveTab(
 function readDashboardPageControlContentScript(
   contentScript: Record<string, unknown> | undefined
 ): Record<string, unknown> | undefined {
-  if (!contentScript) {
-    return undefined;
-  }
-
-  return typeof contentScript.state === "string" ? { state: contentScript.state } : undefined;
+  return readDashboardPageControlStringFields(contentScript, ["state"]);
 }
 
 function readDashboardPageControlBlockers(value: unknown): Array<Record<string, string>> {
@@ -265,16 +259,7 @@ function readDashboardPageControlBlockers(value: unknown): Array<Record<string, 
 function readDashboardPageControlHostPolicy(
   hostPolicy: Record<string, unknown> | undefined
 ): Record<string, unknown> | undefined {
-  if (!hostPolicy) {
-    return undefined;
-  }
-
-  const summary: Record<string, unknown> = {
-    ...(typeof hostPolicy.decision === "string" ? { decision: hostPolicy.decision } : {}),
-    ...(typeof hostPolicy.reason === "string" ? { reason: hostPolicy.reason } : {})
-  };
-
-  return optionalRecord(summary);
+  return readDashboardPageControlStringFields(hostPolicy, ["decision", "reason"]);
 }
 
 function readDashboardPageControlPermission(
@@ -288,13 +273,24 @@ function readDashboardPageControlPermission(
     ? permission.origins.filter((origin): origin is string => typeof origin === "string" && origin.length > 0)
     : [];
   const summary: Record<string, unknown> = {
-    ...(typeof permission.state === "string" ? { state: permission.state } : {}),
-    ...(typeof permission.reason === "string" ? { reason: permission.reason } : {}),
-    ...(typeof permission.host === "string" ? { host: permission.host } : {}),
+    ...(readDashboardPageControlStringFields(permission, ["state", "reason", "host"]) ?? {}),
     ...(origins.length > 0 ? { origins } : {})
   };
 
   return optionalRecord(summary);
+}
+
+function readDashboardPageControlStringFields(
+  record: Record<string, unknown> | undefined,
+  fields: string[]
+): Record<string, unknown> | undefined {
+  if (!record) {
+    return undefined;
+  }
+
+  return optionalRecord(Object.fromEntries(fields.flatMap((field) => (
+    typeof record[field] === "string" ? [[field, record[field]]] : []
+  ))));
 }
 
 function optionalRecord(record: Record<string, unknown>): Record<string, unknown> | undefined {

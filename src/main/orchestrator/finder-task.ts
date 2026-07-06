@@ -14,7 +14,7 @@ import type {
   FinderSelectionResult
 } from "../computer-use/types.js";
 import type { RiskDecision } from "../../shared/types.js";
-import { readErrorMessage as readGenericErrorMessage } from "../record-utils.js";
+import { readErrorMessage as readGenericErrorMessage } from "../../shared/record-utils.js";
 
 const FINDER_APP_NAME = "Finder";
 const FINDER_BUNDLE_ID = "com.apple.finder";

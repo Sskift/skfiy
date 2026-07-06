@@ -55,7 +55,3 @@ export function runCommand(command: string, args: string[], options: {
     });
   });
 }
-
-export function readErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}

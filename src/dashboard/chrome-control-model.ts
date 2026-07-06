@@ -8,9 +8,9 @@ import {
 } from "../shared/chrome-page-control";
 import {
   readRecord,
-  readString,
-  readStringArray
-} from "./dashboard-model-utils";
+  readNonEmptyStringValue as readString,
+  readNonEmptyStringArrayValue as readStringArray
+} from "../shared/record-utils";
 
 interface DashboardChromeHostPolicySummary {
   state: string; reason?: string; defaultMode: string; tone: Tone;

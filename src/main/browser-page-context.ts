@@ -2,7 +2,7 @@ import { readChromePageControlOperatorNextAction } from "../shared/chrome-page-c
 import {
   readNonEmptyStringValue as readOptionalString,
   readRecord
-} from "./record-utils.js";
+} from "../shared/record-utils.js";
 
 export type BrowserPageContextState =
   | "ready"

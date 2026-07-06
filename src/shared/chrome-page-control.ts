@@ -1,12 +1,8 @@
-function readRecord(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : undefined;
-}
-
-function readString(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim().length > 0 ? value : undefined;
-}
+import {
+  readNonEmptyStringArrayValue as readStringArray,
+  readNonEmptyStringValue as readString,
+  readRecord
+} from "./record-utils.js";
 
 export interface ChromePageControlAccessStep {
   id: string;
@@ -221,10 +217,4 @@ export function readChromePageControlOperatorNextAction(
   }
 
   return actions.join(" ");
-}
-
-function readStringArray(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
-    : [];
 }

@@ -8,7 +8,7 @@ import {
   type ChromeExtensionConnectionStatus,
   type ChromeNativeHostIo
 } from "./chrome-native-host.js";
-import { readNonEmptyStringValue as readString, readNumberLikeValue as readNumber, readRecord } from "./record-utils.js";
+import { readNonEmptyStringValue as readString, readNumberLikeValue as readNumber, readRecord } from "../shared/record-utils.js";
 
 const DEFAULT_POLL_INTERVAL_MS = 50;
 const DEFAULT_POLL_TIMEOUT_MS = 10_000;

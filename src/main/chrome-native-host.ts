@@ -11,7 +11,7 @@ import {
   readBooleanValue as readBoolean,
   readFiniteNumberValue as readFiniteNumber,
   readRecord
-} from "./record-utils.js";
+} from "../shared/record-utils.js";
 
 export const CHROME_NATIVE_HOST_NAME = "com.sskift.skfiy";
 const CHROME_NATIVE_MESSAGE_SCHEMA_VERSION = 1;

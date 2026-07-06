@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { compactRecord } from "./record-utils.js";
+import { compactRecord } from "../shared/record-utils.js";
 
 const DASHBOARD_BUILD_IDENTITY_SCHEMA_VERSION = 1;
 const DASHBOARD_BUILD_IDENTITY_GIT_TIMEOUT_MS = 1_000;

@@ -73,19 +73,20 @@ import {
   type ChromeSubcommand,
   type PermissionSettingsTarget
 } from "./cli-command-definitions.js";
-import { formatCommandArg, readErrorMessage, runCommand } from "./cli-process.js";
+import { formatCommandArg, runCommand } from "./cli-process.js";
 import { DesktopHelperClient } from "./computer-use/desktop-helper.js";
 import type {
   PermissionSummary
 } from "./computer-use/types.js";
 import {
   compactRecord,
+  readErrorMessage,
   readStringArrayValue as readStringArray,
   readBooleanValue as readBoolean,
   readFiniteNumberValue as readNumber,
   readRecord,
   readStringValue as readString
-} from "./record-utils.js";
+} from "../shared/record-utils.js";
 
 type ChromePageControlSubcommand = ChromeExtensionPageControlInput["action"];
 const DEFAULT_DASHBOARD_URL = "http://127.0.0.1:8787/";

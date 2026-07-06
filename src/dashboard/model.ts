@@ -4,8 +4,8 @@ import type {
 } from "./contracts";
 import {
   readRecord,
-  readString
-} from "./dashboard-model-utils";
+  readNonEmptyStringValue as readString
+} from "../shared/record-utils";
 import { readChromeControlState } from "./chrome-control-model";
 
 export type Tone = "success" | "warning" | "danger" | "neutral";
