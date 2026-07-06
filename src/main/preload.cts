@@ -27,8 +27,6 @@ type AssistantAgentProviderReadiness =
   | "chat-ready"
   | "version-ok"
   | "version-check-failed"
-  | "binary-found"
-  | "binary-configured"
   | "auth-or-permission-blocked"
   | "unconfigured"
   | "unavailable";
@@ -412,8 +410,6 @@ function isAssistantAgentProviderReadiness(value: unknown): value is AssistantAg
   return value === "chat-ready"
     || value === "version-ok"
     || value === "version-check-failed"
-    || value === "binary-found"
-    || value === "binary-configured"
     || value === "auth-or-permission-blocked"
     || value === "unconfigured"
     || value === "unavailable";

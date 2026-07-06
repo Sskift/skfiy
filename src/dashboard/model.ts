@@ -113,7 +113,7 @@ export function readChatReadinessSummary({
     ? "success"
     : readiness === "auth-or-permission-blocked" || readiness === "version-check-failed" || readiness === "unavailable"
       ? "danger"
-      : ["version-ok", "binary-found", "binary-configured", "unconfigured", "unknown"].includes(readiness)
+      : ["version-ok", "unconfigured", "unknown"].includes(readiness)
         ? "warning"
         : healthToneSource === "available" || healthToneSource === "ready"
           ? "success"

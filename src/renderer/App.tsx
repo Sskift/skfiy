@@ -57,8 +57,6 @@ export type AssistantAgentProviderReadiness =
   | "chat-ready"
   | "version-ok"
   | "version-check-failed"
-  | "binary-found"
-  | "binary-configured"
   | "auth-or-permission-blocked"
   | "unconfigured"
   | "unavailable";
@@ -366,8 +364,6 @@ const DEFAULT_PLANNER_PROVIDER_SETTINGS: PlannerProviderSettings = {
 };
 const ASSISTANT_AGENT_READINESS_LABELS: Record<AssistantAgentProviderReadiness, string> = {
   "auth-or-permission-blocked": "auth blocked",
-  "binary-configured": "binary configured",
-  "binary-found": "binary found",
   "chat-ready": "chat ready",
   "unavailable": "unavailable",
   "unconfigured": "unconfigured",

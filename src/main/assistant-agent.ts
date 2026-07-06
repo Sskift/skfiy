@@ -16,8 +16,6 @@ export type AssistantAgentProviderReadiness =
   | "chat-ready"
   | "version-ok"
   | "version-check-failed"
-  | "binary-found"
-  | "binary-configured"
   | "auth-or-permission-blocked"
   | "unconfigured"
   | "unavailable";
@@ -656,15 +654,13 @@ async function readCliAssistantAgentProviderState({
 
   try {
     const resolvedExecutablePath = await resolveExecutable(configuredExecutable);
-    const baseState: AssistantAgentProviderState = {
+    const baseState = {
       id,
       label,
       selected,
       configured: true,
       executablePath: configuredExecutable,
-      resolvedExecutablePath,
-      readiness: "binary-found",
-      readinessDetail: `${label} executable was found; chat readiness has not been proven by a dry-run.`
+      resolvedExecutablePath
     };
 
     const versionResult = await readAssistantAgentVersionState({
@@ -703,7 +699,7 @@ async function readAssistantAgentVersionState({
   runReadinessProbe,
   settings
 }: {
-  baseState: AssistantAgentProviderState;
+  baseState: Omit<AssistantAgentProviderState, "readiness" | "readinessDetail" | "lastError">;
   resolvedExecutablePath: string;
   runReadinessProbe: AssistantAgentProcessRunner;
   settings: AssistantAgentSettings;

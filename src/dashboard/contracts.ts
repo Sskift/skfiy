@@ -20,8 +20,6 @@ export interface DashboardAssistantProviderStatus {
     | "chat-ready"
     | "version-ok"
     | "version-check-failed"
-    | "binary-found"
-    | "binary-configured"
     | "auth-or-permission-blocked"
     | "unconfigured"
     | "unavailable"
