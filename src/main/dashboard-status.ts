@@ -12,9 +12,6 @@ export interface DashboardDescriptor {
     port: number;
   };
   url: string;
-  auth: {
-    mode: "optional-token";
-  };
   runtime: {
     buildIdentity: DashboardBuildIdentity;
   };
@@ -32,9 +29,6 @@ export function createDashboardDescriptor(
       port
     },
     url: `http://127.0.0.1:${port}/`,
-    auth: {
-      mode: "optional-token"
-    },
     runtime: {
       buildIdentity: input.buildIdentity ?? {
         schemaVersion: 1,

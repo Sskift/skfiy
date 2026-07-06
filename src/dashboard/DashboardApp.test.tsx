@@ -12,8 +12,7 @@ const snapshot: DashboardSnapshot = {
   descriptor: {
     schemaVersion: 1,
     bind: { host: "127.0.0.1", port: 52363 },
-    url: "http://127.0.0.1:52363/",
-    auth: {}
+    url: "http://127.0.0.1:52363/"
   },
   runtimeHealth: {
     extension: {

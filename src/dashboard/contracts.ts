@@ -5,7 +5,6 @@ export interface DashboardDescriptor {
     port: number;
   };
   url: string;
-  auth: Record<string, unknown>;
   runtime?: {
     buildIdentity?: Record<string, unknown>;
   };
