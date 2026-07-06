@@ -25,7 +25,6 @@ describe("assistant agent provider", () => {
     cwd: "/tmp/skfiy",
     timeoutMs: 45_000
   };
-  const fixedNow = () => new Date("2026-06-22T10:00:00.000Z");
   const ghosttyRoute = {
     kind: "ghostty" as const,
     bundleId: "com.mitchellh.ghostty"
@@ -53,7 +52,7 @@ describe("assistant agent provider", () => {
     return runAssistantAgentTurn(userInput, {
       settings,
       runProcess,
-      now: fixedNow,
+      now: () => new Date("2026-06-22T10:00:00.000Z"),
       createTurnId: () => turnId
     });
   }

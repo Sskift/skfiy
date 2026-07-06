@@ -52,19 +52,6 @@ async function expectOriginalFilesRemoved(rootPath: string, fileNames: readonly 
   }
 }
 
-function createPlanPreview(rootPath: string) {
-  return {
-    rootPath,
-    operationCount: FIXTURE_ITEMS.length * 2,
-    destructiveOperationCount: 0,
-    createFolders: FIXTURE_ITEMS.map((item) => path.join(rootPath, item.folder)),
-    moveFiles: FIXTURE_ITEMS.map((item) => ({
-      from: path.join(rootPath, item.fileName),
-      to: path.join(rootPath, item.folder, item.fileName)
-    }))
-  };
-}
-
 function createFinderScreenshotPath(): string {
   return "/tmp/skfiy-finder-before.png";
 }
@@ -389,7 +376,16 @@ describe("runFinderOrganizationTask", () => {
             approved: true,
             planApproved: true,
             desktopClient,
-            approvedPlanPreview: createPlanPreview(approvedRoot)
+            approvedPlanPreview: {
+              rootPath: approvedRoot,
+              operationCount: FIXTURE_ITEMS.length * 2,
+              destructiveOperationCount: 0,
+              createFolders: FIXTURE_ITEMS.map((item) => path.join(approvedRoot, item.folder)),
+              moveFiles: FIXTURE_ITEMS.map((item) => ({
+                from: path.join(approvedRoot, item.fileName),
+                to: path.join(approvedRoot, item.folder, item.fileName)
+              }))
+            }
           } as Parameters<typeof runFinderOrganizationTask>[1] & {
             approvedPlanPreview: unknown;
           })
