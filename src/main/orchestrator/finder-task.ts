@@ -94,6 +94,15 @@ export type FinderTaskEvent =
       summary: string;
     };
 
+type FinderVerificationFailedEvent = Extract<FinderTaskEvent, { type: "verification_failed" }>;
+
+function createVerificationFailedEvent(
+  stage: FinderVerificationFailedEvent["stage"],
+  reason: string
+): FinderVerificationFailedEvent {
+  return { type: "verification_failed", stage, reason };
+}
+
 export interface FinderTaskOptions {
   approved?: boolean;
   planApproved?: boolean;
@@ -131,11 +140,7 @@ export async function* runFinderOrganizationTask(
   };
 
   if (!parsed.ok) {
-    yield {
-      type: "verification_failed",
-      stage: "input",
-      reason: parsed.reason
-    };
+    yield createVerificationFailedEvent("input", parsed.reason);
     return;
   }
 
@@ -166,11 +171,7 @@ export async function* runFinderOrganizationTask(
 
     const semanticFolder = resolveSemanticFinderFolder(parsed.target.kind, finderObservation.selection);
     if (!semanticFolder.ok) {
-      yield {
-        type: "verification_failed",
-        stage: "selection",
-        reason: semanticFolder.reason
-      };
+      yield createVerificationFailedEvent("selection", semanticFolder.reason);
       return;
     }
 
@@ -181,11 +182,7 @@ export async function* runFinderOrganizationTask(
 
   const rootStatus = await readDirectoryStatus(rootPath);
   if (!rootStatus.ok) {
-    yield {
-      type: "verification_failed",
-      stage: "file_operation",
-      reason: rootStatus.reason
-    };
+    yield createVerificationFailedEvent("file_operation", rootStatus.reason);
     return;
   }
 
@@ -212,11 +209,7 @@ export async function* runFinderOrganizationTask(
     && options.approvedPlanPreview
     && !areFinderPlanPreviewsEquivalent(preview, options.approvedPlanPreview)
   ) {
-    yield {
-      type: "verification_failed",
-      stage: "selection",
-      reason: "Finder approved plan no longer matches the current Finder target."
-    };
+    yield createVerificationFailedEvent("selection", "Finder approved plan no longer matches the current Finder target.");
     return;
   }
 
@@ -280,11 +273,7 @@ export async function* runFinderOrganizationTask(
     }
 
     if (await pathExists(operation.to)) {
-      yield {
-        type: "verification_failed",
-        stage: "file_operation",
-        reason: `Destination already exists: ${operation.to}`
-      };
+      yield createVerificationFailedEvent("file_operation", `Destination already exists: ${operation.to}`);
       return;
     }
 
@@ -374,11 +363,7 @@ async function* observeFinder(
 
   const desktopSessionFailure = await readDesktopSessionFailure(options.desktopClient);
   if (desktopSessionFailure) {
-    yield {
-      type: "verification_failed",
-      stage: "desktop_session",
-      reason: desktopSessionFailure
-    };
+    yield createVerificationFailedEvent("desktop_session", desktopSessionFailure);
     return { ok: false };
   }
 
@@ -388,11 +373,7 @@ async function* observeFinder(
   );
 
   if (!activationResult.ok) {
-    yield {
-      type: "verification_failed",
-      stage: "activate",
-      reason: activationResult.reason
-    };
+    yield createVerificationFailedEvent("activate", activationResult.reason);
     return { ok: false };
   }
 
@@ -414,20 +395,12 @@ async function* observeFinder(
   );
 
   if (!observationResult.ok) {
-    yield {
-      type: "verification_failed",
-      stage: "observe",
-      reason: observationResult.reason
-    };
+    yield createVerificationFailedEvent("observe", observationResult.reason);
     return { ok: false };
   }
 
   if (!isDesktopAppState(observationResult.result)) {
-    yield {
-      type: "verification_failed",
-      stage: "observe",
-      reason: "Finder observation did not return app state."
-    };
+    yield createVerificationFailedEvent("observe", "Finder observation did not return app state.");
     return { ok: false };
   }
 
@@ -449,40 +422,24 @@ async function* performFinderDragProbe(
   observation: FinderObservationOutcome | undefined
 ): AsyncGenerator<FinderTaskEvent> {
   if (!options.desktopClient) {
-    yield {
-      type: "verification_failed",
-      stage: "drag",
-      reason: "Finder drag probe requires a desktop client."
-    };
+    yield createVerificationFailedEvent("drag", "Finder drag probe requires a desktop client.");
     return;
   }
 
   if (!observation?.ok || !observation.appState) {
-    yield {
-      type: "verification_failed",
-      stage: "drag",
-      reason: "Finder drag probe needs a passed Finder observation."
-    };
+    yield createVerificationFailedEvent("drag", "Finder drag probe needs a passed Finder observation.");
     return;
   }
 
   const dragAction = createFinderDragProbeAction(observation.appState);
   if (!dragAction.ok) {
-    yield {
-      type: "verification_failed",
-      stage: "drag",
-      reason: dragAction.reason
-    };
+    yield createVerificationFailedEvent("drag", dragAction.reason);
     return;
   }
 
   const dragResult = await executeFinderAction(options.desktopClient, dragAction.action);
   if (!dragResult.ok) {
-    yield {
-      type: "verification_failed",
-      stage: "drag",
-      reason: dragResult.reason
-    };
+    yield createVerificationFailedEvent("drag", dragResult.reason);
     return;
   }
 }
@@ -537,11 +494,10 @@ async function* performFinderItemDragDrop(
   const precreatedFolders: string[] = [];
 
   if (!move) {
-    yield {
-      type: "verification_failed",
-      stage: "file_operation",
-      reason: "Finder item drag/drop requires a photo.png -> Images/photo.png move."
-    };
+    yield createVerificationFailedEvent(
+      "file_operation",
+      "Finder item drag/drop requires a photo.png -> Images/photo.png move."
+    );
     return { ok: false, precreatedFolders };
   }
 
@@ -550,31 +506,19 @@ async function* performFinderItemDragDrop(
 
   if (!options.desktopClient) {
     await cleanupEmptyPrecreatedFolders(precreatedFolders);
-    yield {
-      type: "verification_failed",
-      stage: "drag",
-      reason: "Finder item drag/drop requires a desktop client."
-    };
+    yield createVerificationFailedEvent("drag", "Finder item drag/drop requires a desktop client.");
     return { ok: false, precreatedFolders };
   }
 
   if (!observation?.ok || !observation.appState) {
     await cleanupEmptyPrecreatedFolders(precreatedFolders);
-    yield {
-      type: "verification_failed",
-      stage: "drag",
-      reason: "Finder item drag/drop needs a passed Finder observation."
-    };
+    yield createVerificationFailedEvent("drag", "Finder item drag/drop needs a passed Finder observation.");
     return { ok: false, precreatedFolders };
   }
 
   if (!options.desktopClient.getFinderItemLayout) {
     await cleanupEmptyPrecreatedFolders(precreatedFolders);
-    yield {
-      type: "verification_failed",
-      stage: "layout",
-      reason: "Finder item drag/drop requires Finder item layout coordinates."
-    };
+    yield createVerificationFailedEvent("layout", "Finder item drag/drop requires Finder item layout coordinates.");
     return { ok: false, precreatedFolders };
   }
 
@@ -586,44 +530,28 @@ async function* performFinderItemDragDrop(
     ]);
   } catch (error) {
     await cleanupEmptyPrecreatedFolders(precreatedFolders);
-    yield {
-      type: "verification_failed",
-      stage: "layout",
-      reason: readErrorMessage(error)
-    };
+    yield createVerificationFailedEvent("layout", readErrorMessage(error));
     return { ok: false, precreatedFolders };
   }
 
   const layoutAction = createFinderItemDragDropAction(layout);
   if (!layoutAction.ok) {
     await cleanupEmptyPrecreatedFolders(precreatedFolders);
-    yield {
-      type: "verification_failed",
-      stage: "layout",
-      reason: layoutAction.reason
-    };
+    yield createVerificationFailedEvent("layout", layoutAction.reason);
     return { ok: false, precreatedFolders };
   }
 
   const dragResult = await executeFinderAction(options.desktopClient, layoutAction.action);
   if (!dragResult.ok) {
     await cleanupEmptyPrecreatedFolders(precreatedFolders);
-    yield {
-      type: "verification_failed",
-      stage: "drag",
-      reason: dragResult.reason
-    };
+    yield createVerificationFailedEvent("drag", dragResult.reason);
     return { ok: false, precreatedFolders };
   }
 
   const moveVerified = await verifyFinderItemDragDropMove(move);
   if (!moveVerified.ok) {
     await cleanupEmptyPrecreatedFolders(precreatedFolders);
-    yield {
-      type: "verification_failed",
-      stage: "file_operation",
-      reason: moveVerified.reason
-    };
+    yield createVerificationFailedEvent("file_operation", moveVerified.reason);
     return { ok: false, precreatedFolders };
   }
   return {
@@ -743,11 +671,7 @@ async function* observeFinderSelection(
     };
     return context;
   } catch (error) {
-    yield {
-      type: "verification_failed",
-      stage: "selection",
-      reason: readErrorMessage(error)
-    };
+    yield createVerificationFailedEvent("selection", readErrorMessage(error));
     return undefined;
   }
 }
