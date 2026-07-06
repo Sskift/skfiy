@@ -73,24 +73,22 @@ export function readChromeControlState(snapshot: DashboardSnapshot): DashboardCh
   const nativeHostState = readString(nativeHost?.state)
     ?? readString(extension?.nativeHostState)
     ?? "unknown";
-  const screenshotLane = readChromeScreenshotLane(capabilities);
-  const hostPolicy = readChromeHostPolicySummary(
-    readRecord(extension?.hostPolicy)
-      ?? readRecord(snapshot.runtimeHealth.chromeHostPolicy)
-      ?? readRecord(pageControl?.hostPolicy)
-  );
-  const actionable = isChromeControlActionable({
-    extension,
-    liveConnection,
-    nativeHostState,
-    pageControl,
-    capabilities
-  });
-  const actionUnavailableReason = readChromeActionUnavailableReason({
-    actionable,
-    extensionId,
-    tabId
-  });
+  const screenshotLane = capabilities?.screenshot === true
+    ? "ready"
+    : capabilities?.domActions === true
+      ? "screenshot needs permission"
+      : "blocked";
+  const rawHostPolicy = readRecord(extension?.hostPolicy)
+    ?? readRecord(snapshot.runtimeHealth.chromeHostPolicy)
+    ?? readRecord(pageControl?.hostPolicy);
+  const hostPolicyState = readString(rawHostPolicy?.state) ?? "unknown";
+  const actionable = nativeHostState === "installed"
+    && liveConnection === "connected"
+    && readString(extension?.state) !== "stale"
+    && !isChromePageControlUnsupportedPage(pageControl)
+    && !isChromePageControlPolicyBlocked(pageControl)
+    && capabilities?.domActions === true
+    && (pageControl?.capable === true || state === "ready" || state === "partial");
 
   return {
     label: state,
@@ -106,7 +104,13 @@ export function readChromeControlState(snapshot: DashboardSnapshot): DashboardCh
         ? "danger"
         : "warning",
     actionable,
-    actionUnavailableReason,
+    actionUnavailableReason: !actionable
+      ? "Chrome page actions are not ready for the current tab."
+      : !extensionId
+        ? "Chrome extension id is not available yet."
+        : !Number.isInteger(tabId)
+          ? "Active Chrome tab id is not available yet."
+          : undefined,
     reason: readString(pageControl?.reason) ?? "Browser control readiness has not reported a reason.",
     nextAction: readString(pageControl?.nextAction),
     contentScript: readString(contentScript?.state),
@@ -115,7 +119,12 @@ export function readChromeControlState(snapshot: DashboardSnapshot): DashboardCh
     screenshotLane,
     browserContext,
     browserContextAccessSteps,
-    hostPolicy
+    hostPolicy: {
+      state: hostPolicyState,
+      reason: readString(rawHostPolicy?.reason),
+      defaultMode: readString(readRecord(rawHostPolicy?.policy)?.defaultMode) ?? "ask",
+      tone: hostPolicyState === "invalid" ? "danger" : hostPolicyState === "configured" ? "success" : "warning"
+    }
   };
 }
 
@@ -174,19 +183,6 @@ function readChromeExtensionIdFromAllowedOrigins(origins: string[]): string | un
   return undefined;
 }
 
-function readChromeScreenshotLane(capabilities: Record<string, unknown> | undefined): string {
-  const screenshot = capabilities?.screenshot;
-  const domActions = capabilities?.domActions;
-  if (domActions === true && screenshot !== true) {
-    return "screenshot needs permission";
-  }
-  if (screenshot === true) {
-    return "ready";
-  }
-
-  return "blocked";
-}
-
 function readChromePermissionLane(
   permission: Record<string, unknown> | undefined,
   capability: unknown
@@ -200,68 +196,4 @@ function readChromePermissionLane(
   }
 
   return "unknown";
-}
-
-function readChromeHostPolicySummary(
-  hostPolicy: Record<string, unknown> | undefined
-): DashboardChromeHostPolicySummary {
-  const policy = readRecord(hostPolicy?.policy);
-  const state = readString(hostPolicy?.state) ?? "unknown";
-
-  return {
-    state,
-    reason: readString(hostPolicy?.reason),
-    defaultMode: readString(policy?.defaultMode) ?? "ask",
-    tone: state === "invalid" ? "danger" : state === "configured" ? "success" : "warning"
-  };
-}
-
-function isChromeControlActionable({
-  capabilities,
-  extension,
-  liveConnection,
-  nativeHostState,
-  pageControl
-}: {
-  capabilities: Record<string, unknown> | undefined;
-  extension: Record<string, unknown> | undefined;
-  liveConnection: string;
-  nativeHostState: string;
-  pageControl: Record<string, unknown> | undefined;
-}): boolean {
-  const state = readString(pageControl?.state) ?? "";
-  if (nativeHostState !== "installed" || liveConnection !== "connected" || readString(extension?.state) === "stale") {
-    return false;
-  }
-  if (isChromePageControlUnsupportedPage(pageControl)) {
-    return false;
-  }
-  if (isChromePageControlPolicyBlocked(pageControl)) {
-    return false;
-  }
-
-  return capabilities?.domActions === true
-    && (pageControl?.capable === true || state === "ready" || state === "partial");
-}
-
-function readChromeActionUnavailableReason({
-  actionable,
-  extensionId,
-  tabId
-}: {
-  actionable: boolean;
-  extensionId: string | undefined;
-  tabId: number | undefined;
-}): string | undefined {
-  if (!actionable) {
-    return "Chrome page actions are not ready for the current tab.";
-  }
-  if (!extensionId) {
-    return "Chrome extension id is not available yet.";
-  }
-  if (!Number.isInteger(tabId)) {
-    return "Active Chrome tab id is not available yet.";
-  }
-
-  return undefined;
 }
