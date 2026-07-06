@@ -91,11 +91,7 @@ export function createDashboardSnapshot({
     nativeHost: readRecord(status.nativeHost) ?? { state: "unknown" },
     desktopSession: readRecord(status.desktopSession) ?? { state: "unknown" }
   };
-  const packageInfo = readRecord(status.package);
   const cli = readRecord(status.cli);
-  if (packageInfo) {
-    runtimeHealth.package = packageInfo;
-  }
   if (cli) {
     runtimeHealth.cli = cli;
   }
@@ -130,7 +126,6 @@ export function createDashboardWorkspaceSnapshot({
   io = DEFAULT_DASHBOARD_WORKSPACE_IO
 }: DashboardWorkspaceSnapshotInput): DashboardSnapshot {
   const snapshotGeneratedAt = generatedAt ?? new Date().toISOString();
-  const packageInfo = readPackageInfo(rootDir, io);
   const dashboardBuildIdentity = createDashboardBuildIdentity({
     rootDir,
     io
@@ -174,13 +169,11 @@ export function createDashboardWorkspaceSnapshot({
     status: {
       app: {
         state: appInstalled ? "installed" : "missing",
-        path: appPath,
         bundleId: "com.sskift.skfiy",
         signing: readWorkspaceCodeSignature(appPath, appInstalled, io)
       },
       helper: {
-        state: helperInstalled ? "installed" : "missing",
-        path: helperPath
+        state: helperInstalled ? "installed" : "missing"
       },
       dashboard: {
         state: "running",
@@ -196,10 +189,8 @@ export function createDashboardWorkspaceSnapshot({
         buildIdentity: dashboardBuildIdentity,
         runtimeIdentity
       },
-      package: packageInfo,
       cli: {
-        state: cliInstalled ? "installed" : "missing",
-        path: cliPath
+        state: cliInstalled ? "installed" : "missing"
       },
       extension: createWorkspaceChromeExtensionStatus(nativeHost, extensionConnection, hostPolicy),
       nativeHost,
@@ -209,33 +200,6 @@ export function createDashboardWorkspaceSnapshot({
     },
     currentTurn: runtimeSnapshot.currentTurn
   });
-}
-
-function readPackageInfo(
-  rootDir: string,
-  io: DashboardWorkspaceIo
-): Record<string, unknown> {
-  const packagePath = path.join(rootDir, "package.json");
-
-  if (!io.exists(packagePath)) {
-    return { state: "missing", path: packagePath };
-  }
-
-  try {
-    const packageJson = JSON.parse(io.readFile(packagePath)) as Record<string, unknown>;
-
-    return {
-      name: packageJson.name,
-      version: packageJson.version,
-      description: packageJson.description
-    };
-  } catch (error) {
-    return {
-      state: "invalid",
-      path: packagePath,
-      reason: error instanceof Error ? error.message : String(error)
-    };
-  }
 }
 
 const DEFAULT_DASHBOARD_WORKSPACE_IO: DashboardWorkspaceIo = {
@@ -259,16 +223,16 @@ function readWorkspaceCodeSignature(
   if (!appInstalled) {
     return {
       state: "missing",
-      appPath,
       reason: "skfiy.app is missing."
     };
   }
 
-  return io.codeSignature?.(appPath) ?? {
+  const signature = io.codeSignature?.(appPath) ?? {
     state: "unknown",
-    appPath,
     reason: "No code signature probe is configured."
   };
+
+  return pickDefinedFields(signature, ["state", "reason"]);
 }
 
 function readWorkspacePermissions(
@@ -279,7 +243,7 @@ function readWorkspacePermissions(
   if (!helperInstalled) {
     return {
       ...createUnknownPermissions(),
-      reason: `skfiy helper is missing at ${helperPath}.`
+      reason: "skfiy helper is missing."
     };
   }
 
@@ -309,7 +273,7 @@ function readWorkspaceDesktopSession(
   if (!helperInstalled) {
     return {
       state: "unknown",
-      reason: `skfiy helper is missing at ${helperPath}.`
+      reason: "skfiy helper is missing."
     };
   }
 
@@ -350,7 +314,6 @@ function readCodeSignatureSync(appPath: string): Record<string, unknown> {
   if (verify.status !== 0) {
     return {
       state: "invalid",
-      appPath,
       reason: readSpawnMessage(verify, "codesign verification failed.")
     };
   }
@@ -368,15 +331,12 @@ function readCodeSignatureSync(appPath: string): Record<string, unknown> {
   if (details.status !== 0) {
     return {
       state: "invalid",
-      appPath,
       reason: readSpawnMessage(details, "codesign designated requirement could not be read.")
     };
   }
 
   return {
     state: requirement.includes('identifier "com.sskift.skfiy"') ? "valid" : "invalid",
-    appPath,
-    requirement,
     ...(requirement.includes('identifier "com.sskift.skfiy"')
       ? {}
       : { reason: "Designated requirement does not include com.sskift.skfiy." })

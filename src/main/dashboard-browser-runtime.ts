@@ -33,7 +33,6 @@ export function readWorkspaceChromeNativeHost({
     return {
       state: "unknown",
       hostName: CHROME_NATIVE_HOST_NAME,
-      cliShimPath: cliPath,
       reason: "Home directory is required to locate the Chrome Native Messaging host manifest."
     };
   }
@@ -52,8 +51,6 @@ export function readWorkspaceChromeNativeHost({
     return {
       state: "cli-missing",
       hostName: CHROME_NATIVE_HOST_NAME,
-      manifestPath,
-      cliShimPath: cliPath,
       allowedOrigins: [],
       reason: `skfiy CLI shim is missing at ${cliPath}.`
     };
@@ -63,8 +60,6 @@ export function readWorkspaceChromeNativeHost({
     return {
       state: "missing",
       hostName: CHROME_NATIVE_HOST_NAME,
-      manifestPath,
-      cliShimPath: cliPath,
       allowedOrigins: [],
       reason: "Chrome Native Messaging host manifest is not installed."
     };
@@ -78,8 +73,6 @@ export function readWorkspaceChromeNativeHost({
       return {
         state: "invalid",
         hostName: CHROME_NATIVE_HOST_NAME,
-        manifestPath,
-        cliShimPath: cliPath,
         allowedOrigins: [],
         reason: "Chrome Native Messaging host manifest is not an object."
       };
@@ -89,8 +82,6 @@ export function readWorkspaceChromeNativeHost({
     return {
       state: "invalid",
       hostName: CHROME_NATIVE_HOST_NAME,
-      manifestPath,
-      cliShimPath: cliPath,
       allowedOrigins: [],
       reason: "Chrome Native Messaging host manifest is not valid JSON."
     };
@@ -101,8 +92,6 @@ export function readWorkspaceChromeNativeHost({
     : [];
   const status = {
     hostName: CHROME_NATIVE_HOST_NAME,
-    manifestPath,
-    cliShimPath: cliPath,
     allowedOrigins
   };
 
@@ -114,7 +103,6 @@ export function readWorkspaceChromeNativeHost({
     return {
       state: "mismatched",
       ...status,
-      installedPath: manifest.path,
       reason: "Chrome Native Messaging host manifest does not match the current skfiy CLI."
     };
   }

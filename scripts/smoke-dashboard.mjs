@@ -32,7 +32,6 @@ function classifyDashboardSmokeState(state) {
     descriptor?.bind?.port === cliOutput?.bind?.port,
     state?.snapshotResponse?.status === 200,
     snapshot?.schemaVersion === 1,
-    snapshot?.runtimeHealth?.package?.name === "skfiy",
     snapshot?.runtimeHealth?.dashboard?.state === "running",
     snapshot?.runtimeHealth?.dashboard?.url === cliOutput?.url,
     snapshot?.runtimeHealth?.dashboard?.runtimeIdentity?.state === "matched",

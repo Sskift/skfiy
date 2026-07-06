@@ -236,13 +236,6 @@ describe("dashboard loopback HTTP response helper", () => {
   });
 
   it("serves a workspace-backed snapshot when a root directory is provided", () => {
-    const files: Record<string, string> = {
-      "/repo/package.json": JSON.stringify({
-        name: "skfiy",
-        version: "0.1.0"
-      })
-    };
-
     const response = createDashboardHttpResponse(
       {
         method: "GET",
@@ -253,9 +246,8 @@ describe("dashboard loopback HTTP response helper", () => {
         rootDir: "/repo",
         workspaceIo: {
           exists: (targetPath) =>
-            Object.hasOwn(files, targetPath)
-            || targetPath === "/repo/dist/skfiy",
-          readFile: (targetPath) => files[targetPath],
+            targetPath === "/repo/dist/skfiy",
+          readFile: () => "",
           readdir: () => [],
           stat: () => ({ mtimeMs: 42 })
         }
@@ -266,13 +258,8 @@ describe("dashboard loopback HTTP response helper", () => {
     const snapshot = JSON.parse(response.body);
 
     expect(snapshot.runtimeHealth).toMatchObject({
-      package: {
-        name: "skfiy",
-        version: "0.1.0"
-      },
       cli: {
-        state: "installed",
-        path: "/repo/dist/skfiy"
+        state: "installed"
       }
     });
   });
