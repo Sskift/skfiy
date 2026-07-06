@@ -232,7 +232,7 @@ export async function installChromeNativeHost({
   homeDir,
   cliShimPath,
   extensionIds,
-  io = createDefaultChromeNativeHostIo()
+  io = DEFAULT_CHROME_NATIVE_HOST_IO
 }: ChromeNativeHostCommandInput): Promise<ChromeNativeHostMutationResult> {
   const plan = createChromeNativeHostInstallPlan({
     homeDir,
@@ -260,7 +260,7 @@ export async function uninstallChromeNativeHost({
   homeDir,
   cliShimPath,
   extensionIds,
-  io = createDefaultChromeNativeHostIo()
+  io = DEFAULT_CHROME_NATIVE_HOST_IO
 }: ChromeNativeHostCommandInput): Promise<ChromeNativeHostMutationResult> {
   const plan = createChromeNativeHostInstallPlan({
     homeDir,
@@ -281,7 +281,7 @@ export async function readChromeNativeHostStatus({
   homeDir,
   cliShimPath,
   extensionIds,
-  io = createDefaultChromeNativeHostIo()
+  io = DEFAULT_CHROME_NATIVE_HOST_IO
 }: ChromeNativeHostCommandInput): Promise<ChromeNativeHostStatus> {
   const plan = createChromeNativeHostInstallPlan({
     homeDir,
@@ -336,7 +336,7 @@ export async function writeChromeExtensionConnectionHeartbeat({
   pageActionResult,
   pageScreenshot,
   pageTabs,
-  io = createDefaultChromeNativeHostIo()
+  io = DEFAULT_CHROME_NATIVE_HOST_IO
 }: ChromeExtensionConnectionHeartbeatInput & {
   homeDir: string;
   io?: ChromeNativeHostIo;
@@ -447,7 +447,7 @@ async function writeChromeExtensionConnectionHeartbeatFile(
 export async function readChromeExtensionConnectionStatus({
   homeDir,
   generatedAt = new Date().toISOString(),
-  io = createDefaultChromeNativeHostIo()
+  io = DEFAULT_CHROME_NATIVE_HOST_IO
 }: {
   homeDir: string;
   generatedAt?: string;
@@ -958,21 +958,13 @@ function summarizePageActionResultForHeartbeat(value: unknown): Record<string, u
     : [];
   const chromeHostPermission = chromeHostPermissionRecord
     ? {
-        ...(readBoundedString(chromeHostPermissionRecord.state) ? { state: readBoundedString(chromeHostPermissionRecord.state) } : {}),
         ...(chromeHostPermissionOrigins.length > 0 ? { origins: chromeHostPermissionOrigins } : {}),
-        ...(readBoundedString(chromeHostPermissionRecord.reason) ? { reason: readBoundedString(chromeHostPermissionRecord.reason) } : {}),
-        ...(readBoundedString(chromeHostPermissionRecord.code) ? { code: readBoundedString(chromeHostPermissionRecord.code) } : {}),
-        ...(readBoundedString(chromeHostPermissionRecord.message) ? { message: readBoundedString(chromeHostPermissionRecord.message) } : {})
+        ...pickBoundedStringFields(chromeHostPermissionRecord, ["state", "reason", "code", "message"])
       }
     : undefined;
   const summary: Record<string, unknown> = {
-    ...(readBoundedString(record.type) ? { type: readBoundedString(record.type) } : {}),
-    ...(readBoundedString(record.requestId) ? { requestId: readBoundedString(record.requestId) } : {}),
-    ...(readBoundedString(record.result) ? { result: readBoundedString(record.result) } : {}),
+    ...pickBoundedStringFields(record, ["type", "requestId", "result", "reason", "code", "message"]),
     ...(action ? { action } : {}),
-    ...(readBoundedString(record.reason) ? { reason: readBoundedString(record.reason) } : {}),
-    ...(readBoundedString(record.code) ? { code: readBoundedString(record.code) } : {}),
-    ...(readBoundedString(record.message) ? { message: readBoundedString(record.message) } : {}),
     ...(readFiniteNumber(record.targetTabId) !== undefined ? { targetTabId: readFiniteNumber(record.targetTabId) } : {}),
     ...(readFiniteNumber(record.tabId) !== undefined ? { tabId: readFiniteNumber(record.tabId) } : {}),
     ...(selector ? { selector } : {}),
@@ -996,15 +988,9 @@ function summarizePageScreenshotForHeartbeat(value: unknown): Record<string, unk
     ?? (dataUrl ? Buffer.byteLength(dataUrl, "utf8") : undefined);
   const hasDataUrl = readBoolean(record.hasDataUrl) ?? Boolean(dataUrl);
   const summary: Record<string, unknown> = {
-    ...(readBoundedString(record.type) ? { type: readBoundedString(record.type) } : {}),
-    ...(readBoundedString(record.messageType) ? { messageType: readBoundedString(record.messageType) } : {}),
-    ...(readBoundedString(record.requestId) ? { requestId: readBoundedString(record.requestId) } : {}),
-    ...(readBoundedString(record.result) ? { result: readBoundedString(record.result) } : {}),
-    ...(readBoundedString(record.reason) ? { reason: readBoundedString(record.reason) } : {}),
+    ...pickBoundedStringFields(record, ["type", "messageType", "requestId", "result", "reason", "host", "format"]),
     ...(readFiniteNumber(record.tabId) !== undefined ? { tabId: readFiniteNumber(record.tabId) } : {}),
     ...(readFiniteNumber(record.targetTabId) !== undefined ? { targetTabId: readFiniteNumber(record.targetTabId) } : {}),
-    ...(readBoundedString(record.host) ? { host: readBoundedString(record.host) } : {}),
-    ...(readBoundedString(record.format) ? { format: readBoundedString(record.format) } : {}),
     hasDataUrl,
     ...(dataUrlBytes !== undefined ? { dataUrlBytes } : {})
   };
@@ -1029,21 +1015,15 @@ function summarizePageTabsForHeartbeat(value: unknown): Record<string, unknown> 
         ...(readFiniteNumber(tab.id) !== undefined ? { id: readFiniteNumber(tab.id) } : {}),
         ...(readFiniteNumber(tab.windowId) !== undefined ? { windowId: readFiniteNumber(tab.windowId) } : {}),
         ...(readBoolean(tab.active) !== undefined ? { active: readBoolean(tab.active) } : {}),
-        ...(readBoundedString(tab.title) ? { title: readBoundedString(tab.title) } : {}),
-        ...(readBoundedString(tab.url) ? { url: readBoundedString(tab.url) } : {}),
-        ...(readBoundedString(tab.host) ? { host: readBoundedString(tab.host) } : {}),
-        ...(readBoundedString(tab.scheme) ? { scheme: readBoundedString(tab.scheme) } : {}),
-        ...(readBoundedString(tab.state) ? { state: readBoundedString(tab.state) } : {}),
         ...(readBoolean(tab.eligible) !== undefined ? { eligible: readBoolean(tab.eligible) } : {}),
-        ...(readBoundedString(tab.blocker) ? { blocker: readBoundedString(tab.blocker) } : {}),
-        ...(readBoundedString(tab.nextAction) ? { nextAction: readBoundedString(tab.nextAction) } : {})
+        ...pickBoundedStringFields(tab, ["title", "url", "host", "scheme", "state", "blocker", "nextAction"])
       };
       return Object.keys(summary).length > 0 ? summary : undefined;
     })
     .filter((entry): entry is Record<string, unknown> => Boolean(entry));
 
   const summary: Record<string, unknown> = {
-    ...(readBoundedString(record.result) ? { result: readBoundedString(record.result) } : {}),
+    ...pickBoundedStringFields(record, ["result"]),
     tabs
   };
 
@@ -1063,10 +1043,7 @@ function summarizeLatestCommandState(value: unknown): ChromeExtensionCommandStat
   const pageScreenshot = summarizePageScreenshotForHeartbeat(record.pageScreenshot);
   const pageTabs = summarizePageTabsForHeartbeat(record.pageTabs);
   const summary: ChromeExtensionCommandState = {
-    ...(readBoundedString(record.observedAt) ? { observedAt: readBoundedString(record.observedAt) } : {}),
-    ...(readBoundedString(record.launchOrigin) ? { launchOrigin: readBoundedString(record.launchOrigin) } : {}),
-    ...(readBoundedString(record.messageType) ? { messageType: readBoundedString(record.messageType) } : {}),
-    ...(readBoundedString(record.requestId) ? { requestId: readBoundedString(record.requestId) } : {}),
+    ...pickBoundedStringFields(record, ["observedAt", "launchOrigin", "messageType", "requestId"]),
     ...(pageObservation ? { pageObservation } : {}),
     ...(pageActionResult ? { pageActionResult } : {}),
     ...(pageScreenshot ? { pageScreenshot } : {}),
@@ -1078,17 +1055,25 @@ function summarizeLatestCommandState(value: unknown): ChromeExtensionCommandStat
     : undefined;
 }
 
-function createDefaultChromeNativeHostIo(): ChromeNativeHostIo {
-  return {
-    exists: (targetPath) => existsSync(targetPath),
-    mkdir: async (targetPath) => {
-      await mkdir(targetPath, { recursive: true });
-    },
-    readFile: async (targetPath) => readFile(targetPath, "utf8"),
-    writeFile,
-    rename,
-    rm: async (targetPath) => {
-      await rm(targetPath, { force: true });
-    }
-  };
+function pickBoundedStringFields(
+  record: Record<string, unknown>,
+  fields: readonly string[]
+): Record<string, string> {
+  return Object.fromEntries(fields.flatMap((field) => {
+    const value = readBoundedString(record[field]);
+    return value ? [[field, value]] : [];
+  }));
 }
+
+const DEFAULT_CHROME_NATIVE_HOST_IO: ChromeNativeHostIo = {
+  exists: (targetPath) => existsSync(targetPath),
+  mkdir: async (targetPath) => {
+    await mkdir(targetPath, { recursive: true });
+  },
+  readFile: async (targetPath) => readFile(targetPath, "utf8"),
+  writeFile,
+  rename,
+  rm: async (targetPath) => {
+    await rm(targetPath, { force: true });
+  }
+};

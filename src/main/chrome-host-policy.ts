@@ -120,7 +120,7 @@ export function normalizeChromeHostPolicyAction(value: unknown): ChromeHostPolic
 
 export async function readChromeHostPolicyState({
   homeDir,
-  io = createDefaultChromeHostPolicyIo()
+  io = DEFAULT_CHROME_HOST_POLICY_IO
 }: {
   homeDir: string;
   io?: ChromeHostPolicyIo;
@@ -172,7 +172,7 @@ export async function readChromeHostPolicyState({
 export async function writeChromeHostPolicyState({
   homeDir,
   policy,
-  io = createDefaultChromeHostPolicyIo()
+  io = DEFAULT_CHROME_HOST_POLICY_IO
 }: {
   homeDir: string;
   policy: ChromeHostPolicy;
@@ -197,7 +197,7 @@ export async function writeChromeHostPolicyState({
 
 export async function resetChromeHostPolicyState({
   homeDir,
-  io = createDefaultChromeHostPolicyIo()
+  io = DEFAULT_CHROME_HOST_POLICY_IO
 }: {
   homeDir: string;
   io?: ChromeHostPolicyResetIo;
@@ -539,16 +539,14 @@ function removeHostGrants(
   return grants.filter((candidate) => candidate.host !== host);
 }
 
-function createDefaultChromeHostPolicyIo(): ChromeHostPolicyResetIo {
-  return {
-    exists: (targetPath) => existsSync(targetPath),
-    mkdir: async (targetPath) => {
-      await mkdir(targetPath, { recursive: true });
-    },
-    readFile: async (targetPath) => readFile(targetPath, "utf8"),
-    writeFile,
-    rm: async (targetPath) => {
-      await rm(targetPath, { force: true });
-    }
-  };
-}
+const DEFAULT_CHROME_HOST_POLICY_IO: ChromeHostPolicyResetIo = {
+  exists: (targetPath) => existsSync(targetPath),
+  mkdir: async (targetPath) => {
+    await mkdir(targetPath, { recursive: true });
+  },
+  readFile: async (targetPath) => readFile(targetPath, "utf8"),
+  writeFile,
+  rm: async (targetPath) => {
+    await rm(targetPath, { force: true });
+  }
+};

@@ -49,7 +49,7 @@ export interface TmuxSupervisionClient {
 
 export function createTmuxSupervisionClient({
   tailLines = 120,
-  runTmux = createDefaultTmuxRunner()
+  runTmux = DEFAULT_TMUX_RUNNER
 }: CreateTmuxSupervisionClientOptions = {}): TmuxSupervisionClient {
   return {
     async observeSession(sessionName: string): Promise<TmuxSupervisionReport> {
@@ -108,38 +108,36 @@ export function createTmuxSupervisionClient({
   };
 }
 
-function createDefaultTmuxRunner(): RunTmuxCommand {
-  return async (args, options = {}) => {
-    try {
-      const result = await execFileAsync("tmux", args, {
-        maxBuffer: 4 * 1024 * 1024
-      });
+const DEFAULT_TMUX_RUNNER: RunTmuxCommand = async (args, options = {}) => {
+  try {
+    const result = await execFileAsync("tmux", args, {
+      maxBuffer: 4 * 1024 * 1024
+    });
 
-      return {
-        exitCode: 0,
-        stdout: result.stdout,
-        stderr: result.stderr
-      };
-    } catch (error) {
-      const failure = error as {
-        code?: number;
-        stdout?: string | Buffer;
-        stderr?: string | Buffer;
-        message?: string;
-      };
+    return {
+      exitCode: 0,
+      stdout: result.stdout,
+      stderr: result.stderr
+    };
+  } catch (error) {
+    const failure = error as {
+      code?: number;
+      stdout?: string | Buffer;
+      stderr?: string | Buffer;
+      message?: string;
+    };
 
-      if (!options.allowFailure) {
-        throw error;
-      }
-
-      return {
-        exitCode: typeof failure.code === "number" ? failure.code : 1,
-        stdout: stringifyCommandOutput(failure.stdout),
-        stderr: stringifyCommandOutput(failure.stderr) || failure.message || "tmux command failed."
-      };
+    if (!options.allowFailure) {
+      throw error;
     }
-  };
-}
+
+    return {
+      exitCode: typeof failure.code === "number" ? failure.code : 1,
+      stdout: stringifyCommandOutput(failure.stdout),
+      stderr: stringifyCommandOutput(failure.stderr) || failure.message || "tmux command failed."
+    };
+  }
+};
 
 function stringifyCommandOutput(value: string | Buffer | undefined): string {
   if (!value) {

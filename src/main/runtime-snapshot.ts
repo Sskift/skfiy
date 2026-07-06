@@ -139,7 +139,7 @@ export async function writeRuntimeSnapshot({
   replay,
   currentTurn,
   observedAt,
-  io = createDefaultRuntimeSnapshotIo()
+  io = DEFAULT_RUNTIME_SNAPSHOT_IO
 }: RuntimeSnapshotWriteInput): Promise<RuntimeSnapshot> {
   const snapshot = createRuntimeSnapshotFromReplay({
     replay,
@@ -165,7 +165,7 @@ export async function writeRuntimeTurnMarker({
   homeDir,
   currentTurn,
   observedAt,
-  io = createDefaultRuntimeSnapshotIo()
+  io = DEFAULT_RUNTIME_SNAPSHOT_IO
 }: RuntimeTurnMarkerWriteInput): Promise<RuntimeTurnMarker> {
   const marker = createRuntimeTurnMarker({
     currentTurn,
@@ -281,12 +281,10 @@ function sanitizeRuntimeSnapshotText(value: string): string {
     : redacted;
 }
 
-function createDefaultRuntimeSnapshotIo(): RuntimeSnapshotIo {
-  return {
-    mkdir: async (targetPath) => {
-      await mkdir(targetPath, { recursive: true });
-    },
-    writeFile,
-    rename
-  };
-}
+const DEFAULT_RUNTIME_SNAPSHOT_IO: RuntimeSnapshotIo = {
+  mkdir: async (targetPath) => {
+    await mkdir(targetPath, { recursive: true });
+  },
+  writeFile,
+  rename
+};

@@ -124,7 +124,7 @@ export function createDashboardWorkspaceSnapshot({
   rootDir,
   descriptor,
   generatedAt,
-  io = createDefaultDashboardWorkspaceIo()
+  io = DEFAULT_DASHBOARD_WORKSPACE_IO
 }: DashboardWorkspaceSnapshotInput): DashboardSnapshot {
   const snapshotGeneratedAt = generatedAt ?? new Date().toISOString();
   const packageInfo = readPackageInfo(rootDir, io);
@@ -235,20 +235,18 @@ function readPackageInfo(
   }
 }
 
-function createDefaultDashboardWorkspaceIo(): DashboardWorkspaceIo {
-  return {
-    exists: (targetPath) => fs.existsSync(targetPath),
-    readFile: (targetPath) => fs.readFileSync(targetPath, "utf8"),
-    readdir: (targetPath) => fs.readdirSync(targetPath),
-    stat: (targetPath) => fs.statSync(targetPath),
-    homeDir: () => process.env.HOME,
-    pid: () => process.pid,
-    uptimeSeconds: () => Math.max(0, Math.round(process.uptime())),
-    codeSignature: readCodeSignatureSync,
-    permissions: readHelperPermissionsSync,
-    desktopSession: readHelperDesktopSessionSync
-  };
-}
+const DEFAULT_DASHBOARD_WORKSPACE_IO: DashboardWorkspaceIo = {
+  exists: (targetPath) => fs.existsSync(targetPath),
+  readFile: (targetPath) => fs.readFileSync(targetPath, "utf8"),
+  readdir: (targetPath) => fs.readdirSync(targetPath),
+  stat: (targetPath) => fs.statSync(targetPath),
+  homeDir: () => process.env.HOME,
+  pid: () => process.pid,
+  uptimeSeconds: () => Math.max(0, Math.round(process.uptime())),
+  codeSignature: readCodeSignatureSync,
+  permissions: readHelperPermissionsSync,
+  desktopSession: readHelperDesktopSessionSync
+};
 
 function readWorkspaceCodeSignature(
   appPath: string,
