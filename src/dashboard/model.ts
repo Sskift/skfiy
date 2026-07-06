@@ -1,5 +1,4 @@
 import type {
-  DashboardAssistantProviderStatus,
   DashboardProviderSettingsAssistant,
   DashboardSnapshot
 } from "./contracts";
@@ -66,29 +65,23 @@ export function readComputerUseReadiness(snapshot: DashboardSnapshot): Dashboard
       createPermissionStatus("Accessibility", snapshot.permissions.accessibility),
       createPermissionStatus("Finder Automation", snapshot.permissions.finderAutomation)
     ],
-    accessSteps: readComputerUseAccessSteps(snapshot)
+    accessSteps: readString(snapshot.permissions.finderAutomation) === "granted"
+      ? []
+      : [
+        {
+          id: "open-automation-settings",
+          label: "Open Automation settings",
+          detail: "System Settings > Privacy & Security > Automation",
+          tone: "warning"
+        },
+        {
+          id: "allow-skfiy-finder",
+          label: "Allow skfiy to control Finder",
+          detail: "Enable Finder under skfiy, then keep Finder available.",
+          tone: "warning"
+        }
+      ]
   };
-}
-
-function readComputerUseAccessSteps(snapshot: DashboardSnapshot): DashboardComputerUseAccessStep[] {
-  if (readString(snapshot.permissions.finderAutomation) === "granted") {
-    return [];
-  }
-
-  return [
-    {
-      id: "open-automation-settings",
-      label: "Open Automation settings",
-      detail: "System Settings > Privacy & Security > Automation",
-      tone: "warning"
-    },
-    {
-      id: "allow-skfiy-finder",
-      label: "Allow skfiy to control Finder",
-      detail: "Enable Finder under skfiy, then keep Finder available.",
-      tone: "warning"
-    },
-  ];
 }
 
 export function readChatReadinessSummary({
@@ -114,8 +107,22 @@ export function readChatReadinessSummary({
   }
 
   const selectedProvider = assistant?.providers?.find((provider) => provider.selected) ?? assistant?.providers?.[0];
-  const readiness = readAssistantReadinessState(assistant, selectedProvider);
-  const tone = readAssistantReadinessTone(readiness, assistant?.health);
+  const readiness = readString(assistant.readiness)
+    ?? readString(selectedProvider?.readiness)
+    ?? readString(assistant.health)
+    ?? "unknown";
+  const healthToneSource = assistant.health ?? readiness;
+  const tone: Tone = readiness === "chat-ready"
+    ? "success"
+    : readiness === "auth-or-permission-blocked" || readiness === "version-check-failed" || readiness === "unavailable"
+      ? "danger"
+      : ["version-ok", "binary-found", "binary-configured", "unconfigured", "unknown"].includes(readiness)
+        ? "warning"
+        : healthToneSource === "available" || healthToneSource === "ready"
+          ? "success"
+          : healthToneSource === "unavailable" || healthToneSource === "failed"
+            ? "danger"
+            : "warning";
   const detail = assistant?.detail
     ?? selectedProvider?.readinessDetail
     ?? "Background Agent readiness has not reported detail.";
@@ -129,9 +136,20 @@ export function readChatReadinessSummary({
 }
 
 export function readUserAttentionSummary(snapshot: DashboardSnapshot): DashboardUserAttentionSummary {
-  const pendingApproval = readPendingApprovalSummary(snapshot);
-  if (pendingApproval) {
-    return pendingApproval;
+  const currentTurnState = readString(snapshot.currentTurn.state) ?? "";
+  const approvalState = readString(snapshot.currentTurn.approvalState) ?? "";
+  if (
+    currentTurnState.includes("approval")
+    || approvalState === "pending"
+    || snapshot.currentTurn.approvalRequired === true
+  ) {
+    return {
+      title: "Waiting on you",
+      value: "Review pending approval",
+      detail: readString(snapshot.currentTurn.command)
+        ?? readCurrentTurnMessage(snapshot),
+      tone: "warning"
+    };
   }
 
   const runtimeSnapshotAlert = snapshot.alerts.find((alert) => {
@@ -192,64 +210,9 @@ export function readUserAttentionSummary(snapshot: DashboardSnapshot): Dashboard
   };
 }
 
-function readAssistantReadinessState(
-  assistant: DashboardProviderSettingsAssistant | undefined,
-  selectedProvider: DashboardAssistantProviderStatus | undefined
-): string {
-  return readString(assistant?.readiness)
-    ?? readString(selectedProvider?.readiness)
-    ?? readString(assistant?.health)
-    ?? "unknown";
-}
-
-function readAssistantReadinessTone(readiness: string, health: string | undefined): Tone {
-  if (readiness === "chat-ready") {
-    return "success";
-  }
-  if (readiness === "auth-or-permission-blocked" || readiness === "version-check-failed" || readiness === "unavailable") {
-    return "danger";
-  }
-  if (["version-ok", "binary-found", "binary-configured", "unconfigured", "unknown"].includes(readiness)) {
-    return "warning";
-  }
-
-  return readHealthTone(health ?? readiness);
-}
-
-function readHealthTone(health: string): Tone {
-  if (health === "available" || health === "ready") {
-    return "success";
-  }
-  if (health === "unavailable" || health === "failed") {
-    return "danger";
-  }
-
-  return "warning";
-}
-
 function readCurrentTurnMessage(snapshot: DashboardSnapshot): string {
   return readString(snapshot.currentTurn.latestMessage)
     ?? "Ready for an agent or Computer Use turn.";
-}
-
-function readPendingApprovalSummary(snapshot: DashboardSnapshot): DashboardUserAttentionSummary | undefined {
-  const currentTurnState = readString(snapshot.currentTurn.state) ?? "";
-  const approvalState = readString(snapshot.currentTurn.approvalState) ?? "";
-  if (
-    currentTurnState.includes("approval")
-    || approvalState === "pending"
-    || snapshot.currentTurn.approvalRequired === true
-  ) {
-    return {
-      title: "Waiting on you",
-      value: "Review pending approval",
-      detail: readString(snapshot.currentTurn.command)
-        ?? readCurrentTurnMessage(snapshot),
-      tone: "warning"
-    };
-  }
-
-  return undefined;
 }
 
 function createPermissionStatus(label: string, value: unknown): DashboardStatusItem {
