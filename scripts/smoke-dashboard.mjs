@@ -145,18 +145,14 @@ function launchDashboardCli({
 }
 
 async function readJsonResponse(url, timeoutMs) {
-  const textResponse = await readTextResponse(url, timeoutMs);
+  const response = await readTextResponse(url, timeoutMs);
 
   try {
-    return {
-      status: textResponse.status,
-      body: JSON.parse(textResponse.body)
-    };
+    response.body = JSON.parse(response.body);
   } catch {
-    return {
-      ...textResponse
-    };
   }
+
+  return response;
 }
 
 async function readTextResponse(url, timeoutMs) {
@@ -217,15 +213,11 @@ async function main() {
     });
     dashboardProcess = launched.child;
     const cliOutput = launched.cliOutput;
-    const descriptorResponse = await readJsonResponse(
-      new URL("/descriptor.json", launched.cliOutput.url).toString(),
-      TIMEOUT_MS
-    );
-    const snapshotResponse = await readJsonResponse(
-      new URL("/snapshot.json", launched.cliOutput.url).toString(),
-      TIMEOUT_MS
-    );
-    const shellResponse = await readTextResponse(launched.cliOutput.url, TIMEOUT_MS);
+    const [descriptorResponse, snapshotResponse, shellResponse] = await Promise.all([
+      readJsonResponse(new URL("/descriptor.json", launched.cliOutput.url).toString(), TIMEOUT_MS),
+      readJsonResponse(new URL("/snapshot.json", launched.cliOutput.url).toString(), TIMEOUT_MS),
+      readTextResponse(launched.cliOutput.url, TIMEOUT_MS)
+    ]);
     const tokenLeakDetected = hasTokenLeak([
       launched.stdout,
       launched.stderr,
@@ -276,13 +268,11 @@ function assertDashboardSmokeReady() {
 }
 
 function hasTokenLeak(parts) {
-  return parts
-    .filter((part) => typeof part === "string")
-    .some((part) =>
-      /token=/i.test(part)
-      || /"tokenPrinted"\s*:\s*true/i.test(part)
-      || /"token"\s*:\s*"[^"]+"/i.test(part)
-    );
+  return parts.some((part) => typeof part === "string" && (
+    /token=/i.test(part)
+    || /"tokenPrinted"\s*:\s*true/i.test(part)
+    || /"token"\s*:\s*"[^"]+"/i.test(part)
+  ));
 }
 
 function isLoopbackBind(bind) {
