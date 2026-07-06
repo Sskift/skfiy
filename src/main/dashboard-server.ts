@@ -53,13 +53,11 @@ export interface DashboardHttpResponse {
 
 export interface DashboardHttpResponseOptions extends DashboardDescriptorInput {
   rootDir?: string;
-  homeDir?: string;
   chromeAccessRecoveryOpener?: DashboardChromeAccessRecoveryOpener;
   assistantAgentSettings?: AssistantAgentSettings;
   assistantExecutableResolver?: AssistantAgentExecutableResolver;
   assistantReadinessProbeRunner?: AssistantAgentReadinessProbeRunner;
   workspaceIo?: DashboardWorkspaceIo;
-  createDescriptor?: (input: DashboardDescriptorInput) => DashboardDescriptor;
   createSnapshot?: (input: DashboardSnapshotInput) => DashboardSnapshot;
 }
 
@@ -266,21 +264,8 @@ function sendDashboardResponse(
 function createDescriptorFromOptions(
   options: DashboardHttpResponseOptions
 ): DashboardDescriptor {
-  const {
-    createDescriptor = createDashboardDescriptor,
-    createSnapshot: _createSnapshot,
-    rootDir: _rootDir,
-    homeDir: _homeDir,
-    chromeAccessRecoveryOpener: _chromeAccessRecoveryOpener,
-    assistantAgentSettings: _assistantAgentSettings,
-    assistantExecutableResolver: _assistantExecutableResolver,
-    assistantReadinessProbeRunner: _assistantReadinessProbeRunner,
-    workspaceIo: _workspaceIo,
-    ...descriptorInput
-  } = options;
-
-  return createDescriptor({
-    ...descriptorInput,
+  return createDashboardDescriptor({
+    port: options.port,
     buildIdentity: createDashboardBuildIdentity({ rootDir: options.rootDir })
   });
 }

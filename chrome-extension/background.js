@@ -16,32 +16,16 @@ const HOST_POLICY_SYNC_REQUEST_PREFIX = "host-policy-sync";
 const NATIVE_MESSAGE_TIMEOUT_MS = 3_000;
 const CONTENT_SCRIPT_DIAGNOSTICS_TIMEOUT_MS = 750;
 const MAX_WAKE_DIRECTIVE_AGE_MS = 30_000;
-const FALLBACK_EXTENSION_MANIFEST = Object.freeze({
-  manifest_version: 3,
-  name: "skfiy Chrome Adapter",
-  version: "0.0.16",
-  minimum_chrome_version: "116",
-  permissions: ["activeTab", "nativeMessaging", "scripting", "storage", "tabs"],
-  optional_host_permissions: ["http://*/*", "https://*/*", "<all_urls>"]
-});
-
 let hostPolicySyncPromise = null;
 let nativeHeartbeatPromise = null;
 const processedWakeDirectiveKeys = new Set();
 
 function readExtensionManifest() {
-  if (typeof chrome.runtime.getManifest === "function") {
-    return chrome.runtime.getManifest();
-  }
-
-  return FALLBACK_EXTENSION_MANIFEST;
+  return chrome.runtime.getManifest();
 }
 
 function readExtensionManifestWithPermissions() {
-  const manifest = {
-    ...FALLBACK_EXTENSION_MANIFEST,
-    ...readExtensionManifest()
-  };
+  const manifest = readExtensionManifest();
 
   return {
     manifest,
@@ -58,9 +42,9 @@ function readExtensionDiagnostics() {
   return {
     schemaVersion: MESSAGE_SCHEMA_VERSION,
     id: chrome.runtime.id ?? null,
-    name: manifest.name ?? FALLBACK_EXTENSION_MANIFEST.name,
-    version: manifest.version ?? FALLBACK_EXTENSION_MANIFEST.version,
-    manifestVersion: manifest.manifest_version ?? FALLBACK_EXTENSION_MANIFEST.manifest_version,
+    name: manifest.name ?? null,
+    version: manifest.version ?? null,
+    manifestVersion: manifest.manifest_version ?? null,
     minimumChromeVersion: manifest.minimum_chrome_version ?? null,
     capabilities: {
       activeTab: permissions.includes("activeTab"),
@@ -1399,14 +1383,6 @@ function readWakeTargetTabIdFromParams(params) {
   return Number.isInteger(parsed) ? parsed : undefined;
 }
 
-function readWakeTargetTabId(url) {
-  return readWakeTargetTabIdFromParams(readWakeSearchParams(url));
-}
-
-function readWakeAction(url) {
-  return readWakeSearchParams(url)?.get("skfiyWakeAction") ?? "";
-}
-
 function readWakeDirective(url) {
   const params = readWakeSearchParams(url);
   if (!params) {
@@ -1787,10 +1763,11 @@ async function readNativeHeartbeatTabDirective(tabId) {
       };
     }
 
+    const directive = readWakeDirective(url);
     return {
       skip: true,
-      targetTabId: readWakeTargetTabId(url),
-      wakeAction: readWakeAction(url)
+      targetTabId: directive?.targetTabId,
+      wakeAction: directive?.wakeAction ?? ""
     };
   } catch {
     return {

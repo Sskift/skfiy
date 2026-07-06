@@ -6,6 +6,7 @@ import {
   RUNTIME_TURN_MARKER_SCHEMA_VERSION
 } from "./runtime-snapshot.js";
 import {
+  compactRecord,
   readBooleanValue as readBoolean,
   readRecord,
   readStringValue as readString
@@ -63,10 +64,7 @@ export function createRuntimeState({
       },
       status: {
         state: "unavailable",
-        reason,
-        currentTurn: {
-          state: "unknown"
-        }
+        reason
       }
     };
   }
@@ -386,16 +384,6 @@ function readRuntimeStateSourceKind(
   }
 
   return undefined;
-}
-
-function compactRecord<T extends Record<string, unknown>>(record: T): Record<string, unknown> {
-  const compacted: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(record)) {
-    if (value !== undefined) {
-      compacted[key] = value;
-    }
-  }
-  return compacted;
 }
 
 function readErrorMessage(error: unknown): string {

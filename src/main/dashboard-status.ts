@@ -2,7 +2,6 @@ import type { DashboardBuildIdentity } from "./dashboard-runtime-identity.js";
 
 export interface DashboardDescriptorInput {
   port?: number;
-  requestedHost?: string;
   buildIdentity?: DashboardBuildIdentity;
 }
 

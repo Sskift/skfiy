@@ -79,6 +79,7 @@ import {
   writeRuntimeTurnMarker,
   type RuntimeSnapshotCurrentTurnInput
 } from "./runtime-snapshot.js";
+import { readFiniteNumberValue as readFiniteNumber } from "./record-utils.js";
 
 type ManualMode = "active" | "quiet";
 type TaskStatus =
@@ -380,10 +381,6 @@ function readPermissionSettingsTarget(value: unknown): PermissionSettingsTarget 
     || value === "accessibility"
     ? value
     : undefined;
-}
-
-function readFiniteNumber(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
 function readVisiblePetRect(value: unknown): VisiblePetRect | undefined {

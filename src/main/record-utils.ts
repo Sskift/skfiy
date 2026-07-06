@@ -19,3 +19,9 @@ export function readFiniteNumberValue(value: unknown): number | undefined {
 export function readBooleanValue(value: unknown): boolean | undefined {
   return typeof value === "boolean" ? value : undefined;
 }
+
+export function compactRecord<T extends Record<string, unknown>>(record: T): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(record).filter(([, value]) => value !== undefined)
+  );
+}

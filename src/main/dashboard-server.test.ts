@@ -296,10 +296,7 @@ describe("dashboard loopback HTTP response helper", () => {
   });
 
   it("starts a loopback-only dashboard server and serves descriptor JSON", async () => {
-    const dashboard = await startDashboardServer({
-      port: 0,
-      requestedHost: "0.0.0.0"
-    });
+    const dashboard = await startDashboardServer({ port: 0 });
 
     try {
       expect(dashboard.bind.host).toBe("127.0.0.1");
@@ -311,7 +308,6 @@ describe("dashboard loopback HTTP response helper", () => {
 
       const descriptor = JSON.parse(response.body);
       expect(descriptor.bind).toEqual(dashboard.bind);
-      expect(response.body).not.toContain("0.0.0.0");
     } finally {
       await dashboard.close();
     }
@@ -322,7 +318,6 @@ describe("dashboard loopback HTTP response helper", () => {
     const dashboard = await startDashboardServer({
       port: 0,
       rootDir: "/repo",
-      homeDir: "/Users/tester",
       createSnapshot: () => createChromeControlDashboardSnapshot({
         extension: {
           extensionIds: ["plcpkkhlcacihjfohlojdknnkademlno"]

@@ -4,6 +4,7 @@ import {
   type RunTmuxCommand
 } from "./tmux-supervision-client.js";
 import {
+  compactRecord,
   readBooleanValue as readBoolean,
   readRecord,
   readStringValue as readString
@@ -140,14 +141,4 @@ function readMoneyRunActivePaneId(
         ? summary.activePaneIds.find((value): value is string => typeof value === "string")
         : undefined
     );
-}
-
-function compactRecord<T extends Record<string, unknown>>(record: T): Record<string, unknown> {
-  const compacted: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(record)) {
-    if (value !== undefined) {
-      compacted[key] = value;
-    }
-  }
-  return compacted;
 }

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { compactRecord } from "./record-utils.js";
 
 const DASHBOARD_BUILD_IDENTITY_SCHEMA_VERSION = 1;
 const DASHBOARD_BUILD_IDENTITY_GIT_TIMEOUT_MS = 1_000;
@@ -215,10 +216,4 @@ function createIdentityFingerprint(identity: Record<string, unknown>): string {
     .update(JSON.stringify(identity))
     .digest("hex")
     .slice(0, 16);
-}
-
-function compactRecord(input: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(
-    Object.entries(input).filter(([, value]) => value !== undefined)
-  );
 }

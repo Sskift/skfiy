@@ -79,6 +79,7 @@ import type {
   PermissionSummary
 } from "./computer-use/types.js";
 import {
+  compactRecord,
   readBooleanValue as readBoolean,
   readFiniteNumberValue as readNumber,
   readRecord,
@@ -536,8 +537,8 @@ export async function runSkfiyCli({
   chromeExtensionPageControlInvoker = invokeChromeExtensionPageControl,
   chromeExtensionTabDiscoveryInvoker = invokeChromeExtensionTabDiscovery,
   dashboardServerStarter = startDashboardServer,
-  dashboardOpener = openDashboardUrl,
-  permissionSettingsOpener = openPermissionSettingsUrl,
+  dashboardOpener = openMacosUrl,
+  permissionSettingsOpener = openMacosUrl,
   keepDashboardAlive = true,
   stdout,
   stderr
@@ -1190,7 +1191,7 @@ function readCliRuntimeSnapshot(homeDir: string, generatedAt: string): Record<st
   const runtime = createRuntimeState({ homeDir, generatedAt });
   return {
     ...runtime.status,
-    currentTurn: readRecord(runtime.status.currentTurn) ?? runtime.currentTurn
+    currentTurn: runtime.currentTurn
   };
 }
 
@@ -1260,12 +1261,6 @@ function withChromePageCapabilityStatus<TStatus extends Record<string, unknown>>
       }
     )
   };
-}
-
-function compactRecord(record: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(
-    Object.entries(record).filter(([, value]) => value !== undefined)
-  );
 }
 
 function createStatusReadinessSummary(
@@ -2438,14 +2433,6 @@ async function readCodeSignatureStatus({
   return {
     state: "valid"
   };
-}
-
-function openDashboardUrl(url: string): Promise<void> {
-  return openMacosUrl(url);
-}
-
-function openPermissionSettingsUrl(url: string): Promise<void> {
-  return openMacosUrl(url);
 }
 
 function openMacosUrl(url: string): Promise<void> {

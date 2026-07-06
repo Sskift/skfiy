@@ -63,22 +63,20 @@ export interface RuntimeSnapshotCurrentTurnInput {
 }
 
 export function createRuntimeSnapshotStatePath(homeDir: string): string {
-  return path.join(
-    homeDir,
-    "Library",
-    "Application Support",
-    "skfiy",
-    "runtime-snapshot.json"
-  );
+  return createRuntimeStatePath(homeDir, "runtime-snapshot.json");
 }
 
 export function createRuntimeTurnMarkerStatePath(homeDir: string): string {
+  return createRuntimeStatePath(homeDir, "runtime-turn-marker.json");
+}
+
+function createRuntimeStatePath(homeDir: string, fileName: string): string {
   return path.join(
     homeDir,
     "Library",
     "Application Support",
     "skfiy",
-    "runtime-turn-marker.json"
+    fileName
   );
 }
 
@@ -147,16 +145,7 @@ export async function writeRuntimeSnapshot({
     observedAt
   });
   const snapshotPath = createRuntimeSnapshotStatePath(homeDir);
-  const snapshotText = `${JSON.stringify(snapshot, null, 2)}\n`;
-
-  await io.mkdir(path.dirname(snapshotPath));
-  if (io.rename) {
-    const tempPath = `${snapshotPath}.tmp-${process.pid}-${Date.now()}`;
-    await io.writeFile(tempPath, snapshotText);
-    await io.rename(tempPath, snapshotPath);
-  } else {
-    await io.writeFile(snapshotPath, snapshotText);
-  }
+  await writeRuntimeJson(io, snapshotPath, snapshot);
 
   return snapshot;
 }
@@ -172,18 +161,27 @@ export async function writeRuntimeTurnMarker({
     observedAt
   });
   const markerPath = createRuntimeTurnMarkerStatePath(homeDir);
-  const markerText = `${JSON.stringify(marker, null, 2)}\n`;
-
-  await io.mkdir(path.dirname(markerPath));
-  if (io.rename) {
-    const tempPath = `${markerPath}.tmp-${process.pid}-${Date.now()}`;
-    await io.writeFile(tempPath, markerText);
-    await io.rename(tempPath, markerPath);
-  } else {
-    await io.writeFile(markerPath, markerText);
-  }
+  await writeRuntimeJson(io, markerPath, marker);
 
   return marker;
+}
+
+async function writeRuntimeJson(
+  io: RuntimeSnapshotIo,
+  targetPath: string,
+  value: unknown
+): Promise<void> {
+  const text = `${JSON.stringify(value, null, 2)}\n`;
+
+  await io.mkdir(path.dirname(targetPath));
+  if (io.rename) {
+    const tempPath = `${targetPath}.tmp-${process.pid}-${Date.now()}`;
+    await io.writeFile(tempPath, text);
+    await io.rename(tempPath, targetPath);
+    return;
+  }
+
+  await io.writeFile(targetPath, text);
 }
 
 function readTurnStateFromOutcome(outcome: string): string {
