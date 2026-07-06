@@ -106,20 +106,14 @@ export function readChatReadinessSummary({
   const selectedProvider = assistant?.providers?.find((provider) => provider.selected) ?? assistant?.providers?.[0];
   const readiness = readString(assistant.readiness)
     ?? readString(selectedProvider?.readiness)
-    ?? readString(assistant.health)
     ?? "unknown";
-  const healthToneSource = assistant.health ?? readiness;
   const tone: Tone = readiness === "chat-ready"
     ? "success"
     : readiness === "auth-or-permission-blocked" || readiness === "version-check-failed" || readiness === "unavailable"
       ? "danger"
       : ["version-ok", "unconfigured", "unknown"].includes(readiness)
         ? "warning"
-        : healthToneSource === "available" || healthToneSource === "ready"
-          ? "success"
-          : healthToneSource === "unavailable" || healthToneSource === "failed"
-            ? "danger"
-            : "warning";
+        : "warning";
   const detail = assistant?.detail
     ?? selectedProvider?.readinessDetail
     ?? "Background Agent readiness has not reported detail.";

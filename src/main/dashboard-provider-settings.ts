@@ -67,11 +67,9 @@ function summarizeAssistantAgentSettings({
   const selectedProvider = states.find((state) => state.selected);
   const configured = selectedProvider?.configured === true;
   const readiness = selectedProvider?.readiness ?? "unknown";
-  const chatReady = readiness === "chat-ready";
   return {
     mode: settings.mode,
     label: selectedProvider?.label ?? settings.mode,
-    health: chatReady ? "available" : configured ? "unknown" : "unavailable",
     configured,
     readiness,
     selectedProvider: settings.mode,

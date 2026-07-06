@@ -41,7 +41,6 @@ const providerSettings: DashboardProviderSettingsResponse = {
     assistant: {
       mode: "codex",
       label: "Codex",
-      health: "available",
       configured: true,
       readiness: "chat-ready",
       selectedProvider: "codex",

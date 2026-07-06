@@ -24,12 +24,7 @@ export function AssistantProviderSettingsPanel({
   isLoading: boolean;
 }) {
   const providers = assistant?.providers ?? [];
-  const health = assistant?.health ?? "unknown";
-  const healthTone = health === "available"
-    ? "success"
-    : health === "unavailable"
-      ? "danger"
-      : "warning";
+  const readiness = assistant?.readiness ?? (isLoading ? "loading settings" : "unknown");
 
   return (
     <div
@@ -47,8 +42,8 @@ export function AssistantProviderSettingsPanel({
       </div>
       <div className="skfiy-dashboard-card-content">
         <div className="skfiy-dashboard-inline-list" aria-label="Assistant provider settings status">
-          <StatusChip tone={healthTone}>
-            {assistant?.health ?? (isLoading ? "loading settings" : health)}
+          <StatusChip tone={assistant ? ASSISTANT_READINESS_TONES[assistant.readiness] ?? "warning" : "warning"}>
+            {readiness}
           </StatusChip>
           <StatusChip tone={assistant?.selectedProvider ? "success" : "warning"}>
             selected {assistant?.selectedProvider ?? "unknown"}

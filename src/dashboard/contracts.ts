@@ -54,7 +54,6 @@ export type DashboardAssistantAgentMode =
 export interface DashboardProviderSettingsAssistant {
   mode: DashboardAssistantAgentMode | string;
   label: string;
-  health: "available" | "unavailable" | "unknown" | string;
   selectedProvider: DashboardAssistantAgentMode | string;
   configured: boolean;
   readiness: string;
