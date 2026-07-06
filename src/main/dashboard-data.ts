@@ -244,8 +244,8 @@ const DEFAULT_DASHBOARD_WORKSPACE_IO: DashboardWorkspaceIo = {
   pid: () => process.pid,
   uptimeSeconds: () => Math.max(0, Math.round(process.uptime())),
   codeSignature: readCodeSignatureSync,
-  permissions: readHelperPermissionsSync,
-  desktopSession: readHelperDesktopSessionSync
+  permissions: (helperPath) => readHelperJsonSync(helperPath, ["permissions-status"], "permissions-status"),
+  desktopSession: (helperPath) => readHelperJsonSync(helperPath, ["desktop-session-status"], "desktop-session-status")
 };
 
 function readWorkspaceCodeSignature(
@@ -378,14 +378,6 @@ function readCodeSignatureSync(appPath: string): Record<string, unknown> {
       ? {}
       : { reason: "Designated requirement does not include com.sskift.skfiy." })
   };
-}
-
-function readHelperPermissionsSync(helperPath: string): Record<string, unknown> {
-  return readHelperJsonSync(helperPath, ["permissions-status"], "permissions-status");
-}
-
-function readHelperDesktopSessionSync(helperPath: string): Record<string, unknown> {
-  return readHelperJsonSync(helperPath, ["desktop-session-status"], "desktop-session-status");
 }
 
 function readHelperJsonSync(

@@ -133,7 +133,9 @@ export function createDashboardHttpResponse(
   }
 
   if (url.pathname === "/" || url.pathname === "/index.html") {
-    return htmlResponse(DASHBOARD_FALLBACK_HTML, body);
+    return textResponse(200, DASHBOARD_FALLBACK_HTML, {
+      "content-type": "text/html; charset=utf-8"
+    }, body);
   }
 
   return textResponse(404, "Not Found\n", {}, body);
@@ -401,17 +403,6 @@ function readServerPort(server: http.Server): number {
   }
 
   return address.port;
-}
-
-function htmlResponse(html: string, bodyOverride?: string): DashboardHttpResponse {
-  return {
-    status: 200,
-    headers: {
-      "content-type": "text/html; charset=utf-8",
-      "cache-control": "no-store"
-    },
-    body: bodyOverride ?? html
-  };
 }
 
 function normalizeDashboardChromeTargetTabId(value: unknown): number | undefined {

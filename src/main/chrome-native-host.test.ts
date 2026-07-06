@@ -267,51 +267,55 @@ describe("Chrome Native Messaging host plan", () => {
     });
   });
 
-  it("preserves the latest page-control command when readiness health follows it", async () => {
-    const io = createMemoryChromeIo();
-    const statePath = createChromeExtensionConnectionStatePath("/Users/tester");
-
-    await writeConnectionHeartbeat({
-      observedAt: "2026-06-21T11:05:00.000Z",
-      messageType: "skfiy.page.screenshot",
-      requestId: "popup-screenshot-native-1",
-      pageScreenshot: {
-        type: "skfiy.page.screenshot_result",
-        requestId: "popup-screenshot-1",
-        result: "passed",
-        targetTabId: 42,
-        dataUrl: `data:image/png;base64,${"a".repeat(256)}`
+  it.each([
+    {
+      name: "page-control screenshot command",
+      heartbeat: {
+        observedAt: "2026-06-21T11:05:00.000Z",
+        messageType: "skfiy.page.screenshot",
+        requestId: "popup-screenshot-native-1",
+        pageScreenshot: {
+          type: "skfiy.page.screenshot_result",
+          requestId: "popup-screenshot-1",
+          result: "passed",
+          targetTabId: 42,
+          dataUrl: `data:image/png;base64,${"a".repeat(256)}`
+        }
       },
-      io
-    });
-
-    await writeReadyConnectionHeartbeat({
-      observedAt: "2026-06-21T11:05:01.000Z",
-      io
-    });
-
-    expect(JSON.parse(io.files[statePath])).toMatchObject({
-      messageType: "skfiy.page.observe",
-      requestId: "page-control-health-tab_activated-1",
-      latestCommand: {
+      expected: {
         requestId: "popup-screenshot-native-1",
         pageScreenshot: {
           hasDataUrl: true,
           dataUrlBytes: "data:image/png;base64,".length + 256
         }
       }
-    });
-  });
-
-  it("preserves latest tab discovery payload when readiness health follows it", async () => {
+    },
+    {
+      name: "tab discovery payload",
+      heartbeat: {
+        observedAt: "2026-06-21T12:00:00.000Z",
+        messageType: "skfiy.tabs.discover",
+        requestId: "tabs-discover-native-1",
+        pageTabs: createPageTabsFixture({ visibleText: "must be dropped" })
+      },
+      expected: {
+        requestId: "tabs-discover-native-1",
+        pageTabs: {
+          result: "passed",
+          tabs: expect.arrayContaining([
+            expect.objectContaining({ id: 42, state: "eligible" }),
+            expect.objectContaining({ id: 43, state: "blocked" })
+          ])
+        }
+      },
+      absentText: "must be dropped"
+    }
+  ])("preserves latest $name when readiness health follows it", async ({ heartbeat, expected, absentText }) => {
     const io = createMemoryChromeIo();
     const statePath = createChromeExtensionConnectionStatePath("/Users/tester");
 
     await writeConnectionHeartbeat({
-      observedAt: "2026-06-21T12:00:00.000Z",
-      messageType: "skfiy.tabs.discover",
-      requestId: "tabs-discover-native-1",
-      pageTabs: createPageTabsFixture({ visibleText: "must be dropped" }),
+      ...heartbeat,
       io
     });
 
@@ -323,18 +327,11 @@ describe("Chrome Native Messaging host plan", () => {
     expect(JSON.parse(io.files[statePath])).toMatchObject({
       messageType: "skfiy.page.observe",
       requestId: "page-control-health-tab_activated-1",
-      latestCommand: {
-        requestId: "tabs-discover-native-1",
-        pageTabs: {
-          result: "passed",
-          tabs: expect.arrayContaining([
-            expect.objectContaining({ id: 42, state: "eligible" }),
-            expect.objectContaining({ id: 43, state: "blocked" })
-          ])
-        }
-      }
+      latestCommand: expected
     });
-    expect(io.files[statePath]).not.toContain("must be dropped");
+    if (absentText) {
+      expect(io.files[statePath]).not.toContain(absentText);
+    }
   });
 
 });

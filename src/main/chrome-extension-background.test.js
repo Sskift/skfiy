@@ -21,6 +21,14 @@ const LOCAL_TEST_HOST = "127.0.0.1:63852";
 const LOCAL_TEST_ORIGIN = "http://127.0.0.1/*";
 const LOCAL_TEST_URL = `http://${LOCAL_TEST_HOST}/`;
 const EXTENSION_ORIGIN = "chrome-extension://abcdefghijklmnopabcdefghijklmnop/";
+const READY_DOM_CAPABILITIES = {
+  observe: true,
+  domActions: true,
+  click: true,
+  fill: true,
+  submit: true,
+  scroll: true
+};
 
 function createPolicyResponse(policy = {}) {
   return {
@@ -966,12 +974,7 @@ describe("Chrome extension background policy sync", () => {
           state: "ready",
           capabilities: {
             diagnostics: true,
-            observe: true,
-            domActions: true,
-            click: true,
-            fill: true,
-            submit: true,
-            scroll: true,
+            ...READY_DOM_CAPABILITIES,
             screenshot: "background_required"
           }
         }
@@ -1296,14 +1299,7 @@ describe("Chrome extension background policy sync", () => {
         host: "127.0.0.1:63852",
         pageControl: {
           state: "ready",
-          capabilities: {
-            observe: true,
-            domActions: true,
-            click: true,
-            fill: true,
-            submit: true,
-            scroll: true
-          }
+          capabilities: READY_DOM_CAPABILITIES
         }
       }
     });
@@ -1614,14 +1610,7 @@ describe("Chrome extension background policy sync", () => {
           host: "127.0.0.1:63852",
           pageControl: {
             state: "ready",
-            capabilities: {
-              observe: true,
-              domActions: true,
-              click: true,
-              fill: true,
-              submit: true,
-              scroll: true
-            }
+            capabilities: READY_DOM_CAPABILITIES
           }
         }
       ]

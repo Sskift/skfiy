@@ -878,22 +878,16 @@ function requirePoint(value: unknown, label: string): DesktopPoint {
   };
 }
 
-function requirePositiveInteger(value: unknown, label: string): number {
-  const number = requireFiniteNumber(value, label);
-
-  if (!Number.isInteger(number) || number <= 0) {
-    throw new Error(`${label} must be a positive integer.`);
-  }
-
-  return number;
-}
-
 function appendOptionalPid(args: string[], pid: number | undefined): void {
   if (pid === undefined) {
     return;
   }
 
-  args.push("--pid", String(requirePositiveInteger(pid, "pid")));
+  const checkedPid = requireFiniteNumber(pid, "pid");
+  if (!Number.isInteger(checkedPid) || checkedPid <= 0) {
+    throw new Error("pid must be a positive integer.");
+  }
+  args.push("--pid", String(checkedPid));
 }
 
 function requirePermissionSettingsTarget(value: unknown): PermissionSettingsTarget {

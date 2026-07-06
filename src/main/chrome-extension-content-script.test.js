@@ -31,6 +31,13 @@ async function importContentScript() {
   await import(url.href);
 }
 
+async function importContentScriptWithMock() {
+  const mock = createChromeMock();
+  globalThis.chrome = mock.chrome;
+  await importContentScript();
+  return { mock, listener: mock.listener() };
+}
+
 function sendContentMessage(listener, message) {
   const sendResponse = vi.fn();
   const keepChannelOpen = listener(message, {}, sendResponse);
@@ -86,8 +93,6 @@ describe("Chrome extension content script", () => {
   });
 
   it("reports page control diagnostics and health protocol readiness", async () => {
-    const mock = createChromeMock();
-    globalThis.chrome = mock.chrome;
     document.title = "Work queue";
     document.body.innerHTML = `
       <main>
@@ -99,8 +104,7 @@ describe("Chrome extension content script", () => {
       </main>
     `;
 
-    await importContentScript();
-    const listener = mock.listener();
+    const { listener } = await importContentScriptWithMock();
 
     const diagnostics = sendContentMessage(listener, {
       type: "skfiy.page.diagnostics",
@@ -171,9 +175,7 @@ describe("Chrome extension content script", () => {
   });
 
   it("executes selectorless scroll page actions", async () => {
-    const mock = createChromeMock();
     const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
-    globalThis.chrome = mock.chrome;
     document.title = "Long page";
     document.body.innerHTML = `
       <main style="min-height: 2000px">
@@ -181,8 +183,7 @@ describe("Chrome extension content script", () => {
       </main>
     `;
 
-    await importContentScript();
-    const listener = mock.listener();
+    const { listener } = await importContentScriptWithMock();
 
     const scrolled = sendContentMessage(listener, {
       type: "skfiy.page.action",
@@ -210,8 +211,6 @@ describe("Chrome extension content script", () => {
   });
 
   it("reports page-level sensitive risk and pauses unconfirmed destructive clicks", async () => {
-    const mock = createChromeMock();
-    globalThis.chrome = mock.chrome;
     document.title = "Account settings";
     document.body.innerHTML = `
       <main>
@@ -221,8 +220,7 @@ describe("Chrome extension content script", () => {
       </main>
     `;
 
-    await importContentScript();
-    const listener = mock.listener();
+    const { mock, listener } = await importContentScriptWithMock();
 
     const observed = sendContentMessage(listener, {
       type: "skfiy.page.observe",
@@ -305,8 +303,6 @@ describe("Chrome extension content script", () => {
   });
 
   it("blocks executable actions on sensitive form pages", async () => {
-    const mock = createChromeMock();
-    globalThis.chrome = mock.chrome;
     document.title = "Sign in";
     document.body.innerHTML = `
       <main>
@@ -319,8 +315,7 @@ describe("Chrome extension content script", () => {
       </main>
     `;
 
-    await importContentScript();
-    const listener = mock.listener();
+    const { listener } = await importContentScriptWithMock();
 
     const diagnostics = sendContentMessage(listener, {
       type: "skfiy.page.diagnostics",
@@ -348,16 +343,13 @@ describe("Chrome extension content script", () => {
   });
 
   it("executes payload.action on safe pages and allows confirmed clicks on risky pages", async () => {
-    const mock = createChromeMock();
-    globalThis.chrome = mock.chrome;
     document.title = "Profile";
     document.body.innerHTML = `
       <label>Name <input id="name" value=""></label>
       <button id="save">Save</button>
     `;
 
-    await importContentScript();
-    const listener = mock.listener();
+    const { listener } = await importContentScriptWithMock();
 
     const filled = sendContentMessage(listener, {
       type: "skfiy.page.action",
