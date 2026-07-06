@@ -818,6 +818,18 @@ export default function App() {
   const pendingAssistantPromptRef = useRef<string | null>(null);
   const suppressNextPetClickRef = useRef(false);
 
+  function replacePendingAssistantReply(text: string, state?: "error") {
+    pendingAssistantPromptRef.current = null;
+    setAssistantConversation((messages) => [
+      ...messages.filter((message) => message.state !== "pending"),
+      {
+        role: "assistant",
+        text,
+        ...(state ? { state } : {})
+      }
+    ]);
+  }
+
   useEffect(() => {
     return api.onTaskEvent((event) => {
       const assistantConversationReply = Boolean(pendingAssistantPromptRef.current)
@@ -833,15 +845,7 @@ export default function App() {
       if (assistantConversationReply) {
         const fallback = event.status === "failed" ? "Background Agent 暂时不可用." : STATUS_COPY.completed.message;
         const replyText = (event.message?.trim() || fallback).replace(/^(?:Codex|Claude Code|Hermes):\s*/u, "").trim() || fallback;
-        pendingAssistantPromptRef.current = null;
-        setAssistantConversation((messages) => [
-          ...messages.filter((message) => message.state !== "pending"),
-          {
-            role: "assistant",
-            text: replyText,
-            ...(event.status === "failed" ? { state: "error" as const } : {})
-          }
-        ]);
+        replacePendingAssistantReply(replyText, event.status === "failed" ? "error" : undefined);
         setAssistantInputSubmitting(false);
         setAssistantPanelOpen(true);
         setDetailsOpen(false);
@@ -1085,15 +1089,7 @@ export default function App() {
     try {
       await api.runCommand(command, { mode: "active" });
     } catch {
-      pendingAssistantPromptRef.current = null;
-      setAssistantConversation((messages) => [
-        ...messages.filter((message) => message.state !== "pending"),
-        {
-          role: "assistant",
-          text: "发送给 Background Agent 失败.",
-          state: "error"
-        }
-      ]);
+      replacePendingAssistantReply("发送给 Background Agent 失败.", "error");
       setTask({
         status: "failed",
         message: "发送给 Background Agent 失败."

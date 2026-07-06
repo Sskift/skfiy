@@ -181,6 +181,12 @@ async function sendAssistantMessage(message: string) {
   });
 }
 
+async function renderAssistantConversation(message: string) {
+  await renderAppAndFlushStartup();
+  await openAssistantInput();
+  await sendAssistantMessage(message);
+}
+
 async function renderSettingsPanel() {
   await renderAppAndFlushStartup();
   return openSettingsPanel();
@@ -318,7 +324,7 @@ describe("App", () => {
   it("switches pet animation from task events", async () => {
     await renderAppAndFlushStartup();
 
-    const pet = screen.getByLabelText(/skfiy codex-style pet/i);
+    const pet = getPet();
     expect(pet).toHaveClass("pet-state-idle");
 
     const cases: Array<[TaskEvent["status"], string, string?]> = [
@@ -346,7 +352,7 @@ describe("App", () => {
     await renderAppAndFlushStartup();
 
     act(() => emitTaskEvent({ status: "cancelled", message: "Task stopped." }));
-    fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
+    fireEvent.click(getPet());
 
     expect(screen.queryByText("Task stopped.")).not.toBeInTheDocument();
     expect(screen.getByLabelText(/skfiy assistant input/i)).toBeInTheDocument();
@@ -375,10 +381,7 @@ describe("App", () => {
         resolveRunCommand = resolve;
       })
     );
-    await renderAppAndFlushStartup();
-
-    await openAssistantInput();
-    await sendAssistantMessage("你好");
+    await renderAssistantConversation("你好");
 
     await waitFor(() => expect(api.runCommand).toHaveBeenCalledWith("你好", { mode: "active" }));
     expect(screen.getByRole("button", { name: "发送给 skfiy" })).toBeDisabled();
@@ -389,10 +392,7 @@ describe("App", () => {
   });
 
   it("shows the assistant reply in the same panel and keeps input ready for follow-up", async () => {
-    await renderAppAndFlushStartup();
-
-    await openAssistantInput();
-    await sendAssistantMessage("你好");
+    await renderAssistantConversation("你好");
 
     act(() => emitTaskEvent({
       status: "completed",
@@ -404,10 +404,7 @@ describe("App", () => {
   });
 
   it("shows background agent provider failures as an inline conversation error", async () => {
-    await renderAppAndFlushStartup();
-
-    await openAssistantInput();
-    await sendAssistantMessage("你好");
+    await renderAssistantConversation("你好");
 
     act(() => emitTaskEvent({
       status: "failed",
@@ -423,7 +420,7 @@ describe("App", () => {
   it("moves the window from pet pointer dragging, including upward movement", async () => {
     await renderAppAndFlushStartup();
 
-    const pet = screen.getByLabelText(/skfiy codex-style pet/i);
+    const pet = getPet();
     const api = window.skfiy as DesktopApi;
 
     vi.spyOn(pet, "getBoundingClientRect").mockReturnValue(createDomRect(114, 15));
@@ -451,7 +448,7 @@ describe("App", () => {
   it("collapses transient panels when dragging starts", async () => {
     await renderAppAndFlushStartup();
 
-    const pet = screen.getByLabelText(/skfiy codex-style pet/i);
+    const pet = getPet();
     const api = window.skfiy as DesktopApi;
 
     fireEvent.click(pet);
@@ -468,7 +465,7 @@ describe("App", () => {
   it("recaptures the visible pet rect when dragging starts from an open panel", async () => {
     await renderAppAndFlushStartup();
 
-    const pet = screen.getByLabelText(/skfiy codex-style pet/i);
+    const pet = getPet();
     const api = window.skfiy as DesktopApi;
 
     fireEvent.click(pet);
@@ -495,19 +492,19 @@ describe("App", () => {
     const api = window.skfiy as DesktopApi;
     expect(api.setWindowMode).toHaveBeenLastCalledWith("compact");
 
-    fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
+    fireEvent.click(getPet());
 
     await waitFor(() => {
       expect(api.setWindowMode).toHaveBeenLastCalledWith("expanded");
     });
 
-    fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
+    fireEvent.click(getPet());
 
     await waitFor(() => {
       expect(api.setWindowMode).toHaveBeenLastCalledWith("compact");
     });
 
-    fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
+    fireEvent.contextMenu(getPet());
 
     await waitFor(() => {
       expect(api.setWindowMode).toHaveBeenLastCalledWith("expanded");
