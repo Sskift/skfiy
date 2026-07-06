@@ -3,6 +3,7 @@ import {
   normalizeBrowserPageContext
 } from "./browser-page-context.js";
 import {
+  pickStringFields,
   readNonEmptyStringValue,
   readRecord
 } from "../shared/record-utils.js";
@@ -229,8 +230,8 @@ function readDashboardPageControlActiveTab(
   }
 
   const summary: Record<string, unknown> = {
-    ...(readDashboardPageControlStringFields(activeTab, ["state", "host", "scheme"]) ?? {}),
-    ...(Number.isInteger(activeTab.tabId) ? { tabId: activeTab.tabId } : {}),
+    ...pickStringFields(activeTab, ["state", "host", "scheme"]),
+    ...(Number.isInteger(activeTab.tabId) ? { tabId: activeTab.tabId } : {})
   };
 
   return optionalRecord(summary);
@@ -239,7 +240,7 @@ function readDashboardPageControlActiveTab(
 function readDashboardPageControlContentScript(
   contentScript: Record<string, unknown> | undefined
 ): Record<string, unknown> | undefined {
-  return readDashboardPageControlStringFields(contentScript, ["state"]);
+  return optionalRecord(pickStringFields(contentScript, ["state"]));
 }
 
 function readDashboardPageControlBlockers(value: unknown): Array<Record<string, string>> {
@@ -259,7 +260,7 @@ function readDashboardPageControlBlockers(value: unknown): Array<Record<string, 
 function readDashboardPageControlHostPolicy(
   hostPolicy: Record<string, unknown> | undefined
 ): Record<string, unknown> | undefined {
-  return readDashboardPageControlStringFields(hostPolicy, ["decision", "reason"]);
+  return optionalRecord(pickStringFields(hostPolicy, ["decision", "reason"]));
 }
 
 function readDashboardPageControlPermission(
@@ -273,24 +274,11 @@ function readDashboardPageControlPermission(
     ? permission.origins.filter((origin): origin is string => typeof origin === "string" && origin.length > 0)
     : [];
   const summary: Record<string, unknown> = {
-    ...(readDashboardPageControlStringFields(permission, ["state", "reason", "host"]) ?? {}),
+    ...pickStringFields(permission, ["state", "reason", "host"]),
     ...(origins.length > 0 ? { origins } : {})
   };
 
   return optionalRecord(summary);
-}
-
-function readDashboardPageControlStringFields(
-  record: Record<string, unknown> | undefined,
-  fields: string[]
-): Record<string, unknown> | undefined {
-  if (!record) {
-    return undefined;
-  }
-
-  return optionalRecord(Object.fromEntries(fields.flatMap((field) => (
-    typeof record[field] === "string" ? [[field, record[field]]] : []
-  ))));
 }
 
 function optionalRecord(record: Record<string, unknown>): Record<string, unknown> | undefined {

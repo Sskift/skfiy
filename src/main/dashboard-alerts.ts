@@ -1,4 +1,8 @@
-import { readRecord } from "../shared/record-utils.js";
+import {
+  pickFiniteNumberFields,
+  pickStringFields,
+  readRecord
+} from "../shared/record-utils.js";
 import {
   isDashboardPageControlPolicyBlocked,
   isDashboardPageControlUncontrollable
@@ -38,7 +42,7 @@ export function createDashboardAlerts({
       code: "desktop-session-loginwindow",
       severity: "error",
       message: "Desktop session is locked or loginwindow is frontmost.",
-      ...stringFields(desktopSession, ["frontmostBundleId", "frontmostLocalizedName"])
+      ...pickStringFields(desktopSession, ["frontmostBundleId", "frontmostLocalizedName"])
     });
   }
   if (mainDisplayAsleep) {
@@ -58,7 +62,7 @@ export function createDashboardAlerts({
       code: "chrome-extension-heartbeat-stale",
       severity: "warning",
       message: "Chrome extension native-message heartbeat is stale.",
-      ...numberFields(connection, ["ageSeconds"])
+      ...pickFiniteNumberFields(connection, ["ageSeconds"])
     });
   } else if (extension?.state === "native-host-installed" && extension?.liveConnection !== "connected") {
     alerts.push({
@@ -101,14 +105,14 @@ export function createDashboardAlerts({
       code: "page-control-policy-blocked",
       severity: "warning",
       message: "Chrome pageControl is blocked by host policy or Chrome host permission.",
-      ...stringFields(pageControl, ["state", "reason", "nextAction"])
+      ...pickStringFields(pageControl, ["state", "reason", "nextAction"])
     });
   } else if (isDashboardPageControlUncontrollable(pageControl)) {
     alerts.push({
       code: "page-control-uncontrollable",
       severity: "warning",
       message: "Chrome pageControl has been probed but cannot control the active page.",
-      ...stringFields(pageControl, ["state", "reason", "nextAction"])
+      ...pickStringFields(pageControl, ["state", "reason", "nextAction"])
     });
   }
 
@@ -117,7 +121,7 @@ export function createDashboardAlerts({
       code: "runtime-snapshot-invalid",
       severity: "warning",
       message: "Runtime snapshot is invalid; run explicit runtime repair before trusting live turn state.",
-      ...stringFields(runtimeSnapshot, ["reason"])
+      ...pickStringFields(runtimeSnapshot, ["reason"])
     });
   }
   if (runtimeSnapshot?.state === "missing-after-turn" || runtimeSnapshot?.state === "stale-after-turn") {
@@ -128,30 +132,9 @@ export function createDashboardAlerts({
       message: staleAfterTurn
         ? "Runtime snapshot is older than a recent runtime turn marker."
         : "Runtime snapshot is missing even though an app turn marker exists.",
-      ...numberFields(runtimeSnapshot, ["markerAgeSeconds", "snapshotAgeSeconds"])
+      ...pickFiniteNumberFields(runtimeSnapshot, ["markerAgeSeconds", "snapshotAgeSeconds"])
     });
   }
 
   return alerts;
-}
-
-function stringFields(record: Record<string, unknown> | undefined, fields: string[]): Record<string, string> {
-  const values: Record<string, string> = {};
-  for (const field of fields) {
-    if (typeof record?.[field] === "string") {
-      values[field] = record[field];
-    }
-  }
-  return values;
-}
-
-function numberFields(record: Record<string, unknown> | undefined, fields: string[]): Record<string, number> {
-  const values: Record<string, number> = {};
-  for (const field of fields) {
-    const value = record?.[field];
-    if (Number.isFinite(value)) {
-      values[field] = value as number;
-    }
-  }
-  return values;
 }

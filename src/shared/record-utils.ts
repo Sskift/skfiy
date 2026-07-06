@@ -48,3 +48,30 @@ export function compactRecord<T extends Record<string, unknown>>(record: T): Rec
     Object.entries(record).filter(([, value]) => value !== undefined)
   );
 }
+
+export function pickDefinedFields(
+  record: Record<string, unknown> | undefined,
+  fields: readonly string[]
+): Record<string, unknown> {
+  return Object.fromEntries(
+    fields.flatMap((field) => record?.[field] === undefined ? [] : [[field, record[field]]])
+  );
+}
+
+export function pickStringFields(
+  record: Record<string, unknown> | undefined,
+  fields: readonly string[]
+): Record<string, string> {
+  return Object.fromEntries(fields.flatMap((field) => (
+    typeof record?.[field] === "string" ? [[field, record[field]]] : []
+  ))) as Record<string, string>;
+}
+
+export function pickFiniteNumberFields(
+  record: Record<string, unknown> | undefined,
+  fields: readonly string[]
+): Record<string, number> {
+  return Object.fromEntries(fields.flatMap((field) => (
+    Number.isFinite(record?.[field]) ? [[field, record?.[field]]] : []
+  ))) as Record<string, number>;
+}

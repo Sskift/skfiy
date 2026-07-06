@@ -11,7 +11,10 @@ import {
   createDashboardBuildIdentity,
   normalizeDashboardBuildIdentity
 } from "./dashboard-runtime-identity.js";
-import { readRecord } from "../shared/record-utils.js";
+import {
+  pickDefinedFields,
+  readRecord
+} from "../shared/record-utils.js";
 import {
   readDashboardBrowserContextStatus,
   readDashboardPageControlStatus
@@ -521,13 +524,4 @@ function sanitizeDashboardChromeExtensionStatus(
         }
       : {})
   };
-}
-
-function pickDefinedFields(
-  record: Record<string, unknown>,
-  fields: readonly string[]
-): Record<string, unknown> {
-  return Object.fromEntries(
-    fields.flatMap((field) => record[field] === undefined ? [] : [[field, record[field]]])
-  );
 }
