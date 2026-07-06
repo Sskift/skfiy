@@ -85,7 +85,7 @@ describe("Chrome extension content script", () => {
     expect(globalThis.__skfiyContentScriptOnMessage).not.toBe(oldListener);
   });
 
-  it("reports page control readiness and DOM action capabilities", async () => {
+  it("reports page control diagnostics and health protocol readiness", async () => {
     const mock = createChromeMock();
     globalThis.chrome = mock.chrome;
     document.title = "Work queue";
@@ -140,21 +140,6 @@ describe("Chrome extension content script", () => {
         }
       }
     });
-  });
-
-  it("responds to the page-control health protocol without background privileges", async () => {
-    const mock = createChromeMock();
-    globalThis.chrome = mock.chrome;
-    document.title = "Work queue";
-    document.body.innerHTML = `
-      <main>
-        <button id="save">Save</button>
-        <input id="email" name="email" value="">
-      </main>
-    `;
-
-    await importContentScript();
-    const listener = mock.listener();
 
     const health = sendContentMessage(listener, {
       type: "skfiy.page_control.health",
