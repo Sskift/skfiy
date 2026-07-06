@@ -245,16 +245,7 @@ export async function* runGhosttyCommandTask(
   }
 
   if (!hasTerminalTextMarker(before, SKFIY_GHOSTTY_READY_MARKER)) {
-    const readyResult = await observeAppUntilMarker(
-      client,
-      session.bundleId,
-      createScreenshotPath("before", options),
-      options.signal,
-      OBSERVE_RETRY_WAIT_MS,
-      session.pid,
-      SKFIY_GHOSTTY_READY_MARKER,
-      SHELL_READY_OBSERVE_ATTEMPTS
-    );
+    const readyResult = await observeGhosttyUntilReadyMarker(client, session, options, OBSERVE_RETRY_WAIT_MS);
     before = readyResult.observation;
 
     if (readyResult.markerObserved) {
@@ -287,16 +278,7 @@ export async function* runGhosttyCommandTask(
           return;
         }
 
-        const recoveredReadyResult = await observeAppUntilMarker(
-          client,
-          session.bundleId,
-          createScreenshotPath("before", options),
-          options.signal,
-          OBSERVE_RETRY_WAIT_MS,
-          session.pid,
-          SKFIY_GHOSTTY_READY_MARKER,
-          SHELL_READY_OBSERVE_ATTEMPTS
-        );
+        const recoveredReadyResult = await observeGhosttyUntilReadyMarker(client, session, options, OBSERVE_RETRY_WAIT_MS);
         before = recoveredReadyResult.observation;
 
         if (!recoveredReadyResult.markerObserved) {
@@ -331,16 +313,7 @@ export async function* runGhosttyCommandTask(
         return;
       }
 
-      const retryReadyResult = await observeAppUntilMarker(
-        client,
-        session.bundleId,
-        createScreenshotPath("before", options),
-        options.signal,
-        SESSION_INIT_SETTLE_WAIT_MS,
-        session.pid,
-        SKFIY_GHOSTTY_READY_MARKER,
-        SHELL_READY_OBSERVE_ATTEMPTS
-      );
+      const retryReadyResult = await observeGhosttyUntilReadyMarker(client, session, options, SESSION_INIT_SETTLE_WAIT_MS);
       before = retryReadyResult.observation;
 
       if (!retryReadyResult.markerObserved) {
@@ -373,16 +346,7 @@ export async function* runGhosttyCommandTask(
           return;
         }
 
-        const recoveredRetryReadyResult = await observeAppUntilMarker(
-          client,
-          session.bundleId,
-          createScreenshotPath("before", options),
-          options.signal,
-          OBSERVE_RETRY_WAIT_MS,
-          session.pid,
-          SKFIY_GHOSTTY_READY_MARKER,
-          SHELL_READY_OBSERVE_ATTEMPTS
-        );
+        const recoveredRetryReadyResult = await observeGhosttyUntilReadyMarker(client, session, options, OBSERVE_RETRY_WAIT_MS);
         before = recoveredRetryReadyResult.observation;
 
         if (!recoveredRetryReadyResult.markerObserved) {
@@ -630,6 +594,24 @@ async function* observeBeforeScreenshot(
     before,
     sessionInitialized: nextSessionInitialized
   };
+}
+
+function observeGhosttyUntilReadyMarker(
+  client: DesktopClient,
+  session: OpenGhosttySessionResult,
+  options: GhosttyTaskOptions,
+  waitMs: number
+) {
+  return observeAppUntilMarker(
+    client,
+    session.bundleId,
+    createScreenshotPath("before", options),
+    options.signal,
+    waitMs,
+    session.pid,
+    SKFIY_GHOSTTY_READY_MARKER,
+    SHELL_READY_OBSERVE_ATTEMPTS
+  );
 }
 
 async function observeApp(
