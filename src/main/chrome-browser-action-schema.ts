@@ -81,11 +81,16 @@ export function normalizeChromeBrowserMessage(
 function normalizeScreenshotPayload(payload: unknown): Record<string, unknown> {
   const record = readRecord(payload);
   const format = record?.format === "jpeg" ? "jpeg" : "png";
+  const quality = record?.quality;
 
   return {
     format,
-    ...(format === "jpeg" && typeof record?.quality === "number"
-      ? { quality: clampInteger(record.quality, 1, 100) }
+    ...(format === "jpeg" && typeof quality === "number"
+      ? {
+          quality: Number.isFinite(quality)
+            ? Math.max(1, Math.min(100, Math.trunc(quality)))
+            : 1
+        }
       : {})
   };
 }
@@ -127,7 +132,12 @@ function normalizePageActionMessage(
     if (typeof action.url !== "string" || action.url.length === 0) {
       return { ok: false, result: "invalid", reason: "missing_navigation_url" };
     }
-    if (!isSafeNavigationUrl(action.url)) {
+    try {
+      const parsed = new URL(action.url);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:" && parsed.protocol !== "file:") {
+        return { ok: false, result: "blocked", reason: "unsafe_navigation_url" };
+      }
+    } catch {
       return { ok: false, result: "blocked", reason: "unsafe_navigation_url" };
     }
   } else if (kind === "click") {
@@ -181,22 +191,6 @@ function hasActionTarget(action: Record<string, unknown>): boolean {
   return ["selector", "text", "role"].some((key) =>
     typeof action[key] === "string" && (action[key] as string).trim().length > 0
   );
-}
-
-function isSafeNavigationUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "http:" || parsed.protocol === "https:" || parsed.protocol === "file:";
-  } catch {
-    return false;
-  }
-}
-
-function clampInteger(value: number, min: number, max: number): number {
-  if (!Number.isFinite(value)) {
-    return min;
-  }
-  return Math.max(min, Math.min(max, Math.trunc(value)));
 }
 
 function looksSensitive(action: Record<string, unknown>): boolean {

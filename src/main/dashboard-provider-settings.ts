@@ -6,6 +6,7 @@ import {
   type AssistantAgentReadinessProbeRunner,
   type AssistantAgentSettings
 } from "./assistant-agent.js";
+import { jsonResponse, textResponse } from "./dashboard-server-utils.js";
 
 export interface DashboardProviderSettingsHttpRequest {
   method?: string;
@@ -119,35 +120,4 @@ function shouldRedactAssistantExecutableReference(value: string): boolean {
   return value.includes("/")
     || value.includes("\\")
     || /secret|token=|apikey|api_key|password/i.test(value);
-}
-
-function jsonResponse(
-  value: unknown,
-  bodyOverride?: string,
-  status = 200
-): DashboardProviderSettingsHttpResponse {
-  return {
-    status,
-    headers: {
-      "content-type": "application/json; charset=utf-8",
-      "cache-control": "no-store"
-    },
-    body: bodyOverride ?? `${JSON.stringify(value)}\n`
-  };
-}
-
-function textResponse(
-  status: number,
-  body: string,
-  headers: Record<string, string> = {}
-): DashboardProviderSettingsHttpResponse {
-  return {
-    status,
-    headers: {
-      "content-type": "text/plain; charset=utf-8",
-      "cache-control": "no-store",
-      ...headers
-    },
-    body
-  };
 }

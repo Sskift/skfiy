@@ -67,7 +67,13 @@ export function createDashboardServerState({
 export async function writeDashboardServerState({
   homeDir,
   state,
-  io = createDefaultDashboardServerStateIo()
+  io = {
+    mkdir: async (targetPath) => {
+      await mkdir(targetPath, { recursive: true });
+    },
+    writeFile,
+    rename
+  }
 }: {
   homeDir: string;
   state: DashboardServerState;
@@ -162,15 +168,5 @@ function normalizeDashboardServerState(value: unknown): DashboardServerState | u
     startedAt: record.startedAt,
     ...(typeof record.rootDir === "string" ? { rootDir: record.rootDir } : {}),
     ...(buildIdentity ? { buildIdentity } : {})
-  };
-}
-
-function createDefaultDashboardServerStateIo(): DashboardServerStateIo {
-  return {
-    mkdir: async (targetPath) => {
-      await mkdir(targetPath, { recursive: true });
-    },
-    writeFile,
-    rename
   };
 }

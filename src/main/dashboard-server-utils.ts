@@ -45,6 +45,21 @@ export function parseJsonObject(text: string): {
   }
 }
 
+export function jsonResponse(
+  value: unknown,
+  bodyOverride?: string,
+  status = 200
+) {
+  return {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store"
+    },
+    body: bodyOverride ?? `${JSON.stringify(value)}\n`
+  };
+}
+
 export function textResponse(
   status: number,
   text: string,
@@ -55,6 +70,7 @@ export function textResponse(
     status,
     headers: {
       "content-type": "text/plain; charset=utf-8",
+      "cache-control": "no-store",
       ...headers
     },
     body: bodyOverride ?? text

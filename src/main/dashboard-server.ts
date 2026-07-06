@@ -29,6 +29,7 @@ import {
   isDashboardPageControlUnsupportedPage
 } from "./dashboard-browser-context-status.js";
 import {
+  jsonResponse,
   parseJsonObject,
   readRequestBody,
   textResponse
@@ -402,21 +403,6 @@ function readServerPort(server: http.Server): number {
   }
 
   return address.port;
-}
-
-function jsonResponse(
-  value: unknown,
-  bodyOverride?: string,
-  status = 200
-): DashboardHttpResponse {
-  return {
-    status,
-    headers: {
-      "content-type": "application/json; charset=utf-8",
-      "cache-control": "no-store"
-    },
-    body: bodyOverride ?? `${JSON.stringify(value)}\n`
-  };
 }
 
 function htmlResponse(html: string, bodyOverride?: string): DashboardHttpResponse {

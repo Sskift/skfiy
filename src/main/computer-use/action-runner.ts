@@ -49,7 +49,9 @@ export class DesktopActionVerificationError extends Error {
     verification: Exclude<DesktopActionVerification, { status: "passed" }>;
     partialResults: DesktopActionPlanStepResult[];
   }) {
-    super(createVerificationFailureMessage(options.action, options.verification));
+    super(`${options.verification.status === "needs_user_confirmation"
+      ? "Desktop action verification needs user confirmation"
+      : "Desktop action verification failed"} after ${options.action.type}: ${options.verification.reason}`);
     this.name = "DesktopActionVerificationError";
     this.stepIndex = options.stepIndex;
     this.action = options.action;
@@ -68,9 +70,11 @@ export async function runDesktopActionPlan(
   const results: DesktopActionPlanStepResult[] = [];
 
   for (const [stepIndex, action] of actions.entries()) {
-    throwIfAborted(options.signal);
+    if (options.signal?.aborted) {
+      throw createAbortError(options.signal);
+    }
 
-    if (isWaitAction(action)) {
+    if (action.type === "wait") {
       results.push({
         action,
         result: await waitForAction(action, options.signal)
@@ -110,21 +114,6 @@ export async function runDesktopActionPlan(
   }
 
   return results;
-}
-
-function createVerificationFailureMessage(
-  action: DesktopExecutableAction,
-  verification: Exclude<DesktopActionVerification, { status: "passed" }>
-): string {
-  const prefix = verification.status === "needs_user_confirmation"
-    ? "Desktop action verification needs user confirmation"
-    : "Desktop action verification failed";
-
-  return `${prefix} after ${action.type}: ${verification.reason}`;
-}
-
-function isWaitAction(action: DesktopAction): action is WaitAction {
-  return action.type === "wait";
 }
 
 function waitForAction(action: WaitAction, signal: AbortSignal | undefined): Promise<WaitResult> {
@@ -170,16 +159,17 @@ function readWaitMs(value: number): number {
   return value;
 }
 
-function throwIfAborted(signal: AbortSignal | undefined): void {
-  if (signal?.aborted) {
-    throw createAbortError(signal);
-  }
-}
-
 function createAbortError(signal: AbortSignal | undefined): Error {
   const reason = signal?.reason;
 
-  if (isDefaultAbortReason(reason)) {
+  if (
+    typeof reason === "object"
+    && reason !== null
+    && "name" in reason
+    && "message" in reason
+    && reason.name === "AbortError"
+    && reason.message === "This operation was aborted"
+  ) {
     return new Error("Desktop action plan aborted.");
   }
 
@@ -192,15 +182,4 @@ function createAbortError(signal: AbortSignal | undefined): Error {
   }
 
   return new Error("Desktop action plan aborted.");
-}
-
-function isDefaultAbortReason(reason: unknown): boolean {
-  return (
-    typeof reason === "object"
-    && reason !== null
-    && "name" in reason
-    && "message" in reason
-    && reason.name === "AbortError"
-    && reason.message === "This operation was aborted"
-  );
 }

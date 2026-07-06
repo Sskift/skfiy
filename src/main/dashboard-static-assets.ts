@@ -30,8 +30,10 @@ export async function createBuiltDashboardHttpResponse({
     return undefined;
   }
 
-  const relativePath = decodeStaticDashboardPath(url.pathname);
-  if (!relativePath) {
+  let relativePath: string;
+  try {
+    relativePath = decodeURIComponent(url.pathname).replace(/^\/+/, "");
+  } catch {
     return textResponse(400, "Bad Request\n", {}, method === "HEAD" ? "" : undefined);
   }
 
@@ -47,15 +49,6 @@ export async function createBuiltDashboardHttpResponse({
     cacheControl: "public, max-age=31536000, immutable",
     method
   });
-}
-
-function decodeStaticDashboardPath(pathname: string): string | undefined {
-  try {
-    const decoded = decodeURIComponent(pathname);
-    return decoded.replace(/^\/+/, "");
-  } catch {
-    return undefined;
-  }
 }
 
 async function readStaticDashboardFile({
