@@ -428,7 +428,14 @@ function unwrapHelperPayload(payload: unknown, commandName: string): unknown {
   }
 
   if (!record.ok) {
-    throw new Error(readHelperErrorMessage(record) ?? `Helper reported ${commandName} failed.`);
+    const error = readRecord(record.error);
+    const message = typeof error?.message === "string"
+      ? error.message
+      : typeof record.message === "string"
+        ? record.message
+        : undefined;
+
+    throw new Error(message ?? `Helper reported ${commandName} failed.`);
   }
 
   if (!("data" in record)) {
@@ -436,16 +443,6 @@ function unwrapHelperPayload(payload: unknown, commandName: string): unknown {
   }
 
   return record.data;
-}
-
-function readHelperErrorMessage(record: Record<string, unknown>): string | undefined {
-  const error = readRecord(record.error);
-
-  if (typeof error?.message === "string") {
-    return error.message;
-  }
-
-  return typeof record.message === "string" ? record.message : undefined;
 }
 
 function createPermissionStates(permissions: Record<string, unknown>): Record<string, string> {

@@ -303,7 +303,7 @@ async function createDashboardChromeAccessRecoveryResponse(
     });
   }
 
-  const action = normalizeDashboardChromeAccessRecoveryAction(body.value.action);
+  const action = body.value.action === "open-popup" ? "open-popup" : undefined;
   if (!action) {
     return createDashboardChromeAccessRecoveryErrorResponse({
       code: "unknown-action",
@@ -311,8 +311,8 @@ async function createDashboardChromeAccessRecoveryResponse(
     });
   }
 
-  const extensionId = normalizeDashboardChromeExtensionId(body.value.extensionId);
-  if (!extensionId) {
+  const extensionId = typeof body.value.extensionId === "string" ? body.value.extensionId.trim() : "";
+  if (!/^[a-z]{32}$/.test(extensionId)) {
     return createDashboardChromeAccessRecoveryErrorResponse({
       code: "extension-id-required",
       message: "Chrome access recovery requires a valid extension id."
@@ -414,19 +414,6 @@ function htmlResponse(html: string, bodyOverride?: string): DashboardHttpRespons
   };
 }
 
-function normalizeDashboardChromeAccessRecoveryAction(value: unknown): "open-popup" | undefined {
-  return value === "open-popup" ? value : undefined;
-}
-
-function normalizeDashboardChromeExtensionId(value: unknown): string | undefined {
-  if (typeof value !== "string") {
-    return undefined;
-  }
-
-  const trimmed = value.trim();
-  return /^[a-z]{32}$/.test(trimmed) ? trimmed : undefined;
-}
-
 function normalizeDashboardChromeTargetTabId(value: unknown): number | undefined {
   if (typeof value === "number" && Number.isInteger(value) && value > 0) {
     return value;
@@ -439,17 +426,8 @@ function normalizeDashboardChromeTargetTabId(value: unknown): number | undefined
   return undefined;
 }
 
-function normalizeOptionalNonEmptyString(value: unknown): string | undefined {
-  if (typeof value !== "string") {
-    return undefined;
-  }
-
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
-}
-
 function normalizeDashboardChromeAppName(value: unknown): string | undefined {
-  const trimmed = normalizeOptionalNonEmptyString(value);
+  const trimmed = typeof value === "string" ? value.trim() : "";
   if (!trimmed || trimmed.startsWith("-") || /[\0\r\n]/.test(trimmed)) {
     return undefined;
   }
