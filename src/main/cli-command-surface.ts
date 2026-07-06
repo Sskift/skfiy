@@ -419,6 +419,9 @@ function normalizeCliCommand(
     const selector = readOptionValue(argv, "--selector");
     const text = readOptionValue(argv, "--text");
     const dyValue = readOptionValue(argv, "--dy");
+    const targetTabId = readOptionValue(argv, "--target-tab-id") === undefined
+      ? undefined
+      : readNumberOption(argv, "--target-tab-id", 0);
     let dy: number | undefined;
 
     if ((subcommand === "click" || subcommand === "fill" || subcommand === "submit")
@@ -458,7 +461,7 @@ function normalizeCliCommand(
       options: {
         extensionIds: readRepeatedOptionValues(argv, "--extension-id"),
         cliShimPath: resolveOptionPath(argv, "--cli", rootDir, path.join(rootDir, "dist", "skfiy")),
-        targetTabId: readOptionalNumberOption(argv, "--target-tab-id"),
+        targetTabId,
         ...(selector !== undefined ? { selector } : {}),
         ...(text !== undefined ? { text } : {}),
         ...(dy !== undefined ? { dy } : {})
@@ -2404,19 +2407,12 @@ function isPidRunning(pid: number): boolean {
 }
 
 function createDashboardDescriptorUrl(dashboardUrl: string | undefined): string | undefined {
-  return createDashboardRelativeUrl("/descriptor.json", dashboardUrl);
-}
-
-function createDashboardRelativeUrl(
-  pathname: string,
-  dashboardUrl: string | undefined
-): string | undefined {
   if (!dashboardUrl) {
     return undefined;
   }
 
   try {
-    return new URL(pathname, dashboardUrl).toString();
+    return new URL("/descriptor.json", dashboardUrl).toString();
   } catch {
     return undefined;
   }
@@ -2888,7 +2884,10 @@ async function runChromeNativeHostCli({
 
   if (isChromePageControlSubcommand(invocation.subcommand)) {
     try {
-      const requestId = createChromePageControlRequestId(invocation.subcommand, generatedAt);
+      const generatedAtMs = generatedAt ? Date.parse(generatedAt) : NaN;
+      const requestIdSuffix = Number.isFinite(generatedAtMs)
+        ? Math.trunc(generatedAtMs)
+        : Date.now();
       const pageControlResult = await chromeExtensionPageControlInvoker({
         action: invocation.subcommand,
         extensionId: invocation.options.extensionIds[0],
@@ -2896,7 +2895,7 @@ async function runChromeNativeHostCli({
         selector: invocation.options.selector,
         text: invocation.options.text,
         dy: invocation.options.dy,
-        requestId,
+        requestId: `page-control-${invocation.subcommand}-cli-${requestIdSuffix}`,
         homeDir,
         generatedAt,
         io
@@ -2954,17 +2953,6 @@ function writeChromeSubcommandError(
 ): number {
   stdout.write(`${JSON.stringify({ schemaVersion: 1, command: invocation.path, generatedAt: generatedAt ?? new Date().toISOString(), executesSystemMutation: true, result: "blocked", ...fields }, null, 2)}\n`);
   return 1;
-}
-
-function createChromePageControlRequestId(
-  action: string,
-  generatedAt: string | undefined
-): string {
-  const generatedAtMs = generatedAt ? Date.parse(generatedAt) : NaN;
-  const suffix = Number.isFinite(generatedAtMs)
-    ? Math.trunc(generatedAtMs)
-    : Date.now();
-  return `page-control-${action}-cli-${suffix}`;
 }
 
 async function runChromeHostPolicyCli({
@@ -3127,16 +3115,6 @@ function readNumberOption(argv: string[], name: string, fallback: number): numbe
   }
 
   return parsed;
-}
-
-function readOptionalNumberOption(argv: string[], name: string): number | undefined {
-  const value = readOptionValue(argv, name);
-
-  if (value === undefined) {
-    return undefined;
-  }
-
-  return readNumberOption(argv, name, 0);
 }
 
 function resolveOptionPath(
