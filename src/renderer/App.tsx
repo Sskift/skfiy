@@ -940,40 +940,17 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
-
-    void api.getStartupWarnings().then((warnings) => {
-      if (!cancelled) {
-        setStartupWarnings(warnings);
-      }
-    });
-
-    return () => {
-      cancelled = true;
+    const apply = <T,>(promise: Promise<T>, setValue: (value: T) => void) => {
+      void promise.then((value) => {
+        if (!cancelled) {
+          setValue(value);
+        }
+      });
     };
-  }, [api]);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    void api.getAppPolicySettings().then((settings) => {
-      if (!cancelled) {
-        setAppPolicySettings(settings);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [api]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    void api.getPlannerProviderSettings().then((settings) => {
-      if (!cancelled) {
-        setPlannerProviderSettings(settings);
-      }
-    });
+    apply(api.getStartupWarnings(), setStartupWarnings);
+    apply(api.getAppPolicySettings(), setAppPolicySettings);
+    apply(api.getPlannerProviderSettings(), setPlannerProviderSettings);
 
     return () => {
       cancelled = true;
