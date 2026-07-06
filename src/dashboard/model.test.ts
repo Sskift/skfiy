@@ -27,39 +27,32 @@ describe("readComputerUseReadiness", () => {
 describe("readChromeControlState", () => {
   it("maps Browser Context permission blockers to product state and access steps", () => {
     const snapshot = createSnapshot();
-    const extension = snapshot.runtimeHealth.extension as Record<string, unknown>;
-    const chromeControl = readChromeControlState({
-      ...snapshot,
-      runtimeHealth: {
-        ...snapshot.runtimeHealth,
-        extension: {
-          ...extension,
-          browserContext: {
-            state: "blocked",
-            reason: "Chrome host permission missing.",
-            nextAction: "Grant site access"
-          },
-          pageControl: {
-            state: "blocked_by_chrome_host_permission",
-            activeTab: { host: "mew.bytedance.net" },
-            hostPolicy: { decision: "allowed" },
-            chromeHostPermission: {
-              state: "missing",
-              origins: ["https://mew.bytedance.net/*"]
-            },
-            chromeCapturePermission: {
-              state: "missing",
-              origins: ["<all_urls>"]
-            },
-            contentScript: { state: "missing" },
-            capabilities: {
-              observe: false,
-              screenshot: false
-            }
-          }
+    Object.assign(snapshot.runtimeHealth.extension as Record<string, unknown>, {
+      browserContext: {
+        state: "blocked",
+        reason: "Chrome host permission missing.",
+        nextAction: "Grant site access"
+      },
+      pageControl: {
+        state: "blocked_by_chrome_host_permission",
+        activeTab: { host: "mew.bytedance.net" },
+        hostPolicy: { decision: "allowed" },
+        chromeHostPermission: {
+          state: "missing",
+          origins: ["https://mew.bytedance.net/*"]
+        },
+        chromeCapturePermission: {
+          state: "missing",
+          origins: ["<all_urls>"]
+        },
+        contentScript: { state: "missing" },
+        capabilities: {
+          observe: false,
+          screenshot: false
         }
       }
     });
+    const chromeControl = readChromeControlState(snapshot);
 
     expect(chromeControl.browserContext).toMatchObject({
       state: "blocked",
@@ -106,25 +99,18 @@ describe("readUserAttentionSummary", () => {
 
   it("uses the Browser Context recovery path before generic dashboard alerts", () => {
     const snapshot = createSnapshot();
-    const extension = snapshot.runtimeHealth.extension as Record<string, unknown>;
-    const summary = readUserAttentionSummary({
-      ...snapshot,
-      currentTurn: {
-        state: "failed",
-        latestMessage: "Chrome host permission missing."
-      },
-      runtimeHealth: {
-        ...snapshot.runtimeHealth,
-        extension: {
-          ...extension,
-          browserContext: {
-            state: "blocked",
-            reason: "Chrome host permission missing.",
-            nextAction: "Grant site access"
-          }
-        }
+    snapshot.currentTurn = {
+      state: "failed",
+      latestMessage: "Chrome host permission missing."
+    };
+    Object.assign(snapshot.runtimeHealth.extension as Record<string, unknown>, {
+      browserContext: {
+        state: "blocked",
+        reason: "Chrome host permission missing.",
+        nextAction: "Grant site access"
       }
     });
+    const summary = readUserAttentionSummary(snapshot);
 
     expect(summary).toMatchObject({
       title: "Waiting on you",

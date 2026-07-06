@@ -10,7 +10,7 @@ const createSnapshot = (
   ...input
 });
 
-function createPageControlStatus(extension: Record<string, unknown>): Record<string, unknown> {
+function createPageControlStatus(extension: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     permissions: {
       screenRecording: "granted",
@@ -22,6 +22,7 @@ function createPageControlStatus(extension: Record<string, unknown>): Record<str
     },
     nativeHost: { state: "installed" },
     extension: {
+      state: "connected",
       liveConnection: "connected",
       ...extension
     }
@@ -32,7 +33,6 @@ describe("dashboard snapshot data", () => {
   it("adds ready Browser Context summary without exposing page text", () => {
     const snapshot = createSnapshot({
       status: createPageControlStatus({
-        state: "connected",
         hostPolicy: {
           state: "configured",
           policy: {
@@ -149,7 +149,6 @@ describe("dashboard snapshot data", () => {
   it("normalizes connected Chrome pageControl readiness from runtime health", () => {
     const snapshot = createSnapshot({
       status: createPageControlStatus({
-        state: "connected",
         pageControl: {
           schemaVersion: 1,
           state: "ready",
@@ -197,9 +196,7 @@ describe("dashboard snapshot data", () => {
 
   it("synthesizes not-probed pageControl and alerts when connected Chrome has no readiness signal", () => {
     const snapshot = createSnapshot({
-      status: createPageControlStatus({
-        state: "connected"
-      })
+      status: createPageControlStatus()
     });
 
     expect(snapshot.runtimeHealth.extension).toMatchObject({
@@ -218,7 +215,6 @@ describe("dashboard snapshot data", () => {
   it("classifies policy-blocked pageControl separately from missing readiness", () => {
     const snapshot = createSnapshot({
       status: createPageControlStatus({
-        state: "connected",
         pageControl: {
           schemaVersion: 1,
           state: "blocked_by_host_policy",
