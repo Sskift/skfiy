@@ -21,12 +21,6 @@ export interface DashboardServerState {
   buildIdentity?: DashboardBuildIdentity;
 }
 
-export interface DashboardServerStateIo {
-  mkdir: (targetPath: string) => Promise<void>;
-  writeFile: (targetPath: string, content: string) => Promise<void>;
-  rename?: (fromPath: string, toPath: string) => Promise<void>;
-}
-
 export interface DashboardServerStateReadResult {
   statePath: string;
   state?: DashboardServerState;
@@ -66,30 +60,18 @@ export function createDashboardServerState({
 
 export async function writeDashboardServerState({
   homeDir,
-  state,
-  io = {
-    mkdir: async (targetPath) => {
-      await mkdir(targetPath, { recursive: true });
-    },
-    writeFile,
-    rename
-  }
+  state
 }: {
   homeDir: string;
   state: DashboardServerState;
-  io?: DashboardServerStateIo;
 }): Promise<string> {
   const statePath = createDashboardServerStatePath(homeDir);
   const stateText = `${JSON.stringify(state, null, 2)}\n`;
+  const tempPath = `${statePath}.tmp-${process.pid}-${Date.now()}`;
 
-  await io.mkdir(path.dirname(statePath));
-  if (io.rename) {
-    const tempPath = `${statePath}.tmp-${process.pid}-${Date.now()}`;
-    await io.writeFile(tempPath, stateText);
-    await io.rename(tempPath, statePath);
-  } else {
-    await io.writeFile(statePath, stateText);
-  }
+  await mkdir(path.dirname(statePath), { recursive: true });
+  await writeFile(tempPath, stateText);
+  await rename(tempPath, statePath);
 
   return statePath;
 }

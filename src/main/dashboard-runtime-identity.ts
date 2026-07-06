@@ -122,7 +122,6 @@ export function compareDashboardRuntimeIdentity({
       code: STALE_DASHBOARD_BUILD_MISMATCH_CODE,
       reason: "Reachable Dashboard did not report a build identity for the current skfiy build.",
       currentBuildIdentity,
-      ...(descriptorBuildIdentity ? { descriptorBuildIdentity } : {}),
       ...(stateBuildIdentity ? { stateBuildIdentity } : {})
     };
   }
@@ -133,7 +132,7 @@ export function compareDashboardRuntimeIdentity({
       code: STALE_DASHBOARD_BUILD_MISMATCH_CODE,
       reason: "Reachable Dashboard is serving a different skfiy build than this CLI.",
       currentBuildIdentity,
-      ...(descriptorBuildIdentity ? { descriptorBuildIdentity } : {}),
+      descriptorBuildIdentity,
       ...(stateBuildIdentity ? { stateBuildIdentity } : {})
     };
   }
@@ -142,7 +141,7 @@ export function compareDashboardRuntimeIdentity({
     state: "matched",
     reason: "Reachable Dashboard build identity matches the current skfiy build.",
     currentBuildIdentity,
-    ...(descriptorBuildIdentity ? { descriptorBuildIdentity } : {}),
+    descriptorBuildIdentity,
     ...(stateBuildIdentity ? { stateBuildIdentity } : {})
   };
 }
