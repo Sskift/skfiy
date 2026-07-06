@@ -79,6 +79,14 @@ type BeforeRecoveryResult =
       recoveryAction?: "activate" | "open";
     }
   | { status: "stop" };
+type GhosttyVerificationFailedEvent = Extract<GhosttyTaskEvent, { type: "verification_failed" }>;
+
+function verificationFailed(
+  stage: GhosttyVerificationFailedEvent["stage"],
+  reason: string
+): GhosttyVerificationFailedEvent {
+  return { type: "verification_failed", stage, reason };
+}
 
 export async function* runGhosttyCommandTask(
   client: DesktopClient,
@@ -116,21 +124,13 @@ export async function* runGhosttyCommandTask(
 
   const missingPermissions = await readMissingComputerUsePermissions(client);
   if (missingPermissions.length > 0) {
-    yield {
-      type: "verification_failed",
-      stage: "permissions",
-      reason: createPermissionFailureReason(missingPermissions)
-    };
+    yield verificationFailed("permissions", createPermissionFailureReason(missingPermissions));
     return;
   }
 
   const desktopSessionFailure = await readDesktopSessionFailure(client);
   if (desktopSessionFailure) {
-    yield {
-      type: "verification_failed",
-      stage: "desktop_session",
-      reason: desktopSessionFailure
-    };
+    yield verificationFailed("desktop_session", desktopSessionFailure);
     return;
   }
 
@@ -161,11 +161,7 @@ export async function* runGhosttyCommandTask(
 
   const activationFailure = await activateGhosttySession(client, session, options.signal);
   if (activationFailure) {
-    yield {
-      type: "verification_failed",
-      stage: "activate",
-      reason: activationFailure
-    };
+    yield verificationFailed("activate", activationFailure);
     return;
   }
 
@@ -183,11 +179,7 @@ export async function* runGhosttyCommandTask(
   let sessionInitialized = false;
   const initFailure = await initializeGhosttySession(client, options.signal);
   if (initFailure) {
-    yield {
-      type: "verification_failed",
-      stage: "initialize",
-      reason: initFailure
-    };
+    yield verificationFailed("initialize", initFailure);
     return;
   }
 
@@ -223,11 +215,7 @@ export async function* runGhosttyCommandTask(
     if (beforeRecovery.recoveryAction === "open") {
       const recoveryInitFailure = await initializeGhosttySession(client, options.signal);
       if (recoveryInitFailure) {
-        yield {
-          type: "verification_failed",
-          stage: "before",
-          reason: recoveryInitFailure
-        };
+        yield verificationFailed("before", recoveryInitFailure);
         return;
       }
 
@@ -242,11 +230,7 @@ export async function* runGhosttyCommandTask(
 
     const postRecovery = decideAppRecovery(before, createGhosttyRecoveryTarget(session.pid));
     if (postRecovery.type !== "continue") {
-      yield {
-        type: "verification_failed",
-        stage: "before",
-        reason: postRecovery.reason
-      };
+      yield verificationFailed("before", postRecovery.reason);
       return;
     }
   }
@@ -257,11 +241,7 @@ export async function* runGhosttyCommandTask(
 
   const beforeVerificationFailure = readOwnedGhosttySessionFailure(before, session.pid);
   if (beforeVerificationFailure) {
-    yield {
-      type: "verification_failed",
-      stage: "before",
-      reason: beforeVerificationFailure
-    };
+    yield verificationFailed("before", beforeVerificationFailure);
     return;
   }
 
@@ -299,11 +279,7 @@ export async function* runGhosttyCommandTask(
         if (readyBeforeRecovery.recoveryAction === "open") {
           const readyInitFailure = await initializeGhosttySession(client, options.signal);
           if (readyInitFailure) {
-            yield {
-              type: "verification_failed",
-              stage: "before",
-              reason: readyInitFailure
-            };
+            yield verificationFailed("before", readyInitFailure);
             return;
           }
         }
@@ -325,11 +301,7 @@ export async function* runGhosttyCommandTask(
         before = recoveredReadyResult.observation;
 
         if (!recoveredReadyResult.markerObserved) {
-          yield {
-            type: "verification_failed",
-            stage: "initialize",
-            reason: "Ghostty shell ready marker was not observed."
-          };
+          yield verificationFailed("initialize", "Ghostty shell ready marker was not observed.");
           return;
         }
 
@@ -339,32 +311,20 @@ export async function* runGhosttyCommandTask(
 
         const recoveredBeforeRecovery = decideAppRecovery(before, createGhosttyRecoveryTarget(session.pid));
         if (recoveredBeforeRecovery.type !== "continue") {
-          yield {
-            type: "verification_failed",
-            stage: "before",
-            reason: recoveredBeforeRecovery.reason
-          };
+          yield verificationFailed("before", recoveredBeforeRecovery.reason);
           return;
         }
       }
 
       const readyBeforeVerificationFailure = readOwnedGhosttySessionFailure(before, session.pid);
       if (readyBeforeVerificationFailure) {
-        yield {
-          type: "verification_failed",
-          stage: "before",
-          reason: readyBeforeVerificationFailure
-        };
+        yield verificationFailed("before", readyBeforeVerificationFailure);
         return;
       }
     } else {
       const retryInitFailure = await initializeGhosttySession(client, options.signal);
       if (retryInitFailure) {
-        yield {
-          type: "verification_failed",
-          stage: "initialize",
-          reason: retryInitFailure
-        };
+        yield verificationFailed("initialize", retryInitFailure);
         return;
       }
 
@@ -385,11 +345,7 @@ export async function* runGhosttyCommandTask(
       before = retryReadyResult.observation;
 
       if (!retryReadyResult.markerObserved) {
-        yield {
-          type: "verification_failed",
-          stage: "initialize",
-          reason: "Ghostty shell ready marker was not observed."
-        };
+        yield verificationFailed("initialize", "Ghostty shell ready marker was not observed.");
         return;
       }
 
@@ -409,11 +365,7 @@ export async function* runGhosttyCommandTask(
         if (retryBeforeRecovery.recoveryAction === "open") {
           const retryOpenInitFailure = await initializeGhosttySession(client, options.signal);
           if (retryOpenInitFailure) {
-            yield {
-              type: "verification_failed",
-              stage: "before",
-              reason: retryOpenInitFailure
-            };
+            yield verificationFailed("before", retryOpenInitFailure);
             return;
           }
         }
@@ -435,11 +387,7 @@ export async function* runGhosttyCommandTask(
         before = recoveredRetryReadyResult.observation;
 
         if (!recoveredRetryReadyResult.markerObserved) {
-          yield {
-            type: "verification_failed",
-            stage: "initialize",
-            reason: "Ghostty shell ready marker was not observed."
-          };
+          yield verificationFailed("initialize", "Ghostty shell ready marker was not observed.");
           return;
         }
 
@@ -448,22 +396,14 @@ export async function* runGhosttyCommandTask(
           createGhosttyRecoveryTarget(session.pid)
         );
         if (recoveredRetryBeforeRecovery.type !== "continue") {
-          yield {
-            type: "verification_failed",
-            stage: "before",
-            reason: recoveredRetryBeforeRecovery.reason
-          };
+          yield verificationFailed("before", recoveredRetryBeforeRecovery.reason);
           return;
         }
       }
 
       const retryBeforeVerificationFailure = readOwnedGhosttySessionFailure(before, session.pid);
       if (retryBeforeVerificationFailure) {
-        yield {
-          type: "verification_failed",
-          stage: "before",
-          reason: retryBeforeVerificationFailure
-        };
+        yield verificationFailed("before", retryBeforeVerificationFailure);
         return;
       }
 
@@ -526,11 +466,7 @@ export async function* runGhosttyCommandTask(
 
   const afterVerificationFailure = readOwnedGhosttySessionFailure(after, session.pid);
   if (afterVerificationFailure) {
-    yield {
-      type: "verification_failed",
-      stage: "after",
-      reason: afterVerificationFailure
-    };
+    yield verificationFailed("after", afterVerificationFailure);
     return;
   }
 
@@ -538,11 +474,7 @@ export async function* runGhosttyCommandTask(
     ? undefined
     : readCommandCompletionFailure(after, completionMarker);
   if (commandVerificationFailure) {
-    yield {
-      type: "verification_failed",
-      stage: "after",
-      reason: commandVerificationFailure
-    };
+    yield verificationFailed("after", commandVerificationFailure);
     return;
   }
 
@@ -607,11 +539,7 @@ async function* recoverBeforeIfNeeded(
   }
 
   if (recovery.type !== "recover") {
-    yield {
-      type: "verification_failed",
-      stage: "before",
-      reason: recovery.reason
-    };
+    yield verificationFailed("before", recovery.reason);
     return { status: "stop" };
   }
 
@@ -641,11 +569,7 @@ async function* recoverBeforeIfNeeded(
 
   const activationFailure = await activateGhosttySession(client, nextSession, signal);
   if (activationFailure) {
-    yield {
-      type: "verification_failed",
-      stage: "before",
-      reason: activationFailure
-    };
+    yield verificationFailed("before", activationFailure);
     return { status: "stop" };
   }
 
