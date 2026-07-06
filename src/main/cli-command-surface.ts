@@ -80,6 +80,7 @@ import type {
 } from "./computer-use/types.js";
 import {
   compactRecord,
+  readStringArrayValue as readStringArray,
   readBooleanValue as readBoolean,
   readFiniteNumberValue as readNumber,
   readRecord,
@@ -1540,12 +1541,6 @@ function isResolvedHostPolicyPageControlBlocker(
 function readBlockers(check: Record<string, unknown>): Array<Record<string, unknown>> {
   return Array.isArray(check.blockers)
     ? check.blockers.filter((item): item is Record<string, unknown> => Boolean(readRecord(item)))
-    : [];
-}
-
-function readStringArray(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === "string")
     : [];
 }
 

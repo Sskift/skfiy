@@ -17,60 +17,35 @@ function classifyDashboardSmokeState(state) {
   const descriptor = state?.descriptorResponse?.body;
   const snapshot = state?.snapshotResponse?.body;
   const shellBody = String(state?.shellResponse?.body ?? "");
+  const checks = [
+    state && !state.tokenLeakDetected,
+    cliOutput?.command === "dashboard",
+    cliOutput?.result === "running",
+    cliOutput?.shouldOpen === false,
+    cliOutput?.tokenPrinted === false,
+    Number.isInteger(cliOutput?.serverPid) && cliOutput.serverPid > 0,
+    cliOutput?.auth?.mode === "optional-token",
+    cliOutput?.auth?.tokenPrinted === false,
+    isLoopbackBind(cliOutput?.bind),
+    isMatchingDashboardUrl(cliOutput?.url, cliOutput?.bind),
+    state?.descriptorResponse?.status === 200,
+    descriptor?.url === cliOutput?.url,
+    descriptor?.auth?.mode === "optional-token",
+    descriptor?.auth?.tokenPrinted === false,
+    hasDashboardBuildIdentity(descriptor?.runtime?.buildIdentity),
+    isLoopbackBind(descriptor?.bind),
+    descriptor?.bind?.port === cliOutput?.bind?.port,
+    state?.snapshotResponse?.status === 200,
+    snapshot?.schemaVersion === 1,
+    snapshot?.runtimeHealth?.package?.name === "skfiy",
+    snapshot?.runtimeHealth?.dashboard?.state === "running",
+    snapshot?.runtimeHealth?.dashboard?.url === cliOutput?.url,
+    snapshot?.runtimeHealth?.dashboard?.runtimeIdentity?.state === "matched",
+    state?.shellResponse?.status === 200,
+    hasReactDashboardShell(shellBody)
+  ];
 
-  if (
-    !state
-    || state.tokenLeakDetected
-  ) {
-    return "failed";
-  }
-
-  if (
-    cliOutput?.command !== "dashboard"
-    || cliOutput?.result !== "running"
-    || cliOutput?.shouldOpen !== false
-    || cliOutput?.tokenPrinted !== false
-    || !Number.isInteger(cliOutput?.serverPid)
-    || cliOutput.serverPid <= 0
-    || cliOutput?.auth?.mode !== "optional-token"
-    || cliOutput.auth.tokenPrinted !== false
-    || !isLoopbackBind(cliOutput?.bind)
-    || !isMatchingDashboardUrl(cliOutput?.url, cliOutput?.bind)
-  ) {
-    return "failed";
-  }
-
-  if (
-    state.descriptorResponse?.status !== 200
-    || descriptor?.url !== cliOutput.url
-    || descriptor?.auth?.mode !== "optional-token"
-    || descriptor.auth.tokenPrinted !== false
-    || !hasDashboardBuildIdentity(descriptor?.runtime?.buildIdentity)
-    || !isLoopbackBind(descriptor?.bind)
-    || descriptor.bind.port !== cliOutput.bind.port
-  ) {
-    return "failed";
-  }
-
-  if (
-    state.snapshotResponse?.status !== 200
-    || snapshot?.schemaVersion !== 1
-    || snapshot?.runtimeHealth?.package?.name !== "skfiy"
-    || snapshot?.runtimeHealth?.dashboard?.state !== "running"
-    || snapshot?.runtimeHealth?.dashboard?.url !== cliOutput.url
-    || snapshot?.runtimeHealth?.dashboard?.runtimeIdentity?.state !== "matched"
-  ) {
-    return "failed";
-  }
-
-  if (
-    state.shellResponse?.status !== 200
-    || !hasReactDashboardShell(shellBody)
-  ) {
-    return "failed";
-  }
-
-  return "passed";
+  return checks.every(Boolean) ? "passed" : "failed";
 }
 
 function hasDashboardBuildIdentity(value) {

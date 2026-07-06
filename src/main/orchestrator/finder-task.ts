@@ -14,6 +14,7 @@ import type {
   FinderSelectionResult
 } from "../computer-use/types.js";
 import type { RiskDecision } from "../../shared/types.js";
+import { readErrorMessage as readGenericErrorMessage } from "../record-utils.js";
 
 const FINDER_APP_NAME = "Finder";
 const FINDER_BUNDLE_ID = "com.apple.finder";
@@ -794,7 +795,7 @@ function defaultFinderScreenshotPath(): string {
 }
 
 function readErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "Finder desktop observation failed.";
+  return readGenericErrorMessage(error, "Finder desktop observation failed.");
 }
 
 export function parseFinderOrganizationIntent(input: string):

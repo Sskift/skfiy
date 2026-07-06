@@ -7,6 +7,7 @@ import {
 } from "./runtime-snapshot.js";
 import {
   compactRecord,
+  readErrorMessage,
   readBooleanValue as readBoolean,
   readRecord,
   readStringValue as readString
@@ -384,8 +385,4 @@ function readRuntimeStateSourceKind(
   }
 
   return undefined;
-}
-
-function readErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

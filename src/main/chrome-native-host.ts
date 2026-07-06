@@ -7,6 +7,7 @@ import {
   type ChromeHostPolicyIo
 } from "./chrome-host-policy.js";
 import {
+  readErrorMessage,
   readBooleanValue as readBoolean,
   readFiniteNumberValue as readFiniteNumber,
   readRecord
@@ -921,10 +922,6 @@ function toBuffer(chunk: Buffer | Uint8Array | string): Buffer {
     return Buffer.from(chunk, "binary");
   }
   return Buffer.from(chunk);
-}
-
-function readErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function readBoundedString(value: unknown, maxLength = 500): string | undefined {

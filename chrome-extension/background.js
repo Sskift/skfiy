@@ -20,12 +20,8 @@ let hostPolicySyncPromise = null;
 let nativeHeartbeatPromise = null;
 const processedWakeDirectiveKeys = new Set();
 
-function readExtensionManifest() {
-  return chrome.runtime.getManifest();
-}
-
 function readExtensionManifestWithPermissions() {
-  const manifest = readExtensionManifest();
+  const manifest = chrome.runtime.getManifest();
 
   return {
     manifest,
@@ -1377,12 +1373,6 @@ function readWakeSearchParams(url) {
   }
 }
 
-function readWakeTargetTabIdFromParams(params) {
-  const value = params?.get("skfiyTargetTabId");
-  const parsed = value ? Number.parseInt(value, 10) : NaN;
-  return Number.isInteger(parsed) ? parsed : undefined;
-}
-
 function readWakeDirective(url) {
   const params = readWakeSearchParams(url);
   if (!params) {
@@ -1391,10 +1381,12 @@ function readWakeDirective(url) {
 
   const dyValue = params.get("skfiyDy");
   const dy = dyValue ? Number.parseInt(dyValue, 10) : NaN;
+  const targetTabIdValue = params.get("skfiyTargetTabId");
+  const targetTabId = targetTabIdValue ? Number.parseInt(targetTabIdValue, 10) : NaN;
   return {
     wakeId: params.get("skfiyWake") ?? "",
     requestId: params.get("skfiyRequestId") ?? "",
-    targetTabId: readWakeTargetTabIdFromParams(params),
+    targetTabId: Number.isInteger(targetTabId) ? targetTabId : undefined,
     wakeAction: params.get("skfiyWakeAction") ?? "",
     selector: params.get("skfiySelector") ?? "",
     text: params.get("skfiyText") ?? "",
@@ -1766,8 +1758,7 @@ async function readNativeHeartbeatTabDirective(tabId) {
     const directive = readWakeDirective(url);
     return {
       skip: true,
-      targetTabId: directive?.targetTabId,
-      wakeAction: directive?.wakeAction ?? ""
+      targetTabId: directive?.targetTabId
     };
   } catch {
     return {
