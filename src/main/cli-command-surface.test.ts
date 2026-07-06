@@ -247,12 +247,11 @@ async function runCliJson(
 async function runChromeStatusWithFiles(files: Record<string, string>) {
   return runCliJson({
     argv: ["chrome", "status", "--extension-id", CHROME_EXTENSION_ID],
-    chromeNativeHostIo: createMemoryChromeIo(files)
+    chromeNativeHostIo: createMemoryChromeIo({
+      [REPO_CLI_PATH]: "#!/usr/bin/env node\n",
+      ...files
+    })
   });
-}
-
-function createCliFiles(files: Record<string, string> = {}): Record<string, string> {
-  return { [REPO_CLI_PATH]: "#!/usr/bin/env node\n", ...files };
 }
 
 function createConnectedChromeExtensionConnection(overrides: Record<string, unknown> = {}) {
@@ -921,7 +920,7 @@ describe("CLI command surface", () => {
   it("runs chrome native host install through injected filesystem", async () => {
     const installRun = await runCliJson({
       argv: chromeArgv("install-host"),
-      chromeNativeHostIo: createMemoryChromeIo(createCliFiles())
+      chromeNativeHostIo: createMemoryChromeIo({ [REPO_CLI_PATH]: "#!/usr/bin/env node\n" })
     });
     expect(installRun.output).toMatchObject({
       command: "chrome install-host",
@@ -1156,11 +1155,10 @@ describe("CLI command surface", () => {
   });
 
   it("reports Chrome extension adapter state from native host status", async () => {
-    const files = createCliFiles({
+    const { output } = await runChromeStatusWithFiles({
       [CHROME_NATIVE_HOST_MANIFEST_PATH]: createChromeNativeHostManifestFixture(),
       [CHROME_HOST_POLICY_PATH]: createChromeHostPolicyStateFile()
     });
-    const { output } = await runChromeStatusWithFiles(files);
 
     expect(output).toMatchObject({
       command: "chrome status",
@@ -1178,7 +1176,7 @@ describe("CLI command surface", () => {
   });
 
   it("reports a connected Chrome extension adapter from a fresh native-message heartbeat", async () => {
-    const files = createCliFiles({
+    const { output } = await runChromeStatusWithFiles({
       [CHROME_NATIVE_HOST_MANIFEST_PATH]: createChromeNativeHostManifestFixture(),
       [CHROME_EXTENSION_HEARTBEAT_PATH]: JSON.stringify({
         schemaVersion: 1,
@@ -1190,7 +1188,6 @@ describe("CLI command surface", () => {
         pageControl: createReadyPageControl()
       })
     });
-    const { output } = await runChromeStatusWithFiles(files);
 
     expect(output).toMatchObject({
       command: "chrome status",

@@ -4,6 +4,11 @@ import type { DesktopExecutableAction, DesktopHelperProcessResult, ProcessRunner
 
 const HELPER_PATH = "/tmp/skfiy-helper";
 const FINDER_FIXTURE_PATH = "/tmp/f";
+const OCR_LABEL = {
+  text: "skfiy-shell",
+  confidence: 0.91,
+  bounds: { x: 14, y: 24, width: 180, height: 22 }
+};
 type HelperCall = { command: string; args: string[]; signal?: AbortSignal };
 
 function createClientWithResponses(responses: DesktopHelperProcessResult[]) {
@@ -263,24 +268,12 @@ describe("DesktopHelperClient", () => {
   it("parses OCR labels from screenshot image responses", async () => {
     const { calls, client } = createClientWithResponses([
       helperData("ocr-image", {
-        labels: [
-          {
-            text: "skfiy-shell",
-            confidence: 0.91,
-            bounds: { x: 14, y: 24, width: 180, height: 22 }
-          }
-        ]
+        labels: [OCR_LABEL]
       })
     ]);
 
     await expect(client.ocrImage("/tmp/ghostty.png")).resolves.toEqual({
-      labels: [
-        {
-          text: "skfiy-shell",
-          confidence: 0.91,
-          bounds: { x: 14, y: 24, width: 180, height: 22 }
-        }
-      ]
+      labels: [OCR_LABEL]
     });
 
     expectHelperArgs(calls, [["ocr-image", "--input", "/tmp/ghostty.png"]]);

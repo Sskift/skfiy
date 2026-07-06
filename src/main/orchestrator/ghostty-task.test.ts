@@ -78,6 +78,17 @@ function createGhosttyObservation(
   };
 }
 
+function createUnobservableGhosttyObservation(
+  action: Extract<DesktopExecutableAction, { type: "observe_app" }>
+): DesktopAppState {
+  return createGhosttyObservation(action, {
+    isRunning: false,
+    isActive: false,
+    frontmostBundleId: "com.apple.finder",
+    windows: []
+  });
+}
+
 function createReadyLabel() {
   return {
     text: "SKFIY_READY",
@@ -176,6 +187,13 @@ function createScreenshotPath(stage: "before" | "after"): string {
 
 function runPwdTask(client: DesktopClient): Promise<Array<{ type: string }>> {
   return collectEvents(runGhosttyCommandTask(client, "pwd", { createScreenshotPath }));
+}
+
+function runApprovedHighRiskTask(client: DesktopClient): Promise<Array<{ type: string }>> {
+  return collectEvents(runGhosttyCommandTask(client, "sudo spctl --master-disable", {
+    approved: true,
+    createScreenshotPath
+  }));
 }
 
 function expectCompletedCommand(events: Array<{ type: string }>, command = "pwd"): void {
@@ -370,12 +388,7 @@ describe("runGhosttyCommandTask", () => {
 
         if (openCount === 1 && initTypeCount >= 2 && !brokenReadyObservationSeen) {
           brokenReadyObservationSeen = true;
-          return createGhosttyObservation(action, {
-            isRunning: false,
-            isActive: false,
-            frontmostBundleId: "com.apple.finder",
-            windows: []
-          });
+          return createUnobservableGhosttyObservation(action);
         }
 
         return createGhosttyObservation(action);
@@ -558,12 +571,7 @@ describe("runGhosttyCommandTask", () => {
       accessibility: { state: "denied" },
     });
 
-    const events = await collectEvents(
-      runGhosttyCommandTask(client, "sudo spctl --master-disable", {
-        approved: true,
-        createScreenshotPath
-      })
-    );
+    const events = await runApprovedHighRiskTask(client);
 
     expect(events.at(-1)).toMatchObject({
       type: "verification_failed",
@@ -695,12 +703,7 @@ describe("runGhosttyCommandTask", () => {
       observe: (action) => {
         observeCount += 1;
         if (observeCount === 1) {
-          return createGhosttyObservation(action, {
-            isRunning: false,
-            isActive: false,
-            frontmostBundleId: "com.apple.finder",
-            windows: []
-          });
+          return createUnobservableGhosttyObservation(action);
         }
 
         return createGhosttyObservation(action);
@@ -753,12 +756,7 @@ describe("runGhosttyCommandTask", () => {
   it("runs an approved high-risk command after emitting approval context", async () => {
     const client = createDesktopClient();
 
-    const events = await collectEvents(
-      runGhosttyCommandTask(client, "sudo spctl --master-disable", {
-        approved: true,
-        createScreenshotPath
-      })
-    );
+    const events = await runApprovedHighRiskTask(client);
 
     expect(events[1]).toMatchObject({ type: "approval_required" });
     expectCompletedCommand(events, "sudo spctl --master-disable");

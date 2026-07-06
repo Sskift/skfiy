@@ -120,6 +120,13 @@ function createAssistantAgentSettings(
   };
 }
 
+function requestChromeControlAction(dashboardUrl: string, json: Record<string, unknown>) {
+  return requestUrl(`${dashboardUrl}api/chrome-control-action`, {
+    method: "POST",
+    json
+  });
+}
+
 describe("dashboard loopback HTTP response helper", () => {
   it("serves a minimal fallback shell when built dashboard assets are missing", () => {
     const response = createDashboardHttpResponse({
@@ -333,14 +340,11 @@ describe("dashboard loopback HTTP response helper", () => {
     });
 
     try {
-      const response = await requestUrl(`${dashboard.url}api/chrome-control-action`, {
-        method: "POST",
-        json: {
-          action: "open-popup",
-          extensionId: "plcpkkhlcacihjfohlojdknnkademlno",
-          chromeAppName: "Chromium",
-          targetTabId: 1782096947
-        }
+      const response = await requestChromeControlAction(dashboard.url, {
+        action: "open-popup",
+        extensionId: "plcpkkhlcacihjfohlojdknnkademlno",
+        chromeAppName: "Chromium",
+        targetTabId: 1782096947
       });
 
       expect(response.status).toBe(200);
@@ -376,13 +380,10 @@ describe("dashboard loopback HTTP response helper", () => {
     });
 
     try {
-      const response = await requestUrl(`${dashboard.url}api/chrome-control-action`, {
-        method: "POST",
-        json: {
-          action: "open-popup",
-          extensionId: "plcpkkhlcacihjfohlojdknnkademlno",
-          targetTabId: 1782096947
-        }
+      const response = await requestChromeControlAction(dashboard.url, {
+        action: "open-popup",
+        extensionId: "plcpkkhlcacihjfohlojdknnkademlno",
+        targetTabId: 1782096947
       });
 
       expect(response.status).toBe(400);
