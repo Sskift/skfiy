@@ -48,6 +48,13 @@ const CONNECTION_LABELS = Object.freeze({
   syncing: "Syncing with skfiy app",
   unavailable: "skfiy app unavailable"
 });
+const CONTENT_SCRIPT_SESSION_LABELS = Object.freeze({
+  blocked_by_chrome_host_permission: "Blocked by missing host permission",
+  blocked_by_host_policy: "Blocked by host policy",
+  not_loaded: "Not loaded",
+  not_queried: "Not queried",
+  unknown: "Unknown"
+});
 
 let pendingHostPermissionOrigins = [];
 
@@ -229,24 +236,14 @@ function readSensitivePauseState(session, storedSensitivePause, host) {
 function formatContentScriptSession(session) {
   const sensitivePaused = session?.sensitivePaused === true || Boolean(session?.sensitivePauseReason);
 
-  switch (session?.state) {
-    case "loaded":
-      return sensitivePaused ? "Loaded, sensitive pause active" : "Loaded";
-    case "blocked_by_host_policy":
-      return "Blocked by host policy";
-    case "blocked_by_chrome_host_permission":
-      return "Blocked by missing host permission";
-    case "unavailable":
-      return session.lastError ? `Unavailable: ${session.lastError}` : "Unavailable";
-    case "unknown":
-      return "Unknown";
-    case "not_queried":
-      return "Not queried";
-    case "not_loaded":
-      return "Not loaded";
-    default:
-      return "Unknown";
+  if (session?.state === "loaded") {
+    return sensitivePaused ? "Loaded, sensitive pause active" : "Loaded";
   }
+  if (session?.state === "unavailable") {
+    return session.lastError ? `Unavailable: ${session.lastError}` : "Unavailable";
+  }
+
+  return CONTENT_SCRIPT_SESSION_LABELS[session?.state] ?? "Unknown";
 }
 
 function readPageControlDiagnostics(diagnostics) {
@@ -579,36 +576,23 @@ async function renderPopup() {
 }
 
 function shouldAutoCheckHeartbeat() {
-  try {
-    return new URL(globalThis.location?.href ?? "").searchParams.has("skfiyWake");
-  } catch {
-    return false;
-  }
+  return readLocationSearchParams()?.has("skfiyWake") ?? false;
 }
 
 function readTargetTabId() {
-  try {
-    const value = new URL(globalThis.location?.href ?? "").searchParams.get("skfiyTargetTabId");
-    const parsed = value ? Number.parseInt(value, 10) : NaN;
-    return Number.isInteger(parsed) ? parsed : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function readWakeAction() {
-  try {
-    return new URL(globalThis.location?.href ?? "").searchParams.get("skfiyWakeAction") ?? "";
-  } catch {
-    return "";
-  }
+  const parsed = Number.parseInt(readWakeParam("skfiyTargetTabId"), 10);
+  return Number.isInteger(parsed) ? parsed : undefined;
 }
 
 function readWakeParam(name) {
+  return readLocationSearchParams()?.get(name) ?? "";
+}
+
+function readLocationSearchParams() {
   try {
-    return new URL(globalThis.location?.href ?? "").searchParams.get(name) ?? "";
+    return new URL(globalThis.location?.href ?? "").searchParams;
   } catch {
-    return "";
+    return undefined;
   }
 }
 
@@ -623,7 +607,7 @@ function createWakeDirectiveFromLocation() {
     wakeId: readWakeParam("skfiyWake"),
     requestId: readWakeParam("skfiyRequestId"),
     ...(Number.isInteger(targetTabId) ? { targetTabId } : {}),
-    wakeAction: readWakeAction(),
+    wakeAction: readWakeParam("skfiyWakeAction"),
     selector: readWakeParam("skfiySelector"),
     text: readWakeParam("skfiyText"),
     dy: readWakeDy()
@@ -632,7 +616,7 @@ function createWakeDirectiveFromLocation() {
 
 async function readPopupTargetTab() {
   const targetTabId = readTargetTabId();
-  const wakeAction = readWakeAction();
+  const wakeAction = readWakeParam("skfiyWakeAction");
   if (!wakeAction && Number.isInteger(targetTabId) && typeof chrome.tabs.get === "function") {
     try {
       return await chrome.tabs.get(targetTabId);
@@ -831,7 +815,7 @@ function startAutoWakeAction() {
   }
 
   autoWakeActionStarted = true;
-  const wakeAction = readWakeAction();
+  const wakeAction = readWakeParam("skfiyWakeAction");
   if (wakeAction === "observe") {
     void delegatePageControlWakeToBackground();
     return true;
@@ -849,7 +833,7 @@ function startAutoWakeAction() {
   return true;
 }
 
-if (shouldAutoCheckHeartbeat() && readWakeAction()) {
+if (shouldAutoCheckHeartbeat() && readWakeParam("skfiyWakeAction")) {
   startAutoWakeAction();
 }
 
