@@ -163,7 +163,12 @@ export function readChromePageControlOperatorNextAction(
   if (!reportedNextAction) {
     return undefined;
   }
-  if (!isChromePageControlMachineNextAction(reportedNextAction)) {
+  if (
+    reportedNextAction !== "allow_host"
+    && reportedNextAction !== "grant_chrome_host_permission"
+    && reportedNextAction !== "grant_chrome_capture_permission"
+    && reportedNextAction !== "send_page_action"
+  ) {
     return reportedNextAction;
   }
 
@@ -198,8 +203,9 @@ export function readChromePageControlOperatorNextAction(
     || state === "blocked_by_host_policy"
     || blockerCodes.includes("blocked_by_host_policy")
   ) {
+    const hostArg = host && /^[A-Za-z0-9_./:@%#{}=-]+$/.test(host) ? host : JSON.stringify(host);
     actions.push(host
-      ? `Run \`${formatCommandLine(["skfiy", "chrome", "policy", "set", "--host", host, "--action", "allow-current-turn"])}\`.`
+      ? `Run \`skfiy chrome policy set --host ${hostArg} --action allow-current-turn\`.`
       : "Run `skfiy chrome policy set --host <host> --action allow-current-turn` after identifying the current host.");
   }
   if (chromePopupGrantOrigins.length > 0) {
@@ -217,25 +223,8 @@ export function readChromePageControlOperatorNextAction(
   return actions.join(" ");
 }
 
-function isChromePageControlMachineNextAction(value: string): boolean {
-  return value === "allow_host"
-    || value === "grant_chrome_host_permission"
-    || value === "grant_chrome_capture_permission"
-    || value === "send_page_action";
-}
-
 function readStringArray(value: unknown): string[] {
   return Array.isArray(value)
     ? value.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
     : [];
-}
-
-function formatCommandLine(commandLine: string[]): string {
-  return commandLine.map(formatCommandArg).join(" ");
-}
-
-function formatCommandArg(arg: string): string {
-  return /^[A-Za-z0-9_./:@%#{}=-]+$/.test(arg)
-    ? arg
-    : JSON.stringify(arg);
 }

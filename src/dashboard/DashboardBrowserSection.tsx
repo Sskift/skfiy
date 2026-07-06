@@ -143,12 +143,16 @@ function ChromeAccessRecoveryAction({ chromeControl, onRefresh, onRunAction }: {
     setFeedback("Opening Chrome access page...");
     try {
       const payload = await onRunAction(request);
+      const result = typeof payload.result === "string" && payload.result.trim().length > 0 ? payload.result : "reported";
+      const blockerReason = typeof payload.blockerReason === "string" && payload.blockerReason.trim().length > 0
+        ? payload.blockerReason
+        : undefined;
       setFeedbackTone("success");
-      setFeedback(formatChromeOpenAccessFeedback(payload));
+      setFeedback(blockerReason ? `Open access page: ${result} - ${blockerReason}` : `Open access page: ${result}`);
       await onRefresh();
     } catch (error) {
       setFeedbackTone("danger");
-      setFeedback(readErrorMessage(error));
+      setFeedback(error instanceof Error ? error.message : String(error));
     } finally {
       setIsOpening(false);
     }
@@ -178,14 +182,3 @@ function ChromeAccessRecoveryAction({ chromeControl, onRefresh, onRunAction }: {
     </div>
   );
 }
-
-function formatChromeOpenAccessFeedback(payload: Record<string, unknown>): string {
-  const result = readPayloadString(payload.result) ?? "reported";
-  const blockerReason = readPayloadString(payload.blockerReason);
-  return blockerReason ? `Open access page: ${result} - ${blockerReason}` : `Open access page: ${result}`;
-}
-
-const readPayloadString = (value: unknown): string | undefined =>
-  typeof value === "string" && value.trim().length > 0 ? value : undefined;
-
-const readErrorMessage = (value: unknown): string => value instanceof Error ? value.message : String(value);
