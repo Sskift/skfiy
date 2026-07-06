@@ -462,10 +462,7 @@ function readPageActionResultBlocker(
   }
 
   if (code === "blocked_by_chrome_host_permission" || code === "chrome_host_permission_missing") {
-    const permission = readRecord(blocked.chromeHostPermission);
-    const origins = Array.isArray(permission?.origins) ? permission.origins : [];
-    const origin = origins.find((entry) => typeof entry === "string" && entry.length > 0)
-      ?? readChromeSiteAccessOrigin(blocked, undefined);
+    const origin = readChromeSiteAccessOrigin(blocked, undefined);
     return {
       reason: "chrome-site-access-missing",
       nextAction: origin
@@ -560,12 +557,7 @@ function readChromeSiteAccessOrigin(
     return origin;
   }
 
-  const permissionOrigin = readString(permission?.origin);
-  if (permissionOrigin) {
-    return `${permissionOrigin}/*`;
-  }
-
-  return undefined;
+  return readString(permission?.origin)?.concat("/*");
 }
 
 function readPageControlHost(pageControl: Record<string, unknown>): string | undefined {
