@@ -115,12 +115,6 @@ beforeEach(() => {
         mode: update.mode ?? plannerProviderSettings.mode
       })),
     getTurnReplay: vi.fn<DesktopApi["getTurnReplay"]>().mockResolvedValue(null),
-    getWindowBounds: vi.fn<DesktopApi["getWindowBounds"]>().mockResolvedValue({
-      x: 100,
-      y: 100,
-      width: 90,
-      height: 66
-    }),
     moveWindowBy: vi.fn<DesktopApi["moveWindowBy"]>(),
     setWindowMode: vi.fn<DesktopApi["setWindowMode"]>(),
     onStopTurnHotkey: vi.fn(() => {

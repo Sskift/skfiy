@@ -151,13 +151,6 @@ export interface StartupWarning {
   message: string;
 }
 
-export interface WindowBounds {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
 export interface VisiblePetRect {
   x: number;
   y: number;
@@ -203,7 +196,6 @@ export interface DesktopApi {
     update: Partial<Pick<PlannerProviderSettings, "mode">>
   ) => Promise<PlannerProviderSettings>;
   getTurnReplay: () => Promise<TurnReplay | null>;
-  getWindowBounds: () => Promise<WindowBounds | null>;
   moveWindowBy: (deltaX: number, deltaY: number, visibleRect?: VisiblePetRect) => void;
   setWindowMode: (mode: PetWindowMode) => void;
   onStopTurnHotkey: (callback: () => void) => () => void;
@@ -456,7 +448,6 @@ const fallbackApi: DesktopApi = {
     mode: update.mode ?? DEFAULT_PLANNER_PROVIDER_SETTINGS.mode
   }),
   getTurnReplay: async () => null,
-  getWindowBounds: async () => null,
   moveWindowBy: () => undefined,
   setWindowMode: () => undefined,
   onStopTurnHotkey: () => () => undefined,

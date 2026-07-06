@@ -128,13 +128,6 @@ interface StartupWarning {
   message: string;
 }
 
-interface WindowBounds {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
 interface VisiblePetRect {
   x: number;
   y: number;
@@ -162,7 +155,6 @@ interface DesktopApi {
     update: Partial<Pick<PlannerProviderSettings, "mode">>
   ) => Promise<PlannerProviderSettings>;
   getTurnReplay: () => Promise<TurnReplay | null>;
-  getWindowBounds: () => Promise<WindowBounds | null>;
   moveWindowBy: (deltaX: number, deltaY: number, visibleRect?: VisiblePetRect) => void;
   setWindowMode: (mode: PetWindowMode) => void;
   onStopTurnHotkey: (callback: () => void) => () => void;
@@ -278,10 +270,6 @@ const api: DesktopApi = {
     const payload = await ipcRenderer.invoke("skfiy:get-turn-replay");
     return isTurnReplay(payload) ? payload : null;
   },
-  async getWindowBounds() {
-    const payload = await ipcRenderer.invoke("skfiy:get-window-bounds");
-    return isWindowBounds(payload) ? payload : null;
-  },
   moveWindowBy(deltaX, deltaY, visibleRect) {
     ipcRenderer.send("skfiy:move-window-by", deltaX, deltaY, readVisiblePetRect(visibleRect));
   },
@@ -305,24 +293,6 @@ const api: DesktopApi = {
     return () => ipcRenderer.removeListener("skfiy:task-event", listener);
   }
 };
-
-function isWindowBounds(value: unknown): value is WindowBounds {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-
-  const bounds = value as Partial<WindowBounds>;
-  return (
-    typeof bounds.x === "number"
-    && Number.isFinite(bounds.x)
-    && typeof bounds.y === "number"
-    && Number.isFinite(bounds.y)
-    && typeof bounds.width === "number"
-    && Number.isFinite(bounds.width)
-    && typeof bounds.height === "number"
-    && Number.isFinite(bounds.height)
-  );
-}
 
 function readVisiblePetRect(value: unknown): VisiblePetRect | undefined {
   if (!value || typeof value !== "object") {
