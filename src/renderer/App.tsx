@@ -406,6 +406,16 @@ const DEFAULT_ASSISTANT_AGENT_SETTINGS_RESPONSE: AssistantAgentSettingsResponse 
 const DEFAULT_PLANNER_PROVIDER_SETTINGS: PlannerProviderSettings = {
   mode: "local-deterministic"
 };
+const ASSISTANT_AGENT_READINESS_LABELS: Record<AssistantAgentProviderReadiness, string> = {
+  "auth-or-permission-blocked": "auth blocked",
+  "binary-configured": "binary configured",
+  "binary-found": "binary found",
+  "chat-ready": "chat ready",
+  "unavailable": "unavailable",
+  "unconfigured": "unconfigured",
+  "version-check-failed": "version check failed",
+  "version-ok": "version ok"
+};
 
 const fallbackApi: DesktopApi = {
   runCommand: async () => undefined,
@@ -454,29 +464,7 @@ const fallbackApi: DesktopApi = {
 };
 
 function readAssistantAgentReadinessLabel(readiness: AssistantAgentProviderReadiness): string {
-  if (readiness === "chat-ready") {
-    return "chat ready";
-  }
-  if (readiness === "version-ok") {
-    return "version ok";
-  }
-  if (readiness === "version-check-failed") {
-    return "version check failed";
-  }
-  if (readiness === "binary-found") {
-    return "binary found";
-  }
-  if (readiness === "binary-configured") {
-    return "binary configured";
-  }
-  if (readiness === "auth-or-permission-blocked") {
-    return "auth blocked";
-  }
-  if (readiness === "unconfigured") {
-    return "unconfigured";
-  }
-
-  return "unavailable";
+  return ASSISTANT_AGENT_READINESS_LABELS[readiness];
 }
 
 function readAssistantAgentProviderDetail(
