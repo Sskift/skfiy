@@ -428,63 +428,57 @@ describe("assistant agent provider", () => {
     });
   });
 
-  it("records route-level confirmation turns from a structured provider intent", async () => {
-    const command = "在 Ghostty 执行 pwd，先等我确认";
-    const runProcess = vi.fn(async () => ({
-      stdout: createComputerUseIntentReply("这个桌面动作需要确认。", command),
-      stderr: ""
-    }));
-
-    await expect(runTurn(command, runProcess, "turn-confirmation")).resolves.toMatchObject({
-      id: "turn-confirmation",
-      status: "completed",
+  it.each([
+    {
+      name: "confirmation",
+      command: "在 Ghostty 执行 pwd，先等我确认",
       message: "这个桌面动作需要确认。",
+      turnId: "turn-confirmation",
       route: {
         kind: "needs_confirmation",
         reason: "Route policy requires confirmation before continuing with Ghostty.",
         targetRoute: ghosttyRoute
       }
-    });
-  });
-
-  it("records route-level denial turns from a structured provider intent without planning Computer Use", async () => {
-    const runProcess = vi.fn(async () => ({
-      stdout: createComputerUseIntentReply("不会执行这个桌面动作。", "不要在 Ghostty 执行 pwd"),
-      stderr: ""
-    }));
-
-    await expect(runTurn("不要在 Ghostty 执行 pwd", runProcess, "turn-denied")).resolves.toMatchObject({
-      id: "turn-denied",
-      status: "completed",
+    },
+    {
+      name: "denial",
+      command: "不要在 Ghostty 执行 pwd",
       message: "不会执行这个桌面动作。",
+      turnId: "turn-denied",
       route: {
         kind: "denied",
         reason: "User denied this desktop control request.",
         targetRoute: ghosttyRoute
-      },
-      toolCalls: []
-    });
-  });
-
-  it("records route-level blocked turns from a structured provider intent without planning Computer Use", async () => {
-    const runProcess = vi.fn(async () => ({
-      stdout: createComputerUseIntentReply(
-        "这个命令被 skfiy 安全策略挡住了。",
-        "在 Ghostty 执行 rm -rf ~/Desktop"
-      ),
-      stderr: ""
-    }));
-
-    await expect(runTurn("在 Ghostty 执行 rm -rf ~/Desktop", runProcess, "turn-blocked")).resolves.toMatchObject({
-      id: "turn-blocked",
-      status: "completed",
+      }
+    },
+    {
+      name: "blocked",
+      command: "在 Ghostty 执行 rm -rf ~/Desktop",
       message: "这个命令被 skfiy 安全策略挡住了。",
+      turnId: "turn-blocked",
       route: {
         kind: "blocked",
         reason: "Route policy blocks destructive or sensitive terminal commands before Computer Use.",
         targetRoute: ghosttyRoute
-      },
-      toolCalls: []
+      }
+    }
+  ] as const)("records route-level $name turns from structured provider intent", async ({
+    command,
+    message,
+    route,
+    turnId
+  }) => {
+    const runProcess = vi.fn(async () => ({
+      stdout: createComputerUseIntentReply(message, command),
+      stderr: ""
+    }));
+
+    await expect(runTurn(command, runProcess, turnId)).resolves.toMatchObject({
+      id: turnId,
+      status: "completed",
+      message,
+      route,
+      ...(route.kind === "needs_confirmation" ? {} : { toolCalls: [] })
     });
   });
 
