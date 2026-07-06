@@ -187,7 +187,6 @@ describe("App", () => {
     fireEvent.click(getPet());
 
     expect(screen.getByLabelText(/skfiy agent status/i)).toBeInTheDocument();
-    expect(screen.queryByLabelText("权限引导")).not.toBeInTheDocument();
     expect(api.openPermissionSettings).not.toHaveBeenCalled();
   });
 

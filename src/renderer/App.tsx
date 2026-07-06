@@ -805,7 +805,6 @@ export default function App() {
   const [assistantConversation, setAssistantConversation] = useState<AssistantConversationMessage[]>([]);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [advancedSettingsOpen, setAdvancedSettingsOpen] = useState(false);
-  const [permissionOnboardingOpen, setPermissionOnboardingOpen] = useState(false);
   const [permissions, setPermissions] = useState<PermissionSummary>(UNKNOWN_PERMISSIONS);
   const [desktopSessionDiagnostics, setDesktopSessionDiagnostics] =
     useState<DesktopSessionDiagnostics>(UNKNOWN_DESKTOP_SESSION_DIAGNOSTICS);
@@ -856,7 +855,6 @@ export default function App() {
         setAssistantInputSubmitting(false);
         setAssistantPanelOpen(true);
         setDetailsOpen(false);
-        setPermissionOnboardingOpen(false);
         return;
       }
 
@@ -1021,28 +1019,11 @@ export default function App() {
   async function openPermissionSettings(permission: PermissionSettingsTarget) {
     try {
       await api.openPermissionSettings(permission);
-      const nextPermissions = await refreshPermissions();
-      if (
-        permissionOnboardingOpen
-        && readMissingPermissionRows(nextPermissions).length === 0
-      ) {
-        setPermissionOnboardingOpen(false);
-      }
+      await refreshPermissions();
     } catch {
       setTask({
         status: "failed",
         message: "打开系统设置失败."
-      });
-    }
-  }
-
-  async function refreshPermissionOnboarding() {
-    const nextPermissions = await refreshPermissions();
-    if (readMissingPermissionRows(nextPermissions).length === 0) {
-      setPermissionOnboardingOpen(false);
-      setTask({
-        status: "idle",
-        message: "权限已就绪."
       });
     }
   }
@@ -1105,7 +1086,6 @@ export default function App() {
     setAssistantInputSubmitting(true);
     setAssistantPanelOpen(true);
     setDetailsOpen(false);
-    setPermissionOnboardingOpen(false);
     setTask({
       status: "planned",
       message: "已交给 Background Agent."
@@ -1172,7 +1152,6 @@ export default function App() {
     let visibleRect = drag.visibleRect;
     if (!drag.moved) {
       setDetailsOpen(false);
-      setPermissionOnboardingOpen(false);
       setAssistantPanelOpen(false);
       visibleRect = readVisiblePetRect(event.currentTarget.getBoundingClientRect());
     }
@@ -1222,19 +1201,16 @@ export default function App() {
         finderPlanPreview: undefined
       });
       setDetailsOpen(false);
-      setPermissionOnboardingOpen(false);
       setAssistantPanelOpen(true);
       return;
     }
 
     setDetailsOpen(false);
-    setPermissionOnboardingOpen(false);
     setAssistantPanelOpen((open) => !open);
   }
 
   function toggleDetailsFromPet(event: ReactMouseEvent<HTMLDivElement>) {
     event.preventDefault();
-    setPermissionOnboardingOpen(false);
     setAssistantPanelOpen(false);
 
     setDetailsOpen((open) => !open);
@@ -1245,12 +1221,10 @@ export default function App() {
   const startupWarning = startupWarnings[0];
   const showStartupWarning = Boolean(startupWarning)
     && !detailsOpen
-    && !permissionOnboardingOpen
     && task.status === "idle";
   const showPanel =
     assistantPanelOpen
     || detailsOpen
-    || permissionOnboardingOpen
     || task.status !== "idle"
     || showStartupWarning;
   const selectedAssistantAgentProvider =
@@ -1264,7 +1238,6 @@ export default function App() {
     `cwd ${assistantAgentSettings.settings.cwd || "default"}`,
     `timeout ${Math.round(assistantAgentSettings.settings.timeoutMs / 1000)}s`
   ].join(" · ");
-  const permissionOnboardingRows = readMissingPermissionRows(permissions);
   const desktopSessionPermissionState = desktopSessionDiagnostics.state === "controllable"
     ? "granted"
     : desktopSessionDiagnostics.state === "blocked"
@@ -1287,15 +1260,13 @@ export default function App() {
 
       {showPanel ? (
         <section
-          className={`assistant-bubble${detailsOpen || permissionOnboardingOpen ? " settings-bubble" : ""}`}
+          className={`assistant-bubble${detailsOpen ? " settings-bubble" : ""}`}
           aria-label={
             detailsOpen
               ? "skfiy settings"
-              : permissionOnboardingOpen
-                ? "权限引导"
-                : assistantPanelOpen
-                  ? "skfiy assistant panel"
-                  : "skfiy task status"
+              : assistantPanelOpen
+                ? "skfiy assistant panel"
+                : "skfiy task status"
           }
         >
           {detailsOpen ? (
@@ -1449,42 +1420,6 @@ export default function App() {
                       );
                     })}
                   </div>
-                </div>
-              </div>
-            </>
-          ) : permissionOnboardingOpen ? (
-            <>
-              <p>需要授权</p>
-              <div className="permissions-panel" aria-label="缺失权限">
-                <div className="permissions-heading">
-                  <strong>权限</strong>
-                  <button
-                    type="button"
-                    aria-label="刷新权限状态"
-                    onClick={() => void refreshPermissionOnboarding()}
-                  >
-                    <RefreshCw size={12} aria-hidden="true" />
-                  </button>
-                </div>
-                <div className="permissions-list">
-                  {permissionOnboardingRows.map((permission) => {
-                    const state = permissions[permission.key].state;
-                    return (
-                      <div className="permission-row" key={permission.key}>
-                        <span>{permission.label}</span>
-                        <strong data-state={state}>
-                          {permissionsLoading ? "检查中" : PERMISSION_STATE_COPY[state]}
-                        </strong>
-                        <button
-                          type="button"
-                          aria-label={`打开${permission.label}设置`}
-                          onClick={() => void openPermissionSettings(permission.settingsTarget)}
-                        >
-                          <ExternalLink size={12} aria-hidden="true" />
-                        </button>
-                      </div>
-                    );
-                  })}
                 </div>
               </div>
             </>
