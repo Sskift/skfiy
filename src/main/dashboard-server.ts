@@ -88,19 +88,17 @@ const DASHBOARD_API_HANDLERS: Record<string, DashboardApiHandler> = {
   "/api/chrome-control-action": createDashboardChromeAccessRecoveryResponse,
   "/api/provider-settings": createDashboardProviderSettingsResponse
 };
-const DASHBOARD_FALLBACK_HTML = [
-  "<!doctype html>",
-  "<html lang=\"en\">",
-  "<head>",
-  "<meta charset=\"utf-8\" />",
-  "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\" />",
-  "<title>skfiy Dashboard</title>",
-  "</head>",
-  "<body>",
-  "<main data-dashboard-root></main>",
-  "</body>",
-  "</html>"
-].join("\n");
+const DASHBOARD_FALLBACK_HTML = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>skfiy Dashboard</title>
+</head>
+<body>
+<main data-dashboard-root></main>
+</body>
+</html>`;
 
 export function createDashboardHttpResponse(
   request: DashboardHttpRequest,
@@ -117,17 +115,12 @@ export function createDashboardHttpResponse(
   const url = parseDashboardRequestUrl(request.url);
   const body = method === "HEAD" ? "" : undefined;
 
-  if (url.pathname === "/descriptor.json") {
+  if (url.pathname === "/descriptor.json" || url.pathname === "/snapshot.json") {
     const descriptor = createDescriptorFromOptions(options);
-
-    return jsonResponse(descriptor, body);
-  }
-
-  if (url.pathname === "/snapshot.json") {
-    const descriptor = createDescriptorFromOptions(options);
-    const snapshot = createSnapshotFromOptions(options, descriptor);
-
-    return jsonResponse(snapshot, body);
+    return jsonResponse(
+      url.pathname === "/descriptor.json" ? descriptor : createSnapshotFromOptions(options, descriptor),
+      body
+    );
   }
 
   if (url.pathname === "/" || url.pathname === "/index.html") {
