@@ -305,7 +305,7 @@ export async function readChromeNativeHostStatus({
     return createStatus(plan, "invalid", "Chrome Native Messaging host manifest is not valid JSON.");
   }
 
-  if (collectManifestMismatches(plan.manifest, installedManifest).length > 0) {
+  if (isChromeNativeHostManifestMismatched(plan.manifest, installedManifest)) {
     return createStatus(
       plan,
       "mismatched",
@@ -813,35 +813,26 @@ function createStatus(
   };
 }
 
-function collectManifestMismatches(
+function isChromeNativeHostManifestMismatched(
   expected: ChromeNativeHostManifest,
   installed: Partial<ChromeNativeHostManifest> | undefined
-): string[] {
+): boolean {
   if (!installed) {
-    return ["manifest"];
+    return true;
   }
 
   const installedAllowedOrigins = Array.isArray(installed.allowed_origins)
     ? installed.allowed_origins.filter((origin): origin is string => typeof origin === "string")
     : undefined;
-  const missingAllowedOrigins = installedAllowedOrigins
-    ? expected.allowed_origins.filter((origin) => !installedAllowedOrigins.includes(origin))
-    : [...expected.allowed_origins];
-  const extraAllowedOrigins = installedAllowedOrigins
-    ? installedAllowedOrigins.filter((origin) => !expected.allowed_origins.includes(origin))
-    : [];
+  const allowedOriginsMatch = Array.isArray(installedAllowedOrigins)
+    && expected.allowed_origins.every((origin) => installedAllowedOrigins.includes(origin))
+    && installedAllowedOrigins.every((origin) => expected.allowed_origins.includes(origin));
 
-  return [
-    installed.name === expected.name ? "" : "name",
-    installed.description === expected.description ? "" : "description",
-    installed.path === expected.path ? "" : "path",
-    installed.type === expected.type ? "" : "type",
-    Array.isArray(installedAllowedOrigins)
-      && missingAllowedOrigins.length === 0
-      && extraAllowedOrigins.length === 0
-      ? ""
-      : "allowed_origins"
-  ].filter(Boolean);
+  return installed.name !== expected.name
+    || installed.description !== expected.description
+    || installed.path !== expected.path
+    || installed.type !== expected.type
+    || !allowedOriginsMatch;
 }
 
 function readExtensionIdFromAllowedOrigin(origin: string): string {
