@@ -80,11 +80,13 @@ import type {
 } from "./computer-use/types.js";
 import {
   compactRecord,
+  isSensitiveFieldName,
   readErrorMessage,
   readStringArrayValue as readStringArray,
   readBooleanValue as readBoolean,
   readFiniteNumberValue as readNumber,
   readRecord,
+  sanitizeSensitiveText,
   readStringValue as readString
 } from "../shared/record-utils.js";
 
@@ -505,27 +507,8 @@ function sanitizeDashboardUrlForOutput(value: string): string {
 
     return url.toString();
   } catch {
-    return sanitizeSensitiveString(value);
+    return sanitizeSensitiveText(value, { authReplacement: "redacted [redacted]" });
   }
-}
-
-function sanitizeSensitiveString(value: string): string {
-  return value
-    .replace(
-      /\b(?:token|access_token|refresh_token|id_token|api_key|authorization|cookie)=([^&\s"']+)/gi,
-      "redacted=[redacted]"
-    )
-    .replace(
-      /\b(?:authorization|bearer|basic)\s+[-._~+/=A-Za-z0-9]+/gi,
-      "redacted [redacted]"
-    );
-}
-
-function isSensitiveFieldName(value: string): boolean {
-  const normalized = value.toLowerCase().replace(/[^a-z0-9]/g, "");
-
-  return /^(?:token|accesstoken|refreshtoken|idtoken|apikey|authorization|cookie|setcookie|secret|clientsecret|password)$/
-    .test(normalized);
 }
 
 export async function runSkfiyCli({

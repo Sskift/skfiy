@@ -167,38 +167,7 @@ describe("runtime snapshot", () => {
     expect(serialized).not.toContain("super-secret");
   });
 
-  it("writes and reads the runtime snapshot", async () => {
-    const files: Record<string, string> = {};
-    const mkdirs: string[] = [];
-
-    await writeRuntimeSnapshot({
-      homeDir: "/Users/tester",
-      replay: createReplay(),
-      observedAt: "2026-06-20T10:00:00.000Z",
-      io: {
-        mkdir: async (targetPath) => {
-          mkdirs.push(targetPath);
-        },
-        writeFile: async (targetPath, content) => {
-          files[targetPath] = content;
-        }
-      }
-    });
-
-    const runtimePath = createRuntimeSnapshotStatePath("/Users/tester");
-
-    expect(mkdirs).toEqual([
-      "/Users/tester/Library/Application Support/skfiy"
-    ]);
-    expect(JSON.parse(files[runtimePath])).toMatchObject({
-      currentTurn: {
-        state: "approval_required",
-        command: "pwd"
-      }
-    });
-  });
-
-  it("uses an atomic temp-file rename when the runtime IO supports it", async () => {
+  it("writes runtime snapshots through an atomic temp-file rename", async () => {
     const files: Record<string, string> = {};
     const writes: string[] = [];
     const renames: Array<[string, string]> = [];

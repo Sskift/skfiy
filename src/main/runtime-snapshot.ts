@@ -1,6 +1,7 @@
 import path from "node:path";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import type { TurnReplay } from "./computer-use/turn-replay-store.js";
+import { sanitizeSensitiveText } from "../shared/record-utils.js";
 
 export const RUNTIME_SNAPSHOT_SCHEMA_VERSION = 1;
 export const RUNTIME_TURN_MARKER_SCHEMA_VERSION = 1;
@@ -19,7 +20,7 @@ const ACTIVE_TURN_STATES = new Set(["planned", "observing", "executing", "runnin
 export interface RuntimeSnapshotIo {
   mkdir: (targetPath: string) => Promise<void>;
   writeFile: (targetPath: string, content: string) => Promise<void>;
-  rename?: (oldPath: string, newPath: string) => Promise<void>;
+  rename: (oldPath: string, newPath: string) => Promise<void>;
 }
 
 export interface RuntimeSnapshotInput {
@@ -95,15 +96,13 @@ export function createRuntimeSnapshotFromReplay({
 
   const latestTaskEvent = replay.latestTaskEvent;
   const state = latestTaskEvent?.status ?? readTurnStateFromOutcome(replay.transcript.outcome);
-  const latestMessage = latestTaskEvent?.message
-    ? sanitizeRuntimeSnapshotText(latestTaskEvent.message)
-    : undefined;
+  const latestMessage = readRuntimeCurrentTurnText(latestTaskEvent?.message);
   const approvalState = readApprovalState(replay.transcript, state);
 
   const snapshotCurrentTurn = mergeRuntimeCurrentTurnPanel(
     {
       state,
-      ...(replay.transcript.command ? { command: sanitizeRuntimeSnapshotText(replay.transcript.command) } : {}),
+      ...(replay.transcript.command ? { command: readRuntimeCurrentTurnText(replay.transcript.command) } : {}),
       ...(replay.transcript.targetApp ? { targetApp: replay.transcript.targetApp } : {}),
       ...(replay.transcript.risk?.level ? { risk: replay.transcript.risk.level } : {}),
       approvalRequired: replay.transcript.approvalRequired || state === "approval_required",
@@ -174,14 +173,9 @@ async function writeRuntimeJson(
   const text = `${JSON.stringify(value, null, 2)}\n`;
 
   await io.mkdir(path.dirname(targetPath));
-  if (io.rename) {
-    const tempPath = `${targetPath}.tmp-${process.pid}-${Date.now()}`;
-    await io.writeFile(tempPath, text);
-    await io.rename(tempPath, targetPath);
-    return;
-  }
-
-  await io.writeFile(targetPath, text);
+  const tempPath = `${targetPath}.tmp-${process.pid}-${Date.now()}`;
+  await io.writeFile(tempPath, text);
+  await io.rename(tempPath, targetPath);
 }
 
 function readTurnStateFromOutcome(outcome: string): string {
@@ -238,20 +232,19 @@ function mergeRuntimeCurrentTurnPanel(
 function readRuntimeCurrentTurnState(
   currentTurn?: RuntimeSnapshotCurrentTurnInput
 ): string | undefined {
-  const state = currentTurn?.state ?? currentTurn?.status;
-  return state ? sanitizeRuntimeSnapshotText(state) : undefined;
+  return readRuntimeCurrentTurnText(currentTurn?.state ?? currentTurn?.status);
 }
 
 function readRuntimeCurrentTurnMessage(
   currentTurn?: RuntimeSnapshotCurrentTurnInput
 ): string | undefined {
-  return currentTurn?.message ? sanitizeRuntimeSnapshotText(currentTurn.message) : undefined;
+  return readRuntimeCurrentTurnText(currentTurn?.message);
 }
 
 function readRuntimeCurrentTurnCommand(
   currentTurn?: RuntimeSnapshotCurrentTurnInput
 ): string | undefined {
-  return currentTurn?.command ? sanitizeRuntimeSnapshotText(currentTurn.command) : undefined;
+  return readRuntimeCurrentTurnText(currentTurn?.command);
 }
 
 function readApprovalState(transcript: {
@@ -269,14 +262,15 @@ function readApprovalState(transcript: {
   return "not-required";
 }
 
-function sanitizeRuntimeSnapshotText(value: string): string {
-  const redacted = value
-    .replace(/\b(token|password|secret|api[_-]?key)=([^\s&]+)/gi, "$1=[redacted]")
-    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/g, "Bearer [redacted]");
+function readRuntimeCurrentTurnText(value: string | undefined): string | undefined {
+  if (!value) {
+    return undefined;
+  }
 
-  return redacted.length > MAX_RUNTIME_SNAPSHOT_TEXT_LENGTH
-    ? `${redacted.slice(0, MAX_RUNTIME_SNAPSHOT_TEXT_LENGTH - 1)}...`
-    : redacted;
+  return sanitizeSensitiveText(value, {
+    preserveFieldName: true,
+    maxLength: MAX_RUNTIME_SNAPSHOT_TEXT_LENGTH
+  });
 }
 
 const DEFAULT_RUNTIME_SNAPSHOT_IO: RuntimeSnapshotIo = {

@@ -10,6 +10,7 @@ import {
   readErrorMessage,
   readBooleanValue as readBoolean,
   readRecord,
+  sanitizeSensitiveText,
   readStringValue as readString
 } from "../shared/record-utils.js";
 
@@ -362,16 +363,7 @@ function isRuntimeSnapshotOlderThanMarker(snapshotObservedAt: string, markerObse
 }
 
 function readSanitizedString(value: unknown): string | undefined {
-  return typeof value === "string" ? sanitizeRuntimeStateString(value) : undefined;
-}
-
-function sanitizeRuntimeStateString(value: string): string {
-  return value
-    .replace(
-      /\b(?:token|access_token|refresh_token|id_token|api_key|authorization|cookie)=([^&\s"']+)/gi,
-      "redacted=[redacted]"
-    )
-    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/g, "Bearer [redacted]");
+  return typeof value === "string" ? sanitizeSensitiveText(value) : undefined;
 }
 
 function readRuntimeStateSourceKind(
