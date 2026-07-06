@@ -23,13 +23,13 @@ export type PetAtlasState =
   | "running"
   | "review";
 
-export interface PetAnimationState {
+interface PetAnimationState {
   row: number;
   frames: number;
   frameMs: number;
 }
 
-export interface PetAtlasManifest {
+interface PetAtlasManifest {
   frameWidth: number;
   frameHeight: number;
   columns: number;
@@ -42,13 +42,13 @@ export interface PetAtlasManifest {
   states: Record<PetAtlasState, PetAnimationState>;
 }
 
-export interface PetAtlas extends PetAtlasManifest {
+interface PetAtlas extends PetAtlasManifest {
   assetUrl: string;
 }
 
 type PetSpriteStyle = CSSProperties & Record<`--${string}`, string>;
 
-export const PET_ATLAS: PetAtlas = {
+const PET_ATLAS: PetAtlas = {
   ...(blackCatManifest as PetAtlasManifest),
   assetUrl: new URL("./assets/skfiy-black-cat-atlas.svg", import.meta.url).href
 };
@@ -74,26 +74,25 @@ export function getPetStateForTask(status: TaskStatusName): PetAtlasState {
 }
 
 export function getPetSpriteStyle(
-  state: PetAtlasState,
-  atlas: PetAtlas = PET_ATLAS
+  state: PetAtlasState
 ): PetSpriteStyle {
-  const animation = atlas.states[state];
-  const sourceVisualScale = atlas.layout?.visualScale ?? 0.82;
+  const animation = PET_ATLAS.states[state];
+  const sourceVisualScale = PET_ATLAS.layout?.visualScale ?? 0.82;
   const visualScale = sourceVisualScale * PRODUCT_PET_DISPLAY_SCALE;
-  const sourceHitboxWidth = atlas.layout?.hitboxWidth ?? Math.round(atlas.frameWidth * sourceVisualScale);
-  const sourceHitboxHeight = atlas.layout?.hitboxHeight ?? Math.round(atlas.frameHeight * sourceVisualScale);
+  const sourceHitboxWidth = PET_ATLAS.layout?.hitboxWidth ?? Math.round(PET_ATLAS.frameWidth * sourceVisualScale);
+  const sourceHitboxHeight = PET_ATLAS.layout?.hitboxHeight ?? Math.round(PET_ATLAS.frameHeight * sourceVisualScale);
   const hitboxWidth = Math.round(sourceHitboxWidth * PRODUCT_PET_DISPLAY_SCALE);
   const hitboxHeight = Math.round(sourceHitboxHeight * PRODUCT_PET_DISPLAY_SCALE);
-  const lastColumn = Math.max(1, atlas.columns - 1);
-  const lastRow = Math.max(1, atlas.rows - 1);
+  const lastColumn = Math.max(1, PET_ATLAS.columns - 1);
+  const lastRow = Math.max(1, PET_ATLAS.rows - 1);
   const finalColumn = Math.max(0, Math.min(animation.frames - 1, lastColumn));
 
   return {
-    "--pet-atlas-url": `url(${atlas.assetUrl})`,
-    "--pet-frame-width": `${atlas.frameWidth}px`,
-    "--pet-frame-height": `${atlas.frameHeight}px`,
-    "--pet-bg-width": `${atlas.columns * 100}%`,
-    "--pet-bg-height": `${atlas.rows * 100}%`,
+    "--pet-atlas-url": `url(${PET_ATLAS.assetUrl})`,
+    "--pet-frame-width": `${PET_ATLAS.frameWidth}px`,
+    "--pet-frame-height": `${PET_ATLAS.frameHeight}px`,
+    "--pet-bg-width": `${PET_ATLAS.columns * 100}%`,
+    "--pet-bg-height": `${PET_ATLAS.rows * 100}%`,
     "--pet-y": `${(animation.row / lastRow) * 100}%`,
     "--pet-x-end": `${(finalColumn / lastColumn) * 100}%`,
     "--pet-steps": String(Math.max(1, animation.frames - 1)),

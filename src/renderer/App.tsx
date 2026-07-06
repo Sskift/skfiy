@@ -26,8 +26,6 @@ import {
 import {
   getPetSpriteStyle,
   getPetStateForTask,
-  PET_ATLAS,
-  type PetAtlas,
   type PetAtlasState
 } from "./pet-atlas";
 
@@ -836,7 +834,6 @@ function UserDashboardPanel({
 
 function DesktopPet({
   state,
-  atlas,
   onClick,
   onContextMenu,
   onPointerDown,
@@ -844,7 +841,6 @@ function DesktopPet({
   onPointerUp
 }: {
   state: PetAtlasState;
-  atlas: PetAtlas;
   onClick: () => void;
   onContextMenu: (event: ReactMouseEvent<HTMLDivElement>) => void;
   onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
@@ -861,7 +857,7 @@ function DesktopPet({
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
-      style={getPetSpriteStyle(state, atlas)}
+      style={getPetSpriteStyle(state)}
     >
       <span className="pet-sprite-frame" aria-hidden="true" />
     </div>
@@ -1652,7 +1648,6 @@ export default function App() {
 
       <DesktopPet
         state={petState}
-        atlas={PET_ATLAS}
         onClick={openAssistantPanelFromPet}
         onContextMenu={toggleDetailsFromPet}
         onPointerDown={startPetDrag}
