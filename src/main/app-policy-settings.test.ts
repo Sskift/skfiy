@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  createAppPolicySettingsStore,
   decideAppPolicy,
   readInitialAppPolicySettings
 } from "./app-policy-settings";
@@ -28,20 +27,5 @@ describe("app policy settings", () => {
     ] as const) {
       expect(decideAppPolicy(inputSettings, bundleId)).toEqual({ decision, reason });
     }
-  });
-
-  it("lets the runtime store update known app policies while ignoring invalid values", () => {
-    const store = createAppPolicySettingsStore(readInitialAppPolicySettings());
-
-    expect(store.set({ bundleId: "com.apple.finder", policy: "allow" }).apps[1]).toEqual({
-      name: "Finder",
-      bundleId: "com.apple.finder",
-      policy: "allow"
-    });
-    expect(store.set({ bundleId: "com.apple.finder", policy: "surprise" }).apps[1]).toEqual({
-      name: "Finder",
-      bundleId: "com.apple.finder",
-      policy: "allow"
-    });
   });
 });

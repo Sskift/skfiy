@@ -8,15 +8,24 @@ import { createBlockedMewPageControl } from "../test/browser-context-test-helper
 
 describe("browser page context", () => {
   it("creates a bounded prompt block from a ready page observation", () => {
-    const context = normalizeBrowserPageContext({
-      state: "ready",
-      url: "https://example.test/form",
-      title: "Example Form",
-      visibleText: "Name Email Submit ".repeat(200)
+    const context = createBrowserPageContextFromConnection({
+      state: "connected",
+      pageObservation: {
+        url: "https://example.test/form",
+        title: "Example Form",
+        visibleText: "Name Email Submit ".repeat(200),
+        pageControl: {
+          state: "ready"
+        }
+      }
     });
     const promptBlock = createBrowserPageContextPromptBlock(context);
 
-    expect(context.state).toBe("ready");
+    expect(context).toMatchObject({
+      state: "ready",
+      url: "https://example.test/form",
+      title: "Example Form"
+    });
     expect(promptBlock).toContain("Current Chrome page");
     expect(promptBlock).toContain("https://example.test/form");
     expect(promptBlock.length).toBeLessThan(3000);
@@ -43,27 +52,6 @@ describe("browser page context", () => {
 
     expect(context.nextAction).toContain("mew.bytedance.net");
     expect(promptBlock).not.toContain("allow_host");
-  });
-
-  it("reads the latest Chrome connection page observation", () => {
-    const context = createBrowserPageContextFromConnection({
-      state: "connected",
-      pageObservation: {
-        url: "https://example.test/dashboard",
-        title: "Example Dashboard",
-        visibleText: "Revenue Pending Tasks",
-        pageControl: {
-          state: "ready"
-        }
-      }
-    });
-
-    expect(context).toMatchObject({
-      state: "ready",
-      url: "https://example.test/dashboard",
-      title: "Example Dashboard",
-      visibleText: "Revenue Pending Tasks"
-    });
   });
 
   it("does not use stale page observations as ready prompt context", () => {

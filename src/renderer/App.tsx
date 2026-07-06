@@ -453,10 +453,6 @@ const fallbackApi: DesktopApi = {
   onTaskEvent: () => () => undefined
 };
 
-function readAssistantAgentReadinessLabel(readiness: AssistantAgentProviderReadiness): string {
-  return ASSISTANT_AGENT_READINESS_LABELS[readiness];
-}
-
 function FinderPlanPreviewSummary({ preview }: { preview: FinderPlanPreview }) {
   return (
     <div className="finder-plan-preview" aria-label="Finder plan preview">
@@ -482,12 +478,6 @@ function readPathPreview(filePath: string, rootPath: string): string {
   return filePath.startsWith(normalizedRoot)
     ? filePath.slice(normalizedRoot.length)
     : filePath.split("/").filter(Boolean).at(-1) ?? filePath;
-}
-
-function readMissingPermissionRows(permissions: PermissionSummary): typeof PERMISSION_ROWS {
-  return PERMISSION_ROWS.filter((permission) =>
-    BLOCKING_PERMISSION_STATES.includes(permissions[permission.key].state)
-  );
 }
 
 function readVisiblePetRect(rect: DOMRect): VisiblePetRect {
@@ -546,7 +536,9 @@ function getPermissionHealthCopy(
     };
   }
 
-  const missingRows = readMissingPermissionRows(permissions);
+  const missingRows = PERMISSION_ROWS.filter((permission) =>
+    BLOCKING_PERMISSION_STATES.includes(permissions[permission.key].state)
+  );
   if (missingRows.length > 0) {
     return {
       label: `${missingRows.length} 项授权待处理`,
@@ -1305,7 +1297,7 @@ export default function App() {
                       ))}
                     </div>
                     <div className="provider-status-card" aria-label="Background Agent 状态">
-                      <strong>{readAssistantAgentReadinessLabel(selectedAssistantAgentProvider.readiness)}</strong>
+                      <strong>{ASSISTANT_AGENT_READINESS_LABELS[selectedAssistantAgentProvider.readiness]}</strong>
                       <p>{selectedAssistantAgentProviderDetail}</p>
                       {selectedAssistantAgentProvider.lastError ? (
                         <p>{selectedAssistantAgentProvider.lastError}</p>
@@ -1455,7 +1447,7 @@ export default function App() {
                 onKeyDown={submitAssistantInputFromKeyboard}
               />
               <div className="assistant-input-actions">
-                <span>{assistantInputSubmitting ? "等待回复" : `${selectedAssistantAgentProvider.label} · ${readAssistantAgentReadinessLabel(selectedAssistantAgentProvider.readiness)}`}</span>
+                <span>{assistantInputSubmitting ? "等待回复" : `${selectedAssistantAgentProvider.label} · ${ASSISTANT_AGENT_READINESS_LABELS[selectedAssistantAgentProvider.readiness]}`}</span>
                 <button
                   type="submit"
                   aria-label="发送给 skfiy"
