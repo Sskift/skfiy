@@ -12,9 +12,9 @@ import App, {
 let emitTaskEvent: (event: TaskEvent) => void;
 const PET_LABEL = /skfiy codex-style pet/i;
 const ASSISTANT_PROVIDER_FIXTURES = [
-  ["codex", "Codex", "codex", "/opt/homebrew/bin/codex"],
-  ["claude-code", "Claude Code", "claude", "/opt/homebrew/bin/claude"],
-  ["hermes", "Hermes", "hermes", "/Users/tester/.local/bin/hermes"]
+  ["codex", "Codex", "codex"],
+  ["claude-code", "Claude Code", "claude"],
+  ["hermes", "Hermes", "hermes"]
 ] as const;
 
 function createDomRect(x: number, y: number, width = 90, height = 66): DOMRect {
@@ -44,14 +44,12 @@ function createAssistantAgentFixture(mode: AssistantAgentMode): AssistantAgentSe
       cwd: "/repo",
       timeoutMs: 45_000
     },
-    providers: ASSISTANT_PROVIDER_FIXTURES.map(([id, label, executablePath, resolvedExecutablePath]) => ({
+    providers: ASSISTANT_PROVIDER_FIXTURES.map(([id, label, executablePath]) => ({
       id,
       label,
       selected: mode === id,
       configured: true,
       executablePath,
-      executableSource: "default",
-      resolvedExecutablePath,
       readiness: "chat-ready"
     }))
   };

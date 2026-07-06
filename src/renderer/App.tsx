@@ -104,8 +104,6 @@ export interface AssistantAgentProviderState {
   selected: boolean;
   configured: boolean;
   executablePath?: string;
-  executableSource: "default" | "env";
-  resolvedExecutablePath?: string;
   readiness: AssistantAgentProviderReadiness;
   readinessDetail?: string;
   lastError?: string;
@@ -366,7 +364,6 @@ const DEFAULT_ASSISTANT_AGENT_SETTINGS_RESPONSE: AssistantAgentSettingsResponse 
       selected: true,
       configured: true,
       executablePath: "codex",
-      executableSource: "default",
       readiness: "unavailable"
     },
     {
@@ -375,7 +372,6 @@ const DEFAULT_ASSISTANT_AGENT_SETTINGS_RESPONSE: AssistantAgentSettingsResponse 
       selected: false,
       configured: true,
       executablePath: "claude",
-      executableSource: "default",
       readiness: "unavailable"
     },
     {
@@ -384,7 +380,6 @@ const DEFAULT_ASSISTANT_AGENT_SETTINGS_RESPONSE: AssistantAgentSettingsResponse 
       selected: false,
       configured: true,
       executablePath: "hermes",
-      executableSource: "default",
       readiness: "unavailable"
     }
   ]

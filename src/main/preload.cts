@@ -79,8 +79,6 @@ interface AssistantAgentProviderState {
   selected: boolean;
   configured: boolean;
   executablePath?: string;
-  executableSource: "default" | "env";
-  resolvedExecutablePath?: string;
   readiness: AssistantAgentProviderReadiness;
   readinessDetail?: string;
   lastError?: string;
@@ -394,11 +392,6 @@ function isAssistantAgentProviderState(value: unknown): value is AssistantAgentP
       state.executablePath === undefined
       || typeof state.executablePath === "string"
     )
-    && isAssistantAgentCliBinarySource(state.executableSource)
-    && (
-      state.resolvedExecutablePath === undefined
-      || typeof state.resolvedExecutablePath === "string"
-    )
     && isAssistantAgentProviderReadiness(state.readiness)
     && (
       state.readinessDetail === undefined
@@ -623,7 +616,6 @@ function createDefaultAssistantAgentSettingsResponse(): AssistantAgentSettingsRe
         selected: true,
         configured: true,
         executablePath: "codex",
-        executableSource: "default",
         readiness: "unavailable"
       },
       {
@@ -632,7 +624,6 @@ function createDefaultAssistantAgentSettingsResponse(): AssistantAgentSettingsRe
         selected: false,
         configured: true,
         executablePath: "claude",
-        executableSource: "default",
         readiness: "unavailable"
       },
       {
@@ -641,7 +632,6 @@ function createDefaultAssistantAgentSettingsResponse(): AssistantAgentSettingsRe
         selected: false,
         configured: true,
         executablePath: "hermes",
-        executableSource: "default",
         readiness: "unavailable"
       }
     ]
