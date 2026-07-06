@@ -144,7 +144,7 @@ function createSnapshot(): DashboardSnapshot {
       schemaVersion: 1,
       bind: { host: "127.0.0.1", port: 51234 },
       url: "http://127.0.0.1:51234/",
-      auth: { mode: "optional-token", tokenPrinted: false }
+      auth: { mode: "optional-token" }
     },
     runtimeHealth: {
       desktopSession: { state: "controllable" },

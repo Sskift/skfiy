@@ -22,16 +22,13 @@ function classifyDashboardSmokeState(state) {
     cliOutput?.command === "dashboard",
     cliOutput?.result === "running",
     cliOutput?.shouldOpen === false,
-    cliOutput?.tokenPrinted === false,
     Number.isInteger(cliOutput?.serverPid) && cliOutput.serverPid > 0,
     cliOutput?.auth?.mode === "optional-token",
-    cliOutput?.auth?.tokenPrinted === false,
     isLoopbackBind(cliOutput?.bind),
     cliOutput?.url === `http://127.0.0.1:${cliOutput?.bind?.port}/`,
     state?.descriptorResponse?.status === 200,
     descriptor?.url === cliOutput?.url,
     descriptor?.auth?.mode === "optional-token",
-    descriptor?.auth?.tokenPrinted === false,
     hasDashboardBuildIdentity(descriptor?.runtime?.buildIdentity),
     isLoopbackBind(descriptor?.bind),
     descriptor?.bind?.port === cliOutput?.bind?.port,
@@ -235,7 +232,6 @@ function assertDashboardSmokeReady() {
 function hasTokenLeak(parts) {
   return parts.some((part) => typeof part === "string" && (
     /token=/i.test(part)
-    || /"tokenPrinted"\s*:\s*true/i.test(part)
     || /"token"\s*:\s*"[^"]+"/i.test(part)
   ));
 }

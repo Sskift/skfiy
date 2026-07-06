@@ -660,7 +660,6 @@ export async function runSkfiyCli({
       ...(dashboardStatePath ? { statePath: dashboardStatePath } : {}),
       ...(dashboardStateError ? { stateWriteError: dashboardStateError } : {}),
       shouldOpen: !result.invocation.options.noOpen,
-      tokenPrinted: false,
       auth: descriptor.auth,
       descriptor,
       result: "running"

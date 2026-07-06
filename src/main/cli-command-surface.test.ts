@@ -1251,10 +1251,7 @@ describe("CLI command surface", () => {
       command: "dashboard",
       url: "http://127.0.0.1:51234/",
       statePath,
-      result: "running",
-      auth: {
-        tokenPrinted: false
-      }
+      result: "running"
     });
     rmSync(homeDir, { recursive: true, force: true });
   });
