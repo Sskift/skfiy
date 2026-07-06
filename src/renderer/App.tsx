@@ -567,31 +567,6 @@ function canStopTurn(status: TaskStatus): boolean {
   );
 }
 
-function canDismissTaskBubble(status: TaskStatus): boolean {
-  return (
-    status === "completed"
-    || status === "denied"
-    || status === "blocked"
-    || status === "failed"
-    || status === "cancelled"
-  );
-}
-
-function isAssistantConversationReplyEvent(
-  event: TaskEvent,
-  pendingPrompt: string | null
-): boolean {
-  return Boolean(pendingPrompt)
-    && !event.command
-    && (event.status === "completed" || event.status === "failed");
-}
-
-function readAssistantConversationReply(message: string | undefined, status: TaskStatus): string {
-  const fallback = status === "failed" ? "Background Agent 暂时不可用." : STATUS_COPY.completed.message;
-  const text = message?.trim() || fallback;
-  return text.replace(/^(?:Codex|Claude Code|Hermes):\s*/u, "").trim() || fallback;
-}
-
 function getDashboardStatusCopy(task: TaskView): {
   label: string;
   detail: string;
@@ -946,10 +921,9 @@ export default function App() {
 
   useEffect(() => {
     return api.onTaskEvent((event) => {
-      const assistantConversationReply = isAssistantConversationReplyEvent(
-        event,
-        pendingAssistantPromptRef.current
-      );
+      const assistantConversationReply = Boolean(pendingAssistantPromptRef.current)
+        && !event.command
+        && (event.status === "completed" || event.status === "failed");
 
       setTask({
         status: event.status,
@@ -958,12 +932,14 @@ export default function App() {
       });
 
       if (assistantConversationReply) {
+        const fallback = event.status === "failed" ? "Background Agent 暂时不可用." : STATUS_COPY.completed.message;
+        const replyText = (event.message?.trim() || fallback).replace(/^(?:Codex|Claude Code|Hermes):\s*/u, "").trim() || fallback;
         pendingAssistantPromptRef.current = null;
         setAssistantConversation((messages) => [
           ...messages.filter((message) => message.state !== "pending"),
           {
             role: "assistant",
-            text: readAssistantConversationReply(event.message, event.status),
+            text: replyText,
             ...(event.status === "failed" ? { state: "error" as const } : {})
           }
         ]);
@@ -1346,7 +1322,13 @@ export default function App() {
       return;
     }
 
-    if (canDismissTaskBubble(task.status)) {
+    if (
+      task.status === "completed"
+      || task.status === "denied"
+      || task.status === "blocked"
+      || task.status === "failed"
+      || task.status === "cancelled"
+    ) {
       setTask({
         status: "idle",
         message: STATUS_COPY.idle.message,
