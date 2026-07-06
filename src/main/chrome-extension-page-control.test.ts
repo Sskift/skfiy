@@ -40,7 +40,6 @@ function createConnectionIo(record: Record<string, unknown> | (() => string)): C
 
 function createReadyPageControlIo(overrides: Record<string, unknown> = {}): ChromeNativeHostIo {
   return createConnectionIo({
-    messageType: "skfiy.page.observe",
     requestId: "page-control-health-tab_activated-1",
     pageControl: {
       state: "ready"
@@ -218,7 +217,6 @@ describe("Chrome extension page control invoker", () => {
 
   it("maps readiness site-access blocks to an actionable page-control blocker", async () => {
     const result = await invokeFillPageControl(createConnectionIo({
-      requestId: "page-control-health-tab_activated-1",
       pageControl: {
         state: "blocked_by_chrome_host_permission",
         reason: "Missing optional Chrome host permission for https://allowed.example/*. Grant site access before page diagnostics or actions can run.",
@@ -246,8 +244,6 @@ describe("Chrome extension page control invoker", () => {
 
   it("maps stale target tab action payload to an actionable tab rediscovery blocker", async () => {
     const io = createConnectionIo({
-      messageType: "skfiy.page.observe",
-      requestId: "page-control-health-popup_wake-1",
       pageControl: {
         state: "unavailable",
         reason: "No tab with id: 42.",
@@ -286,7 +282,6 @@ describe("Chrome extension page control invoker", () => {
 
   it("maps skfiy host policy readiness blocks to an actionable page-control blocker", async () => {
     const io = createConnectionIo({
-      requestId: "page-control-health-tab_activated-1",
       pageControl: {
         state: "blocked_by_host_policy",
         reason: "Host policy has not allowed this page.",
@@ -467,8 +462,6 @@ describe("Chrome extension page control invoker", () => {
   it("opens tab discovery wake with a request id and verifies matching pageTabs payload", async () => {
     const opener = vi.fn(async () => undefined);
     const io = createConnectionIo({
-      messageType: "skfiy.page.observe",
-      requestId: "page-control-health-popup_wake-1",
       ...createLatestTabsCommand("tabs-discover-cli-test")
     });
 
@@ -496,8 +489,6 @@ describe("Chrome extension page control invoker", () => {
 
   it("rejects tab discovery payload from a different request id", async () => {
     const io = createConnectionIo({
-      messageType: "skfiy.page.observe",
-      requestId: "page-control-health-popup_wake-1",
       ...createLatestTabsCommand("tabs-discover-cli-stale")
     });
 
