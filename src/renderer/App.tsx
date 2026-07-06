@@ -493,19 +493,12 @@ function FinderPlanPreviewSummary({ preview }: { preview: FinderPlanPreview }) {
       <div className="finder-plan-moves">
         {preview.moveFiles.slice(0, 3).map((move) => (
           <em key={`${move.from}->${move.to}`}>
-            {formatFinderPreviewMove(move, preview.rootPath)}
+            {`${readPathPreview(move.from, preview.rootPath)} -> ${readPathPreview(move.to, preview.rootPath)}`}
           </em>
         ))}
       </div>
     </div>
   );
-}
-
-function formatFinderPreviewMove(
-  move: FinderPlanPreview["moveFiles"][number],
-  rootPath: string
-): string {
-  return `${readPathPreview(move.from, rootPath)} -> ${readPathPreview(move.to, rootPath)}`;
 }
 
 function readPathPreview(filePath: string, rootPath: string): string {
