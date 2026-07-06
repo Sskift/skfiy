@@ -125,19 +125,6 @@ function createPageTabsFixture(overrides: Record<string, unknown> = {}) {
 }
 
 describe("Chrome Native Messaging host plan", () => {
-  it("creates the Chrome native host manifest for the packaged skfiy CLI", () => {
-    expect(createChromeNativeHostManifest({
-      cliShimPath: CLI_SHIM_PATH,
-      extensionIds: [EXTENSION_ID]
-    })).toEqual({
-      name: CHROME_NATIVE_HOST_NAME,
-      description: "skfiy desktop Computer Use bridge",
-      path: CLI_SHIM_PATH,
-      type: "stdio",
-      allowed_origins: [EXTENSION_ORIGIN]
-    });
-  });
-
   it("rejects relative CLI paths because Chrome will launch the host directly", () => {
     expect(() => createChromeNativeHostManifest({
       cliShimPath: "dist/skfiy",
@@ -161,13 +148,20 @@ describe("Chrome Native Messaging host plan", () => {
       allowedOrigins: [EXTENSION_ORIGIN]
     });
 
-    expect(JSON.parse(io.files[MANIFEST_PATH])).toEqual(createManifest());
+    expect(JSON.parse(io.files[MANIFEST_PATH])).toEqual({
+      name: CHROME_NATIVE_HOST_NAME,
+      description: "skfiy desktop Computer Use bridge",
+      path: CLI_SHIM_PATH,
+      type: "stdio",
+      allowed_origins: [EXTENSION_ORIGIN]
+    });
   });
 
   it("reports installed, missing, and mismatched native host status", async () => {
     const manifest = createManifest();
+    const secondExtensionId = "bcdefghijklmnopabcdefghijklmnopa";
 
-    for (const [name, io, expected] of [
+    for (const [name, io, expected, extensionIds = [EXTENSION_ID]] of [
       [
         "installed",
         createIoWithCli({ [MANIFEST_PATH]: JSON.stringify(manifest) }),
@@ -197,30 +191,28 @@ describe("Chrome Native Messaging host plan", () => {
           state: "mismatched",
           reason: "Chrome Native Messaging host manifest does not match the current skfiy CLI."
         }
+      ],
+      [
+        "extension origin drift",
+        createIoWithCli({
+          [MANIFEST_PATH]: JSON.stringify({
+            ...manifest,
+            allowed_origins: [
+              EXTENSION_ORIGIN,
+              "chrome-extension://ponmlkjihgfedcbaponmlkjihgfedcba/"
+            ]
+          })
+        }),
+        {
+          state: "mismatched",
+          extensionIds: [EXTENSION_ID, secondExtensionId],
+          reason: "Chrome Native Messaging host manifest does not match the current skfiy CLI."
+        },
+        [EXTENSION_ID, secondExtensionId]
       ]
     ] as const) {
-      await expect(readHostStatus({ io }), name).resolves.toMatchObject(expected);
+      await expect(readHostStatus({ extensionIds: [...extensionIds], io }), name).resolves.toMatchObject(expected);
     }
-  });
-
-  it("reports native host manifest extension origin drift", async () => {
-    const secondExtensionId = "bcdefghijklmnopabcdefghijklmnopa";
-    const extraOrigin = "chrome-extension://ponmlkjihgfedcbaponmlkjihgfedcba/";
-    const manifest = createManifest();
-
-    await expect(readHostStatus({
-      extensionIds: [EXTENSION_ID, secondExtensionId],
-      io: createIoWithCli({
-        [MANIFEST_PATH]: JSON.stringify({
-          ...manifest,
-          allowed_origins: [EXTENSION_ORIGIN, extraOrigin]
-        })
-      })
-    })).resolves.toMatchObject({
-      state: "mismatched",
-      extensionIds: [EXTENSION_ID, secondExtensionId],
-      reason: "Chrome Native Messaging host manifest does not match the current skfiy CLI."
-    });
   });
 
   it("uninstalls the user-level manifest without touching the CLI shim", async () => {
