@@ -1,4 +1,4 @@
-import { classifyTerminalCommand } from "../../shared/risk-policy.js";
+import { classifyTerminalCommand, createBlockedRiskDecision } from "../../shared/risk-policy.js";
 import type { RiskDecision } from "../../shared/types.js";
 import { parseTerminalIntent } from "../../shared/terminal-intent.js";
 import { createDesktopSessionDiagnostics } from "../desktop-session-diagnostics.js";
@@ -90,7 +90,7 @@ export async function* runGhosttyCommandTask(
   const completionMarker = createCommandCompletionMarker();
   const executableCommand = createVerifiableTerminalCommand(command, completionMarker);
   const risk = classifyTerminalCommand(command);
-  const effectiveRisk = planned.ok ? risk : blockedDecision(planned.reason);
+  const effectiveRisk = planned.ok ? risk : createBlockedRiskDecision(planned.reason);
 
   yield {
     type: "started",
@@ -1037,14 +1037,6 @@ async function readDesktopSessionFailure(client: DesktopClient): Promise<string 
 
   const diagnostics = createDesktopSessionDiagnostics(await client.getDesktopSessionStatus());
   return diagnostics.state === "blocked" ? diagnostics.reason : undefined;
-}
-
-function blockedDecision(reason: string): RiskDecision {
-  return {
-    level: "blocked",
-    reason,
-    requiresApproval: true
-  };
 }
 
 function isAborted(signal: AbortSignal | undefined): boolean {

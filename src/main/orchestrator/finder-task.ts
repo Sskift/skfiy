@@ -15,6 +15,7 @@ import type {
 } from "../computer-use/types.js";
 import type { RiskDecision } from "../../shared/types.js";
 import { readErrorMessage as readGenericErrorMessage } from "../../shared/record-utils.js";
+import { createBlockedRiskDecision } from "../../shared/risk-policy.js";
 
 const FINDER_APP_NAME = "Finder";
 const FINDER_BUNDLE_ID = "com.apple.finder";
@@ -127,7 +128,7 @@ export async function* runFinderOrganizationTask(
   yield {
     type: "started",
     command,
-    risk: parsed.ok ? FINDER_ORGANIZATION_RISK : blockedDecision(parsed.reason)
+    risk: parsed.ok ? FINDER_ORGANIZATION_RISK : createBlockedRiskDecision(parsed.reason)
   };
 
   if (!parsed.ok) {
@@ -934,14 +935,6 @@ function resolveCurrentFinderFolder(selection: FinderSelectionResult | undefined
   return {
     ok: false,
     reason: "Finder current-folder organization needs a Finder window target path or one selected folder."
-  };
-}
-
-function blockedDecision(reason: string): RiskDecision {
-  return {
-    level: "blocked",
-    reason,
-    requiresApproval: true
   };
 }
 

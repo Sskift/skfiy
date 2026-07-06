@@ -68,6 +68,10 @@ export function classifyTerminalCommand(command: string): RiskDecision {
   return decision("medium", "Unrecognized commands require approval.", true);
 }
 
+export function createBlockedRiskDecision(reason: string): RiskDecision {
+  return decision("blocked", reason, true);
+}
+
 function decision(level: RiskLevel, reason: string, requiresApproval: boolean): RiskDecision {
   return { level, reason, requiresApproval };
 }
