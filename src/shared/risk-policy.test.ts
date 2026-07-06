@@ -57,15 +57,8 @@ describe("classifyTerminalCommand", () => {
     });
   });
 
-  it("blocks empty commands", () => {
-    expect(classifyTerminalCommand("   ")).toMatchObject({
-      level: "blocked",
-      requiresApproval: true
-    });
-  });
-
-  it.each(["ls\nmkdir demo", "pwd\ntouch x", "whoami\rcp a b", "ls\u0007"])(
-    "blocks control-character command injection in %j",
+  it.each(["   ", "ls\nmkdir demo", "pwd\ntouch x", "whoami\rcp a b", "ls\u0007"])(
+    "blocks unsafe command %j",
     (command) => {
       expect(classifyTerminalCommand(command)).toMatchObject({
         level: "blocked",
