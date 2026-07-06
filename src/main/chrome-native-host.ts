@@ -202,7 +202,7 @@ function createChromeNativeHostInstallPlan({
   homeDir,
   cliShimPath,
   extensionIds
-}: Omit<ChromeNativeHostCommandInput, "io">): {
+}: ChromeNativeHostCommandInput): {
   hostName: typeof CHROME_NATIVE_HOST_NAME;
   manifestPath: string;
   manifest: ChromeNativeHostManifest;
@@ -225,17 +225,9 @@ function createChromeNativeHostInstallPlan({
   };
 }
 
-export async function installChromeNativeHost({
-  homeDir,
-  cliShimPath,
-  extensionIds,
-  io = DEFAULT_CHROME_NATIVE_HOST_IO
-}: ChromeNativeHostCommandInput): Promise<ChromeNativeHostMutationResult> {
-  const plan = createChromeNativeHostInstallPlan({
-    homeDir,
-    cliShimPath,
-    extensionIds
-  });
+export async function installChromeNativeHost(input: ChromeNativeHostCommandInput): Promise<ChromeNativeHostMutationResult> {
+  const { cliShimPath, io = DEFAULT_CHROME_NATIVE_HOST_IO } = input;
+  const plan = createChromeNativeHostInstallPlan(input);
 
   if (!(await io.exists(cliShimPath))) {
     throw new Error(`skfiy CLI shim is missing at ${cliShimPath}. Run npm run build first.`);
@@ -253,17 +245,9 @@ export async function installChromeNativeHost({
   };
 }
 
-export async function uninstallChromeNativeHost({
-  homeDir,
-  cliShimPath,
-  extensionIds,
-  io = DEFAULT_CHROME_NATIVE_HOST_IO
-}: ChromeNativeHostCommandInput): Promise<ChromeNativeHostMutationResult> {
-  const plan = createChromeNativeHostInstallPlan({
-    homeDir,
-    cliShimPath,
-    extensionIds
-  });
+export async function uninstallChromeNativeHost(input: ChromeNativeHostCommandInput): Promise<ChromeNativeHostMutationResult> {
+  const { io = DEFAULT_CHROME_NATIVE_HOST_IO } = input;
+  const plan = createChromeNativeHostInstallPlan(input);
 
   await io.rm(plan.manifestPath);
 
@@ -274,17 +258,9 @@ export async function uninstallChromeNativeHost({
   };
 }
 
-export async function readChromeNativeHostStatus({
-  homeDir,
-  cliShimPath,
-  extensionIds,
-  io = DEFAULT_CHROME_NATIVE_HOST_IO
-}: ChromeNativeHostCommandInput): Promise<ChromeNativeHostStatus> {
-  const plan = createChromeNativeHostInstallPlan({
-    homeDir,
-    cliShimPath,
-    extensionIds
-  });
+export async function readChromeNativeHostStatus(input: ChromeNativeHostCommandInput): Promise<ChromeNativeHostStatus> {
+  const { cliShimPath, io = DEFAULT_CHROME_NATIVE_HOST_IO } = input;
+  const plan = createChromeNativeHostInstallPlan(input);
 
   if (!(await io.exists(cliShimPath))) {
     return createStatus(plan, "cli-missing", `skfiy CLI shim is missing at ${cliShimPath}.`);
