@@ -7,12 +7,9 @@ import {
   type ChromePageControlAccessStep
 } from "../shared/chrome-page-control";
 import {
-  readNestedString,
-  readNumber,
   readRecord,
   readString,
-  readStringArray,
-  titleize
+  readStringArray
 } from "./dashboard-model-utils";
 
 interface DashboardChromeHostPolicySummary {
@@ -56,6 +53,7 @@ export function readChromeControlState(snapshot: DashboardSnapshot): DashboardCh
   const contentScript = readRecord(pageControl?.contentScript);
   const chromeHostPermission = readRecord(pageControl?.chromeHostPermission);
   const chromeCapturePermission = readRecord(pageControl?.chromeCapturePermission);
+  const connection = readRecord(extension?.connection);
   const browserContext = readDashboardBrowserContextSummary(readRecord(extension?.browserContext), pageControl);
   const browserContextAccessSteps = readChromePageControlAccessSteps(pageControl);
   const state = readString(pageControl?.state) ?? "unknown";
@@ -63,11 +61,12 @@ export function readChromeControlState(snapshot: DashboardSnapshot): DashboardCh
     ? pageControl.capable
     : state === "ready";
   const host = readString(activeTab?.host) ?? "No active ordinary page";
-  const tabId = readNumber(activeTab?.tabId);
+  const activeTabId = activeTab?.tabId;
+  const tabId = typeof activeTabId === "number" && Number.isFinite(activeTabId) ? activeTabId : undefined;
   const extensionId = readChromeExtensionId(extension, nativeHost);
   const liveConnection = readString(extension?.liveConnection)
-    ?? readNestedString(extension ?? {}, ["connection", "liveConnection"])
-    ?? readNestedString(extension ?? {}, ["connection", "state"])
+    ?? readString(connection?.liveConnection)
+    ?? readString(connection?.state)
     ?? readString(extension?.state)
     ?? "unknown";
   const nativeHostState = readString(nativeHost?.state)
@@ -145,7 +144,7 @@ function readDashboardBrowserContextSummary(
 
   return {
     state,
-    label: title ?? url ?? titleize(state),
+    label: title ?? url ?? state.replaceAll("-", " ").replace(/\b\w/g, (char) => char.toUpperCase()),
     tone: state === "ready"
       ? "success"
       : state === "blocked"
