@@ -44,8 +44,8 @@ content-script state, and capture permission are ready for the target tab.
 ./dist/skfiy doctor --json --extension-id <extension-id>
 ```
 
-Use the extension popup on the target tab, or Dashboard > Browser > Open access
-page, when optional host or capture permission is missing.
+Use Dashboard > Browser > Open access page when optional host or capture
+permission is missing.
 
 ## Reset
 

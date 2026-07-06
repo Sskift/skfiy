@@ -42,8 +42,6 @@ describe("dashboard browser context status", () => {
     expect(nextAction).toContain(
       "Open Dashboard > Browser and click Open access page"
     );
-    expect(nextAction).toContain(
-      "Open the skfiy extension popup and click Grant https://mew.bytedance.net/* + <all_urls> and observe."
-    );
+    expect(nextAction).not.toContain("Open the skfiy extension popup");
   });
 });

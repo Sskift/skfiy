@@ -208,9 +208,6 @@ export function readChromePageControlOperatorNextAction(
     actions.push(
       `Open Dashboard > Browser and click Open access page, then click Grant ${chromePopupGrantOrigins.join(" + ")} and observe.`
     );
-    actions.push(
-      `Open the skfiy extension popup and click Grant ${chromePopupGrantOrigins.join(" + ")} and observe.`
-    );
   }
   if (actions.length === 0) {
     actions.push(fallbackAction);
