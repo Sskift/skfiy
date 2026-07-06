@@ -55,6 +55,8 @@ describe("parseTmuxPaneList", () => {
         windowName: "logs"
       }
     ]);
+    expect(parseTmuxPaneList("money-run-goal\t@4\t1\tzsh\t%4\t1\t1\t0\tzsh\t"))
+      .toMatchObject([{ id: "%4", title: "" }]);
   });
 });
 
@@ -206,27 +208,6 @@ describe("createTmuxSupervisionReport", () => {
         reason: "money-run-goal has 1 window, 1 pane, and no obvious block markers.",
         mutatesSession: false
       }
-    });
-  });
-
-  it("accepts tmux panes with an empty title field", () => {
-    expect(createTmuxSupervisionReport({
-      sessionName: "money-run-goal",
-      hasSession: true,
-      windowsOutput: "@4\t1\tzsh\t1\t1",
-      panesOutput: "money-run-goal\t@4\t1\tzsh\t%4\t1\t1\t0\tzsh\t",
-      paneTails: {
-        "%4": "Working (2m) · 1 background terminal running"
-      }
-    })).toMatchObject({
-      sessionName: "money-run-goal",
-      status: "observing",
-      panes: [
-        {
-          id: "%4",
-          title: ""
-        }
-      ]
     });
   });
 

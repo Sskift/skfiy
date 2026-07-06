@@ -199,8 +199,8 @@ describe("runFinderOrganizationTask", () => {
       for await (const _event of task) {
         // Drain the task after proving preview happens before mutation.
       }
-      await expect(readFile(path.join(rootPath, "Images", "photo.png"), "utf8"))
-        .resolves.toBe("image");
+      await expectOrganizedFixture(rootPath);
+      await expectOriginalFilesRemoved(rootPath);
     });
   });
 
@@ -221,18 +221,6 @@ describe("runFinderOrganizationTask", () => {
         reason: "Finder current-folder organization needs confirmation after plan preview."
       });
       expect(await readdir(rootPath)).toEqual(ORIGINAL_FIXTURE_FILES);
-    });
-  });
-
-  it("organizes a test folder after approval without deleting files", async () => {
-    await withFixture(async (rootPath) => {
-      const events = await collectEvents(
-        runFinderOrganizationTask(`整理 Finder 测试文件夹 ${rootPath}`, { approved: true })
-      );
-
-      expectCompleted(events);
-      await expectOrganizedFixture(rootPath);
-      await expectOriginalFilesRemoved(rootPath);
     });
   });
 
