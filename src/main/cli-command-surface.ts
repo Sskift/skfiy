@@ -131,11 +131,7 @@ type ChromeSetupGuideInput = {
   liveConnection: string;
   extensionIds: string[];
   cliShimPath?: string;
-  nativeHostReason?: string;
   hostPolicy?: ChromeHostPolicyState;
-  connectionPath?: string;
-  connectionState?: string;
-  connectionReason?: string;
 };
 
 interface NormalizeCliCommandOptions {
@@ -229,6 +225,10 @@ interface CreateCliOutputOptions {
 
 interface SkfiyCliIo {
   write: (chunk: string) => unknown;
+}
+
+function writeJsonOutput(stdout: SkfiyCliIo, output: unknown): void {
+  stdout.write(`${JSON.stringify(output, null, 2)}\n`);
 }
 
 interface StatusReaderInput {
@@ -679,7 +679,7 @@ export async function runSkfiyCli({
       dashboardStateError = "Home directory is required to record dashboard server state.";
     }
 
-    stdout.write(`${JSON.stringify({
+    writeJsonOutput(stdout, {
       schemaVersion: 1,
       command: "dashboard",
       generatedAt: dashboardGeneratedAt,
@@ -693,7 +693,7 @@ export async function runSkfiyCli({
       auth: descriptor.auth,
       descriptor,
       result: "running"
-    }, null, 2)}\n`);
+    });
 
     if (!result.invocation.options.noOpen) {
       await dashboardOpener(dashboard.url);
@@ -708,7 +708,7 @@ export async function runSkfiyCli({
     return 0;
   }
 
-  stdout.write(`${JSON.stringify(createCliOutput(result.invocation, { generatedAt }), null, 2)}\n`);
+  writeJsonOutput(stdout, createCliOutput(result.invocation, { generatedAt }));
   return 0;
 }
 
@@ -731,22 +731,22 @@ async function runPermissionSettingsOpenCli({
 
   try {
     await permissionSettingsOpener(url);
-    stdout.write(`${JSON.stringify(createPermissionSettingsOpenOutput({
+    writeJsonOutput(stdout, createPermissionSettingsOpenOutput({
       invocation,
       generatedAt: effectiveGeneratedAt,
       result: "opened"
-    }), null, 2)}\n`);
+    }));
     return 0;
   } catch (error) {
     const message = readErrorMessage(error);
 
     stderr.write(`${message}\n`);
-    stdout.write(`${JSON.stringify(createPermissionSettingsOpenOutput({
+    writeJsonOutput(stdout, createPermissionSettingsOpenOutput({
       invocation,
       generatedAt: effectiveGeneratedAt,
       result: "error",
       error: message
-    }), null, 2)}\n`);
+    }));
     return 1;
   }
 }
@@ -790,9 +790,11 @@ async function runStatusCli({
       ...sanitizeCliStatusForOutput(status)
     };
 
-    stdout.write(invocation.json
-      ? `${JSON.stringify(output, null, 2)}\n`
-      : formatStatusTextOutput(output));
+    if (invocation.json) {
+      writeJsonOutput(stdout, output);
+    } else {
+      stdout.write(formatStatusTextOutput(output));
+    }
     return 0;
   } catch (error) {
     return writeCliCommandError(invocation, generatedAt, stdout, stderr, error);
@@ -835,12 +837,12 @@ async function runDoctorCli({
       statusInput: input
     });
 
-    stdout.write(`${JSON.stringify({
+    writeJsonOutput(stdout, {
       schemaVersion: 1,
       command: "doctor",
       generatedAt: generatedAt ?? new Date().toISOString(),
       ...doctor
-    }, null, 2)}\n`);
+    });
     return 0;
   } catch (error) {
     return writeCliCommandError(invocation, generatedAt, stdout, stderr, error);
@@ -857,13 +859,13 @@ function writeCliCommandError(
   const message = readErrorMessage(error);
 
   stderr.write(`${message}\n`);
-  stdout.write(`${JSON.stringify({
+  writeJsonOutput(stdout, {
     schemaVersion: 1,
     command: invocation.path,
     generatedAt: generatedAt ?? new Date().toISOString(),
     result: "error",
     error: message
-  }, null, 2)}\n`);
+  });
   return 1;
 }
 
@@ -2092,11 +2094,7 @@ function createChromeExtensionAdapterStatus(
       liveConnection,
       extensionIds,
       cliShimPath,
-      nativeHostReason: readString(nativeHost.reason),
-      hostPolicy,
-      connectionPath: connection?.path,
-      connectionState: connection?.state,
-      connectionReason: connection?.reason
+      hostPolicy
     })
   });
   const withPageCapabilities = (extension: Record<string, unknown>) =>
@@ -2184,7 +2182,7 @@ function createChromeRecoveryNextAction(input: ChromeSetupGuideInput): string {
     return "Reset or repair the Chrome host policy before browser actions can run. Run `skfiy chrome policy reset`.";
   }
 
-  if ((input.connectionState ?? input.liveConnection) === "connected") {
+  if (input.liveConnection === "connected") {
     return `Chrome extension has recently connected to the native host. Run \`${formatCommandLine(verifyStatusCommand)}\`.`;
   }
 
@@ -2750,11 +2748,11 @@ async function runChromeNativeHostCli({
   stderr: SkfiyCliIo;
 }): Promise<number> {
   if (invocation.subcommand === "extension-info") {
-    stdout.write(`${JSON.stringify(createChromeExtensionInfoOutput({
+    writeJsonOutput(stdout, createChromeExtensionInfoOutput({
       invocation,
       generatedAt,
       rootDir
-    }), null, 2)}\n`);
+    }));
     return 0;
   }
 
@@ -2788,29 +2786,15 @@ async function runChromeNativeHostCli({
       extensionIds: invocation.options.extensionIds
     }, io);
     const extension = createChromeExtensionAdapterStatus(nativeHost, extensionConnection, hostPolicy);
-    const nextAction = createChromeRecoveryNextAction({
-      nativeHostState: nativeHost.state,
-      liveConnection: readString(extension.liveConnection) ?? readConnectionState(extensionConnection),
-      extensionIds: invocation.options.extensionIds,
-      cliShimPath: invocation.options.cliShimPath,
-      nativeHostReason: nativeHost.reason,
-      hostPolicy,
-      connectionPath: extensionConnection.path,
-      connectionState: extensionConnection.state,
-      connectionReason: extensionConnection.reason
-    });
 
-    stdout.write(`${JSON.stringify({
+    writeJsonOutput(stdout, {
       schemaVersion: 1,
       command: invocation.path,
       generatedAt: generatedAt ?? new Date().toISOString(),
       executesSystemMutation: false,
-      extension: {
-        ...extension,
-        nextAction
-      },
+      extension,
       nativeHost: sanitizeNativeHostStatusForOutput(nativeHost as unknown as Record<string, unknown>)
-    }, null, 2)}\n`);
+    });
     return 0;
   }
 
@@ -2892,13 +2876,13 @@ async function runChromeNativeHostCli({
         extensionIds: invocation.options.extensionIds,
         io
       });
-  stdout.write(`${JSON.stringify({
+  writeJsonOutput(stdout, {
     schemaVersion: 1,
     command: invocation.path,
     generatedAt: generatedAt ?? new Date().toISOString(),
     executesSystemMutation: true,
     ...nativeHostMutationResult
-  }, null, 2)}\n`);
+  });
   return 0;
 }
 
@@ -2908,7 +2892,7 @@ function writeChromeSubcommandResult(
   generatedAt: string | undefined,
   output: object & { result?: unknown }
 ): number {
-  stdout.write(`${JSON.stringify({ command: invocation.path, generatedAt: generatedAt ?? new Date().toISOString(), executesSystemMutation: true, ...output }, null, 2)}\n`);
+  writeJsonOutput(stdout, { command: invocation.path, generatedAt: generatedAt ?? new Date().toISOString(), executesSystemMutation: true, ...output });
   return output.result === "blocked" ? 1 : 0;
 }
 
@@ -2918,7 +2902,7 @@ function writeChromeSubcommandError(
   generatedAt: string | undefined,
   fields: Record<string, unknown>
 ): number {
-  stdout.write(`${JSON.stringify({ schemaVersion: 1, command: invocation.path, generatedAt: generatedAt ?? new Date().toISOString(), executesSystemMutation: true, result: "blocked", ...fields }, null, 2)}\n`);
+  writeJsonOutput(stdout, { schemaVersion: 1, command: invocation.path, generatedAt: generatedAt ?? new Date().toISOString(), executesSystemMutation: true, result: "blocked", ...fields });
   return 1;
 }
 
@@ -2948,13 +2932,13 @@ async function runChromeHostPolicyCli({
       io
     });
 
-    stdout.write(`${JSON.stringify({
+    writeJsonOutput(stdout, {
       schemaVersion: 1,
       command: invocation.path,
       generatedAt: generatedAt ?? new Date().toISOString(),
       executesSystemMutation: false,
       hostPolicy
-    }, null, 2)}\n`);
+    });
     return 0;
   }
 
@@ -2964,7 +2948,7 @@ async function runChromeHostPolicyCli({
       io
     });
 
-    stdout.write(`${JSON.stringify({
+    writeJsonOutput(stdout, {
       schemaVersion: 1,
       command: invocation.path,
       generatedAt: generatedAt ?? new Date().toISOString(),
@@ -2972,7 +2956,7 @@ async function runChromeHostPolicyCli({
       executesSystemMutation: true,
       result: "reset",
       hostPolicy
-    }, null, 2)}\n`);
+    });
     return 0;
   }
 
@@ -3001,7 +2985,7 @@ async function runChromeHostPolicyCli({
     io
   });
 
-  stdout.write(`${JSON.stringify({
+  writeJsonOutput(stdout, {
     schemaVersion: 1,
     command: invocation.path,
     generatedAt: generatedAt ?? new Date().toISOString(),
@@ -3011,7 +2995,7 @@ async function runChromeHostPolicyCli({
     action: invocation.options.action,
     host,
     hostPolicy
-  }, null, 2)}\n`);
+  });
   return 0;
 }
 
