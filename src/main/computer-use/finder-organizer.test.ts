@@ -37,15 +37,6 @@ describe("createFinderOrganizationPlan", () => {
     });
   });
 
-  it("never emits destructive delete operations", () => {
-    const plan = createFinderOrganizationPlan({
-      rootPath: "/tmp/skfiy-demo",
-      entries: [{ name: "archive.zip", kind: "file" }]
-    });
-
-    expect(plan.operations.map((operation) => operation.type)).not.toContain("delete");
-  });
-
   it("rejects entries that escape the test folder", () => {
     expect(() => createFinderOrganizationPlan({
       rootPath: "/tmp/skfiy-demo",

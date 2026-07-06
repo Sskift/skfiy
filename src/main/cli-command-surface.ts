@@ -525,38 +525,6 @@ function isSensitiveFieldName(value: string): boolean {
     .test(normalized);
 }
 
-function createPermissionSettingsOpenOutput({
-  invocation,
-  generatedAt,
-  result,
-  error
-}: {
-  invocation: Extract<CliCommandInvocation, { kind: "permissions-open" }>;
-  generatedAt: string;
-  result: "not-run" | "opened" | "error";
-  error?: string;
-}): Record<string, unknown> {
-  const targetDetails = PERMISSION_SETTINGS_TARGET_DETAILS[invocation.target];
-  const url = `${SYSTEM_SETTINGS_PRIVACY_PANE_URL_PREFIX}${targetDetails.anchor}`;
-
-  return {
-    schemaVersion: 1,
-    command: "permissions open",
-    generatedAt,
-    target: invocation.target,
-    executesSystemMutation: true,
-    result,
-    ...(error ? { error } : {}),
-    systemSettings: {
-      app: "System Settings",
-      pane: "Privacy & Security",
-      label: targetDetails.label,
-      anchor: targetDetails.anchor,
-      url
-    }
-  };
-}
-
 export async function runSkfiyCli({
   argv,
   rootDir,
@@ -728,25 +696,34 @@ async function runPermissionSettingsOpenCli({
   const effectiveGeneratedAt = generatedAt ?? new Date().toISOString();
   const targetDetails = PERMISSION_SETTINGS_TARGET_DETAILS[invocation.target];
   const url = `${SYSTEM_SETTINGS_PRIVACY_PANE_URL_PREFIX}${targetDetails.anchor}`;
+  const writeOutput = (result: "opened" | "error", error?: string) => {
+    writeJsonOutput(stdout, {
+      schemaVersion: 1,
+      command: "permissions open",
+      generatedAt: effectiveGeneratedAt,
+      target: invocation.target,
+      executesSystemMutation: true,
+      result,
+      ...(error ? { error } : {}),
+      systemSettings: {
+        app: "System Settings",
+        pane: "Privacy & Security",
+        label: targetDetails.label,
+        anchor: targetDetails.anchor,
+        url
+      }
+    });
+  };
 
   try {
     await permissionSettingsOpener(url);
-    writeJsonOutput(stdout, createPermissionSettingsOpenOutput({
-      invocation,
-      generatedAt: effectiveGeneratedAt,
-      result: "opened"
-    }));
+    writeOutput("opened");
     return 0;
   } catch (error) {
     const message = readErrorMessage(error);
 
     stderr.write(`${message}\n`);
-    writeJsonOutput(stdout, createPermissionSettingsOpenOutput({
-      invocation,
-      generatedAt: effectiveGeneratedAt,
-      result: "error",
-      error: message
-    }));
+    writeOutput("error", message);
     return 1;
   }
 }
