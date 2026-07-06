@@ -65,6 +65,9 @@ describe("assistant agent provider", () => {
     });
   }
 
+  const mockProviderReply = (stdout: string) =>
+    vi.fn<AssistantAgentProcessRunner>().mockResolvedValue({ stdout, stderr: "" });
+
   it("defaults the pet background agent to Codex", () => {
     expect(readInitialAssistantAgentSettings({})).toEqual({
       mode: "codex",
@@ -272,8 +275,7 @@ describe("assistant agent provider", () => {
     ["claude-code", "Claude Code"] as const,
     ["hermes", "Hermes"] as const
   ])("injects skfiy-owned identity during real %s turns", async (mode, label) => {
-    const runProcess = vi.fn<AssistantAgentProcessRunner>()
-      .mockResolvedValue({ stdout: "我是 skfiy。", stderr: "" });
+    const runProcess = mockProviderReply("我是 skfiy。");
 
     await runTurn(
       "你是谁",
@@ -364,7 +366,7 @@ describe("assistant agent provider", () => {
   });
 
   it("runs the configured provider and trims its response", async () => {
-    const runProcess = vi.fn(async () => ({ stdout: "  agent reply\n", stderr: "" }));
+    const runProcess = mockProviderReply("  agent reply\n");
 
     await expect(runTurn("hello", runProcess, "turn-provider")).resolves.toMatchObject({
       id: "turn-provider",
@@ -387,7 +389,7 @@ describe("assistant agent provider", () => {
 
   it("treats desktop-sounding user text as chat unless the provider requests Computer Use", async () => {
     const command = "在 Ghostty 执行 pwd";
-    const runProcess = vi.fn(async () => ({ stdout: "agent reply", stderr: "" }));
+    const runProcess = mockProviderReply("agent reply");
 
     await expect(runTurn(command, runProcess, "turn-desktop")).resolves.toMatchObject({
       id: "turn-desktop",
@@ -403,10 +405,9 @@ describe("assistant agent provider", () => {
 
   it("records planned Computer Use state only from a structured provider intent", async () => {
     const command = "在 Ghostty 执行 pwd";
-    const runProcess = vi.fn(async () => ({
-      stdout: createComputerUseIntentReply("我会通过 skfiy 请求受控的 Computer Use。", command),
-      stderr: ""
-    }));
+    const runProcess = mockProviderReply(
+      createComputerUseIntentReply("我会通过 skfiy 请求受控的 Computer Use。", command)
+    );
 
     await expect(runTurn(command, runProcess, "turn-desktop")).resolves.toMatchObject({
       id: "turn-desktop",
@@ -468,10 +469,7 @@ describe("assistant agent provider", () => {
     route,
     turnId
   }) => {
-    const runProcess = vi.fn(async () => ({
-      stdout: createComputerUseIntentReply(message, command),
-      stderr: ""
-    }));
+    const runProcess = mockProviderReply(createComputerUseIntentReply(message, command));
 
     await expect(runTurn(command, runProcess, turnId)).resolves.toMatchObject({
       id: turnId,
