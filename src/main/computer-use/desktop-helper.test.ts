@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DesktopHelperClient } from "./desktop-helper";
-import type { DesktopExecutableAction, DesktopHelperProcessResult, ProcessRunner } from "./types";
+import type { DesktopHelperProcessResult, ProcessRunner } from "./types";
 
 const HELPER_PATH = "/tmp/skfiy-helper";
 const FINDER_FIXTURE_PATH = "/tmp/f";
@@ -454,6 +454,16 @@ describe("DesktopHelperClient", () => {
       },
       call: (client: DesktopHelperClient) => client.click(1, 2),
       message: "Desktop helper command failed (click) with exit code 1: Accessibility permission is required for this action."
+    },
+    {
+      name: "invalid JSON",
+      response: {
+        stdout: "not-json",
+        stderr: "",
+        exitCode: 0
+      },
+      call: (client: DesktopHelperClient) => client.listApps(),
+      message: "Desktop helper returned invalid JSON for list-apps: not-json"
     }
   ])("throws useful errors for $name", async ({ response, call, message }) => {
     const { client } = createClientWithResponses([response]);
@@ -461,52 +471,26 @@ describe("DesktopHelperClient", () => {
     await expect(call(client)).rejects.toThrow(message);
   });
 
-  it("throws useful errors for invalid JSON responses", async () => {
-    const { client } = createClientWithResponses([
-      {
-        stdout: "not-json",
-        stderr: "",
-        exitCode: 0
-      }
-    ]);
-
-    await expect(client.listApps()).rejects.toThrow(
-      "Desktop helper returned invalid JSON for list-apps: not-json"
-    );
-  });
-
-  it("rejects invalid action inputs before invoking the helper", async () => {
+  it("rejects invalid inputs before invoking the helper", async () => {
     const { calls, client } = createClientWithResponses([]);
-    const cases: Array<[DesktopExecutableAction, string]> = [
-      [{ type: "click", x: Number.NaN, y: 1 }, "x must be a finite number"],
-      [{ type: "type_text", text: "" }, "text must be a non-empty string"],
-      [{ type: "screenshot", outputPath: "" }, "outputPath must be a non-empty string"],
-      [{ type: "activate_app", bundleId: "" }, "bundleId must be a non-empty string"],
-      [{ type: "press_key", key: "" }, "key must be a non-empty string"],
-      [{
+    const cases: Array<[() => Promise<unknown>, string]> = [
+      [() => client.executeAction({ type: "click", x: Number.NaN, y: 1 }), "x must be a finite number"],
+      [() => client.executeAction({ type: "type_text", text: "" }), "text must be a non-empty string"],
+      [() => client.executeAction({ type: "screenshot", outputPath: "" }), "outputPath must be a non-empty string"],
+      [() => client.executeAction({ type: "activate_app", bundleId: "" }), "bundleId must be a non-empty string"],
+      [() => client.executeAction({ type: "press_key", key: "" }), "key must be a non-empty string"],
+      [() => client.executeAction({
         type: "observe_app",
         bundleId: "com.mitchellh.ghostty",
         screenshotOutputPath: ""
-      }, "screenshotOutputPath must be a non-empty string"],
-      [{ type: "hotkey", key: "space", modifiers: [] }, "modifiers must include at least one modifier"],
-      [{ type: "scroll", deltaX: Number.NaN, deltaY: 1 }, "deltaX must be a finite number"],
-      [{
+      }), "screenshotOutputPath must be a non-empty string"],
+      [() => client.executeAction({ type: "hotkey", key: "space", modifiers: [] }), "modifiers must include at least one modifier"],
+      [() => client.executeAction({ type: "scroll", deltaX: Number.NaN, deltaY: 1 }), "deltaX must be a finite number"],
+      [() => client.executeAction({
         type: "drag",
         from: { x: 0, y: Number.NaN },
         to: { x: 1, y: 1 }
-      }, "from.y must be a finite number"]
-    ];
-
-    for (const [action, message] of cases) {
-      await expect(client.executeAction(action)).rejects.toThrow(message);
-    }
-
-    expect(calls).toEqual([]);
-  });
-
-  it("rejects invalid helper method inputs before invoking the helper", async () => {
-    const { calls, client } = createClientWithResponses([]);
-    const cases: Array<[() => Promise<unknown>, string]> = [
+      }), "from.y must be a finite number"],
       [() => client.ocrImage(""), "inputPath must be a non-empty string"],
       [() => client.selectInputSource(""), "sourceId must be a non-empty string"],
       [() => client.pressShortcut("", ["control"]), "key must be a non-empty string"],
