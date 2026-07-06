@@ -251,6 +251,10 @@ async function runChromeStatusWithFiles(files: Record<string, string>) {
   });
 }
 
+function createCliFiles(files: Record<string, string> = {}): Record<string, string> {
+  return { [REPO_CLI_PATH]: "#!/usr/bin/env node\n", ...files };
+}
+
 function createConnectedChromeExtensionConnection(overrides: Record<string, unknown> = {}) {
   return {
     state: "connected" as const,
@@ -915,15 +919,10 @@ describe("CLI command surface", () => {
   });
 
   it("runs chrome native host install through injected filesystem", async () => {
-    const files: Record<string, string> = {
-      [REPO_CLI_PATH]: "#!/usr/bin/env node\n"
-    };
-    const base = {
+    const installRun = await runCliJson({
       argv: chromeArgv("install-host"),
-      chromeNativeHostIo: createMemoryChromeIo(files)
-    };
-
-    const installRun = await runCliJson(base);
+      chromeNativeHostIo: createMemoryChromeIo(createCliFiles())
+    });
     expect(installRun.output).toMatchObject({
       command: "chrome install-host",
       result: "installed",
@@ -1106,13 +1105,7 @@ describe("CLI command surface", () => {
   });
 
   it("runs chrome host policy set through injected filesystem", async () => {
-    const files: Record<string, string> = {};
-    const base = {
-      chromeNativeHostIo: createMemoryChromeIo(files)
-    };
-
     const setRun = await runCliJson({
-      ...base,
       argv: [
         "chrome",
         "policy",
@@ -1122,7 +1115,8 @@ describe("CLI command surface", () => {
         "--action",
         "always-allow",
         "--json"
-      ]
+      ],
+      chromeNativeHostIo: createMemoryChromeIo({})
     });
     expect(setRun.output).toMatchObject({
       command: "chrome policy set",
@@ -1162,11 +1156,10 @@ describe("CLI command surface", () => {
   });
 
   it("reports Chrome extension adapter state from native host status", async () => {
-    const files: Record<string, string> = {
-      [REPO_CLI_PATH]: "#!/usr/bin/env node\n",
+    const files = createCliFiles({
       [CHROME_NATIVE_HOST_MANIFEST_PATH]: createChromeNativeHostManifestFixture(),
       [CHROME_HOST_POLICY_PATH]: createChromeHostPolicyStateFile()
-    };
+    });
     const { output } = await runChromeStatusWithFiles(files);
 
     expect(output).toMatchObject({
@@ -1185,8 +1178,7 @@ describe("CLI command surface", () => {
   });
 
   it("reports a connected Chrome extension adapter from a fresh native-message heartbeat", async () => {
-    const files: Record<string, string> = {
-      [REPO_CLI_PATH]: "#!/usr/bin/env node\n",
+    const files = createCliFiles({
       [CHROME_NATIVE_HOST_MANIFEST_PATH]: createChromeNativeHostManifestFixture(),
       [CHROME_EXTENSION_HEARTBEAT_PATH]: JSON.stringify({
         schemaVersion: 1,
@@ -1197,7 +1189,7 @@ describe("CLI command surface", () => {
         requestId: "request-heartbeat",
         pageControl: createReadyPageControl()
       })
-    };
+    });
     const { output } = await runChromeStatusWithFiles(files);
 
     expect(output).toMatchObject({

@@ -1,5 +1,4 @@
 import { classifyTerminalCommand, createBlockedRiskDecision } from "../../shared/risk-policy.js";
-import type { RiskDecision } from "../../shared/types.js";
 import { parseTerminalIntent } from "../../shared/terminal-intent.js";
 import { createDesktopSessionDiagnostics } from "../desktop-session-diagnostics.js";
 import {
