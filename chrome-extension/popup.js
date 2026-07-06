@@ -12,6 +12,41 @@ import {
 
 const DEFAULT_POLICY_LABEL = "Ask by default";
 const SENSITIVE_PAUSE_LABEL = "Sensitive content pause";
+const HOST_POLICY_REASON_LABELS = Object.freeze({
+  active_tab_unavailable: "Active tab unavailable",
+  blocked_host: "Blocked host",
+  default_policy: "Default policy",
+  host_allowed: "Host allowed",
+  missing_host: "Missing host"
+});
+const SYNC_STATE_LABELS = Object.freeze({
+  error: "Error",
+  synced: "Synced",
+  syncing: "Syncing"
+});
+const BRIDGE_STATE_LABELS = Object.freeze({
+  connected: "Connected",
+  connecting: "Connecting",
+  unavailable: "Unavailable",
+  unknown: "Unknown"
+});
+const SYNC_SOURCE_LABELS = Object.freeze({
+  local_storage: "Local storage",
+  native_host: "Native host"
+});
+const POLICY_STATE_LABELS = Object.freeze({
+  configured: "Configured",
+  default: "Default",
+  invalid: "Invalid"
+});
+const CONNECTION_LABELS = Object.freeze({
+  connected: "Synced with skfiy app",
+  connecting: "Syncing with skfiy app",
+  error: "skfiy app unavailable",
+  synced: "Synced with skfiy app",
+  syncing: "Syncing with skfiy app",
+  unavailable: "skfiy app unavailable"
+});
 
 let pendingHostPermissionOrigins = [];
 
@@ -37,94 +72,6 @@ function labelForPolicy(policy, host) {
     return "Allowed this turn";
   }
   return DEFAULT_POLICY_LABEL;
-}
-
-function formatPolicyReason(hostPolicy) {
-  switch (hostPolicy?.reason) {
-    case "host_allowed":
-      return "Host allowed";
-    case "blocked_host":
-      return "Blocked host";
-    case "default_policy":
-      return "Default policy";
-    case "missing_host":
-      return "Missing host";
-    case "active_tab_unavailable":
-      return "Active tab unavailable";
-    default:
-      return hostPolicy?.reason || "Unknown";
-  }
-}
-
-function formatSyncState(state) {
-  switch (state) {
-    case "synced":
-      return "Synced";
-    case "syncing":
-      return "Syncing";
-    case "error":
-      return "Error";
-    default:
-      return "Unknown";
-  }
-}
-
-function formatConnection(syncStatus, nativeHost = {}) {
-  switch (nativeHost.connectionState ?? syncStatus?.state) {
-    case "connected":
-    case "synced":
-      return "Synced with skfiy app";
-    case "connecting":
-    case "syncing":
-      return "Syncing with skfiy app";
-    case "unavailable":
-    case "error":
-      return "skfiy app unavailable";
-    default:
-      return "Waiting for skfiy app";
-  }
-}
-
-function formatBridgeState(nativeHost = {}, syncStatus = {}) {
-  switch (nativeHost.bridgeState ?? syncStatus?.nativeBridgeState) {
-    case "connected":
-      return "Connected";
-    case "connecting":
-      return "Connecting";
-    case "unavailable":
-      return "Unavailable";
-    case "unknown":
-      return "Unknown";
-    default:
-      return nativeHost.bridgeState ?? syncStatus?.nativeBridgeState ?? "Unknown";
-  }
-}
-
-function formatLaunchOrigin(nativeHost = {}, syncStatus = {}) {
-  return nativeHost.launchOrigin ?? syncStatus?.nativeLaunchOrigin ?? "Not observed";
-}
-
-function formatSource(source) {
-  if (source === "native_host") {
-    return "Native host";
-  }
-  if (source === "local_storage") {
-    return "Local storage";
-  }
-  return source || "Unknown";
-}
-
-function formatPolicyState(state) {
-  switch (state) {
-    case "configured":
-      return "Configured";
-    case "default":
-      return "Default";
-    case "invalid":
-      return "Invalid";
-    default:
-      return "Unknown";
-  }
 }
 
 function formatHeartbeat(heartbeat, syncStatus = {}) {
@@ -169,13 +116,6 @@ function formatCapabilities(capabilities) {
     .map(([, label]) => label);
 
   return labels.length > 0 ? labels.join(", ") : "None";
-}
-
-function formatManifestVersion(extension) {
-  if (extension?.manifestVersion) {
-    return `MV${extension.manifestVersion}`;
-  }
-  return "Unknown";
 }
 
 function formatHostPermission(permission) {
@@ -514,13 +454,19 @@ function applySyncStatus(syncStatus, diagnostics) {
   document.getElementById("extension-version").textContent =
     diagnostics?.extension?.version ? `v${diagnostics.extension.version}` : "Unknown";
   document.getElementById("extension-manifest-version").textContent =
-    formatManifestVersion(diagnostics?.extension);
+    diagnostics?.extension?.manifestVersion ? `MV${diagnostics.extension.manifestVersion}` : "Unknown";
   document.getElementById("extension-capabilities").textContent =
     formatCapabilities(diagnostics?.capabilities);
-  document.getElementById("connection-status").textContent = formatConnection(syncStatus, nativeHost);
-  document.getElementById("native-bridge-state").textContent = formatBridgeState(nativeHost, syncStatus);
-  document.getElementById("native-launch-origin").textContent = formatLaunchOrigin(nativeHost, syncStatus);
-  document.getElementById("host-policy-reason").textContent = formatPolicyReason(currentTab.hostPolicy);
+  const connectionState = nativeHost.connectionState ?? syncStatus?.state;
+  document.getElementById("connection-status").textContent =
+    CONNECTION_LABELS[connectionState] ?? "Waiting for skfiy app";
+  const bridgeState = nativeHost.bridgeState ?? syncStatus?.nativeBridgeState;
+  document.getElementById("native-bridge-state").textContent =
+    BRIDGE_STATE_LABELS[bridgeState] ?? bridgeState ?? "Unknown";
+  document.getElementById("native-launch-origin").textContent =
+    nativeHost.launchOrigin ?? syncStatus?.nativeLaunchOrigin ?? "Not observed";
+  document.getElementById("host-policy-reason").textContent =
+    HOST_POLICY_REASON_LABELS[currentTab.hostPolicy?.reason] ?? currentTab.hostPolicy?.reason ?? "Unknown";
   document.getElementById("chrome-host-permission").textContent =
     formatHostPermission(currentTab.chromeHostPermission);
   applyGrantSiteAccessState(currentTab);
@@ -530,13 +476,14 @@ function applySyncStatus(syncStatus, diagnostics) {
     formatPageControlReadiness(readPageControlDiagnostics(diagnostics));
   applyInteractionSummary(syncStatus, diagnostics);
   applyPageDiagnostics(diagnostics, undefined, currentTab.host);
-  document.getElementById("native-host-policy-state").textContent = formatPolicyState(
-    nativeHost.policyState ?? syncStatus?.nativeHostPolicyState ?? syncStatus?.hostPolicyState
-  );
-  document.getElementById("policy-sync-state").textContent = formatSyncState(syncStatus?.state);
+  const policyState = nativeHost.policyState ?? syncStatus?.nativeHostPolicyState ?? syncStatus?.hostPolicyState;
+  document.getElementById("native-host-policy-state").textContent =
+    POLICY_STATE_LABELS[policyState] ?? "Unknown";
+  document.getElementById("policy-sync-state").textContent = SYNC_STATE_LABELS[syncStatus?.state] ?? "Unknown";
   document.getElementById("native-heartbeat").textContent =
     formatHeartbeat(undefined, syncStatus);
-  document.getElementById("policy-sync-source").textContent = formatSource(syncStatus?.source);
+  document.getElementById("policy-sync-source").textContent =
+    SYNC_SOURCE_LABELS[syncStatus?.source] ?? syncStatus?.source ?? "Unknown";
   document.getElementById("policy-sync-entry-count").textContent = String(syncStatus?.entryCount ?? 0);
   document.getElementById("policy-sync-updated-at").textContent = formatUpdatedAt(syncStatus?.updatedAt);
 
