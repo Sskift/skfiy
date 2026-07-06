@@ -1180,12 +1180,12 @@ describe("Chrome extension background policy sync", () => {
           {
             id: 41,
             windowId: 7,
-            url: "http://127.0.0.1:60329/?fixture=page-control"
+            url: "http://127.0.0.1:60329/?sample=page-control"
           },
           {
             id: 42,
             windowId: 7,
-            url: "http://127.0.0.1:63852/?fixture=page-control"
+            url: "http://127.0.0.1:63852/?sample=page-control"
           }
         ]
       });

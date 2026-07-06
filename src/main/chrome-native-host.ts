@@ -42,16 +42,6 @@ export interface ChromeNativeHostManifest {
   allowed_origins: string[];
 }
 
-export interface ChromeNativeHostInstallPlanInput extends ChromeNativeHostManifestInput {
-  homeDir: string;
-}
-
-export interface ChromeNativeHostInstallPlan {
-  hostName: typeof CHROME_NATIVE_HOST_NAME;
-  manifestPath: string;
-  manifest: ChromeNativeHostManifest;
-}
-
 export interface ChromeNativeHostIo {
   exists: (targetPath: string) => boolean | Promise<boolean>;
   mkdir: (targetPath: string) => Promise<void>;
@@ -61,7 +51,8 @@ export interface ChromeNativeHostIo {
   rm: (targetPath: string) => Promise<void>;
 }
 
-export interface ChromeNativeHostCommandInput extends ChromeNativeHostInstallPlanInput {
+export interface ChromeNativeHostCommandInput extends ChromeNativeHostManifestInput {
+  homeDir: string;
   io?: ChromeNativeHostIo;
 }
 
@@ -211,7 +202,11 @@ function createChromeNativeHostInstallPlan({
   homeDir,
   cliShimPath,
   extensionIds
-}: ChromeNativeHostInstallPlanInput): ChromeNativeHostInstallPlan {
+}: Omit<ChromeNativeHostCommandInput, "io">): {
+  hostName: typeof CHROME_NATIVE_HOST_NAME;
+  manifestPath: string;
+  manifest: ChromeNativeHostManifest;
+} {
   return {
     hostName: CHROME_NATIVE_HOST_NAME,
     manifestPath: path.join(
@@ -800,7 +795,7 @@ export async function handleChromeNativeBridgeMessage(
 }
 
 function createStatus(
-  plan: ChromeNativeHostInstallPlan,
+  plan: ReturnType<typeof createChromeNativeHostInstallPlan>,
   state: ChromeNativeHostStatus["state"],
   reason: string
 ): ChromeNativeHostStatus {

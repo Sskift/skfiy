@@ -27,35 +27,18 @@ const HOME_DIR = "/Users/tester";
 const CLI_SHIM_PATH = "/repo/dist/skfiy";
 const CLI_SHIM = "#!/usr/bin/env node\n";
 const READY_PAGE_CONTROL = { state: "ready" };
-const PAGE_OBSERVATION_FIXTURE = {
-  title: "skfiy page control fixture",
+const PAGE_OBSERVATION_SAMPLE = {
+  title: "skfiy page control sample",
   url: "http://127.0.0.1:63852/"
 };
 const MANIFEST_PATH =
   `${HOME_DIR}/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.sskift.skfiy.json`;
-
-function createManifest(extensionIds = [EXTENSION_ID]) {
-  return createChromeNativeHostManifest({
-    cliShimPath: CLI_SHIM_PATH,
-    extensionIds
-  });
-}
 
 function createIoWithCli(files: Record<string, string> = {}) {
   return createMemoryChromeIo({
     [CLI_SHIM_PATH]: CLI_SHIM,
     ...files
   });
-}
-
-function readHostStatus({
-  io,
-  extensionIds = [EXTENSION_ID]
-}: {
-  io: Parameters<typeof readChromeNativeHostStatus>[0]["io"];
-  extensionIds?: string[];
-}) {
-  return readChromeNativeHostStatus({ homeDir: HOME_DIR, cliShimPath: CLI_SHIM_PATH, extensionIds, io });
 }
 
 function readConnectionStatus(
@@ -109,7 +92,7 @@ async function runFramedNativeHost(
   return { stdout, heartbeats };
 }
 
-function createPageTabsFixture(overrides: Record<string, unknown> = {}) {
+function createPageTabsSample(overrides: Record<string, unknown> = {}) {
   return {
     result: "passed",
     tabs: [
@@ -163,7 +146,10 @@ describe("Chrome Native Messaging host plan", () => {
   });
 
   it("reports installed, missing, and mismatched native host status", async () => {
-    const manifest = createManifest();
+    const manifest = createChromeNativeHostManifest({
+      cliShimPath: CLI_SHIM_PATH,
+      extensionIds: [EXTENSION_ID]
+    });
     const secondExtensionId = "bcdefghijklmnopabcdefghijklmnopa";
 
     for (const [name, io, expected, extensionIds = [EXTENSION_ID]] of [
@@ -216,7 +202,12 @@ describe("Chrome Native Messaging host plan", () => {
         [EXTENSION_ID, secondExtensionId]
       ]
     ] as const) {
-      await expect(readHostStatus({ extensionIds: [...extensionIds], io }), name).resolves.toMatchObject(expected);
+      await expect(readChromeNativeHostStatus({
+        homeDir: HOME_DIR,
+        cliShimPath: CLI_SHIM_PATH,
+        extensionIds: [...extensionIds],
+        io
+      }), name).resolves.toMatchObject(expected);
     }
   });
 
@@ -298,7 +289,7 @@ describe("Chrome Native Messaging host plan", () => {
         observedAt: "2026-06-21T12:00:00.000Z",
         messageType: "skfiy.tabs.discover",
         requestId: "tabs-discover-native-1",
-        pageTabs: createPageTabsFixture({ visibleText: "must be dropped" })
+        pageTabs: createPageTabsSample({ visibleText: "must be dropped" })
       },
       expected: {
         requestId: "tabs-discover-native-1",
@@ -521,7 +512,7 @@ describe("Chrome Native Messaging bridge runtime", () => {
       payload: {
         currentTab: true,
         pageControl: READY_PAGE_CONTROL,
-        pageObservation: PAGE_OBSERVATION_FIXTURE
+        pageObservation: PAGE_OBSERVATION_SAMPLE
       }
     });
     const { stdout, heartbeats } = await runFramedNativeHost(
@@ -539,7 +530,7 @@ describe("Chrome Native Messaging bridge runtime", () => {
       requestId: "request-framed",
       result: "accepted",
       pageControl: READY_PAGE_CONTROL,
-      pageObservation: PAGE_OBSERVATION_FIXTURE
+      pageObservation: PAGE_OBSERVATION_SAMPLE
     })]);
   });
 
@@ -618,7 +609,7 @@ describe("Chrome Native Messaging bridge runtime", () => {
       type: "skfiy.tabs.discover",
       requestId: "request-tabs",
       payload: {
-        pageTabs: createPageTabsFixture()
+        pageTabs: createPageTabsSample()
       }
     });
     const { stdout, heartbeats } = await runFramedNativeHost([tabsFrame]);
@@ -629,7 +620,7 @@ describe("Chrome Native Messaging bridge runtime", () => {
         messageType: "skfiy.tabs.discover",
         requestId: "request-tabs",
         result: "accepted",
-        pageTabs: createPageTabsFixture()
+        pageTabs: createPageTabsSample()
       })
     ]);
   });
