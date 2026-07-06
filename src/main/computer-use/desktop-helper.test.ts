@@ -417,37 +417,30 @@ describe("DesktopHelperClient", () => {
     });
   });
 
-  it("throws useful errors when the helper exits non-zero", async () => {
-    const { client } = createClientWithResponses([
-      {
+  it.each([
+    {
+      name: "non-zero stderr",
+      response: {
         stdout: "",
         stderr: "Accessibility permission denied",
         exitCode: 13
-      }
-    ]);
-
-    await expect(client.click(1, 2)).rejects.toThrow(
-      "Desktop helper command failed (click) with exit code 13: Accessibility permission denied"
-    );
-  });
-
-  it("explains screenshot permission failures when screencapture exits silently", async () => {
-    const { client } = createClientWithResponses([
-      {
+      },
+      call: (client: DesktopHelperClient) => client.click(1, 2),
+      message: "Desktop helper command failed (click) with exit code 13: Accessibility permission denied"
+    },
+    {
+      name: "silent screenshot permission failure",
+      response: {
         stdout: "",
         stderr: "",
         exitCode: 1
-      }
-    ]);
-
-    await expect(client.screenshot("/tmp/shot.png")).rejects.toThrow(
-      "Desktop helper command failed (screenshot) with exit code 1: Screen Recording permission is required"
-    );
-  });
-
-  it("throws useful errors from helper error envelopes", async () => {
-    const { client } = createClientWithResponses([
-      {
+      },
+      call: (client: DesktopHelperClient) => client.screenshot("/tmp/shot.png"),
+      message: "Desktop helper command failed (screenshot) with exit code 1: Screen Recording permission is required"
+    },
+    {
+      name: "helper error envelope",
+      response: {
         stdout: JSON.stringify({
           ok: false,
           command: "click",
@@ -458,12 +451,14 @@ describe("DesktopHelperClient", () => {
         }),
         stderr: "",
         exitCode: 1
-      }
-    ]);
+      },
+      call: (client: DesktopHelperClient) => client.click(1, 2),
+      message: "Desktop helper command failed (click) with exit code 1: Accessibility permission is required for this action."
+    }
+  ])("throws useful errors for $name", async ({ response, call, message }) => {
+    const { client } = createClientWithResponses([response]);
 
-    await expect(client.click(1, 2)).rejects.toThrow(
-      "Desktop helper command failed (click) with exit code 1: Accessibility permission is required for this action."
-    );
+    await expect(call(client)).rejects.toThrow(message);
   });
 
   it("throws useful errors for invalid JSON responses", async () => {

@@ -11,9 +11,12 @@ describe("assistant-owned Computer Use executor", () => {
     kind: "ghostty",
     bundleId: "com.mitchellh.ghostty"
   } as const;
-  const baseToolCall = {
+  const toolIdentity = {
     turnId: "turn-agent-1",
-    toolCallId: "turn-agent-1-tool-1",
+    toolCallId: "turn-agent-1-tool-1"
+  } as const;
+  const baseToolCall = {
+    ...toolIdentity,
     command: "在 Ghostty 执行 pwd",
     route,
     createdAt: "2026-06-22T10:00:00.000Z"
@@ -23,20 +26,17 @@ describe("assistant-owned Computer Use executor", () => {
     const executor = createAssistantComputerUseExecutor();
 
     expect(executor.planToolCall(baseToolCall)).toMatchObject({
-      turnId: "turn-agent-1",
-      toolCallId: "turn-agent-1-tool-1",
+      ...toolIdentity,
       command: baseToolCall.command,
       route,
       status: "planned"
     });
 
     expect(executor.requireApproval({
-      turnId: "turn-agent-1",
-      toolCallId: "turn-agent-1-tool-1",
+      ...toolIdentity,
       reason: "Ghostty command requires approval."
     })).toMatchObject({
-      turnId: "turn-agent-1",
-      toolCallId: "turn-agent-1-tool-1",
+      ...toolIdentity,
       status: "approval_required",
       approval: {
         state: "required",
@@ -45,15 +45,13 @@ describe("assistant-owned Computer Use executor", () => {
     });
 
     const denied = executor.resumeApproval({
-      turnId: "turn-agent-1",
-      toolCallId: "turn-agent-1-tool-1",
+      ...toolIdentity,
       decision: "denied",
       reason: "User denied this terminal command."
     });
 
     expect(denied).toMatchObject({
-      turnId: "turn-agent-1",
-      toolCallId: "turn-agent-1-tool-1",
+      ...toolIdentity,
       command: baseToolCall.command,
       route,
       status: "denied",
@@ -66,8 +64,7 @@ describe("assistant-owned Computer Use executor", () => {
         summary: "User denied this terminal command."
       }
     });
-    expect(executor.getPendingApproval({ turnId: "turn-agent-1", toolCallId: "turn-agent-1-tool-1" }))
-      .toBeUndefined();
+    expect(executor.getPendingApproval(toolIdentity)).toBeUndefined();
   });
 
   it("resumes approval to completion without starting a new command route", () => {
@@ -75,14 +72,12 @@ describe("assistant-owned Computer Use executor", () => {
 
     executor.planToolCall(baseToolCall);
     executor.requireApproval({
-      turnId: "turn-agent-1",
-      toolCallId: "turn-agent-1-tool-1",
+      ...toolIdentity,
       reason: "Terminal command requires approval."
     });
 
     const completed = executor.resumeApproval({
-      turnId: "turn-agent-1",
-      toolCallId: "turn-agent-1-tool-1",
+      ...toolIdentity,
       decision: "approved",
       result: {
         status: "completed",
@@ -91,8 +86,7 @@ describe("assistant-owned Computer Use executor", () => {
     });
 
     expect(completed).toMatchObject({
-      turnId: "turn-agent-1",
-      toolCallId: "turn-agent-1-tool-1",
+      ...toolIdentity,
       command: baseToolCall.command,
       route,
       status: "completed",
@@ -111,19 +105,16 @@ describe("assistant-owned Computer Use executor", () => {
 
     executor.planToolCall(baseToolCall);
     executor.bypassApproval({
-      turnId: "turn-agent-1",
-      toolCallId: "turn-agent-1-tool-1",
+      ...toolIdentity,
       reason: "Local validation bypass enabled."
     });
     const cancelled = executor.cancelToolCall({
-      turnId: "turn-agent-1",
-      toolCallId: "turn-agent-1-tool-1",
+      ...toolIdentity,
       reason: "User pressed stop."
     });
 
     expect(cancelled).toMatchObject({
-      turnId: "turn-agent-1",
-      toolCallId: "turn-agent-1-tool-1",
+      ...toolIdentity,
       status: "cancelled",
       approval: {
         state: "bypassed",
@@ -141,12 +132,10 @@ describe("assistant-owned Computer Use executor", () => {
 
     executor.planToolCall(baseToolCall);
     expect(executor.bypassApproval({
-      turnId: "turn-agent-1",
-      toolCallId: "turn-agent-1-tool-1",
+      ...toolIdentity,
       reason: "Default approval bypass enabled for local validation."
     })).toMatchObject({
-      turnId: "turn-agent-1",
-      toolCallId: "turn-agent-1-tool-1",
+      ...toolIdentity,
       status: "running",
       approval: {
         state: "bypassed",
@@ -155,15 +144,13 @@ describe("assistant-owned Computer Use executor", () => {
     });
 
     expect(executor.completeToolCall({
-      turnId: "turn-agent-1",
-      toolCallId: "turn-agent-1-tool-1",
+      ...toolIdentity,
       result: {
         status: "completed",
         summary: "Ghostty command completed."
       }
     })).toMatchObject({
-      turnId: "turn-agent-1",
-      toolCallId: "turn-agent-1-tool-1",
+      ...toolIdentity,
       status: "completed",
       approval: {
         state: "bypassed"
@@ -181,8 +168,7 @@ describe("assistant-owned Computer Use executor", () => {
 
     executor.planToolCall(baseToolCall);
     executor.requireApproval({
-      turnId: "turn-agent-1",
-      toolCallId: "turn-agent-1-tool-1",
+      ...toolIdentity,
       reason: "Ghostty command requires approval."
     });
 

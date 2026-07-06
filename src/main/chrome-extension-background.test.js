@@ -234,9 +234,9 @@ function sendAsyncRuntimeMessage(mock, message) {
   return sendResponse;
 }
 
-async function fireWakeUrl(mock, url, options) {
+async function fireWakeUrl(mock, url, options, waitMs = 200) {
   triggerWakeUrl(mock, url, options);
-  await new Promise((resolve) => setTimeout(resolve, 200));
+  await new Promise((resolve) => setTimeout(resolve, waitMs));
 }
 
 function createChromeMock(nativeResponses = [], options = {}) {
@@ -1240,8 +1240,7 @@ describe("Chrome extension background policy sync", () => {
     });
     await importBackgroundWithMock(mock);
 
-    triggerWakeUrl(mock, "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html");
-    await new Promise((resolve) => setTimeout(resolve, 450));
+    await fireWakeUrl(mock, "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html", undefined, 450);
 
     await waitForAssertion(() => {
       expectPostedTabsDiscovery(mock, "recovered.example");
@@ -1281,9 +1280,7 @@ describe("Chrome extension background policy sync", () => {
     const mock = createChromeMock([]);
     await importBackgroundWithMock(mock);
 
-    triggerWakeUrl(mock, "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1");
-
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await fireWakeUrl(mock, "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?skfiyWake=1");
 
     expect(mock.postedMessages).toEqual([]);
   });
@@ -1314,9 +1311,7 @@ describe("Chrome extension background policy sync", () => {
     setWakeTargetTabs(mock, wakeUrl);
     await importBackgroundWithMock(mock);
 
-    triggerWakeUrl(mock, wakeUrl);
-
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await fireWakeUrl(mock, wakeUrl);
 
     expect(mock.postedMessages[1]).toMatchObject({
       type: "skfiy.page.observe",

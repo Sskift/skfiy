@@ -205,15 +205,7 @@ describe("Chrome extension page control invoker", () => {
     const opener = vi.fn(async () => undefined);
     const io = createReadyPageControlIo(createLatestActionCommand("page-control-fill-cli-previous"));
 
-    const result = await invokePageControl({
-      action: "fill",
-      selector: "#name",
-      text: "skfiy",
-      requestId: "page-control-fill-cli-current",
-      opener,
-      io,
-      pollTimeoutMs: 1
-    });
+    const result = await invokeFillPageControl(io, { opener });
     const openedUrl = firstOpenedUrl(opener);
 
     expect(openedUrl.searchParams.get("skfiyRequestId")).toBe("page-control-fill-cli-current");
@@ -334,13 +326,7 @@ describe("Chrome extension page control invoker", () => {
   it("verifies preserved command payload for the current request id", async () => {
     const io = createReadyPageControlIo(createLatestActionCommand());
 
-    const result = await invokePageControl({
-      action: "fill",
-      selector: "#name",
-      text: "skfiy",
-      requestId: "page-control-fill-cli-current",
-      io
-    });
+    const result = await invokeFillPageControl(io);
 
     expect(result).toMatchObject({
       result: "verified",

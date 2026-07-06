@@ -459,24 +459,6 @@ function readAssistantComputerUseToolCall(turn: AssistantAgentTurnResult): Assis
   return toolCall;
 }
 
-function createPendingApproval(
-  command: string,
-  mode: ManualMode,
-  identity: AssistantComputerUseToolIdentity,
-  route: ComputerUseCommandRoute,
-  planApproved = false,
-  approvedPlanPreview?: FinderPlanPreview
-): PendingApproval {
-  return {
-    ...identity,
-    command,
-    mode,
-    route,
-    ...(planApproved ? { planApproved } : {}),
-    ...(approvedPlanPreview ? { approvedPlanPreview } : {})
-  };
-}
-
 function requireComputerUseApproval({
   command,
   mode,
@@ -498,14 +480,14 @@ function requireComputerUseApproval({
     ...toolIdentity,
     reason
   });
-  pendingApproval = createPendingApproval(
+  pendingApproval = {
+    ...toolIdentity,
     command,
     mode,
-    toolIdentity,
     route,
-    planApproved,
-    approvedPlanPreview
-  );
+    ...(planApproved ? { planApproved } : {}),
+    ...(approvedPlanPreview ? { approvedPlanPreview } : {})
+  };
   activeComputerUseToolIdentity = toolIdentity;
 }
 

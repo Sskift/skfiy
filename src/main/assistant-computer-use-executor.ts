@@ -95,7 +95,7 @@ export function createAssistantComputerUseExecutor({
   now = () => new Date()
 }: AssistantComputerUseExecutorOptions = {}) {
   const toolCalls = new Map<string, AssistantComputerUseToolCall>();
-  const pendingApprovals = new Map<string, AssistantComputerUseToolCall>();
+  const pendingApprovalKeys = new Set<string>();
 
   const readTimestamp = () => now().toISOString();
 
@@ -145,17 +145,17 @@ export function createAssistantComputerUseExecutor({
         }
       });
 
-      pendingApprovals.set(createToolKey(next), cloneToolCall(next));
+      pendingApprovalKeys.add(createToolKey(next));
       recordToolLifecycle(replayStore, next);
       return next;
     },
 
     resumeApproval(input: AssistantComputerUseApprovalResumeInput): AssistantComputerUseToolCall {
       const previous = readExisting(input);
-      if (!pendingApprovals.has(createToolKey(input))) {
+      if (!pendingApprovalKeys.has(createToolKey(input))) {
         throw new Error(`Computer Use tool is not waiting for approval: ${input.turnId}/${input.toolCallId}`);
       }
-      pendingApprovals.delete(createToolKey(input));
+      pendingApprovalKeys.delete(createToolKey(input));
 
       if (input.decision === "denied") {
         const summary = input.reason;
@@ -205,7 +205,7 @@ export function createAssistantComputerUseExecutor({
 
     bypassApproval(input: AssistantComputerUseApprovalInput): AssistantComputerUseToolCall {
       const previous = readExisting(input);
-      pendingApprovals.delete(createToolKey(input));
+      pendingApprovalKeys.delete(createToolKey(input));
       const next = save({
         ...previous,
         status: "running",
@@ -223,7 +223,7 @@ export function createAssistantComputerUseExecutor({
 
     completeToolCall(input: AssistantComputerUseCompletionInput): AssistantComputerUseToolCall {
       const previous = readExisting(input);
-      pendingApprovals.delete(createToolKey(input));
+      pendingApprovalKeys.delete(createToolKey(input));
       const next = save({
         ...previous,
         status: input.result.status,
@@ -237,7 +237,7 @@ export function createAssistantComputerUseExecutor({
 
     cancelToolCall(input: AssistantComputerUseCancelInput): AssistantComputerUseToolCall {
       const previous = readExisting(input);
-      pendingApprovals.delete(createToolKey(input));
+      pendingApprovalKeys.delete(createToolKey(input));
       const next = save({
         ...previous,
         status: "cancelled",
@@ -258,7 +258,8 @@ export function createAssistantComputerUseExecutor({
     },
 
     getPendingApproval(identity: AssistantComputerUseToolIdentity): AssistantComputerUseToolCall | undefined {
-      const toolCall = pendingApprovals.get(createToolKey(identity));
+      const key = createToolKey(identity);
+      const toolCall = pendingApprovalKeys.has(key) ? toolCalls.get(key) : undefined;
       return toolCall ? cloneToolCall(toolCall) : undefined;
     }
   };
