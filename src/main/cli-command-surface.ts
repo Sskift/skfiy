@@ -22,6 +22,7 @@ import {
 } from "./dashboard-runtime-identity.js";
 import {
   createChromeExtensionConnectionStatePath,
+  createChromeExtensionAdapterState,
   installChromeNativeHost,
   readChromeExtensionConnectionStatus,
   readChromeNativeHostStatus,
@@ -97,29 +98,6 @@ const SYSTEM_SETTINGS_PRIVACY_PANE_URL_PREFIX =
   "x-apple.systempreferences:com.apple.preference.security?";
 const CHROME_EXTENSION_REGISTRATION_STALE_NEXT_ACTION =
   "Reload the skfiy extension card in Chrome Extension Manager so Chrome re-registers the MV3 service worker, then retry `skfiy chrome tabs`.";
-
-const CHROME_NATIVE_HOST_ADAPTER_STATES: Record<string, { state: string; reason: string }> = {
-  installed: {
-    state: "native-host-installed",
-    reason: "Chrome Native Messaging host is installed; no live Chrome extension connection has been observed yet."
-  },
-  missing: {
-    state: "native-host-missing",
-    reason: "Chrome Native Messaging host manifest is not installed."
-  },
-  "cli-missing": {
-    state: "native-host-cli-missing",
-    reason: "The Chrome Native Messaging host cannot run because the packaged skfiy CLI is missing."
-  },
-  mismatched: {
-    state: "native-host-mismatched",
-    reason: "Chrome Native Messaging host manifest points at a different skfiy CLI."
-  },
-  invalid: {
-    state: "native-host-invalid",
-    reason: "Chrome Native Messaging host manifest is invalid."
-  }
-};
 
 type ChromeExtensionRegistrationStatus = {
   state: "fresh" | "stale" | "missing" | "unknown" | "invalid";
@@ -2065,7 +2043,7 @@ function createChromeExtensionAdapterStatus(
     });
   }
 
-  const adapterState = CHROME_NATIVE_HOST_ADAPTER_STATES[nativeHostState];
+  const adapterState = createChromeExtensionAdapterState(nativeHostState);
   if (adapterState) {
     return withPageCapabilities({
       state: adapterState.state,

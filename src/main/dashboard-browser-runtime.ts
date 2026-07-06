@@ -2,6 +2,7 @@ import path from "node:path";
 import { createBrowserPageContextFromConnection } from "./browser-page-context.js";
 import {
   CHROME_NATIVE_HOST_NAME,
+  createChromeExtensionAdapterState,
   createChromeExtensionConnectionBaseStatus,
   createChromeExtensionConnectionStatePath,
   parseChromeExtensionConnectionHeartbeat
@@ -17,29 +18,6 @@ import {
 } from "./dashboard-browser-context-status.js";
 import { readRecord } from "../shared/record-utils.js";
 import type { DashboardWorkspaceIo } from "./dashboard-data.js";
-
-const WORKSPACE_CHROME_EXTENSION_STATE_BY_NATIVE_HOST: Record<string, Record<string, string>> = {
-  installed: {
-    state: "native-host-installed",
-    reason: "Chrome Native Messaging host is installed; no live Chrome extension connection has been observed yet."
-  },
-  missing: {
-    state: "native-host-missing",
-    reason: "Chrome Native Messaging host manifest is not installed."
-  },
-  "cli-missing": {
-    state: "native-host-cli-missing",
-    reason: "The Chrome Native Messaging host cannot run because the packaged skfiy CLI is missing."
-  },
-  mismatched: {
-    state: "native-host-mismatched",
-    reason: "Chrome Native Messaging host manifest points at a different skfiy CLI."
-  },
-  invalid: {
-    state: "native-host-invalid",
-    reason: "Chrome Native Messaging host manifest is invalid."
-  }
-};
 
 export function readWorkspaceChromeNativeHost({
   cliPath,
@@ -177,8 +155,9 @@ export function createWorkspaceChromeExtensionStatus(
     };
   }
 
+  const adapterState = createChromeExtensionAdapterState(nativeHostState);
   return {
-    ...(WORKSPACE_CHROME_EXTENSION_STATE_BY_NATIVE_HOST[nativeHostState] ?? {
+    ...(adapterState ?? {
       state: "unknown",
       reason: "Runtime Chrome extension connection is not probed yet."
     }),

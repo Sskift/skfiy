@@ -162,6 +162,40 @@ export interface ChromeExtensionConnectionStatus {
   latestCommand?: ChromeExtensionCommandState;
 }
 
+export function createChromeExtensionAdapterState(
+  nativeHostState: string
+): { state: string; reason: string } | undefined {
+  switch (nativeHostState) {
+    case "installed":
+      return {
+        state: "native-host-installed",
+        reason: "Chrome Native Messaging host is installed; no live Chrome extension connection has been observed yet."
+      };
+    case "missing":
+      return {
+        state: "native-host-missing",
+        reason: "Chrome Native Messaging host manifest is not installed."
+      };
+    case "cli-missing":
+      return {
+        state: "native-host-cli-missing",
+        reason: "The Chrome Native Messaging host cannot run because the packaged skfiy CLI is missing."
+      };
+    case "mismatched":
+      return {
+        state: "native-host-mismatched",
+        reason: "Chrome Native Messaging host manifest points at a different skfiy CLI."
+      };
+    case "invalid":
+      return {
+        state: "native-host-invalid",
+        reason: "Chrome Native Messaging host manifest is invalid."
+      };
+    default:
+      return undefined;
+  }
+}
+
 export type ChromeExtensionConnectionHeartbeatParseResult =
   | { result: "ok"; heartbeat: Record<string, unknown> }
   | { result: "invalid"; status: ChromeExtensionConnectionStatus };
