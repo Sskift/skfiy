@@ -429,26 +429,16 @@ function readDesktopSessionStatus(
   commandName: string
 ): DesktopSessionStatus {
   const record = readRecord(payload, commandName);
-  const status: DesktopSessionStatus = {
-    controllable: readBoolean(record, "controllable", commandName)
-  };
   const frontmostBundleId = readOptionalString(record, "frontmostBundleId", commandName);
   const frontmostLocalizedName = readOptionalString(record, "frontmostLocalizedName", commandName);
   const mainDisplayAsleep = readOptionalBoolean(record, "mainDisplayAsleep", commandName);
 
-  if (frontmostBundleId !== undefined) {
-    status.frontmostBundleId = frontmostBundleId;
-  }
-
-  if (frontmostLocalizedName !== undefined) {
-    status.frontmostLocalizedName = frontmostLocalizedName;
-  }
-
-  if (mainDisplayAsleep !== undefined) {
-    status.mainDisplayAsleep = mainDisplayAsleep;
-  }
-
-  return status;
+  return {
+    controllable: readBoolean(record, "controllable", commandName),
+    ...(frontmostBundleId !== undefined ? { frontmostBundleId } : {}),
+    ...(frontmostLocalizedName !== undefined ? { frontmostLocalizedName } : {}),
+    ...(mainDisplayAsleep !== undefined ? { mainDisplayAsleep } : {})
+  };
 }
 
 function readAppInfo(payload: unknown, commandName: string): DesktopAppInfo {
@@ -501,23 +491,22 @@ function readOcrLabelObservation(payload: unknown, commandName: string): OcrLabe
 function readActionResult(payload: unknown, commandName: string): DesktopHelperActionResult {
   const record = readRecord(payload, commandName);
   const message = readOptionalString(record, "message", commandName);
+  const result = (ok: boolean, text = message): DesktopHelperActionResult =>
+    text === undefined ? { ok } : { ok, message: text };
 
   if (typeof record.ok === "boolean") {
-    return message === undefined ? { ok: record.ok } : { ok: record.ok, message };
+    return result(record.ok);
   }
 
   if (typeof record.activated === "boolean") {
-    const activationMessage = message ?? readActivationMessage(record);
-    return activationMessage === undefined
-      ? { ok: record.activated }
-      : { ok: record.activated, message: activationMessage };
+    return result(record.activated, message ?? readActivationMessage(record));
   }
 
   if (typeof record.opened === "boolean") {
-    return message === undefined ? { ok: record.opened } : { ok: record.opened, message };
+    return result(record.opened);
   }
 
-  return message === undefined ? { ok: true } : { ok: true, message };
+  return result(true);
 }
 
 function readActivationMessage(record: Record<string, unknown>): string | undefined {
@@ -564,57 +553,39 @@ function readOpenGhosttySessionResult(
     throw invalidShape(commandName, "expected opened to be true");
   }
 
-  const result: OpenGhosttySessionResult = {
-    bundleId: readString(record, "bundleId", commandName),
-    title: readString(record, "title", commandName),
-    pid: readProcessIdentifier(record, commandName),
-    opened: true
-  };
   const workingDirectory = readOptionalString(record, "workingDirectory", commandName);
   const appURL = readOptionalString(record, "appURL", commandName);
   const args = readOptionalStringArray(record, "arguments", commandName);
 
-  if (workingDirectory !== undefined) {
-    result.workingDirectory = workingDirectory;
-  }
-
-  if (appURL !== undefined) {
-    result.appURL = appURL;
-  }
-
-  if (args !== undefined) {
-    result.arguments = args;
-  }
-
-  return result;
+  return {
+    bundleId: readString(record, "bundleId", commandName),
+    title: readString(record, "title", commandName),
+    pid: readProcessIdentifier(record, commandName),
+    opened: true,
+    ...(workingDirectory !== undefined ? { workingDirectory } : {}),
+    ...(appURL !== undefined ? { appURL } : {}),
+    ...(args !== undefined ? { arguments: args } : {})
+  };
 }
 
 function readAppState(payload: unknown, commandName: string): DesktopAppState {
   const record = readRecord(payload, commandName);
-
-  if (isRecord(record.app)) {
-    const screenshot = readRecord(record.screenshot, commandName);
-
-    return {
-      bundleId: readString(record.app, "bundleId", commandName),
-      pid: readProcessIdentifier(record.app, commandName),
-      isRunning: true,
-      isActive: readBoolean(record.app, "isActive", commandName),
-      screenshotPath:
-        readOptionalString(screenshot, "screenshotPath", commandName)
-        ?? readString(screenshot, "output", commandName),
-      frontmostBundleId: readOptionalString(record, "frontmostBundleId", commandName),
-      accessibilityTrusted: readOptionalBoolean(record, "accessibilityTrusted", commandName),
-      windows: readOptionalWindows(record, commandName)
-    };
-  }
+  const nestedApp = record.app;
+  const nestedAppRecord = isRecord(nestedApp) ? nestedApp : undefined;
+  const appRecord = nestedAppRecord ?? record;
+  const screenshotRecord = nestedAppRecord ? readRecord(record.screenshot, commandName) : record;
 
   return {
-    bundleId: readString(record, "bundleId", commandName),
-    pid: readOptionalProcessIdentifier(record, commandName),
-    isRunning: readBoolean(record, "isRunning", commandName),
-    isActive: readBoolean(record, "isActive", commandName),
-    screenshotPath: readString(record, "screenshotPath", commandName),
+    bundleId: readString(appRecord, "bundleId", commandName),
+    pid: nestedAppRecord
+      ? readProcessIdentifier(appRecord, commandName)
+      : readOptionalProcessIdentifier(appRecord, commandName),
+    isRunning: nestedAppRecord ? true : readBoolean(appRecord, "isRunning", commandName),
+    isActive: readBoolean(appRecord, "isActive", commandName),
+    screenshotPath: nestedAppRecord
+      ? readOptionalString(screenshotRecord, "screenshotPath", commandName)
+        ?? readString(screenshotRecord, "output", commandName)
+      : readString(screenshotRecord, "screenshotPath", commandName),
     frontmostBundleId: readOptionalString(record, "frontmostBundleId", commandName),
     accessibilityTrusted: readOptionalBoolean(record, "accessibilityTrusted", commandName),
     windows: readOptionalWindows(record, commandName)
@@ -673,22 +644,15 @@ function readFinderSelectionResult(
     throw invalidShape(commandName, "expected selection to be an array");
   }
 
-  const result: FinderSelectionResult = {
-    source,
-    selection: selection.map((item) => readFinderSelectionItem(item, commandName))
-  };
   const frontmostBundleId = readOptionalString(record, "frontmostBundleId", commandName);
   const targetPath = readOptionalString(record, "targetPath", commandName);
 
-  if (frontmostBundleId !== undefined) {
-    result.frontmostBundleId = frontmostBundleId;
-  }
-
-  if (targetPath !== undefined) {
-    result.targetPath = targetPath;
-  }
-
-  return result;
+  return {
+    source,
+    selection: selection.map((item) => readFinderSelectionItem(item, commandName)),
+    ...(frontmostBundleId !== undefined ? { frontmostBundleId } : {}),
+    ...(targetPath !== undefined ? { targetPath } : {})
+  };
 }
 
 function readFinderSelectionItem(
@@ -725,18 +689,14 @@ function readFinderItemLayoutResult(
     throw invalidShape(commandName, "expected items to be an array");
   }
 
-  const result: FinderItemLayoutResult = {
-    source,
-    folderPath: readString(record, "folderPath", commandName),
-    items: items.map((item) => readFinderItemLayoutItem(item, commandName))
-  };
   const frontmostBundleId = readOptionalString(record, "frontmostBundleId", commandName);
 
-  if (frontmostBundleId !== undefined) {
-    result.frontmostBundleId = frontmostBundleId;
-  }
-
-  return result;
+  return {
+    source,
+    folderPath: readString(record, "folderPath", commandName),
+    items: items.map((item) => readFinderItemLayoutItem(item, commandName)),
+    ...(frontmostBundleId !== undefined ? { frontmostBundleId } : {})
+  };
 }
 
 function readFinderItemLayoutItem(
