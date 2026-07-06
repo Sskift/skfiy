@@ -167,7 +167,7 @@ function createReadyPageControl({
 }
 
 function createHostPolicyBlockedPageControl({
-  host,
+  host = "bytedance.larkoffice.com",
   scheme,
   hostPolicy = {
     decision: "ask",
@@ -184,7 +184,7 @@ function createHostPolicyBlockedPageControl({
     origins: ["<all_urls>"]
   }
 }: {
-  host: string;
+  host?: string;
   scheme?: string;
   hostPolicy?: Record<string, unknown>;
   chromeHostPermission?: Record<string, unknown>;
@@ -582,14 +582,8 @@ describe("CLI command surface", () => {
       name: "keeps Browser Context readiness blockers for ordinary HTTPS pages",
       input: {
         pageControl: createHostPolicyBlockedPageControl({
-          host: "bytedance.larkoffice.com",
           scheme: "https:"
-        }),
-        moneyRun: {
-          state: "observing",
-          session: "money-run",
-          mutatesSession: false
-        }
+        })
       },
       expectedState: "needs-action",
       expectedBlockers: [
@@ -606,7 +600,6 @@ describe("CLI command surface", () => {
           allowedHosts: ["bytedance.larkoffice.com"]
         }),
         pageControl: createHostPolicyBlockedPageControl({
-          host: "bytedance.larkoffice.com",
           scheme: "https:"
         })
       },
@@ -643,12 +636,7 @@ describe("CLI command surface", () => {
           frontmostLocalizedName: "loginwindow",
           mainDisplayAsleep: false
         },
-        dashboard: { state: "running", url: DASHBOARD_URL },
-        moneyRun: {
-          state: "observing",
-          session: "money-run",
-          mutatesSession: false
-        }
+        dashboard: { state: "running", url: DASHBOARD_URL }
       })
     });
 
