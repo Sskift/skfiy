@@ -48,7 +48,6 @@ export interface AssistantAgentProcessResult {
 }
 
 export interface AssistantAgentProviderState {
-  provider: "assistant";
   id: AssistantAgentMode;
   label: "Codex" | "Claude Code" | "Hermes";
   selected: boolean;
@@ -68,7 +67,6 @@ export type AssistantAgentProcessRunner = (
 ) => Promise<AssistantAgentProcessResult>;
 
 export type AssistantAgentExecutableResolver = (command: string) => Promise<string>;
-export type AssistantAgentReadinessProbeRunner = AssistantAgentProcessRunner;
 
 export interface RunAssistantAgentTurnInput {
   settings: AssistantAgentSettings;
@@ -204,7 +202,7 @@ export async function readAssistantAgentProviderStates(
   settings: AssistantAgentSettings,
   options: {
     resolveExecutable?: AssistantAgentExecutableResolver;
-    runReadinessProbe?: AssistantAgentReadinessProbeRunner;
+    runReadinessProbe?: AssistantAgentProcessRunner;
     proveChatReadiness?: boolean;
   } = {}
 ): Promise<AssistantAgentProviderState[]> {
@@ -654,13 +652,12 @@ async function readCliAssistantAgentProviderState({
   executablePath: string;
   executableSource: AssistantAgentCliBinarySource;
   resolveExecutable: AssistantAgentExecutableResolver;
-  runReadinessProbe: AssistantAgentReadinessProbeRunner;
+  runReadinessProbe: AssistantAgentProcessRunner;
   proveChatReadiness: boolean;
 }): Promise<AssistantAgentProviderState> {
   const configuredExecutable = readOptionalString(executablePath);
   if (!configuredExecutable) {
     return {
-      provider: "assistant",
       id,
       label,
       selected,
@@ -674,7 +671,6 @@ async function readCliAssistantAgentProviderState({
   try {
     const resolvedExecutablePath = await resolveExecutable(configuredExecutable);
     const baseState: AssistantAgentProviderState = {
-      provider: "assistant",
       id,
       label,
       selected,
@@ -705,7 +701,6 @@ async function readCliAssistantAgentProviderState({
     });
   } catch (error) {
     return {
-      provider: "assistant",
       id,
       label,
       selected,
@@ -726,7 +721,7 @@ async function readAssistantAgentVersionState({
 }: {
   baseState: AssistantAgentProviderState;
   resolvedExecutablePath: string;
-  runReadinessProbe: AssistantAgentReadinessProbeRunner;
+  runReadinessProbe: AssistantAgentProcessRunner;
   settings: AssistantAgentSettings;
 }): Promise<AssistantAgentProviderState> {
   try {
@@ -768,7 +763,7 @@ async function readAssistantAgentChatReadyState({
 }: {
   baseState: AssistantAgentProviderState;
   resolvedExecutablePath: string;
-  runReadinessProbe: AssistantAgentReadinessProbeRunner;
+  runReadinessProbe: AssistantAgentProcessRunner;
   settings: AssistantAgentSettings;
 }): Promise<AssistantAgentProviderState> {
   const invocation = buildAssistantAgentInvocation(

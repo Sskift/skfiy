@@ -74,7 +74,6 @@ interface AssistantAgentSettings {
 }
 
 interface AssistantAgentProviderState {
-  provider: "assistant";
   id: AssistantAgentMode;
   label: "Codex" | "Claude Code" | "Hermes";
   selected: boolean;
@@ -387,8 +386,7 @@ function isAssistantAgentProviderState(value: unknown): value is AssistantAgentP
 
   const state = value as Partial<AssistantAgentProviderState>;
   return (
-    state.provider === "assistant"
-    && isAssistantAgentMode(state.id)
+    isAssistantAgentMode(state.id)
     && (state.label === "Codex" || state.label === "Claude Code" || state.label === "Hermes")
     && typeof state.selected === "boolean"
     && typeof state.configured === "boolean"
@@ -620,7 +618,6 @@ function createDefaultAssistantAgentSettingsResponse(): AssistantAgentSettingsRe
     settings,
     providers: [
       {
-        provider: "assistant",
         id: "codex",
         label: "Codex",
         selected: true,
@@ -630,7 +627,6 @@ function createDefaultAssistantAgentSettingsResponse(): AssistantAgentSettingsRe
         readiness: "unavailable"
       },
       {
-        provider: "assistant",
         id: "claude-code",
         label: "Claude Code",
         selected: false,
@@ -640,7 +636,6 @@ function createDefaultAssistantAgentSettingsResponse(): AssistantAgentSettingsRe
         readiness: "unavailable"
       },
       {
-        provider: "assistant",
         id: "hermes",
         label: "Hermes",
         selected: false,

@@ -99,7 +99,6 @@ export interface AssistantAgentSettings {
 }
 
 export interface AssistantAgentProviderState {
-  provider: "assistant";
   id: AssistantAgentMode;
   label: "Codex" | "Claude Code" | "Hermes";
   selected: boolean;
@@ -362,7 +361,6 @@ const DEFAULT_ASSISTANT_AGENT_SETTINGS_RESPONSE: AssistantAgentSettingsResponse 
   },
   providers: [
     {
-      provider: "assistant",
       id: "codex",
       label: "Codex",
       selected: true,
@@ -372,7 +370,6 @@ const DEFAULT_ASSISTANT_AGENT_SETTINGS_RESPONSE: AssistantAgentSettingsResponse 
       readiness: "unavailable"
     },
     {
-      provider: "assistant",
       id: "claude-code",
       label: "Claude Code",
       selected: false,
@@ -382,7 +379,6 @@ const DEFAULT_ASSISTANT_AGENT_SETTINGS_RESPONSE: AssistantAgentSettingsResponse 
       readiness: "unavailable"
     },
     {
-      provider: "assistant",
       id: "hermes",
       label: "Hermes",
       selected: false,

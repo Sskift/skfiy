@@ -2,8 +2,8 @@ import {
   readAssistantAgentProviderStates,
   readInitialAssistantAgentSettings,
   type AssistantAgentExecutableResolver,
+  type AssistantAgentProcessRunner,
   type AssistantAgentProviderState,
-  type AssistantAgentReadinessProbeRunner,
   type AssistantAgentSettings
 } from "./assistant-agent.js";
 import { jsonResponse, textResponse } from "./dashboard-server-utils.js";
@@ -24,7 +24,7 @@ export interface DashboardProviderSettingsResponseOptions {
   rootDir?: string;
   assistantAgentSettings?: AssistantAgentSettings;
   assistantExecutableResolver?: AssistantAgentExecutableResolver;
-  assistantReadinessProbeRunner?: AssistantAgentReadinessProbeRunner;
+  assistantReadinessProbeRunner?: AssistantAgentProcessRunner;
 }
 
 export async function createDashboardProviderSettingsResponse(
@@ -69,7 +69,6 @@ function summarizeAssistantAgentSettings({
   const readiness = selectedProvider?.readiness ?? "unknown";
   const chatReady = readiness === "chat-ready";
   return {
-    provider: "assistant",
     mode: settings.mode,
     label: selectedProvider?.label ?? settings.mode,
     health: chatReady ? "available" : configured ? "unknown" : "unavailable",
@@ -87,7 +86,6 @@ function summarizeAssistantProviderState(
   state: AssistantAgentProviderState
 ): Record<string, unknown> {
   return {
-    provider: state.provider,
     id: state.id,
     label: state.label,
     selected: state.selected,

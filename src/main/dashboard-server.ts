@@ -18,7 +18,7 @@ import {
 import {
   readInitialAssistantAgentSettings,
   type AssistantAgentExecutableResolver,
-  type AssistantAgentReadinessProbeRunner,
+  type AssistantAgentProcessRunner,
   type AssistantAgentSettings
 } from "./assistant-agent.js";
 import { createChromeExtensionWakeUrl } from "./chrome-extension-wake.js";
@@ -56,7 +56,7 @@ export interface DashboardHttpResponseOptions extends DashboardDescriptorInput {
   chromeAccessRecoveryOpener?: DashboardChromeAccessRecoveryOpener;
   assistantAgentSettings?: AssistantAgentSettings;
   assistantExecutableResolver?: AssistantAgentExecutableResolver;
-  assistantReadinessProbeRunner?: AssistantAgentReadinessProbeRunner;
+  assistantReadinessProbeRunner?: AssistantAgentProcessRunner;
   workspaceIo?: DashboardWorkspaceIo;
   createSnapshot?: (input: DashboardSnapshotInput) => DashboardSnapshot;
 }

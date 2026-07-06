@@ -39,7 +39,6 @@ const snapshot: DashboardSnapshot = {
 const providerSettings: DashboardProviderSettingsResponse = {
   providers: {
     assistant: {
-      provider: "assistant",
       mode: "codex",
       label: "Codex",
       health: "available",

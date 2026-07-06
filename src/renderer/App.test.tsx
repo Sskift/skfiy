@@ -45,7 +45,6 @@ function createAssistantAgentFixture(mode: AssistantAgentMode): AssistantAgentSe
       timeoutMs: 45_000
     },
     providers: ASSISTANT_PROVIDER_FIXTURES.map(([id, label, executablePath, resolvedExecutablePath]) => ({
-      provider: "assistant",
       id,
       label,
       selected: mode === id,

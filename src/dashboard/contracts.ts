@@ -12,7 +12,6 @@ export interface DashboardDescriptor {
 }
 
 export interface DashboardAssistantProviderStatus {
-  provider?: "assistant" | string;
   id: "codex" | "claude-code" | "hermes" | string;
   label: string;
   selected: boolean;
@@ -55,7 +54,6 @@ export type DashboardAssistantAgentMode =
   | "hermes";
 
 export interface DashboardProviderSettingsAssistant {
-  provider?: "assistant" | string;
   mode: DashboardAssistantAgentMode | string;
   label: string;
   health: "available" | "unavailable" | "unknown" | string;
