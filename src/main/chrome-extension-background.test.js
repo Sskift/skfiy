@@ -30,15 +30,22 @@ const READY_DOM_CAPABILITIES = {
   scroll: true
 };
 
-function createPolicyResponse(policy = {}) {
+function createNativeAcceptedResponse(fields = {}) {
   return {
     schemaVersion: 1,
     type: "skfiy.native.response",
-    requestId: "policy-sync-response",
+    requestId: "native-response",
     result: "accepted",
     bridgeState: "connected",
     launchOrigin: EXTENSION_ORIGIN,
-    messageType: "skfiy.host_policy.request",
+    ...fields
+  };
+}
+
+function createPolicyResponse(policy = {}) {
+  return createNativeAcceptedResponse({
+    requestId: "policy-sync-response",
+    messageType: HOST_POLICY_REQUEST,
     hostPolicy: {
       schemaVersion: 1,
       state: "configured",
@@ -51,19 +58,14 @@ function createPolicyResponse(policy = {}) {
         ...policy
       }
     }
-  };
+  });
 }
 
 function createPageObserveResponse() {
-  return {
-    schemaVersion: 1,
-    type: "skfiy.native.response",
+  return createNativeAcceptedResponse({
     requestId: "page-control-heartbeat-response",
-    result: "accepted",
-    bridgeState: "connected",
-    launchOrigin: EXTENSION_ORIGIN,
-    messageType: "skfiy.page.observe"
-  };
+    messageType: PAGE_OBSERVE
+  });
 }
 
 function expectPostedMessageTypes(mock, types) {
@@ -81,15 +83,10 @@ function expectPostedTabsDiscovery(mock, host) {
 }
 
 function createTabsDiscoverResponse(requestId = "tabs-discover-response") {
-  return {
-    schemaVersion: 1,
-    type: "skfiy.native.response",
+  return createNativeAcceptedResponse({
     requestId,
-    result: "accepted",
-    bridgeState: "connected",
-    launchOrigin: EXTENSION_ORIGIN,
     messageType: TABS_DISCOVER
-  };
+  });
 }
 
 function setStoredHostPolicy(mock, policy = {}) {
@@ -467,15 +464,10 @@ describe("Chrome extension background page routing", () => {
 
   it("preserves structured site-access blockers in wake action native payload", async () => {
     const mock = createChromeMock([
-      {
-        schemaVersion: 1,
-        type: "skfiy.native.response",
+      createNativeAcceptedResponse({
         requestId: "page-control-fill-cli-current",
-        result: "accepted",
-        bridgeState: "connected",
-        launchOrigin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
         messageType: PAGE_ACTION
-      }
+      })
     ], {
       activeTab: {
         id: 42,
@@ -1662,12 +1654,7 @@ describe("Chrome extension background policy sync", () => {
 
   it("schedules a host policy sync when forwarding a native host message", async () => {
     const mock = createChromeMock([
-      {
-        schemaVersion: 1,
-        type: "skfiy.native.response",
-        requestId: "observe-native",
-        result: "accepted"
-      },
+      createNativeAcceptedResponse({ requestId: "observe-native" }),
       createPolicyResponse({ allowedHosts: ["native-connect.example"] })
     ]);
     await importBackgroundWithMock(mock);

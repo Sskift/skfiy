@@ -7,6 +7,7 @@ import {
   type ChromeHostPolicyIo
 } from "./chrome-host-policy.js";
 import {
+  compactRecord,
   readErrorMessage,
   readBooleanValue as readBoolean,
   readFiniteNumberValue as readFiniteNumber,
@@ -358,20 +359,20 @@ export async function writeChromeExtensionConnectionHeartbeat({
     pageScreenshot: boundedPageScreenshot,
     pageTabs: boundedPageTabs
   });
-  const heartbeat = {
+  const heartbeat = compactRecord({
     schemaVersion: 1,
     hostName: CHROME_NATIVE_HOST_NAME,
     observedAt,
-    ...(launchOrigin ? { launchOrigin } : {}),
+    launchOrigin,
     messageType,
     requestId,
-    ...(pageControl ? { pageControl } : {}),
-    ...(pageObservation ? { pageObservation } : {}),
-    ...(boundedPageActionResult ? { pageActionResult: boundedPageActionResult } : {}),
-    ...(boundedPageScreenshot ? { pageScreenshot: boundedPageScreenshot } : {}),
-    ...(boundedPageTabs ? { pageTabs: boundedPageTabs } : {}),
-    ...(latestCommand ? { latestCommand } : {})
-  };
+    pageControl,
+    pageObservation,
+    pageActionResult: boundedPageActionResult,
+    pageScreenshot: boundedPageScreenshot,
+    pageTabs: boundedPageTabs,
+    latestCommand
+  });
 
   await io.mkdir(path.dirname(statePath));
   await writeChromeExtensionConnectionHeartbeatFile(
@@ -950,17 +951,17 @@ function summarizePageActionResultForHeartbeat(value: unknown): Record<string, u
         ...pickBoundedStringFields(chromeHostPermissionRecord, ["state", "reason", "code", "message"])
       }
     : undefined;
-  const summary: Record<string, unknown> = {
+  const summary = compactRecord({
     ...pickBoundedStringFields(record, ["type", "requestId", "result", "reason", "code", "message"]),
-    ...(action ? { action } : {}),
-    ...(readFiniteNumber(record.targetTabId) !== undefined ? { targetTabId: readFiniteNumber(record.targetTabId) } : {}),
-    ...(readFiniteNumber(record.tabId) !== undefined ? { tabId: readFiniteNumber(record.tabId) } : {}),
-    ...(selector ? { selector } : {}),
-    ...(deltaY !== undefined ? { deltaY } : {}),
-    ...(deltaX !== undefined ? { deltaX } : {}),
-    ...(readBoolean(record.confirmed) !== undefined ? { confirmed: readBoolean(record.confirmed) } : {}),
-    ...(chromeHostPermission && Object.keys(chromeHostPermission).length > 0 ? { chromeHostPermission } : {})
-  };
+    action,
+    targetTabId: readFiniteNumber(record.targetTabId),
+    tabId: readFiniteNumber(record.tabId),
+    selector,
+    deltaY,
+    deltaX,
+    confirmed: readBoolean(record.confirmed),
+    chromeHostPermission: chromeHostPermission && Object.keys(chromeHostPermission).length > 0 ? chromeHostPermission : undefined
+  });
 
   return Object.keys(summary).length > 0 ? summary : undefined;
 }
@@ -975,13 +976,13 @@ function summarizePageScreenshotForHeartbeat(value: unknown): Record<string, unk
   const dataUrlBytes = readFiniteNumber(record.dataUrlBytes)
     ?? (dataUrl ? Buffer.byteLength(dataUrl, "utf8") : undefined);
   const hasDataUrl = readBoolean(record.hasDataUrl) ?? Boolean(dataUrl);
-  const summary: Record<string, unknown> = {
+  const summary = compactRecord({
     ...pickBoundedStringFields(record, ["type", "messageType", "requestId", "result", "reason", "host", "format"]),
-    ...(readFiniteNumber(record.tabId) !== undefined ? { tabId: readFiniteNumber(record.tabId) } : {}),
-    ...(readFiniteNumber(record.targetTabId) !== undefined ? { targetTabId: readFiniteNumber(record.targetTabId) } : {}),
+    tabId: readFiniteNumber(record.tabId),
+    targetTabId: readFiniteNumber(record.targetTabId),
     hasDataUrl,
-    ...(dataUrlBytes !== undefined ? { dataUrlBytes } : {})
-  };
+    dataUrlBytes
+  });
 
   return Object.keys(summary).length > 0 ? summary : undefined;
 }
@@ -999,25 +1000,23 @@ function summarizePageTabsForHeartbeat(value: unknown): Record<string, unknown> 
       if (!tab) {
         return undefined;
       }
-      const summary: Record<string, unknown> = {
-        ...(readFiniteNumber(tab.id) !== undefined ? { id: readFiniteNumber(tab.id) } : {}),
-        ...(readFiniteNumber(tab.windowId) !== undefined ? { windowId: readFiniteNumber(tab.windowId) } : {}),
-        ...(readBoolean(tab.active) !== undefined ? { active: readBoolean(tab.active) } : {}),
-        ...(readBoolean(tab.eligible) !== undefined ? { eligible: readBoolean(tab.eligible) } : {}),
+      const summary = compactRecord({
+        id: readFiniteNumber(tab.id),
+        windowId: readFiniteNumber(tab.windowId),
+        active: readBoolean(tab.active),
+        eligible: readBoolean(tab.eligible),
         ...pickBoundedStringFields(tab, ["title", "url", "host", "scheme", "state", "blocker", "nextAction"])
-      };
+      });
       return Object.keys(summary).length > 0 ? summary : undefined;
     })
     .filter((entry): entry is Record<string, unknown> => Boolean(entry));
 
-  const summary: Record<string, unknown> = {
+  const summary = compactRecord({
     ...pickBoundedStringFields(record, ["result"]),
-    tabs
-  };
+    tabs: tabs.length > 0 ? tabs : undefined
+  });
 
-  return tabs.length > 0 || summary.result
-    ? summary
-    : undefined;
+  return Object.keys(summary).length > 0 ? summary : undefined;
 }
 
 function summarizeLatestCommandState(value: unknown): ChromeExtensionCommandState | undefined {
