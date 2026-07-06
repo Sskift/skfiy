@@ -2140,7 +2140,11 @@ function createChromeExtensionAdapterStatus(
 function createChromeRecoveryNextAction(input: ChromeSetupGuideInput): string {
   const extensionIds = dedupeStrings(input.extensionIds);
   const nativeHostState = readChromeNativeHostSetupState(input.nativeHostState);
-  const hostPolicy = input.hostPolicy ?? createDefaultChromeHostPolicyForSetupGuide();
+  const hostPolicy = input.hostPolicy ?? {
+    state: "default",
+    path: "",
+    reason: "Chrome host policy was not included in CLI status output."
+  };
   const extensionIdArgs = extensionIds.length > 0
     ? extensionIds.flatMap((extensionId) => ["--extension-id", extensionId])
     : ["--extension-id", "<extension-id>"];
@@ -2180,19 +2184,11 @@ function createChromeRecoveryNextAction(input: ChromeSetupGuideInput): string {
     return "Reset or repair the Chrome host policy before browser actions can run. Run `skfiy chrome policy reset`.";
   }
 
-  if (readChromeConnectionSetupState(input.connectionState ?? input.liveConnection) === "connected") {
+  if ((input.connectionState ?? input.liveConnection) === "connected") {
     return `Chrome extension has recently connected to the native host. Run \`${formatCommandLine(verifyStatusCommand)}\`.`;
   }
 
   return `Load or refresh the skfiy Chrome extension and run one page observation to record a heartbeat. Run \`${formatCommandLine(verifyStatusCommand)}\`.`;
-}
-
-function createDefaultChromeHostPolicyForSetupGuide(): Pick<ChromeHostPolicyState, "state" | "path" | "reason"> {
-  return {
-    state: "default",
-    path: "",
-    reason: "Chrome host policy was not included in CLI status output."
-  };
 }
 
 function readChromeNativeHostSetupState(value: string): "installed" | "missing" | "mismatched" | "cli-missing" | "invalid" | undefined {
@@ -2203,12 +2199,6 @@ function readChromeNativeHostSetupState(value: string): "installed" | "missing" 
     || value === "invalid"
     ? value
     : undefined;
-}
-
-function readChromeConnectionSetupState(value: string): "connected" | "stale" | "unknown" | "invalid" {
-  return value === "connected" || value === "stale" || value === "invalid"
-    ? value
-    : "unknown";
 }
 
 function formatCommandLine(commandLine: string[]): string {
@@ -2292,9 +2282,10 @@ async function readDashboardStatus(
     return discovered ?? { state: "not-running" };
   }
 
-  const descriptorUrl = createDashboardDescriptorUrl(effectiveDashboardUrl);
-
-  if (!descriptorUrl) {
+  let descriptorUrl: string;
+  try {
+    descriptorUrl = new URL("/descriptor.json", effectiveDashboardUrl).toString();
+  } catch {
     return {
       state: "not-running",
       url: effectiveDashboardUrl,
@@ -2335,7 +2326,12 @@ async function readDashboardStatus(
   return {
     state: stale ? "stale" : "running",
     url: effectiveDashboardUrl,
-    ...createReachableDashboardMetadata(discovered),
+    ...(discovered && readString(discovered.state) !== "not-running"
+      ? compactRecord({
+        pid: readNumber(discovered.pid),
+        startedAt: readString(discovered.startedAt)
+      })
+      : {}),
     stale,
     runtimeIdentity,
     ...(stale
@@ -2348,23 +2344,6 @@ async function readDashboardStatus(
       : {}),
     descriptor: descriptorProbe.body
   };
-}
-
-function createReachableDashboardMetadata(
-  discovered: Record<string, unknown> | undefined
-): Record<string, unknown> {
-  if (!discovered) {
-    return {};
-  }
-
-  if (readString(discovered.state) === "not-running") {
-    return {};
-  }
-
-  return compactRecord({
-    pid: readNumber(discovered.pid),
-    startedAt: readString(discovered.startedAt)
-  });
 }
 
 function readDashboardStatusFromState(homeDir: string | undefined): Record<string, unknown> | undefined {
@@ -2403,18 +2382,6 @@ function isPidRunning(pid: number): boolean {
     return true;
   } catch {
     return false;
-  }
-}
-
-function createDashboardDescriptorUrl(dashboardUrl: string | undefined): string | undefined {
-  if (!dashboardUrl) {
-    return undefined;
-  }
-
-  try {
-    return new URL("/descriptor.json", dashboardUrl).toString();
-  } catch {
-    return undefined;
   }
 }
 
