@@ -107,7 +107,13 @@ describe("DesktopHelperClient", () => {
       }),
       helperOk({ ok: true, message: "clicked" }),
       helperOk(),
-      helperOk()
+      helperOk(),
+      helperJson({
+        bundleId: "com.mitchellh.ghostty",
+        isRunning: true,
+        isActive: true,
+        screenshotPath: "/tmp/observed.png"
+      })
     ]);
 
     await expect(
@@ -136,6 +142,17 @@ describe("DesktopHelperClient", () => {
       from: { x: 10, y: 20 },
       to: { x: 110, y: 220 },
       durationMs: 250
+    });
+    await expect(client.executeAction({
+      type: "observe_app",
+      bundleId: "com.mitchellh.ghostty",
+      pid: 54502,
+      screenshotOutputPath: "/tmp/observed.png"
+    })).resolves.toEqual({
+      bundleId: "com.mitchellh.ghostty",
+      isRunning: true,
+      isActive: true,
+      screenshotPath: "/tmp/observed.png"
     });
 
     expectHelperArgs(calls, [
@@ -166,6 +183,15 @@ describe("DesktopHelperClient", () => {
         "220",
         "--duration-ms",
         "250"
+      ],
+      [
+        "get-app-state",
+        "--bundle-id",
+        "com.mitchellh.ghostty",
+        "--pid",
+        "54502",
+        "--screenshot-output",
+        "/tmp/observed.png"
       ]
     ]);
   });
@@ -207,8 +233,8 @@ describe("DesktopHelperClient", () => {
     ]]);
   });
 
-  it("parses permission status responses", async () => {
-    const { client } = createClientWithResponses([
+  it("parses permission and desktop session status responses", async () => {
+    const { calls, client } = createClientWithResponses([
       helperJson({
         ok: true,
         command: "permissions-status",
@@ -216,17 +242,7 @@ describe("DesktopHelperClient", () => {
           screenRecording: { status: "authorized", granted: true },
           accessibility: { status: "notAuthorized", granted: false }
         }
-      })
-    ]);
-
-    await expect(client.getPermissions()).resolves.toEqual({
-      screenRecording: { state: "granted" },
-      accessibility: { state: "denied" }
-    });
-  });
-
-  it("reads desktop session diagnostics from the helper", async () => {
-    const { calls, client } = createClientWithResponses([
+      }),
       helperJson({
         ok: true,
         command: "desktop-session-status",
@@ -239,13 +255,17 @@ describe("DesktopHelperClient", () => {
       })
     ]);
 
+    await expect(client.getPermissions()).resolves.toEqual({
+      screenRecording: { state: "granted" },
+      accessibility: { state: "denied" }
+    });
     await expect(client.getDesktopSessionStatus()).resolves.toEqual({
       frontmostBundleId: "com.apple.loginwindow",
       frontmostLocalizedName: "loginwindow",
       mainDisplayAsleep: true,
       controllable: false
     });
-    expectHelperArgs(calls, [["desktop-session-status"]]);
+    expectHelperArgs(calls, [["permissions-status"], ["desktop-session-status"]]);
   });
 
   it("parses OCR labels from screenshot image responses", async () => {
@@ -278,22 +298,13 @@ describe("DesktopHelperClient", () => {
     expectHelperArgs(calls, [["ocr-image", "--input", "/tmp/ghostty.png"]]);
   });
 
-  it("reads semantic Finder selection context from the helper", async () => {
+  it("reads semantic Finder context from the helper", async () => {
     const { calls, client } = createClientWithResponses([
       helperJson({
         ok: true,
         command: "get-finder-selection",
         data: createFinderSelectionData()
-      })
-    ]);
-
-    await expect(client.getFinderSelection()).resolves.toEqual(createFinderSelectionData());
-
-    expectHelperArgs(calls, [["get-finder-selection"]]);
-  });
-
-  it("reads Finder item layout coordinates from the helper", async () => {
-    const { calls, client } = createClientWithResponses([
+      }),
       helperJson({
         ok: true,
         command: "get-finder-item-layout",
@@ -301,54 +312,19 @@ describe("DesktopHelperClient", () => {
       })
     ]);
 
+    await expect(client.getFinderSelection()).resolves.toEqual(createFinderSelectionData());
     await expect(
       client.getFinderItemLayout(FINDER_FIXTURE_PATH, ["photo.png", "Images"])
     ).resolves.toEqual(createFinderItemLayoutData());
 
     expectHelperArgs(calls, [
+      ["get-finder-selection"],
       [
         "get-finder-item-layout",
         "--folder",
         FINDER_FIXTURE_PATH,
         "--items",
         "photo.png,Images"
-      ]
-    ]);
-  });
-
-  it("returns app state for observe_app desktop actions", async () => {
-    const { calls, client } = createClientWithResponses([
-      helperJson({
-        bundleId: "com.mitchellh.ghostty",
-        isRunning: true,
-        isActive: true,
-        screenshotPath: "/tmp/observed.png"
-      })
-    ]);
-
-    await expect(
-      client.executeAction({
-        type: "observe_app",
-        bundleId: "com.mitchellh.ghostty",
-        pid: 54502,
-        screenshotOutputPath: "/tmp/observed.png"
-      })
-    ).resolves.toEqual({
-      bundleId: "com.mitchellh.ghostty",
-      isRunning: true,
-      isActive: true,
-      screenshotPath: "/tmp/observed.png"
-    });
-
-    expectHelperArgs(calls, [
-      [
-        "get-app-state",
-        "--bundle-id",
-        "com.mitchellh.ghostty",
-        "--pid",
-        "54502",
-        "--screenshot-output",
-        "/tmp/observed.png"
       ]
     ]);
   });
