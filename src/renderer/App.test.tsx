@@ -16,6 +16,7 @@ const ASSISTANT_PROVIDER_FIXTURES = [
   ["claude-code", "Claude Code", "claude", "/opt/homebrew/bin/claude"],
   ["hermes", "Hermes", "hermes", "/Users/tester/.local/bin/hermes"]
 ] as const;
+type PermissionFixtureState = Awaited<ReturnType<DesktopApi["getPermissions"]>>["screenRecording"]["state"];
 
 function createDomRect(x: number, y: number, width = 90, height = 66): DOMRect {
   return {
@@ -56,6 +57,17 @@ function createAssistantAgentFixture(mode: AssistantAgentMode): AssistantAgentSe
       readiness: "chat-ready"
     }))
   };
+}
+
+function mockPermissionStates(
+  api: DesktopApi,
+  screenRecording: PermissionFixtureState,
+  accessibility: PermissionFixtureState
+) {
+  api.getPermissions = vi.fn<DesktopApi["getPermissions"]>().mockResolvedValue({
+    screenRecording: { state: screenRecording },
+    accessibility: { state: accessibility },
+  });
 }
 
 beforeEach(() => {
@@ -177,10 +189,7 @@ async function renderSettingsPanel() {
 describe("App", () => {
   it("keeps left click on the agent entry even when Computer Use permissions are missing", async () => {
     const api = window.skfiy as DesktopApi;
-    api.getPermissions = vi.fn<DesktopApi["getPermissions"]>().mockResolvedValue({
-      screenRecording: { state: "denied" },
-      accessibility: { state: "not-determined" },
-    });
+    mockPermissionStates(api, "denied", "not-determined");
 
     await renderAppAndFlushStartup();
 
@@ -219,20 +228,9 @@ describe("App", () => {
   });
 
   it("shows only Computer Use permissions in settings and opens the matching macOS pane", async () => {
-    const api = window.skfiy as DesktopApi & {
-      getPermissions: () => Promise<{
-        screenRecording: { state: "granted" | "denied" | "not-determined" | "unknown" };
-        accessibility: { state: "granted" | "denied" | "not-determined" | "unknown" };
-      }>;
-      openPermissionSettings: (
-        permission: "screen-recording" | "accessibility"
-      ) => Promise<void>;
-    };
-    api.getPermissions = vi.fn().mockResolvedValue({
-      screenRecording: { state: "denied" },
-      accessibility: { state: "granted" },
-    });
-    api.openPermissionSettings = vi.fn().mockResolvedValue(undefined);
+    const api = window.skfiy as DesktopApi;
+    mockPermissionStates(api, "denied", "granted");
+    api.openPermissionSettings = vi.fn<DesktopApi["openPermissionSettings"]>().mockResolvedValue(undefined);
 
     await renderSettingsPanel();
 
@@ -248,10 +246,7 @@ describe("App", () => {
 
   it("shows desktop session blockers in settings when permissions are granted", async () => {
     const api = window.skfiy as DesktopApi;
-    api.getPermissions = vi.fn<DesktopApi["getPermissions"]>().mockResolvedValue({
-      screenRecording: { state: "granted" },
-      accessibility: { state: "granted" },
-    });
+    mockPermissionStates(api, "granted", "granted");
     api.getDesktopSessionDiagnostics = vi
       .fn<DesktopApi["getDesktopSessionDiagnostics"]>()
       .mockResolvedValue({
