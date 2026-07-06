@@ -12,9 +12,7 @@ import { readErrorMessage } from "../shared/record-utils.js";
 import { selectCommandRoute, type CommandRoute, type ExecutableCommandRoute } from "./task-routing.js";
 
 export type AssistantAgentMode = "codex" | "claude-code" | "hermes";
-export type AssistantAgentProviderId = AssistantAgentMode;
 export type AssistantAgentCliBinarySource = "default" | "env";
-export type AssistantAgentExecutableSource = AssistantAgentCliBinarySource;
 export type AssistantAgentProviderReadiness =
   | "chat-ready"
   | "version-ok"
@@ -51,12 +49,12 @@ export interface AssistantAgentProcessResult {
 
 export interface AssistantAgentProviderState {
   provider: "assistant";
-  id: AssistantAgentProviderId;
+  id: AssistantAgentMode;
   label: "Codex" | "Claude Code" | "Hermes";
   selected: boolean;
   configured: boolean;
   executablePath?: string;
-  executableSource: AssistantAgentExecutableSource;
+  executableSource: AssistantAgentCliBinarySource;
   resolvedExecutablePath?: string;
   readiness: AssistantAgentProviderReadiness;
   readinessDetail?: string;
@@ -213,42 +211,41 @@ export async function readAssistantAgentProviderStates(
 ): Promise<AssistantAgentProviderState[]> {
   const resolveExecutable = options.resolveExecutable ?? resolveAssistantAgentExecutable;
   const runReadinessProbe = options.runReadinessProbe ?? runAssistantAgentProcess;
-
-  return [
-    await readCliAssistantAgentProviderState({
+  const proveChatReadiness = options.proveChatReadiness === true;
+  const providers = [
+    {
       id: "codex",
       label: "Codex",
-      selected: settings.mode === "codex",
       executablePath: settings.codexBinary,
-      executableSource: settings.codexBinarySource,
-      settings,
-      resolveExecutable,
-      runReadinessProbe,
-      proveChatReadiness: options.proveChatReadiness === true
-    }),
-    await readCliAssistantAgentProviderState({
+      executableSource: settings.codexBinarySource
+    },
+    {
       id: "claude-code",
       label: "Claude Code",
-      selected: settings.mode === "claude-code",
       executablePath: settings.claudeCodeBinary,
-      executableSource: settings.claudeCodeBinarySource,
-      settings,
-      resolveExecutable,
-      runReadinessProbe,
-      proveChatReadiness: options.proveChatReadiness === true
-    }),
-    await readCliAssistantAgentProviderState({
+      executableSource: settings.claudeCodeBinarySource
+    },
+    {
       id: "hermes",
       label: "Hermes",
-      selected: settings.mode === "hermes",
       executablePath: settings.hermesBinary,
-      executableSource: settings.hermesBinarySource,
+      executableSource: settings.hermesBinarySource
+    }
+  ] as const;
+  const states: AssistantAgentProviderState[] = [];
+
+  for (const provider of providers) {
+    states.push(await readCliAssistantAgentProviderState({
+      ...provider,
+      selected: settings.mode === provider.id,
       settings,
       resolveExecutable,
       runReadinessProbe,
-      proveChatReadiness: options.proveChatReadiness === true
-    })
-  ];
+      proveChatReadiness
+    }));
+  }
+
+  return states;
 }
 
 export function buildAssistantAgentInvocation(
@@ -652,7 +649,7 @@ async function readCliAssistantAgentProviderState({
   proveChatReadiness
 }: {
   settings: AssistantAgentSettings;
-  id: AssistantAgentProviderId;
+  id: AssistantAgentMode;
   label: "Codex" | "Claude Code" | "Hermes";
   selected: boolean;
   executablePath: string;

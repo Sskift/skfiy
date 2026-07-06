@@ -23,7 +23,6 @@ type PermissionSettingsTarget =
 type StartupWarningId = "tmux-launch" | "dev-server" | "unbundled-electron";
 type AppPolicy = "allow" | "ask" | "deny";
 type AssistantAgentMode = "codex" | "claude-code" | "hermes";
-type AssistantAgentProviderId = AssistantAgentMode;
 type AssistantAgentProviderReadiness =
   | "chat-ready"
   | "version-ok"
@@ -33,7 +32,6 @@ type AssistantAgentProviderReadiness =
   | "auth-or-permission-blocked"
   | "unconfigured"
   | "unavailable";
-type AssistantAgentExecutableSource = "default" | "env";
 type PlannerProviderMode = "local-deterministic" | "disabled";
 type RiskLevel = "low" | "medium" | "high" | "blocked";
 type TurnTranscriptOutcome =
@@ -77,12 +75,12 @@ interface AssistantAgentSettings {
 
 interface AssistantAgentProviderState {
   provider: "assistant";
-  id: AssistantAgentProviderId;
+  id: AssistantAgentMode;
   label: "Codex" | "Claude Code" | "Hermes";
   selected: boolean;
   configured: boolean;
   executablePath?: string;
-  executableSource: AssistantAgentExecutableSource;
+  executableSource: "default" | "env";
   resolvedExecutablePath?: string;
   readiness: AssistantAgentProviderReadiness;
   readinessDetail?: string;
@@ -398,7 +396,7 @@ function isAssistantAgentProviderState(value: unknown): value is AssistantAgentP
       state.executablePath === undefined
       || typeof state.executablePath === "string"
     )
-    && isAssistantAgentExecutableSource(state.executableSource)
+    && isAssistantAgentCliBinarySource(state.executableSource)
     && (
       state.resolvedExecutablePath === undefined
       || typeof state.resolvedExecutablePath === "string"
@@ -421,10 +419,6 @@ function isAssistantAgentMode(value: unknown): value is AssistantAgentMode {
 
 function isAssistantAgentCliBinarySource(value: unknown): value is "default" | "env" {
   return value === "default" || value === "env";
-}
-
-function isAssistantAgentExecutableSource(value: unknown): value is AssistantAgentExecutableSource {
-  return isAssistantAgentCliBinarySource(value);
 }
 
 function isAssistantAgentProviderReadiness(value: unknown): value is AssistantAgentProviderReadiness {

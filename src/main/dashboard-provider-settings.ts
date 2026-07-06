@@ -71,11 +71,7 @@ function summarizeAssistantAgentSettings({
   return {
     provider: "assistant",
     mode: settings.mode,
-    label: settings.mode === "codex"
-      ? "Codex"
-      : settings.mode === "claude-code"
-        ? "Claude Code"
-        : "Hermes",
+    label: selectedProvider?.label ?? settings.mode,
     health: chatReady ? "available" : configured ? "unknown" : "unavailable",
     configured,
     readiness,
