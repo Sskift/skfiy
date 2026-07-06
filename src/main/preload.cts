@@ -89,6 +89,12 @@ interface AssistantAgentSettingsResponse {
   providers: AssistantAgentProviderState[];
 }
 
+const DEFAULT_ASSISTANT_AGENT_PROVIDER_FIXTURES = [
+  { id: "codex", label: "Codex", executablePath: "codex" },
+  { id: "claude-code", label: "Claude Code", executablePath: "claude" },
+  { id: "hermes", label: "Hermes", executablePath: "hermes" }
+] as const;
+
 interface PlannerProviderSettings {
   mode: PlannerProviderMode;
 }
@@ -609,32 +615,12 @@ function createDefaultAssistantAgentSettingsResponse(): AssistantAgentSettingsRe
 
   return {
     settings,
-    providers: [
-      {
-        id: "codex",
-        label: "Codex",
-        selected: true,
-        configured: true,
-        executablePath: "codex",
-        readiness: "unavailable"
-      },
-      {
-        id: "claude-code",
-        label: "Claude Code",
-        selected: false,
-        configured: true,
-        executablePath: "claude",
-        readiness: "unavailable"
-      },
-      {
-        id: "hermes",
-        label: "Hermes",
-        selected: false,
-        configured: true,
-        executablePath: "hermes",
-        readiness: "unavailable"
-      }
-    ]
+    providers: DEFAULT_ASSISTANT_AGENT_PROVIDER_FIXTURES.map((provider) => ({
+      ...provider,
+      selected: provider.id === settings.mode,
+      configured: true,
+      readiness: "unavailable"
+    }))
   };
 }
 

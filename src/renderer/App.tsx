@@ -317,11 +317,11 @@ const APP_POLICY_OPTIONS: Array<{ policy: AppPolicy; label: string }> = [
   { policy: "deny", label: "拒绝" }
 ];
 
-const ASSISTANT_AGENT_OPTIONS: Array<{ mode: AssistantAgentMode; label: string; aria: string }> = [
-  { mode: "codex", label: "Codex", aria: "选择 Codex background agent" },
-  { mode: "claude-code", label: "Claude Code", aria: "选择 Claude Code background agent" },
-  { mode: "hermes", label: "Hermes", aria: "选择 Hermes background agent" }
-];
+const ASSISTANT_AGENT_OPTIONS = [
+  { mode: "codex", label: "Codex", binary: "codex", aria: "选择 Codex background agent" },
+  { mode: "claude-code", label: "Claude Code", binary: "claude", aria: "选择 Claude Code background agent" },
+  { mode: "hermes", label: "Hermes", binary: "hermes", aria: "选择 Hermes background agent" }
+] as const;
 
 const PLANNER_PROVIDER_OPTIONS: Array<{ mode: PlannerProviderMode; label: string; aria: string }> = [
   { mode: "local-deterministic", label: "本地确定性", aria: "选择本地确定性规划" },
@@ -357,32 +357,14 @@ const DEFAULT_ASSISTANT_AGENT_SETTINGS_RESPONSE: AssistantAgentSettingsResponse 
     cwd: "",
     timeoutMs: 45_000
   },
-  providers: [
-    {
-      id: "codex",
-      label: "Codex",
-      selected: true,
-      configured: true,
-      executablePath: "codex",
-      readiness: "unavailable"
-    },
-    {
-      id: "claude-code",
-      label: "Claude Code",
-      selected: false,
-      configured: true,
-      executablePath: "claude",
-      readiness: "unavailable"
-    },
-    {
-      id: "hermes",
-      label: "Hermes",
-      selected: false,
-      configured: true,
-      executablePath: "hermes",
-      readiness: "unavailable"
-    }
-  ]
+  providers: ASSISTANT_AGENT_OPTIONS.map(({ mode, label, binary }) => ({
+    id: mode,
+    label,
+    selected: mode === "codex",
+    configured: true,
+    executablePath: binary,
+    readiness: "unavailable"
+  }))
 };
 
 const DEFAULT_PLANNER_PROVIDER_SETTINGS: PlannerProviderSettings = {
