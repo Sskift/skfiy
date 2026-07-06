@@ -157,6 +157,8 @@ export function createDashboardWorkspaceSnapshot({
     io
   });
   const hostPolicy = readWorkspaceChromeHostPolicy(io);
+  const dashboardPid = io.pid?.();
+  const dashboardUptimeSeconds = io.uptimeSeconds?.();
   const runtimeSnapshot = createRuntimeState({
     homeDir: io.homeDir?.(),
     generatedAt: snapshotGeneratedAt,
@@ -180,8 +182,14 @@ export function createDashboardWorkspaceSnapshot({
       dashboard: {
         state: "running",
         url: descriptor.url,
-        pid: readWorkspacePid(io),
-        uptimeSeconds: readWorkspaceUptimeSeconds(io),
+        pid: typeof dashboardPid === "number" && Number.isSafeInteger(dashboardPid) && dashboardPid > 0
+          ? dashboardPid
+          : process.pid,
+        uptimeSeconds: typeof dashboardUptimeSeconds === "number"
+          && Number.isFinite(dashboardUptimeSeconds)
+          && dashboardUptimeSeconds >= 0
+          ? Math.round(dashboardUptimeSeconds)
+          : Math.max(0, Math.round(process.uptime())),
         buildIdentity: dashboardBuildIdentity,
         runtimeIdentity
       },
@@ -240,22 +248,6 @@ function createDefaultDashboardWorkspaceIo(): DashboardWorkspaceIo {
     permissions: readHelperPermissionsSync,
     desktopSession: readHelperDesktopSessionSync
   };
-}
-
-function readWorkspacePid(io: DashboardWorkspaceIo): number {
-  const pid = io.pid?.();
-
-  return typeof pid === "number" && Number.isSafeInteger(pid) && pid > 0
-    ? pid
-    : process.pid;
-}
-
-function readWorkspaceUptimeSeconds(io: DashboardWorkspaceIo): number {
-  const uptimeSeconds = io.uptimeSeconds?.();
-
-  return typeof uptimeSeconds === "number" && Number.isFinite(uptimeSeconds) && uptimeSeconds >= 0
-    ? Math.round(uptimeSeconds)
-    : Math.max(0, Math.round(process.uptime()));
 }
 
 function readWorkspaceCodeSignature(
@@ -531,23 +523,17 @@ const DASHBOARD_EXTENSION_CONNECTION_OUTPUT_FIELDS = ["state", "liveConnection",
 function sanitizeDashboardChromeExtensionStatus(
   extension: Record<string, unknown>
 ): Record<string, unknown> {
-  const connection = sanitizeDashboardChromeExtensionConnection(readRecord(extension.connection));
+  const connection = readRecord(extension.connection);
 
   return {
     ...pickDefinedFields(extension, DASHBOARD_EXTENSION_OUTPUT_FIELDS),
     hostPolicy: summarizeChromeHostPolicyState(readRecord(extension.hostPolicy)),
-    ...(connection ? { connection } : {})
+    ...(connection
+      ? {
+          connection: pickDefinedFields(connection, DASHBOARD_EXTENSION_CONNECTION_OUTPUT_FIELDS)
+        }
+      : {})
   };
-}
-
-function sanitizeDashboardChromeExtensionConnection(
-  connection: Record<string, unknown> | undefined
-): Record<string, unknown> | undefined {
-  if (!connection) {
-    return undefined;
-  }
-
-  return pickDefinedFields(connection, DASHBOARD_EXTENSION_CONNECTION_OUTPUT_FIELDS);
 }
 
 function pickDefinedFields(

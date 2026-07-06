@@ -49,7 +49,10 @@ interface RuntimeTurnMarkerState {
 export function createRuntimeState({
   homeDir,
   generatedAt,
-  io = createDefaultRuntimeStateIo()
+  io = {
+    exists: (targetPath) => existsSync(targetPath),
+    readFile: (targetPath) => readFileSync(targetPath, "utf8")
+  }
 }: RuntimeStateInput): RuntimeState {
   if (!homeDir) {
     const reason = "Home directory is required to locate the runtime snapshot.";
@@ -397,11 +400,4 @@ function compactRecord<T extends Record<string, unknown>>(record: T): Record<str
 
 function readErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function createDefaultRuntimeStateIo(): RuntimeStateIo {
-  return {
-    exists: (targetPath) => existsSync(targetPath),
-    readFile: (targetPath) => readFileSync(targetPath, "utf8")
-  };
 }

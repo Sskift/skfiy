@@ -35,7 +35,11 @@ export interface DashboardRuntimeIdentityStatus {
 
 export function createDashboardBuildIdentity({
   rootDir,
-  io = createDefaultDashboardBuildIdentityIo()
+  io = {
+    exists: fs.existsSync,
+    readFile: (targetPath) => fs.readFileSync(targetPath, "utf8"),
+    stat: (targetPath) => fs.statSync(targetPath)
+  }
 }: {
   rootDir?: string;
   io?: DashboardBuildIdentityIo;
@@ -217,12 +221,4 @@ function compactRecord(input: Record<string, unknown>): Record<string, unknown> 
   return Object.fromEntries(
     Object.entries(input).filter(([, value]) => value !== undefined)
   );
-}
-
-function createDefaultDashboardBuildIdentityIo(): DashboardBuildIdentityIo {
-  return {
-    exists: fs.existsSync,
-    readFile: (targetPath) => fs.readFileSync(targetPath, "utf8"),
-    stat: (targetPath) => fs.statSync(targetPath)
-  };
 }

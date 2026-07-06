@@ -3,6 +3,14 @@ import path from "node:path";
 import type { DashboardHttpResponse } from "./dashboard-server.js";
 import { textResponse } from "./dashboard-server-utils.js";
 
+const DASHBOARD_ASSET_CONTENT_TYPES: Record<string, string> = {
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".svg": "image/svg+xml"
+};
+
 export async function createBuiltDashboardHttpResponse({
   method,
   url,
@@ -45,7 +53,8 @@ export async function createBuiltDashboardHttpResponse({
 
   return readStaticDashboardFile({
     targetPath,
-    contentType: readDashboardAssetContentType(targetPath),
+    contentType: DASHBOARD_ASSET_CONTENT_TYPES[path.extname(targetPath).toLowerCase()]
+      ?? "application/octet-stream",
     cacheControl: "public, max-age=31536000, immutable",
     method
   });
@@ -82,21 +91,4 @@ async function readStaticDashboardFile({
     }
     throw error;
   }
-}
-
-function readDashboardAssetContentType(targetPath: string): string {
-  const extension = path.extname(targetPath).toLowerCase();
-  if (extension === ".js" || extension === ".mjs") {
-    return "text/javascript; charset=utf-8";
-  }
-  if (extension === ".css") {
-    return "text/css; charset=utf-8";
-  }
-  if (extension === ".svg") {
-    return "image/svg+xml";
-  }
-  if (extension === ".json") {
-    return "application/json; charset=utf-8";
-  }
-  return "application/octet-stream";
 }
