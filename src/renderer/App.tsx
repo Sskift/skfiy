@@ -73,6 +73,8 @@ export type TurnTranscriptOutcome =
   | "cancelled"
   | "failed"
   | "running";
+type DashboardTone = "success" | "warning" | "danger" | "neutral";
+type DashboardCopy = { label: string; detail: string; tone: DashboardTone };
 
 export interface ControlledAppPolicyEntry {
   name: string;
@@ -546,11 +548,7 @@ function canStopTurn(status: TaskStatus): boolean {
   );
 }
 
-function getDashboardStatusCopy(task: TaskView): {
-  label: string;
-  detail: string;
-  tone: "success" | "warning" | "danger" | "neutral";
-} {
+function getDashboardStatusCopy(task: TaskView): DashboardCopy {
   switch (task.status) {
     case "planned":
       return { label: "任务已规划", detail: task.message, tone: "warning" };
@@ -579,42 +577,10 @@ function getDashboardStatusCopy(task: TaskView): {
   }
 }
 
-function getRiskCopy(risk?: TurnTranscript["risk"]): {
-  label: string;
-  detail: string;
-  tone: "success" | "warning" | "danger" | "neutral";
-} {
-  if (!risk) {
-    return {
-      label: "未评估风险",
-      detail: "下一次执行前会重新检查权限和动作风险",
-      tone: "neutral"
-    };
-  }
-
-  if (risk.level === "blocked") {
-    return { label: "已阻止", detail: risk.reason, tone: "danger" };
-  }
-
-  if (risk.level === "high") {
-    return { label: "高风险", detail: risk.reason, tone: "danger" };
-  }
-
-  if (risk.level === "medium") {
-    return {
-      label: risk.requiresApproval ? "中风险，需要审批" : "中风险",
-      detail: risk.reason,
-      tone: "warning"
-    };
-  }
-
-  return { label: "低风险", detail: risk.reason, tone: "success" };
-}
-
 function getPermissionHealthCopy(
   permissions: PermissionSummary,
   diagnostics: DesktopSessionDiagnostics
-): { label: string; detail: string; tone: "success" | "warning" | "danger" | "neutral" } {
+): DashboardCopy {
   if (diagnostics.state === "blocked") {
     return {
       label: "桌面暂不可控",
@@ -647,11 +613,7 @@ function getPermissionHealthCopy(
   };
 }
 
-function getRecentExecutionCopy(replay: TurnReplay | null): {
-  label: string;
-  detail: string;
-  tone: "success" | "warning" | "danger" | "neutral";
-} {
+function getRecentExecutionCopy(replay: TurnReplay | null): DashboardCopy {
   const transcript = replay?.transcript;
   if (!transcript) {
     return {
@@ -698,7 +660,7 @@ function DashboardSignal({
   detail: string;
   icon: ReactNode;
   label: string;
-  tone: "success" | "warning" | "danger" | "neutral";
+  tone: DashboardTone;
 }) {
   return (
     <div className="dashboard-signal" data-tone={tone}>
@@ -738,7 +700,28 @@ function UserDashboardPanel({
 }) {
   const status = getDashboardStatusCopy(task);
   const permissionHealth = getPermissionHealthCopy(permissions, desktopSessionDiagnostics);
-  const risk = getRiskCopy(turnReplay?.transcript.risk);
+  const transcriptRisk = turnReplay?.transcript.risk;
+  const risk: DashboardCopy = !transcriptRisk
+    ? {
+        label: "未评估风险",
+        detail: "下一次执行前会重新检查权限和动作风险",
+        tone: "neutral"
+      }
+    : transcriptRisk.level === "medium"
+      ? {
+          label: transcriptRisk.requiresApproval ? "中风险，需要审批" : "中风险",
+          detail: transcriptRisk.reason,
+          tone: "warning"
+        }
+      : {
+          label: transcriptRisk.level === "blocked"
+            ? "已阻止"
+            : transcriptRisk.level === "high"
+              ? "高风险"
+              : "低风险",
+          detail: transcriptRisk.reason,
+          tone: transcriptRisk.level === "low" ? "success" : "danger"
+        };
   const recent = getRecentExecutionCopy(turnReplay);
   const canStop = canStopTurn(task.status);
   const canApprove = task.status === "approval_required";
