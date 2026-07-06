@@ -16,15 +16,12 @@ interface DashboardStatusItem {
   tone: Tone;
 }
 
-interface DashboardOperatorScanSummary {
+export interface DashboardOperatorScanSummary {
   title: string;
   value: string;
   detail: string;
   tone: Tone;
 }
-
-export type DashboardChatReadinessSummary = DashboardOperatorScanSummary;
-export type DashboardUserAttentionSummary = DashboardOperatorScanSummary;
 
 interface DashboardComputerUseReadiness {
   desktop: {
@@ -92,7 +89,7 @@ export function readChatReadinessSummary({
   assistant?: DashboardProviderSettingsAssistant;
   error?: string | null;
   isLoading?: boolean;
-} = {}): DashboardChatReadinessSummary {
+} = {}): DashboardOperatorScanSummary {
   if (!assistant) {
     return {
       title: "Chat readiness",
@@ -135,7 +132,7 @@ export function readChatReadinessSummary({
   };
 }
 
-export function readUserAttentionSummary(snapshot: DashboardSnapshot): DashboardUserAttentionSummary {
+export function readUserAttentionSummary(snapshot: DashboardSnapshot): DashboardOperatorScanSummary {
   const currentTurnState = readString(snapshot.currentTurn.state) ?? "";
   const approvalState = readString(snapshot.currentTurn.approvalState) ?? "";
   if (

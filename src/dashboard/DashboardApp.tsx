@@ -29,8 +29,7 @@ import {
   readChatReadinessSummary,
   readComputerUseReadiness,
   readUserAttentionSummary,
-  type DashboardChatReadinessSummary,
-  type DashboardUserAttentionSummary,
+  type DashboardOperatorScanSummary,
   type Tone
 } from "./model";
 import {
@@ -309,9 +308,9 @@ function DashboardFirstScan({
   chromeControl,
   userAttention
 }: {
-  chatReadiness: DashboardChatReadinessSummary;
+  chatReadiness: DashboardOperatorScanSummary;
   chromeControl: DashboardChromeControlState;
-  userAttention: DashboardUserAttentionSummary;
+  userAttention: DashboardOperatorScanSummary;
 }) {
   const browserContext = chromeControl.browserContext;
   const browserSummary = {
@@ -349,7 +348,7 @@ function FirstScanCard({
 }: {
   description: string;
   icon: ReactNode;
-  summary: DashboardChatReadinessSummary | DashboardUserAttentionSummary;
+  summary: DashboardOperatorScanSummary;
 }) {
   return (
     <div className="skfiy-dashboard-card skfiy-dashboard-first-card card" data-variant="secondary">

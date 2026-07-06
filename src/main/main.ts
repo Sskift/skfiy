@@ -100,7 +100,6 @@ type ComputerUseTaskEvent =
   | GhosttyTaskEvent
   | FinderTaskEvent
   | TmuxSupervisionTaskEvent;
-type ComputerUseCommandRoute = ExecutableCommandRoute;
 
 interface TaskEvent {
   status: TaskStatus;
@@ -112,7 +111,7 @@ interface TaskEvent {
 interface PendingApproval extends AssistantComputerUseToolIdentity {
   command: string;
   mode: ManualMode;
-  route: ComputerUseCommandRoute;
+  route: ExecutableCommandRoute;
   planApproved?: boolean;
   approvedPlanPreview?: FinderPlanPreview;
 }
@@ -467,7 +466,7 @@ function requireComputerUseApproval({
 }: {
   command: string;
   mode: ManualMode;
-  route: ComputerUseCommandRoute;
+  route: ExecutableCommandRoute;
   toolIdentity: AssistantComputerUseToolIdentity;
   reason: string;
   planApproved?: boolean;
@@ -566,7 +565,7 @@ function forwardComputerUseTaskEvent(
     approved: boolean;
     command: string;
     mode: ManualMode;
-    route: ComputerUseCommandRoute;
+    route: ExecutableCommandRoute;
     toolIdentity: AssistantComputerUseToolIdentity;
   }
 ): void {
@@ -643,7 +642,7 @@ async function continueComputerUseTask({
   approved: boolean;
   planApproved: boolean;
   approvedPlanPreview?: FinderPlanPreview;
-  route: ComputerUseCommandRoute;
+  route: ExecutableCommandRoute;
   toolIdentity: AssistantComputerUseToolIdentity;
 }): Promise<void> {
   activeComputerUseToolIdentity = toolIdentity;
@@ -802,7 +801,7 @@ async function runTmuxSupervisionCommandTask(
     command: string;
     mode: ManualMode;
     approved: boolean;
-    route: Extract<ComputerUseCommandRoute, { kind: "tmux_supervision" }>;
+    route: Extract<ExecutableCommandRoute, { kind: "tmux_supervision" }>;
     toolIdentity: AssistantComputerUseToolIdentity;
   }
 ): Promise<void> {
