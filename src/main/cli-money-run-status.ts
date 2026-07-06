@@ -1,5 +1,4 @@
 import { readErrorMessage, runCommand } from "./cli-process.js";
-import type { TmuxSupervisionReport } from "./computer-use/tmux-supervisor.js";
 import {
   createTmuxSupervisionClient,
   type RunTmuxCommand
@@ -101,42 +100,32 @@ export async function readMoneyRunStatusForStatus(): Promise<Record<string, unkn
       tailLines: TMUX_TAIL_LINES,
       runTmux
     }).observeSession(MONEY_RUN_SESSION_NAME);
+    const shouldReportAction = report.status !== "observing";
+    let activePaneId = report.summary.activePaneIds[0];
+    for (const signal of report.signals) {
+      if ("paneId" in signal) {
+        activePaneId = signal.paneId;
+        break;
+      }
+    }
 
-    return createMoneyRunSnapshot(report);
-  } catch (error) {
-    return createMoneyRunProbeFailure({
-      reason: readErrorMessage(error)
+    return compactRecord({
+      state: report.status,
+      session: report.sessionName,
+      mutatesSession: false,
+      action: shouldReportAction ? report.recommendation.action : undefined,
+      reason: shouldReportAction ? report.recommendation.reason : undefined,
+      activePaneId: shouldReportAction ? activePaneId : undefined
     });
+  } catch (error) {
+    return {
+      state: "blocked",
+      session: MONEY_RUN_SESSION_NAME,
+      mutatesSession: false,
+      action: "inspect_state",
+      reason: readErrorMessage(error)
+    };
   }
-}
-
-function createMoneyRunProbeFailure({
-  reason,
-  sessionName = MONEY_RUN_SESSION_NAME
-}: {
-  reason: string;
-  sessionName?: string;
-}): Record<string, unknown> {
-  return {
-    state: "blocked",
-    session: sessionName,
-    mutatesSession: false,
-    action: "inspect_state",
-    reason
-  };
-}
-
-function createMoneyRunSnapshot(report: TmuxSupervisionReport): Record<string, unknown> {
-  const shouldReportAction = report.status !== "observing";
-
-  return compactRecord({
-    state: report.status,
-    session: report.sessionName,
-    mutatesSession: false,
-    action: shouldReportAction ? report.recommendation.action : undefined,
-    reason: shouldReportAction ? report.recommendation.reason : undefined,
-    activePaneId: shouldReportAction ? readReportPaneId(report) : undefined
-  });
 }
 
 function readMoneyRunActivePaneId(
@@ -151,16 +140,6 @@ function readMoneyRunActivePaneId(
         ? summary.activePaneIds.find((value): value is string => typeof value === "string")
         : undefined
     );
-}
-
-function readReportPaneId(report: TmuxSupervisionReport): string | undefined {
-  for (const signal of report.signals) {
-    if ("paneId" in signal) {
-      return signal.paneId;
-    }
-  }
-
-  return report.summary.activePaneIds[0];
 }
 
 function compactRecord<T extends Record<string, unknown>>(record: T): Record<string, unknown> {
