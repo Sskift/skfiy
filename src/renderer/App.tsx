@@ -467,20 +467,6 @@ function readAssistantAgentReadinessLabel(readiness: AssistantAgentProviderReadi
   return ASSISTANT_AGENT_READINESS_LABELS[readiness];
 }
 
-function readAssistantAgentProviderDetail(
-  response: AssistantAgentSettingsResponse,
-  provider: AssistantAgentProviderState
-): string {
-  const executable = provider.executablePath ?? "not configured";
-  return [
-    `${provider.label} · ${readAssistantAgentReadinessLabel(provider.readiness)}`,
-    ...(provider.readinessDetail ? [provider.readinessDetail] : []),
-    `binary ${executable}`,
-    `cwd ${response.settings.cwd || "default"}`,
-    `timeout ${Math.round(response.settings.timeoutMs / 1000)}s`
-  ].join(" · ");
-}
-
 function FinderPlanPreviewSummary({ preview }: { preview: FinderPlanPreview }) {
   return (
     <div className="finder-plan-preview" aria-label="Finder plan preview">
@@ -1280,6 +1266,13 @@ export default function App() {
     assistantAgentSettings.providers.find((provider) => provider.selected)
     ?? assistantAgentSettings.providers.find((provider) => provider.id === assistantAgentSettings.settings.mode)
     ?? DEFAULT_ASSISTANT_AGENT_SETTINGS_RESPONSE.providers[0];
+  const selectedAssistantAgentProviderDetail = [
+    `${selectedAssistantAgentProvider.label} · ${readAssistantAgentReadinessLabel(selectedAssistantAgentProvider.readiness)}`,
+    ...(selectedAssistantAgentProvider.readinessDetail ? [selectedAssistantAgentProvider.readinessDetail] : []),
+    `binary ${selectedAssistantAgentProvider.executablePath ?? "not configured"}`,
+    `cwd ${assistantAgentSettings.settings.cwd || "default"}`,
+    `timeout ${Math.round(assistantAgentSettings.settings.timeoutMs / 1000)}s`
+  ].join(" · ");
   const permissionOnboardingRows = readMissingPermissionRows(permissions);
   const desktopSessionPermissionState = desktopSessionDiagnostics.state === "controllable"
     ? "granted"
@@ -1355,7 +1348,7 @@ export default function App() {
                     </div>
                     <div className="provider-status-card" aria-label="Background Agent 状态">
                       <strong>{readAssistantAgentReadinessLabel(selectedAssistantAgentProvider.readiness)}</strong>
-                      <p>{readAssistantAgentProviderDetail(assistantAgentSettings, selectedAssistantAgentProvider)}</p>
+                      <p>{selectedAssistantAgentProviderDetail}</p>
                       {selectedAssistantAgentProvider.lastError ? (
                         <p>{selectedAssistantAgentProvider.lastError}</p>
                       ) : null}
