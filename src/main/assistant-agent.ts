@@ -8,6 +8,7 @@ import {
   createBrowserPageContextPromptBlock,
   type BrowserPageContext
 } from "./browser-page-context.js";
+import { readErrorMessage } from "./cli-process.js";
 import { selectCommandRoute, type CommandRoute, type ExecutableCommandRoute } from "./task-routing.js";
 
 export type AssistantAgentMode = "codex" | "claude-code" | "hermes";
@@ -628,10 +629,6 @@ function readAssistantAgentCancellation(
   };
 }
 
-function readErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 function readAbortError(signal: AbortSignal | undefined): Error {
   if (signal?.reason instanceof Error) {
     return signal.reason;
@@ -741,7 +738,8 @@ async function readAssistantAgentVersionState({
       cwd: settings.cwd,
       timeoutMs: Math.min(settings.timeoutMs, READINESS_PROBE_TIMEOUT_MS)
     });
-    const version = readProbeSummary(result) ?? "version check passed";
+    const version = (result.stdout || result.stderr).trim().split(/\r?\n/u)[0]?.trim().slice(0, 200)
+      || "version check passed";
 
     return {
       ...baseState,
@@ -780,9 +778,14 @@ async function readAssistantAgentChatReadyState({
   runReadinessProbe: AssistantAgentReadinessProbeRunner;
   settings: AssistantAgentSettings;
 }): Promise<AssistantAgentProviderState> {
-  const probeSettings = createAssistantAgentProbeSettings(settings, baseState.id, resolvedExecutablePath);
   const invocation = buildAssistantAgentInvocation(
-    probeSettings,
+    {
+      ...settings,
+      mode: baseState.id,
+      ...(baseState.id === "codex" ? { codexBinary: resolvedExecutablePath } : {}),
+      ...(baseState.id === "claude-code" ? { claudeCodeBinary: resolvedExecutablePath } : {}),
+      ...(baseState.id === "hermes" ? { hermesBinary: resolvedExecutablePath } : {})
+    },
     "Reply exactly with skfiy-ready."
   );
 
@@ -822,25 +825,6 @@ async function readAssistantAgentChatReadyState({
   }
 }
 
-function createAssistantAgentProbeSettings(
-  settings: AssistantAgentSettings,
-  mode: AssistantAgentProviderId,
-  resolvedExecutablePath: string
-): AssistantAgentSettings {
-  return {
-    ...settings,
-    mode,
-    ...(mode === "codex" ? { codexBinary: resolvedExecutablePath } : {}),
-    ...(mode === "claude-code" ? { claudeCodeBinary: resolvedExecutablePath } : {}),
-    ...(mode === "hermes" ? { hermesBinary: resolvedExecutablePath } : {})
-  };
-}
-
-function readProbeSummary(result: AssistantAgentProcessResult): string | undefined {
-  const summary = (result.stdout || result.stderr).trim().split(/\r?\n/u)[0]?.trim();
-  return summary && summary.length > 0 ? summary.slice(0, 200) : undefined;
-}
-
 function isAuthOrPermissionError(message: string): boolean {
   return /auth|login|permission|unauthori[sz]ed|forbidden|consent|not authenticated/i.test(message);
 }
@@ -852,7 +836,7 @@ async function resolveAssistantAgentExecutable(command: string): Promise<string>
     throw new Error("Assistant executable is not configured.");
   }
 
-  if (isPathLikeCommand(configuredCommand)) {
+  if (path.isAbsolute(configuredCommand) || configuredCommand.includes("/")) {
     if (existsSync(configuredCommand)) {
       return configuredCommand;
     }
@@ -879,10 +863,6 @@ async function resolveAssistantAgentExecutable(command: string): Promise<string>
   }
 
   throw new Error(`${configuredCommand} was not found on PATH or common macOS CLI locations.`);
-}
-
-function isPathLikeCommand(command: string): boolean {
-  return path.isAbsolute(command) || command.includes("/");
 }
 
 function resolveCommonMacCliPath(command: string): string | undefined {
