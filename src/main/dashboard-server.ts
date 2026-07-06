@@ -314,10 +314,11 @@ async function createDashboardChromeAccessRecoveryResponse(
   }
 
   const chromeAppName = normalizeDashboardChromeAppName(body.value.chromeAppName)
-    ?? readDashboardChromeAppNameFromEnv(process.env);
+    ?? normalizeDashboardChromeAppName(process.env.SKFIY_CHROME_APP_NAME)
+    ?? "Google Chrome";
   const descriptor = createDescriptorFromOptions(options);
   const snapshot = createSnapshotFromOptions(options, descriptor);
-  const pageControl = readDashboardChromePageControl(snapshot);
+  const pageControl = readRecord(readRecord(snapshot.runtimeHealth.extension)?.pageControl) ?? {};
   const eligibility = validateDashboardChromeAccessRecoveryEligibility({
     pageControl,
     targetTabId
@@ -400,14 +401,6 @@ function normalizeDashboardChromeAppName(value: unknown): string | undefined {
   }
 
   return trimmed;
-}
-
-function readDashboardChromeAppNameFromEnv(env: NodeJS.ProcessEnv): string {
-  return normalizeDashboardChromeAppName(env.SKFIY_CHROME_APP_NAME) ?? "Google Chrome";
-}
-
-function readDashboardChromePageControl(snapshot: DashboardSnapshot): Record<string, unknown> {
-  return readRecord(readRecord(snapshot.runtimeHealth.extension)?.pageControl) ?? {};
 }
 
 function validateDashboardChromeAccessRecoveryEligibility({
