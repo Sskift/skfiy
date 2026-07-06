@@ -136,7 +136,7 @@ export function readDashboardPageControlRecordFromExtension(
 ): Record<string, unknown> | undefined {
   const diagnostics = readRecord(extension.diagnostics);
 
-  return readDashboardPageControlRecordFromCandidates([
+  return [
     extension.pageControl,
     connection?.pageControl,
     diagnostics?.pageControl,
@@ -144,20 +144,8 @@ export function readDashboardPageControlRecordFromExtension(
     readRecord(diagnostics?.session)?.pageControl,
     readRecord(extension.currentTab)?.pageControl,
     readRecord(extension.session)?.pageControl
-  ]);
-}
-
-function readDashboardPageControlRecordFromCandidates(
-  candidates: unknown[]
-): Record<string, unknown> | undefined {
-  for (const candidate of candidates) {
-    const record = readRecord(candidate);
-    if (record) {
-      return record;
-    }
-  }
-
-  return undefined;
+  ].map((candidate) => readRecord(candidate))
+    .find((record): record is Record<string, unknown> => Boolean(record));
 }
 
 export function createDashboardPageControlSummary(
@@ -170,9 +158,9 @@ export function createDashboardPageControlSummary(
   const state = readNonEmptyStringValue(pageControl.state) ?? "not-probed";
   const capabilities = readDashboardPageControlCapabilities(readRecord(pageControl.capabilities));
   const activeTab = readDashboardPageControlActiveTab(readRecord(pageControl.activeTab));
-  const contentScript = readDashboardPageControlContentScript(readRecord(pageControl.contentScript));
+  const contentScript = optionalRecord(pickStringFields(readRecord(pageControl.contentScript), ["state"]));
   const blockers = readDashboardPageControlBlockers(pageControl.blockers);
-  const hostPolicy = readDashboardPageControlHostPolicy(readRecord(pageControl.hostPolicy));
+  const hostPolicy = optionalRecord(pickStringFields(readRecord(pageControl.hostPolicy), ["decision", "reason"]));
   const chromeHostPermission = readDashboardPageControlPermission(readRecord(pageControl.chromeHostPermission));
   const chromeCapturePermission = readDashboardPageControlPermission(readRecord(pageControl.chromeCapturePermission));
   const reason = readNonEmptyStringValue(pageControl.reason)
@@ -225,53 +213,29 @@ function readDashboardPageControlCapabilities(
 function readDashboardPageControlActiveTab(
   activeTab: Record<string, unknown> | undefined
 ): Record<string, unknown> | undefined {
-  if (!activeTab) {
-    return undefined;
-  }
-
+  const tabId = activeTab?.tabId;
   const summary: Record<string, unknown> = {
     ...pickStringFields(activeTab, ["state", "host", "scheme"]),
-    ...(Number.isInteger(activeTab.tabId) ? { tabId: activeTab.tabId } : {})
+    ...(Number.isInteger(tabId) ? { tabId } : {})
   };
 
   return optionalRecord(summary);
 }
 
-function readDashboardPageControlContentScript(
-  contentScript: Record<string, unknown> | undefined
-): Record<string, unknown> | undefined {
-  return optionalRecord(pickStringFields(contentScript, ["state"]));
-}
-
 function readDashboardPageControlBlockers(value: unknown): Array<Record<string, string>> {
   return Array.isArray(value)
     ? value
-      .map((entry) => readRecord(entry))
-      .filter((entry): entry is Record<string, unknown> => Boolean(entry))
-      .map((entry) => ({
-        ...(typeof entry.code === "string" ? { code: entry.code } : {}),
-        ...(typeof entry.reason === "string" ? { reason: entry.reason } : {}),
-        ...(typeof entry.message === "string" ? { message: entry.message } : {})
-      }))
-      .filter((entry) => Object.keys(entry).length > 0)
+      .map((entry) => optionalRecord(pickStringFields(readRecord(entry), ["code", "reason", "message"])))
+      .filter((entry): entry is Record<string, string> => Boolean(entry))
     : [];
-}
-
-function readDashboardPageControlHostPolicy(
-  hostPolicy: Record<string, unknown> | undefined
-): Record<string, unknown> | undefined {
-  return optionalRecord(pickStringFields(hostPolicy, ["decision", "reason"]));
 }
 
 function readDashboardPageControlPermission(
   permission: Record<string, unknown> | undefined
 ): Record<string, unknown> | undefined {
-  if (!permission) {
-    return undefined;
-  }
-
-  const origins = Array.isArray(permission.origins)
-    ? permission.origins.filter((origin): origin is string => typeof origin === "string" && origin.length > 0)
+  const rawOrigins = permission?.origins;
+  const origins = Array.isArray(rawOrigins)
+    ? rawOrigins.filter((origin): origin is string => typeof origin === "string" && origin.length > 0)
     : [];
   const summary: Record<string, unknown> = {
     ...pickStringFields(permission, ["state", "reason", "host"]),
