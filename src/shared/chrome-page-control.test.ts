@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
-  isDashboardPageControlUnsupportedPage,
-  readDashboardPageControlOperatorNextAction,
-  readDashboardPageControlBlockerCodes
-} from "./dashboard-browser-context-status";
+  isChromePageControlUnsupportedPage,
+  readChromePageControlOperatorNextAction,
+  readChromePageControlBlockerCodes
+} from "./chrome-page-control";
 import { createBlockedMewPageControl } from "../test/browser-context-test-helpers";
 
-describe("dashboard browser context status", () => {
+describe("chrome page-control shared helpers", () => {
   it("normalizes blocker codes and unsupported current pages", () => {
-    expect(readDashboardPageControlBlockerCodes({
+    expect(readChromePageControlBlockerCodes({
       blockers: [
         { code: "blocked_by_host_policy" },
         { code: "" },
@@ -22,16 +22,16 @@ describe("dashboard browser context status", () => {
       [{ activeTab: { scheme: "https:", host: "example.com" }, blockers: [{ code: "blocked_by_host_policy" }] }, false],
       [{ activeTab: { scheme: "file" }, chromeHostPermission: { state: "not_applicable", reason: "non_http_page" } }, true]
     ] as const) {
-      expect(isDashboardPageControlUnsupportedPage(pageControl)).toBe(expected);
+      expect(isChromePageControlUnsupportedPage(pageControl)).toBe(expected);
     }
 
-    expect(readDashboardPageControlOperatorNextAction({
+    expect(readChromePageControlOperatorNextAction({
       nextAction: "send_page_action"
     }, { state: "needs-action", fallbackAction: "Retry pageControl." })).toBe("Retry pageControl.");
   });
 
   it("expands page-control machine recovery actions for operators", () => {
-    const nextAction = readDashboardPageControlOperatorNextAction(
+    const nextAction = readChromePageControlOperatorNextAction(
       createBlockedMewPageControl(),
       { state: "blocked_by_host_policy" }
     );

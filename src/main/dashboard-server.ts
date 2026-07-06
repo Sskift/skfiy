@@ -26,8 +26,8 @@ import {
   readRecord
 } from "../shared/record-utils.js";
 import {
-  isDashboardPageControlUnsupportedPage
-} from "./dashboard-browser-context-status.js";
+  isChromePageControlUnsupportedPage
+} from "../shared/chrome-page-control.js";
 import {
   jsonResponse,
   parseJsonObject,
@@ -427,7 +427,7 @@ function validateDashboardChromeAccessRecoveryEligibility({
     };
   }
 
-  if (isDashboardPageControlUnsupportedPage(pageControl)) {
+  if (isChromePageControlUnsupportedPage(pageControl)) {
     return {
       ok: false,
       code: "unsupported-page",

@@ -1,6 +1,8 @@
 import { readRecord } from "../shared/record-utils.js";
 import {
-  isDashboardPageControlPolicyBlocked,
+  isChromePageControlPolicyBlocked
+} from "../shared/chrome-page-control.js";
+import {
   isDashboardPageControlUncontrollable
 } from "./dashboard-browser-context-status.js";
 
@@ -96,7 +98,7 @@ export function createDashboardAlerts({
       severity: "warning",
       message: "Chrome extension is connected, but pageControl readiness has not been probed."
     });
-  } else if (isDashboardPageControlPolicyBlocked(pageControl)) {
+  } else if (isChromePageControlPolicyBlocked(pageControl)) {
     alerts.push({
       code: "page-control-policy-blocked",
       severity: "warning",

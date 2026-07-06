@@ -57,9 +57,6 @@ import {
 } from "./cli-money-run-status.js";
 import {
   createDashboardPageControlSummary,
-  isDashboardPageControlUnsupportedPage,
-  readDashboardPageControlOperatorNextAction,
-  readDashboardPageControlBlockerCodes,
   readDashboardPageControlRecordFromExtension
 } from "./dashboard-browser-context-status.js";
 import {
@@ -88,6 +85,11 @@ import {
   readStringValue as readString
 } from "../shared/record-utils.js";
 import { CHROME_NATIVE_HOST_ADAPTER_STATES } from "../shared/chrome-native-host-status.js";
+import {
+  isChromePageControlUnsupportedPage,
+  readChromePageControlBlockerCodes,
+  readChromePageControlOperatorNextAction
+} from "../shared/chrome-page-control.js";
 
 type ChromePageControlSubcommand = ChromeExtensionPageControlInput["action"];
 const DEFAULT_DASHBOARD_URL = "http://127.0.0.1:8787/";
@@ -1015,7 +1017,7 @@ function createDoctorOutput({
     !pageControl
     || (
       pageControlState !== "ready"
-      && !isDashboardPageControlUnsupportedPage(pageControl)
+      && !isChromePageControlUnsupportedPage(pageControl)
       && !isResolvedHostPolicyPageControlBlocker(
         pageControl,
         hostPolicy as unknown as ChromeHostPolicyState | undefined
@@ -1465,7 +1467,7 @@ function createExtensionReadiness(
   if (
     pageControl
     && readString(pageControl.state) !== "ready"
-    && !isDashboardPageControlUnsupportedPage(pageControl)
+    && !isChromePageControlUnsupportedPage(pageControl)
     && !isResolvedHostPolicyPageControlBlocker(pageControl, hostPolicy)
   ) {
     blockers.push(createPageControlReadinessBlocker(pageControl));
@@ -1487,7 +1489,7 @@ function createExtensionReadiness(
 
 function createPageControlReadinessBlocker(pageControl: Record<string, unknown>): Record<string, unknown> {
   const state = readString(pageControl.state) ?? "unknown";
-  const blockerCodes = readDashboardPageControlBlockerCodes(pageControl);
+  const blockerCodes = readChromePageControlBlockerCodes(pageControl);
   const code = state === "blocked_by_host_policy" || blockerCodes.includes("blocked_by_host_policy")
     ? "browser-context-host-policy-blocked"
     : state === "blocked_by_chrome_host_permission" || blockerCodes.includes("chrome_host_permission_missing")
@@ -1508,7 +1510,7 @@ function isResolvedHostPolicyPageControlBlocker(
 ): boolean {
   const activeTab = readRecord(pageControl.activeTab);
   const host = readString(activeTab?.host);
-  const blockers = readDashboardPageControlBlockerCodes(pageControl);
+  const blockers = readChromePageControlBlockerCodes(pageControl);
 
   if (!host || !hostPolicy || blockers.length === 0 || !blockers.includes("blocked_by_host_policy")) {
     return false;
@@ -1837,7 +1839,7 @@ function normalizeChromePageControlCapability({
       schemaVersion: 1,
       capability: CHROME_EXTENSION_PAGE_CONTROL_CAPABILITY,
       state,
-      nextAction: readDashboardPageControlOperatorNextAction(existing, {
+      nextAction: readChromePageControlOperatorNextAction(existing, {
         state,
         readyAction: "Chrome extension page control is ready for the current page.",
         fallbackAction: `Refresh the skfiy Chrome extension, then rerun \`${formatCommandLine([

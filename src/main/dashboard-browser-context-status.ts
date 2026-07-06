@@ -7,14 +7,7 @@ import {
   readRecord
 } from "../shared/record-utils.js";
 import {
-  readChromePageControlOperatorNextAction as readDashboardPageControlOperatorNextAction
-} from "../shared/chrome-page-control.js";
-
-export {
-  isChromePageControlPolicyBlocked as isDashboardPageControlPolicyBlocked,
-  isChromePageControlUnsupportedPage as isDashboardPageControlUnsupportedPage,
-  readChromePageControlBlockerCodes as readDashboardPageControlBlockerCodes,
-  readChromePageControlOperatorNextAction as readDashboardPageControlOperatorNextAction
+  readChromePageControlOperatorNextAction
 } from "../shared/chrome-page-control.js";
 
 export function readDashboardPageControlStatus(
@@ -163,7 +156,7 @@ export function createDashboardPageControlSummary(
     ?? readNonEmptyStringValue(blockers[0]?.message)
     ?? readNonEmptyStringValue(blockers[0]?.reason)
     ?? (state === "not-probed" ? "Chrome pageControl readiness has not been probed yet." : undefined);
-  const nextAction = readDashboardPageControlOperatorNextAction(pageControl, { state })
+  const nextAction = readChromePageControlOperatorNextAction(pageControl, { state })
     ?? readNonEmptyStringValue(pageControl.nextAction)
     ?? readNonEmptyStringValue(pageControl.guidance)
     ?? readDashboardPageControlNextAction(state, capabilities, contentScript, blockers);
