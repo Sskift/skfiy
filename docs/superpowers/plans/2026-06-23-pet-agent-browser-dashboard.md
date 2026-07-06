@@ -43,8 +43,7 @@ Finder Automation status, Browser Context readiness, or Dashboard next action.
 ## Repair Tasks
 
 1. Product language
-   - Keep README, product readiness matrix, and this plan aligned with the
-     boundary above.
+   - Keep README and this plan aligned with the boundary above.
    - Do not describe Computer Use as a competing chat mode.
    - Do not describe generic visible-app control as a closed product category.
 

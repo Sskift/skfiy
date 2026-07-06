@@ -13,8 +13,6 @@ Generic visible-app control is a staged readiness gap, not a permanent boundary.
 - [AGENTS.md](AGENTS.md): agent workflow and repository contract.
 - [docs/superpowers/plans/2026-06-23-pet-agent-browser-dashboard.md](docs/superpowers/plans/2026-06-23-pet-agent-browser-dashboard.md):
   active Repair Gate plan and source of truth.
-- [docs/product-readiness-matrix.md](docs/product-readiness-matrix.md):
-  compact readiness contract.
 - [docs/chrome-extension-setup.md](docs/chrome-extension-setup.md):
   Chrome extension install, native host setup, and recovery.
 
