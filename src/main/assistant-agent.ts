@@ -58,7 +58,6 @@ export interface AssistantAgentProviderState {
   resolvedExecutablePath?: string;
   readiness: AssistantAgentProviderReadiness;
   readinessDetail?: string;
-  version?: string;
   lastError?: string;
 }
 
@@ -731,18 +730,15 @@ async function readAssistantAgentVersionState({
   settings: AssistantAgentSettings;
 }): Promise<AssistantAgentProviderState> {
   try {
-    const result = await runReadinessProbe(resolvedExecutablePath, ["--version"], {
+    await runReadinessProbe(resolvedExecutablePath, ["--version"], {
       cwd: settings.cwd,
       timeoutMs: Math.min(settings.timeoutMs, READINESS_PROBE_TIMEOUT_MS)
     });
-    const version = (result.stdout || result.stderr).trim().split(/\r?\n/u)[0]?.trim().slice(0, 200)
-      || "version check passed";
 
     return {
       ...baseState,
       readiness: "version-ok",
-      readinessDetail: `${baseState.label} version check passed; chat readiness has not been proven by a dry-run.`,
-      version
+      readinessDetail: `${baseState.label} version check passed; chat readiness has not been proven by a dry-run.`
     };
   } catch (error) {
     const message = readErrorMessage(error);

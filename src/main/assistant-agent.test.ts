@@ -111,12 +111,11 @@ describe("assistant agent provider", () => {
       state.id,
       state.executablePath,
       state.resolvedExecutablePath,
-      state.readiness,
-      state.version
+      state.readiness
     ])).toEqual([
-      ["codex", "/opt/homebrew/bin/codex", "/opt/homebrew/bin/codex:resolved", "version-ok", "--version version 1.2.3"],
-      ["claude-code", "/opt/homebrew/bin/claude", "/opt/homebrew/bin/claude:resolved", "version-ok", "--version version 1.2.3"],
-      ["hermes", "/Users/bytedance/.local/bin/hermes", "/Users/bytedance/.local/bin/hermes:resolved", "version-ok", "--version version 1.2.3"]
+      ["codex", "/opt/homebrew/bin/codex", "/opt/homebrew/bin/codex:resolved", "version-ok"],
+      ["claude-code", "/opt/homebrew/bin/claude", "/opt/homebrew/bin/claude:resolved", "version-ok"],
+      ["hermes", "/Users/bytedance/.local/bin/hermes", "/Users/bytedance/.local/bin/hermes:resolved", "version-ok"]
     ]);
     expect(states.find((state) => state.id === "claude-code")).toMatchObject({
       selected: true,
@@ -136,8 +135,7 @@ describe("assistant agent provider", () => {
 
     expect(states.find((state) => state.id === "codex")).toMatchObject({
       readiness: "chat-ready",
-      readinessDetail: "Codex answered a bounded dry-run prompt.",
-      version: "codex 1.2.3"
+      readinessDetail: "Codex answered a bounded dry-run prompt."
     });
     expect(probeCalls.some((call) => (
       call.command === "/resolved/codex"
