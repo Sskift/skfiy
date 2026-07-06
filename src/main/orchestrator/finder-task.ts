@@ -95,6 +95,9 @@ export type FinderTaskEvent =
     };
 
 type FinderVerificationFailedEvent = Extract<FinderTaskEvent, { type: "verification_failed" }>;
+type FinderItemDragDropResult =
+  | { ok: true; skippedMoveFrom: string; precreatedFolders: string[] }
+  | { ok: false; precreatedFolders: string[] };
 
 function createVerificationFailedEvent(
   stage: FinderVerificationFailedEvent["stage"],
@@ -253,9 +256,7 @@ export async function* runFinderOrganizationTask(
     if (!itemDragDrop.ok) {
       return;
     }
-    if (itemDragDrop.ok) {
-      draggedMoveSources.add(path.resolve(itemDragDrop.skippedMoveFrom));
-    }
+    draggedMoveSources.add(path.resolve(itemDragDrop.skippedMoveFrom));
   }
 
   for (const operation of plan.operations) {
@@ -486,40 +487,38 @@ async function* performFinderItemDragDrop(
   operations: FinderOrganizationOperation[],
   options: FinderTaskOptions,
   observation: FinderObservationOutcome | undefined
-): AsyncGenerator<
-  FinderTaskEvent,
-  { ok: true; skippedMoveFrom: string; precreatedFolders: string[] } | { ok: false; precreatedFolders: string[] }
-> {
+): AsyncGenerator<FinderTaskEvent, FinderItemDragDropResult> {
   const move = findFinderItemDragDropMove(rootPath, operations);
   const precreatedFolders: string[] = [];
+  async function* fail(
+    stage: FinderVerificationFailedEvent["stage"],
+    reason: string
+  ): AsyncGenerator<FinderTaskEvent, FinderItemDragDropResult> {
+    await cleanupEmptyPrecreatedFolders(precreatedFolders);
+    yield createVerificationFailedEvent(stage, reason);
+    return { ok: false, precreatedFolders };
+  }
 
   if (!move) {
-    yield createVerificationFailedEvent(
+    return yield* fail(
       "file_operation",
       "Finder item drag/drop requires a photo.png -> Images/photo.png move."
     );
-    return { ok: false, precreatedFolders };
   }
 
   await mkdir(move.targetFolderPath, { recursive: true });
   precreatedFolders.push(move.targetFolderPath);
 
   if (!options.desktopClient) {
-    await cleanupEmptyPrecreatedFolders(precreatedFolders);
-    yield createVerificationFailedEvent("drag", "Finder item drag/drop requires a desktop client.");
-    return { ok: false, precreatedFolders };
+    return yield* fail("drag", "Finder item drag/drop requires a desktop client.");
   }
 
   if (!observation?.ok || !observation.appState) {
-    await cleanupEmptyPrecreatedFolders(precreatedFolders);
-    yield createVerificationFailedEvent("drag", "Finder item drag/drop needs a passed Finder observation.");
-    return { ok: false, precreatedFolders };
+    return yield* fail("drag", "Finder item drag/drop needs a passed Finder observation.");
   }
 
   if (!options.desktopClient.getFinderItemLayout) {
-    await cleanupEmptyPrecreatedFolders(precreatedFolders);
-    yield createVerificationFailedEvent("layout", "Finder item drag/drop requires Finder item layout coordinates.");
-    return { ok: false, precreatedFolders };
+    return yield* fail("layout", "Finder item drag/drop requires Finder item layout coordinates.");
   }
 
   let layout: FinderItemLayoutResult;
@@ -529,30 +528,22 @@ async function* performFinderItemDragDrop(
       FINDER_ITEM_DRAG_DROP_TARGET_ITEM
     ]);
   } catch (error) {
-    await cleanupEmptyPrecreatedFolders(precreatedFolders);
-    yield createVerificationFailedEvent("layout", readErrorMessage(error));
-    return { ok: false, precreatedFolders };
+    return yield* fail("layout", readErrorMessage(error));
   }
 
   const layoutAction = createFinderItemDragDropAction(layout);
   if (!layoutAction.ok) {
-    await cleanupEmptyPrecreatedFolders(precreatedFolders);
-    yield createVerificationFailedEvent("layout", layoutAction.reason);
-    return { ok: false, precreatedFolders };
+    return yield* fail("layout", layoutAction.reason);
   }
 
   const dragResult = await executeFinderAction(options.desktopClient, layoutAction.action);
   if (!dragResult.ok) {
-    await cleanupEmptyPrecreatedFolders(precreatedFolders);
-    yield createVerificationFailedEvent("drag", dragResult.reason);
-    return { ok: false, precreatedFolders };
+    return yield* fail("drag", dragResult.reason);
   }
 
   const moveVerified = await verifyFinderItemDragDropMove(move);
   if (!moveVerified.ok) {
-    await cleanupEmptyPrecreatedFolders(precreatedFolders);
-    yield createVerificationFailedEvent("file_operation", moveVerified.reason);
-    return { ok: false, precreatedFolders };
+    return yield* fail("file_operation", moveVerified.reason);
   }
   return {
     ok: true,
