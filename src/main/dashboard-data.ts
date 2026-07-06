@@ -470,30 +470,19 @@ function readNativePermissionStatus(record: Record<string, unknown>): string {
 }
 
 function readDesktopSessionState(status: Record<string, unknown>): string {
-  if (
-    status.state === "controllable"
-    || status.state === "blocked"
-    || status.state === "unknown"
-  ) {
-    return status.state;
+  const state = typeof status.state === "string" ? status.state : "";
+  if (["controllable", "blocked", "unknown"].includes(state)) {
+    return state;
   }
 
-  if (status.controllable === true) {
-    return "controllable";
-  }
-
-  return status.controllable === false ? "blocked" : "unknown";
+  return status.controllable === true ? "controllable" : status.controllable === false ? "blocked" : "unknown";
 }
 
 function readSpawnMessage(
   result: ReturnType<typeof spawnSync>,
   fallback: string
 ): string {
-  if (result.error) {
-    return result.error.message;
-  }
-
-  return `${result.stderr ?? ""}${result.stdout ?? ""}`.trim() || fallback;
+  return result.error?.message ?? (`${result.stderr ?? ""}${result.stdout ?? ""}`.trim() || fallback);
 }
 
 function createUnknownPermissions(): Record<string, string> {

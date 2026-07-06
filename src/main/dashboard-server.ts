@@ -290,8 +290,7 @@ async function createDashboardChromeAccessRecoveryResponse(
     });
   }
 
-  const action = body.value.action === "open-popup" ? "open-popup" : undefined;
-  if (!action) {
+  if (body.value.action !== "open-popup") {
     return createDashboardChromeAccessRecoveryErrorResponse({
       code: "unknown-action",
       message: "Dashboard Chrome recovery only supports open-popup."
@@ -343,7 +342,7 @@ async function createDashboardChromeAccessRecoveryResponse(
 
   return jsonResponse({
     result,
-    action,
+    action: "open-popup",
     chromeAppName,
     targetTabId,
     wakeUrl,
@@ -373,21 +372,13 @@ function createSnapshotFromOptions(
 }
 
 function parseDashboardRequestUrl(url: string | URL): URL {
-  if (url instanceof URL) {
-    return url;
-  }
-
-  return new URL(url, "http://127.0.0.1");
+  return url instanceof URL ? url : new URL(url, "http://127.0.0.1");
 }
 
 function readServerPort(server: http.Server): number {
   const address = server.address();
 
-  if (!address || typeof address === "string") {
-    return 0;
-  }
-
-  return address.port;
+  return !address || typeof address === "string" ? 0 : address.port;
 }
 
 function normalizeDashboardChromeTargetTabId(value: unknown): number | undefined {
@@ -416,10 +407,7 @@ function readDashboardChromeAppNameFromEnv(env: NodeJS.ProcessEnv): string {
 }
 
 function readDashboardChromePageControl(snapshot: DashboardSnapshot): Record<string, unknown> {
-  const runtime = readRecord(snapshot.runtimeHealth) ?? {};
-  const extension = readRecord(runtime.extension) ?? {};
-
-  return readRecord(extension.pageControl) ?? {};
+  return readRecord(readRecord(snapshot.runtimeHealth.extension)?.pageControl) ?? {};
 }
 
 function validateDashboardChromeAccessRecoveryEligibility({
