@@ -357,24 +357,17 @@ describe("App", () => {
     expect(screen.getByLabelText(/skfiy assistant input/i)).toBeInTheDocument();
   });
 
-  it("opens a focused command input from a plain left click without moving the pet by drag", async () => {
+  it("submits command input through the active pet command path", async () => {
     await renderAppAndFlushStartup();
 
     const api = window.skfiy as DesktopApi;
     const input = await openAssistantInput();
     expect(input).toHaveFocus();
     expect(api.moveWindowBy).not.toHaveBeenCalled();
-    await waitFor(() => expect(api.setWindowMode).toHaveBeenLastCalledWith("expanded"));
-  });
-
-  it("submits command input through the active pet command path", async () => {
-    await renderAppAndFlushStartup();
-
-    const api = window.skfiy as DesktopApi;
-    await openAssistantInput();
     await sendAssistantMessage("打开 Ghostty 查看 pwd");
 
     await waitFor(() => {
+      expect(api.setWindowMode).toHaveBeenLastCalledWith("expanded");
       expect(api.runCommand).toHaveBeenCalledWith("打开 Ghostty 查看 pwd", { mode: "active" });
     });
   });
