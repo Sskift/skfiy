@@ -734,8 +734,7 @@ describe("Chrome extension background policy sync", () => {
     expect(mock.chrome.permissions.contains).toHaveBeenCalledWith({
       origins: ["https://allowed.example/*"]
     });
-    expect(mock.chrome.scripting.executeScript).not.toHaveBeenCalled();
-    expect(mock.chrome.tabs.sendMessage).not.toHaveBeenCalled();
+    expectNoPageControlMutation(mock);
   });
 
   it("uses the requested target tab for popup policy status diagnostics", async () => {

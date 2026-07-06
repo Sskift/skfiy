@@ -56,6 +56,17 @@ function createFinderScreenshotPath(): string {
   return "/tmp/skfiy-finder-before.png";
 }
 
+async function runApprovedFinderTask(
+  input: string,
+  options: NonNullable<Parameters<typeof runFinderOrganizationTask>[1]> = {}
+) {
+  return collectEvents(runFinderOrganizationTask(input, {
+    approved: true,
+    createScreenshotPath: createFinderScreenshotPath,
+    ...options
+  }));
+}
+
 function expectFinderActivation(actions: DesktopExecutableAction[]) {
   expect(actions.slice(0, 2)).toEqual([
     { type: "activate_app", bundleId: "com.apple.finder" },
@@ -207,13 +218,7 @@ describe("runFinderOrganizationTask", () => {
   it("requires a second confirmation after preview before changing the current Finder folder", async () => {
     await withFixture(async (rootPath) => {
       const desktopClient = createFinderDesktopClient({ rootPath, targetPath: rootPath });
-      const events = await collectEvents(
-        runFinderOrganizationTask("整理 Finder 当前文件夹", {
-          approved: true,
-          desktopClient,
-          createScreenshotPath: createFinderScreenshotPath
-        })
-      );
+      const events = await runApprovedFinderTask("整理 Finder 当前文件夹", { desktopClient });
 
       expect(events.at(-1)).toMatchObject({
         type: "plan_confirmation_required",
@@ -236,13 +241,7 @@ describe("runFinderOrganizationTask", () => {
           mainDisplayAsleep: true
         })
       });
-      const events = await collectEvents(
-        runFinderOrganizationTask(`整理 Finder 测试文件夹 ${rootPath}`, {
-          approved: true,
-          desktopClient,
-          createScreenshotPath: createFinderScreenshotPath
-        })
-      );
+      const events = await runApprovedFinderTask(`整理 Finder 测试文件夹 ${rootPath}`, { desktopClient });
 
       expect(events.at(-1)).toMatchObject({
         type: "verification_failed",
@@ -266,14 +265,10 @@ describe("runFinderOrganizationTask", () => {
           kind: "directory"
         }]
       });
-      const events = await collectEvents(
-        runFinderOrganizationTask("整理 Finder 选中文件夹", {
-          approved: true,
-          planApproved: true,
-          desktopClient,
-          createScreenshotPath: createFinderScreenshotPath
-        })
-      );
+      const events = await runApprovedFinderTask("整理 Finder 选中文件夹", {
+        planApproved: true,
+        desktopClient
+      });
 
       expectCompleted(events);
       expectFinderSelectionObserved(events, {
@@ -310,12 +305,7 @@ describe("runFinderOrganizationTask", () => {
       });
 
       try {
-        const events = await collectEvents(
-          runFinderOrganizationTask("整理 Finder 选中文件夹", {
-            approved: true,
-            desktopClient
-          })
-        );
+        const events = await runApprovedFinderTask("整理 Finder 选中文件夹", { desktopClient });
 
         expect(events.at(-1)).toMatchObject({
           type: "verification_failed",
@@ -333,14 +323,10 @@ describe("runFinderOrganizationTask", () => {
     await withFixture(async (rootPath) => {
       const actions: DesktopExecutableAction[] = [];
       const desktopClient = createFinderDesktopClient({ rootPath, targetPath: rootPath, actions });
-      const events = await collectEvents(
-        runFinderOrganizationTask("整理 Finder 当前文件夹", {
-          approved: true,
-          planApproved: true,
-          desktopClient,
-          createScreenshotPath: createFinderScreenshotPath
-        })
-      );
+      const events = await runApprovedFinderTask("整理 Finder 当前文件夹", {
+        planApproved: true,
+        desktopClient
+      });
 
       expectFinderActivation(actions);
       expectCompleted(events);
@@ -359,25 +345,20 @@ describe("runFinderOrganizationTask", () => {
           rootPath: shiftedRoot,
           targetPath: shiftedRoot
         });
-        const events = await collectEvents(
-          runFinderOrganizationTask("整理 Finder 当前文件夹", {
-            approved: true,
-            planApproved: true,
-            desktopClient,
-            approvedPlanPreview: {
-              rootPath: approvedRoot,
-              operationCount: FIXTURE_ITEMS.length * 2,
-              destructiveOperationCount: 0,
-              createFolders: FIXTURE_ITEMS.map((item) => path.join(approvedRoot, item.folder)),
-              moveFiles: FIXTURE_ITEMS.map((item) => ({
-                from: path.join(approvedRoot, item.fileName),
-                to: path.join(approvedRoot, item.folder, item.fileName)
-              }))
-            }
-          } as Parameters<typeof runFinderOrganizationTask>[1] & {
-            approvedPlanPreview: unknown;
-          })
-        );
+        const events = await runApprovedFinderTask("整理 Finder 当前文件夹", {
+          planApproved: true,
+          desktopClient,
+          approvedPlanPreview: {
+            rootPath: approvedRoot,
+            operationCount: FIXTURE_ITEMS.length * 2,
+            destructiveOperationCount: 0,
+            createFolders: FIXTURE_ITEMS.map((item) => path.join(approvedRoot, item.folder)),
+            moveFiles: FIXTURE_ITEMS.map((item) => ({
+              from: path.join(approvedRoot, item.fileName),
+              to: path.join(approvedRoot, item.folder, item.fileName)
+            }))
+          }
+        });
 
         expect(events.at(-1)).toMatchObject({
           type: "verification_failed",
@@ -391,12 +372,7 @@ describe("runFinderOrganizationTask", () => {
   it("fails closed when the current Finder folder cannot be grounded semantically", async () => {
     await withFixture(async () => {
       const desktopClient = createFinderDesktopClient({ selection: [], windows: [] });
-      const events = await collectEvents(
-        runFinderOrganizationTask("整理 Finder 当前文件夹", {
-          approved: true,
-          desktopClient
-        })
-      );
+      const events = await runApprovedFinderTask("整理 Finder 当前文件夹", { desktopClient });
 
       expect(events.at(-1)).toMatchObject({
         type: "verification_failed",
@@ -415,13 +391,7 @@ describe("runFinderOrganizationTask", () => {
         actions,
         windowBounds: { x: 100, y: 120, width: 640, height: 480 }
       });
-      const events = await collectEvents(
-        runFinderOrganizationTask(`探测 Finder 拖拽测试文件夹 ${rootPath}`, {
-          approved: true,
-          desktopClient,
-          createScreenshotPath: createFinderScreenshotPath
-        })
-      );
+      const events = await runApprovedFinderTask(`探测 Finder 拖拽测试文件夹 ${rootPath}`, { desktopClient });
 
       expectFinderActivation(actions);
       expect(actions[2]).toEqual({
@@ -478,11 +448,7 @@ describe("runFinderOrganizationTask", () => {
           };
         }
       });
-      await collectEvents(runFinderOrganizationTask(`拖放 Finder 测试文件夹 ${rootPath}`, {
-        approved: true,
-        desktopClient,
-        createScreenshotPath: createFinderScreenshotPath
-      }));
+      await runApprovedFinderTask(`拖放 Finder 测试文件夹 ${rootPath}`, { desktopClient });
 
       expect(layoutRequests).toEqual([
         { folderPath: rootPath, itemNames: ["photo.png", "Images"] }
@@ -508,13 +474,7 @@ describe("runFinderOrganizationTask", () => {
           throw new Error("Automation permission is required to read Finder item layout.");
         }
       });
-      const events = await collectEvents(
-        runFinderOrganizationTask(`拖放 Finder 测试文件夹 ${rootPath}`, {
-          approved: true,
-          desktopClient,
-          createScreenshotPath: createFinderScreenshotPath
-        })
-      );
+      const events = await runApprovedFinderTask(`拖放 Finder 测试文件夹 ${rootPath}`, { desktopClient });
 
       expect(events).toContainEqual({
         type: "verification_failed",
@@ -537,12 +497,7 @@ describe("runFinderOrganizationTask", () => {
             : undefined
         )
       });
-      const events = await collectEvents(
-        runFinderOrganizationTask(`探测 Finder 拖拽测试文件夹 ${rootPath}`, {
-          approved: true,
-          desktopClient
-        })
-      );
+      const events = await runApprovedFinderTask(`探测 Finder 拖拽测试文件夹 ${rootPath}`, { desktopClient });
 
       expect(events).toContainEqual({
         type: "verification_failed",
