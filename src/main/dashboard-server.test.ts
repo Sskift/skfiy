@@ -109,11 +109,8 @@ function createAssistantAgentSettings(
   return {
     mode: "codex",
     codexBinary: "codex",
-    codexBinarySource: "default",
     claudeCodeBinary: "claude",
-    claudeCodeBinarySource: "default",
     hermesBinary: "hermes",
-    hermesBinarySource: "default",
     cwd: "/repo",
     timeoutMs: 12_000,
     ...overrides
@@ -169,7 +166,6 @@ describe("dashboard loopback HTTP response helper", () => {
     const server = await startDashboardServer({
       rootDir: process.cwd(),
       assistantAgentSettings: createAssistantAgentSettings({
-        codexBinarySource: "env",
         claudeCodeBinary: "missing-claude",
         cwd: "/repo?token=assistant-secret",
       }),

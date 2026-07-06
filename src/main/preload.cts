@@ -64,11 +64,8 @@ interface AppPolicySettings {
 interface AssistantAgentSettings {
   mode: AssistantAgentMode;
   codexBinary: string;
-  codexBinarySource: "default" | "env";
   claudeCodeBinary: string;
-  claudeCodeBinarySource: "default" | "env";
   hermesBinary: string;
-  hermesBinarySource: "default" | "env";
   cwd: string;
   timeoutMs: number;
 }
@@ -371,11 +368,8 @@ function isAssistantAgentSettings(value: unknown): value is AssistantAgentSettin
   return (
     isAssistantAgentMode(settings.mode)
     && typeof settings.codexBinary === "string"
-    && isAssistantAgentCliBinarySource(settings.codexBinarySource)
     && typeof settings.claudeCodeBinary === "string"
-    && isAssistantAgentCliBinarySource(settings.claudeCodeBinarySource)
     && typeof settings.hermesBinary === "string"
-    && isAssistantAgentCliBinarySource(settings.hermesBinarySource)
     && typeof settings.cwd === "string"
     && typeof settings.timeoutMs === "number"
     && Number.isFinite(settings.timeoutMs)
@@ -412,10 +406,6 @@ function isAssistantAgentProviderState(value: unknown): value is AssistantAgentP
 
 function isAssistantAgentMode(value: unknown): value is AssistantAgentMode {
   return value === "codex" || value === "claude-code" || value === "hermes";
-}
-
-function isAssistantAgentCliBinarySource(value: unknown): value is "default" | "env" {
-  return value === "default" || value === "env";
 }
 
 function isAssistantAgentProviderReadiness(value: unknown): value is AssistantAgentProviderReadiness {
@@ -604,11 +594,8 @@ function createDefaultAssistantAgentSettingsResponse(): AssistantAgentSettingsRe
   const settings: AssistantAgentSettings = {
     mode: "codex",
     codexBinary: "codex",
-    codexBinarySource: "default",
     claudeCodeBinary: "claude",
-    claudeCodeBinarySource: "default",
     hermesBinary: "hermes",
-    hermesBinarySource: "default",
     cwd: "",
     timeoutMs: 45_000
   };

@@ -36,11 +36,8 @@ function createAssistantAgentFixture(mode: AssistantAgentMode): AssistantAgentSe
     settings: {
       mode,
       codexBinary: "codex",
-      codexBinarySource: "default",
       claudeCodeBinary: "claude",
-      claudeCodeBinarySource: "default",
       hermesBinary: "hermes",
-      hermesBinarySource: "default",
       cwd: "/repo",
       timeoutMs: 45_000
     },

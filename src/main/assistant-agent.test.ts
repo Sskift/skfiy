@@ -17,11 +17,8 @@ describe("assistant agent provider", () => {
   const baseSettings = {
     mode: "codex" as const,
     codexBinary: "codex",
-    codexBinarySource: "default" as const,
     claudeCodeBinary: "claude",
-    claudeCodeBinarySource: "default" as const,
     hermesBinary: "hermes",
-    hermesBinarySource: "default" as const,
     cwd: "/tmp/skfiy",
     timeoutMs: 45_000
   };
@@ -69,11 +66,8 @@ describe("assistant agent provider", () => {
     expect(readInitialAssistantAgentSettings({})).toEqual({
       mode: "codex",
       codexBinary: "codex",
-      codexBinarySource: "default",
       claudeCodeBinary: "claude",
-      claudeCodeBinarySource: "default",
       hermesBinary: "hermes",
-      hermesBinarySource: "default",
       cwd: process.cwd(),
       timeoutMs: 45_000
     });
@@ -91,7 +85,7 @@ describe("assistant agent provider", () => {
     });
   });
 
-  it("normalizes provider state with executable source and readiness", async () => {
+  it("normalizes provider state with executable paths and readiness", async () => {
     const settings = readInitialAssistantAgentSettings({
       SKFIY_ASSISTANT_AGENT: "claude-code",
       SKFIY_CODEX_BIN: " /opt/homebrew/bin/codex ",
@@ -117,10 +111,7 @@ describe("assistant agent provider", () => {
       ["claude-code", "/opt/homebrew/bin/claude", "/opt/homebrew/bin/claude:resolved", "version-ok"],
       ["hermes", "/Users/bytedance/.local/bin/hermes", "/Users/bytedance/.local/bin/hermes:resolved", "version-ok"]
     ]);
-    expect(states.find((state) => state.id === "claude-code")).toMatchObject({
-      selected: true,
-      executableSource: "env"
-    });
+    expect(states.find((state) => state.id === "claude-code")).toMatchObject({ selected: true });
   });
 
   it("promotes a provider to chat-ready only after a safe dry-run answers", async () => {
@@ -180,7 +171,6 @@ describe("assistant agent provider", () => {
     const states = await readAssistantAgentProviderStates({
       ...baseSettings,
       codexBinary: "",
-      codexBinarySource: "env",
       claudeCodeBinary: "missing-claude",
       hermesBinary: "missing-hermes"
     }, {
@@ -200,17 +190,13 @@ describe("assistant agent provider", () => {
       ["claude-code", true, "missing-claude", "unavailable", "missing-claude not found"],
       ["hermes", true, "missing-hermes", "unavailable", "missing-hermes not found"]
     ]);
-    expect(states.find((state) => state.id === "codex")).toMatchObject({
-      selected: true,
-      executableSource: "env"
-    });
+    expect(states.find((state) => state.id === "codex")).toMatchObject({ selected: true });
   });
 
   it("builds a locked-down Codex exec invocation for pet chat", () => {
     const invocation = buildAssistantAgentInvocation({
       ...baseSettings,
-      codexBinary: "/opt/homebrew/bin/codex",
-      codexBinarySource: "env"
+      codexBinary: "/opt/homebrew/bin/codex"
     }, "hello");
 
     expect(invocation).toMatchObject({
@@ -307,8 +293,7 @@ describe("assistant agent provider", () => {
     const invocation = buildAssistantAgentInvocation({
       ...baseSettings,
       mode: "claude-code",
-      claudeCodeBinary: "/opt/homebrew/bin/claude",
-      claudeCodeBinarySource: "env"
+      claudeCodeBinary: "/opt/homebrew/bin/claude"
     }, "你好");
 
     expect(invocation).toMatchObject({
@@ -337,8 +322,7 @@ describe("assistant agent provider", () => {
     const invocation = buildAssistantAgentInvocation({
       ...baseSettings,
       mode: "hermes",
-      hermesBinary: "/Users/bytedance/.local/bin/hermes",
-      hermesBinarySource: "env"
+      hermesBinary: "/Users/bytedance/.local/bin/hermes"
     }, "你是谁");
 
     expect(invocation).toMatchObject({

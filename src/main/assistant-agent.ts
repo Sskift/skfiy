@@ -12,7 +12,6 @@ import { readErrorMessage } from "../shared/record-utils.js";
 import { selectCommandRoute, type CommandRoute, type ExecutableCommandRoute } from "./task-routing.js";
 
 export type AssistantAgentMode = "codex" | "claude-code" | "hermes";
-export type AssistantAgentCliBinarySource = "default" | "env";
 export type AssistantAgentProviderReadiness =
   | "chat-ready"
   | "version-ok"
@@ -27,11 +26,8 @@ export type AssistantAgentTurnStatus = "completed" | "failed" | "cancelled";
 export interface AssistantAgentSettings {
   mode: AssistantAgentMode;
   codexBinary: string;
-  codexBinarySource: AssistantAgentCliBinarySource;
   claudeCodeBinary: string;
-  claudeCodeBinarySource: AssistantAgentCliBinarySource;
   hermesBinary: string;
-  hermesBinarySource: AssistantAgentCliBinarySource;
   cwd: string;
   timeoutMs: number;
 }
@@ -53,7 +49,6 @@ export interface AssistantAgentProviderState {
   selected: boolean;
   configured: boolean;
   executablePath?: string;
-  executableSource: AssistantAgentCliBinarySource;
   resolvedExecutablePath?: string;
   readiness: AssistantAgentProviderReadiness;
   readinessDetail?: string;
@@ -183,11 +178,8 @@ export function readInitialAssistantAgentSettings(
   return {
     mode: readAssistantAgentMode(env.SKFIY_ASSISTANT_AGENT),
     codexBinary: configuredCodexBinary ?? "codex",
-    codexBinarySource: configuredCodexBinary ? "env" : "default",
     claudeCodeBinary: configuredClaudeCodeBinary ?? "claude",
-    claudeCodeBinarySource: configuredClaudeCodeBinary ? "env" : "default",
     hermesBinary: configuredHermesBinary ?? "hermes",
-    hermesBinarySource: configuredHermesBinary ? "env" : "default",
     cwd: readOptionalString(env.SKFIY_ASSISTANT_AGENT_CWD) ?? defaults.cwd ?? process.cwd(),
     timeoutMs: readPositiveInteger(env.SKFIY_ASSISTANT_AGENT_TIMEOUT_MS)
       ?? DEFAULT_ASSISTANT_AGENT_TIMEOUT_MS
@@ -213,20 +205,17 @@ export async function readAssistantAgentProviderStates(
     {
       id: "codex",
       label: "Codex",
-      executablePath: settings.codexBinary,
-      executableSource: settings.codexBinarySource
+      executablePath: settings.codexBinary
     },
     {
       id: "claude-code",
       label: "Claude Code",
-      executablePath: settings.claudeCodeBinary,
-      executableSource: settings.claudeCodeBinarySource
+      executablePath: settings.claudeCodeBinary
     },
     {
       id: "hermes",
       label: "Hermes",
-      executablePath: settings.hermesBinary,
-      executableSource: settings.hermesBinarySource
+      executablePath: settings.hermesBinary
     }
   ] as const;
   const states: AssistantAgentProviderState[] = [];
@@ -639,7 +628,6 @@ async function readCliAssistantAgentProviderState({
   label,
   selected,
   executablePath,
-  executableSource,
   settings,
   resolveExecutable,
   runReadinessProbe,
@@ -650,7 +638,6 @@ async function readCliAssistantAgentProviderState({
   label: "Codex" | "Claude Code" | "Hermes";
   selected: boolean;
   executablePath: string;
-  executableSource: AssistantAgentCliBinarySource;
   resolveExecutable: AssistantAgentExecutableResolver;
   runReadinessProbe: AssistantAgentProcessRunner;
   proveChatReadiness: boolean;
@@ -662,7 +649,6 @@ async function readCliAssistantAgentProviderState({
       label,
       selected,
       configured: false,
-      executableSource,
       readiness: "unconfigured",
       lastError: `${label} executable is not configured.`
     };
@@ -676,7 +662,6 @@ async function readCliAssistantAgentProviderState({
       selected,
       configured: true,
       executablePath: configuredExecutable,
-      executableSource,
       resolvedExecutablePath,
       readiness: "binary-found",
       readinessDetail: `${label} executable was found; chat readiness has not been proven by a dry-run.`
@@ -706,7 +691,6 @@ async function readCliAssistantAgentProviderState({
       selected,
       configured: true,
       executablePath: configuredExecutable,
-      executableSource,
       readiness: "unavailable",
       lastError: error instanceof Error ? error.message : String(error)
     };

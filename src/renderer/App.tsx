@@ -89,11 +89,8 @@ export interface AppPolicySettings {
 export interface AssistantAgentSettings {
   mode: AssistantAgentMode;
   codexBinary: string;
-  codexBinarySource: "default" | "env";
   claudeCodeBinary: string;
-  claudeCodeBinarySource: "default" | "env";
   hermesBinary: string;
-  hermesBinarySource: "default" | "env";
   cwd: string;
   timeoutMs: number;
 }
@@ -349,11 +346,8 @@ const DEFAULT_ASSISTANT_AGENT_SETTINGS_RESPONSE: AssistantAgentSettingsResponse 
   settings: {
     mode: "codex",
     codexBinary: "codex",
-    codexBinarySource: "default",
     claudeCodeBinary: "claude",
-    claudeCodeBinarySource: "default",
     hermesBinary: "hermes",
-    hermesBinarySource: "default",
     cwd: "",
     timeoutMs: 45_000
   },
