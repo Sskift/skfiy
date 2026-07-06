@@ -41,6 +41,10 @@ function helperOk(payload: Record<string, unknown> = { ok: true }): DesktopHelpe
   return helperJson(payload);
 }
 
+function helperData(command: string, data: Record<string, unknown>): DesktopHelperProcessResult {
+  return helperJson({ ok: true, command, data });
+}
+
 function createFinderSelectionData() {
   return {
     source: "finder-applescript",
@@ -95,15 +99,11 @@ describe("DesktopHelperClient", () => {
 
   it("dispatches representative desktop actions through safe helper commands", async () => {
     const { calls, client } = createClientWithResponses([
-      helperJson({
-        ok: true,
-        command: "open-ghostty-session",
-        data: {
-          bundleId: "com.mitchellh.ghostty",
-          title: "skfiy-shell",
-          processIdentifier: 54502,
-          opened: true
-        }
+      helperData("open-ghostty-session", {
+        bundleId: "com.mitchellh.ghostty",
+        title: "skfiy-shell",
+        processIdentifier: 54502,
+        opened: true
       }),
       helperOk({ ok: true, message: "clicked" }),
       helperOk(),
@@ -235,23 +235,15 @@ describe("DesktopHelperClient", () => {
 
   it("parses permission and desktop session status responses", async () => {
     const { calls, client } = createClientWithResponses([
-      helperJson({
-        ok: true,
-        command: "permissions-status",
-        data: {
-          screenRecording: { status: "authorized", granted: true },
-          accessibility: { status: "notAuthorized", granted: false }
-        }
+      helperData("permissions-status", {
+        screenRecording: { status: "authorized", granted: true },
+        accessibility: { status: "notAuthorized", granted: false }
       }),
-      helperJson({
-        ok: true,
-        command: "desktop-session-status",
-        data: {
-          frontmostBundleId: "com.apple.loginwindow",
-          frontmostLocalizedName: "loginwindow",
-          mainDisplayAsleep: true,
-          controllable: false
-        }
+      helperData("desktop-session-status", {
+        frontmostBundleId: "com.apple.loginwindow",
+        frontmostLocalizedName: "loginwindow",
+        mainDisplayAsleep: true,
+        controllable: false
       })
     ]);
 
@@ -270,18 +262,14 @@ describe("DesktopHelperClient", () => {
 
   it("parses OCR labels from screenshot image responses", async () => {
     const { calls, client } = createClientWithResponses([
-      helperJson({
-        ok: true,
-        command: "ocr-image",
-        data: {
-          labels: [
-            {
-              text: "skfiy-shell",
-              confidence: 0.91,
-              bounds: { x: 14, y: 24, width: 180, height: 22 }
-            }
-          ]
-        }
+      helperData("ocr-image", {
+        labels: [
+          {
+            text: "skfiy-shell",
+            confidence: 0.91,
+            bounds: { x: 14, y: 24, width: 180, height: 22 }
+          }
+        ]
       })
     ]);
 
@@ -300,16 +288,8 @@ describe("DesktopHelperClient", () => {
 
   it("reads semantic Finder context from the helper", async () => {
     const { calls, client } = createClientWithResponses([
-      helperJson({
-        ok: true,
-        command: "get-finder-selection",
-        data: createFinderSelectionData()
-      }),
-      helperJson({
-        ok: true,
-        command: "get-finder-item-layout",
-        data: createFinderItemLayoutData()
-      })
+      helperData("get-finder-selection", createFinderSelectionData()),
+      helperData("get-finder-item-layout", createFinderItemLayoutData())
     ]);
 
     await expect(client.getFinderSelection()).resolves.toEqual(createFinderSelectionData());
@@ -331,39 +311,27 @@ describe("DesktopHelperClient", () => {
 
   it("parses enveloped Swift helper responses and normalizes payload names", async () => {
     const { client } = createClientWithResponses([
-      helperJson({
-        ok: true,
-        command: "list-apps",
-        data: {
-          apps: [
-            {
-              bundleId: "com.mitchellh.ghostty",
-              localizedName: "Ghostty",
-              processIdentifier: 4312,
-              isActive: true
-            }
-          ]
-        }
-      }),
-      helperJson({
-        ok: true,
-        command: "screenshot",
-        data: { output: "/tmp/shot.png" }
-      }),
-      helperJson({
-        ok: true,
-        command: "get-app-state",
-        data: {
-          app: {
+      helperData("list-apps", {
+        apps: [
+          {
             bundleId: "com.mitchellh.ghostty",
             localizedName: "Ghostty",
             processIdentifier: 4312,
-            isActive: false
-          },
-          frontmostBundleId: "com.mitchellh.ghostty",
-          accessibilityTrusted: true,
-          screenshot: { output: "/tmp/state.png" }
-        }
+            isActive: true
+          }
+        ]
+      }),
+      helperData("screenshot", { output: "/tmp/shot.png" }),
+      helperData("get-app-state", {
+        app: {
+          bundleId: "com.mitchellh.ghostty",
+          localizedName: "Ghostty",
+          processIdentifier: 4312,
+          isActive: false
+        },
+        frontmostBundleId: "com.mitchellh.ghostty",
+        accessibilityTrusted: true,
+        screenshot: { output: "/tmp/state.png" }
       })
     ]);
 
@@ -404,10 +372,11 @@ describe("DesktopHelperClient", () => {
     }
   ])("explains activate-app failures when $name", async ({ response, message }) => {
     const { client } = createClientWithResponses([
-      helperJson({
-        ok: true,
-        command: "activate-app",
-        data: { bundleId: "com.mitchellh.ghostty", processIdentifier: 54502, activated: false, ...response }
+      helperData("activate-app", {
+        bundleId: "com.mitchellh.ghostty",
+        processIdentifier: 54502,
+        activated: false,
+        ...response
       })
     ]);
 
