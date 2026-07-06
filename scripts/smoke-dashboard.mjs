@@ -27,7 +27,7 @@ function classifyDashboardSmokeState(state) {
     cliOutput?.auth?.mode === "optional-token",
     cliOutput?.auth?.tokenPrinted === false,
     isLoopbackBind(cliOutput?.bind),
-    isMatchingDashboardUrl(cliOutput?.url, cliOutput?.bind),
+    cliOutput?.url === `http://127.0.0.1:${cliOutput?.bind?.port}/`,
     state?.descriptorResponse?.status === 200,
     descriptor?.url === cliOutput?.url,
     descriptor?.auth?.mode === "optional-token",
@@ -55,15 +55,10 @@ function hasDashboardBuildIdentity(value) {
     && value.fingerprint !== "unknown";
 }
 
-function launchDashboardCli({
-  cliPath,
-  rootDir,
-  timeoutMs,
-  homeDir
-}) {
+function launchDashboardCli(homeDir) {
   return new Promise((resolve, reject) => {
-    const child = spawn(cliPath, DASHBOARD_ARGS, {
-      cwd: rootDir,
+    const child = spawn(CLI_PATH, DASHBOARD_ARGS, {
+      cwd: ROOT_DIR,
       env: {
         ...process.env,
         ...(homeDir ? { HOME: homeDir } : {})
@@ -77,9 +72,9 @@ function launchDashboardCli({
       if (!settled) {
         settled = true;
         child.kill("SIGTERM");
-        reject(new Error(`Timed out waiting for dashboard CLI JSON after ${timeoutMs}ms.`));
+        reject(new Error(`Timed out waiting for dashboard CLI JSON after ${TIMEOUT_MS}ms.`));
       }
-    }, timeoutMs);
+    }, TIMEOUT_MS);
     const settle = (callback) => {
       if (!settled) {
         settled = true;
@@ -119,8 +114,8 @@ function launchDashboardCli({
   });
 }
 
-async function readJsonResponse(url, timeoutMs) {
-  const response = await readTextResponse(url, timeoutMs);
+async function readJsonResponse(url) {
+  const response = await readTextResponse(url);
 
   try {
     response.body = JSON.parse(response.body);
@@ -130,9 +125,9 @@ async function readJsonResponse(url, timeoutMs) {
   return response;
 }
 
-async function readTextResponse(url, timeoutMs) {
+async function readTextResponse(url) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
   try {
     const response = await fetch(url, { signal: controller.signal });
@@ -142,7 +137,7 @@ async function readTextResponse(url, timeoutMs) {
     };
   } catch (error) {
     throw error?.name === "AbortError"
-      ? new Error(`Timed out fetching ${url} after ${timeoutMs}ms.`)
+      ? new Error(`Timed out fetching ${url} after ${TIMEOUT_MS}ms.`)
       : error;
   } finally {
     clearTimeout(timeout);
@@ -180,18 +175,13 @@ async function main() {
     assertDashboardSmokeReady();
     isolatedHomeDir = await mkdtemp(path.join(tmpdir(), "skfiy-dashboard-smoke-home-"));
 
-    const launched = await launchDashboardCli({
-      cliPath: CLI_PATH,
-      rootDir: ROOT_DIR,
-      timeoutMs: TIMEOUT_MS,
-      homeDir: isolatedHomeDir
-    });
+    const launched = await launchDashboardCli(isolatedHomeDir);
     dashboardProcess = launched.child;
     const cliOutput = launched.cliOutput;
     const [descriptorResponse, snapshotResponse, shellResponse] = await Promise.all([
-      readJsonResponse(new URL("/descriptor.json", launched.cliOutput.url).toString(), TIMEOUT_MS),
-      readJsonResponse(new URL("/snapshot.json", launched.cliOutput.url).toString(), TIMEOUT_MS),
-      readTextResponse(launched.cliOutput.url, TIMEOUT_MS)
+      readJsonResponse(new URL("/descriptor.json", launched.cliOutput.url).toString()),
+      readJsonResponse(new URL("/snapshot.json", launched.cliOutput.url).toString()),
+      readTextResponse(launched.cliOutput.url)
     ]);
     const tokenLeakDetected = hasTokenLeak([
       launched.stdout,
@@ -255,12 +245,6 @@ function isLoopbackBind(bind) {
     && Number.isInteger(bind.port)
     && bind.port > 0
     && bind.port <= 65535;
-}
-
-function isMatchingDashboardUrl(url, bind) {
-  return typeof url === "string"
-    && isLoopbackBind(bind)
-    && url === `http://127.0.0.1:${bind.port}/`;
 }
 
 function hasReactDashboardShell(shellBody) {

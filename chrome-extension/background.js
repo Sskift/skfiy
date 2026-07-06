@@ -501,23 +501,16 @@ async function readHostPolicySnapshot(tabId, options = {}) {
   };
 }
 
-function createTabNextAction(blocker) {
-  switch (blocker) {
-    case "internal_chrome_page":
-    case "chrome_extension_page":
-    case "file_url_not_supported":
-    case "unsupported_url_scheme":
-      return "Open a normal HTTP(S) page before asking skfiy to control Chrome.";
-    case "blocked_by_host_policy":
-      return "Allow this host in skfiy Chrome policy, then retry tab discovery.";
-    case "blocked_by_chrome_host_permission":
-      return "Grant Chrome site access for this host, then retry tab discovery.";
-    case "content_script_not_loaded":
-      return "Reload the page or extension so the skfiy content script can load.";
-    default:
-      return "Inspect Chrome extension status before controlling this tab.";
-  }
-}
+const NORMAL_PAGE_NEXT_ACTION = "Open a normal HTTP(S) page before asking skfiy to control Chrome.";
+const TAB_BLOCKER_NEXT_ACTION = {
+  internal_chrome_page: NORMAL_PAGE_NEXT_ACTION,
+  chrome_extension_page: NORMAL_PAGE_NEXT_ACTION,
+  file_url_not_supported: NORMAL_PAGE_NEXT_ACTION,
+  unsupported_url_scheme: NORMAL_PAGE_NEXT_ACTION,
+  blocked_by_host_policy: "Allow this host in skfiy Chrome policy, then retry tab discovery.",
+  blocked_by_chrome_host_permission: "Grant Chrome site access for this host, then retry tab discovery.",
+  content_script_not_loaded: "Reload the page or extension so the skfiy content script can load."
+};
 
 function redactTabUrl(url) {
   if (typeof url !== "string" || url.length === 0) {
@@ -567,7 +560,7 @@ async function summarizeDiscoverableTab(tab, policy) {
     state: "blocked",
     eligible: false,
     blocker,
-    nextAction: createTabNextAction(blocker),
+    nextAction: TAB_BLOCKER_NEXT_ACTION[blocker] ?? "Inspect Chrome extension status before controlling this tab.",
     ...details
   });
 
