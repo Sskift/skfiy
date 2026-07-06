@@ -145,18 +145,23 @@ function createTabsWakeTabs(wakeUrl, { url, id = 41 }) {
   ];
 }
 
-async function importActionWakeBackground({
-  grantedOrigins = [LOCAL_TEST_ORIGIN],
-  pageActionResults = [{ result: "passed", action: "fill" }]
-} = {}) {
-  const mock = createChromeMock([
-    createPageObserveResponse()
-  ], {
-    grantedOrigins,
-    pageActionResults
+async function importLocalWakeBackground(options = {}) {
+  const mock = createChromeMock([createPageObserveResponse()], {
+    grantedOrigins: [LOCAL_TEST_ORIGIN],
+    ...options
   });
   await importLocalTargetBackground(mock);
   return mock;
+}
+
+async function importActionWakeBackground({
+  pageActionResults = [{ result: "passed", action: "fill" }],
+  ...options
+} = {}) {
+  return importLocalWakeBackground({
+    ...options,
+    pageActionResults
+  });
 }
 
 async function importLocalTargetBackground(mock) {
@@ -237,6 +242,14 @@ function sendAsyncRuntimeMessage(mock, message) {
   const keepChannelOpen = mock.chrome.runtime.onMessage.listeners[0](message, {}, sendResponse);
   expect(keepChannelOpen).toBe(true);
   return sendResponse;
+}
+
+function sendPolicySyncStatusMessage(mock, requestId, fields = {}) {
+  return sendAsyncRuntimeMessage(mock, {
+    type: HOST_POLICY_SYNC_STATUS,
+    requestId,
+    ...fields
+  });
 }
 
 async function fireWakeUrl(mock, url, options, waitMs = 200) {
@@ -650,10 +663,7 @@ describe("Chrome extension background policy sync", () => {
     };
     await importBackgroundWithMock(mock);
 
-    const sendResponse = sendAsyncRuntimeMessage(mock, {
-      type: HOST_POLICY_SYNC_STATUS,
-      requestId: "popup-status"
-    });
+    const sendResponse = sendPolicySyncStatusMessage(mock, "popup-status");
 
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
@@ -697,10 +707,7 @@ describe("Chrome extension background policy sync", () => {
     };
     await importBackgroundWithMock(mock);
 
-    const sendResponse = sendAsyncRuntimeMessage(mock, {
-      type: HOST_POLICY_SYNC_STATUS,
-      requestId: "popup-status-missing-permission"
-    });
+    const sendResponse = sendPolicySyncStatusMessage(mock, "popup-status-missing-permission");
 
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
@@ -750,11 +757,7 @@ describe("Chrome extension background policy sync", () => {
     setStoredHostPolicy(mock, { allowedHosts: ["target.example"] });
     await importBackgroundWithMock(mock);
 
-    const sendResponse = sendAsyncRuntimeMessage(mock, {
-      type: HOST_POLICY_SYNC_STATUS,
-      requestId: "popup-status-target",
-      tabId: 42
-    });
+    const sendResponse = sendPolicySyncStatusMessage(mock, "popup-status-target", { tabId: 42 });
 
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
@@ -811,10 +814,7 @@ describe("Chrome extension background policy sync", () => {
     setStoredHostPolicy(mock, { allowedHosts: ["allowed.example"] });
     await importBackgroundWithMock(mock);
 
-    const sendResponse = sendAsyncRuntimeMessage(mock, {
-      type: HOST_POLICY_SYNC_STATUS,
-      requestId: "popup-status-session"
-    });
+    const sendResponse = sendPolicySyncStatusMessage(mock, "popup-status-session");
 
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
@@ -918,10 +918,7 @@ describe("Chrome extension background policy sync", () => {
     setStoredHostPolicy(mock, { allowedHosts: ["allowed.example"] });
     await importBackgroundWithMock(mock);
 
-    const sendResponse = sendAsyncRuntimeMessage(mock, {
-      type: HOST_POLICY_SYNC_STATUS,
-      requestId: "popup-status-no-content-script"
-    });
+    const sendResponse = sendPolicySyncStatusMessage(mock, "popup-status-no-content-script");
 
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
@@ -974,10 +971,7 @@ describe("Chrome extension background policy sync", () => {
     setStoredHostPolicy(mock, { allowedHosts: ["allowed.example"] });
     await importBackgroundWithMock(mock);
 
-    const sendResponse = sendAsyncRuntimeMessage(mock, {
-      type: HOST_POLICY_SYNC_STATUS,
-      requestId: "popup-status-no-screenshot"
-    });
+    const sendResponse = sendPolicySyncStatusMessage(mock, "popup-status-no-screenshot");
 
     await waitForAssertion(() => {
       expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
@@ -1395,12 +1389,7 @@ describe("Chrome extension background policy sync", () => {
   });
 
   it("records the current request blocker when a wake action returns no page response", async () => {
-    const mock = createChromeMock([
-      createPageObserveResponse()
-    ], {
-      grantedOrigins: [LOCAL_TEST_ORIGIN]
-    });
-    await importLocalTargetBackground(mock);
+    const mock = await importLocalWakeBackground();
 
     await fireWakeUrl(
       mock,
@@ -1495,12 +1484,7 @@ describe("Chrome extension background policy sync", () => {
   });
 
   it("does not call captureVisibleTab when the background wake lacks all-urls capture permission", async () => {
-    const mock = createChromeMock([
-      createPageObserveResponse()
-    ], {
-      grantedOrigins: [LOCAL_TEST_ORIGIN]
-    });
-    await importLocalTargetBackground(mock);
+    const mock = await importLocalWakeBackground();
 
     await fireWakeUrl(
       mock,
