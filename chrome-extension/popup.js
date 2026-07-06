@@ -5,6 +5,7 @@ import {
   MESSAGE_SCHEMA_VERSION,
   MESSAGE_TYPES,
   hasActiveCurrentTurnGrant,
+  readErrorMessage,
   readNumber,
   readRecord,
   readString
@@ -498,10 +499,6 @@ function applySyncStatus(syncStatus, diagnostics) {
     errorElement.hidden = true;
     errorElement.textContent = "None";
   }
-}
-
-function readErrorMessage(error, fallback) {
-  return error instanceof Error ? error.message : fallback;
 }
 
 function applySyncErrorStatus(error, fallback, source = "native_host") {

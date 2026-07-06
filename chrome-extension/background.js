@@ -8,6 +8,7 @@ import {
   MESSAGE_TYPES,
   NATIVE_MESSAGING_HOST_NAME,
   hasActiveCurrentTurnGrant,
+  readErrorMessage,
   readNumber,
   readRecord,
   readString
@@ -121,10 +122,6 @@ function getHostPermissionDetails(url) {
 
 function createHostPermissionMessage(permissionDetails) {
   return `Missing optional Chrome host permission for ${permissionDetails.permissionOrigin}. Grant site access before page diagnostics or actions can run.`;
-}
-
-function readErrorMessage(error) {
-  return error instanceof Error ? error.message : String(error);
 }
 
 async function getActiveTab() {

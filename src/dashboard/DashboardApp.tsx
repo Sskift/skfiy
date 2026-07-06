@@ -38,6 +38,7 @@ import {
 } from "./DashboardProviderSettings";
 import { StatusChip } from "./DashboardStatusChip";
 import { DashboardBrowserSection } from "./DashboardBrowserSection";
+import { readErrorMessage } from "../shared/record-utils";
 
 export interface DashboardAppProps {
   loadSnapshot?: () => Promise<DashboardSnapshot>;
@@ -417,8 +418,4 @@ function DashboardLoading() {
       <div aria-hidden="true" className="skfiy-dashboard-skeleton skfiy-dashboard-skeleton--wide skeleton" />
     </div>
   );
-}
-
-function readErrorMessage(value: unknown): string {
-  return value instanceof Error ? value.message : String(value);
 }

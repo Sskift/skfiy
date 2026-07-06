@@ -37,6 +37,10 @@ export function readNumber(value) {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
+export function readErrorMessage(error, fallback) {
+  return error instanceof Error ? error.message : fallback ?? String(error);
+}
+
 export const MESSAGE_TYPES = Object.freeze({
   PAGE_OBSERVE: "skfiy.page.observe",
   PAGE_OBSERVE_RESULT: "skfiy.page.observe_result",
