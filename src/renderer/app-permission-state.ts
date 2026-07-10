@@ -33,7 +33,7 @@ export function createUnknownPermissionRefreshState(): PermissionRefreshState {
 }
 
 export function isPermissionOnboardingComplete(permissions: PermissionSummary): boolean {
-  return readMissingPermissionRows(permissions).length === 0;
+  return Object.values(permissions).every((permission) => permission.state === "granted");
 }
 
 export function createPermissionOnboardingRefreshTransition({

@@ -92,6 +92,7 @@ export function readPetWindowMode(value: unknown): PetWindowMode | undefined {
 export function readPermissionSettingsTarget(value: unknown): PermissionSettingsTarget | undefined {
   return value === "screen-recording"
     || value === "accessibility"
+    || value === "automation-finder"
     ? value
     : undefined;
 }

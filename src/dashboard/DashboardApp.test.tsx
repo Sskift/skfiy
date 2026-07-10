@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DashboardSnapshotEventHandlers } from "./api";
 import { DashboardApp } from "./DashboardApp";
+import { createFirstRunReadinessSnapshot } from "../shared/first-run-readiness";
 import type {
   DashboardEvidenceSummary,
   DashboardOperatorEvidencePayload,
@@ -138,6 +139,20 @@ const snapshot: DashboardSnapshot = {
       unsupportedPassedTargets: ["voice"]
     }
   },
+  firstRunReadiness: createFirstRunReadinessSnapshot({
+    providerReadiness: "chat-ready",
+    permissions: {
+      screenRecording: "granted",
+      accessibility: "granted"
+    },
+    desktopSession: { state: "controllable" },
+    finderAutomation: { state: "proven-by-test" },
+    chrome: {
+      nativeHostState: "installed",
+      liveConnectionState: "connected",
+      browserContext: { state: "ready" }
+    }
+  }),
   permissions: {
     screenRecording: "granted",
     accessibility: "granted",
@@ -401,6 +416,14 @@ describe("DashboardApp", () => {
     expect(within(overview).getByRole("heading", { name: "Chat readiness" })).toBeInTheDocument();
     expect(within(overview).getByRole("heading", { name: "Browser Context" })).toBeInTheDocument();
     expect(within(overview).getByRole("heading", { name: "Waiting on you" })).toBeInTheDocument();
+    const firstRunReadiness = within(overview).getByRole("region", {
+      name: "First-run readiness"
+    });
+    expect(within(firstRunReadiness).getByText("chat ready")).toBeInTheDocument();
+    expect(within(firstRunReadiness).getByText("Computer Use ready")).toBeInTheDocument();
+    expect(within(firstRunReadiness).getByRole("list", {
+      name: "First-run readiness steps"
+    })).toBeInTheDocument();
     expect(within(overview).getByText("Codex")).toBeInTheDocument();
     expect(within(overview).getByText("skfiy Dashboard")).toBeInTheDocument();
     expect(within(overview).getByText("Grant Screen Recording")).toBeInTheDocument();

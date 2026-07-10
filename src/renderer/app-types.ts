@@ -4,8 +4,10 @@ import type {
   RouteOutcomeKind,
   RouteOutcomeTone
 } from "../shared/route-outcome.js";
+import type { FirstRunReadinessSnapshot } from "../shared/first-run-readiness.js";
 
 export type {
+  FirstRunReadinessSnapshot,
   RouteOutcome,
   RouteOutcomeKind,
   RouteOutcomeTone
@@ -32,7 +34,8 @@ export type PermissionState = "granted" | "denied" | "not-determined" | "unknown
 export type DesktopSessionDiagnosticState = "controllable" | "blocked" | "unknown";
 export type PermissionSettingsTarget =
   | "screen-recording"
-  | "accessibility";
+  | "accessibility"
+  | "automation-finder";
 export type StartupWarningId = "tmux-launch" | "dev-server" | "unbundled-electron";
 export type AppPolicy = "allow" | "ask" | "deny";
 export type AssistantAgentMode = "codex" | "claude-code" | "hermes";
@@ -410,6 +413,9 @@ export interface DesktopApi {
   setAssistantAgentSettings: (
     update: Partial<Pick<AssistantAgentSettings, "mode">>
   ) => Promise<AssistantAgentSettingsResponse>;
+  getFirstRunReadiness: () => Promise<FirstRunReadinessSnapshot>;
+  testBackgroundAgent: () => Promise<FirstRunReadinessSnapshot>;
+  testFinderAutomation: () => Promise<FirstRunReadinessSnapshot>;
   getPlannerProviderSettings: () => Promise<PlannerProviderSettings>;
   setPlannerProviderSettings: (
     update: Partial<Pick<PlannerProviderSettings, "mode">>

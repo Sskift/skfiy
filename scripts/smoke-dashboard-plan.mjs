@@ -7,6 +7,8 @@ const REQUIRED_DASHBOARD_CHROME_CONTROL_ACTIONS = ["observe", "fill", "click", "
 export const REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS = [
   "Assistant Provider",
   "Computer Use",
+  "First-run readiness",
+  "Shared pet and CLI contract",
   "Chrome Browser Context",
   "Current Turn",
   "Chrome readiness",
@@ -184,6 +186,7 @@ export function classifyDashboardSmokeEvidence(evidence) {
     || snapshot.runtimeHealth.dashboard.uptimeSeconds < 0
     || !hasPermissionEvidence(snapshot?.permissions)
     || !hasDesktopSessionEvidence(snapshot?.runtimeHealth?.desktopSession)
+    || !hasFirstRunReadinessEvidence(snapshot?.firstRunReadiness)
     || !snapshot?.currentTurn
     || !snapshot?.replay
     || !Array.isArray(snapshot?.smokeEvidence?.artifacts)
@@ -262,6 +265,60 @@ function hasDashboardBuildIdentity(value) {
     && typeof value?.fingerprint === "string"
     && value.fingerprint.length > 0
     && value.fingerprint !== "unknown";
+}
+
+function hasFirstRunReadinessEvidence(readiness) {
+  const expectedSteps = [
+    ["background-agent", "required-for-chat"],
+    ["screen-recording", "computer-use"],
+    ["accessibility", "computer-use"],
+    ["finder-automation", "optional"],
+    ["browser-context", "optional"]
+  ];
+  const validStates = new Set(["ready", "action-required", "blocked", "unknown"]);
+  const steps = readiness?.steps;
+
+  if (
+    readiness?.schemaVersion !== 1
+    || typeof readiness?.chatReady !== "boolean"
+    || typeof readiness?.computerUseReady !== "boolean"
+    || !Array.isArray(readiness?.readyWorkflows)
+    || !Array.isArray(steps)
+    || steps.length !== expectedSteps.length
+  ) {
+    return false;
+  }
+
+  if (!expectedSteps.every(([id, requirement], index) => {
+    const step = steps[index];
+    return step?.id === id
+      && step?.requirement === requirement
+      && validStates.has(step?.state)
+      && (
+        step.state === "ready"
+        || (
+          typeof step.reason === "string"
+          && step.reason.length > 0
+          && typeof step.nextAction === "string"
+          && step.nextAction.length > 0
+        )
+      );
+  })) {
+    return false;
+  }
+
+  const nonReadyStepIds = steps
+    .filter((step) => step.state !== "ready")
+    .map((step) => step.id);
+  const resumeStepValid = readiness.resumeStepId === null
+    ? nonReadyStepIds.length === 0
+    : nonReadyStepIds.includes(readiness.resumeStepId);
+
+  return readiness.chatReady === (steps[0].state === "ready")
+    && readiness.computerUseReady === (
+      steps[1].state === "ready" && steps[2].state === "ready"
+    )
+    && resumeStepValid;
 }
 
 function hasDashboardKnowledgeGraphEvidence(evidence) {

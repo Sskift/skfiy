@@ -911,12 +911,13 @@ function requirePermissionSettingsTarget(value: unknown): PermissionSettingsTarg
   if (
     value === "screen-recording"
     || value === "accessibility"
+    || value === "automation-finder"
   ) {
     return value;
   }
 
   throw new Error(
-    "permission must be screen-recording or accessibility."
+    "permission must be screen-recording, accessibility, or automation-finder."
   );
 }
 

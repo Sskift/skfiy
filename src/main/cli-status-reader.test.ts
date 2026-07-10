@@ -40,6 +40,12 @@ describe("CLI status reader", () => {
         state: "missing",
         path: input.helperPath
       },
+      backgroundAgent: {
+        id: "codex",
+        label: "Codex",
+        configured: true,
+        readiness: "binary-configured"
+      },
       permissions: {
         screenRecording: "unknown",
         accessibility: "unknown",

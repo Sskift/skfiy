@@ -14,6 +14,8 @@ import {
   readString
 } from "./cli-record-utils.js";
 
+export const FINDER_SMOKE_FRESHNESS_MS = 86_400_000;
+
 export function withFinderSmokeStatus<TStatus extends Record<string, unknown>>(
   status: TStatus,
   context: { rootDir: string }
@@ -45,7 +47,10 @@ export function withFinderSmokeStatus<TStatus extends Record<string, unknown>>(
   };
 }
 
-export function readLatestFinderSmokeEvidence(rootDir: string): Record<string, unknown> {
+export function readLatestFinderSmokeEvidence(
+  rootDir: string,
+  now: () => number = Date.now
+): Record<string, unknown> {
   const smokeDir = path.join(rootDir, ".skfiy-smoke");
 
   if (!existsSync(smokeDir)) {
@@ -102,19 +107,22 @@ export function readLatestFinderSmokeEvidence(rootDir: string): Record<string, u
     };
   }
 
-  return createFinderSmokeEvidenceSummary(latest);
+  return createFinderSmokeEvidenceSummary(latest, now());
 }
 
 export function createFinderAutomationState(
   permissionState: string | undefined,
   latestSmoke: Record<string, unknown> | undefined
 ): string {
-  if (permissionState === "granted") {
-    return "granted";
+  if (
+    readString(latestSmoke?.automationEvidence) === "proven"
+    && latestSmoke?.stale === false
+  ) {
+    return "proven-by-smoke";
   }
 
-  if (readString(latestSmoke?.automationEvidence) === "proven") {
-    return "proven-by-smoke";
+  if (permissionState === "granted") {
+    return "granted";
   }
 
   if (readString(latestSmoke?.automationEvidence) === "blocked") {
@@ -196,14 +204,16 @@ function createFinderSmokeEvidenceSummary({
   artifact: Record<string, unknown>;
   filePath: string;
   mtimeMs: number;
-}): Record<string, unknown> {
+}, nowMs: number): Record<string, unknown> {
   const desktopPreflight = readFinderDesktopPreflightSummary(readRecord(artifact.desktopPreflight));
   const finderObservation = readFinderStepSummary(readRecord(artifact.finderObservation));
   const finderSemanticObservation = readFinderStepSummary(readRecord(artifact.finderSemanticObservation));
   const finderItemDragDrop = readFinderStepSummary(readRecord(artifact.finderItemDragDrop));
   const result = readString(artifact.result) ?? "unknown";
+  const reason = readString(artifact.blocker) ?? readString(artifact.reason);
   const automationEvidence = readFinderAutomationEvidence({
     result,
+    reason,
     desktopPreflight,
     finderObservation,
     finderSemanticObservation,
@@ -214,9 +224,11 @@ function createFinderSmokeEvidenceSummary({
   return compactRecord({
     state,
     result,
+    reason,
     automationEvidence,
     path: filePath,
     mtimeMs,
+    stale: nowMs < mtimeMs || nowMs - mtimeMs > FINDER_SMOKE_FRESHNESS_MS,
     timestamp: readString(artifact.timestamp),
     productPath: readString(artifact.productPath),
     desktopPreflight,
@@ -262,32 +274,33 @@ function readFinderStepSummary(step: Record<string, unknown> | undefined): Recor
 
 function readFinderAutomationEvidence({
   result,
+  reason,
   desktopPreflight,
   finderObservation,
   finderSemanticObservation,
   finderItemDragDrop
 }: {
   result: string;
+  reason?: string;
   desktopPreflight?: Record<string, unknown>;
   finderObservation?: Record<string, unknown>;
   finderSemanticObservation?: Record<string, unknown>;
   finderItemDragDrop?: Record<string, unknown>;
 }): "proven" | "blocked" | "unproven" | "unknown" {
-  if (
-    result === "passed"
-    || readString(finderObservation?.result) === "passed"
-    || readString(finderSemanticObservation?.result) === "passed"
-    || readString(finderItemDragDrop?.result) === "passed"
-  ) {
-    return "proven";
-  }
-
   if (hasFinderAutomationPermissionReason([
+    reason,
     readString(finderObservation?.reason),
     readString(finderSemanticObservation?.reason),
     readString(finderItemDragDrop?.reason)
   ])) {
     return "blocked";
+  }
+
+  if (
+    result === "passed"
+    || readString(finderSemanticObservation?.result) === "passed"
+  ) {
+    return "proven";
   }
 
   if (isFinderSmokeDesktopPreflightBlocked({ desktopPreflight })) {

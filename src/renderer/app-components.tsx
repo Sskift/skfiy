@@ -32,12 +32,188 @@ import type { TaskView } from "./app-task-state";
 import type {
   AppPolicySettings,
   DesktopSessionDiagnostics,
+  FirstRunReadinessSnapshot,
   FinderPlanPreview,
   ObserveAppReplayRecord,
+  PermissionSettingsTarget,
   PermissionSummary,
   PlannerProviderSettings,
   TurnReplay
 } from "./app-types";
+import type { FirstRunReadinessStepId } from "../shared/first-run-readiness";
+
+const FIRST_RUN_STEP_COPY: Record<FirstRunReadinessStepId, string> = {
+  "background-agent": "Background Agent",
+  "screen-recording": "屏幕录制",
+  accessibility: "辅助功能",
+  "finder-automation": "Finder Automation",
+  "browser-context": "Browser Context"
+};
+
+const FIRST_RUN_REQUIREMENT_COPY = {
+  "required-for-chat": "聊天必需",
+  "computer-use": "Computer Use",
+  optional: "可选增强"
+} as const;
+
+const FIRST_RUN_STATE_COPY = {
+  ready: "已就绪",
+  "action-required": "需操作",
+  blocked: "受阻",
+  unknown: "未知"
+} as const;
+
+export function FirstRunReadinessPanel({
+  actionStepId,
+  loading,
+  onOpenPermissionSettings,
+  onRefresh,
+  onTestBackgroundAgent,
+  onTestFinderAutomation,
+  snapshot
+}: {
+  actionStepId: FirstRunReadinessStepId | null;
+  loading: boolean;
+  onOpenPermissionSettings: (target: PermissionSettingsTarget) => void;
+  onRefresh: () => void;
+  onTestBackgroundAgent: () => void;
+  onTestFinderAutomation: () => void;
+  snapshot: FirstRunReadinessSnapshot;
+}) {
+  return (
+    <section
+      className="first-run-readiness"
+      aria-label="首次运行就绪检查"
+      data-resume-step={snapshot.resumeStepId ?? "complete"}
+    >
+      <div className="first-run-heading">
+        <div>
+          <strong>首次运行</strong>
+          <span>{snapshot.chatReady ? "普通聊天可用" : "Background Agent 需要处理"}</span>
+        </div>
+        <button
+          type="button"
+          aria-label="刷新首次运行就绪状态"
+          disabled={loading}
+          onClick={onRefresh}
+        >
+          <RefreshCw size={12} aria-hidden="true" />
+        </button>
+      </div>
+      <p className="first-run-scope">
+        {snapshot.computerUseReady ? "Computer Use 已就绪" : "Computer Use 可稍后设置"}
+      </p>
+      <div className="first-run-list">
+        {snapshot.steps.map((step) => {
+          const label = FIRST_RUN_STEP_COPY[step.id];
+          const actionBusy = actionStepId === step.id;
+          return (
+            <div
+              className="first-run-step"
+              aria-current={snapshot.resumeStepId === step.id ? "step" : undefined}
+              aria-label={`${label} 就绪项`}
+              data-requirement={step.requirement}
+              data-step-id={step.id}
+              data-state={step.state}
+              key={step.id}
+            >
+              <div className="first-run-step-heading">
+                <span aria-hidden="true">
+                  {step.state === "ready" ? <CheckCircle2 size={13} /> : <AlertTriangle size={13} />}
+                </span>
+                <strong>{label}</strong>
+                <em>{FIRST_RUN_REQUIREMENT_COPY[step.requirement]}</em>
+                <b>{FIRST_RUN_STATE_COPY[step.state]}</b>
+              </div>
+              {step.state !== "ready" ? (
+                <div className="first-run-step-detail">
+                  <p>{step.reason}</p>
+                  <small>{step.nextAction}</small>
+                  <div className="first-run-step-actions">
+                    {step.id === "background-agent" ? (
+                      <button
+                        type="button"
+                        aria-label="安全测试 Background Agent"
+                        disabled={actionBusy}
+                        onClick={onTestBackgroundAgent}
+                      >
+                        {actionBusy ? "测试中" : "安全测试"}
+                      </button>
+                    ) : null}
+                    {step.id === "screen-recording" ? (
+                      <button
+                        type="button"
+                        aria-label="打开屏幕录制设置"
+                        disabled={actionBusy}
+                        onClick={() => onOpenPermissionSettings("screen-recording")}
+                      >
+                        打开设置
+                      </button>
+                    ) : null}
+                    {step.id === "accessibility" ? (
+                      <button
+                        type="button"
+                        aria-label="打开辅助功能设置"
+                        disabled={actionBusy}
+                        onClick={() => onOpenPermissionSettings("accessibility")}
+                      >
+                        打开设置
+                      </button>
+                    ) : null}
+                    {step.id === "finder-automation" ? (
+                      <>
+                        {step.state === "blocked" ? (
+                          <button
+                            type="button"
+                            aria-label="打开 Finder Automation 设置"
+                            disabled={actionBusy}
+                            onClick={() => onOpenPermissionSettings("automation-finder")}
+                          >
+                            打开设置
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          aria-label="只读测试 Finder Automation"
+                          disabled={actionBusy}
+                          onClick={onTestFinderAutomation}
+                        >
+                          {actionBusy ? "测试中" : step.state === "blocked" ? "重新测试" : "只读测试"}
+                        </button>
+                      </>
+                    ) : null}
+                    {step.id === "browser-context" ? (
+                      <button
+                        type="button"
+                        aria-label="刷新 Browser Context"
+                        disabled={actionBusy || loading}
+                        onClick={onRefresh}
+                      >
+                        刷新状态
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+              {step.state === "ready" && step.id === "finder-automation" ? (
+                <div className="first-run-step-actions first-run-step-actions-ready">
+                  <button
+                    type="button"
+                    aria-label="只读测试 Finder Automation"
+                    disabled={actionBusy}
+                    onClick={onTestFinderAutomation}
+                  >
+                    {actionBusy ? "测试中" : "重新测试"}
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
 
 export function TaskReplay({ records }: { records: ObserveAppReplayRecord[] }) {
   const rows = getTaskReplayRows(records);

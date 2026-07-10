@@ -117,7 +117,8 @@ export type PermissionState = "granted" | "denied" | "not-determined" | "unknown
 
 export type PermissionSettingsTarget =
   | "screen-recording"
-  | "accessibility";
+  | "accessibility"
+  | "automation-finder";
 
 export interface PermissionStatus {
   state: PermissionState;

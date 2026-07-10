@@ -1,3 +1,5 @@
+import type { FirstRunReadinessSnapshot } from "../shared/first-run-readiness.js";
+
 export interface DashboardDescriptor {
   schemaVersion: number;
   bind: {
@@ -92,6 +94,7 @@ export interface DashboardSnapshot {
   descriptor: DashboardDescriptor;
   runtimeHealth: Record<string, unknown>;
   operatorReadiness: Record<string, unknown>;
+  firstRunReadiness?: FirstRunReadinessSnapshot;
   permissions: Record<string, unknown>;
   currentTurn: Record<string, unknown>;
   routeOutcome?: Record<string, unknown>;

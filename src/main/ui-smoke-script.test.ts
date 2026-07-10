@@ -36,8 +36,14 @@ describe("packaged UI product smoke script", () => {
     expect(defaults).toMatchObject({
       appPath: path.join("/repo", "dist", "skfiy.app"),
       outputPath: undefined,
-      productPath: "LaunchServices -> renderer DOM -> React permission onboarding",
-      requiredPermissionLabels: ["屏幕录制", "辅助功能"],
+      productPath: "LaunchServices -> renderer DOM -> React first-run readiness",
+      requiredFirstRunSteps: [
+        { id: "background-agent", requirement: "required-for-chat" },
+        { id: "screen-recording", requirement: "computer-use" },
+        { id: "accessibility", requirement: "computer-use" },
+        { id: "finder-automation", requirement: "optional" },
+        { id: "browser-context", requirement: "optional" }
+      ],
       launchMode: "hidden",
       stealsFocus: false,
       smokeAssistantPrompt: "你好 skfiy，请用一句话回复。",
@@ -122,7 +128,18 @@ describe("packaged UI product smoke script", () => {
     expect(smokeSource).toContain("taskEvents: summarizeTaskEvents(events)");
   });
 
-  it("classifies a real permission onboarding click as passed only with product-path evidence", async () => {
+  it("opens pet settings by context menu and reads stable first-run step hooks", () => {
+    const smokeSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-product.mjs"), "utf8");
+    const componentSource = readFileSync(path.join(process.cwd(), "src/renderer/app-components.tsx"), "utf8");
+
+    expect(smokeSource).toContain('new MouseEvent("contextmenu"');
+    expect(smokeSource).toContain('[aria-label="首次运行就绪检查"]');
+    expect(smokeSource).toContain('step.getAttribute("data-step-id")');
+    expect(smokeSource).toContain("Math.max(30_000, settleMs)");
+    expect(componentSource).toContain("data-step-id={step.id}");
+  });
+
+  it("passes canonical pet-first readiness while optional steps remain unready", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-ui-plan.mjs");
     const {
       classifyUiSmokeEvidence
@@ -132,7 +149,7 @@ describe("packaged UI product smoke script", () => {
     const passedEvidence = {
       appLaunchViaOpen: true,
       runnerHasTmux: false,
-      productPath: "LaunchServices -> renderer DOM -> React permission onboarding",
+      productPath: "LaunchServices -> renderer DOM -> React first-run readiness",
       petClicked: true,
       petDrag: {
         result: "passed",
@@ -178,16 +195,67 @@ describe("packaged UI product smoke script", () => {
         upwardMovement: true,
         suppressedClickAfterDrag: true
       },
-      onboardingVisible: true,
-      permissionRows: [
-        { label: "屏幕录制", stateText: "未授权" },
-        { label: "辅助功能", stateText: "未授权" }
+      settingsOpenedViaContextMenu: true,
+      firstRunReadinessVisible: true,
+      firstRunSummary: {
+        chatStatus: "普通聊天可用",
+        computerUseStatus: "Computer Use 可稍后设置",
+        resumeStepId: "screen-recording"
+      },
+      firstRunSteps: [
+        {
+          id: "background-agent",
+          requirement: "required-for-chat",
+          state: "ready",
+          stateText: "已就绪",
+          reason: "",
+          nextAction: "",
+          actionLabels: []
+        },
+        {
+          id: "screen-recording",
+          requirement: "computer-use",
+          state: "unknown",
+          stateText: "未知",
+          reason: "Screen Recording permission is unknown.",
+          nextAction: "Open Screen Recording settings.",
+          actionLabels: ["打开屏幕录制设置"]
+        },
+        {
+          id: "accessibility",
+          requirement: "computer-use",
+          state: "blocked",
+          stateText: "受阻",
+          reason: "Accessibility permission is blocked.",
+          nextAction: "Open Accessibility settings.",
+          actionLabels: ["打开辅助功能设置"]
+        },
+        {
+          id: "finder-automation",
+          requirement: "optional",
+          state: "unknown",
+          stateText: "未知",
+          reason: "Finder Automation has not been tested.",
+          nextAction: "Run the read-only Finder test.",
+          actionLabels: ["只读测试 Finder Automation"]
+        },
+        {
+          id: "browser-context",
+          requirement: "optional",
+          state: "action-required",
+          stateText: "需操作",
+          reason: "Browser Context is not connected.",
+          nextAction: "Connect the Chrome extension bridge.",
+          actionLabels: ["刷新 Browser Context"]
+        }
       ],
-      permissionSettingTargets: [
-        { label: "屏幕录制", target: "screen-recording", buttonLabel: "打开屏幕录制设置" },
-        { label: "辅助功能", target: "accessibility", buttonLabel: "打开辅助功能设置" }
+      firstRunActions: [
+        "刷新首次运行就绪状态",
+        "打开屏幕录制设置",
+        "打开辅助功能设置",
+        "只读测试 Finder Automation",
+        "刷新 Browser Context"
       ],
-      requiredPermissionLabels: ["屏幕录制", "辅助功能"],
       stopTurnBehavior: {
         result: "passed",
         source: "renderer-escape-key-product-path",
@@ -259,32 +327,90 @@ describe("packaged UI product smoke script", () => {
     })).toBe("missing-pet-drag");
     expect(classifyUiSmokeEvidence({
       ...passedEvidence,
-      permissionRows: [
-        { label: "屏幕录制", stateText: "未授权" }
+      firstRunReadinessVisible: false
+    })).toBe("missing-first-run-readiness");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      settingsOpenedViaContextMenu: false
+    })).toBe("missing-first-run-readiness");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      firstRunSteps: [
+        passedEvidence.firstRunSteps[0],
+        passedEvidence.firstRunSteps[2],
+        passedEvidence.firstRunSteps[1],
+        passedEvidence.firstRunSteps[3],
+        passedEvidence.firstRunSteps[4]
       ]
-    })).toBe("missing-permission-rows");
+    })).toBe("missing-first-run-steps");
     expect(classifyUiSmokeEvidence({
       ...passedEvidence,
-      permissionSettingTargets: [
-        { label: "屏幕录制", target: "screen-recording", buttonLabel: "打开屏幕录制设置" }
+      firstRunSteps: passedEvidence.firstRunSteps.map((step, index) => index === 3
+        ? { ...step, requirement: "computer-use" }
+        : step)
+    })).toBe("missing-first-run-steps");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      firstRunSteps: passedEvidence.firstRunSteps.map((step, index) => index === 1
+        ? { ...step, state: "unknown", stateText: "已就绪" }
+        : step)
+    })).toBe("missing-first-run-steps");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      firstRunSteps: passedEvidence.firstRunSteps.map((step, index) => index === 1
+        ? { ...step, actionLabels: [] }
+        : step)
+    })).toBe("missing-first-run-actions");
+
+    const providerTestRequired = {
+      ...passedEvidence,
+      firstRunSummary: {
+        ...passedEvidence.firstRunSummary,
+        chatStatus: "Background Agent 需要处理",
+        resumeStepId: "background-agent"
+      },
+      firstRunSteps: passedEvidence.firstRunSteps.map((step, index) => index === 0
+        ? {
+            ...step,
+            state: "action-required",
+            stateText: "需操作",
+            reason: "Background Agent needs a safe test.",
+            nextAction: "Run a safe test turn.",
+            actionLabels: ["安全测试 Background Agent"]
+          }
+        : step),
+      firstRunActions: [
+        ...passedEvidence.firstRunActions,
+        "安全测试 Background Agent"
       ]
-    })).toBe("missing-permission-settings");
-    expect(classifyUiSmokeEvidence({
+    };
+    expect(classifyUiSmokeEvidence(providerTestRequired)).toBe("passed");
+
+    const blockedFinder = {
       ...passedEvidence,
-      onboardingVisible: false,
-      permissions: {
-        screenRecording: { state: "granted" },
-        accessibility: { state: "granted" }
-      }
-    })).toBe("no-onboarding");
+      firstRunSteps: passedEvidence.firstRunSteps.map((step, index) => index === 3
+        ? {
+            ...step,
+            state: "blocked",
+            stateText: "受阻",
+            actionLabels: ["只读测试 Finder Automation"]
+          }
+        : step)
+    };
+    expect(classifyUiSmokeEvidence(blockedFinder)).toBe("missing-first-run-actions");
     expect(classifyUiSmokeEvidence({
-      ...passedEvidence,
-      onboardingVisible: false,
-      permissions: {
-        screenRecording: { state: "granted" },
-        accessibility: { state: "denied" }
-      }
-    })).toBe("missing-onboarding");
+      ...blockedFinder,
+      firstRunSteps: blockedFinder.firstRunSteps.map((step, index) => index === 3
+        ? {
+            ...step,
+            actionLabels: ["打开 Finder Automation 设置", "只读测试 Finder Automation"]
+          }
+        : step),
+      firstRunActions: [
+        ...blockedFinder.firstRunActions,
+        "打开 Finder Automation 设置"
+      ]
+    })).toBe("passed");
   });
 
   it("infers full display origin from inset available screen bounds", async () => {

@@ -14,7 +14,7 @@ import type { AssistantAgentProviderReadiness } from "./app-types";
 export type PermissionKey = "screenRecording" | "accessibility";
 export type PermissionState = "granted" | "denied" | "not-determined" | "unknown";
 export type DesktopSessionDiagnosticState = "controllable" | "blocked" | "unknown";
-export type PermissionSettingsTarget = "screen-recording" | "accessibility";
+export type PermissionSettingsTarget = "screen-recording" | "accessibility" | "automation-finder";
 export type TaskStatus =
   | "idle"
   | "planned"

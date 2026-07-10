@@ -1,4 +1,5 @@
 import type { DesktopApi } from "./app-types";
+import { createFirstRunReadinessSnapshot } from "../shared/first-run-readiness";
 import {
   UNKNOWN_DESKTOP_SESSION_DIAGNOSTICS,
   UNKNOWN_PERMISSIONS
@@ -63,6 +64,9 @@ export const fallbackDesktopApi: DesktopApi = {
   getAssistantAgentSettings: async () => DEFAULT_ASSISTANT_AGENT_SETTINGS_RESPONSE,
   setAssistantAgentSettings: async (update) =>
     reduceAssistantAgentSettingsResponse(DEFAULT_ASSISTANT_AGENT_SETTINGS_RESPONSE, update),
+  getFirstRunReadiness: async () => createFirstRunReadinessSnapshot({}),
+  testBackgroundAgent: async () => createFirstRunReadinessSnapshot({}),
+  testFinderAutomation: async () => createFirstRunReadinessSnapshot({}),
   getPlannerProviderSettings: async () => DEFAULT_PLANNER_PROVIDER_SETTINGS,
   setPlannerProviderSettings: async (update) =>
     reducePlannerProviderSettings(DEFAULT_PLANNER_PROVIDER_SETTINGS, update),

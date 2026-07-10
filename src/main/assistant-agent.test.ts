@@ -141,6 +141,70 @@ describe("assistant agent provider", () => {
     ))).toBe(true);
   });
 
+  it("limits an explicit safe dry-run to the selected provider", async () => {
+    const probeCalls: Array<{ command: string; args: string[] }> = [];
+    const states = await readAssistantAgentProviderStates({
+      ...baseSettings,
+      mode: "claude-code"
+    }, {
+      proveChatReadiness: "selected",
+      resolveExecutable: async (command) => `/resolved/${command}`,
+      runReadinessProbe: async (command, args) => {
+        probeCalls.push({ command, args });
+        return args.includes("--version")
+          ? { stdout: `${command} 1.2.3`, stderr: "" }
+          : { stdout: "skfiy-ready", stderr: "" };
+      }
+    });
+
+    expect(states.find((state) => state.id === "claude-code")?.readiness).toBe("chat-ready");
+    expect(states.find((state) => state.id === "codex")?.readiness).toBe("version-ok");
+    expect(states.find((state) => state.id === "hermes")?.readiness).toBe("version-ok");
+    expect(probeCalls.filter((call) => !call.args.includes("--version"))).toHaveLength(1);
+    expect(probeCalls.find((call) => !call.args.includes("--version"))?.command)
+      .toBe("/resolved/claude");
+  });
+
+  it("does not mark an arbitrary non-empty dry-run response as chat-ready", async () => {
+    const states = await readAssistantAgentProviderStates(baseSettings, {
+      proveChatReadiness: "selected",
+      resolveExecutable: async (command) => `/resolved/${command}`,
+      runReadinessProbe: async (_command, args) => args.includes("--version")
+        ? { stdout: "codex 1.2.3", stderr: "" }
+        : { stdout: "I am available, but this is not the sentinel.", stderr: "" }
+    });
+
+    expect(states.find((state) => state.id === "codex")).toMatchObject({
+      readiness: "version-ok",
+      lastError: "Codex dry-run did not return the expected readiness sentinel."
+    });
+  });
+
+  it("rejects a readiness sentinel that also requests Computer Use", async () => {
+    const intent = [
+      "skfiy-ready",
+      "<skfiy-computer-use-intent>",
+      JSON.stringify({
+        tool: "computer-use",
+        action: "desktop-control",
+        command: "open Finder"
+      }),
+      "</skfiy-computer-use-intent>"
+    ].join("\n");
+    const states = await readAssistantAgentProviderStates(baseSettings, {
+      proveChatReadiness: "selected",
+      resolveExecutable: async (command) => `/resolved/${command}`,
+      runReadinessProbe: async (_command, args) => args.includes("--version")
+        ? { stdout: "codex 1.2.3", stderr: "" }
+        : { stdout: intent, stderr: "" }
+    });
+
+    expect(states.find((state) => state.id === "codex")).toMatchObject({
+      readiness: "version-ok",
+      lastError: "Codex dry-run did not return the expected readiness sentinel."
+    });
+  });
+
   it("reports auth or permission blockers from safe dry-run failures", async () => {
     const states = await readAssistantAgentProviderStates(baseSettings, {
       proveChatReadiness: true,

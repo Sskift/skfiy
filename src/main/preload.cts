@@ -20,7 +20,8 @@ type PermissionState = "granted" | "denied" | "not-determined" | "unknown";
 type DesktopSessionDiagnosticState = "controllable" | "blocked" | "unknown";
 type PermissionSettingsTarget =
   | "screen-recording"
-  | "accessibility";
+  | "accessibility"
+  | "automation-finder";
 type StartupWarningId = "tmux-launch" | "dev-server" | "unbundled-electron";
 type AppPolicy = "allow" | "ask" | "deny";
 type AssistantAgentMode = "codex" | "claude-code" | "hermes";
@@ -34,6 +35,15 @@ type AssistantAgentProviderReadiness =
   | "unconfigured"
   | "unavailable";
 type AssistantAgentExecutableSource = "default" | "env";
+type FirstRunReadinessStepId =
+  | "background-agent"
+  | "screen-recording"
+  | "accessibility"
+  | "finder-automation"
+  | "browser-context";
+type FirstRunReadinessRequirement = "required-for-chat" | "computer-use" | "optional";
+type FirstRunReadinessState = "ready" | "action-required" | "blocked" | "unknown";
+type FirstRunReadyWorkflow = "chat" | "computer-use" | "finder" | "browser-context";
 type PlannerProviderMode = "local-deterministic" | "external-cua" | "disabled";
 type RiskLevel = "low" | "medium" | "high" | "blocked";
 type TurnTranscriptOutcome =
@@ -205,6 +215,23 @@ interface AssistantAgentProviderState {
 interface AssistantAgentSettingsResponse {
   settings: AssistantAgentSettings;
   providers: AssistantAgentProviderState[];
+}
+
+interface FirstRunReadinessStep {
+  id: FirstRunReadinessStepId;
+  requirement: FirstRunReadinessRequirement;
+  state: FirstRunReadinessState;
+  reason?: string;
+  nextAction?: string;
+}
+
+interface FirstRunReadinessSnapshot {
+  schemaVersion: 1;
+  chatReady: boolean;
+  computerUseReady: boolean;
+  readyWorkflows: FirstRunReadyWorkflow[];
+  resumeStepId: FirstRunReadinessStepId | null;
+  steps: FirstRunReadinessStep[];
 }
 
 interface PlannerProviderSettings {
@@ -480,6 +507,9 @@ interface DesktopApi {
   setAssistantAgentSettings: (
     update: Partial<Pick<AssistantAgentSettings, "mode">>
   ) => Promise<AssistantAgentSettingsResponse>;
+  getFirstRunReadiness: () => Promise<FirstRunReadinessSnapshot>;
+  testBackgroundAgent: () => Promise<FirstRunReadinessSnapshot>;
+  testFinderAutomation: () => Promise<FirstRunReadinessSnapshot>;
   getPlannerProviderSettings: () => Promise<PlannerProviderSettings>;
   setPlannerProviderSettings: (
     update: Partial<Pick<PlannerProviderSettings, "mode">>
@@ -609,6 +639,24 @@ const api: DesktopApi = {
     return isAssistantAgentSettingsResponse(payload)
       ? payload
       : createDefaultAssistantAgentSettingsResponse();
+  },
+  async getFirstRunReadiness() {
+    const payload = await ipcRenderer.invoke("skfiy:get-first-run-readiness");
+    return isFirstRunReadinessSnapshot(payload)
+      ? payload
+      : createUnknownFirstRunReadinessSnapshot();
+  },
+  async testBackgroundAgent() {
+    const payload = await ipcRenderer.invoke("skfiy:test-background-agent");
+    return isFirstRunReadinessSnapshot(payload)
+      ? payload
+      : createUnknownFirstRunReadinessSnapshot();
+  },
+  async testFinderAutomation() {
+    const payload = await ipcRenderer.invoke("skfiy:test-finder-automation");
+    return isFirstRunReadinessSnapshot(payload)
+      ? payload
+      : createUnknownFirstRunReadinessSnapshot();
   },
   async getPlannerProviderSettings() {
     const payload = await ipcRenderer.invoke("skfiy:get-planner-provider-settings");
@@ -864,11 +912,72 @@ function isAssistantAgentExecutableSource(value: unknown): value is AssistantAge
 }
 
 function isAssistantAgentProviderReadiness(value: unknown): value is AssistantAgentProviderReadiness {
-  return value === "ready"
-    || value === "chat-ready"
+  return value === "chat-ready"
+    || value === "version-ok"
     || value === "binary-found"
+    || value === "binary-configured"
+    || value === "auth-or-permission-blocked"
     || value === "unconfigured"
     || value === "unavailable";
+}
+
+function isFirstRunReadinessSnapshot(value: unknown): value is FirstRunReadinessSnapshot {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const snapshot = value as Partial<FirstRunReadinessSnapshot>;
+  return snapshot.schemaVersion === 1
+    && typeof snapshot.chatReady === "boolean"
+    && typeof snapshot.computerUseReady === "boolean"
+    && Array.isArray(snapshot.readyWorkflows)
+    && snapshot.readyWorkflows.every(isFirstRunReadyWorkflow)
+    && (snapshot.resumeStepId === null || isFirstRunReadinessStepId(snapshot.resumeStepId))
+    && Array.isArray(snapshot.steps)
+    && snapshot.steps.length === 5
+    && snapshot.steps.every(isFirstRunReadinessStep);
+}
+
+function isFirstRunReadinessStep(value: unknown): value is FirstRunReadinessStep {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const step = value as Partial<FirstRunReadinessStep>;
+  const readyShape = step.state === "ready"
+    ? step.reason === undefined && step.nextAction === undefined
+    : typeof step.reason === "string" && typeof step.nextAction === "string";
+
+  return isFirstRunReadinessStepId(step.id)
+    && isFirstRunReadinessRequirement(step.requirement)
+    && isFirstRunReadinessState(step.state)
+    && readyShape;
+}
+
+function isFirstRunReadinessStepId(value: unknown): value is FirstRunReadinessStepId {
+  return value === "background-agent"
+    || value === "screen-recording"
+    || value === "accessibility"
+    || value === "finder-automation"
+    || value === "browser-context";
+}
+
+function isFirstRunReadinessRequirement(value: unknown): value is FirstRunReadinessRequirement {
+  return value === "required-for-chat" || value === "computer-use" || value === "optional";
+}
+
+function isFirstRunReadinessState(value: unknown): value is FirstRunReadinessState {
+  return value === "ready"
+    || value === "action-required"
+    || value === "blocked"
+    || value === "unknown";
+}
+
+function isFirstRunReadyWorkflow(value: unknown): value is FirstRunReadyWorkflow {
+  return value === "chat"
+    || value === "computer-use"
+    || value === "finder"
+    || value === "browser-context";
 }
 
 function isPlannerProviderSettings(value: unknown): value is PlannerProviderSettings {
@@ -1290,6 +1399,7 @@ function isPermissionSettingsTarget(value: unknown): value is PermissionSettings
   return (
     value === "screen-recording"
     || value === "accessibility"
+    || value === "automation-finder"
   );
 }
 
@@ -1642,6 +1752,36 @@ function createDefaultAssistantAgentSettingsResponse(): AssistantAgentSettingsRe
         readiness: "unavailable"
       }
     ]
+  };
+}
+
+function createUnknownFirstRunReadinessSnapshot(): FirstRunReadinessSnapshot {
+  return {
+    schemaVersion: 1,
+    chatReady: false,
+    computerUseReady: false,
+    readyWorkflows: [],
+    resumeStepId: "background-agent",
+    steps: [
+      createUnknownFirstRunReadinessStep("background-agent", "required-for-chat"),
+      createUnknownFirstRunReadinessStep("screen-recording", "computer-use"),
+      createUnknownFirstRunReadinessStep("accessibility", "computer-use"),
+      createUnknownFirstRunReadinessStep("finder-automation", "optional"),
+      createUnknownFirstRunReadinessStep("browser-context", "optional")
+    ]
+  };
+}
+
+function createUnknownFirstRunReadinessStep(
+  id: FirstRunReadinessStepId,
+  requirement: FirstRunReadinessRequirement
+): FirstRunReadinessStep {
+  return {
+    id,
+    requirement,
+    state: "unknown",
+    reason: "Readiness status could not be read.",
+    nextAction: "Refresh first-run readiness."
   };
 }
 

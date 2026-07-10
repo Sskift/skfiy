@@ -125,8 +125,12 @@ import { createMainPermissionDiagnosticsResponse } from "./main-permission-diagn
 import { createAssistantComputerUseToolPlan } from "./main-assistant-computer-use-plan.js";
 import {
   readAssistantAgentSettingsResponse,
+  testSelectedAssistantAgentSettingsResponse,
   updateAssistantAgentSettingsResponse
 } from "./main-assistant-agent-settings-response.js";
+import { createFirstRunReadinessController } from "./first-run-readiness.js";
+import { readBrowserReadinessEvidence } from "./main-browser-readiness.js";
+import { testFinderAutomationReadiness } from "./main-finder-automation-readiness.js";
 import { readAppPolicySettingsUpdate, readPlannerProviderSettingsUpdate } from "./main-settings-updates.js";
 import {
   createManualScreenshotCompletedTaskEvent,
@@ -188,6 +192,23 @@ const plannerProviderSettingsStore = createPlannerProviderSettingsStore(
 const assistantAgentSettingsStore = createAssistantAgentSettingsStore(
   readInitialAssistantAgentSettingsFromConfig(process.env, { cwd: process.cwd() })
 );
+const firstRunReadinessController = createFirstRunReadinessController({
+  readProviderReadiness: async () => readSelectedProviderReadiness(
+    await readAssistantAgentSettingsResponse({ store: assistantAgentSettingsStore })
+  ),
+  testBackgroundAgentReadiness: async () => readSelectedProviderReadiness(
+    await testSelectedAssistantAgentSettingsResponse({ store: assistantAgentSettingsStore })
+  ),
+  readPermissions: () => readPermissionsForRenderer({ helper: createDesktopHelper() }),
+  readDesktopSession: () => readDesktopSessionDiagnosticsForRenderer({ helper: createDesktopHelper() }),
+  readBrowserReadiness: () => readBrowserReadinessEvidence({
+    homeDir: os.homedir(),
+    cliShimPath: resolveCliShimPath()
+  }),
+  testFinderAutomation: () => testFinderAutomationReadiness({
+    getFinderSelection: () => createDesktopHelper().getFinderSelection()
+  })
+});
 const personalMemoryStore = createPersonalMemoryStore({
   baseDir: skfiyAppSupportDir
 });
@@ -330,6 +351,18 @@ function createDesktopHelper(): DesktopHelperClient {
   return new DesktopHelperClient({
     helperPath: resolveHelperPath()
   });
+}
+
+function resolveCliShimPath(): string {
+  return app.isPackaged
+    ? path.join(path.resolve(app.getAppPath(), "../../../.."), "skfiy")
+    : path.join(app.getAppPath(), "dist", "skfiy");
+}
+
+function readSelectedProviderReadiness(
+  response: Awaited<ReturnType<typeof readAssistantAgentSettingsResponse>>
+) {
+  return response.providers.find((provider) => provider.selected)?.readiness ?? "unknown";
 }
 
 async function createAssistantAgentTaskTurn(input: string): Promise<AssistantAgentTurnResult> {
@@ -1175,10 +1208,23 @@ ipcMain.handle("skfiy:get-assistant-agent-settings", async () => {
 });
 
 ipcMain.handle("skfiy:set-assistant-agent-settings", async (_event, update: unknown) => {
+  firstRunReadinessController.resetBackgroundAgentTest();
   return updateAssistantAgentSettingsResponse({
     store: assistantAgentSettingsStore,
     update
   });
+});
+
+ipcMain.handle("skfiy:get-first-run-readiness", () => {
+  return firstRunReadinessController.read();
+});
+
+ipcMain.handle("skfiy:test-background-agent", () => {
+  return firstRunReadinessController.testBackgroundAgent();
+});
+
+ipcMain.handle("skfiy:test-finder-automation", () => {
+  return firstRunReadinessController.testFinderAutomation();
 });
 
 ipcMain.handle("skfiy:get-turn-replay", () => {

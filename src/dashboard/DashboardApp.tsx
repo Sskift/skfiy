@@ -668,6 +668,7 @@ function DashboardContent({
           chromeControl={chromeControl}
           userAttention={userAttention}
         />
+        <FirstRunReadinessCard readiness={snapshot.firstRunReadiness} />
       </section>
 
       <section
@@ -1164,6 +1165,55 @@ function DashboardFirstScan({
         summary={userAttention}
       />
     </div>
+  );
+}
+
+function FirstRunReadinessCard({
+  readiness
+}: {
+  readiness: DashboardSnapshot["firstRunReadiness"];
+}) {
+  if (!readiness) {
+    return null;
+  }
+
+  return (
+    <Card.Root
+      aria-label="First-run readiness"
+      className="skfiy-dashboard-card skfiy-dashboard-card--wide"
+      role="region"
+      variant="secondary"
+    >
+      <Card.Header className="skfiy-dashboard-card-header">
+        <div>
+          <Card.Description>Shared pet and CLI contract</Card.Description>
+          <Card.Title>First-run readiness</Card.Title>
+        </div>
+        <StatusChip tone={readiness.chatReady ? "success" : "warning"}>
+          chat {readiness.chatReady ? "ready" : "needs action"}
+        </StatusChip>
+      </Card.Header>
+      <Card.Content className="skfiy-dashboard-card-content">
+        <div className="skfiy-dashboard-inline-list">
+          <StatusChip tone={readiness.computerUseReady ? "success" : "warning"}>
+            Computer Use {readiness.computerUseReady ? "ready" : "optional setup"}
+          </StatusChip>
+          <span>resume {readiness.resumeStepId ?? "complete"}</span>
+        </div>
+        <ul className="skfiy-dashboard-evidence-detail-list" aria-label="First-run readiness steps">
+          {readiness.steps.map((step) => (
+            <li key={step.id} data-state={step.state}>
+              <span>{step.id}</span>
+              <strong>{step.state}</strong>
+              <small>{step.requirement}</small>
+              {step.state !== "ready" ? (
+                <p>{step.reason} {step.nextAction}</p>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </Card.Content>
+    </Card.Root>
   );
 }
 

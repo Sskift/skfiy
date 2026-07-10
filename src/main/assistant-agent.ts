@@ -221,7 +221,7 @@ export async function readAssistantAgentProviderStates(
   options: {
     resolveExecutable?: AssistantAgentExecutableResolver;
     runReadinessProbe?: AssistantAgentReadinessProbeRunner;
-    proveChatReadiness?: boolean;
+    proveChatReadiness?: boolean | "selected";
   } = {}
 ): Promise<AssistantAgentProviderState[]> {
   const resolveExecutable = options.resolveExecutable ?? resolveAssistantAgentExecutable;
@@ -237,7 +237,10 @@ export async function readAssistantAgentProviderStates(
       settings,
       resolveExecutable,
       runReadinessProbe,
-      proveChatReadiness: options.proveChatReadiness === true
+      proveChatReadiness: shouldProveProviderChatReadiness(
+        options.proveChatReadiness,
+        settings.mode === "codex"
+      )
     }),
     await readCliAssistantAgentProviderState({
       id: "claude-code",
@@ -248,7 +251,10 @@ export async function readAssistantAgentProviderStates(
       settings,
       resolveExecutable,
       runReadinessProbe,
-      proveChatReadiness: options.proveChatReadiness === true
+      proveChatReadiness: shouldProveProviderChatReadiness(
+        options.proveChatReadiness,
+        settings.mode === "claude-code"
+      )
     }),
     await readCliAssistantAgentProviderState({
       id: "hermes",
@@ -259,9 +265,19 @@ export async function readAssistantAgentProviderStates(
       settings,
       resolveExecutable,
       runReadinessProbe,
-      proveChatReadiness: options.proveChatReadiness === true
+      proveChatReadiness: shouldProveProviderChatReadiness(
+        options.proveChatReadiness,
+        settings.mode === "hermes"
+      )
     })
   ];
+}
+
+function shouldProveProviderChatReadiness(
+  mode: boolean | "selected" | undefined,
+  selected: boolean
+): boolean {
+  return mode === true || (mode === "selected" && selected);
 }
 
 export function buildAssistantAgentInvocation(
@@ -836,10 +852,10 @@ async function readAssistantAgentChatReadyState({
       timeoutMs: Math.min(settings.timeoutMs, READINESS_PROBE_TIMEOUT_MS)
     });
     const response = readAssistantAgentResponse(result.stdout);
-    if (!response.message.trim()) {
+    if (response.message.trim() !== "skfiy-ready" || response.computerUseIntent) {
       return {
         ...baseState,
-        lastError: `${baseState.label} dry-run returned an empty response.`
+        lastError: `${baseState.label} dry-run did not return the expected readiness sentinel.`
       };
     }
 

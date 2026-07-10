@@ -7,6 +7,11 @@ describe("CLI status text output", () => {
       readiness: {
         state: "needs-action"
       },
+      firstRunReadiness: {
+        chatReady: true,
+        computerUseReady: false,
+        resumeStepId: "screen-recording"
+      },
       evidence: {
         binaryReadiness: {
           state: "ready",
@@ -52,6 +57,7 @@ describe("CLI status text output", () => {
     })).toBe([
       "skfiy status",
       "readiness: needs-action",
+      "first-run: chat=ready computer-use=needs-action next=screen-recording",
       "binary: state=ready app=installed cli=installed helper=installed",
       "extension page control: state=blocked_by_chrome_host_permission source=extension.pageControl",
       "runtime-snapshot: stale-after-turn age=320s marker-age=5s path=/tmp/runtime.json marker=/tmp/turn-marker.json",

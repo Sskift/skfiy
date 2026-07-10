@@ -134,7 +134,7 @@ import Vision
      screenRecording: { status: String, granted: Boolean },
      accessibility: { status: String, granted: Boolean }
    }
- - open-permission-settings --permission screen-recording|accessibility:
+ - open-permission-settings --permission screen-recording|accessibility|automation-finder:
    data = { permission: String, url: String, opened: Boolean }
 
  Security contract:
@@ -1454,6 +1454,7 @@ func windowInfos(for app: NSRunningApplication) -> [WindowInfo] {
 enum PermissionKind: String, CaseIterable {
     case screenRecording = "screen-recording"
     case accessibility
+    case automationFinder = "automation-finder"
 
     var settingsURL: URL {
         let rawURL: String
@@ -1463,6 +1464,8 @@ enum PermissionKind: String, CaseIterable {
             rawURL = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
         case .accessibility:
             rawURL = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+        case .automationFinder:
+            rawURL = "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation"
         }
 
         return URL(string: rawURL)!

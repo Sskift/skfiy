@@ -7,6 +7,7 @@ import {
 export function formatStatusTextOutput(output: Record<string, unknown>): string {
   const evidence = readRecord(output.evidence);
   const readiness = readRecord(output.readiness);
+  const firstRunReadiness = readRecord(output.firstRunReadiness);
   const binary = readRecord(evidence?.binaryReadiness);
   const pageControl = readRecord(evidence?.extensionPageControl);
   const runtimeSnapshot = readRecord(evidence?.runtimeSnapshot);
@@ -16,6 +17,7 @@ export function formatStatusTextOutput(output: Record<string, unknown>): string 
   const lines = [
     "skfiy status",
     `readiness: ${readString(readiness?.state) ?? "unknown"}`,
+    `first-run: ${formatFirstRunReadinessText(firstRunReadiness)}`,
     `binary: ${formatBinaryReadinessText(binary)}`,
     `extension page control: ${formatPageControlText(pageControl)}`,
     `runtime-snapshot: ${formatRuntimeSnapshotText(runtimeSnapshot)}`,
@@ -25,6 +27,14 @@ export function formatStatusTextOutput(output: Record<string, unknown>): string 
   ];
 
   return `${lines.join("\n")}\n`;
+}
+
+function formatFirstRunReadinessText(
+  firstRunReadiness: Record<string, unknown> | undefined
+): string {
+  const chatReady = firstRunReadiness?.chatReady === true;
+  const computerUseReady = firstRunReadiness?.computerUseReady === true;
+  return `chat=${chatReady ? "ready" : "needs-action"} computer-use=${computerUseReady ? "ready" : "needs-action"} next=${readString(firstRunReadiness?.resumeStepId) ?? "complete"}`;
 }
 
 function formatBinaryReadinessText(binary: Record<string, unknown> | undefined): string {

@@ -20,11 +20,15 @@ import {
   createStatusReadinessSummary,
   type StatusReadinessContext
 } from "./cli-status-readiness.js";
+import { createFirstRunReadinessFromStatus } from "./first-run-readiness-status.js";
 
 export function withStatusReadiness<TStatus extends Record<string, unknown>>(
   status: TStatus,
   context: StatusReadinessContext & { rootDir?: string }
-): TStatus & { readiness: Record<string, unknown> } {
+): TStatus & {
+  firstRunReadiness: ReturnType<typeof createFirstRunReadinessFromStatus>;
+  readiness: Record<string, unknown>;
+} {
   const statusWithCapabilities = withChromePageCapabilityStatus(status, context);
   const statusWithEvidence = context.rootDir
     ? withFinderSmokeStatus(statusWithCapabilities, { rootDir: context.rootDir })
@@ -32,6 +36,7 @@ export function withStatusReadiness<TStatus extends Record<string, unknown>>(
 
   return {
     ...statusWithEvidence,
+    firstRunReadiness: createFirstRunReadinessFromStatus(statusWithEvidence),
     readiness: createCliStatusReadinessSummary(statusWithEvidence, context)
   };
 }

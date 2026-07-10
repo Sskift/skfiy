@@ -264,10 +264,81 @@ describe("dashboard snapshot data", () => {
         externalApiKeyConfigured: true
       }
     });
+    expect(snapshot.firstRunReadiness).toMatchObject({
+      chatReady: false,
+      computerUseReady: false,
+      resumeStepId: "background-agent",
+      steps: [
+        { id: "background-agent", state: "action-required" },
+        { id: "screen-recording", state: "unknown" },
+        { id: "accessibility", state: "unknown" },
+        { id: "finder-automation", state: "unknown" },
+        { id: "browser-context", state: "unknown" }
+      ]
+    });
     expect(JSON.stringify(snapshot)).not.toContain("codex-secret");
     expect(JSON.stringify(snapshot)).not.toContain("assistant-secret");
     expect(JSON.stringify(snapshot)).not.toContain("planner-secret");
     expect(JSON.stringify(snapshot)).not.toContain("token=");
+  });
+
+  it("uses only fresh Finder smoke proof for first-run readiness", () => {
+    const createSnapshot = (stale: boolean) => createDashboardSnapshot({
+      generatedAt: "2026-07-11T10:00:00.000Z",
+      descriptor: createDashboardDescriptor({ port: 8787 }),
+      status: {
+        permissions: {
+          screenRecording: "granted",
+          accessibility: "granted",
+          finderAutomation: "granted"
+        },
+        desktopSession: { state: "controllable" }
+      },
+      smokeEvidence: {
+        artifacts: [{
+          target: "finder",
+          result: "passed",
+          stale,
+          finder: {
+            result: "passed",
+            finderObservation: { result: "passed" }
+          }
+        }]
+      }
+    });
+
+    expect(createSnapshot(false).firstRunReadiness?.steps.find(
+      (step) => step.id === "finder-automation"
+    )?.state).toBe("ready");
+    expect(createSnapshot(true).firstRunReadiness?.steps.find(
+      (step) => step.id === "finder-automation"
+    )?.state).toBe("unknown");
+
+    const contradictory = createDashboardSnapshot({
+      generatedAt: "2026-07-11T10:00:00.000Z",
+      descriptor: createDashboardDescriptor({ port: 8787 }),
+      smokeEvidence: {
+        artifacts: [{
+          target: "finder",
+          result: "blocked",
+          stale: false,
+          finder: {
+            result: "blocked",
+            finderObservation: { result: "passed" },
+            finderSemanticObservation: {
+              result: "blocked",
+              reason: "Not authorized to send Apple events to Finder. (-1743)"
+            }
+          }
+        }]
+      }
+    });
+    expect(contradictory.firstRunReadiness?.steps.find(
+      (step) => step.id === "finder-automation"
+    )).toMatchObject({
+      state: "blocked",
+      reason: "Not authorized to send Apple events to Finder. (-1743)"
+    });
   });
 
   it("redacts inferred route outcome detail in snapshot data", () => {
@@ -817,9 +888,15 @@ describe("dashboard snapshot data", () => {
       }
     });
 
+    expect(snapshot.firstRunReadiness).toMatchObject({
+      chatReady: false,
+      computerUseReady: false,
+      resumeStepId: "background-agent"
+    });
     expect(snapshot).toEqual({
       schemaVersion: 1,
       generatedAt: "2026-06-20T00:00:00.000Z",
+      firstRunReadiness: snapshot.firstRunReadiness,
       descriptor: createDashboardDescriptor({ port: 8787 }),
       runtimeHealth: {
         app: { state: "installed", path: "/repo/dist/skfiy.app" },

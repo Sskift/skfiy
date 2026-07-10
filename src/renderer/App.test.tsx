@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
+import { createFirstRunReadinessSnapshot } from "../shared/first-run-readiness";
 import type {
   AppPolicySettings,
   AssistantAgentMode,
@@ -163,6 +164,31 @@ beforeEach(() => {
     setAssistantAgentSettings: vi
       .fn<DesktopApi["setAssistantAgentSettings"]>()
       .mockImplementation(async (update) => createAssistantAgentFixture(update.mode ?? "codex")),
+    getFirstRunReadiness: vi.fn<DesktopApi["getFirstRunReadiness"]>().mockResolvedValue(
+      createFirstRunReadinessSnapshot({
+        providerReadiness: "chat-ready",
+        permissions: {
+          screenRecording: "granted",
+          accessibility: "granted"
+        },
+        desktopSession: { state: "controllable" },
+        finderAutomation: { state: "proven-by-test" },
+        chrome: {
+          nativeHostState: "installed",
+          liveConnectionState: "connected",
+          browserContext: { state: "ready" }
+        }
+      })
+    ),
+    testBackgroundAgent: vi.fn<DesktopApi["testBackgroundAgent"]>().mockResolvedValue(
+      createFirstRunReadinessSnapshot({ providerReadiness: "chat-ready" })
+    ),
+    testFinderAutomation: vi.fn<DesktopApi["testFinderAutomation"]>().mockResolvedValue(
+      createFirstRunReadinessSnapshot({
+        providerReadiness: "chat-ready",
+        finderAutomation: { state: "proven-by-test" }
+      })
+    ),
     getPlannerProviderSettings: vi
       .fn<DesktopApi["getPlannerProviderSettings"]>()
       .mockResolvedValue(plannerProviderSettings),
@@ -345,6 +371,139 @@ describe("App", () => {
     expect(within(settings).queryByText("偏好")).not.toBeInTheDocument();
   });
 
+  it("shows a compact first-run checklist without blocking normal chat on optional setup", async () => {
+    const api = window.skfiy as DesktopApi;
+    api.getFirstRunReadiness = vi.fn<DesktopApi["getFirstRunReadiness"]>().mockResolvedValue(
+      createFirstRunReadinessSnapshot({
+        providerReadiness: "chat-ready",
+        permissions: {
+          screenRecording: "unknown",
+          accessibility: "not-determined"
+        },
+        desktopSession: { state: "unknown" },
+        finderAutomation: { state: "unknown" },
+        chrome: {
+          nativeHostState: "missing",
+          liveConnectionState: "unknown",
+          browserContext: { state: "missing" }
+        }
+      })
+    );
+
+    render(<App />);
+    fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
+
+    const checklist = await screen.findByLabelText("首次运行就绪检查");
+    expect(within(checklist).getByText("普通聊天可用")).toBeInTheDocument();
+    expect(within(checklist).getByText("Computer Use 可稍后设置")).toBeInTheDocument();
+    expect(within(checklist).getByLabelText("Background Agent 就绪项")).toHaveAttribute(
+      "data-state",
+      "ready"
+    );
+    expect(within(checklist).getByLabelText("屏幕录制 就绪项")).toHaveAttribute(
+      "data-state",
+      "unknown"
+    );
+    expect(within(checklist).getByLabelText("辅助功能 就绪项")).toHaveAttribute(
+      "data-state",
+      "action-required"
+    );
+    expect(within(checklist).getAllByText("可选增强")).toHaveLength(2);
+    expect(screen.queryByRole("textbox", { name: /ask skfiy/i })).not.toBeInTheDocument();
+  });
+
+  it("runs explicit safe provider and read-only Finder readiness tests", async () => {
+    const api = window.skfiy as DesktopApi;
+    api.getFirstRunReadiness = vi.fn<DesktopApi["getFirstRunReadiness"]>().mockResolvedValue(
+      createFirstRunReadinessSnapshot({
+        providerReadiness: "version-ok",
+        finderAutomation: { state: "unknown" }
+      })
+    );
+
+    render(<App />);
+    fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
+
+    const checklist = await screen.findByLabelText("首次运行就绪检查");
+    fireEvent.click(within(checklist).getByRole("button", { name: "安全测试 Background Agent" }));
+    await waitFor(() => expect(api.testBackgroundAgent).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(within(checklist).getByRole("button", { name: "只读测试 Finder Automation" }));
+    await waitFor(() => expect(api.testFinderAutomation).toHaveBeenCalledTimes(1));
+    expect(api.runCommand).not.toHaveBeenCalled();
+  });
+
+  it("keeps the read-only Finder re-test visible after a successful proof", async () => {
+    const api = window.skfiy as DesktopApi;
+    api.getFirstRunReadiness = vi.fn<DesktopApi["getFirstRunReadiness"]>().mockResolvedValue(
+      createFirstRunReadinessSnapshot({
+        providerReadiness: "chat-ready",
+        finderAutomation: { state: "proven-by-test" }
+      })
+    );
+
+    render(<App />);
+    fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
+
+    const checklist = await screen.findByLabelText("首次运行就绪检查");
+    fireEvent.click(within(checklist).getByRole("button", {
+      name: "只读测试 Finder Automation"
+    }));
+    await waitFor(() => expect(api.testFinderAutomation).toHaveBeenCalledTimes(1));
+  });
+
+  it("shows the exact Browser Context blocker and refresh action", async () => {
+    const api = window.skfiy as DesktopApi;
+    api.getFirstRunReadiness = vi.fn<DesktopApi["getFirstRunReadiness"]>().mockResolvedValue(
+      createFirstRunReadinessSnapshot({
+        providerReadiness: "chat-ready",
+        chrome: {
+          nativeHostState: "installed",
+          liveConnectionState: "connected",
+          browserContext: {
+            state: "blocked_by_chrome_host_permission",
+            reason: "Chrome site access is missing.",
+            nextAction: "Grant site access from the skfiy extension popup."
+          }
+        }
+      })
+    );
+
+    render(<App />);
+    fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
+
+    const checklist = await screen.findByLabelText("首次运行就绪检查");
+    expect(within(checklist).getByText("Chrome site access is missing.")).toBeInTheDocument();
+    expect(within(checklist).getByText(
+      "Grant site access from the skfiy extension popup."
+    )).toBeInTheDocument();
+    fireEvent.click(within(checklist).getByRole("button", { name: "刷新 Browser Context" }));
+    await waitFor(() => expect(api.getFirstRunReadiness).toHaveBeenCalledTimes(2));
+  });
+
+  it("opens Finder Automation settings from a blocked Finder readiness step", async () => {
+    const api = window.skfiy as DesktopApi;
+    api.getFirstRunReadiness = vi.fn<DesktopApi["getFirstRunReadiness"]>().mockResolvedValue(
+      createFirstRunReadinessSnapshot({
+        providerReadiness: "chat-ready",
+        finderAutomation: {
+          state: "blocked",
+          reason: "macOS denied skfiy permission to control Finder.",
+          nextAction: "Open Privacy & Security > Automation and allow skfiy to control Finder."
+        }
+      })
+    );
+
+    render(<App />);
+    fireEvent.contextMenu(screen.getByLabelText(/skfiy codex-style pet/i));
+
+    const checklist = await screen.findByLabelText("首次运行就绪检查");
+    fireEvent.click(within(checklist).getByRole("button", {
+      name: "打开 Finder Automation 设置"
+    }));
+    await waitFor(() => expect(api.openPermissionSettings).toHaveBeenCalledWith("automation-finder"));
+  });
+
   it("keeps the daily right-click settings lightweight until advanced is opened", async () => {
     render(<App />);
 
@@ -467,14 +626,15 @@ describe("App", () => {
     await waitFor(() => {
       expect(screen.getByText("权限")).toBeInTheDocument();
     });
-    expect(screen.getByText("屏幕录制")).toBeInTheDocument();
-    expect(screen.getByText("辅助功能")).toBeInTheDocument();
+    const permissionPanel = screen.getByLabelText("权限");
+    expect(within(permissionPanel).getByText("屏幕录制")).toBeInTheDocument();
+    expect(within(permissionPanel).getByText("辅助功能")).toBeInTheDocument();
     expect(screen.queryByText("麦克风")).not.toBeInTheDocument();
     expect(screen.queryByText("语音识别")).not.toBeInTheDocument();
     expect(screen.getByText("未授权")).toBeInTheDocument();
     expect(screen.getByText("已授权")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "打开屏幕录制设置" }));
+    fireEvent.click(within(permissionPanel).getByRole("button", { name: "打开屏幕录制设置" }));
 
     expect(api.openPermissionSettings).toHaveBeenCalledWith("screen-recording");
   });

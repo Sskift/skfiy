@@ -24,7 +24,7 @@ describe("main IPC payload helpers", () => {
 
     expect(readPermissionSettingsTarget("screen-recording")).toBe("screen-recording");
     expect(readPermissionSettingsTarget("accessibility")).toBe("accessibility");
-    expect(readPermissionSettingsTarget("automation-finder")).toBeUndefined();
+    expect(readPermissionSettingsTarget("automation-finder")).toBe("automation-finder");
   });
 
   it("normalizes run-command requests without main-process side effects", () => {

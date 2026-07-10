@@ -58,6 +58,7 @@ describe("DesktopHelperClient", () => {
     await client.pressShortcut("space", ["control", "option", "command", "shift"]);
     await client.getPermissions();
     await client.openPermissionSettings("screen-recording");
+    await client.openPermissionSettings("automation-finder");
 
     expect(calls).toEqual([
       { command: "/tmp/skfiy-helper", args: ["list-apps"] },
@@ -92,6 +93,10 @@ describe("DesktopHelperClient", () => {
       {
         command: "/tmp/skfiy-helper",
         args: ["open-permission-settings", "--permission", "screen-recording"]
+      },
+      {
+        command: "/tmp/skfiy-helper",
+        args: ["open-permission-settings", "--permission", "automation-finder"]
       }
     ]);
   });

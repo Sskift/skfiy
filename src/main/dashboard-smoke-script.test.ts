@@ -512,6 +512,44 @@ describe("dashboard product smoke script", () => {
               missingTargets: []
             }
           },
+          firstRunReadiness: {
+            schemaVersion: 1,
+            chatReady: true,
+            computerUseReady: true,
+            readyWorkflows: ["chat", "computer-use"],
+            resumeStepId: "finder-automation",
+            steps: [
+              {
+                id: "background-agent",
+                requirement: "required-for-chat",
+                state: "ready"
+              },
+              {
+                id: "screen-recording",
+                requirement: "computer-use",
+                state: "ready"
+              },
+              {
+                id: "accessibility",
+                requirement: "computer-use",
+                state: "ready"
+              },
+              {
+                id: "finder-automation",
+                requirement: "optional",
+                state: "unknown",
+                reason: "Finder Automation has not been tested.",
+                nextAction: "Run the read-only Finder test."
+              },
+              {
+                id: "browser-context",
+                requirement: "optional",
+                state: "unknown",
+                reason: "Browser Context has not been observed.",
+                nextAction: "Refresh Browser Context."
+              }
+            ]
+          },
           permissions: {
             screenRecording: "granted",
             accessibility: "granted",
@@ -1350,6 +1388,16 @@ describe("dashboard product smoke script", () => {
     expect(classifyDashboardSmokeEvidence(passedEvidence)).toBe("passed");
     expect(classifyDashboardSmokeEvidence({
       ...passedEvidence,
+      snapshotResponse: {
+        ...passedEvidence.snapshotResponse,
+        body: {
+          ...passedEvidence.snapshotResponse.body,
+          firstRunReadiness: undefined
+        }
+      }
+    })).toBe("failed");
+    expect(classifyDashboardSmokeEvidence({
+      ...passedEvidence,
       descriptorResponse: {
         ...passedEvidence.descriptorResponse,
         body: {
@@ -1707,6 +1755,8 @@ describe("dashboard product smoke script", () => {
         requiredMarkers: [
           "Assistant Provider",
           "Computer Use",
+          "First-run readiness",
+          "Shared pet and CLI contract",
           "Chrome Browser Context",
           "Current Turn",
           "Chrome readiness",
@@ -1758,6 +1808,8 @@ describe("dashboard product smoke script", () => {
         foundMarkers: [
           "Assistant Provider",
           "Computer Use",
+          "First-run readiness",
+          "Shared pet and CLI contract",
           "Chrome Browser Context",
           "Current Turn",
           "Chrome readiness",

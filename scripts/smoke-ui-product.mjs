@@ -44,7 +44,7 @@ async function main() {
     runnerHasTmux: Boolean(process.env.TMUX),
     productPath: options.productPath,
     artifactPath: options.outputPath,
-    requiredPermissionLabels: options.requiredPermissionLabels,
+    requiredFirstRunSteps: options.requiredFirstRunSteps,
     permissions: undefined,
     permissionDiagnostics: undefined,
     desktopSessionDiagnostics: undefined,
@@ -56,9 +56,11 @@ async function main() {
     petDrag: undefined,
     assistantConversation: undefined,
     stopTurnBehavior: undefined,
-    onboardingVisible: false,
-    permissionRows: [],
-    permissionSettingTargets: [],
+    settingsOpenedViaContextMenu: false,
+    firstRunReadinessVisible: false,
+    firstRunSummary: undefined,
+    firstRunSteps: [],
+    firstRunActions: [],
     result: "not-run"
   };
   let smokeLock;
@@ -99,9 +101,9 @@ async function main() {
 
       Object.assign(
         evidence,
-      await evaluateValue(
-        cdp,
-        createInspectPermissionOnboardingExpression(options.settleMs)
+        await evaluateValue(
+          cdp,
+          createInspectFirstRunReadinessExpression(options.settleMs)
         )
       );
       evidence.layoutDiagnostics = await evaluateValue(
@@ -114,7 +116,7 @@ async function main() {
       cdp.close();
     }
 
-    if (options.requirePassed && !["passed", "no-onboarding"].includes(evidence.result)) {
+    if (options.requirePassed && evidence.result !== "passed") {
       process.exitCode = 2;
     }
   } catch (error) {
@@ -255,10 +257,10 @@ async function evaluateValue(cdp, expression) {
   return response.result?.value;
 }
 
-function createInspectPermissionOnboardingExpression(settleMs) {
+function createInspectFirstRunReadinessExpression(settleMs) {
   return [
     "(() => {",
-    inspectPermissionOnboardingExpression.toString(),
+    inspectFirstRunReadinessExpression.toString(),
     exercisePetDrag.toString(),
     exerciseVisiblePetEdgeChecks.toString(),
     exerciseAssistantConversation.toString(),
@@ -278,7 +280,7 @@ function createInspectPermissionOnboardingExpression(settleMs) {
     rectToPlainObject.toString(),
     roundMetric.toString(),
     hasWindowBounds.toString(),
-    `return inspectPermissionOnboardingExpression(${JSON.stringify(settleMs)});`,
+    `return inspectFirstRunReadinessExpression(${JSON.stringify(settleMs)});`,
     "})()"
   ].join("\n");
 }
@@ -360,60 +362,64 @@ async function readProcessLines(pattern) {
     .filter(Boolean);
 }
 
-async function inspectPermissionOnboardingExpression(settleMs) {
-  const permissionTargets = {
-    "屏幕录制": "screen-recording",
-    "辅助功能": "accessibility"
-  };
+async function inspectFirstRunReadinessExpression(settleMs) {
   const pet = Array.from(document.querySelectorAll("[aria-label]")).find((element) =>
     /skfiy codex-style pet/i.test(element.getAttribute("aria-label") ?? "")
   );
   const petDrag = await exercisePetDrag(pet);
+  const assistantConversation = await exerciseAssistantConversation(pet);
+  const stopTurnBehavior = await exerciseStopTurnBehavior();
 
   if (pet) {
-    pet.dispatchEvent(new MouseEvent("click", {
+    pet.dispatchEvent(new MouseEvent("contextmenu", {
       bubbles: true,
       cancelable: true,
       view: window
     }));
   }
 
-  await new Promise((resolve) => window.setTimeout(resolve, settleMs));
-
-  const onboarding = document.querySelector('[aria-label="权限引导"]');
-  const permissionRows = onboarding
-    ? Array.from(onboarding.querySelectorAll(".permission-row")).map((row) => {
-        const label = row.querySelector("span")?.textContent?.trim() ?? "";
-        const stateText = row.querySelector("strong")?.textContent?.trim() ?? "";
-        const state = row.querySelector("strong")?.getAttribute("data-state") ?? "";
-        const buttonLabel = row.querySelector("button")?.getAttribute("aria-label") ?? "";
-
-        return {
-          label,
-          state,
-          stateText,
-          buttonLabel
-        };
-      })
+  const firstRunReadinessVisible = await waitForDomCondition(
+    () => document.querySelector('[aria-label="首次运行就绪检查"]'),
+    Math.max(30_000, settleMs)
+  );
+  const settings = document.querySelector('[aria-label="skfiy settings"]');
+  const firstRunReadiness = document.querySelector('[aria-label="首次运行就绪检查"]');
+  const firstRunSteps = firstRunReadiness
+    ? Array.from(firstRunReadiness.querySelectorAll(".first-run-step")).map((step) => ({
+        id: step.getAttribute("data-step-id") ?? "",
+        requirement: step.getAttribute("data-requirement") ?? "",
+        state: step.getAttribute("data-state") ?? "",
+        stateText: step.querySelector(".first-run-step-heading b")?.textContent?.trim() ?? "",
+        reason: step.querySelector(".first-run-step-detail p")?.textContent?.trim() ?? "",
+        nextAction: step.querySelector(".first-run-step-detail small")?.textContent?.trim() ?? "",
+        actionLabels: Array.from(step.querySelectorAll("button"))
+          .map((button) => button.getAttribute("aria-label") ?? "")
+          .filter(Boolean)
+      }))
     : [];
-  const permissionSettingTargets = permissionRows
-    .filter((row) => row.buttonLabel)
-    .map((row) => ({
-      label: row.label,
-      target: permissionTargets[row.label] ?? "unknown",
-      buttonLabel: row.buttonLabel
-    }));
-  const assistantConversation = await exerciseAssistantConversation(pet);
-  const stopTurnBehavior = await exerciseStopTurnBehavior();
+  const firstRunActions = firstRunReadiness
+    ? Array.from(firstRunReadiness.querySelectorAll("button"))
+        .map((button) => button.getAttribute("aria-label") ?? "")
+        .filter(Boolean)
+    : [];
+  const firstRunSummary = firstRunReadiness
+    ? {
+        chatStatus: firstRunReadiness.querySelector(".first-run-heading span")?.textContent?.trim() ?? "",
+        computerUseStatus: firstRunReadiness.querySelector(".first-run-scope")?.textContent?.trim() ?? "",
+        resumeStepId: firstRunReadiness.getAttribute("data-resume-step") ?? ""
+      }
+    : undefined;
 
   return {
     petClicked: Boolean(pet),
     petDrag,
     assistantConversation,
     stopTurnBehavior,
-    onboardingVisible: Boolean(onboarding),
-    permissionRows,
-    permissionSettingTargets,
+    settingsOpenedViaContextMenu: Boolean(settings),
+    firstRunReadinessVisible: firstRunReadinessVisible && Boolean(firstRunReadiness),
+    firstRunSummary,
+    firstRunSteps,
+    firstRunActions,
     visibleText: document.body.innerText.slice(0, 2_000)
   };
 }
@@ -423,7 +429,7 @@ async function inspectSettingsLayoutExpression(settleMs) {
     /skfiy codex-style pet/i.test(element.getAttribute("aria-label") ?? "")
   );
 
-  if (pet) {
+  if (pet && !document.querySelector('[aria-label="skfiy settings"]')) {
     pet.dispatchEvent(new MouseEvent("contextmenu", {
       bubbles: true,
       cancelable: true,
@@ -566,7 +572,8 @@ async function exercisePetDrag(pet) {
     : hasWindowBounds(beforeBounds) && hasWindowBounds(afterBounds)
       ? afterBounds.y - beforeBounds.y
       : 0;
-  const suppressedClickAfterDrag = !document.querySelector('[aria-label="权限引导"]');
+  const suppressedClickAfterDrag = !document.querySelector('[aria-label="skfiy assistant input"]')
+    && !document.querySelector('[aria-label="skfiy settings"]');
 
   return {
     result: hasWindowBounds(beforeBounds)

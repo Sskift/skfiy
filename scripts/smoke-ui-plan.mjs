@@ -1,23 +1,36 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-export const UI_PRODUCT_PATH = "LaunchServices -> renderer DOM -> React permission onboarding";
+export const UI_PRODUCT_PATH = "LaunchServices -> renderer DOM -> React first-run readiness";
 export const STRICT_APPROVAL_ENV = "SKFIY_BYPASS_APPROVAL=strict";
 export const HIDDEN_WINDOW_ENV = "SKFIY_SMOKE_WINDOW_MODE=hidden";
 export const SMOKE_ASSISTANT_PROMPT_ENV = "SKFIY_SMOKE_ASSISTANT_PROMPT";
 export const SMOKE_ASSISTANT_REPLY_ENV = "SKFIY_SMOKE_ASSISTANT_REPLY";
 export const DEFAULT_SMOKE_ASSISTANT_PROMPT = "你好 skfiy，请用一句话回复。";
 export const DEFAULT_SMOKE_ASSISTANT_REPLY = "你好，我是 skfiy。";
-export const REQUIRED_COMPUTER_USE_PERMISSION_KEYS = ["screenRecording", "accessibility"];
-export const REQUIRED_PERMISSION_KEYS = [
-  "screenRecording",
-  "accessibility"
+export const REQUIRED_FIRST_RUN_STEPS = [
+  { id: "background-agent", requirement: "required-for-chat" },
+  { id: "screen-recording", requirement: "computer-use" },
+  { id: "accessibility", requirement: "computer-use" },
+  { id: "finder-automation", requirement: "optional" },
+  { id: "browser-context", requirement: "optional" }
 ];
-export const REQUIRED_PERMISSION_LABELS = ["屏幕录制", "辅助功能"];
-export const REQUIRED_PERMISSION_SETTING_TARGETS = [
-  { label: "屏幕录制", target: "screen-recording", buttonLabel: "打开屏幕录制设置" },
-  { label: "辅助功能", target: "accessibility", buttonLabel: "打开辅助功能设置" }
-];
+export const FIRST_RUN_READINESS_STATES = ["ready", "action-required", "blocked", "unknown"];
+const FIRST_RUN_STATE_TEXT = {
+  ready: "已就绪",
+  "action-required": "需操作",
+  blocked: "受阻",
+  unknown: "未知"
+};
+const FIRST_RUN_ACTION_LABELS = {
+  "background-agent": "安全测试 Background Agent",
+  "screen-recording": "打开屏幕录制设置",
+  accessibility: "打开辅助功能设置",
+  "finder-automation": "只读测试 Finder Automation",
+  "browser-context": "刷新 Browser Context"
+};
+const FIRST_RUN_REFRESH_ACTION_LABEL = "刷新首次运行就绪状态";
+const FINDER_AUTOMATION_SETTINGS_ACTION_LABEL = "打开 Finder Automation 设置";
 const REQUIRED_VISIBLE_PET_EDGE_CHECKS = ["top", "bottom", "left", "right"];
 
 export function createDefaultUiSmokeOptions(rootDir) {
@@ -28,7 +41,7 @@ export function createDefaultUiSmokeOptions(rootDir) {
     timeoutMs: 10_000,
     settleMs: 1_200,
     productPath: UI_PRODUCT_PATH,
-    requiredPermissionLabels: [...REQUIRED_PERMISSION_LABELS],
+    requiredFirstRunSteps: REQUIRED_FIRST_RUN_STEPS.map((step) => ({ ...step })),
     smokeAssistantPrompt: DEFAULT_SMOKE_ASSISTANT_PROMPT,
     smokeAssistantReply: DEFAULT_SMOKE_ASSISTANT_REPLY,
     launchMode: "hidden",
@@ -120,27 +133,17 @@ export function classifyUiSmokeEvidence(evidence) {
     return "missing-assistant-conversation";
   }
 
-  if (!evidence.onboardingVisible) {
-    return hasAllRequiredPermissionsGranted(evidence.permissions) ? "no-onboarding" : "missing-onboarding";
+  if (!evidence.firstRunReadinessVisible || !evidence.settingsOpenedViaContextMenu) {
+    return "missing-first-run-readiness";
   }
 
-  const rowLabels = new Set(
-    Array.isArray(evidence.permissionRows)
-      ? evidence.permissionRows.map((row) => row?.label).filter(Boolean)
-      : []
-  );
-  const requiredLabels = Array.isArray(evidence.requiredPermissionLabels)
-    ? evidence.requiredPermissionLabels
-    : REQUIRED_PERMISSION_LABELS;
-  const missingLabels = requiredLabels.filter((label) => !rowLabels.has(label));
-
-  if (missingLabels.length > 0) {
-    return "missing-permission-rows";
+  if (!hasCanonicalFirstRunReadinessSteps(evidence.firstRunSteps, evidence.firstRunSummary)) {
+    return "missing-first-run-steps";
   }
 
-  return hasRequiredPermissionSettingTargets(evidence.permissionSettingTargets)
+  return hasRelevantFirstRunActions(evidence.firstRunSteps, evidence.firstRunActions)
     ? "passed"
-    : "missing-permission-settings";
+    : "missing-first-run-actions";
 }
 
 export async function writeUiSmokeEvidence(outputPath, evidence, io = fs) {
@@ -164,7 +167,7 @@ export function createUiHelpText(defaults) {
   return `Usage: npm run smoke:ui -- [options]
 
 Runs the packaged skfiy app through the real desktop UI path:
-  LaunchServices -> renderer DOM -> React permission onboarding
+  LaunchServices -> renderer DOM -> React first-run readiness
 
 Options:
   --app <path>          App bundle path. Default: ${defaults.appPath}
@@ -205,16 +208,6 @@ function shellEscapeEnvValue(value) {
   return `'${String(value).replaceAll("'", "'\\''")}'`;
 }
 
-function hasAllRequiredPermissionsGranted(permissions) {
-  if (!permissions || typeof permissions !== "object") {
-    return false;
-  }
-
-  return REQUIRED_PERMISSION_KEYS.every((permission) =>
-    permissions?.[permission]?.state === "granted"
-  );
-}
-
 function hasBlockedDesktopSessionEvidence(diagnostics) {
   return Boolean(
     diagnostics &&
@@ -223,18 +216,79 @@ function hasBlockedDesktopSessionEvidence(diagnostics) {
   );
 }
 
-function hasRequiredPermissionSettingTargets(permissionSettingTargets) {
-  if (!Array.isArray(permissionSettingTargets)) {
+function hasCanonicalFirstRunReadinessSteps(steps, summary) {
+  if (!Array.isArray(steps) || steps.length !== REQUIRED_FIRST_RUN_STEPS.length) {
     return false;
   }
 
-  return REQUIRED_PERMISSION_SETTING_TARGETS.every((required) =>
-    permissionSettingTargets.some((target) =>
-      target?.label === required.label
-      && target?.target === required.target
-      && target?.buttonLabel === required.buttonLabel
-    )
+  const validSteps = REQUIRED_FIRST_RUN_STEPS.every((required, index) => {
+    const step = steps[index];
+
+    if (
+      step?.id !== required.id
+      || step?.requirement !== required.requirement
+      || !FIRST_RUN_READINESS_STATES.includes(step?.state)
+      || step?.stateText !== FIRST_RUN_STATE_TEXT[step.state]
+    ) {
+      return false;
+    }
+
+    return step.state === "ready"
+      || (hasNonEmptyText(step.reason) && hasNonEmptyText(step.nextAction));
+  });
+
+  if (!validSteps || !summary || typeof summary !== "object") {
+    return false;
+  }
+
+  const backgroundAgentReady = steps[0].state === "ready";
+  const computerUseReady = steps[1].state === "ready" && steps[2].state === "ready";
+  const nonReadyStepIds = new Set(
+    steps.filter((step) => step.state !== "ready").map((step) => step.id)
   );
+  const resumeStepValid = summary.resumeStepId === "complete"
+    ? nonReadyStepIds.size === 0
+    : nonReadyStepIds.has(summary.resumeStepId);
+
+  return summary.chatStatus === (
+    backgroundAgentReady ? "普通聊天可用" : "Background Agent 需要处理"
+  )
+    && summary.computerUseStatus === (
+      computerUseReady ? "Computer Use 已就绪" : "Computer Use 可稍后设置"
+    )
+    && resumeStepValid;
+}
+
+function hasRelevantFirstRunActions(steps, actionLabels) {
+  if (!Array.isArray(steps) || !Array.isArray(actionLabels)) {
+    return false;
+  }
+
+  if (!actionLabels.includes(FIRST_RUN_REFRESH_ACTION_LABEL)) {
+    return false;
+  }
+
+  return steps.every((step) => {
+    if (step?.state === "ready") {
+      return true;
+    }
+
+    if (!Array.isArray(step?.actionLabels)) {
+      return false;
+    }
+
+    if (!step.actionLabels.includes(FIRST_RUN_ACTION_LABELS[step.id])) {
+      return false;
+    }
+
+    return step.id !== "finder-automation"
+      || step.state !== "blocked"
+      || step.actionLabels.includes(FINDER_AUTOMATION_SETTINGS_ACTION_LABEL);
+  });
+}
+
+function hasNonEmptyText(value) {
+  return typeof value === "string" && value.trim().length > 0;
 }
 
 function hasPetDragEvidence(petDrag) {

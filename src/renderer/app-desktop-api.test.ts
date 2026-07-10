@@ -11,6 +11,7 @@ import {
   DEFAULT_ASSISTANT_AGENT_SETTINGS_RESPONSE,
   DEFAULT_PLANNER_PROVIDER_SETTINGS
 } from "./app-settings-state";
+import { createFirstRunReadinessSnapshot } from "../shared/first-run-readiness";
 
 describe("app desktop api", () => {
   afterEach(() => {
@@ -33,6 +34,9 @@ describe("app desktop api", () => {
     await expect(api.getDesktopSessionDiagnostics()).resolves.toBe(UNKNOWN_DESKTOP_SESSION_DIAGNOSTICS);
     await expect(api.getAppPolicySettings()).resolves.toBe(DEFAULT_APP_POLICY_SETTINGS);
     await expect(api.getAssistantAgentSettings()).resolves.toBe(DEFAULT_ASSISTANT_AGENT_SETTINGS_RESPONSE);
+    await expect(api.getFirstRunReadiness()).resolves.toEqual(
+      createFirstRunReadinessSnapshot({})
+    );
     await expect(api.getPlannerProviderSettings()).resolves.toBe(DEFAULT_PLANNER_PROVIDER_SETTINGS);
     await expect(api.getTurnReplay()).resolves.toBeNull();
     await expect(api.getWindowBounds()).resolves.toBeNull();

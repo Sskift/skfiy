@@ -30,11 +30,16 @@ import {
 } from "./app-view-model";
 import {
   DesktopPet,
+  FirstRunReadinessPanel,
   FinderPlanPreviewSummary,
   LocalReplayViewer,
   TaskReplay,
   UserDashboardPanel
 } from "./app-components";
+import {
+  createFirstRunReadinessSnapshot,
+  type FirstRunReadinessStepId
+} from "../shared/first-run-readiness";
 import { getDesktopApi } from "./app-desktop-api";
 import {
   appendAssistantConversationSubmission,
@@ -143,6 +148,13 @@ export default function App() {
   const [assistantInputSubmitting, setAssistantInputSubmitting] = useState(false);
   const [assistantConversation, setAssistantConversation] = useState<AssistantConversationMessage[]>([]);
   const [advancedSettingsOpen, setAdvancedSettingsOpen] = useState(false);
+  const [firstRunReadiness, setFirstRunReadiness] = useState(() =>
+    createFirstRunReadinessSnapshot({})
+  );
+  const [firstRunReadinessLoaded, setFirstRunReadinessLoaded] = useState(false);
+  const [firstRunReadinessLoading, setFirstRunReadinessLoading] = useState(false);
+  const [firstRunActionStepId, setFirstRunActionStepId] =
+    useState<FirstRunReadinessStepId | null>(null);
   const [permissions, setPermissions] = useState<PermissionSummary>(UNKNOWN_PERMISSIONS);
   const [desktopSessionDiagnostics, setDesktopSessionDiagnostics] =
     useState<DesktopSessionDiagnostics>(UNKNOWN_DESKTOP_SESSION_DIAGNOSTICS);
@@ -285,6 +297,18 @@ export default function App() {
     }
   }, [api]);
 
+  const refreshFirstRunReadiness = useCallback(async () => {
+    setFirstRunReadinessLoading(true);
+    try {
+      setFirstRunReadiness(await api.getFirstRunReadiness());
+    } catch {
+      setFirstRunReadiness(createFirstRunReadinessSnapshot({}));
+    } finally {
+      setFirstRunReadinessLoaded(true);
+      setFirstRunReadinessLoading(false);
+    }
+  }, [api]);
+
   const refreshTurnReplay = useCallback(async () => {
     try {
       setTurnReplay(await api.getTurnReplay());
@@ -295,9 +319,15 @@ export default function App() {
 
   const refreshDashboardStatus = useCallback(() => {
     void refreshAssistantAgentSettings();
+    void refreshFirstRunReadiness();
     void refreshPermissions();
     void refreshTurnReplay();
-  }, [refreshAssistantAgentSettings, refreshPermissions, refreshTurnReplay]);
+  }, [
+    refreshAssistantAgentSettings,
+    refreshFirstRunReadiness,
+    refreshPermissions,
+    refreshTurnReplay
+  ]);
 
   useEffect(() => {
     if (assistantPanelOpen) {
@@ -308,12 +338,19 @@ export default function App() {
   useEffect(() => {
     if (detailsOpen) {
       void refreshAssistantAgentSettings();
+      void refreshFirstRunReadiness();
       void refreshPermissions();
       void refreshTurnReplay();
     } else {
       setAdvancedSettingsOpen(false);
     }
-  }, [detailsOpen, refreshAssistantAgentSettings, refreshPermissions, refreshTurnReplay]);
+  }, [
+    detailsOpen,
+    refreshAssistantAgentSettings,
+    refreshFirstRunReadiness,
+    refreshPermissions,
+    refreshTurnReplay
+  ]);
 
   const stopCurrentTurn = useCallback(async () => {
     const transition = createStopTurnUiTransition(task.status);
@@ -384,6 +421,7 @@ export default function App() {
       if (transition.closePermissionOnboarding) {
         transitionPanelState({ type: "close-permission-onboarding" });
       }
+      await refreshFirstRunReadiness();
     } catch {
       setTask(createTaskActionFailureView("open-permission-settings"));
     }
@@ -417,8 +455,47 @@ export default function App() {
   async function selectAssistantAgentMode(mode: AssistantAgentMode) {
     try {
       setAssistantAgentSettings(await api.setAssistantAgentSettings({ mode }));
+      await refreshFirstRunReadiness();
     } catch {
       setTask(createTaskActionFailureView("set-assistant-agent"));
+    }
+  }
+
+  async function testBackgroundAgentReadiness() {
+    setFirstRunActionStepId("background-agent");
+    try {
+      setFirstRunReadiness(await api.testBackgroundAgent());
+      setFirstRunReadinessLoaded(true);
+    } catch {
+      setTask(createTaskStatusView("failed", "Background Agent 安全测试失败，请重试."));
+    } finally {
+      setFirstRunActionStepId(null);
+    }
+  }
+
+  async function testFinderReadiness() {
+    setFirstRunActionStepId("finder-automation");
+    try {
+      setFirstRunReadiness(await api.testFinderAutomation());
+      setFirstRunReadinessLoaded(true);
+    } catch {
+      setTask(createTaskStatusView("failed", "Finder Automation 只读测试失败，请重试."));
+    } finally {
+      setFirstRunActionStepId(null);
+    }
+  }
+
+  async function openFirstRunPermissionSettings(permission: PermissionSettingsTarget) {
+    const stepId: FirstRunReadinessStepId = permission === "screen-recording"
+      ? "screen-recording"
+      : permission === "accessibility"
+        ? "accessibility"
+        : "finder-automation";
+    setFirstRunActionStepId(stepId);
+    try {
+      await openPermissionSettings(permission);
+    } finally {
+      setFirstRunActionStepId(null);
     }
   }
 
@@ -614,6 +691,23 @@ export default function App() {
                 task={task}
                 turnReplay={turnReplay}
               />
+              {firstRunReadinessLoaded ? (
+                <FirstRunReadinessPanel
+                  actionStepId={firstRunActionStepId}
+                  loading={firstRunReadinessLoading}
+                  onOpenPermissionSettings={(permission) => {
+                    void openFirstRunPermissionSettings(permission);
+                  }}
+                  onRefresh={() => void refreshFirstRunReadiness()}
+                  onTestBackgroundAgent={() => void testBackgroundAgentReadiness()}
+                  onTestFinderAutomation={() => void testFinderReadiness()}
+                  snapshot={firstRunReadiness}
+                />
+              ) : (
+                <div className="first-run-readiness-loading" role="status">
+                  正在检查首次运行就绪状态
+                </div>
+              )}
               <div className="settings-layout">
                 <div className="settings-section-heading">
                   <strong>日常设置</strong>

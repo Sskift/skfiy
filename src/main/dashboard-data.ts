@@ -79,6 +79,8 @@ import {
   readRouteOutcome,
   type RouteOutcome
 } from "../shared/route-outcome.js";
+import { createFirstRunReadinessFromStatus } from "./first-run-readiness-status.js";
+import type { FirstRunReadinessSnapshot } from "../shared/first-run-readiness.js";
 
 const STALE_SMOKE_EVIDENCE_SECONDS = 86_400;
 const RECENT_RUNTIME_TURN_MARKER_SECONDS = 300;
@@ -206,6 +208,7 @@ export interface DashboardSnapshot {
   descriptor: DashboardDescriptor;
   runtimeHealth: Record<string, unknown>;
   operatorReadiness: Record<string, unknown>;
+  firstRunReadiness?: FirstRunReadinessSnapshot;
   permissions: Record<string, unknown>;
   currentTurn: Record<string, unknown>;
   routeOutcome?: Record<string, unknown>;
@@ -273,6 +276,18 @@ export function createDashboardSnapshot({
   };
   const snapshotRouteOutcome: Record<string, unknown> = routeOutcome
     ?? { ...createDashboardRouteOutcome(currentTurn, replay) };
+  const providers = providerSettings
+    ? createDashboardProviderSummaries(providerSettings, generatedAt)
+    : undefined;
+  const finderAutomation = createDashboardFinderFirstRunEvidence(smokeEvidence.artifacts);
+  const firstRunReadiness = createFirstRunReadinessFromStatus({
+    ...(providers?.assistant ? { backgroundAgent: providers.assistant } : {}),
+    permissions,
+    desktopSession: readRecord(runtimeHealth.desktopSession) ?? { state: "unknown" },
+    finder: { automation: finderAutomation },
+    extension: readRecord(runtimeHealth.extension) ?? { state: "unknown" },
+    nativeHost: readRecord(runtimeHealth.nativeHost) ?? { state: "unknown" }
+  });
 
   return {
     schemaVersion: 1,
@@ -284,6 +299,7 @@ export function createDashboardSnapshot({
       permissions,
       smokeEvidence
     }),
+    firstRunReadiness,
     permissions,
     currentTurn: cloneRecord(currentTurn),
     routeOutcome: cloneRecord(snapshotRouteOutcome),
@@ -295,13 +311,54 @@ export function createDashboardSnapshot({
     longHorizon: cloneRecord(longHorizon),
     ...(automation ? { automation: cloneRecord(automation) } : {}),
     ...(personalMemory ? { personalMemory: cloneRecord(personalMemory) } : {}),
-    ...(providerSettings ? { providers: createDashboardProviderSummaries(providerSettings, generatedAt) } : {}),
+    ...(providers ? { providers } : {}),
     alerts: createDashboardAlerts({
       permissions,
       runtimeHealth,
       smokeEvidence,
       dogfoodRelease
     })
+  };
+}
+
+function createDashboardFinderFirstRunEvidence(
+  artifacts: Array<Record<string, unknown>>
+): Record<string, unknown> {
+  const finderArtifact = artifacts.find((artifact) => artifact.target === "finder");
+  const finderSmoke = finderArtifact?.stale === false
+    ? readRecord(finderArtifact.finder)
+    : undefined;
+  const permissionReason = readDashboardFinderAutomationReason(finderSmoke);
+  if (permissionReason) {
+    return {
+      state: "blocked-by-permission",
+      reason: permissionReason,
+      nextAction: "Open Privacy & Security > Automation and allow skfiy to control Finder."
+    };
+  }
+
+  const automationProofResults = [
+    finderSmoke?.result,
+    readRecord(finderSmoke?.finderSemanticObservation)?.result
+  ];
+  if (automationProofResults.includes("passed")) {
+    return { state: "proven-by-test" };
+  }
+
+  return {
+    state: "unknown",
+    ...(finderArtifact && finderArtifact.stale !== false
+      ? {
+          reason: "Finder Automation smoke evidence is missing freshness proof or is stale.",
+          nextAction: "Run the read-only Finder readiness test again."
+        }
+      : {}),
+    ...(isDashboardFinderDesktopPreflightBlocked(finderSmoke)
+      ? {
+          reason: "Finder Automation has not been proven because the desktop session is blocked.",
+          nextAction: "Wake and unlock the Mac, then rerun the Finder readiness test."
+        }
+      : {})
   };
 }
 

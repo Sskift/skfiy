@@ -46,6 +46,21 @@ export async function updateAssistantAgentSettingsResponse({
   });
 }
 
+export async function testSelectedAssistantAgentSettingsResponse({
+  store,
+  readProviderStates = (settings) => readAssistantAgentProviderStates(settings, {
+    proveChatReadiness: "selected"
+  })
+}: {
+  store: AssistantAgentSettingsStoreLike;
+  readProviderStates?: ReadAssistantAgentProviderStates;
+}): Promise<AssistantAgentSettingsResponse> {
+  return createSettingsResponse({
+    settings: store.get(),
+    readProviderStates
+  });
+}
+
 export function readAssistantAgentSettingsUpdate(update: unknown): AssistantAgentSettingsUpdate {
   return update && typeof update === "object" ? update : {};
 }

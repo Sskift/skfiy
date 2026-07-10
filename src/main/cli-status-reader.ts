@@ -25,6 +25,7 @@ import {
   createStatusReaderInputWithInferredChromeExtensionIds,
   type StatusReaderInput
 } from "./cli-status-reader-input.js";
+import { readInitialAssistantAgentSettings } from "./assistant-agent.js";
 
 export type CliStatusCommandRunner = (
   command: string,
@@ -70,6 +71,7 @@ export async function readCliStatus(
     state: helperExists ? "installed" : "missing",
     path: input.helperPath
   };
+  const backgroundAgent = createCliBackgroundAgentStatus(input.rootDir);
 
   const extensionConnection = await readChromeExtensionConnectionForStatus(input);
   const effectiveInput = createStatusReaderInputWithInferredChromeExtensionIds(input, extensionConnection);
@@ -85,6 +87,7 @@ export async function readCliStatus(
       app,
       cli,
       helper,
+      backgroundAgent,
       permissions: createUnknownPermissionStates(),
       desktopSession: {
         state: "unknown",
@@ -109,12 +112,36 @@ export async function readCliStatus(
     app,
     cli,
     helper,
+    backgroundAgent,
     permissions,
     desktopSession,
     extension: createChromeExtensionAdapterStatus(nativeHost, extensionConnection, hostPolicy),
     nativeHost,
     dashboard,
     moneyRun
+  };
+}
+
+export function createCliBackgroundAgentStatus(
+  rootDir: string,
+  env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env
+): Record<string, unknown> {
+  const settings = readInitialAssistantAgentSettings(env, { cwd: rootDir });
+  const selected = settings.mode === "codex"
+    ? { id: "codex", label: "Codex", binary: settings.codexBinary }
+    : settings.mode === "claude-code"
+      ? { id: "claude-code", label: "Claude Code", binary: settings.claudeCodeBinary }
+      : { id: "hermes", label: "Hermes", binary: settings.hermesBinary };
+  const configured = selected.binary.trim().length > 0;
+
+  return {
+    id: selected.id,
+    label: selected.label,
+    configured,
+    readiness: configured ? "binary-configured" : "unconfigured",
+    reason: configured
+      ? "Background Agent binary is configured; a safe chat test has not been run by CLI status."
+      : "Selected Background Agent binary is not configured."
   };
 }
 
