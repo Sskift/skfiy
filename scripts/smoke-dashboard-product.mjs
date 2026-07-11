@@ -1657,10 +1657,18 @@ async function exerciseChromeHostPolicyApi({ dashboardUrl, timeoutMs }) {
   const apiUrl = new URL("/api/chrome-host-policy", dashboardUrl).toString();
   const productPath = "dist/skfiy -> dashboard /api/chrome-host-policy -> chrome-host-policy.json";
   const showDefault = await readJsonResponse(apiUrl, timeoutMs);
-  const setResponse = await readJsonRequest(apiUrl, timeoutMs, {
+  const rejectedCurrentTurnResponse = await readJsonRequest(apiUrl, timeoutMs, {
     method: "POST",
     body: JSON.stringify({
       action: "allow-current-turn",
+      host: "https://dashboard-smoke.example/path"
+    })
+  });
+  const showAfterRejectedCurrentTurn = await readJsonResponse(apiUrl, timeoutMs);
+  const setResponse = await readJsonRequest(apiUrl, timeoutMs, {
+    method: "POST",
+    body: JSON.stringify({
+      action: "always-allow",
       host: "https://dashboard-smoke.example/path"
     })
   });
@@ -1676,6 +1684,8 @@ async function exerciseChromeHostPolicyApi({ dashboardUrl, timeoutMs }) {
     productPath,
     apiUrl,
     showDefault,
+    rejectedCurrentTurnResponse,
+    showAfterRejectedCurrentTurn,
     setResponse,
     showConfigured,
     resetResponse

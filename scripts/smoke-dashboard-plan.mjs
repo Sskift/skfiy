@@ -49,7 +49,6 @@ export const REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS = [
   "Chrome scroll delta",
   "Chrome host policy host",
   "Always allow",
-  "Allow current turn",
   "Reset policy",
   "Automation monitors",
   "scheduler inactive",
@@ -767,33 +766,54 @@ function hasChromeHostPolicyEvidence(hostPolicy) {
 
 function hasDashboardChromeHostPolicyApiEvidence(api) {
   const showDefault = api?.showDefault?.body;
+  const rejectedCurrentTurn = api?.rejectedCurrentTurnResponse?.body;
+  const showAfterRejectedCurrentTurn = api?.showAfterRejectedCurrentTurn?.body;
   const setBody = api?.setResponse?.body;
   const showConfigured = api?.showConfigured?.body;
   const resetBody = api?.resetResponse?.body;
+  const policyAfterRejectedCurrentTurn = showAfterRejectedCurrentTurn?.hostPolicy?.policy;
   const configuredPolicy = showConfigured?.hostPolicy?.policy;
 
   return api?.productPath === "dist/skfiy -> dashboard /api/chrome-host-policy -> chrome-host-policy.json"
     && typeof api?.apiUrl === "string"
     && api.apiUrl.includes("/api/chrome-host-policy")
     && api?.showDefault?.status === 200
+    && api?.rejectedCurrentTurnResponse?.status === 400
+    && api?.showAfterRejectedCurrentTurn?.status === 200
     && api?.setResponse?.status === 200
     && api?.showConfigured?.status === 200
     && api?.resetResponse?.status === 200
     && showDefault?.command === "dashboard chrome policy show"
     && showDefault?.executesSystemMutation === false
     && hasChromeHostPolicyEvidence(showDefault?.hostPolicy)
+    && rejectedCurrentTurn?.command === "dashboard chrome policy"
+    && rejectedCurrentTurn?.source === "dashboard"
+    && rejectedCurrentTurn?.plannedMutation === false
+    && rejectedCurrentTurn?.executesSystemMutation === false
+    && rejectedCurrentTurn?.result === "error"
+    && rejectedCurrentTurn?.error?.code === "tool-context-required"
+    && typeof rejectedCurrentTurn?.error?.message === "string"
+    && rejectedCurrentTurn.error.message.length > 0
+    && showAfterRejectedCurrentTurn?.command === "dashboard chrome policy show"
+    && hasChromeHostPolicyEvidence(showAfterRejectedCurrentTurn?.hostPolicy)
+    && showAfterRejectedCurrentTurn.hostPolicy.state === "default"
+    && policyAfterRejectedCurrentTurn?.allowedHosts?.length === 0
+    && policyAfterRejectedCurrentTurn?.currentTurnAllowedHosts?.length === 0
+    && policyAfterRejectedCurrentTurn?.blockedHosts?.length === 0
     && setBody?.command === "dashboard chrome policy set"
     && setBody?.source === "dashboard"
     && setBody?.plannedMutation === true
     && setBody?.executesSystemMutation === true
     && setBody?.result === "configured"
-    && setBody?.action === "allow_current_turn"
+    && setBody?.action === "always_allow"
     && setBody?.host === "dashboard-smoke.example"
     && hasChromeHostPolicyEvidence(setBody?.hostPolicy)
-    && setBody.hostPolicy.policy.currentTurnAllowedHosts?.includes("dashboard-smoke.example")
+    && setBody.hostPolicy.policy.allowedHosts?.includes("dashboard-smoke.example")
+    && setBody.hostPolicy.policy.currentTurnAllowedHosts?.length === 0
     && showConfigured?.command === "dashboard chrome policy show"
     && hasChromeHostPolicyEvidence(showConfigured?.hostPolicy)
-    && configuredPolicy?.currentTurnAllowedHosts?.includes("dashboard-smoke.example")
+    && configuredPolicy?.allowedHosts?.includes("dashboard-smoke.example")
+    && configuredPolicy?.currentTurnAllowedHosts?.length === 0
     && resetBody?.command === "dashboard chrome policy reset"
     && resetBody?.source === "dashboard"
     && resetBody?.plannedMutation === true

@@ -910,6 +910,39 @@ describe("dashboard product smoke script", () => {
             }
           }
         },
+        rejectedCurrentTurnResponse: {
+          status: 400,
+          body: {
+            command: "dashboard chrome policy",
+            source: "dashboard",
+            plannedMutation: false,
+            executesSystemMutation: false,
+            result: "error",
+            error: {
+              code: "tool-context-required",
+              message: "Current-turn Chrome host access requires a live Computer Use tool call."
+            }
+          }
+        },
+        showAfterRejectedCurrentTurn: {
+          status: 200,
+          body: {
+            command: "dashboard chrome policy show",
+            executesSystemMutation: false,
+            hostPolicy: {
+              schemaVersion: 1,
+              state: "default",
+              path: "/Users/tester/Library/Application Support/skfiy/chrome-host-policy.json",
+              policy: {
+                defaultMode: "ask",
+                allowedHosts: [],
+                currentTurnAllowedHosts: [],
+                blockedHosts: []
+              },
+              reason: "Chrome host policy has not been configured yet."
+            }
+          }
+        },
         setResponse: {
           status: 200,
           body: {
@@ -918,7 +951,7 @@ describe("dashboard product smoke script", () => {
             plannedMutation: true,
             executesSystemMutation: true,
             result: "configured",
-            action: "allow_current_turn",
+            action: "always_allow",
             host: "dashboard-smoke.example",
             hostPolicy: {
               schemaVersion: 1,
@@ -926,8 +959,8 @@ describe("dashboard product smoke script", () => {
               path: "/Users/tester/Library/Application Support/skfiy/chrome-host-policy.json",
               policy: {
                 defaultMode: "ask",
-                allowedHosts: [],
-                currentTurnAllowedHosts: ["dashboard-smoke.example"],
+                allowedHosts: ["dashboard-smoke.example"],
+                currentTurnAllowedHosts: [],
                 blockedHosts: []
               }
             }
@@ -944,8 +977,8 @@ describe("dashboard product smoke script", () => {
               path: "/Users/tester/Library/Application Support/skfiy/chrome-host-policy.json",
               policy: {
                 defaultMode: "ask",
-                allowedHosts: [],
-                currentTurnAllowedHosts: ["dashboard-smoke.example"],
+                allowedHosts: ["dashboard-smoke.example"],
+                currentTurnAllowedHosts: [],
                 blockedHosts: []
               }
             }
@@ -1388,6 +1421,16 @@ describe("dashboard product smoke script", () => {
     expect(classifyDashboardSmokeEvidence(passedEvidence)).toBe("passed");
     expect(classifyDashboardSmokeEvidence({
       ...passedEvidence,
+      chromeHostPolicyApi: {
+        ...passedEvidence.chromeHostPolicyApi,
+        rejectedCurrentTurnResponse: {
+          ...passedEvidence.chromeHostPolicyApi.rejectedCurrentTurnResponse,
+          status: 200
+        }
+      }
+    })).toBe("failed");
+    expect(classifyDashboardSmokeEvidence({
+      ...passedEvidence,
       snapshotResponse: {
         ...passedEvidence.snapshotResponse,
         body: {
@@ -1797,7 +1840,6 @@ describe("dashboard product smoke script", () => {
           "Chrome scroll delta",
           "Chrome host policy host",
           "Always allow",
-          "Allow current turn",
           "Reset policy",
           "Automation monitors",
           "scheduler inactive",
@@ -1850,7 +1892,6 @@ describe("dashboard product smoke script", () => {
           "Chrome scroll delta",
           "Chrome host policy host",
           "Always allow",
-          "Allow current turn",
           "Reset policy",
           "Automation monitors",
           "scheduler inactive",
