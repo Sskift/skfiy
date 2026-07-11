@@ -208,8 +208,9 @@ Acceptance:
 ### 1.3 Clear Task Control
 
 Status: in progress. Exact plan-bound approval and readiness, terminal evidence,
-and no-window keyboard/focus contracts are implemented. Typed execution-bound
-recovery and packaged UI acceptance remain.
+no-window keyboard/focus contracts, and typed execution-bound recovery
+preparation are implemented. Stage-only recovery dispatch and packaged UI
+acceptance remain.
 
 Features:
 
@@ -219,9 +220,10 @@ Features:
 - Distinct waiting, approval, executing, verifying, completed, failed,
   cancelled, and blocked states.
 - A concise completion summary with an entry into replay.
-- Recovery entry points that prepare bounded observation, verification, or plan
-  revision drafts, or open readiness details, without replaying a mutation or
-  overwriting an existing composer draft.
+- Recovery entry points that prepare bounded observation or verification
+  intents, produce route-only plan revision drafts, or open readiness details,
+  without replaying a mutation or overwriting an existing or concurrently
+  edited composer draft.
 
 Acceptance:
 
@@ -232,6 +234,11 @@ Acceptance:
 - No approval control appears for a route that cannot execute.
 - Keyboard focus follows approval, stop, and terminal recovery without stealing
   focus from an unrelated live control.
+- Recovery descriptors bind the exact execution, execution plan, route, outcome,
+  and failure stage; legacy action-only snapshots cannot trigger recovery.
+- Prepare-only observation and verification recovery never dispatch Computer
+  Use, and a prepared revision cannot enter normal chat until the user explicitly
+  removes its recovery binding.
 - Any recovery that can dispatch work is typed and bound to the failed
   execution, plan, route, and failure stage.
 
@@ -624,10 +631,10 @@ Unless a product blocker changes priority, execute feature cuts in this order:
 3. **Implementation complete; packaged UI and Chrome acceptance smoke
    pending:** Browser Context source, freshness, pause, and explicit tab
    targeting.
-4. **In progress; exact approval/readiness and no-window keyboard contracts
-   complete, typed recovery and packaged UI acceptance pending:** Compact
-   Computer Use plan preview with unified approval, stop, completion, and replay
-   states.
+4. **In progress; exact approval/readiness, no-window keyboard contracts, and
+   typed recovery preparation complete; stage-only recovery dispatch and
+   packaged UI acceptance pending:** Compact Computer Use plan preview with
+   unified approval, stop, completion, and replay states.
 5. Finder preview, collision policy, partial-result reporting, and verification.
 6. Browser multi-step action recovery and sensitive-submit confirmation.
 7. Memory control center for inspect, approve, edit, forget, export, and reset.

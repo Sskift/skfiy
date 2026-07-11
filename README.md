@@ -271,9 +271,15 @@ distinct in the pet, replay, compiled CLI status, and Dashboard. Terminal
 summaries report whether an external side effect was recorded or may have
 occurred. Stop prevents later dispatch and records `Task stopped`; it never
 claims to undo an action that was already dispatched or completed. Recovery
-controls either open readiness details or prepare a bounded follow-up draft for
-observation, verification, or plan revision. They do not automatically replay a
-mutation, and preparing one never overwrites an existing composer draft.
+controls come only from authoritative descriptors bound to the exact execution,
+execution plan, route, outcome, and failure stage. Observation and verification
+retries are currently prepare-only: they validate the bound recovery without
+dispatching Computer Use. Plan revision produces a route-only main-process
+draft that remains blocked from normal chat submission until the user explicitly
+chooses **Use as new request**; **Clear prepared recovery** removes the binding.
+Readiness recovery only opens readiness details. Legacy action names without an
+authoritative descriptor are not clickable, and preparation never overwrites a
+composer draft that existed before or changed while the request was pending.
 
 ## Safety Model
 
