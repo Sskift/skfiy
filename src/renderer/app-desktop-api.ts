@@ -1,5 +1,6 @@
 import type { DesktopApi } from "./app-types";
 import { createFirstRunReadinessSnapshot } from "../shared/first-run-readiness";
+import { createEmptyConversationHistorySnapshot } from "./app-conversation-state";
 import {
   UNKNOWN_DESKTOP_SESSION_DIAGNOSTICS,
   UNKNOWN_PERMISSIONS
@@ -70,6 +71,18 @@ export const fallbackDesktopApi: DesktopApi = {
   getPlannerProviderSettings: async () => DEFAULT_PLANNER_PROVIDER_SETTINGS,
   setPlannerProviderSettings: async (update) =>
     reducePlannerProviderSettings(DEFAULT_PLANNER_PROVIDER_SETTINGS, update),
+  getConversationHistory: async () => createEmptyConversationHistorySnapshot(),
+  startConversationSession: async () => createEmptyConversationHistorySnapshot(),
+  switchConversationSession: async () => createEmptyConversationHistorySnapshot(),
+  renameConversationSession: async () => createEmptyConversationHistorySnapshot(),
+  archiveConversationSession: async () => createEmptyConversationHistorySnapshot(),
+  deleteConversationSession: async () => createEmptyConversationHistorySnapshot(),
+  restoreConversationSession: async () => createEmptyConversationHistorySnapshot(),
+  retryConversationTurn: async () => ({
+    status: "storage-error",
+    message: "Conversation history is unavailable.",
+    snapshot: createEmptyConversationHistorySnapshot()
+  }),
   getTurnReplay: async () => null,
   getAutomationMonitors: async () => DEFAULT_AUTOMATION_MONITOR_SNAPSHOT,
   upsertTmuxMonitor: async () => DEFAULT_AUTOMATION_MONITOR_SNAPSHOT,
@@ -86,7 +99,8 @@ export const fallbackDesktopApi: DesktopApi = {
   moveWindowBy: () => undefined,
   setWindowMode: () => undefined,
   onStopTurnHotkey: () => () => undefined,
-  onTaskEvent: () => () => undefined
+  onTaskEvent: () => () => undefined,
+  onConversationHistoryChanged: () => () => undefined
 };
 
 export function getDesktopApi(): DesktopApi {

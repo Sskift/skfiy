@@ -58,6 +58,7 @@ describe("main route task event helpers", () => {
       status: "failed",
       message: "Codex failed.",
       command: "open https://example.test",
+      backgroundAgentFailure: true,
       route: "chrome",
       routeReason: "Codex failed.",
       routeOutcome: {

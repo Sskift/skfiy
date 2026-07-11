@@ -68,10 +68,18 @@ describe("packaged UI product smoke script", () => {
       requirePassed: true
     });
     expect(formatUiLaunchCommand(defaults)).toContain("--env SKFIY_BYPASS_APPROVAL=strict");
+    expect(formatUiLaunchCommand(defaults)).toContain("--env SKFIY_SMOKE_ASSISTANT_COMPUTER_USE=1");
     expect(formatUiLaunchCommand(defaults)).toContain("open -n -g -a");
     expect(formatUiLaunchCommand(defaults)).toContain("--env SKFIY_SMOKE_WINDOW_MODE=hidden");
     expect(formatUiLaunchCommand(defaults)).toContain("--env SKFIY_SMOKE_ASSISTANT_PROMPT=");
     expect(formatUiLaunchCommand(defaults)).toContain("--env SKFIY_SMOKE_ASSISTANT_REPLY=");
+    const isolatedLaunch = formatUiLaunchCommand({
+      ...defaults,
+      smokeAppSupportDir: "/tmp/skfiy ui smoke",
+      smokeHomeDir: "/tmp/skfiy smoke home"
+    });
+    expect(isolatedLaunch).toContain("--env SKFIY_SMOKE_APP_SUPPORT_DIR='/tmp/skfiy ui smoke'");
+    expect(isolatedLaunch).toContain("--env HOME='/tmp/skfiy smoke home'");
     expect(parseUiSmokeArgs(["--visible"], defaults)).toMatchObject({
       launchMode: "visible",
       stealsFocus: true
@@ -79,6 +87,10 @@ describe("packaged UI product smoke script", () => {
     expect(formatUiLaunchCommand(parseUiSmokeArgs(["--visible"], defaults))).toContain("open -n -a");
     expect(formatUiLaunchCommand(parseUiSmokeArgs(["--visible"], defaults))).not.toContain("-g -a");
     expect(formatUiLaunchCommand(parseUiSmokeArgs(["--visible"], defaults))).not.toContain("SKFIY_SMOKE_WINDOW_MODE=hidden");
+    expect(formatUiLaunchCommand({
+      ...parseUiSmokeArgs(["--visible"], defaults),
+      smokeAppSupportDir: "/tmp/skfiy-visible-smoke"
+    })).toContain("--env SKFIY_SMOKE_APP_SUPPORT_DIR='/tmp/skfiy-visible-smoke'");
   });
 
   it("lets packaged UI smoke launch the app hidden without focusing the user's desktop", () => {
@@ -118,7 +130,24 @@ describe("packaged UI product smoke script", () => {
     expect(smokeSource).toContain("SMOKE_ASSISTANT_PROMPT_ENV");
     expect(smokeSource).toContain("options.smokeAssistantPrompt");
     expect(helperSource).toContain("SKFIY_SMOKE_ASSISTANT_PROMPT");
-    expect(helperSource).toContain("input.trim() !== smokePrompt");
+    expect(helperSource).toContain("input.trim() === smokePrompt");
+    expect(helperSource.indexOf("input.trim() === smokePrompt"))
+      .toBeLessThan(helperSource.indexOf("SKFIY_SMOKE_ASSISTANT_COMPUTER_USE"));
+  });
+
+  it("isolates conversation data and exercises provider-only retry in packaged UI smoke", () => {
+    const mainSource = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
+    const smokeSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-product.mjs"), "utf8");
+    const planSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-plan.mjs"), "utf8");
+
+    expect(mainSource).toContain("SKFIY_SMOKE_APP_SUPPORT_DIR");
+    expect(smokeSource).toContain("exerciseConversationContinuity.toString()");
+    expect(smokeSource).toContain("verifyConversationRestart(");
+    expect(smokeSource).toContain("安全重试失败回复");
+    expect(smokeSource).toContain("SMOKE_APP_SUPPORT_DIR_ENV");
+    expect(smokeSource).toContain("SMOKE_HOME_ENV");
+    expect(planSource).toContain("SKFIY_SMOKE_ASSISTANT_RETRY_PROMPT");
+    expect(planSource).toContain("missing-conversation-continuity");
   });
 
   it("records stop-turn task event summaries for product smoke diagnosis", () => {
@@ -148,6 +177,8 @@ describe("packaged UI product smoke script", () => {
     };
     const passedEvidence = {
       appLaunchViaOpen: true,
+      isolatedAppSupport: true,
+      isolatedHome: true,
       runnerHasTmux: false,
       productPath: "LaunchServices -> renderer DOM -> React first-run readiness",
       petClicked: true,
@@ -273,6 +304,18 @@ describe("packaged UI product smoke script", () => {
         inputReadyAfterReply: true,
         replyVisible: true,
         replyText: "你好，我在。"
+      },
+      conversationContinuity: {
+        result: "passed",
+        source: "renderer-conversation-continuity-product-path",
+        typedMessageKinds: ["user-text", "agent-reply"],
+        sessionOperations: ["start", "switch", "rename", "archive", "restore", "delete", "restore"],
+        navigatorVisible: true,
+        safeRetryButtonVisible: true,
+        retryStatus: "completed",
+        retryAttemptCount: 1,
+        computerUseMessageCount: 0,
+        restartRestored: true
       }
     };
 
@@ -310,6 +353,18 @@ describe("packaged UI product smoke script", () => {
       ...passedEvidence,
       assistantConversation: undefined
     })).toBe("missing-assistant-conversation");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      conversationContinuity: undefined
+    })).toBe("missing-conversation-continuity");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      isolatedAppSupport: false
+    })).toBe("unsafe-conversation-smoke-storage");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      isolatedHome: false
+    })).toBe("unsafe-conversation-smoke-storage");
     expect(classifyUiSmokeEvidence({
       ...passedEvidence,
       petDrag: {

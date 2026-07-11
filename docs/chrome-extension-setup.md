@@ -222,12 +222,16 @@ with `nextAction: "grant_chrome_capture_permission"`.
 
 The background worker only queries the content-script session when the skfiy
 host policy allows the host and Chrome has granted the optional host permission.
-If `Page session` is `Blocked by host policy`, approve the host in skfiy or add a
-temporary policy entry:
+If `Page session` is `Blocked by host policy`, add an explicit durable policy
+entry:
 
 ```bash
-./dist/skfiy chrome policy set --host example.com --action allow-current-turn
+./dist/skfiy chrome policy set --host example.com --action always-allow
 ```
+
+Current-turn grants are not stored in this policy file. They exist only while a
+live pet Computer Use tool call is active and are cleared when that tool call
+finishes or stops.
 
 If `Host permission` says `Missing optional Chrome host permission`, open the
 skfiy extension popup on the current tab and click **Grant ... and observe**.

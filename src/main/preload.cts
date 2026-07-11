@@ -1,4 +1,11 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+import type {
+  ConversationHistorySnapshot,
+  ConversationMessage,
+  ConversationRetryResult,
+  ConversationSession,
+  ConversationTurn
+} from "../shared/conversation-history.js";
 
 type ManualMode = "active" | "quiet";
 type PetWindowMode = "compact" | "expanded";
@@ -105,6 +112,7 @@ interface TaskEvent {
   routeReason?: string;
   denialKind?: string;
   policyKind?: string;
+  backgroundAgentFailure?: true;
   routeOutcome?: RouteOutcome;
   stopTurnBehavior?: TaskEventStopTurnBehavior;
   replayReset?: boolean;
@@ -514,6 +522,18 @@ interface DesktopApi {
   setPlannerProviderSettings: (
     update: Partial<Pick<PlannerProviderSettings, "mode">>
   ) => Promise<PlannerProviderSettings>;
+  getConversationHistory: () => Promise<ConversationHistorySnapshot>;
+  startConversationSession: () => Promise<ConversationHistorySnapshot>;
+  switchConversationSession: (sessionId: string) => Promise<ConversationHistorySnapshot>;
+  renameConversationSession: (
+    input: { sessionId: string; title: string }
+  ) => Promise<ConversationHistorySnapshot>;
+  archiveConversationSession: (sessionId: string) => Promise<ConversationHistorySnapshot>;
+  deleteConversationSession: (sessionId: string) => Promise<ConversationHistorySnapshot>;
+  restoreConversationSession: (sessionId: string) => Promise<ConversationHistorySnapshot>;
+  retryConversationTurn: (
+    input: { sessionId: string; turnId: string; requestId: string }
+  ) => Promise<ConversationRetryResult>;
   getTurnReplay: () => Promise<TurnReplay | null>;
   getAutomationMonitors: () => Promise<AutomationMonitorSnapshot>;
   upsertTmuxMonitor: (
@@ -527,6 +547,9 @@ interface DesktopApi {
   setWindowMode: (mode: PetWindowMode) => void;
   onStopTurnHotkey: (callback: () => void) => () => void;
   onTaskEvent: (callback: (event: TaskEvent) => void) => () => void;
+  onConversationHistoryChanged: (
+    callback: (snapshot: ConversationHistorySnapshot) => void
+  ) => () => void;
 }
 
 const taskStatuses = new Set<TaskStatus>([
@@ -560,12 +583,206 @@ function isTaskEvent(value: unknown): value is TaskEvent {
     && (candidate.routeReason === undefined || typeof candidate.routeReason === "string")
     && (candidate.denialKind === undefined || typeof candidate.denialKind === "string")
     && (candidate.policyKind === undefined || typeof candidate.policyKind === "string")
+    && (candidate.backgroundAgentFailure === undefined || candidate.backgroundAgentFailure === true)
     && (candidate.routeOutcome === undefined || isRouteOutcome(candidate.routeOutcome))
     && (
       candidate.stopTurnBehavior === undefined
       || isTaskEventStopTurnBehavior(candidate.stopTurnBehavior)
     )
   );
+}
+
+function isConversationHistorySnapshot(value: unknown): value is ConversationHistorySnapshot {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+
+  const snapshot = value as Partial<ConversationHistorySnapshot>;
+  return snapshot.schemaVersion === 1
+    && (snapshot.lastActiveSessionId === null || isBoundedConversationText(snapshot.lastActiveSessionId))
+    && Array.isArray(snapshot.sessions)
+    && snapshot.sessions.every(isConversationSession);
+}
+
+function isConversationSession(value: unknown): value is ConversationSession {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+
+  const session = value as Partial<ConversationSession>;
+  return isBoundedConversationText(session.id)
+    && isBoundedConversationTitle(session.title)
+    && (session.titleSource === "generated" || session.titleSource === "user")
+    && isConversationTimestamp(session.createdAt)
+    && isConversationTimestamp(session.updatedAt)
+    && (session.archivedAt === undefined || isConversationTimestamp(session.archivedAt))
+    && (session.deletedAt === undefined || isConversationTimestamp(session.deletedAt))
+    && Array.isArray(session.turns)
+    && session.turns.every(isConversationTurn);
+}
+
+function isConversationTurn(value: unknown): value is ConversationTurn {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+
+  const turn = value as Partial<ConversationTurn>;
+  return isBoundedConversationText(turn.id)
+    && isBoundedConversationText(turn.submissionId)
+    && typeof turn.attempt === "number"
+    && Number.isInteger(turn.attempt)
+    && turn.attempt > 0
+    && (turn.retryOfTurnId === undefined || isBoundedConversationText(turn.retryOfTurnId))
+    && (turn.retryRequestId === undefined || isBoundedConversationText(turn.retryRequestId))
+    && isConversationTimestamp(turn.createdAt)
+    && isConversationTimestamp(turn.updatedAt)
+    && (
+      turn.status === "pending"
+      || turn.status === "completed"
+      || turn.status === "provider-failed"
+      || turn.status === "denied"
+      || turn.status === "blocked"
+      || turn.status === "failed"
+      || turn.status === "cancelled"
+      || turn.status === "stopped"
+    )
+    && isConversationProvider(turn.provider)
+    && (
+      turn.computerUseState === "none"
+      || turn.computerUseState === "requested"
+      || turn.computerUseState === "dispatching"
+      || turn.computerUseState === "finished"
+      || turn.computerUseState === "unknown"
+    )
+    && Array.isArray(turn.messages)
+    && turn.messages.every(isConversationMessage);
+}
+
+function isConversationProvider(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  const provider = value as { id?: unknown; label?: unknown };
+  return isBoundedConversationText(provider.id) && isBoundedConversationText(provider.label);
+}
+
+function isConversationMessage(value: unknown): value is ConversationMessage {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  const message = value as Record<string, unknown>;
+  if (
+    !isBoundedConversationText(message.id)
+    || !isBoundedConversationText(message.turnId)
+    || !isConversationTimestamp(message.createdAt)
+    || !isConversationBodyText(message.text)
+  ) {
+    return false;
+  }
+
+  if (message.kind === "user-text") return true;
+  if (message.kind === "agent-reply") {
+    return isConversationProvider(message.provider)
+      && (message.state === "completed" || message.state === "error");
+  }
+  if (message.kind === "computer-use-request") {
+    return isBoundedConversationText(message.toolCallId)
+      && isConversationBodyText(message.command)
+      && isBoundedConversationText(message.route);
+  }
+  if (message.kind === "approval") {
+    return isBoundedConversationText(message.toolCallId)
+      && (
+        message.decision === "required"
+        || message.decision === "approved"
+        || message.decision === "denied"
+        || message.decision === "bypassed"
+      )
+      && (message.reason === undefined || isConversationBodyText(message.reason));
+  }
+  if (message.kind === "result") {
+    return isBoundedConversationText(message.toolCallId)
+      && (
+        message.status === "completed"
+        || message.status === "denied"
+        || message.status === "blocked"
+        || message.status === "failed"
+        || message.status === "cancelled"
+      )
+      && isConversationBodyText(message.summary);
+  }
+  if (message.kind === "stopped") {
+    return isConversationBodyText(message.reason);
+  }
+  return false;
+}
+
+function isConversationRetryResult(value: unknown): value is ConversationRetryResult {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  const result = value as Partial<ConversationRetryResult>;
+  return (
+    result.status === "completed"
+    || result.status === "provider-failed"
+    || result.status === "cancelled"
+    || result.status === "computer-use-blocked"
+    || result.status === "unsafe-retry-blocked"
+    || result.status === "not-found"
+    || result.status === "retry-in-progress"
+    || result.status === "storage-error"
+  )
+    && isConversationBodyText(result.message)
+    && isConversationHistorySnapshot(result.snapshot);
+}
+
+function isBoundedConversationText(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0 && value.length <= 200;
+}
+
+function isBoundedConversationTitle(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0 && value.length <= 120;
+}
+
+function isConversationBodyText(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 20_000;
+}
+
+function isConversationTimestamp(value: unknown): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+function requireConversationHistorySnapshot(value: unknown): ConversationHistorySnapshot {
+  if (!isConversationHistorySnapshot(value)) {
+    throw new Error("Conversation history payload is invalid.");
+  }
+  return value;
+}
+
+function readBoundedConversationText(value: unknown): string {
+  return isBoundedConversationText(value) ? value.trim() : "";
+}
+
+function readBoundedConversationTitle(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const title = value.trim().replace(/\s+/gu, " ");
+  return title.length > 0 && title.length <= 120 ? title : "";
+}
+
+function createEmptyConversationHistorySnapshot(): ConversationHistorySnapshot {
+  return {
+    schemaVersion: 1,
+    lastActiveSessionId: null,
+    sessions: []
+  };
+}
+
+function createConversationStorageErrorResult(): ConversationRetryResult {
+  return {
+    status: "storage-error",
+    message: "Conversation history is unavailable.",
+    snapshot: createEmptyConversationHistorySnapshot()
+  };
 }
 
 const api: DesktopApi = {
@@ -676,6 +893,59 @@ const api: DesktopApi = {
       ? payload
       : createDefaultPlannerProviderSettings();
   },
+  async getConversationHistory() {
+    const payload = await ipcRenderer.invoke("skfiy:get-conversation-history");
+    return requireConversationHistorySnapshot(payload);
+  },
+  async startConversationSession() {
+    const payload = await ipcRenderer.invoke("skfiy:start-conversation-session");
+    return requireConversationHistorySnapshot(payload);
+  },
+  async switchConversationSession(sessionId) {
+    const payload = await ipcRenderer.invoke(
+      "skfiy:switch-conversation-session",
+      readBoundedConversationText(sessionId)
+    );
+    return requireConversationHistorySnapshot(payload);
+  },
+  async renameConversationSession(input) {
+    const payload = await ipcRenderer.invoke("skfiy:rename-conversation-session", {
+      sessionId: readBoundedConversationText(input.sessionId),
+      title: readBoundedConversationTitle(input.title)
+    });
+    return requireConversationHistorySnapshot(payload);
+  },
+  async archiveConversationSession(sessionId) {
+    const payload = await ipcRenderer.invoke(
+      "skfiy:archive-conversation-session",
+      readBoundedConversationText(sessionId)
+    );
+    return requireConversationHistorySnapshot(payload);
+  },
+  async deleteConversationSession(sessionId) {
+    const payload = await ipcRenderer.invoke(
+      "skfiy:delete-conversation-session",
+      readBoundedConversationText(sessionId)
+    );
+    return requireConversationHistorySnapshot(payload);
+  },
+  async restoreConversationSession(sessionId) {
+    const payload = await ipcRenderer.invoke(
+      "skfiy:restore-conversation-session",
+      readBoundedConversationText(sessionId)
+    );
+    return requireConversationHistorySnapshot(payload);
+  },
+  async retryConversationTurn(input) {
+    const payload = await ipcRenderer.invoke("skfiy:retry-conversation-turn", {
+      sessionId: readBoundedConversationText(input.sessionId),
+      turnId: readBoundedConversationText(input.turnId),
+      requestId: readBoundedConversationText(input.requestId)
+    });
+    return isConversationRetryResult(payload)
+      ? payload
+      : createConversationStorageErrorResult();
+  },
   async getTurnReplay() {
     const payload = await ipcRenderer.invoke("skfiy:get-turn-replay");
     return isTurnReplay(payload) ? payload : null;
@@ -749,6 +1019,16 @@ const api: DesktopApi = {
 
     ipcRenderer.on("skfiy:task-event", listener);
     return () => ipcRenderer.removeListener("skfiy:task-event", listener);
+  },
+  onConversationHistoryChanged(callback) {
+    const listener = (_event: IpcRendererEvent, payload: unknown) => {
+      if (isConversationHistorySnapshot(payload)) {
+        callback(payload);
+      }
+    };
+
+    ipcRenderer.on("skfiy:conversation-history-changed", listener);
+    return () => ipcRenderer.removeListener("skfiy:conversation-history-changed", listener);
   }
 };
 

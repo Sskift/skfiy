@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { readConversationSessionRecallRecords } from "./conversation-session-store.js";
 
 const SESSION_SEARCH_STOP_WORDS = new Set([
   "a",
@@ -75,6 +76,11 @@ export function readSessionMemoryRecords({
   baseDir: string;
   io?: Pick<SessionMemoryIo, "exists" | "readFile">;
 }): SessionMemoryRecord[] {
+  const canonicalRecords = readConversationSessionRecallRecords({ baseDir, io });
+  if (canonicalRecords) {
+    return canonicalRecords;
+  }
+
   const filePath = createSessionMemoryFilePath(baseDir);
   if (!io.exists(filePath)) {
     return [];

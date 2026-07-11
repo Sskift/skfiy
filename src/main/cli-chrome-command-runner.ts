@@ -7,6 +7,7 @@ import {
   type ChromeNativeHostIo
 } from "./chrome-native-host.js";
 import {
+  CHROME_CURRENT_TURN_HOST_GRANT_REQUIRED_MESSAGE,
   applyChromeHostPolicyAction,
   readChromeHostPolicyState,
   resetChromeHostPolicyState,
@@ -338,9 +339,14 @@ export async function runChromeHostPolicyCli({
     return 0;
   }
 
+  if (invocation.options.action === "allow_current_turn") {
+    stderr.write(`${CHROME_CURRENT_TURN_HOST_GRANT_REQUIRED_MESSAGE}\n`);
+    return 2;
+  }
+
   const host = normalizeChromePolicyHostForCli(invocation.options.host);
   if (!host || !invocation.options.action) {
-    stderr.write("Chrome policy set requires --host <host> and --action <always-allow|allow-current-turn|block|ask>.\n");
+    stderr.write("Chrome policy set requires --host <host> and --action <always-allow|block|ask>.\n");
     return 2;
   }
 

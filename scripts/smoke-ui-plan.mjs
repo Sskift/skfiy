@@ -4,10 +4,17 @@ import path from "node:path";
 export const UI_PRODUCT_PATH = "LaunchServices -> renderer DOM -> React first-run readiness";
 export const STRICT_APPROVAL_ENV = "SKFIY_BYPASS_APPROVAL=strict";
 export const HIDDEN_WINDOW_ENV = "SKFIY_SMOKE_WINDOW_MODE=hidden";
+export const SMOKE_ASSISTANT_COMPUTER_USE_ENV = "SKFIY_SMOKE_ASSISTANT_COMPUTER_USE=1";
 export const SMOKE_ASSISTANT_PROMPT_ENV = "SKFIY_SMOKE_ASSISTANT_PROMPT";
 export const SMOKE_ASSISTANT_REPLY_ENV = "SKFIY_SMOKE_ASSISTANT_REPLY";
+export const SMOKE_ASSISTANT_RETRY_PROMPT_ENV = "SKFIY_SMOKE_ASSISTANT_RETRY_PROMPT";
+export const SMOKE_ASSISTANT_RETRY_REPLY_ENV = "SKFIY_SMOKE_ASSISTANT_RETRY_REPLY";
+export const SMOKE_APP_SUPPORT_DIR_ENV = "SKFIY_SMOKE_APP_SUPPORT_DIR";
+export const SMOKE_HOME_ENV = "HOME";
 export const DEFAULT_SMOKE_ASSISTANT_PROMPT = "你好 skfiy，请用一句话回复。";
 export const DEFAULT_SMOKE_ASSISTANT_REPLY = "你好，我是 skfiy。";
+export const DEFAULT_SMOKE_ASSISTANT_RETRY_PROMPT = "请重试这次 Background Agent 回复。";
+export const DEFAULT_SMOKE_ASSISTANT_RETRY_REPLY = "Background Agent 安全重试已恢复。";
 export const REQUIRED_FIRST_RUN_STEPS = [
   { id: "background-agent", requirement: "required-for-chat" },
   { id: "screen-recording", requirement: "computer-use" },
@@ -44,6 +51,10 @@ export function createDefaultUiSmokeOptions(rootDir) {
     requiredFirstRunSteps: REQUIRED_FIRST_RUN_STEPS.map((step) => ({ ...step })),
     smokeAssistantPrompt: DEFAULT_SMOKE_ASSISTANT_PROMPT,
     smokeAssistantReply: DEFAULT_SMOKE_ASSISTANT_REPLY,
+    smokeAssistantRetryPrompt: DEFAULT_SMOKE_ASSISTANT_RETRY_PROMPT,
+    smokeAssistantRetryReply: DEFAULT_SMOKE_ASSISTANT_RETRY_REPLY,
+    smokeAppSupportDir: undefined,
+    smokeHomeDir: undefined,
     launchMode: "hidden",
     stealsFocus: false,
     requirePassed: false,
@@ -133,6 +144,14 @@ export function classifyUiSmokeEvidence(evidence) {
     return "missing-assistant-conversation";
   }
 
+  if (evidence.isolatedAppSupport !== true || evidence.isolatedHome !== true) {
+    return "unsafe-conversation-smoke-storage";
+  }
+
+  if (!hasConversationContinuityEvidence(evidence.conversationContinuity)) {
+    return "missing-conversation-continuity";
+  }
+
   if (!evidence.firstRunReadinessVisible || !evidence.settingsOpenedViaContextMenu) {
     return "missing-first-run-readiness";
   }
@@ -160,7 +179,19 @@ export function formatUiLaunchCommand(options) {
   const smokeAssistantEnv = options.smokeAssistantReply
     ? ` --env ${SMOKE_ASSISTANT_REPLY_ENV}=${shellEscapeEnvValue(options.smokeAssistantReply)}`
     : "";
-  return `open -n${noFocusFlag} -a ${options.appPath} --env ${STRICT_APPROVAL_ENV}${hiddenEnv}${smokeAssistantPromptEnv}${smokeAssistantEnv} --args --remote-debugging-port=${options.port}`;
+  const smokeAssistantRetryPromptEnv = options.smokeAssistantRetryPrompt
+    ? ` --env ${SMOKE_ASSISTANT_RETRY_PROMPT_ENV}=${shellEscapeEnvValue(options.smokeAssistantRetryPrompt)}`
+    : "";
+  const smokeAssistantRetryReplyEnv = options.smokeAssistantRetryReply
+    ? ` --env ${SMOKE_ASSISTANT_RETRY_REPLY_ENV}=${shellEscapeEnvValue(options.smokeAssistantRetryReply)}`
+    : "";
+  const smokeAppSupportDirEnv = options.smokeAppSupportDir
+    ? ` --env ${SMOKE_APP_SUPPORT_DIR_ENV}=${shellEscapeEnvValue(options.smokeAppSupportDir)}`
+    : "";
+  const smokeHomeEnv = options.smokeHomeDir
+    ? ` --env ${SMOKE_HOME_ENV}=${shellEscapeEnvValue(options.smokeHomeDir)}`
+    : "";
+  return `open -n${noFocusFlag} -a ${options.appPath} --env ${STRICT_APPROVAL_ENV} --env ${SMOKE_ASSISTANT_COMPUTER_USE_ENV}${hiddenEnv}${smokeAssistantPromptEnv}${smokeAssistantEnv}${smokeAssistantRetryPromptEnv}${smokeAssistantRetryReplyEnv}${smokeAppSupportDirEnv}${smokeHomeEnv} --args --remote-debugging-port=${options.port}`;
 }
 
 export function createUiHelpText(defaults) {
@@ -353,6 +384,26 @@ function hasAssistantConversationEvidence(value) {
     && value.replyVisible === true
     && typeof value.replyText === "string"
     && value.replyText.trim().length > 0;
+}
+
+function hasConversationContinuityEvidence(value) {
+  if (!value || value.result !== "passed") {
+    return false;
+  }
+
+  const requiredOperations = ["start", "switch", "rename", "archive", "restore", "delete"];
+  return value.source === "renderer-conversation-continuity-product-path"
+    && Array.isArray(value.typedMessageKinds)
+    && value.typedMessageKinds.includes("user-text")
+    && value.typedMessageKinds.includes("agent-reply")
+    && Array.isArray(value.sessionOperations)
+    && requiredOperations.every((operation) => value.sessionOperations.includes(operation))
+    && value.navigatorVisible === true
+    && value.safeRetryButtonVisible === true
+    && value.retryStatus === "completed"
+    && value.retryAttemptCount === 1
+    && value.computerUseMessageCount === 0
+    && value.restartRestored === true;
 }
 
 function hasWindowBounds(bounds) {

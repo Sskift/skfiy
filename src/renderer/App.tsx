@@ -37,6 +37,17 @@ import {
   UserDashboardPanel
 } from "./app-components";
 import {
+  ConversationAssistantHeader,
+  ConversationSessionNavigator,
+  ConversationTranscript,
+  type ConversationActionState
+} from "./app-conversation-components";
+import {
+  createConversationRetryRequest,
+  createEmptyConversationHistorySnapshot,
+  readActiveConversationSession
+} from "./app-conversation-state";
+import {
   createFirstRunReadinessSnapshot,
   type FirstRunReadinessStepId
 } from "../shared/first-run-readiness";
@@ -92,6 +103,7 @@ import type {
   AppPolicySettings,
   AssistantAgentMode,
   AssistantAgentSettingsResponse,
+  ConversationHistorySnapshot,
   DesktopSessionDiagnostics,
   ObserveAppReplayRecord,
   PermissionSettingsTarget,
@@ -147,6 +159,14 @@ export default function App() {
   const [assistantInput, setAssistantInput] = useState("");
   const [assistantInputSubmitting, setAssistantInputSubmitting] = useState(false);
   const [assistantConversation, setAssistantConversation] = useState<AssistantConversationMessage[]>([]);
+  const [conversationHistory, setConversationHistory] = useState<ConversationHistorySnapshot>(
+    createEmptyConversationHistorySnapshot
+  );
+  const [conversationHistoryAvailable, setConversationHistoryAvailable] = useState(false);
+  const [conversationHistoryLoading, setConversationHistoryLoading] = useState(true);
+  const [conversationNavigatorOpen, setConversationNavigatorOpen] = useState(false);
+  const [conversationAction, setConversationAction] = useState<ConversationActionState | null>(null);
+  const [conversationFeedback, setConversationFeedback] = useState("");
   const [advancedSettingsOpen, setAdvancedSettingsOpen] = useState(false);
   const [firstRunReadiness, setFirstRunReadiness] = useState(() =>
     createFirstRunReadinessSnapshot({})
@@ -173,12 +193,67 @@ export default function App() {
   const assistantInputRef = useRef<HTMLTextAreaElement | null>(null);
   const petDragRef = useRef<PetDragState | null>(null);
   const pendingAssistantPromptRef = useRef<string | null>(null);
+  const conversationHistoryAvailableRef = useRef(false);
+  const conversationHistoryEventReceivedRef = useRef(false);
   const suppressNextPetClickRef = useRef(false);
   const { assistantPanelOpen, detailsOpen, permissionOnboardingOpen } = panelState;
+  const activeConversationSession = useMemo(
+    () => readActiveConversationSession(conversationHistory),
+    [conversationHistory]
+  );
 
   const transitionPanelState = useCallback((action: PanelStateAction) => {
     setPanelState((state) => reducePanelState(state, action));
   }, []);
+
+  const applyConversationHistorySnapshot = useCallback((snapshot: ConversationHistorySnapshot) => {
+    setConversationHistory(snapshot);
+    setConversationHistoryAvailable(true);
+    setConversationHistoryLoading(false);
+    setAssistantConversation([]);
+  }, []);
+
+  const refreshConversationHistory = useCallback(async () => {
+    try {
+      const snapshot = await api.getConversationHistory();
+      applyConversationHistorySnapshot(snapshot);
+      return snapshot;
+    } catch {
+      setConversationHistoryLoading(false);
+      setConversationFeedback("本地会话历史不可用，已有历史不会被空数据覆盖。");
+      return null;
+    }
+  }, [api, applyConversationHistorySnapshot]);
+
+  useEffect(() => {
+    conversationHistoryAvailableRef.current = conversationHistoryAvailable;
+  }, [conversationHistoryAvailable]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const unsubscribe = api.onConversationHistoryChanged((snapshot) => {
+      if (!cancelled) {
+        conversationHistoryEventReceivedRef.current = true;
+        applyConversationHistorySnapshot(snapshot);
+      }
+    });
+
+    void api.getConversationHistory().then((snapshot) => {
+      if (!cancelled && !conversationHistoryEventReceivedRef.current) {
+        applyConversationHistorySnapshot(snapshot);
+      }
+    }).catch(() => {
+      if (!cancelled) {
+        setConversationHistoryLoading(false);
+        setConversationFeedback("本地会话历史不可用，已有历史不会被空数据覆盖。");
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [api, applyConversationHistorySnapshot]);
 
   useEffect(() => {
     return api.onTaskEvent((event) => {
@@ -189,7 +264,10 @@ export default function App() {
 
       if (transition.clearPendingAssistantPrompt) pendingAssistantPromptRef.current = null;
 
-      if (transition.conversationAction !== "none") {
+      if (
+        transition.conversationAction !== "none"
+        && !conversationHistoryAvailableRef.current
+      ) {
         setAssistantConversation((messages) =>
           updateAssistantConversationForTaskEvent(messages, event, transition.conversationAction)
         );
@@ -330,10 +408,12 @@ export default function App() {
   ]);
 
   useEffect(() => {
-    if (assistantPanelOpen) {
+    if (assistantPanelOpen && !conversationNavigatorOpen) {
       assistantInputRef.current?.focus();
+    } else if (!assistantPanelOpen) {
+      setConversationNavigatorOpen(false);
     }
-  }, [assistantPanelOpen]);
+  }, [assistantPanelOpen, conversationNavigatorOpen]);
 
   useEffect(() => {
     if (detailsOpen) {
@@ -375,12 +455,27 @@ export default function App() {
       }
 
       event.preventDefault();
+      if (conversationNavigatorOpen && !createStopTurnUiTransition(task.status)) {
+        setConversationNavigatorOpen(false);
+        window.setTimeout(() => {
+          document.querySelector<HTMLElement>('button[aria-label="打开会话导航"]')?.focus();
+        }, 0);
+        return;
+      }
       void stopCurrentTurn();
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [stopCurrentTurn]);
+  }, [conversationNavigatorOpen, stopCurrentTurn, task.status]);
+
+  useEffect(() => {
+    if (conversationNavigatorOpen) {
+      document.querySelector<HTMLElement>(
+        '#skfiy-conversation-navigator [data-conversation-focus="true"]:not(:disabled)'
+      )?.focus();
+    }
+  }, [conversationNavigatorOpen]);
 
   useEffect(() => {
     return api.onStopTurnHotkey(() => {
@@ -507,11 +602,101 @@ export default function App() {
     }
   }
 
+  async function runConversationSnapshotAction(
+    action: ConversationActionState,
+    operation: () => Promise<ConversationHistorySnapshot>,
+    options: { closeNavigator?: boolean } = {}
+  ) {
+    setConversationAction(action);
+    setConversationFeedback("");
+    try {
+      applyConversationHistorySnapshot(await operation());
+      if (options.closeNavigator) {
+        setConversationNavigatorOpen(false);
+      }
+    } catch {
+      setConversationFeedback("会话操作失败，请重试。");
+    } finally {
+      setConversationAction(null);
+    }
+  }
+
+  async function startConversationSession() {
+    await runConversationSnapshotAction(
+      { action: "start" },
+      () => api.startConversationSession(),
+      { closeNavigator: true }
+    );
+  }
+
+  async function switchConversationSession(sessionId: string) {
+    await runConversationSnapshotAction(
+      { action: "switch", sessionId },
+      () => api.switchConversationSession(sessionId),
+      { closeNavigator: true }
+    );
+  }
+
+  async function renameConversationSession(sessionId: string, title: string) {
+    await runConversationSnapshotAction(
+      { action: "rename", sessionId },
+      () => api.renameConversationSession({ sessionId, title })
+    );
+  }
+
+  async function archiveConversationSession(sessionId: string) {
+    await runConversationSnapshotAction(
+      { action: "archive", sessionId },
+      () => api.archiveConversationSession(sessionId)
+    );
+  }
+
+  async function deleteConversationSession(sessionId: string) {
+    await runConversationSnapshotAction(
+      { action: "delete", sessionId },
+      () => api.deleteConversationSession(sessionId)
+    );
+  }
+
+  async function restoreConversationSession(sessionId: string) {
+    await runConversationSnapshotAction(
+      { action: "restore", sessionId },
+      () => api.restoreConversationSession(sessionId)
+    );
+  }
+
+  async function retryConversationTurn(
+    session: Parameters<typeof createConversationRetryRequest>[0],
+    turn: Parameters<typeof createConversationRetryRequest>[1]
+  ) {
+    const request = createConversationRetryRequest(
+      session,
+      turn,
+      createConversationRetryRequestId
+    );
+    if (!request) {
+      setConversationFeedback("此轮不能安全重试，避免重复 Computer Use。");
+      return;
+    }
+
+    setConversationAction({ action: "retry", sessionId: session.id, turnId: turn.id });
+    setConversationFeedback("");
+    try {
+      const result = await api.retryConversationTurn(request);
+      applyConversationHistorySnapshot(result.snapshot);
+      setConversationFeedback(result.message);
+    } catch {
+      setConversationFeedback("安全重试失败，请稍后再试。");
+    } finally {
+      setConversationAction(null);
+    }
+  }
+
   async function submitAssistantInput(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
     const transition = createAssistantInputSubmissionTransition(
       assistantInput,
-      assistantInputSubmitting
+      assistantInputSubmitting || conversationAction?.action === "retry"
     );
 
     if (transition.type === "blocked") {
@@ -520,7 +705,9 @@ export default function App() {
     }
 
     pendingAssistantPromptRef.current = transition.command;
-    setAssistantConversation((messages) => appendAssistantConversationSubmission(messages, transition.command));
+    if (!conversationHistoryAvailable) {
+      setAssistantConversation((messages) => appendAssistantConversationSubmission(messages, transition.command));
+    }
     setAssistantInputSubmitting(true);
     transitionPanelState({ type: transition.panelAction });
     setTask(transition.task);
@@ -528,9 +715,16 @@ export default function App() {
 
     try {
       await api.runCommand(transition.command, { mode: "active" });
+      if (conversationHistoryAvailable) {
+        await refreshConversationHistory();
+      }
     } catch {
       pendingAssistantPromptRef.current = null;
-      setAssistantConversation(appendAssistantConversationSubmissionFailure);
+      if (!conversationHistoryAvailable) {
+        setAssistantConversation(appendAssistantConversationSubmissionFailure);
+      } else {
+        await refreshConversationHistory();
+      }
       setTask(createAssistantSubmissionFailureTaskView());
     } finally {
       setAssistantInputSubmitting(false);
@@ -633,6 +827,7 @@ export default function App() {
     transitionPanelState({ type: "toggle-details" });
   }
 
+  const conversationRetrying = conversationAction?.action === "retry";
   const {
     assistantInputPanel,
     panelVisibility,
@@ -646,7 +841,7 @@ export default function App() {
   } = getAppShellViewModel({
     assistantAgentSettings,
     assistantInput,
-    assistantInputSubmitting,
+    assistantInputSubmitting: assistantInputSubmitting || conversationRetrying,
     desktopSessionDiagnostics,
     fallbackAssistantAgentProvider: DEFAULT_ASSISTANT_AGENT_SETTINGS_RESPONSE.providers[0],
     panelState,
@@ -879,16 +1074,48 @@ export default function App() {
               </div>
             </>
           ) : assistantPanelOpen ? (
-            <form
+            <div
               className="assistant-input-panel"
               aria-label="skfiy assistant input"
-              onSubmit={(event) => void submitAssistantInput(event)}
             >
-              <div className="agent-status" aria-label="skfiy agent status">
-                <strong>agent</strong>
-                <span>{selectedAssistantAgentProvider.label}</span>
-              </div>
-              {assistantConversation.length > 0 ? (
+              <ConversationAssistantHeader
+                action={conversationAction}
+                activeSession={activeConversationSession}
+                historyAvailable={conversationHistoryAvailable}
+                navigatorOpen={conversationNavigatorOpen}
+                onStartSession={() => void startConversationSession()}
+                onToggleNavigator={() => setConversationNavigatorOpen((open) => !open)}
+                providerLabel={selectedAssistantAgentProvider.label}
+                providerReadiness={selectedAssistantAgentProvider.readiness}
+                providerReadinessLabel={readAssistantAgentReadinessLabel(
+                  selectedAssistantAgentProvider.readiness
+                )}
+              />
+              {conversationHistoryLoading && !conversationHistoryAvailable ? (
+                <div className="conversation-history-loading" role="status">
+                  正在载入本地会话
+                </div>
+              ) : null}
+              {conversationNavigatorOpen && conversationHistoryAvailable ? (
+                <ConversationSessionNavigator
+                  action={conversationAction}
+                  activeSessionId={activeConversationSession?.id}
+                  onArchive={(sessionId) => void archiveConversationSession(sessionId)}
+                  onDelete={(sessionId) => void deleteConversationSession(sessionId)}
+                  onRename={(sessionId, title) => void renameConversationSession(sessionId, title)}
+                  onRestore={(sessionId) => void restoreConversationSession(sessionId)}
+                  onSwitch={(sessionId) => void switchConversationSession(sessionId)}
+                  snapshot={conversationHistory}
+                />
+              ) : conversationHistoryAvailable ? (
+                <ConversationTranscript
+                  activeSession={activeConversationSession}
+                  busyTurnId={conversationAction?.action === "retry"
+                    ? conversationAction.turnId
+                    : undefined}
+                  onRetry={(session, turn) => void retryConversationTurn(session, turn)}
+                />
+              ) : assistantConversation.length > 0 ? (
                 <div className="assistant-thread" aria-label="skfiy conversation">
                   {assistantConversation.map((message, index) => (
                     <div
@@ -903,28 +1130,36 @@ export default function App() {
                   ))}
                 </div>
               ) : null}
+              <p
+                className="conversation-feedback"
+                aria-live="polite"
+                data-visible={conversationFeedback ? "true" : "false"}
+              >
+                {conversationFeedback}
+              </p>
               <textarea
                 ref={assistantInputRef}
                 aria-label="Ask skfiy"
                 value={assistantInput}
                 placeholder="Ask skfiy..."
                 rows={3}
-                disabled={assistantInputSubmitting}
+                disabled={assistantInputSubmitting || conversationRetrying}
                 onChange={(event) => setAssistantInput(event.currentTarget.value)}
                 onKeyDown={submitAssistantInputFromKeyboard}
               />
               <div className="assistant-input-actions">
-                <span>{assistantInputPanel.statusLabel}</span>
+                <span>{conversationRetrying ? "安全重试中" : assistantInputPanel.statusLabel}</span>
                 <button
-                  type="submit"
+                  type="button"
                   aria-label="发送给 skfiy"
                   disabled={assistantInputPanel.submitDisabled}
+                  onClick={() => void submitAssistantInput()}
                 >
                   <Play size={13} aria-hidden="true" />
-                  <span>{assistantInputPanel.submitLabel}</span>
+                  <span>{conversationRetrying ? "重试中" : assistantInputPanel.submitLabel}</span>
                 </button>
               </div>
-            </form>
+            </div>
           ) : task.status === "approval_required" ? (
             <>
               <p>{task.message}</p>
@@ -967,4 +1202,12 @@ export default function App() {
       />
     </main>
   );
+}
+
+function createConversationRetryRequestId(): string {
+  if (typeof globalThis.crypto?.randomUUID === "function") {
+    return `conversation-retry-${globalThis.crypto.randomUUID()}`;
+  }
+
+  return `conversation-retry-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }

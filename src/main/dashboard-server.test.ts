@@ -327,6 +327,10 @@ describe("dashboard loopback HTTP response helper", () => {
     expect(response.body).toContain("/api/chrome-control-action");
     expect(response.body).toContain("data-chrome-control-launcher");
     expect(response.body).toContain("launchChromeControlAction(");
+    expect(response.body).toContain('createChromePolicyButton("always-allow", "Always")');
+    expect(response.body).toContain('createChromePolicyButton("block", "Block")');
+    expect(response.body).toContain('createChromePolicyButton("ask", "Ask")');
+    expect(response.body).not.toContain('createChromePolicyButton("allow-current-turn", "Allow turn")');
     expect(response.body).toContain("renderEvidenceSummaryPanel(snapshot)");
     expect(response.body).toContain("createEvidenceSummaryLanes(snapshot)");
     expect(response.body).toContain("createChromeSetupGuide(extension, nativeHost, chromeArtifact)");
@@ -2494,6 +2498,28 @@ describe("dashboard loopback HTTP response helper", () => {
           }
         }
       });
+
+      const rejectCurrentTurnResponse = await requestUrl(`${dashboard.url}api/chrome-host-policy`, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "allow-current-turn",
+          host: "https://Turn.Example/docs"
+        })
+      });
+
+      expect(rejectCurrentTurnResponse.status).toBe(400);
+      expect(JSON.parse(rejectCurrentTurnResponse.body)).toMatchObject({
+        command: "dashboard chrome policy",
+        source: "dashboard",
+        plannedMutation: false,
+        executesSystemMutation: false,
+        result: "error",
+        error: {
+          code: "tool-context-required",
+          message: "Chrome current-turn host approval requires a live pet Computer Use tool call and cannot be stored in durable host policy."
+        }
+      });
+      expect(files[policyPath]).toBeUndefined();
 
       const setResponse = await requestUrl(`${dashboard.url}api/chrome-host-policy`, {
         method: "POST",

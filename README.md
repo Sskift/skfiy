@@ -208,16 +208,15 @@ skfiy treats each Computer Use turn as permissioned app control, with
 target-specific risk on top. Terminal control is currently the strictest adapter
 because shell commands can mutate the whole machine.
 
-For local pet and Computer Use dogfood, skfiy defaults to bypassing the per-turn
-app policy and risk approval pause so testers do not need to approve every action.
-Set `SKFIY_BYPASS_APPROVAL=0`, `false`, `strict`, or `ask` before launching the
-packaged app to restore explicit approval prompts for safety validation. This
-does not bypass macOS Screen Recording or Accessibility.
+skfiy requires per-turn app-policy and risk approval by default. Explicit local
+dogfood fixtures may set `SKFIY_BYPASS_APPROVAL=1`, `true`, or `bypass` before
+launching the packaged app; normal launches and unknown values remain strict.
+This opt-in does not bypass macOS Screen Recording or Accessibility.
 
 - Read-only commands such as `pwd`, `ls`, `date`, and `whoami` can run without
   an extra approval pause.
-- With strict approval enabled, local state changes such as `mkdir demo` pause
-  for approval and require the Approve button before execution.
+- Local state changes such as `mkdir demo` pause for approval and require the
+  Approve button before execution.
 - Destructive, privileged, piped installer, or automation commands such as
   `rm -rf`, `sudo`, `curl ... | sh`, and `osascript` require explicit approval
   in safety validation and should be denied by default in the MVP.

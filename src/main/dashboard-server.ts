@@ -32,6 +32,7 @@ import {
 } from "./dashboard-evidence-summary.js";
 import { createDashboardOperatorEvidence } from "./dashboard-operator-evidence.js";
 import {
+  CHROME_CURRENT_TURN_HOST_GRANT_REQUIRED_MESSAGE,
   applyChromeHostPolicyAction,
   createDefaultChromeHostPolicy,
   decideChromeHostPolicy,
@@ -1362,7 +1363,7 @@ export async function createDashboardChromeHostPolicyResponse(
     return createDashboardChromePolicyErrorResponse({
       generatedAt,
       code: "unknown-action",
-      message: "Chrome host policy action must be always-allow, allow-current-turn, block, ask, or reset."
+      message: "Chrome host policy action must be always-allow, block, ask, or reset."
     });
   }
 
@@ -1381,6 +1382,14 @@ export async function createDashboardChromeHostPolicyResponse(
       executesSystemMutation: true,
       result: "reset",
       hostPolicy
+    });
+  }
+
+  if (action === "allow_current_turn") {
+    return createDashboardChromePolicyErrorResponse({
+      generatedAt,
+      code: "tool-context-required",
+      message: CHROME_CURRENT_TURN_HOST_GRANT_REQUIRED_MESSAGE
     });
   }
 
@@ -3164,7 +3173,6 @@ function renderDashboardScript(): string {
     "    actions.append(",
     "      createChromePolicyButton(\"refresh\", \"Refresh\"),",
     "      createChromePolicyButton(\"always-allow\", \"Always\"),",
-    "      createChromePolicyButton(\"allow-current-turn\", \"Allow turn\"),",
     "      createChromePolicyButton(\"block\", \"Block\"),",
     "      createChromePolicyButton(\"ask\", \"Ask\"),",
     "      createChromePolicyButton(\"reset\", \"Reset\")",

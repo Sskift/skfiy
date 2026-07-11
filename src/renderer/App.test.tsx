@@ -3,6 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { createFirstRunReadinessSnapshot } from "../shared/first-run-readiness";
 import type {
+  ConversationHistorySnapshot,
+  ConversationMessage,
+  ConversationSession,
+  ConversationTurn
+} from "../shared/conversation-history";
+import { createEmptyConversationHistorySnapshot } from "./app-conversation-state";
+import type {
   AppPolicySettings,
   AssistantAgentMode,
   AssistantAgentSettingsResponse,
@@ -14,6 +21,7 @@ import type { PetAtlasManifest } from "./pet-atlas";
 
 let emitTaskEvent: (event: TaskEvent) => void;
 let emitStopTurnHotkey: () => void;
+let emitConversationHistoryChanged: (snapshot: ConversationHistorySnapshot) => void;
 
 const LOCAL_LUOXIAOHEI_SKIN = {
   displayName: "Luo Xiaohei local",
@@ -88,9 +96,75 @@ function createAssistantAgentFixture(mode: AssistantAgentMode): AssistantAgentSe
   };
 }
 
+function createConversationHistoryFixture({
+  activeSessionId = "session-a",
+  sessions = [createConversationSessionFixture({ id: "session-a", title: "Project notes" })]
+}: {
+  activeSessionId?: string | null;
+  sessions?: ConversationSession[];
+} = {}): ConversationHistorySnapshot {
+  return {
+    schemaVersion: 1,
+    lastActiveSessionId: activeSessionId,
+    sessions
+  };
+}
+
+function createConversationSessionFixture({
+  id,
+  title,
+  updatedAt = "2026-07-11T02:00:00.000Z",
+  archivedAt,
+  deletedAt,
+  turns = []
+}: {
+  id: string;
+  title: string;
+  updatedAt?: string;
+  archivedAt?: string;
+  deletedAt?: string;
+  turns?: ConversationTurn[];
+}): ConversationSession {
+  return {
+    id,
+    title,
+    titleSource: "user",
+    createdAt: "2026-07-11T01:00:00.000Z",
+    updatedAt,
+    ...(archivedAt ? { archivedAt } : {}),
+    ...(deletedAt ? { deletedAt } : {}),
+    turns
+  };
+}
+
+function createConversationTurnFixture({
+  id,
+  status = "completed",
+  computerUseState = "none",
+  messages = []
+}: {
+  id: string;
+  status?: ConversationTurn["status"];
+  computerUseState?: ConversationTurn["computerUseState"];
+  messages?: ConversationMessage[];
+}): ConversationTurn {
+  return {
+    id,
+    submissionId: `submission-${id}`,
+    attempt: 1,
+    createdAt: "2026-07-11T01:30:00.000Z",
+    updatedAt: "2026-07-11T01:31:00.000Z",
+    status,
+    provider: { id: "codex", label: "Codex" },
+    computerUseState,
+    messages
+  };
+}
+
 beforeEach(() => {
   emitTaskEvent = () => undefined;
   emitStopTurnHotkey = () => undefined;
+  emitConversationHistoryChanged = () => undefined;
   const appPolicySettings: AppPolicySettings = {
     apps: [
       { name: "Ghostty", bundleId: "com.mitchellh.ghostty", policy: "allow" },
@@ -198,6 +272,34 @@ beforeEach(() => {
         ...plannerProviderSettings,
         mode: update.mode ?? plannerProviderSettings.mode
       })),
+    getConversationHistory: vi
+      .fn<DesktopApi["getConversationHistory"]>()
+      .mockRejectedValue(new Error("Conversation history preload is unavailable.")),
+    startConversationSession: vi
+      .fn<DesktopApi["startConversationSession"]>()
+      .mockResolvedValue(createEmptyConversationHistorySnapshot()),
+    switchConversationSession: vi
+      .fn<DesktopApi["switchConversationSession"]>()
+      .mockResolvedValue(createEmptyConversationHistorySnapshot()),
+    renameConversationSession: vi
+      .fn<DesktopApi["renameConversationSession"]>()
+      .mockResolvedValue(createEmptyConversationHistorySnapshot()),
+    archiveConversationSession: vi
+      .fn<DesktopApi["archiveConversationSession"]>()
+      .mockResolvedValue(createEmptyConversationHistorySnapshot()),
+    deleteConversationSession: vi
+      .fn<DesktopApi["deleteConversationSession"]>()
+      .mockResolvedValue(createEmptyConversationHistorySnapshot()),
+    restoreConversationSession: vi
+      .fn<DesktopApi["restoreConversationSession"]>()
+      .mockResolvedValue(createEmptyConversationHistorySnapshot()),
+    retryConversationTurn: vi
+      .fn<DesktopApi["retryConversationTurn"]>()
+      .mockResolvedValue({
+        status: "storage-error",
+        message: "Conversation history is unavailable.",
+        snapshot: createEmptyConversationHistorySnapshot()
+      }),
     getTurnReplay: vi.fn<DesktopApi["getTurnReplay"]>().mockResolvedValue(null),
     getAutomationMonitors: vi.fn<DesktopApi["getAutomationMonitors"]>().mockResolvedValue({
       schemaVersion: 1,
@@ -270,6 +372,10 @@ beforeEach(() => {
     onTaskEvent: vi.fn((callback: (event: TaskEvent) => void) => {
       emitTaskEvent = callback;
       return vi.fn();
+    }),
+    onConversationHistoryChanged: vi.fn((callback: (snapshot: ConversationHistorySnapshot) => void) => {
+      emitConversationHistoryChanged = callback;
+      return vi.fn();
     })
   } satisfies DesktopApi;
 });
@@ -329,6 +435,391 @@ describe("App", () => {
     expect(screen.queryByLabelText("语音转写")).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/skfiy audio status/i)).not.toBeInTheDocument();
     expect(screen.getByLabelText(/skfiy agent status/i)).toHaveTextContent("agent");
+  });
+
+  it("loads local history while the selected Background Agent is offline and renders typed messages", async () => {
+    const api = window.skfiy as DesktopApi;
+    const offlineSettings = createAssistantAgentFixture("codex");
+    offlineSettings.providers[0] = {
+      ...offlineSettings.providers[0],
+      readiness: "unavailable",
+      lastError: "Codex is offline."
+    };
+    const turn = createConversationTurnFixture({
+      id: "turn-taxonomy",
+      status: "stopped",
+      computerUseState: "finished",
+      messages: [
+        {
+          id: "message-user",
+          turnId: "turn-taxonomy",
+          kind: "user-text",
+          text: "整理这些文件",
+          createdAt: "2026-07-11T01:30:00.000Z"
+        },
+        {
+          id: "message-agent",
+          turnId: "turn-taxonomy",
+          kind: "agent-reply",
+          text: "我先给出计划。",
+          provider: { id: "codex", label: "Codex" },
+          state: "completed",
+          createdAt: "2026-07-11T01:30:10.000Z"
+        },
+        {
+          id: "message-request",
+          turnId: "turn-taxonomy",
+          kind: "computer-use-request",
+          text: "请求整理 Finder 选择项。",
+          toolCallId: "tool-1",
+          command: "organize selection",
+          route: "finder",
+          createdAt: "2026-07-11T01:30:20.000Z"
+        },
+        {
+          id: "message-approval",
+          turnId: "turn-taxonomy",
+          kind: "approval",
+          text: "等待批准文件移动。",
+          toolCallId: "tool-1",
+          decision: "required",
+          createdAt: "2026-07-11T01:30:30.000Z"
+        },
+        {
+          id: "message-result",
+          turnId: "turn-taxonomy",
+          kind: "result",
+          text: "移动了 2 个文件。",
+          toolCallId: "tool-1",
+          status: "completed",
+          summary: "2 files moved",
+          createdAt: "2026-07-11T01:30:40.000Z"
+        },
+        {
+          id: "message-stopped",
+          turnId: "turn-taxonomy",
+          kind: "stopped",
+          text: "任务已停止。",
+          reason: "user requested stop",
+          createdAt: "2026-07-11T01:30:50.000Z"
+        }
+      ]
+    });
+    api.getAssistantAgentSettings = vi.fn().mockResolvedValue(offlineSettings);
+    api.getConversationHistory = vi.fn().mockResolvedValue(createConversationHistoryFixture({
+      sessions: [createConversationSessionFixture({
+        id: "session-a",
+        title: "离线也能查看",
+        turns: [turn]
+      })]
+    }));
+
+    render(<App />);
+    await waitFor(() => expect(api.getConversationHistory).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
+
+    expect(await screen.findByRole("button", { name: "打开会话导航" })).toHaveTextContent(
+      "离线也能查看"
+    );
+    expect(screen.getByRole("status", { name: "Background Agent 状态" })).toHaveAttribute(
+      "data-readiness",
+      "unavailable"
+    );
+    expect(screen.getByRole("textbox", { name: "Ask skfiy" })).toBeEnabled();
+
+    for (const kind of [
+      "user-text",
+      "agent-reply",
+      "computer-use-request",
+      "approval",
+      "result",
+      "stopped"
+    ]) {
+      const row = document.querySelector(`[data-message-kind="${kind}"]`);
+      expect(row).toHaveAttribute("data-turn-id", "turn-taxonomy");
+      expect(row).toHaveAttribute("data-outcome", "stopped");
+    }
+    expect(screen.getByText("Computer Use 请求")).toBeInTheDocument();
+    expect(screen.getByText("审批")).toBeInTheDocument();
+    expect(screen.getByText("结果")).toBeInTheDocument();
+    expect(screen.getByText("已停止")).toBeInTheDocument();
+  });
+
+  it("does not let a stale bootstrap response overwrite a newer history event", async () => {
+    const api = window.skfiy as DesktopApi;
+    const stale = createConversationHistoryFixture({
+      sessions: [createConversationSessionFixture({ id: "session-a", title: "Stale bootstrap" })]
+    });
+    const fresh = createConversationHistoryFixture({
+      activeSessionId: "session-b",
+      sessions: [createConversationSessionFixture({ id: "session-b", title: "Fresh event" })]
+    });
+    let finishBootstrap: (() => void) | undefined;
+    api.getConversationHistory = vi.fn().mockImplementation(() => new Promise((resolve) => {
+      finishBootstrap = () => resolve(stale);
+    }));
+
+    render(<App />);
+    await waitFor(() => expect(api.onConversationHistoryChanged).toHaveBeenCalledTimes(1));
+    act(() => emitConversationHistoryChanged(fresh));
+    await act(async () => {
+      finishBootstrap?.();
+      await Promise.resolve();
+    });
+    fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
+
+    expect(await screen.findByRole("button", { name: "打开会话导航" })).toHaveTextContent(
+      "Fresh event"
+    );
+  });
+
+  it("moves focus into the session navigator and closes it with Escape while idle", async () => {
+    const api = window.skfiy as DesktopApi;
+    api.getConversationHistory = vi.fn().mockResolvedValue(createConversationHistoryFixture());
+
+    render(<App />);
+    await waitFor(() => expect(api.getConversationHistory).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
+    const picker = await screen.findByRole("button", { name: "打开会话导航" });
+    fireEvent.click(picker);
+
+    await waitFor(() => expect(screen.getByLabelText("会话导航")).toBeInTheDocument());
+    await waitFor(() => expect(document.activeElement).toHaveAttribute("data-conversation-focus"));
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    expect(screen.queryByLabelText("会话导航")).not.toBeInTheDocument();
+    await waitFor(() => expect(picker).toHaveFocus());
+    expect(api.stopTask).not.toHaveBeenCalled();
+  });
+
+  it("starts, switches, and inline-renames sessions through dedicated history APIs", async () => {
+    const api = window.skfiy as DesktopApi;
+    const sessionA = createConversationSessionFixture({ id: "session-a", title: "Alpha" });
+    const sessionB = createConversationSessionFixture({ id: "session-b", title: "Beta" });
+    const initial = createConversationHistoryFixture({ sessions: [sessionA, sessionB] });
+    const sessionC = createConversationSessionFixture({ id: "session-c", title: "新会话" });
+    api.getConversationHistory = vi.fn().mockResolvedValue(initial);
+    api.startConversationSession = vi.fn().mockResolvedValue(createConversationHistoryFixture({
+      activeSessionId: "session-c",
+      sessions: [sessionA, sessionB, sessionC]
+    }));
+    api.switchConversationSession = vi.fn().mockResolvedValue(initial);
+    api.renameConversationSession = vi.fn().mockResolvedValue(createConversationHistoryFixture({
+      sessions: [{ ...sessionA, title: "Renamed Alpha", titleSource: "user" }, sessionB, sessionC]
+    }));
+
+    render(<App />);
+    await waitFor(() => expect(api.getConversationHistory).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
+
+    fireEvent.click(await screen.findByRole("button", { name: "新建会话" }));
+    await waitFor(() => expect(api.startConversationSession).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("button", { name: "打开会话导航" })).toHaveTextContent("新会话");
+
+    fireEvent.click(screen.getByRole("button", { name: "打开会话导航" }));
+    const alphaRow = document.querySelector('[data-session-id="session-a"]') as HTMLElement;
+    fireEvent.click(within(alphaRow).getByRole("button", { name: "切换会话 Alpha" }));
+    await waitFor(() => expect(api.switchConversationSession).toHaveBeenCalledWith("session-a"));
+
+    fireEvent.click(screen.getByRole("button", { name: "打开会话导航" }));
+    const activeAlphaRow = document.querySelector('[data-session-id="session-a"]') as HTMLElement;
+    expect(within(activeAlphaRow).getByRole("button", { name: "切换会话 Alpha" })).toHaveAttribute(
+      "aria-current",
+      "true"
+    );
+    fireEvent.click(within(activeAlphaRow).getByRole("button", { name: "管理会话" }));
+    fireEvent.click(within(activeAlphaRow).getByRole("button", { name: "重命名会话" }));
+    fireEvent.change(within(activeAlphaRow).getByRole("textbox", { name: "会话名称" }), {
+      target: { value: "Renamed Alpha" }
+    });
+    fireEvent.click(within(activeAlphaRow).getByRole("button", { name: "保存会话名称" }));
+
+    await waitFor(() => expect(api.renameConversationSession).toHaveBeenCalledWith({
+      sessionId: "session-a",
+      title: "Renamed Alpha"
+    }));
+    expect(screen.getByRole("button", { name: "打开会话导航" })).toHaveTextContent(
+      "Renamed Alpha"
+    );
+  });
+
+  it("archives, soft-deletes, and restores sessions without hiding the reversible states", async () => {
+    const api = window.skfiy as DesktopApi;
+    const sessionA = createConversationSessionFixture({ id: "session-a", title: "Alpha" });
+    const sessionB = createConversationSessionFixture({ id: "session-b", title: "Beta" });
+    const initial = createConversationHistoryFixture({ sessions: [sessionA, sessionB] });
+    const archivedA = { ...sessionA, archivedAt: "2026-07-11T02:10:00.000Z" };
+    const archivedSnapshot = createConversationHistoryFixture({
+      activeSessionId: "session-b",
+      sessions: [archivedA, sessionB]
+    });
+    const deletedA = { ...archivedA, deletedAt: "2026-07-11T02:11:00.000Z" };
+    const deletedSnapshot = createConversationHistoryFixture({
+      activeSessionId: "session-b",
+      sessions: [deletedA, sessionB]
+    });
+    const restoredA = { ...sessionA, updatedAt: "2026-07-11T02:12:00.000Z" };
+    api.getConversationHistory = vi.fn().mockResolvedValue(initial);
+    api.archiveConversationSession = vi.fn().mockResolvedValue(archivedSnapshot);
+    api.deleteConversationSession = vi.fn().mockResolvedValue(deletedSnapshot);
+    api.restoreConversationSession = vi.fn().mockResolvedValue(createConversationHistoryFixture({
+      sessions: [restoredA, sessionB]
+    }));
+
+    render(<App />);
+    await waitFor(() => expect(api.getConversationHistory).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
+    fireEvent.click(await screen.findByRole("button", { name: "打开会话导航" }));
+
+    let alphaRow = document.querySelector('[data-session-id="session-a"]') as HTMLElement;
+    if (!within(alphaRow).queryByRole("button", { name: "删除会话" })) {
+      fireEvent.click(within(alphaRow).getByRole("button", { name: "管理会话" }));
+    }
+    fireEvent.click(within(alphaRow).getByRole("button", { name: "归档会话" }));
+    await waitFor(() => expect(api.archiveConversationSession).toHaveBeenCalledWith("session-a"));
+    alphaRow = document.querySelector('[data-session-id="session-a"]') as HTMLElement;
+    expect(alphaRow).toHaveAttribute("data-session-state", "archived");
+
+    const archivedManageButton = within(alphaRow).getByRole("button", { name: "管理会话" });
+    await waitFor(() => expect(archivedManageButton).toHaveAttribute("aria-expanded", "false"));
+    await act(async () => {
+      fireEvent.click(archivedManageButton);
+      await Promise.resolve();
+    });
+    fireEvent.click(await within(alphaRow).findByRole("button", { name: "删除会话" }));
+    await waitFor(() => expect(api.deleteConversationSession).toHaveBeenCalledWith("session-a"));
+    alphaRow = document.querySelector('[data-session-id="session-a"]') as HTMLElement;
+    expect(alphaRow).toHaveAttribute("data-session-state", "deleted");
+    expect(screen.getByLabelText("最近删除的会话")).toContainElement(alphaRow);
+
+    fireEvent.click(within(alphaRow).getByRole("button", { name: "恢复会话" }));
+    await waitFor(() => expect(api.restoreConversationSession).toHaveBeenCalledWith("session-a"));
+    alphaRow = document.querySelector('[data-session-id="session-a"]') as HTMLElement;
+    expect(alphaRow).toHaveAttribute("data-session-state", "active");
+  });
+
+  it("uses dedicated safe retry and never replays original text through runCommand", async () => {
+    const api = window.skfiy as DesktopApi;
+    const safeTurn = createConversationTurnFixture({
+      id: "turn-safe",
+      status: "provider-failed",
+      computerUseState: "none",
+      messages: [{
+        id: "message-safe",
+        turnId: "turn-safe",
+        kind: "agent-reply",
+        text: "Provider unavailable.",
+        provider: { id: "codex", label: "Codex" },
+        state: "error",
+        createdAt: "2026-07-11T01:31:00.000Z"
+      }]
+    });
+    const unsafeTurn = createConversationTurnFixture({
+      id: "turn-unsafe",
+      status: "provider-failed",
+      computerUseState: "finished",
+      messages: [{
+        id: "message-unsafe",
+        turnId: "turn-unsafe",
+        kind: "agent-reply",
+        text: "Verification failed after Computer Use.",
+        provider: { id: "codex", label: "Codex" },
+        state: "error",
+        createdAt: "2026-07-11T01:32:00.000Z"
+      }]
+    });
+    const session = createConversationSessionFixture({
+      id: "session-a",
+      title: "Retry safety",
+      turns: [safeTurn, unsafeTurn]
+    });
+    const snapshot = createConversationHistoryFixture({ sessions: [session] });
+    api.getConversationHistory = vi.fn().mockResolvedValue(snapshot);
+    let finishRetry: (() => void) | undefined;
+    api.retryConversationTurn = vi.fn().mockImplementation(() => new Promise((resolve) => {
+      finishRetry = () => resolve({
+        status: "completed",
+        message: "Retry completed.",
+        snapshot
+      });
+    }));
+
+    render(<App />);
+    await waitFor(() => expect(api.getConversationHistory).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
+
+    const retryButton = await screen.findByRole("button", { name: "安全重试失败回复" });
+    expect(retryButton).toHaveAttribute("data-retry-safety", "safe");
+    expect(screen.getByText("此轮不能安全重试，避免重复 Computer Use。")).toBeInTheDocument();
+    fireEvent.click(retryButton);
+
+    await waitFor(() => expect(api.retryConversationTurn).toHaveBeenCalledWith({
+      sessionId: "session-a",
+      turnId: "turn-safe",
+      requestId: expect.stringMatching(/^conversation-retry-/)
+    }));
+    expect(screen.getByRole("textbox", { name: "Ask skfiy" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "发送给 skfiy" })).toBeDisabled();
+    expect(screen.getByText("安全重试中")).toBeInTheDocument();
+    expect(api.runCommand).not.toHaveBeenCalled();
+
+    await act(async () => {
+      finishRetry?.();
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("textbox", { name: "Ask skfiy" })).not.toBeDisabled();
+  });
+
+  it("does not append late task events into a newly switched canonical session", async () => {
+    const api = window.skfiy as DesktopApi;
+    let finishRunCommand: (() => void) | undefined;
+    api.runCommand = vi.fn().mockImplementation(() => new Promise<void>((resolve) => {
+      finishRunCommand = resolve;
+    }));
+    const sessionA = createConversationSessionFixture({ id: "session-a", title: "Alpha" });
+    const sessionB = createConversationSessionFixture({
+      id: "session-b",
+      title: "Beta",
+      turns: [createConversationTurnFixture({
+        id: "turn-beta",
+        messages: [{
+          id: "message-beta",
+          turnId: "turn-beta",
+          kind: "agent-reply",
+          text: "Beta stable reply",
+          provider: { id: "codex", label: "Codex" },
+          state: "completed",
+          createdAt: "2026-07-11T01:31:00.000Z"
+        }]
+      })]
+    });
+    const initial = createConversationHistoryFixture({ sessions: [sessionA, sessionB] });
+    const switched = createConversationHistoryFixture({
+      activeSessionId: "session-b",
+      sessions: [sessionA, sessionB]
+    });
+    api.getConversationHistory = vi.fn()
+      .mockResolvedValueOnce(initial)
+      .mockResolvedValue(switched);
+    api.switchConversationSession = vi.fn().mockResolvedValue(switched);
+
+    render(<App />);
+    await waitFor(() => expect(api.getConversationHistory).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
+    fireEvent.change(screen.getByRole("textbox", { name: "Ask skfiy" }), {
+      target: { value: "Alpha pending prompt" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "发送给 skfiy" }));
+    fireEvent.click(screen.getByRole("button", { name: "打开会话导航" }));
+    const betaRow = document.querySelector('[data-session-id="session-b"]') as HTMLElement;
+    fireEvent.click(within(betaRow).getByRole("button", { name: "切换会话 Beta" }));
+    await waitFor(() => expect(api.switchConversationSession).toHaveBeenCalledWith("session-b"));
+
+    act(() => emitTaskEvent({ status: "completed", message: "Late Alpha reply" }));
+
+    expect(screen.getByText("Beta stable reply")).toBeInTheDocument();
+    expect(screen.queryByText("Late Alpha reply")).not.toBeInTheDocument();
+    await act(async () => finishRunCommand?.());
   });
 
   it("keeps left click on the agent entry even when Computer Use permissions are missing", async () => {

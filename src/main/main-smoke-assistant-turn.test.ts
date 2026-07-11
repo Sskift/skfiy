@@ -42,7 +42,8 @@ describe("main smoke assistant turn", () => {
     const options = {
       env: {
         SKFIY_SMOKE_ASSISTANT_PROMPT: "Who are you?",
-        SKFIY_SMOKE_ASSISTANT_REPLY: "I am skfiy."
+        SKFIY_SMOKE_ASSISTANT_REPLY: "I am skfiy.",
+        SKFIY_SMOKE_ASSISTANT_COMPUTER_USE: "1"
       },
       createId: () => "assistant-smoke-turn-chat",
       now: () => new Date(createdAt)
@@ -57,6 +58,36 @@ describe("main smoke assistant turn", () => {
       toolCalls: []
     });
     expect(createSmokeAssistantAgentTaskTurn("Different prompt", options)).toBeUndefined();
+  });
+
+  it("creates a deterministic provider failure that only succeeds on safe retry", () => {
+    const options = {
+      env: {
+        SKFIY_SMOKE_ASSISTANT_RETRY_PROMPT: "Retry this provider turn",
+        SKFIY_SMOKE_ASSISTANT_RETRY_REPLY: "Provider retry recovered.",
+        SKFIY_SMOKE_ASSISTANT_COMPUTER_USE: "1"
+      },
+      createId: () => "assistant-smoke-turn-retry",
+      now: () => new Date(createdAt)
+    };
+
+    expect(createSmokeAssistantAgentTaskTurn("Retry this provider turn", options)).toMatchObject({
+      id: "assistant-smoke-turn-retry",
+      status: "failed",
+      error: { message: "Deterministic UI smoke provider failure." },
+      route: { kind: "chat" },
+      toolCalls: []
+    });
+    expect(createSmokeAssistantAgentTaskTurn("Retry this provider turn", {
+      ...options,
+      isRetry: true
+    })).toMatchObject({
+      id: "assistant-smoke-turn-retry",
+      status: "completed",
+      message: "Provider retry recovered.",
+      route: { kind: "chat" },
+      toolCalls: []
+    });
   });
 
   it("does not turn unsupported app requests into a smoke Computer Use route", () => {

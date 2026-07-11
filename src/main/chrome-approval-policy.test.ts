@@ -4,6 +4,7 @@ import {
   applyApprovedChromeTaskHostPolicy,
   readChromeApprovalPolicyHost
 } from "./chrome-approval-policy";
+import { createChromeTurnHostGrantStore } from "./chrome-turn-host-grant";
 import type { CommandRoute } from "./task-routing";
 
 describe("Chrome approval host policy", () => {
@@ -27,6 +28,14 @@ describe("Chrome approval host policy", () => {
     kind: "chrome",
     bundleId: "com.google.Chrome"
   };
+  const firstTool = {
+    turnId: "assistant-turn-1",
+    toolCallId: "assistant-turn-1-tool-1"
+  };
+  const retryTool = {
+    turnId: "assistant-turn-2",
+    toolCallId: "assistant-turn-2-tool-1"
+  };
 
   it("extracts the normalized HTTP host from approved Chrome page commands", () => {
     expect(readChromeApprovalPolicyHost(
@@ -40,35 +49,122 @@ describe("Chrome approval host policy", () => {
     )).toBeUndefined();
   });
 
-  it("writes approved Chrome hosts as current-turn allow entries", async () => {
+  it("keeps approved Chrome hosts in a tool-scoped in-memory grant", async () => {
     const statePath = createChromeHostPolicyStatePath("/Users/tester");
     const io = createMemoryChromeHostPolicyIo();
+    const turnGrantStore = createChromeTurnHostGrantStore();
 
     await expect(applyApprovedChromeTaskHostPolicy({
       command: "打开 Chrome 测试页面 https://Example.com/docs 并提取正文",
       route: chromeRoute,
       homeDir: "/Users/tester",
-      io
-    })).resolves.toMatchObject({
+      io,
+      toolIdentity: firstTool,
+      turnGrantStore
+    })).resolves.toEqual({
       status: "updated",
       host: "example.com",
       action: "allow_current_turn",
-      state: {
-        path: statePath,
-        policy: {
-          currentTurnAllowedHosts: ["example.com"]
-        }
+      grant: {
+        ...firstTool,
+        host: "example.com"
       }
     });
 
-    expect(JSON.parse(io.files[statePath])).toEqual({
-      schemaVersion: 1,
-      policy: {
-        defaultMode: "ask",
-        allowedHosts: [],
-        currentTurnAllowedHosts: ["example.com"],
-        blockedHosts: []
-      }
+    expect(turnGrantStore.has(firstTool, "example.com")).toBe(true);
+    expect(turnGrantStore.has(retryTool, "example.com")).toBe(false);
+    expect(io.files[statePath]).toBeUndefined();
+  });
+
+  it("never inherits a persisted legacy current-turn entry in a retry or new turn", async () => {
+    const statePath = createChromeHostPolicyStatePath("/Users/tester");
+    const io = createMemoryChromeHostPolicyIo({
+      [statePath]: JSON.stringify({
+        schemaVersion: 1,
+        policy: {
+          defaultMode: "ask",
+          allowedHosts: [],
+          currentTurnAllowedHosts: ["example.com"],
+          blockedHosts: []
+        }
+      })
+    });
+    const turnGrantStore = createChromeTurnHostGrantStore();
+
+    await expect(applyApprovedChromeTaskHostPolicy({
+      command: "打开 Chrome 测试页面 https://example.com/docs 并提取正文",
+      route: chromeRoute,
+      homeDir: "/Users/tester",
+      io,
+      toolIdentity: retryTool,
+      turnGrantStore
+    })).resolves.toMatchObject({
+      status: "updated",
+      host: "example.com",
+      grant: retryTool
+    });
+    expect(turnGrantStore.has(firstTool, "example.com")).toBe(false);
+    expect(turnGrantStore.has(retryTool, "example.com")).toBe(true);
+    expect(JSON.parse(io.files[statePath]).policy.currentTurnAllowedHosts).toEqual(["example.com"]);
+  });
+
+  it("does not treat a persisted legacy current-turn entry as approval without live tool context", async () => {
+    const statePath = createChromeHostPolicyStatePath("/Users/tester");
+    const io = createMemoryChromeHostPolicyIo({
+      [statePath]: JSON.stringify({
+        schemaVersion: 1,
+        policy: {
+          defaultMode: "ask",
+          allowedHosts: [],
+          currentTurnAllowedHosts: ["example.com"],
+          blockedHosts: []
+        }
+      })
+    });
+
+    await expect(applyApprovedChromeTaskHostPolicy({
+      command: "打开 Chrome 测试页面 https://example.com/docs 并提取正文",
+      route: chromeRoute,
+      homeDir: "/Users/tester",
+      io
+    })).resolves.toEqual({
+      status: "failed",
+      host: "example.com",
+      message: "Chrome current-turn host approval requires a live pet Computer Use tool call and cannot be stored in durable host policy."
+    });
+  });
+
+  it("recognizes a repeated preflight only for the same tool identity", async () => {
+    const io = createMemoryChromeHostPolicyIo();
+    const turnGrantStore = createChromeTurnHostGrantStore();
+
+    turnGrantStore.grant(firstTool, "example.com");
+    await expect(applyApprovedChromeTaskHostPolicy({
+      command: "打开 Chrome 测试页面 https://example.com/docs 并提取正文",
+      route: chromeRoute,
+      homeDir: "/Users/tester",
+      io,
+      toolIdentity: firstTool,
+      turnGrantStore
+    })).resolves.toEqual({
+      status: "already_allowed",
+      host: "example.com",
+      scope: "current_turn"
+    });
+  });
+
+  it("fails closed when an ask-by-default host has no tool grant context", async () => {
+    const io = createMemoryChromeHostPolicyIo();
+
+    await expect(applyApprovedChromeTaskHostPolicy({
+      command: "打开 Chrome 测试页面 https://example.com/docs 并提取正文",
+      route: chromeRoute,
+      homeDir: "/Users/tester",
+      io
+    })).resolves.toEqual({
+      status: "failed",
+      host: "example.com",
+      message: "Chrome current-turn host approval requires a live pet Computer Use tool call and cannot be stored in durable host policy."
     });
   });
 
@@ -90,7 +186,9 @@ describe("Chrome approval host policy", () => {
       command: "打开 Chrome 测试页面 https://example.com/docs 并提取正文",
       route: chromeRoute,
       homeDir: "/Users/tester",
-      io
+      io,
+      toolIdentity: firstTool,
+      turnGrantStore: createChromeTurnHostGrantStore()
     })).resolves.toEqual({
       status: "already_allowed",
       host: "example.com",
@@ -121,7 +219,9 @@ describe("Chrome approval host policy", () => {
       command: "打开 Chrome 测试页面 https://example.com/docs 并提取正文",
       route: chromeRoute,
       homeDir: "/Users/tester",
-      io
+      io,
+      toolIdentity: firstTool,
+      turnGrantStore: createChromeTurnHostGrantStore()
     })).resolves.toEqual({
       status: "blocked",
       host: "example.com",
@@ -139,7 +239,9 @@ describe("Chrome approval host policy", () => {
       command: "打开 Chrome 测试页面 https://example.com/docs 并提取正文",
       route: chromeRoute,
       homeDir: "/Users/tester",
-      io
+      io,
+      toolIdentity: firstTool,
+      turnGrantStore: createChromeTurnHostGrantStore()
     })).resolves.toEqual({
       status: "failed",
       host: "example.com",

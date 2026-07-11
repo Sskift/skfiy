@@ -2,6 +2,7 @@
 import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import { execFile } from "node:child_process";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -12,8 +13,13 @@ import {
   formatUiLaunchCommand,
   parseUiSmokeArgs,
   HIDDEN_WINDOW_ENV,
+  SMOKE_ASSISTANT_COMPUTER_USE_ENV,
   SMOKE_ASSISTANT_PROMPT_ENV,
   SMOKE_ASSISTANT_REPLY_ENV,
+  SMOKE_ASSISTANT_RETRY_PROMPT_ENV,
+  SMOKE_ASSISTANT_RETRY_REPLY_ENV,
+  SMOKE_APP_SUPPORT_DIR_ENV,
+  SMOKE_HOME_ENV,
   STRICT_APPROVAL_ENV,
   writeUiSmokeEvidence
 } from "./smoke-ui-plan.mjs";
@@ -55,6 +61,10 @@ async function main() {
     petClicked: false,
     petDrag: undefined,
     assistantConversation: undefined,
+    conversationContinuity: undefined,
+    conversationRestart: undefined,
+    isolatedAppSupport: false,
+    isolatedHome: false,
     stopTurnBehavior: undefined,
     settingsOpenedViaContextMenu: false,
     firstRunReadinessVisible: false,
@@ -64,6 +74,7 @@ async function main() {
     result: "not-run"
   };
   let smokeLock;
+  let smokeHomeDir;
 
   try {
     assertUiSmokeReady(options);
@@ -71,6 +82,17 @@ async function main() {
       rootDir: ROOT_DIR,
       scriptName: "smoke:ui"
     });
+    smokeHomeDir = await fs.mkdtemp(path.join(os.tmpdir(), "skfiy-ui-smoke-home-"));
+    options.smokeHomeDir = smokeHomeDir;
+    options.smokeAppSupportDir = path.join(
+      smokeHomeDir,
+      "Library",
+      "Application Support",
+      "skfiy"
+    );
+    evidence.isolatedAppSupport = true;
+    evidence.isolatedHome = true;
+    evidence.launch = formatUiLaunchCommand(options);
 
     if (!options.keepExisting) {
       await quitSkfiy();
@@ -103,7 +125,10 @@ async function main() {
         evidence,
         await evaluateValue(
           cdp,
-          createInspectFirstRunReadinessExpression(options.settleMs)
+          createInspectFirstRunReadinessExpression(
+            options.settleMs,
+            options.smokeAssistantRetryPrompt
+          )
         )
       );
       evidence.layoutDiagnostics = await evaluateValue(
@@ -111,10 +136,16 @@ async function main() {
         createInspectSettingsLayoutExpression(options.settleMs)
       );
       evidence.rendererScreenshot = await captureRendererScreenshot(cdp, options);
-      evidence.result = classifyUiSmokeEvidence(evidence);
     } finally {
       cdp.close();
     }
+
+    const expectedSessionId = evidence.conversationContinuity?.originalSessionId;
+    evidence.conversationRestart = await verifyConversationRestart(options, expectedSessionId);
+    if (evidence.conversationContinuity) {
+      evidence.conversationContinuity.restartRestored = evidence.conversationRestart.result === "passed";
+    }
+    evidence.result = classifyUiSmokeEvidence(evidence);
 
     if (options.requirePassed && evidence.result !== "passed") {
       process.exitCode = 2;
@@ -128,6 +159,11 @@ async function main() {
       await quitSkfiy();
       await sleep(700);
       evidence.processesAfterCleanup = await readSkfiyProcesses();
+      if (smokeHomeDir) {
+        await fs.rm(smokeHomeDir, { force: true, recursive: true });
+        evidence.isolatedAppSupportCleaned = true;
+        evidence.isolatedHomeCleaned = true;
+      }
     }
     await smokeLock?.release();
 
@@ -162,6 +198,8 @@ async function launchSkfiy(options) {
     options.appPath,
     "--env",
     STRICT_APPROVAL_ENV,
+    "--env",
+    SMOKE_ASSISTANT_COMPUTER_USE_ENV,
     ...(options.launchMode === "hidden" ? ["--env", HIDDEN_WINDOW_ENV] : []),
     ...(options.smokeAssistantPrompt
       ? ["--env", `${SMOKE_ASSISTANT_PROMPT_ENV}=${options.smokeAssistantPrompt}`]
@@ -169,9 +207,75 @@ async function launchSkfiy(options) {
     ...(options.smokeAssistantReply
       ? ["--env", `${SMOKE_ASSISTANT_REPLY_ENV}=${options.smokeAssistantReply}`]
       : []),
+    ...(options.smokeAssistantRetryPrompt
+      ? ["--env", `${SMOKE_ASSISTANT_RETRY_PROMPT_ENV}=${options.smokeAssistantRetryPrompt}`]
+      : []),
+    ...(options.smokeAssistantRetryReply
+      ? ["--env", `${SMOKE_ASSISTANT_RETRY_REPLY_ENV}=${options.smokeAssistantRetryReply}`]
+      : []),
+    ...(options.smokeAppSupportDir
+      ? ["--env", `${SMOKE_APP_SUPPORT_DIR_ENV}=${options.smokeAppSupportDir}`]
+      : []),
+    ...(options.smokeHomeDir
+      ? ["--env", `${SMOKE_HOME_ENV}=${options.smokeHomeDir}`]
+      : []),
     "--args",
     `--remote-debugging-port=${options.port}`
   ]);
+}
+
+async function verifyConversationRestart(options, expectedSessionId) {
+  if (!expectedSessionId) {
+    return {
+      result: "missing",
+      source: "packaged-app-conversation-restart",
+      expectedSessionId: null,
+      activeSessionId: null,
+      pickerTitle: ""
+    };
+  }
+
+  await quitSkfiy();
+  await sleep(900);
+  await launchSkfiy(options);
+  const page = await waitForRendererPage(options.port, options.timeoutMs);
+  const cdp = await createCdpClient(page.webSocketDebuggerUrl);
+
+  try {
+    await cdp.send("Runtime.enable");
+    const result = await evaluateValue(cdp, [
+      "(async () => {",
+      `const expectedSessionId = ${JSON.stringify(expectedSessionId)};`,
+      "const snapshot = await window.skfiy.getConversationHistory();",
+      "const session = snapshot.sessions.find((candidate) => candidate.id === expectedSessionId);",
+      "const pet = Array.from(document.querySelectorAll('[aria-label]')).find((element) => /skfiy codex-style pet/i.test(element.getAttribute('aria-label') || ''));",
+      "pet?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));",
+      "const deadline = Date.now() + 3000;",
+      "let picker;",
+      "while (Date.now() < deadline && !picker) {",
+      "  picker = document.querySelector('button[aria-label=\"打开会话导航\"]');",
+      "  if (!picker) await new Promise((resolve) => window.setTimeout(resolve, 50));",
+      "}",
+      "const pickerTitle = picker?.textContent?.trim() || '';",
+      "const typedMessageKinds = session?.turns.flatMap((turn) => turn.messages.map((message) => message.kind)) || [];",
+      "return {",
+      "  activeSessionId: snapshot.lastActiveSessionId,",
+      "  expectedSessionId,",
+      "  pickerTitle,",
+      "  sessionTitle: session?.title || '',",
+      "  typedMessageKinds,",
+      "  result: snapshot.lastActiveSessionId === expectedSessionId",
+      "    && session?.title === 'UI smoke conversation'",
+      "    && typedMessageKinds.includes('user-text')",
+      "    && typedMessageKinds.includes('agent-reply') ? 'passed' : 'failed',",
+      "  source: 'packaged-app-conversation-restart'",
+      "};",
+      "})()"
+    ].join("\n"));
+    return result;
+  } finally {
+    cdp.close();
+  }
 }
 
 async function waitForRendererPage(port, timeoutMs) {
@@ -257,13 +361,14 @@ async function evaluateValue(cdp, expression) {
   return response.result?.value;
 }
 
-function createInspectFirstRunReadinessExpression(settleMs) {
+function createInspectFirstRunReadinessExpression(settleMs, smokeAssistantRetryPrompt) {
   return [
     "(() => {",
     inspectFirstRunReadinessExpression.toString(),
     exercisePetDrag.toString(),
     exerciseVisiblePetEdgeChecks.toString(),
     exerciseAssistantConversation.toString(),
+    exerciseConversationContinuity.toString(),
     dragPetByDelta.toString(),
     readVisiblePetDragSnapshot.toString(),
     readRendererScreenBounds.toString(),
@@ -280,7 +385,7 @@ function createInspectFirstRunReadinessExpression(settleMs) {
     rectToPlainObject.toString(),
     roundMetric.toString(),
     hasWindowBounds.toString(),
-    `return inspectFirstRunReadinessExpression(${JSON.stringify(settleMs)});`,
+    `return inspectFirstRunReadinessExpression(${JSON.stringify(settleMs)}, ${JSON.stringify(smokeAssistantRetryPrompt)});`,
     "})()"
   ].join("\n");
 }
@@ -362,12 +467,13 @@ async function readProcessLines(pattern) {
     .filter(Boolean);
 }
 
-async function inspectFirstRunReadinessExpression(settleMs) {
+async function inspectFirstRunReadinessExpression(settleMs, smokeAssistantRetryPrompt) {
   const pet = Array.from(document.querySelectorAll("[aria-label]")).find((element) =>
     /skfiy codex-style pet/i.test(element.getAttribute("aria-label") ?? "")
   );
   const petDrag = await exercisePetDrag(pet);
   const assistantConversation = await exerciseAssistantConversation(pet);
+  const conversationContinuity = await exerciseConversationContinuity(smokeAssistantRetryPrompt);
   const stopTurnBehavior = await exerciseStopTurnBehavior();
 
   if (pet) {
@@ -414,6 +520,7 @@ async function inspectFirstRunReadinessExpression(settleMs) {
     petClicked: Boolean(pet),
     petDrag,
     assistantConversation,
+    conversationContinuity,
     stopTurnBehavior,
     settingsOpenedViaContextMenu: Boolean(settings),
     firstRunReadinessVisible: firstRunReadinessVisible && Boolean(firstRunReadiness),
@@ -889,6 +996,203 @@ async function exerciseAssistantConversation(pet) {
     };
   } finally {
     unsubscribe();
+  }
+}
+
+async function exerciseConversationContinuity(retryPrompt) {
+  const skfiy = window.skfiy;
+  const source = "renderer-conversation-continuity-product-path";
+  const sessionOperations = [];
+  let typedMessageKinds = [];
+  let navigatorVisible = false;
+  let safeRetryButtonVisible = false;
+  let retryStatus = "missing";
+  let retryAttemptCount = 0;
+  let computerUseMessageCount = 0;
+
+  const requiredMethods = [
+    "getConversationHistory",
+    "startConversationSession",
+    "switchConversationSession",
+    "renameConversationSession",
+    "archiveConversationSession",
+    "deleteConversationSession",
+    "restoreConversationSession",
+    "runCommand"
+  ];
+  if (
+    !skfiy
+    || typeof retryPrompt !== "string"
+    || !retryPrompt.trim()
+    || requiredMethods.some((method) => typeof skfiy[method] !== "function")
+  ) {
+    return {
+      result: "missing",
+      source,
+      typedMessageKinds,
+      sessionOperations,
+      navigatorVisible,
+      safeRetryButtonVisible,
+      retryStatus,
+      retryAttemptCount,
+      computerUseMessageCount,
+      reason: "Conversation continuity API is unavailable."
+    };
+  }
+
+  const requireCondition = (condition, message) => {
+    if (!condition) throw new Error(message);
+  };
+  const readSession = (snapshot, sessionId) => snapshot.sessions.find(
+    (session) => session.id === sessionId
+  );
+
+  try {
+    let snapshot = await skfiy.getConversationHistory();
+    const originalSessionId = snapshot.lastActiveSessionId;
+    const originalSession = readSession(snapshot, originalSessionId);
+    requireCondition(originalSessionId && originalSession, "Initial conversation session is missing.");
+
+    typedMessageKinds = Array.from(document.querySelectorAll("[data-message-kind]"))
+      .map((row) => row.getAttribute("data-message-kind"))
+      .filter(Boolean);
+    requireCondition(
+      typedMessageKinds.includes("user-text") && typedMessageKinds.includes("agent-reply"),
+      "Typed user and agent messages are not visible."
+    );
+
+    snapshot = await skfiy.startConversationSession();
+    const newSessionId = snapshot.lastActiveSessionId;
+    requireCondition(newSessionId && newSessionId !== originalSessionId, "New session was not selected.");
+    sessionOperations.push("start");
+
+    snapshot = await skfiy.switchConversationSession(originalSessionId);
+    requireCondition(snapshot.lastActiveSessionId === originalSessionId, "Session switch did not persist.");
+    sessionOperations.push("switch");
+
+    snapshot = await skfiy.renameConversationSession({
+      sessionId: originalSessionId,
+      title: "UI smoke conversation"
+    });
+    requireCondition(
+      readSession(snapshot, originalSessionId)?.title === "UI smoke conversation",
+      "Session rename did not persist."
+    );
+    sessionOperations.push("rename");
+
+    snapshot = await skfiy.archiveConversationSession(originalSessionId);
+    requireCondition(Boolean(readSession(snapshot, originalSessionId)?.archivedAt), "Session was not archived.");
+    requireCondition(snapshot.lastActiveSessionId === newSessionId, "Archive did not select the fallback session.");
+    sessionOperations.push("archive");
+
+    snapshot = await skfiy.restoreConversationSession(originalSessionId);
+    requireCondition(
+      snapshot.lastActiveSessionId === originalSessionId
+        && !readSession(snapshot, originalSessionId)?.archivedAt,
+      "Archived session was not restored."
+    );
+    sessionOperations.push("restore");
+
+    snapshot = await skfiy.deleteConversationSession(originalSessionId);
+    requireCondition(Boolean(readSession(snapshot, originalSessionId)?.deletedAt), "Session was not soft deleted.");
+    requireCondition(snapshot.lastActiveSessionId === newSessionId, "Delete did not select the fallback session.");
+    sessionOperations.push("delete");
+
+    snapshot = await skfiy.restoreConversationSession(originalSessionId);
+    requireCondition(
+      snapshot.lastActiveSessionId === originalSessionId
+        && !readSession(snapshot, originalSessionId)?.deletedAt,
+      "Deleted session was not restored."
+    );
+    sessionOperations.push("restore");
+
+    const navigatorButton = document.querySelector('button[aria-label="打开会话导航"]');
+    navigatorButton?.click();
+    navigatorVisible = await waitForDomCondition(() => Boolean(
+      document.querySelector('[aria-label="会话导航"]')
+      && document.querySelector(`[data-session-id="${originalSessionId}"]`)
+      && document.querySelector(`[data-session-id="${newSessionId}"]`)
+    ));
+    requireCondition(navigatorVisible, "Conversation navigator did not show both sessions.");
+    document.querySelector('button[aria-label="打开会话导航"]')?.click();
+    requireCondition(
+      await waitForDomCondition(() => !document.querySelector('[aria-label="会话导航"]')),
+      "Conversation navigator did not close before retry."
+    );
+
+    const retryTextarea = document.querySelector('textarea[aria-label="Ask skfiy"]');
+    const retrySendButton = document.querySelector('button[aria-label="发送给 skfiy"]');
+    requireCondition(retryTextarea && retrySendButton, "Assistant composer is unavailable for retry smoke.");
+    setTextAreaValue(retryTextarea, retryPrompt);
+    await new Promise((resolve) => window.setTimeout(resolve, 120));
+    retrySendButton.click();
+    const failureDeadline = Date.now() + 5_000;
+    let failedTurn;
+    while (Date.now() < failureDeadline && !failedTurn) {
+      snapshot = await skfiy.getConversationHistory();
+      failedTurn = readSession(snapshot, originalSessionId)?.turns.find(
+        (turn) => turn.status === "provider-failed"
+          && turn.messages.some((message) => message.kind === "user-text" && message.text === retryPrompt)
+      );
+      if (!failedTurn) await new Promise((resolve) => window.setTimeout(resolve, 50));
+    }
+    requireCondition(failedTurn, "Deterministic provider failure was not persisted.");
+
+    safeRetryButtonVisible = await waitForDomCondition(() => Boolean(
+      document.querySelector('button[aria-label="安全重试失败回复"][data-retry-safety="safe"]')
+    ));
+    requireCondition(safeRetryButtonVisible, "Safe retry affordance was not visible.");
+    document.querySelector('button[aria-label="安全重试失败回复"]')?.click();
+
+    const retryDeadline = Date.now() + 10_000;
+    let retryTurns = [];
+    while (Date.now() < retryDeadline) {
+      snapshot = await skfiy.getConversationHistory();
+      retryTurns = readSession(snapshot, originalSessionId)?.turns.filter(
+        (turn) => turn.retryOfTurnId === failedTurn.id
+      ) ?? [];
+      if (retryTurns.some((turn) => turn.status === "completed")) break;
+      await new Promise((resolve) => window.setTimeout(resolve, 50));
+    }
+
+    retryAttemptCount = retryTurns.length;
+    const completedRetry = retryTurns.find((turn) => turn.status === "completed");
+    retryStatus = completedRetry?.status ?? retryTurns.at(-1)?.status ?? "missing";
+    computerUseMessageCount = retryTurns.flatMap((turn) => turn.messages).filter(
+      (message) => message.kind === "computer-use-request"
+        || message.kind === "approval"
+        || message.kind === "result"
+    ).length;
+    requireCondition(retryStatus === "completed", "Provider-only retry did not complete.");
+    requireCondition(retryAttemptCount === 1, "Safe retry created duplicate attempts.");
+    requireCondition(computerUseMessageCount === 0, "Safe retry entered Computer Use.");
+
+    return {
+      result: "passed",
+      source,
+      typedMessageKinds,
+      sessionOperations,
+      navigatorVisible,
+      safeRetryButtonVisible,
+      retryStatus,
+      retryAttemptCount,
+      computerUseMessageCount,
+      originalSessionId,
+      newSessionId
+    };
+  } catch (error) {
+    return {
+      result: "failed",
+      source,
+      typedMessageKinds,
+      sessionOperations,
+      navigatorVisible,
+      safeRetryButtonVisible,
+      retryStatus,
+      retryAttemptCount,
+      computerUseMessageCount,
+      reason: error instanceof Error ? error.message : String(error)
+    };
   }
 }
 

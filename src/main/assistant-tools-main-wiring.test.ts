@@ -6,14 +6,14 @@ describe("assistant tool bridge main-process wiring", () => {
   it("creates an assistant turn before invoking existing Computer Use routes", () => {
     const source = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
     const helperSource = readFileSync(path.join(process.cwd(), "src/main/main-command-routing.ts"), "utf8");
-    const assistantTurnIndex = source.indexOf("const assistantTurn = await createAssistantAgentTaskTurn(command)");
+    const assistantTurnIndex = source.indexOf("assistantTurn = await createAssistantAgentTaskTurn(command, {");
     const routeIndex = source.indexOf("const route = assistantTurn.route", assistantTurnIndex);
     const routeDecisionIndex = source.indexOf("const routeDecision = createRunCommandRouteDecision({");
     const clarificationIndex = source.indexOf("if (routeDecision.kind === \"needs_clarification\")");
     const terminalRouteStateIndex = source.indexOf("if (routeDecision.kind === \"terminal_route_state\")");
     const confirmationIndex = source.indexOf("if (routeDecision.kind === \"needs_confirmation\")");
     const executorPlanIndex = source.indexOf("assistantComputerUseExecutor.planToolCall");
-    const toolPlanIndex = source.indexOf("emitAssistantToolPlanTaskEvent(window, assistantTurn, command, route)");
+    const toolPlanIndex = source.indexOf("emitAssistantToolPlanTaskEvent(window, assistantTurn, plannedCommand, route)");
     const continuationIndex = source.indexOf("await continueComputerUseTask({", toolPlanIndex);
     const tmuxIndex = source.indexOf("if (route.kind === \"tmux_supervision\")");
 

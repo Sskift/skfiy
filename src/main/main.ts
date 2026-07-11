@@ -36,6 +36,16 @@ import {
   createSessionMemoryStore,
   searchSessionMemory
 } from "./session-memory.js";
+import {
+  createConversationSessionStore,
+  type ConversationTurnReference
+} from "./conversation-session-store.js";
+import { runConversationSafeRetry as retryConversationProviderTurn } from "./conversation-safe-retry.js";
+import {
+  CONVERSATION_HISTORY_SCHEMA_VERSION,
+  type ConversationHistorySnapshot,
+  type ConversationProviderIdentity
+} from "../shared/conversation-history.js";
 import type { BrowserPageContext } from "./browser-page-context.js";
 import { readLatestBrowserPageContext } from "./main-browser-context-reader.js";
 import {
@@ -44,6 +54,7 @@ import {
   type AssistantComputerUseToolResult
 } from "./assistant-computer-use-executor.js";
 import { applyApprovedChromeTaskHostPolicy } from "./chrome-approval-policy.js";
+import { createChromeTurnHostGrantStore } from "./chrome-turn-host-grant.js";
 import { createChromeCdpClient } from "./chrome-cdp-client.js";
 import { readChromeCdpEndpoint } from "./chrome-cdp-settings.js";
 import { readChromeExtensionConnectionStatus } from "./chrome-native-host.js";
@@ -104,6 +115,9 @@ import {
 } from "./automation-monitor.js";
 import {
   isEnabledEnvFlag,
+  readConversationRenameRequest,
+  readConversationRetryRequest,
+  readConversationSessionId,
   readPermissionSettingsTarget,
   readRunCommandRequest,
   readTmuxMonitorInput
@@ -180,7 +194,10 @@ const devServerUrl = process.env.SKFIY_DEV_SERVER_URL;
 const smokeWindowHidden = process.env.SKFIY_SMOKE_WINDOW_MODE === "hidden";
 app.setName("skfiy");
 const PERSONAL_MEMORY_REVIEW_TIMEOUT_MS = 15_000;
-const skfiyAppSupportDir = createSkfiyApplicationSupportPath(os.homedir());
+const smokeAppSupportDir = process.env.SKFIY_SMOKE_APP_SUPPORT_DIR?.trim();
+const skfiyAppSupportDir = smokeAppSupportDir
+  ? path.resolve(smokeAppSupportDir)
+  : createSkfiyApplicationSupportPath(os.homedir());
 const appPolicySettingsStore = createAppPolicySettingsStore(readInitialAppPolicySettings());
 const chromeCdpEndpoint = readChromeCdpEndpoint({
   argv: process.argv,
@@ -225,6 +242,16 @@ const personalSkillSettingsStore = createPersonalSkillSettingsStore({
 const sessionMemoryStore = createSessionMemoryStore({
   baseDir: skfiyAppSupportDir
 });
+type ConversationSessionStore = ReturnType<typeof createConversationSessionStore>;
+let conversationSessionStore: ConversationSessionStore | null = null;
+let conversationSessionStorageError: unknown;
+try {
+  conversationSessionStore = createConversationSessionStore({
+    baseDir: skfiyAppSupportDir
+  });
+} catch (error) {
+  conversationSessionStorageError = error;
+}
 const turnReplayStore = createTurnReplayStore({
   onReplayChanged: (replay) => {
     persistRuntimeSnapshot(replay);
@@ -240,6 +267,7 @@ const automationMonitorManager = createAutomationMonitorManager({
 const assistantComputerUseExecutor = createAssistantComputerUseExecutor({
   replayStore: turnReplayStore
 });
+const chromeTurnHostGrantStore = createChromeTurnHostGrantStore();
 let mainWindow: BrowserWindow | null = null;
 let currentPetAnchor: Point | null = null;
 let currentPetSize: Size | null = null;
@@ -250,6 +278,9 @@ const createScreenshotPath = createScreenshotPathFactory({
 let activeTaskController: AbortController | null = null;
 let activeComputerUseToolIdentity: AssistantComputerUseToolIdentity | null = null;
 let activeComputerUseRoute: ComputerUseCommandRoute | null = null;
+let activeConversationTurn: (ConversationTurnReference & { toolCallId?: string }) | null = null;
+let activeAssistantTurnController: AbortController | null = null;
+let conversationRetryInProgress = false;
 let pendingApproval: PendingApproval | null = null;
 let stopTurnHotkeyRegistered = false;
 
@@ -290,9 +321,109 @@ function emitTaskEvent(window: BrowserWindow | null, event: TaskEvent) {
   window.webContents.send("skfiy:task-event", event);
 }
 
+function createUnavailableConversationHistorySnapshot(): ConversationHistorySnapshot {
+  return {
+    schemaVersion: CONVERSATION_HISTORY_SCHEMA_VERSION,
+    lastActiveSessionId: null,
+    sessions: []
+  };
+}
+
+function requireConversationSessionStore(): ConversationSessionStore {
+  if (conversationSessionStore) {
+    return conversationSessionStore;
+  }
+
+  const reason = conversationSessionStorageError instanceof Error
+    ? conversationSessionStorageError.message
+    : "Conversation history storage is unavailable.";
+  throw new Error(reason);
+}
+
+function emitConversationHistoryChanged(
+  window: BrowserWindow | null,
+  snapshot = conversationSessionStore?.read()
+): void {
+  if (!snapshot || !window || window.isDestroyed()) {
+    return;
+  }
+
+  window.webContents.send("skfiy:conversation-history-changed", snapshot);
+}
+
+function recordConversationTaskEvent(event: TaskEvent): boolean {
+  const context = activeConversationTurn;
+  const store = conversationSessionStore;
+  if (!context?.toolCallId || !store) {
+    return false;
+  }
+
+  if (event.status === "approval_required" || event.status === "needs_confirmation") {
+    store.recordApproval({
+      ...context,
+      toolCallId: context.toolCallId,
+      decision: "required",
+      text: event.message ?? "Computer Use approval required.",
+      reason: event.routeReason ?? event.message
+    });
+    return false;
+  }
+
+  if (event.status === "cancelled") {
+    store.stopTurn({
+      ...context,
+      reason: event.message ?? "Task stopped."
+    });
+    return true;
+  }
+
+  if (
+    event.status === "completed"
+    || event.status === "denied"
+    || event.status === "blocked"
+    || event.status === "failed"
+  ) {
+    const status = event.status;
+    const summary = event.message ?? `Computer Use ${status}.`;
+    store.recordComputerUseResult({
+      ...context,
+      toolCallId: context.toolCallId,
+      status,
+      summary,
+      text: summary
+    });
+    return true;
+  }
+
+  return false;
+}
+
 function emitTurnReplayTaskEvent(window: BrowserWindow | null, event: TaskEvent): void {
+  let conversationTerminal = false;
+  try {
+    conversationTerminal = recordConversationTaskEvent(event);
+  } catch (error) {
+    conversationSessionStorageError = error;
+  }
   turnReplayStore.recordTaskEvent(readTurnReplayTaskEvent(event));
   emitTaskEvent(window, event);
+  emitConversationHistoryChanged(window);
+  if (conversationTerminal) {
+    activeConversationTurn = null;
+  }
+}
+
+function stopActiveConversationTurn(window: BrowserWindow | null, reason: string): void {
+  const context = activeConversationTurn;
+  if (context && conversationSessionStore) {
+    try {
+      conversationSessionStore.stopTurn({ ...context, reason });
+      emitConversationHistoryChanged(window);
+    } catch (error) {
+      conversationSessionStorageError = error;
+    }
+  }
+  activeConversationTurn = null;
 }
 
 function clearPendingComputerUseTask(): void {
@@ -307,6 +438,9 @@ function clearPendingComputerUseTask(): void {
 }
 
 function clearActiveComputerUseTask(): void {
+  if (activeComputerUseToolIdentity) {
+    chromeTurnHostGrantStore.clear(activeComputerUseToolIdentity);
+  }
   const nextState = createClearedActiveComputerUseTaskState({
     currentTaskId,
     pendingApproval,
@@ -365,29 +499,79 @@ function readSelectedProviderReadiness(
   return response.providers.find((provider) => provider.selected)?.readiness ?? "unknown";
 }
 
-async function createAssistantAgentTaskTurn(input: string): Promise<AssistantAgentTurnResult> {
-  const smokeTurn = createSmokeAssistantAgentTaskTurn(input);
+function readSelectedConversationProvider(): ConversationProviderIdentity {
+  const mode = assistantAgentSettingsStore.get().mode;
+  return {
+    id: mode,
+    label: mode === "claude-code" ? "Claude Code" : mode === "hermes" ? "Hermes" : "Codex"
+  };
+}
+
+async function createAssistantAgentTaskTurn(
+  input: string,
+  {
+    createTurnId,
+    provider,
+    signal,
+    sessionId,
+    schedulePersonalization = true,
+    isRetry = false
+  }: {
+    createTurnId?: () => string;
+    provider?: ConversationProviderIdentity;
+    signal?: AbortSignal;
+    sessionId?: string;
+    schedulePersonalization?: boolean;
+    isRetry?: boolean;
+  } = {}
+): Promise<AssistantAgentTurnResult> {
+  const smokeTurn = createSmokeAssistantAgentTaskTurn(input, {
+    createId: createTurnId,
+    isRetry
+  });
   if (smokeTurn) {
     return smokeTurn;
   }
 
-  const browserPageContext = await readLatestBrowserPageContext({
-    homeDir: os.homedir(),
-    readConnectionStatus: readChromeExtensionConnectionStatus
-  });
+  const browserPageContext = isRetry
+    ? undefined
+    : await readLatestBrowserPageContext({
+        homeDir: os.homedir(),
+        readConnectionStatus: readChromeExtensionConnectionStatus
+      });
   const personalMemory = personalMemoryStore.read();
   const personalSkillSettings = personalSkillSettingsStore.read();
-  const recalledSessions = searchSessionMemory(sessionMemoryStore.readAll(), input, 3);
+  const recallableRecords = conversationSessionStore?.readRecallableRecords()
+    ?? sessionMemoryStore.readAll();
+  const currentSessionRecords = sessionId && conversationSessionStore
+    ? conversationSessionStore.readRecallableRecords({ sessionId }).slice(-3)
+    : [];
+  const currentTurnIds = new Set(currentSessionRecords.map((record) => record.turnId));
+  const recalledSessions = [
+    ...currentSessionRecords,
+    ...searchSessionMemory(recallableRecords, input, 3)
+      .filter((record) => !currentTurnIds.has(record.turnId))
+  ].slice(0, 3);
 
   try {
+    const currentSettings = assistantAgentSettingsStore.get();
+    const requestedMode = provider?.id;
+    const providerMode: typeof currentSettings.mode | undefined = requestedMode === "codex"
+      || requestedMode === "claude-code"
+      || requestedMode === "hermes"
+      ? requestedMode as typeof currentSettings.mode
+      : undefined;
+    const settings = providerMode ? { ...currentSettings, mode: providerMode } : currentSettings;
     const turn = await runAssistantAgentTurn(input, {
-      settings: assistantAgentSettingsStore.get(),
-      browserPageContext,
+      settings,
+      ...(browserPageContext ? { browserPageContext } : {}),
+      ...(createTurnId ? { createTurnId } : {}),
       personalMemory,
       personalSkillSettings,
-      recalledSessions
+      recalledSessions,
+      signal
     });
-    if (turn.status === "completed") {
+    if (turn.status === "completed" && schedulePersonalization && browserPageContext) {
       schedulePersonalMemoryPostTurnReview(input, turn, browserPageContext);
     }
     return turn;
@@ -525,6 +709,7 @@ function completeComputerUseToolCall(
   identity: AssistantComputerUseToolIdentity,
   result: AssistantComputerUseToolResult
 ): void {
+  chromeTurnHostGrantStore.clear(identity);
   assistantComputerUseExecutor.completeToolCall({
     ...identity,
     result
@@ -547,6 +732,7 @@ function cancelActiveComputerUseToolCall(reason: string): void {
     return;
   }
 
+  chromeTurnHostGrantStore.clear(identity);
   assistantComputerUseExecutor.cancelToolCall({
     turnId: identity.turnId,
     toolCallId: identity.toolCallId,
@@ -573,6 +759,16 @@ async function resumePendingApprovalTask(
     decision: "approved",
     reason: "User approved this Computer Use turn."
   });
+  if (conversationSessionStore && activeConversationTurn?.turnId === approval.turnId) {
+    conversationSessionStore.recordApproval({
+      ...activeConversationTurn,
+      toolCallId: approval.toolCallId,
+      decision: "approved",
+      text: "Computer Use approved.",
+      reason: "User approved this Computer Use turn."
+    });
+    emitConversationHistoryChanged(window);
+  }
 
   await continueComputerUseTask({
     window,
@@ -610,8 +806,16 @@ async function continueComputerUseTask({
 }): Promise<void> {
   activeComputerUseToolIdentity = toolIdentity;
   activeComputerUseRoute = route;
+  const conversationStore = conversationSessionStore;
+  const markConversationDispatching = () => {
+    if (conversationStore && activeConversationTurn?.turnId === toolIdentity.turnId) {
+      conversationStore.markComputerUseDispatching(activeConversationTurn);
+      emitConversationHistoryChanged(window);
+    }
+  };
 
   if (route.kind === "tmux_supervision") {
+    markConversationDispatching();
     await runTmuxSupervisionCommandTask(window, {
       command,
       mode,
@@ -651,7 +855,9 @@ async function continueComputerUseTask({
     const hostPolicyApproval = await applyApprovedChromeTaskHostPolicy({
       command,
       route,
-      homeDir: os.homedir()
+      homeDir: os.homedir(),
+      toolIdentity,
+      turnGrantStore: chromeTurnHostGrantStore
     });
     const chromeHostPolicyPreflight = createChromeHostPolicyPreflightDecision({
       command,
@@ -671,6 +877,7 @@ async function continueComputerUseTask({
     }
   }
 
+  markConversationDispatching();
   const { controller, taskId } = startComputerUseTaskEpoch();
 
   try {
@@ -884,11 +1091,87 @@ async function runCommandTask(
   approved: boolean,
   planApproved = false
 ) {
+  if (activeConversationTurn || conversationRetryInProgress) {
+    emitTaskEvent(window, createRejectedRunCommandTaskEvent(
+      "Finish or stop the current conversation turn before starting another."
+    ));
+    return;
+  }
+
+  const conversationStore = requireConversationSessionStore();
+  const conversationProvider = readSelectedConversationProvider();
+  const conversationTurn = conversationStore.beginTurn({
+    userInput: command,
+    provider: conversationProvider
+  });
+  activeConversationTurn = {
+    sessionId: conversationTurn.sessionId,
+    turnId: conversationTurn.turnId
+  };
+  emitConversationHistoryChanged(window, conversationTurn.snapshot);
+
   if (!approved) {
     turnReplayStore.startTurn();
   }
 
-  const assistantTurn = await createAssistantAgentTaskTurn(command);
+  const providerController = new AbortController();
+  activeAssistantTurnController = providerController;
+  let assistantTurn: AssistantAgentTurnResult;
+  try {
+    assistantTurn = await createAssistantAgentTaskTurn(command, {
+      createTurnId: () => conversationTurn.turnId,
+      provider: conversationProvider,
+      signal: providerController.signal,
+      sessionId: conversationTurn.sessionId
+    });
+  } catch {
+    const message = `${conversationProvider.label} failed to complete this reply. Check Background Agent readiness and retry.`;
+    conversationStore.failProviderTurn({
+      ...conversationTurn,
+      text: message
+    });
+    activeConversationTurn = null;
+    emitConversationHistoryChanged(window);
+    emitTaskEvent(window, createRejectedRunCommandTaskEvent(message));
+    return;
+  } finally {
+    if (activeAssistantTurnController === providerController) {
+      activeAssistantTurnController = null;
+    }
+  }
+
+  if (
+    providerController.signal.aborted
+    || activeConversationTurn?.turnId !== conversationTurn.turnId
+  ) {
+    return;
+  }
+
+  if (assistantTurn.status === "completed") {
+    conversationStore.recordProviderSuccess({
+      ...conversationTurn,
+      text: assistantTurn.message,
+      provider: {
+        id: conversationProvider.id,
+        label: assistantTurn.providerLabel
+      }
+    });
+  } else if (assistantTurn.status === "cancelled") {
+    conversationStore.stopTurn({
+      ...conversationTurn,
+      reason: `${assistantTurn.providerLabel} turn stopped.`
+    });
+    activeConversationTurn = null;
+    emitConversationHistoryChanged(window);
+    return;
+  } else {
+    conversationStore.failProviderTurn({
+      ...conversationTurn,
+      text: createAssistantAgentTaskMessage(assistantTurn)
+    });
+  }
+  emitConversationHistoryChanged(window);
+
   const route = assistantTurn.route;
   const routeDecision = createRunCommandRouteDecision({
     approved,
@@ -902,6 +1185,7 @@ async function runCommandTask(
       status: assistantTurn.status,
       message: createAssistantAgentTaskMessage(assistantTurn)
     }));
+    activeConversationTurn = null;
     return;
   }
 
@@ -912,12 +1196,14 @@ async function runCommandTask(
       message: createAssistantAgentTaskMessage(assistantTurn),
       route: routeDecision.route
     }));
+    activeConversationTurn = null;
     return;
   }
 
   if (routeDecision.kind === "needs_clarification") {
     clearPendingComputerUseTask();
     emitTurnReplayTaskEvent(window, createNeedsClarificationRouteTaskEvent(routeDecision.route));
+    activeConversationTurn = null;
     return;
   }
 
@@ -927,27 +1213,41 @@ async function runCommandTask(
       command,
       route: routeDecision.route
     }));
+    activeConversationTurn = null;
     return;
   }
 
   const computerUsePlan = createAssistantComputerUseToolPlan(assistantTurn);
+  const plannedCommand = computerUsePlan.planInput.command;
   const toolIdentity = computerUsePlan.identity;
+  conversationStore.recordComputerUseRequest({
+    ...conversationTurn,
+    toolCallId: toolIdentity.toolCallId,
+    command: plannedCommand,
+    route: computerUsePlan.planInput.route.kind,
+    text: assistantTurn.message
+  });
+  activeConversationTurn = {
+    ...conversationTurn,
+    toolCallId: toolIdentity.toolCallId
+  };
+  emitConversationHistoryChanged(window);
   activeComputerUseToolIdentity = toolIdentity;
   assistantComputerUseExecutor.planToolCall(computerUsePlan.planInput);
 
-  emitAssistantToolPlanTaskEvent(window, assistantTurn, command, route);
+  emitAssistantToolPlanTaskEvent(window, assistantTurn, plannedCommand, route);
 
   if (routeDecision.kind === "needs_confirmation") {
     clearPendingComputerUseTask();
     requireComputerUseApproval({
-      command,
+      command: plannedCommand,
       mode,
       route: routeDecision.executionRoute,
       toolIdentity,
       reason: routeDecision.route.reason
     });
     emitTurnReplayTaskEvent(window, createNeedsConfirmationRouteTaskEvent({
-      command,
+      command: plannedCommand,
       route: routeDecision.route
     }));
     return;
@@ -956,13 +1256,21 @@ async function runCommandTask(
   if (approved) {
     assistantComputerUseExecutor.bypassApproval({
       ...toolIdentity,
-      reason: "Default approval bypass enabled for this Computer Use turn."
+      reason: "Explicit approval bypass enabled for this Computer Use turn."
     });
+    conversationStore.recordApproval({
+      ...conversationTurn,
+      toolCallId: toolIdentity.toolCallId,
+      decision: "bypassed",
+      text: "Computer Use approval bypassed by explicit local configuration.",
+      reason: "Explicit local approval bypass."
+    });
+    emitConversationHistoryChanged(window);
   }
 
   await continueComputerUseTask({
     window,
-    command,
+    command: plannedCommand,
     mode,
     approved,
     planApproved,
@@ -1090,6 +1398,16 @@ ipcMain.handle("skfiy:deny-task", async (event) => {
       decision: "denied",
       reason: USER_DENIED_COMPUTER_USE_REASON
     });
+    if (conversationSessionStore && activeConversationTurn?.turnId === approval.turnId) {
+      conversationSessionStore.recordApproval({
+        ...activeConversationTurn,
+        toolCallId: approval.toolCallId,
+        decision: "denied",
+        text: "Computer Use denied.",
+        reason: USER_DENIED_COMPUTER_USE_REASON
+      });
+      emitConversationHistoryChanged(window);
+    }
   }
 
   clearActiveComputerUseTask();
@@ -1119,6 +1437,9 @@ ipcMain.handle("skfiy:take-screenshot", async (event) => {
 ipcMain.handle("skfiy:stop-task", async (event) => {
   const window = BrowserWindow.fromWebContents(event.sender);
   const stopTask = createStopTaskEventDecision({ activeRoute: activeComputerUseRoute, pendingApproval });
+  activeAssistantTurnController?.abort(new Error(stopTask.cancellationReason));
+  activeAssistantTurnController = null;
+  stopActiveConversationTurn(window, stopTask.cancellationReason);
   cancelActiveComputerUseToolCall(stopTask.cancellationReason);
   clearActiveComputerUseTask();
 
@@ -1225,6 +1546,109 @@ ipcMain.handle("skfiy:test-background-agent", () => {
 
 ipcMain.handle("skfiy:test-finder-automation", () => {
   return firstRunReadinessController.testFinderAutomation();
+});
+
+ipcMain.handle("skfiy:get-conversation-history", () => {
+  return requireConversationSessionStore().read();
+});
+
+ipcMain.handle("skfiy:start-conversation-session", (event) => {
+  const snapshot = requireConversationSessionStore().startSession();
+  emitConversationHistoryChanged(BrowserWindow.fromWebContents(event.sender), snapshot);
+  return snapshot;
+});
+
+ipcMain.handle("skfiy:switch-conversation-session", (event, value: unknown) => {
+  const sessionId = readConversationSessionId(value);
+  if (!sessionId) throw new Error("Conversation session id must be bounded text.");
+  const snapshot = requireConversationSessionStore().switchSession(sessionId);
+  emitConversationHistoryChanged(BrowserWindow.fromWebContents(event.sender), snapshot);
+  return snapshot;
+});
+
+ipcMain.handle("skfiy:rename-conversation-session", (event, value: unknown) => {
+  const request = readConversationRenameRequest(value);
+  if (!request) throw new Error("Conversation rename request is invalid.");
+  const snapshot = requireConversationSessionStore().renameSession(request.sessionId, request.title);
+  emitConversationHistoryChanged(BrowserWindow.fromWebContents(event.sender), snapshot);
+  return snapshot;
+});
+
+ipcMain.handle("skfiy:archive-conversation-session", (event, value: unknown) => {
+  const sessionId = readConversationSessionId(value);
+  if (!sessionId) throw new Error("Conversation session id must be bounded text.");
+  const snapshot = requireConversationSessionStore().archiveSession(sessionId);
+  emitConversationHistoryChanged(BrowserWindow.fromWebContents(event.sender), snapshot);
+  return snapshot;
+});
+
+ipcMain.handle("skfiy:delete-conversation-session", (event, value: unknown) => {
+  const sessionId = readConversationSessionId(value);
+  if (!sessionId) throw new Error("Conversation session id must be bounded text.");
+  const snapshot = requireConversationSessionStore().deleteSession(sessionId);
+  emitConversationHistoryChanged(BrowserWindow.fromWebContents(event.sender), snapshot);
+  return snapshot;
+});
+
+ipcMain.handle("skfiy:restore-conversation-session", (event, value: unknown) => {
+  const sessionId = readConversationSessionId(value);
+  if (!sessionId) throw new Error("Conversation session id must be bounded text.");
+  const snapshot = requireConversationSessionStore().restoreSession(sessionId);
+  emitConversationHistoryChanged(BrowserWindow.fromWebContents(event.sender), snapshot);
+  return snapshot;
+});
+
+ipcMain.handle("skfiy:retry-conversation-turn", async (event, value: unknown) => {
+  const request = readConversationRetryRequest(value);
+  const window = BrowserWindow.fromWebContents(event.sender);
+  const snapshot = conversationSessionStore?.read() ?? createUnavailableConversationHistorySnapshot();
+  if (!request) {
+    return {
+      status: "unsafe-retry-blocked" as const,
+      message: "Conversation retry request is invalid.",
+      snapshot
+    };
+  }
+  if (!conversationSessionStore) {
+    return {
+      status: "storage-error" as const,
+      message: "Conversation history storage is unavailable.",
+      snapshot
+    };
+  }
+  if (activeConversationTurn || conversationRetryInProgress) {
+    return {
+      status: "retry-in-progress" as const,
+      message: "Another conversation turn is already active.",
+      snapshot
+    };
+  }
+
+  conversationRetryInProgress = true;
+  const controller = new AbortController();
+  activeAssistantTurnController = controller;
+  try {
+    const result = await retryConversationProviderTurn({
+      ...request,
+      store: conversationSessionStore,
+      signal: controller.signal,
+      runProvider: (input, context) => createAssistantAgentTaskTurn(input, {
+        createTurnId: () => context.turnId,
+        provider: context.provider,
+        isRetry: true,
+        schedulePersonalization: false,
+        sessionId: request.sessionId,
+        signal: controller.signal
+      })
+    });
+    emitConversationHistoryChanged(window, result.snapshot);
+    return result;
+  } finally {
+    conversationRetryInProgress = false;
+    if (activeAssistantTurnController === controller) {
+      activeAssistantTurnController = null;
+    }
+  }
 });
 
 ipcMain.handle("skfiy:get-turn-replay", () => {

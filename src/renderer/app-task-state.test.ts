@@ -207,6 +207,11 @@ describe("app task state", () => {
   it("detects assistant replies and strips provider prefixes from reply text", () => {
     expect(isAssistantConversationReplyEvent({ status: "completed" }, "hello")).toBe(true);
     expect(isAssistantConversationReplyEvent({ status: "completed", command: "observe_app" }, "hello")).toBe(false);
+    expect(isAssistantConversationReplyEvent({
+      status: "failed",
+      command: "original prompt",
+      backgroundAgentFailure: true
+    }, "original prompt")).toBe(true);
     expect(isAssistantConversationReplyEvent({ status: "failed" }, null)).toBe(false);
 
     expect(readAssistantConversationReply("Codex: done", "completed")).toBe("done");

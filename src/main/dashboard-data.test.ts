@@ -803,8 +803,9 @@ describe("dashboard snapshot data", () => {
     }).extension.pageControl;
 
     expect(pageControl.nextAction).toContain(
-      "skfiy chrome policy set --host mew.bytedance.net --action allow-current-turn"
+      "skfiy chrome policy set --host mew.bytedance.net --action always-allow"
     );
+    expect(pageControl.nextAction).toContain("Current-turn grants exist only for live pet Computer Use tool calls.");
     expect(pageControl.nextAction).toContain(
       "Open the skfiy extension popup and click Grant https://mew.bytedance.net/* + <all_urls> and observe."
     );
@@ -2004,18 +2005,13 @@ describe("dashboard snapshot data", () => {
           policy: {
             defaultMode: "ask",
             allowedHosts: ["example.com"],
-            currentTurnAllowedHosts: ["turn.example"],
+            currentTurnAllowedHosts: [],
             blockedHosts: ["blocked.example"]
           },
           entries: [
             {
               host: "example.com",
               scope: "always",
-              decision: "allow"
-            },
-            {
-              host: "turn.example",
-              scope: "current-turn",
               decision: "allow"
             },
             {

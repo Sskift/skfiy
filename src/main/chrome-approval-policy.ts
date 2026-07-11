@@ -1,12 +1,15 @@
 import {
-  applyChromeHostPolicyAction,
+  CHROME_CURRENT_TURN_HOST_GRANT_REQUIRED_MESSAGE,
   createDefaultChromeHostPolicy,
   decideChromeHostPolicy,
   readChromeHostPolicyState,
-  writeChromeHostPolicyState,
-  type ChromeHostPolicyIo,
-  type ChromeHostPolicyState
+  type ChromeHostPolicyIo
 } from "./chrome-host-policy.js";
+import type {
+  ChromeTurnHostGrant,
+  ChromeTurnHostGrantIdentity,
+  ChromeTurnHostGrantStore
+} from "./chrome-turn-host-grant.js";
 import type { CommandRoute } from "./task-routing.js";
 
 export type ApprovedChromeHostPolicyResult =
@@ -14,7 +17,7 @@ export type ApprovedChromeHostPolicyResult =
       status: "updated";
       host: string;
       action: "allow_current_turn";
-      state: ChromeHostPolicyState;
+      grant: ChromeTurnHostGrant;
     }
   | {
       status: "already_allowed";
@@ -40,12 +43,16 @@ export async function applyApprovedChromeTaskHostPolicy({
   command,
   route,
   homeDir,
-  io
+  io,
+  toolIdentity,
+  turnGrantStore
 }: {
   command: string;
   route: CommandRoute;
   homeDir: string;
   io?: ChromeHostPolicyIo;
+  toolIdentity?: ChromeTurnHostGrantIdentity;
+  turnGrantStore?: ChromeTurnHostGrantStore;
 }): Promise<ApprovedChromeHostPolicyResult> {
   if (route.kind !== "chrome") {
     return {
@@ -76,7 +83,11 @@ export async function applyApprovedChromeTaskHostPolicy({
       };
     }
 
-    const currentDecision = decideChromeHostPolicy(current.policy, host);
+    const durablePolicy = {
+      ...current.policy,
+      currentTurnAllowedHosts: []
+    };
+    const currentDecision = decideChromeHostPolicy(durablePolicy, host);
 
     if (currentDecision.decision === "block") {
       return {
@@ -90,25 +101,33 @@ export async function applyApprovedChromeTaskHostPolicy({
       return {
         status: "already_allowed",
         host,
-        scope: currentDecision.scope
+        scope: "always"
       };
     }
 
-    const nextPolicy = applyChromeHostPolicyAction(current.policy, {
-      action: "allow_current_turn",
-      host
-    });
-    const state = await writeChromeHostPolicyState({
-      homeDir,
-      policy: nextPolicy,
-      io
-    });
+    if (!toolIdentity || !turnGrantStore) {
+      return {
+        status: "failed",
+        host,
+        message: CHROME_CURRENT_TURN_HOST_GRANT_REQUIRED_MESSAGE
+      };
+    }
+
+    if (turnGrantStore.has(toolIdentity, host)) {
+      return {
+        status: "already_allowed",
+        host,
+        scope: "current_turn"
+      };
+    }
+
+    const grant = turnGrantStore.grant(toolIdentity, host);
 
     return {
       status: "updated",
       host,
       action: "allow_current_turn",
-      state
+      grant
     };
   } catch (error) {
     return {

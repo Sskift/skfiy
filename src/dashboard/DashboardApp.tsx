@@ -210,7 +210,6 @@ const CHROME_HOST_POLICY_ACTIONS: Array<{
 }> = [
   { action: "refresh", label: "Refresh policy", icon: RefreshCw },
   { action: "always-allow", label: "Always allow", icon: ShieldCheck },
-  { action: "allow-current-turn", label: "Allow current turn", icon: CheckCircle2 },
   { action: "block", label: "Block", icon: TriangleAlert },
   { action: "ask", label: "Ask", icon: ShieldCheck },
   { action: "reset", label: "Reset policy", icon: RotateCcw }

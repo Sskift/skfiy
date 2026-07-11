@@ -33,7 +33,8 @@ export function createAssistantTurnFailedRouteTaskEvent({
   return withRouteTaskEventMetadata({
     status: "failed",
     message,
-    command
+    command,
+    backgroundAgentFailure: true
   }, route, {
     routeReason: message
   });

@@ -187,16 +187,10 @@ describe("main Computer Use preflight", () => {
         status: "updated",
         host: "example.test",
         action: "allow_current_turn",
-        state: {
-          schemaVersion: 1,
-          state: "configured",
-          path: "/Users/tester/Library/Application Support/skfiy/chrome-host-policy.json",
-          policy: {
-            defaultMode: "ask",
-            allowedHosts: [],
-            currentTurnAllowedHosts: ["example.test"],
-            blockedHosts: []
-          }
+        grant: {
+          turnId: "assistant-turn-1",
+          toolCallId: "assistant-turn-1-tool-1",
+          host: "example.test"
         }
       },
       route: chromeRoute

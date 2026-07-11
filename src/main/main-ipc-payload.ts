@@ -19,6 +19,20 @@ export interface TmuxMonitorInput {
   enabled?: boolean;
 }
 
+export interface ConversationRenameRequest {
+  sessionId: string;
+  title: string;
+}
+
+export interface ConversationRetryRequest {
+  sessionId: string;
+  turnId: string;
+  requestId: string;
+}
+
+const MAX_CONVERSATION_ID_LENGTH = 200;
+const MAX_CONVERSATION_TITLE_LENGTH = 120;
+
 export type RunCommandRequest =
   | {
     ok: true;
@@ -60,6 +74,50 @@ export function readRunCommandRequest(command: unknown, options: unknown): RunCo
     command: trimmed,
     mode: readMode(record.mode)
   };
+}
+
+export function readConversationSessionId(value: unknown): string | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+
+  const normalized = value.trim();
+  return normalized.length > 0 && normalized.length <= MAX_CONVERSATION_ID_LENGTH
+    ? normalized
+    : undefined;
+}
+
+export function readConversationRenameRequest(value: unknown): ConversationRenameRequest | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+
+  const record = value as Record<string, unknown>;
+  const sessionId = readConversationSessionId(record.sessionId);
+  const title = typeof record.title === "string"
+    ? record.title.trim().replace(/\s+/gu, " ")
+    : "";
+
+  if (!sessionId || !title || title.length > MAX_CONVERSATION_TITLE_LENGTH) {
+    return undefined;
+  }
+
+  return { sessionId, title };
+}
+
+export function readConversationRetryRequest(value: unknown): ConversationRetryRequest | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+
+  const record = value as Record<string, unknown>;
+  const sessionId = readConversationSessionId(record.sessionId);
+  const turnId = readConversationSessionId(record.turnId);
+  const requestId = readConversationSessionId(record.requestId);
+
+  return sessionId && turnId && requestId
+    ? { sessionId, turnId, requestId }
+    : undefined;
 }
 
 export function readTmuxMonitorInput(input: unknown): TmuxMonitorInput {

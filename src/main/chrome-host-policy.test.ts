@@ -47,7 +47,7 @@ describe("Chrome host policy", () => {
     });
   });
 
-  it("supports current-turn allow, always allow, and block with block taking priority", () => {
+  it("keeps current-turn grants out of durable policy while supporting always allow and block", () => {
     let policy = createDefaultChromeHostPolicy();
     policy = applyChromeHostPolicyAction(policy, {
       action: "allow_current_turn",
@@ -58,11 +58,11 @@ describe("Chrome host policy", () => {
       host: "docs.example.com"
     });
 
+    expect(policy.currentTurnAllowedHosts).toEqual([]);
     expect(decideChromeHostPolicy(policy, "https://example.com/page")).toEqual({
-      decision: "allow",
+      decision: "ask",
       host: "example.com",
-      reason: "current_turn_allowed_host",
-      scope: "current_turn"
+      reason: "default_ask"
     });
     expect(decideChromeHostPolicy(policy, "docs.example.com")).toEqual({
       decision: "allow",
@@ -119,7 +119,7 @@ describe("Chrome host policy", () => {
       policy: {
         defaultMode: "ask",
         allowedHosts: ["example.com"],
-        currentTurnAllowedHosts: ["turn.example"],
+        currentTurnAllowedHosts: [],
         blockedHosts: ["blocked.example"]
       }
     });
@@ -128,7 +128,7 @@ describe("Chrome host policy", () => {
       policy: {
         defaultMode: "ask",
         allowedHosts: ["example.com"],
-        currentTurnAllowedHosts: ["turn.example"],
+        currentTurnAllowedHosts: [],
         blockedHosts: ["blocked.example"]
       }
     });
@@ -142,7 +142,7 @@ describe("Chrome host policy", () => {
       path: statePath,
       policy: {
         allowedHosts: ["example.com"],
-        currentTurnAllowedHosts: ["turn.example"],
+        currentTurnAllowedHosts: [],
         blockedHosts: ["blocked.example"]
       }
     });
@@ -193,7 +193,7 @@ describe("Chrome host policy", () => {
     });
   });
 
-  it("normalizes stored policy objects and drops malformed host entries", () => {
+  it("normalizes stored policy objects and drops legacy current-turn entries", () => {
     expect(normalizeChromeHostPolicy({
       defaultMode: "allow",
       allowedHosts: ["Example.com", "bad host", "example.com"],
@@ -202,9 +202,47 @@ describe("Chrome host policy", () => {
     })).toEqual({
       defaultMode: "ask",
       allowedHosts: ["example.com"],
-      currentTurnAllowedHosts: ["turn.example:8443"],
+      currentTurnAllowedHosts: [],
       blockedHosts: ["blocked.example"]
     });
+  });
+
+  it("reads a legacy current-turn entry as ask and clears it on the next write", async () => {
+    const statePath = createChromeHostPolicyStatePath("/Users/tester");
+    const io = createMemoryChromeHostPolicyIo({
+      [statePath]: JSON.stringify({
+        schemaVersion: 1,
+        policy: {
+          defaultMode: "ask",
+          allowedHosts: [],
+          currentTurnAllowedHosts: ["legacy.example"],
+          blockedHosts: []
+        }
+      })
+    });
+
+    const state = await readChromeHostPolicyState({
+      homeDir: "/Users/tester",
+      io
+    });
+
+    expect(state.policy.currentTurnAllowedHosts).toEqual([]);
+    expect(decideChromeHostPolicy(state.policy, "legacy.example")).toEqual({
+      decision: "ask",
+      host: "legacy.example",
+      reason: "default_ask"
+    });
+
+    await writeChromeHostPolicyState({
+      homeDir: "/Users/tester",
+      policy: {
+        ...state.policy,
+        currentTurnAllowedHosts: ["new.example"]
+      },
+      io
+    });
+
+    expect(JSON.parse(io.files[statePath]).policy.currentTurnAllowedHosts).toEqual([]);
   });
 
   it("blocks browser history and download filename exposure without explicit confirmation", () => {

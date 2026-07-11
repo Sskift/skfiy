@@ -2,19 +2,19 @@ import { describe, expect, it } from "vitest";
 import { readDefaultApprovalBypass } from "./approval-bypass";
 
 describe("approval bypass defaults", () => {
-  it("bypasses approval by default for pet-driven local testing", () => {
-    expect(readDefaultApprovalBypass({})).toBe(true);
+  it("requires approval by default for normal pet launches", () => {
+    expect(readDefaultApprovalBypass({})).toBe(false);
   });
 
-  it.each(["0", "false", "strict", "ask"])(
-    "lets %s disable the default bypass",
+  it.each(["0", "false", "strict", "ask", "anything-else"])(
+    "keeps %s in strict approval mode",
     (value) => {
       expect(readDefaultApprovalBypass({ SKFIY_BYPASS_APPROVAL: value })).toBe(false);
     }
   );
 
-  it.each(["1", "true", "bypass", "anything-else"])(
-    "keeps %s in bypass mode",
+  it.each(["1", "true", "bypass"])(
+    "lets explicit %s opt into bypass mode",
     (value) => {
       expect(readDefaultApprovalBypass({ SKFIY_BYPASS_APPROVAL: value })).toBe(true);
     }

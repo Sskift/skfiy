@@ -121,7 +121,7 @@ export function isAssistantConversationReplyEvent(
   pendingPrompt: string | null
 ): boolean {
   return Boolean(pendingPrompt)
-    && !event.command
+    && (!event.command || event.backgroundAgentFailure === true)
     && (event.status === "completed" || event.status === "failed");
 }
 

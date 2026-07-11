@@ -2602,6 +2602,10 @@ describe("DashboardApp", () => {
 
     const form = await screen.findByRole("form", { name: "Chrome host policy controls" });
     const hostInput = within(form).getByLabelText("Chrome host policy host");
+    expect(within(form).queryByRole("button", { name: "Allow current turn" })).not.toBeInTheDocument();
+    expect(within(form).getByRole("button", { name: "Always allow" })).toBeInTheDocument();
+    expect(within(form).getByRole("button", { name: "Block" })).toBeInTheDocument();
+    expect(within(form).getByRole("button", { name: "Ask" })).toBeInTheDocument();
 
     fireEvent.click(within(form).getByRole("button", { name: "Refresh policy" }));
     await waitFor(() => expect(policyMethods).toEqual([undefined]));

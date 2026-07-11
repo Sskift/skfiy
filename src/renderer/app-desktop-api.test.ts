@@ -38,6 +38,20 @@ describe("app desktop api", () => {
       createFirstRunReadinessSnapshot({})
     );
     await expect(api.getPlannerProviderSettings()).resolves.toBe(DEFAULT_PLANNER_PROVIDER_SETTINGS);
+    await expect(api.getConversationHistory()).resolves.toEqual({
+      schemaVersion: 1,
+      lastActiveSessionId: null,
+      sessions: []
+    });
+    await expect(api.startConversationSession()).resolves.toMatchObject({ sessions: [] });
+    await expect(api.retryConversationTurn({
+      sessionId: "session-1",
+      turnId: "turn-1",
+      requestId: "request-1"
+    })).resolves.toMatchObject({
+      status: "storage-error",
+      snapshot: { sessions: [] }
+    });
     await expect(api.getTurnReplay()).resolves.toBeNull();
     await expect(api.getWindowBounds()).resolves.toBeNull();
   });

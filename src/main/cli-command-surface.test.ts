@@ -2636,7 +2636,10 @@ describe("CLI command surface", () => {
     const doctorOutput = JSON.parse(doctorStdout.join(""));
 
     expect(statusOutput.extension.pageControl.nextAction).toContain(
-      "skfiy chrome policy set --host mew.bytedance.net --action allow-current-turn"
+      "skfiy chrome policy set --host mew.bytedance.net --action always-allow"
+    );
+    expect(statusOutput.extension.pageControl.nextAction).toContain(
+      "Current-turn grants exist only for live pet Computer Use tool calls."
     );
     expect(statusOutput.extension.pageControl.nextAction).toContain(
       "Open the skfiy extension popup and click Grant https://mew.bytedance.net/* + <all_urls> and observe."
@@ -2939,7 +2942,7 @@ describe("CLI command surface", () => {
     });
   });
 
-  it("does not keep a stale Browser Context host-policy blocker after the active host is allowed", async () => {
+  it("does not let a legacy persisted current-turn host hide a live Browser Context blocker", async () => {
     const statusStdout: string[] = [];
     const stderr: string[] = [];
     const statusReader = async () => ({
@@ -3036,10 +3039,10 @@ describe("CLI command surface", () => {
     const statusOutput = JSON.parse(statusStdout.join(""));
 
     expect(statusOutput.readiness).toMatchObject({
-      state: "ready",
+      state: "needs-action",
       checks: {
         extension: {
-          state: "ready",
+          state: "needs-action",
           pageControl: {
             state: "blocked_by_host_policy",
             activeTab: {
@@ -3049,9 +3052,14 @@ describe("CLI command surface", () => {
           }
         }
       },
-      blockers: []
+      blockers: [
+        expect.objectContaining({
+          area: "extension",
+          code: "browser-context-host-policy-blocked"
+        })
+      ]
     });
-    expect(JSON.stringify(statusOutput.readiness.blockers)).not.toContain("page-control-not-ready");
+    expect(JSON.stringify(statusOutput.readiness.blockers)).toContain("browser-context-host-policy-blocked");
     expect(stderr).toEqual([]);
   });
 
@@ -5496,6 +5504,25 @@ describe("CLI command surface", () => {
         "policy",
         "set",
         "--host",
+        "https://Turn.Example/docs",
+        "--action",
+        "allow-current-turn",
+        "--json"
+      ]
+    })).resolves.toBe(2);
+    expect(stdout).toEqual([]);
+    expect(stderr.pop()).toBe(
+      "Chrome current-turn host approval requires a live pet Computer Use tool call and cannot be stored in durable host policy.\n"
+    );
+    expect(files[policyPath]).toBeUndefined();
+
+    await expect(runSkfiyCli({
+      ...base,
+      argv: [
+        "chrome",
+        "policy",
+        "set",
+        "--host",
         "https://Example.com/docs",
         "--action",
         "always-allow",
@@ -5730,7 +5757,7 @@ describe("CLI command surface", () => {
           policy: {
             defaultMode: "ask",
             allowedHosts: ["example.com"],
-            currentTurnAllowedHosts: ["turn.example"],
+            currentTurnAllowedHosts: [],
             blockedHosts: ["blocked.example"]
           }
         },
@@ -5751,7 +5778,7 @@ describe("CLI command surface", () => {
               defaultMode: "ask",
               failClosed: true,
               path: hostPolicyPath,
-              entryCount: 3
+              entryCount: 2
             },
             liveConnection: {
               state: "unknown",

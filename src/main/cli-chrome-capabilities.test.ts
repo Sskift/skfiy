@@ -99,7 +99,7 @@ describe("CLI Chrome capabilities", () => {
       capabilities: {
         observe: true
       },
-      nextAction: "Run `skfiy chrome policy set --host example.com --action allow-current-turn` or approve the host in Dashboard Chrome policy."
+      nextAction: "Run `skfiy chrome policy set --host example.com --action always-allow` or choose Always allow in Dashboard Chrome policy. Current-turn grants exist only for live pet Computer Use tool calls."
     }));
   });
 

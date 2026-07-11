@@ -61,8 +61,9 @@ describe("browser page context", () => {
     const promptBlock = createBrowserPageContextPromptBlock(context);
 
     expect(context.nextAction).toContain(
-      "skfiy chrome policy set --host mew.bytedance.net --action allow-current-turn"
+      "skfiy chrome policy set --host mew.bytedance.net --action always-allow"
     );
+    expect(context.nextAction).toContain("Current-turn grants exist only for live pet Computer Use tool calls.");
     expect(context.nextAction).toContain(
       "Open the skfiy extension popup and click Grant https://mew.bytedance.net/* + <all_urls> and observe."
     );

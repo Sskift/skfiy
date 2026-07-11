@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   isEnabledEnvFlag,
   readFiniteNumber,
+  readConversationRenameRequest,
+  readConversationRetryRequest,
+  readConversationSessionId,
   readMode,
   readPermissionSettingsTarget,
   readPetWindowMode,
@@ -52,6 +55,45 @@ describe("main IPC payload helpers", () => {
       ok: false,
       message: "No command was provided."
     });
+  });
+
+  it("accepts only bounded conversation session operation payloads", () => {
+    expect(readConversationSessionId("  session-123  ")).toBe("session-123");
+    expect(readConversationSessionId(" ")).toBeUndefined();
+    expect(readConversationSessionId(42)).toBeUndefined();
+    expect(readConversationSessionId("x".repeat(201))).toBeUndefined();
+
+    expect(readConversationRenameRequest({
+      sessionId: " session-123 ",
+      title: "  Project   notes  "
+    })).toEqual({
+      sessionId: "session-123",
+      title: "Project notes"
+    });
+    expect(readConversationRenameRequest({
+      sessionId: "session-123",
+      title: " "
+    })).toBeUndefined();
+    expect(readConversationRenameRequest({
+      sessionId: "session-123",
+      title: "x".repeat(121)
+    })).toBeUndefined();
+
+    expect(readConversationRetryRequest({
+      sessionId: "session-123",
+      turnId: "assistant-turn-456",
+      requestId: "retry-request-789"
+    })).toEqual({
+      sessionId: "session-123",
+      turnId: "assistant-turn-456",
+      requestId: "retry-request-789"
+    });
+    expect(readConversationRetryRequest({
+      sessionId: "session-123",
+      turnId: "",
+      requestId: "retry-request-789"
+    })).toBeUndefined();
+    expect(readConversationRetryRequest(null)).toBeUndefined();
   });
 
   it("normalizes env flags", () => {

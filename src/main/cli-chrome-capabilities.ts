@@ -589,7 +589,7 @@ function createChromePageControlOperatorNextAction({
     || blockerCodes.includes("blocked_by_host_policy")
   ) {
     actions.push(host
-      ? `Run \`${formatCommandLine(["skfiy", "chrome", "policy", "set", "--host", host, "--action", "allow-current-turn"])}\` or approve the host in Dashboard Chrome policy.`
+      ? `Run \`${formatCommandLine(["skfiy", "chrome", "policy", "set", "--host", host, "--action", "always-allow"])}\` or choose Always allow in Dashboard Chrome policy. Current-turn grants exist only for live pet Computer Use tool calls.`
       : "Allow the current host in Dashboard Chrome policy.");
   }
 

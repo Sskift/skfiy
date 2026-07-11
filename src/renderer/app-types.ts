@@ -5,8 +5,14 @@ import type {
   RouteOutcomeTone
 } from "../shared/route-outcome.js";
 import type { FirstRunReadinessSnapshot } from "../shared/first-run-readiness.js";
+import type {
+  ConversationHistorySnapshot,
+  ConversationRetryResult
+} from "../shared/conversation-history.js";
 
 export type {
+  ConversationHistorySnapshot,
+  ConversationRetryResult,
   FirstRunReadinessSnapshot,
   RouteOutcome,
   RouteOutcomeKind,
@@ -325,6 +331,7 @@ export interface TaskEvent {
   routeReason?: string;
   denialKind?: string;
   policyKind?: string;
+  backgroundAgentFailure?: true;
   routeOutcome?: RouteOutcome;
   stopTurnBehavior?: TaskEventStopTurnBehavior;
   replayReset?: boolean;
@@ -420,6 +427,18 @@ export interface DesktopApi {
   setPlannerProviderSettings: (
     update: Partial<Pick<PlannerProviderSettings, "mode">>
   ) => Promise<PlannerProviderSettings>;
+  getConversationHistory: () => Promise<ConversationHistorySnapshot>;
+  startConversationSession: () => Promise<ConversationHistorySnapshot>;
+  switchConversationSession: (sessionId: string) => Promise<ConversationHistorySnapshot>;
+  renameConversationSession: (
+    input: { sessionId: string; title: string }
+  ) => Promise<ConversationHistorySnapshot>;
+  archiveConversationSession: (sessionId: string) => Promise<ConversationHistorySnapshot>;
+  deleteConversationSession: (sessionId: string) => Promise<ConversationHistorySnapshot>;
+  restoreConversationSession: (sessionId: string) => Promise<ConversationHistorySnapshot>;
+  retryConversationTurn: (
+    input: { sessionId: string; turnId: string; requestId: string }
+  ) => Promise<ConversationRetryResult>;
   getTurnReplay: () => Promise<TurnReplay | null>;
   getAutomationMonitors: () => Promise<AutomationMonitorSnapshot>;
   upsertTmuxMonitor: (
@@ -433,4 +452,7 @@ export interface DesktopApi {
   setWindowMode: (mode: PetWindowMode) => void;
   onStopTurnHotkey: (callback: () => void) => () => void;
   onTaskEvent: (callback: (event: TaskEvent) => void) => () => void;
+  onConversationHistoryChanged: (
+    callback: (snapshot: ConversationHistorySnapshot) => void
+  ) => () => void;
 }
