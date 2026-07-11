@@ -614,6 +614,30 @@ textarea:focus-visible {
   gap: 8px;
 }
 
+.conversation-message-identity {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+
+.conversation-message-provider {
+  min-width: 0;
+  overflow: hidden;
+  color: rgba(141, 230, 176, 0.82);
+  font-size: 9px;
+  font-weight: 750;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversation-message-provider::before {
+  margin-right: 4px;
+  color: rgba(238, 247, 255, 0.34);
+  content: "·";
+}
+
 .conversation-message-meta strong,
 .conversation-message-meta time {
   font-size: 9px;

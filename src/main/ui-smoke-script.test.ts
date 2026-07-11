@@ -149,6 +149,9 @@ describe("packaged UI product smoke script", () => {
     expect(smokeSource).toContain("exerciseConversationContinuity.toString()");
     expect(smokeSource).toContain("verifyConversationRestart(");
     expect(smokeSource).toContain("安全重试失败回复");
+    expect(smokeSource).toContain("providerAttributions");
+    expect(smokeSource).toContain("nonAgentProviderAttributionCount");
+    expect(smokeSource).toContain("currentProviderStatusVisible");
     expect(smokeSource).toContain("SMOKE_APP_SUPPORT_DIR_ENV");
     expect(smokeSource).toContain("SMOKE_HOME_ENV");
     expect(planSource).toContain("SKFIY_SMOKE_ASSISTANT_RETRY_PROMPT");
@@ -449,6 +452,13 @@ describe("packaged UI product smoke script", () => {
         sessionOperations: ["start", "switch", "rename", "archive", "restore", "delete", "restore"],
         navigatorVisible: true,
         safeRetryButtonVisible: true,
+        providerAttributions: [{
+          providerId: "codex",
+          providerLabel: "Codex",
+          matchesPersistedIdentity: true
+        }],
+        nonAgentProviderAttributionCount: 0,
+        currentProviderStatusVisible: true,
         retryStatus: "completed",
         retryAttemptCount: 1,
         computerUseMessageCount: 0,
@@ -531,6 +541,31 @@ describe("packaged UI product smoke script", () => {
     expect(classifyUiSmokeEvidence({
       ...passedEvidence,
       conversationContinuity: undefined
+    })).toBe("missing-conversation-continuity");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      conversationContinuity: {
+        ...passedEvidence.conversationContinuity,
+        providerAttributions: [{
+          providerId: "codex",
+          providerLabel: "Hermes",
+          matchesPersistedIdentity: false
+        }]
+      }
+    })).toBe("missing-conversation-continuity");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      conversationContinuity: {
+        ...passedEvidence.conversationContinuity,
+        nonAgentProviderAttributionCount: 1
+      }
+    })).toBe("missing-conversation-continuity");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      conversationContinuity: {
+        ...passedEvidence.conversationContinuity,
+        currentProviderStatusVisible: false
+      }
     })).toBe("missing-conversation-continuity");
     expect(classifyUiSmokeEvidence({
       ...passedEvidence,

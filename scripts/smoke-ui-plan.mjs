@@ -479,6 +479,16 @@ function hasConversationContinuityEvidence(value) {
   }
 
   const requiredOperations = ["start", "switch", "rename", "archive", "restore", "delete"];
+  const hasPersistedProviderAttributions = Array.isArray(value.providerAttributions)
+    && value.providerAttributions.length > 0
+    && value.providerAttributions.every((attribution) => attribution
+      && typeof attribution.providerId === "string"
+      && attribution.providerId.trim().length > 0
+      && attribution.providerId.length <= 100
+      && typeof attribution.providerLabel === "string"
+      && attribution.providerLabel.trim().length > 0
+      && attribution.providerLabel.length <= 100
+      && attribution.matchesPersistedIdentity === true);
   return value.source === "renderer-conversation-continuity-product-path"
     && Array.isArray(value.typedMessageKinds)
     && value.typedMessageKinds.includes("user-text")
@@ -487,6 +497,9 @@ function hasConversationContinuityEvidence(value) {
     && requiredOperations.every((operation) => value.sessionOperations.includes(operation))
     && value.navigatorVisible === true
     && value.safeRetryButtonVisible === true
+    && hasPersistedProviderAttributions
+    && value.nonAgentProviderAttributionCount === 0
+    && value.currentProviderStatusVisible === true
     && value.retryStatus === "completed"
     && value.retryAttemptCount === 1
     && value.computerUseMessageCount === 0

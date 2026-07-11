@@ -217,6 +217,22 @@ fingerprint, Finder proof is revalidated, and both expire. Screen Recording,
 Accessibility, and Browser Context are always read from live state and are
 never restored as granted from the progress file.
 
+## Conversation Continuity
+
+The pet keeps versioned conversation sessions locally in Application Support.
+The conversation header shows the currently selected Background Agent and its
+live readiness, while every historical agent reply carries the provider identity
+saved with that reply. Changing the current provider therefore does not relabel
+replies previously produced by Codex, Claude Code, or Hermes.
+
+The pet can start, switch, rename, archive, soft-delete, and restore sessions;
+the last active session is restored after restart. Archived and deleted sessions
+remain recoverable in the navigator but are excluded from future prompt recall.
+A failed provider-only turn exposes a safe retry only when Computer Use never
+started. That retry is request-deduplicated, runs only the original Background
+Agent provider, and cannot enter the Computer Use planner or execution path.
+Local history remains readable when the selected provider is offline.
+
 ## Safety Model
 
 skfiy treats each Computer Use turn as permissioned app control, with

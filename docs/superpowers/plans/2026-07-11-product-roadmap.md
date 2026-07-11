@@ -184,6 +184,8 @@ Acceptance:
 
 ### 1.2 Conversation Continuity
 
+Status: implementation complete; packaged UI acceptance smoke pending.
+
 Features:
 
 - Local conversation history with stable session titles and timestamps.
@@ -600,7 +602,8 @@ Unless a product blocker changes priority, execute feature cuts in this order:
 1. **Implementation complete; packaged UI smoke pending:** Pet-first first-run
    readiness using existing provider, permission, Finder, and Chrome status
    APIs.
-2. Local conversation session navigation and safe retry semantics.
+2. **Implementation complete; packaged UI smoke pending:** Local conversation
+   session navigation and safe retry semantics.
 3. Browser Context source, freshness, pause, and explicit tab targeting.
 4. Compact Computer Use plan preview with unified approval, stop, completion,
    and replay states.

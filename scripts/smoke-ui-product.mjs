@@ -1594,6 +1594,9 @@ async function exerciseConversationContinuity(retryPrompt) {
   let typedMessageKinds = [];
   let navigatorVisible = false;
   let safeRetryButtonVisible = false;
+  let providerAttributions = [];
+  let nonAgentProviderAttributionCount = 0;
+  let currentProviderStatusVisible = false;
   let retryStatus = "missing";
   let retryAttemptCount = 0;
   let computerUseMessageCount = 0;
@@ -1621,6 +1624,9 @@ async function exerciseConversationContinuity(retryPrompt) {
       sessionOperations,
       navigatorVisible,
       safeRetryButtonVisible,
+      providerAttributions,
+      nonAgentProviderAttributionCount,
+      currentProviderStatusVisible,
       retryStatus,
       retryAttemptCount,
       computerUseMessageCount,
@@ -1647,6 +1653,45 @@ async function exerciseConversationContinuity(retryPrompt) {
     requireCondition(
       typedMessageKinds.includes("user-text") && typedMessageKinds.includes("agent-reply"),
       "Typed user and agent messages are not visible."
+    );
+    const persistedAgentReplies = originalSession.turns.flatMap((turn) => turn.messages).filter(
+      (message) => message.kind === "agent-reply"
+    );
+    const renderedAgentReplies = Array.from(document.querySelectorAll(
+      '[data-message-kind="agent-reply"]'
+    ));
+    providerAttributions = persistedAgentReplies.map((message, index) => {
+      const rendered = renderedAgentReplies[index];
+      const providerId = rendered?.getAttribute("data-provider-id") ?? "";
+      const providerLabel = rendered
+        ?.querySelector("[data-conversation-provider-label]")
+        ?.textContent?.trim() ?? "";
+      return {
+        providerId,
+        providerLabel,
+        matchesPersistedIdentity: providerId === message.provider.id
+          && providerLabel === message.provider.label
+      };
+    });
+    nonAgentProviderAttributionCount = document.querySelectorAll(
+      '[data-message-kind]:not([data-message-kind="agent-reply"])[data-provider-id], '
+        + '[data-message-kind]:not([data-message-kind="agent-reply"]) [data-conversation-provider-label]'
+    ).length;
+    currentProviderStatusVisible = Boolean(document.querySelector(
+      '[aria-label="Background Agent 状态"][data-readiness]'
+    ));
+    requireCondition(
+      providerAttributions.length > 0
+        && providerAttributions.every((attribution) => attribution.matchesPersistedIdentity),
+      "Historical agent replies do not show their persisted Background Agent identity."
+    );
+    requireCondition(
+      nonAgentProviderAttributionCount === 0,
+      "A non-agent conversation row fabricated a Background Agent identity."
+    );
+    requireCondition(
+      currentProviderStatusVisible,
+      "Current Background Agent readiness is not visible separately from historical attribution."
     );
 
     snapshot = await skfiy.startConversationSession();
@@ -1762,6 +1807,9 @@ async function exerciseConversationContinuity(retryPrompt) {
       sessionOperations,
       navigatorVisible,
       safeRetryButtonVisible,
+      providerAttributions,
+      nonAgentProviderAttributionCount,
+      currentProviderStatusVisible,
       retryStatus,
       retryAttemptCount,
       computerUseMessageCount,
@@ -1776,6 +1824,9 @@ async function exerciseConversationContinuity(retryPrompt) {
       sessionOperations,
       navigatorVisible,
       safeRetryButtonVisible,
+      providerAttributions,
+      nonAgentProviderAttributionCount,
+      currentProviderStatusVisible,
       retryStatus,
       retryAttemptCount,
       computerUseMessageCount,

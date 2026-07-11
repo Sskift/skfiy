@@ -1120,6 +1120,104 @@ describe("App", () => {
     expect(screen.getByText("已停止")).toBeInTheDocument();
   });
 
+  it("attributes mixed historical replies to their persisted providers while the header shows the current provider", async () => {
+    const api = window.skfiy as DesktopApi;
+    api.getAssistantAgentSettings = vi.fn().mockResolvedValue(createAssistantAgentFixture("hermes"));
+    api.getConversationHistory = vi.fn().mockResolvedValue(createConversationHistoryFixture({
+      sessions: [createConversationSessionFixture({
+        id: "session-a",
+        title: "Mixed providers",
+        turns: [
+          createConversationTurnFixture({
+            id: "turn-codex",
+            messages: [
+              {
+                id: "message-user",
+                turnId: "turn-codex",
+                kind: "user-text",
+                text: "Compare the three replies.",
+                createdAt: "2026-07-11T01:30:00.000Z"
+              },
+              {
+                id: "message-codex",
+                turnId: "turn-codex",
+                kind: "agent-reply",
+                text: "Codex reply",
+                provider: { id: "codex", label: "Codex" },
+                state: "completed",
+                createdAt: "2026-07-11T01:30:10.000Z"
+              },
+              {
+                id: "message-computer-use",
+                turnId: "turn-codex",
+                kind: "computer-use-request",
+                text: "Computer Use request",
+                toolCallId: "tool-1",
+                command: "observe Finder",
+                route: "finder",
+                createdAt: "2026-07-11T01:30:20.000Z"
+              }
+            ]
+          }),
+          createConversationTurnFixture({
+            id: "turn-claude",
+            messages: [{
+              id: "message-claude",
+              turnId: "turn-claude",
+              kind: "agent-reply",
+              text: "Claude reply",
+              provider: { id: "claude-code", label: "Claude Code" },
+              state: "completed",
+              createdAt: "2026-07-11T01:31:10.000Z"
+            }]
+          }),
+          createConversationTurnFixture({
+            id: "turn-hermes",
+            messages: [{
+              id: "message-hermes",
+              turnId: "turn-hermes",
+              kind: "agent-reply",
+              text: "Hermes reply",
+              provider: { id: "hermes", label: "Hermes" },
+              state: "completed",
+              createdAt: "2026-07-11T01:32:10.000Z"
+            }]
+          })
+        ]
+      })]
+    }));
+
+    render(<App />);
+    await waitFor(() => expect(api.getConversationHistory).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByLabelText(/skfiy desktop pet/i));
+
+    const currentProviderStatus = await screen.findByRole("status", {
+      name: "Background Agent 状态"
+    });
+    expect(currentProviderStatus).toHaveTextContent("Hermes");
+    expect(currentProviderStatus).toHaveAttribute("data-readiness", "chat-ready");
+    for (const [providerId, providerLabel] of [
+      ["codex", "Codex"],
+      ["claude-code", "Claude Code"],
+      ["hermes", "Hermes"]
+    ]) {
+      const row = document.querySelector(
+        `[data-message-kind="agent-reply"][data-provider-id="${providerId}"]`
+      ) as HTMLElement | null;
+      expect(row).not.toBeNull();
+      expect(within(row as HTMLElement).getByLabelText(
+        `Background Agent identity: ${providerLabel}`
+      )).toHaveTextContent(providerLabel);
+    }
+
+    for (const row of document.querySelectorAll(
+      '[data-message-kind="user-text"], [data-message-kind="computer-use-request"]'
+    )) {
+      expect(row).not.toHaveAttribute("data-provider-id");
+      expect(within(row as HTMLElement).queryByLabelText(/Background Agent identity:/)).toBeNull();
+    }
+  });
+
   it("does not let a stale bootstrap response overwrite a newer history event", async () => {
     const api = window.skfiy as DesktopApi;
     const stale = createConversationHistoryFixture({

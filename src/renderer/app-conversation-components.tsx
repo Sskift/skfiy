@@ -401,6 +401,7 @@ export function ConversationTranscript({
           className="conversation-message-row"
           data-message-kind={message.kind}
           data-outcome={turn.status}
+          data-provider-id={message.kind === "agent-reply" ? message.provider.id : undefined}
           data-turn-id={turn.id}
           key={message.id}
         >
@@ -411,7 +412,18 @@ export function ConversationTranscript({
             aria-label={readConversationMessageAriaLabel(message)}
           >
             <div className="conversation-message-meta">
-              <strong>{readConversationMessageKindLabel(message)}</strong>
+              <span className="conversation-message-identity">
+                <strong>{readConversationMessageKindLabel(message)}</strong>
+                {message.kind === "agent-reply" ? (
+                  <span
+                    className="conversation-message-provider"
+                    data-conversation-provider-label={message.provider.label}
+                    aria-label={`Background Agent identity: ${message.provider.label}`}
+                  >
+                    {message.provider.label}
+                  </span>
+                ) : null}
+              </span>
               <time dateTime={message.createdAt}>
                 {formatConversationTimestamp(message.createdAt)}
               </time>
