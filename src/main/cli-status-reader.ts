@@ -5,7 +5,8 @@ import {
   readChromeExtensionConnectionStatus,
   readChromeNativeHostStatus,
   type ChromeExtensionConnectionStatus,
-  type ChromeNativeHostIo
+  type ChromeNativeHostIo,
+  type ChromeNativeHostStatus
 } from "./chrome-native-host.js";
 import {
   createChromeHostPolicyStatePath,
@@ -174,30 +175,37 @@ function readCliLocalFirstRunEvidence({
 export async function readNativeHostStatusForStatus(
   input: StatusReaderInput
 ): Promise<Record<string, unknown>> {
-  if (input.extensionIds.length === 0) {
-    return {
-      state: "unknown",
-      cliShimPath: input.cliShimPath,
-      extensionIds: [],
-      reason: "Pass --extension-id <id> to include Chrome Native Messaging host status."
-    };
-  }
-
   if (!input.homeDir) {
     return {
       state: "unknown",
       cliShimPath: input.cliShimPath,
       extensionIds: input.extensionIds,
-      reason: "Home directory is required to locate the Chrome Native Messaging host manifest."
+      reason: input.extensionIds.length === 0
+        ? "Pass --extension-id <id> to include Chrome Native Messaging host status."
+        : "Home directory is required to locate the Chrome Native Messaging host manifest."
     };
   }
 
   try {
+    const status = await readChromeNativeHostStatus({
+      homeDir: input.homeDir,
+      cliShimPath: input.cliShimPath,
+      extensionIds: input.extensionIds
+    });
+    if (input.extensionIds.length > 0) {
+      return { ...status };
+    }
+
+    const inferredExtensionIds = readInstalledNativeHostExtensionIds(status);
+    if (inferredExtensionIds.length === 0) {
+      return { ...status };
+    }
+
     return {
       ...await readChromeNativeHostStatus({
         homeDir: input.homeDir,
         cliShimPath: input.cliShimPath,
-        extensionIds: input.extensionIds
+        extensionIds: inferredExtensionIds
       })
     };
   } catch (error) {
@@ -208,6 +216,17 @@ export async function readNativeHostStatusForStatus(
       reason: readErrorMessage(error)
     };
   }
+}
+
+function readInstalledNativeHostExtensionIds(
+  status: ChromeNativeHostStatus
+): string[] {
+  const extensionIds = (status.installedAllowedOrigins ?? []).flatMap((origin) => {
+    const match = /^chrome-extension:\/\/([a-p]{32})\/$/u.exec(origin);
+    return match ? [match[1]] : [];
+  });
+
+  return [...new Set(extensionIds)];
 }
 
 export async function readChromeExtensionConnectionForStatus(

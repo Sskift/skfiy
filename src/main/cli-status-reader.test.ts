@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -90,19 +90,61 @@ describe("CLI status reader", () => {
     ]);
   });
 
-  it("keeps Chrome native host status unknown until an extension id is supplied", async () => {
-    const input = createStatusReaderInput({
-      rootDir: "/tmp/skfiy-status-reader-native-root",
-      homeDir: "/Users/tester",
-      extensionIds: []
-    });
+  it("discovers a missing Chrome native host without requiring an extension id", async () => {
+    const rootDir = mkdtempSync(path.join(os.tmpdir(), "skfiy-status-native-root-"));
+    const homeDir = mkdtempSync(path.join(os.tmpdir(), "skfiy-status-native-home-"));
+    try {
+      const input = createStatusReaderInput({ rootDir, homeDir, extensionIds: [] });
+      mkdirSync(path.dirname(input.cliShimPath), { recursive: true });
+      writeFileSync(input.cliShimPath, "#!/bin/sh\n");
 
-    await expect(readNativeHostStatusForStatus(input)).resolves.toEqual({
-      state: "unknown",
-      cliShimPath: input.cliShimPath,
-      extensionIds: [],
-      reason: "Pass --extension-id <id> to include Chrome Native Messaging host status."
-    });
+      await expect(readNativeHostStatusForStatus(input)).resolves.toMatchObject({
+        state: "missing",
+        cliShimPath: input.cliShimPath,
+        extensionIds: [],
+        reason: "Chrome Native Messaging host manifest is not installed."
+      });
+    } finally {
+      rmSync(rootDir, { force: true, recursive: true });
+      rmSync(homeDir, { force: true, recursive: true });
+    }
+  });
+
+  it("infers installed extension ids from the native host manifest for status parity", async () => {
+    const rootDir = mkdtempSync(path.join(os.tmpdir(), "skfiy-status-native-root-"));
+    const homeDir = mkdtempSync(path.join(os.tmpdir(), "skfiy-status-native-home-"));
+    const extensionId = "abcdefghijklmnopabcdefghijklmnop";
+    try {
+      const input = createStatusReaderInput({ rootDir, homeDir, extensionIds: [] });
+      const manifestPath = path.join(
+        homeDir,
+        "Library",
+        "Application Support",
+        "Google",
+        "Chrome",
+        "NativeMessagingHosts",
+        "com.sskift.skfiy.json"
+      );
+      mkdirSync(path.dirname(input.cliShimPath), { recursive: true });
+      mkdirSync(path.dirname(manifestPath), { recursive: true });
+      writeFileSync(input.cliShimPath, "#!/bin/sh\n");
+      writeFileSync(manifestPath, JSON.stringify({
+        name: "com.sskift.skfiy",
+        description: "skfiy desktop Computer Use bridge",
+        path: input.cliShimPath,
+        type: "stdio",
+        allowed_origins: [`chrome-extension://${extensionId}/`]
+      }));
+
+      await expect(readNativeHostStatusForStatus(input)).resolves.toMatchObject({
+        state: "installed",
+        extensionIds: [extensionId],
+        installedAllowedOrigins: [`chrome-extension://${extensionId}/`]
+      });
+    } finally {
+      rmSync(rootDir, { force: true, recursive: true });
+      rmSync(homeDir, { force: true, recursive: true });
+    }
   });
 
   it("returns an invalid host-policy fallback when policy state cannot be read", async () => {
