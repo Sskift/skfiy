@@ -233,6 +233,25 @@ started. That retry is request-deduplicated, runs only the original Background
 Agent provider, and cannot enter the Computer Use planner or execution path.
 Local history remains readable when the selected provider is offline.
 
+## Turn-Scoped Browser Context
+
+The pet composer owns Browser Context as an explicit source for the next turn.
+Open the source control and choose **Refresh** to discover eligible Chrome tabs;
+the selected tab, title, host, freshness, and typed state remain visible before
+sending. A bounded preview shows only included metadata categories, counts, and
+the visible-text character count. It never renders page text, form values,
+request ids, URL paths, or query data.
+
+Only a fresh `ready` observation from the selected HTTP(S) tab is attached to
+the Background Agent, and it is consumed once when that turn begins. Pause,
+stale, partial, blocked, disconnected, and provider-only retry paths do not
+attach or reuse it. **Clear** removes the pending source for the current turn;
+**Disconnect** also drops the discovered tab list. Host policy, Chrome site
+access, content-script, internal-page, and file-page blockers remain separate
+typed states with their own recovery guidance. Screenshot availability is shown
+as an independent per-tab capability, so missing Chrome capture permission does
+not incorrectly block bounded text context.
+
 ## Safety Model
 
 skfiy treats each Computer Use turn as permissioned app control, with

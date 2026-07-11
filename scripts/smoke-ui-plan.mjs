@@ -143,6 +143,10 @@ export function classifyUiSmokeEvidence(evidence) {
     return "missing-pet-skin-experience";
   }
 
+  if (!hasBrowserContextSourceEvidence(evidence.browserContextSource)) {
+    return "missing-browser-context-source";
+  }
+
   if (hasBlockedDesktopSessionEvidence(evidence.desktopSessionDiagnostics)) {
     return "desktop-session-blocked";
   }
@@ -382,6 +386,31 @@ function hasPetSkinExperienceEvidence(value) {
     && value.installedOptionPreserved === true
     && value.localOnlyNoticeVisible === true
     && value.controlsFocusable === true;
+}
+
+function hasBrowserContextSourceEvidence(value) {
+  const requiredActions = [
+    "刷新 Browser Context",
+    "暂停 Browser Context",
+    "清除当前轮 Browser Context",
+    "断开 Browser Context"
+  ];
+
+  return value?.result === "passed"
+    && value.source === "renderer-browser-context-source-product-path"
+    && value.visible === true
+    && value.expanded === true
+    && value.state === "disconnected"
+    && value.freshness === "unknown"
+    && value.dataReady === false
+    && value.readyClaimVisible === false
+    && value.rawContextVisible === false
+    && Array.isArray(value.actionLabels)
+    && requiredActions.every((label) => value.actionLabels.includes(label))
+    && value.pauseDisabled === true
+    && value.clearDisabled === true
+    && value.disconnectDisabled === true
+    && value.tabListVisible === true;
 }
 
 function hasVisiblePetEdgeChecks(edgeChecks) {

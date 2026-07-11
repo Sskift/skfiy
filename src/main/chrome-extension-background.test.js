@@ -934,7 +934,13 @@ describe("Chrome extension background page routing", () => {
             host: "allowed.example",
             scheme: "https:",
             state: "eligible",
-            eligible: true
+            eligible: true,
+            screenshot: {
+              state: "blocked",
+              code: "chrome_capture_permission_missing",
+              reason: expect.stringContaining("visible-tab capture"),
+              nextAction: expect.stringContaining("capture permission")
+            }
           }),
           expect.objectContaining({
             id: 42,
@@ -1682,6 +1688,8 @@ describe("Chrome extension background policy sync", () => {
       schemaVersion: 1,
       title: "skfiy observe smoke",
       url: LOCALHOST_TEST_URL,
+      host: LOCALHOST_TEST_HOST,
+      observedAt: "2026-07-12T08:00:00.000Z",
       visibleText: "skfiy observe live smoke compiled binary path"
     };
     const mock = await loadLocalhostWakeBackground([
@@ -1690,6 +1698,19 @@ describe("Chrome extension background policy sync", () => {
       wakeUrl,
       grantedOrigins: LOCALHOST_CAPTURE_ACCESS,
       pageObserveSnapshot
+    });
+    mockTabsGet(mock, {
+      42: {
+        id: 42,
+        windowId: 7,
+        title: pageObserveSnapshot.title,
+        url: LOCALHOST_TEST_URL
+      },
+      99: {
+        id: 99,
+        windowId: 7,
+        url: wakeUrl
+      }
     });
 
     await dispatchWakeUrlAndWaitForPostedMessages(mock, wakeUrl);
@@ -1701,10 +1722,371 @@ describe("Chrome extension background policy sync", () => {
         payload: expect.objectContaining({
           source: "popup_wake",
           targetTabId: 42,
-          pageObservation: pageObserveSnapshot
+          pageObservation: {
+            ...pageObserveSnapshot,
+            result: "passed",
+            state: "ready",
+            requestId: expect.any(String),
+            tabId: 42,
+            windowId: 7,
+            url: LOCALHOST_TEST_URL,
+            host: LOCALHOST_TEST_HOST,
+            title: pageObserveSnapshot.title
+          }
         })
       })
     ]);
+    expect(mock.postedMessages[0].requestId).toBe(
+      mock.postedMessages[0].payload.pageObservation.requestId
+    );
+  });
+
+  it("sends bounded typed evidence when the requested observation target no longer exists", async () => {
+    const requestId = "observe-target-missing";
+    const mock = createChromeMock([
+      createPageObserveResponse()
+    ]);
+    storeLocalhostHostPolicy(mock);
+    mockTabsGet(mock, {});
+    await loadBackground(mock);
+
+    const { sendResponse } = sendPageControlWake(mock, {
+      wakeId: "observe-target-missing-wake",
+      requestId,
+      targetTabId: 42,
+      wakeAction: "observe"
+    });
+
+    await waitForPageControlWakeExecuted(sendResponse, requestId);
+    expect(mock.postedMessages).toEqual([
+      expect.objectContaining({
+        type: PAGE_OBSERVE,
+        requestId,
+        payload: expect.objectContaining({
+          targetTabId: 42,
+          pageObservation: expect.objectContaining({
+            result: "blocked",
+            state: "blocked",
+            requestId,
+            observedAt: expect.any(String),
+            targetTabId: 42,
+            code: "target_tab_unavailable"
+          })
+        })
+      })
+    ]);
+    expect(mock.postedMessages[0].payload.pageObservation).not.toHaveProperty("visibleText");
+    expect(mock.postedMessages[0].payload.pageObservation).not.toHaveProperty("forms");
+    expect(mock.postedMessages[0].payload.pageObservation).not.toHaveProperty("interactiveElements");
+    expectNoPageControlExecution(mock);
+  });
+
+  it("blocks a routed observation when its content snapshot belongs to a different page", async () => {
+    const requestId = "observe-identity-mismatch";
+    const pageObserveSnapshot = {
+      schemaVersion: 1,
+      title: "Wrong page",
+      url: "https://other.example/private?token=secret",
+      host: "other.example",
+      observedAt: "2026-07-12T08:00:00.000Z",
+      visibleText: "must never leave the extension after identity mismatch",
+      forms: [{ id: "private-form" }],
+      interactiveElements: [{ id: "private-button" }]
+    };
+    const mock = await loadLocalhostWakeBackground([
+      createPageObserveResponse()
+    ], {
+      grantedOrigins: LOCALHOST_PAGE_ACCESS,
+      pageObserveSnapshot
+    });
+    mockLocalhostTargetTab(mock);
+
+    const { sendResponse } = sendPageControlWake(mock, {
+      wakeId: "observe-identity-mismatch-wake",
+      requestId,
+      targetTabId: 42,
+      wakeAction: "observe"
+    });
+
+    await waitForPageControlWakeExecuted(sendResponse, requestId);
+    expect(mock.postedMessages).toHaveLength(1);
+    expect(mock.postedMessages[0]).toMatchObject({
+      type: PAGE_OBSERVE,
+      requestId,
+      payload: {
+        source: "popup_wake",
+        targetTabId: 42,
+        pageObservation: {
+          result: "blocked",
+          state: "blocked",
+          requestId,
+          observedAt: expect.any(String),
+          targetTabId: 42,
+          tabId: 42,
+          windowId: 7,
+          host: LOCALHOST_TEST_HOST,
+          url: LOCALHOST_TEST_URL,
+          code: "target_tab_identity_mismatch"
+        }
+      }
+    });
+    expect(mock.postedMessages[0].payload.pageObservation).not.toHaveProperty("visibleText");
+    expect(mock.postedMessages[0].payload.pageObservation).not.toHaveProperty("forms");
+    expect(mock.postedMessages[0].payload.pageObservation).not.toHaveProperty("interactiveElements");
+  });
+
+  it("keeps a same-tab observation valid when only the page title changes during capture", async () => {
+    const requestId = "observe-dynamic-title";
+    const pageObserveSnapshot = {
+      schemaVersion: 1,
+      title: "Queue (1)",
+      url: LOCALHOST_TEST_URL,
+      host: LOCALHOST_TEST_HOST,
+      observedAt: "2026-07-12T08:00:00.000Z",
+      visibleText: "Bounded same-page text"
+    };
+    const mock = await loadLocalhostWakeBackground([
+      createPageObserveResponse()
+    ], {
+      grantedOrigins: LOCALHOST_PAGE_ACCESS,
+      pageObserveSnapshot
+    });
+    mockTabsGet(mock, {
+      42: {
+        id: 42,
+        windowId: 7,
+        title: "Queue (2)",
+        url: LOCALHOST_TEST_URL
+      }
+    });
+
+    const { sendResponse } = sendPageControlWake(mock, {
+      wakeId: "observe-dynamic-title-wake",
+      requestId,
+      targetTabId: 42,
+      wakeAction: "observe"
+    });
+
+    await waitForPageControlWakeExecuted(sendResponse, requestId);
+    expect(mock.postedMessages[0]).toMatchObject({
+      payload: {
+        pageObservation: expect.objectContaining({
+          result: "passed",
+          state: "ready",
+          requestId,
+          tabId: 42,
+          title: "Queue (2)",
+          visibleText: "Bounded same-page text"
+        })
+      }
+    });
+  });
+
+  it("does not substitute native heartbeat time for a missing snapshot capture time", async () => {
+    const requestId = "observe-missing-capture-time";
+    const pageObserveSnapshot = {
+      schemaVersion: 1,
+      url: LOCALHOST_TEST_URL,
+      host: LOCALHOST_TEST_HOST,
+      visibleText: "must not become fresh from the later native heartbeat"
+    };
+    const mock = await loadLocalhostWakeBackground([
+      createPageObserveResponse()
+    ], {
+      grantedOrigins: LOCALHOST_PAGE_ACCESS,
+      pageObserveSnapshot
+    });
+    mockLocalhostTargetTab(mock);
+
+    const { sendResponse } = sendPageControlWake(mock, {
+      wakeId: "observe-missing-capture-time-wake",
+      requestId,
+      targetTabId: 42,
+      wakeAction: "observe"
+    });
+
+    await waitForPageControlWakeExecuted(sendResponse, requestId);
+    expect(mock.postedMessages[0]).toMatchObject({
+      type: PAGE_OBSERVE,
+      requestId,
+      payload: {
+        pageObservation: expect.objectContaining({
+          result: "blocked",
+          state: "blocked",
+          code: "page_observation_timestamp_missing",
+          requestId,
+          targetTabId: 42
+        })
+      }
+    });
+    expect(mock.postedMessages[0].payload.pageObservation).not.toHaveProperty("visibleText");
+  });
+
+  it.each(["sensitive-paused", "needs_confirmation"])(
+    "keeps %s page observations blocked and strips their page payload",
+    async (pageControlState) => {
+      const requestId = `observe-${pageControlState}`;
+      const pageObserveSnapshot = {
+        schemaVersion: 1,
+        url: LOCALHOST_TEST_URL,
+        host: LOCALHOST_TEST_HOST,
+        title: "Sensitive form",
+        observedAt: "2026-07-12T08:00:00.000Z",
+        visibleText: "password=private-page-secret",
+        forms: [{ value: "private-form-value" }],
+        interactiveElements: [{ label: "Submit secret" }],
+        pageControl: {
+          state: pageControlState,
+          reason: "Sensitive page confirmation is required.",
+          nextAction: "confirm_sensitive_page",
+          sensitivePause: { active: true, reason: "Sensitive form detected." }
+        }
+      };
+      const mock = await loadLocalhostWakeBackground([
+        createPageObserveResponse()
+      ], {
+        grantedOrigins: LOCALHOST_PAGE_ACCESS,
+        pageObserveSnapshot
+      });
+      mockLocalhostTargetTab(mock);
+
+      const { sendResponse } = sendPageControlWake(mock, {
+        wakeId: `${requestId}-wake`,
+        requestId,
+        targetTabId: 42,
+        wakeAction: "observe"
+      });
+
+      await waitForPageControlWakeExecuted(sendResponse, requestId);
+      expect(mock.postedMessages[0]).toMatchObject({
+        type: PAGE_OBSERVE,
+        requestId,
+        payload: {
+          pageObservation: expect.objectContaining({
+            result: "blocked",
+            state: "blocked",
+            code: "sensitive-paused",
+            requestId,
+            targetTabId: 42
+          })
+        }
+      });
+      expect(mock.postedMessages[0].payload.pageObservation).not.toHaveProperty("visibleText");
+      expect(mock.postedMessages[0].payload.pageObservation).not.toHaveProperty("forms");
+      expect(mock.postedMessages[0].payload.pageObservation).not.toHaveProperty("interactiveElements");
+      expect(JSON.stringify(mock.postedMessages[0])).not.toContain("private-page-secret");
+      expect(JSON.stringify(mock.postedMessages[0])).not.toContain("private-form-value");
+    }
+  );
+
+  it.each([
+    {
+      name: "internal Chrome pages",
+      tab: { id: 42, windowId: 7, title: "Settings", url: "chrome://settings/" },
+      policy: {},
+      grantedOrigins: [],
+      code: "internal_chrome_page"
+    },
+    {
+      name: "file pages",
+      tab: { id: 42, windowId: 7, title: "Private file", url: "file:///Users/tester/private.html" },
+      policy: {},
+      grantedOrigins: [],
+      code: "file_url_not_supported"
+    },
+    {
+      name: "host-policy denials",
+      tab: { id: 42, windowId: 7, title: "Blocked", url: "https://blocked.example/private" },
+      policy: { blockedHosts: ["blocked.example"] },
+      grantedOrigins: ["https://blocked.example/*"],
+      code: "blocked_by_host_policy"
+    },
+    {
+      name: "missing Chrome site access",
+      tab: createAllowedExampleTab(),
+      policy: { allowedHosts: [ALLOWED_EXAMPLE_HOST] },
+      grantedOrigins: [],
+      code: "blocked_by_chrome_host_permission",
+      permissionCode: "chrome_host_permission_missing"
+    }
+  ])("keeps $name as a distinct bounded observation blocker", async ({ tab, policy, grantedOrigins, code, permissionCode }) => {
+    const requestId = `observe-${code}`;
+    const mock = createChromeMock([
+      createPageObserveResponse()
+    ], {
+      grantedOrigins
+    });
+    storeHostPolicy(mock, policy);
+    mockTabsGet(mock, { 42: tab });
+    await loadBackground(mock);
+
+    const { sendResponse } = sendPageControlWake(mock, {
+      wakeId: `${requestId}-wake`,
+      requestId,
+      targetTabId: 42,
+      wakeAction: "observe"
+    });
+
+    await waitForPageControlWakeExecuted(sendResponse, requestId);
+    expect(mock.postedMessages).toHaveLength(1);
+    expect(mock.postedMessages[0]).toMatchObject({
+      type: PAGE_OBSERVE,
+      requestId,
+      payload: {
+        targetTabId: 42,
+        pageObservation: expect.objectContaining({
+          result: "blocked",
+          state: "blocked",
+          requestId,
+          observedAt: expect.any(String),
+          targetTabId: 42,
+          tabId: 42,
+          windowId: 7,
+          code,
+          ...(permissionCode ? { permissionCode } : {})
+        })
+      }
+    });
+    expect(mock.postedMessages[0].payload.pageObservation).not.toHaveProperty("visibleText");
+    expect(mock.postedMessages[0].payload.pageObservation).not.toHaveProperty("forms");
+    expect(mock.postedMessages[0].payload.pageObservation).not.toHaveProperty("interactiveElements");
+  });
+
+  it("keeps content-script failures distinct from target and policy blockers", async () => {
+    const requestId = "observe-content-script-missing";
+    const mock = createChromeMock([
+      createPageObserveResponse()
+    ], {
+      grantedOrigins: LOCALHOST_PAGE_ACCESS
+    });
+    storeLocalhostHostPolicy(mock);
+    mockLocalhostTargetTab(mock);
+    mock.chrome.tabs.sendMessage.mockRejectedValueOnce(new Error("Could not establish connection. Receiving end does not exist."));
+    await loadBackground(mock);
+
+    const { sendResponse } = sendPageControlWake(mock, {
+      wakeId: "observe-content-script-missing-wake",
+      requestId,
+      targetTabId: 42,
+      wakeAction: "observe"
+    });
+
+    await waitForPageControlWakeExecuted(sendResponse, requestId);
+    expect(mock.postedMessages).toHaveLength(1);
+    expect(mock.postedMessages[0]).toMatchObject({
+      type: PAGE_OBSERVE,
+      requestId,
+      payload: {
+        pageObservation: expect.objectContaining({
+          result: "blocked",
+          state: "blocked",
+          code: "content_script_not_loaded",
+          requestId,
+          targetTabId: 42
+        })
+      }
+    });
+    expect(mock.postedMessages[0].payload.pageObservation).not.toHaveProperty("visibleText");
   });
 
   it("routes screenshot and action wake URLs through bounded native heartbeats", async () => {

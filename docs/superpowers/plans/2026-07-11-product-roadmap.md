@@ -252,6 +252,9 @@ Status: in progress after the daily-companion control path.
 
 ### 2.1 Browser Context Source Control
 
+Status: implementation complete; packaged UI and Chrome acceptance smoke
+pending.
+
 Features:
 
 - Show the selected Chrome tab, title, host, freshness, and context state.
@@ -604,7 +607,9 @@ Unless a product blocker changes priority, execute feature cuts in this order:
    APIs.
 2. **Implementation complete; packaged UI smoke pending:** Local conversation
    session navigation and safe retry semantics.
-3. Browser Context source, freshness, pause, and explicit tab targeting.
+3. **Implementation complete; packaged UI and Chrome acceptance smoke
+   pending:** Browser Context source, freshness, pause, and explicit tab
+   targeting.
 4. Compact Computer Use plan preview with unified approval, stop, completion,
    and replay states.
 5. Finder preview, collision policy, partial-result reporting, and verification.

@@ -254,6 +254,7 @@ function capturePageSnapshot() {
     url: location.href,
     host: location.host,
     title: document.title,
+    observedAt: new Date().toISOString(),
     visibleText: textOf(document.body?.innerText).slice(0, 20000),
     forms,
     interactiveElements,

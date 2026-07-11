@@ -40,6 +40,7 @@ const MAX_CONVERSATION_ID_LENGTH = 200;
 const MAX_CONVERSATION_TITLE_LENGTH = 120;
 const MAX_TASK_CONTROL_ID_LENGTH = 160;
 const MAX_MEASURED_PANEL_DIMENSION = 4_096;
+const MAX_CHROME_TAB_ID = 2_147_483_647;
 
 export type RunCommandRequest =
   | {
@@ -54,6 +55,15 @@ export type RunCommandRequest =
 
 export function readMode(value: unknown): ManualMode {
   return value === "quiet" || value === "active" ? value : "active";
+}
+
+export function readBrowserContextTabId(value: unknown): number | undefined {
+  return typeof value === "number"
+    && Number.isInteger(value)
+    && value > 0
+    && value <= MAX_CHROME_TAB_ID
+    ? value
+    : undefined;
 }
 
 export function readRunCommandRequest(command: unknown, options: unknown): RunCommandRequest {

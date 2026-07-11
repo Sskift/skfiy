@@ -120,6 +120,42 @@ describe("CLI product smoke script", () => {
     expect(productSource).toContain("assertSafeCliSmokeScratchPath(options);");
   });
 
+  it("uses fresh attributed Browser Context fixtures in real prompt contracts", () => {
+    const productSource = readFileSync(
+      path.join(process.cwd(), "scripts/smoke-cli-product.mjs"),
+      "utf8"
+    );
+    const realContractStart = productSource.indexOf("async function collectRealBrowserContextContract() {");
+    const realContractEnd = productSource.indexOf(
+      "async function collectRepeatedConversationLearningContract() {",
+      realContractStart
+    );
+    const realContractSource = productSource.slice(realContractStart, realContractEnd);
+    const providerContractStart = productSource.indexOf("async function collectProviderPromptContract() {");
+    const providerContractEnd = productSource.indexOf(
+      "function createProviderPromptContract(",
+      providerContractStart
+    );
+    const providerContractSource = productSource.slice(providerContractStart, providerContractEnd);
+
+    expect(realContractStart).toBeGreaterThanOrEqual(0);
+    expect(realContractEnd).toBeGreaterThan(realContractStart);
+    expect(realContractSource).toMatch(/pageObservation:\s*\{\s*result: "passed",\s*state: "ready",\s*requestId:/u);
+    expect(realContractSource).toContain("targetTabId: 42");
+    expect(realContractSource).toContain("tabId: 42");
+    expect(realContractSource).toContain("windowId: 7");
+    expect(realContractSource).toContain('host: "example.test"');
+    expect(realContractSource).toContain('observedAt: "2026-06-24T08:09:59.000Z"');
+    expect(realContractSource).toMatch(/createBrowserPageContextFromConnection\(connection,\s*\{\s*generatedAt: "2026-06-24T08:10:00.000Z",\s*targetTabId: 42\s*\}\)/u);
+
+    expect(providerContractStart).toBeGreaterThanOrEqual(0);
+    expect(providerContractEnd).toBeGreaterThan(providerContractStart);
+    expect(providerContractSource).toContain("tabId: 42");
+    expect(providerContractSource).toContain("windowId: 7");
+    expect(providerContractSource).toContain('requestId: "provider-prompt-contract-observation"');
+    expect(providerContractSource).toContain('host: "example.test"');
+  });
+
   it("classifies CLI smoke evidence only when built binary commands are stable and isolated", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-cli-plan.mjs");
     const {
@@ -237,6 +273,27 @@ describe("CLI product smoke script", () => {
       realBrowserContextContract: {
         ...createPassingRealBrowserContextContract(),
         promptIncludesVisibleText: false
+      }
+    })).toBe("failed");
+    expect(classifyCliSmokeEvidence({
+      ...passedEvidence,
+      realBrowserContextContract: {
+        ...createPassingRealBrowserContextContract(),
+        contextIdentityMatched: false
+      }
+    })).toBe("failed");
+    expect(classifyCliSmokeEvidence({
+      ...passedEvidence,
+      realBrowserContextContract: {
+        ...createPassingRealBrowserContextContract(),
+        contextObservedAtMatched: false
+      }
+    })).toBe("failed");
+    expect(classifyCliSmokeEvidence({
+      ...passedEvidence,
+      realBrowserContextContract: {
+        ...createPassingRealBrowserContextContract(),
+        contextAgeSeconds: 301
       }
     })).toBe("failed");
     expect(classifyCliSmokeEvidence({
@@ -865,6 +922,9 @@ function createPassingRealBrowserContextContract() {
     responseMessage: "我看到当前 Chrome 页面。",
     connectionState: "connected",
     contextState: "ready",
+    contextIdentityMatched: true,
+    contextObservedAtMatched: true,
+    contextAgeSeconds: 1,
     contextUrl: "https://example.test/skfiy-browser-context",
     promptIncludesCurrentChromePage: true,
     promptIncludesUrl: true,

@@ -2,6 +2,7 @@ import type { DesktopApi } from "./app-types";
 import { DEFAULT_PET_SKIN_ID } from "./pet-atlas";
 import { createFirstRunReadinessSnapshot } from "../shared/first-run-readiness";
 import { createEmptyConversationHistorySnapshot } from "./app-conversation-state";
+import type { BrowserContextSourceSnapshot } from "../shared/browser-context-source";
 import {
   UNKNOWN_DESKTOP_SESSION_DIAGNOSTICS,
   UNKNOWN_PERMISSIONS
@@ -38,6 +39,14 @@ const DEFAULT_AUTOMATION_MONITOR_SNAPSHOT = {
   monitors: []
 };
 
+function createDisconnectedBrowserContextSource(): BrowserContextSourceSnapshot {
+  return {
+    state: "disconnected",
+    tabs: [],
+    freshness: { state: "unknown" }
+  };
+}
+
 export const fallbackDesktopApi: DesktopApi = {
   runCommand: async () => undefined,
   approveTask: async () => undefined,
@@ -66,6 +75,13 @@ export const fallbackDesktopApi: DesktopApi = {
   getAssistantAgentSettings: async () => DEFAULT_ASSISTANT_AGENT_SETTINGS_RESPONSE,
   setAssistantAgentSettings: async (update) =>
     reduceAssistantAgentSettingsResponse(DEFAULT_ASSISTANT_AGENT_SETTINGS_RESPONSE, update),
+  getBrowserContextSource: async () => createDisconnectedBrowserContextSource(),
+  refreshBrowserContextSource: async () => createDisconnectedBrowserContextSource(),
+  selectBrowserContextTab: async () => createDisconnectedBrowserContextSource(),
+  pauseBrowserContextSource: async () => createDisconnectedBrowserContextSource(),
+  resumeBrowserContextSource: async () => createDisconnectedBrowserContextSource(),
+  clearBrowserContextSource: async () => createDisconnectedBrowserContextSource(),
+  disconnectBrowserContextSource: async () => createDisconnectedBrowserContextSource(),
   getFirstRunReadiness: async () => createFirstRunReadinessSnapshot({}),
   testBackgroundAgent: async () => createFirstRunReadinessSnapshot({}),
   testFinderAutomation: async () => createFirstRunReadinessSnapshot({}),
@@ -127,7 +143,8 @@ export const fallbackDesktopApi: DesktopApi = {
   onPetWindowLayoutInvalidated: () => () => undefined,
   onStopTurnHotkey: () => () => undefined,
   onTaskEvent: () => () => undefined,
-  onConversationHistoryChanged: () => () => undefined
+  onConversationHistoryChanged: () => () => undefined,
+  onBrowserContextSourceChanged: () => () => undefined
 };
 
 export function getDesktopApi(): DesktopApi {

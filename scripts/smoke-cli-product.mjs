@@ -126,6 +126,10 @@ async function collectProviderPromptContract() {
   const { searchSessionMemory } = await import(pathToFileURL(sessionModulePath).href);
   const browserPageContext = {
     state: "ready",
+    tabId: 42,
+    windowId: 7,
+    requestId: "provider-prompt-contract-observation",
+    host: "example.test",
     url: "https://example.test/skfiy-provider-contract",
     title: "skfiy provider contract",
     visibleText: "Provider contract page with bounded browser context.",
@@ -369,7 +373,15 @@ async function collectRealBrowserContextContract() {
     state: "connected",
     liveConnection: "connected",
     observedAt: "2026-06-24T08:10:00.000Z",
+    requestId: "real-browser-context-observation",
     pageObservation: {
+      result: "passed",
+      state: "ready",
+      requestId: "real-browser-context-observation",
+      targetTabId: 42,
+      tabId: 42,
+      windowId: 7,
+      host: "example.test",
       url: "https://example.test/skfiy-browser-context",
       title: "skfiy Browser Context Contract",
       visibleText: "Browser context visible text from a ready Chrome pageControl observation.",
@@ -382,7 +394,10 @@ async function collectRealBrowserContextContract() {
       }
     }
   };
-  const browserPageContext = createBrowserPageContextFromConnection(connection);
+  const browserPageContext = createBrowserPageContextFromConnection(connection, {
+    generatedAt: "2026-06-24T08:10:00.000Z",
+    targetTabId: 42
+  });
   const userInput = "总结当前网页上下文。";
   let capturedCommand = "";
   let capturedArgs = [];
@@ -418,10 +433,19 @@ async function collectRealBrowserContextContract() {
   const browserContextIndex = prompt.indexOf("Current Chrome page");
   const userIndex = prompt.indexOf(`User: ${userInput}`);
   const tokenLeakDetected = hasTokenLeak([JSON.stringify(browserPageContext), prompt]);
+  const contextIdentityMatched = browserPageContext.tabId === 42
+    && browserPageContext.windowId === 7
+    && browserPageContext.host === "example.test"
+    && browserPageContext.requestId === connection.pageObservation.requestId;
+  const contextObservedAtMatched = browserPageContext.observedAt
+    === connection.pageObservation.observedAt;
   const result = turn.status === "completed"
     && turn.providerLabel === "Codex"
     && turn.message === "我看到当前 Chrome 页面。"
     && browserPageContext.state === "ready"
+    && contextIdentityMatched
+    && contextObservedAtMatched
+    && browserPageContext.ageSeconds === 1
     && prompt.includes("Current Chrome page")
     && prompt.includes("https://example.test/skfiy-browser-context")
     && prompt.includes("skfiy Browser Context Contract")
@@ -442,6 +466,9 @@ async function collectRealBrowserContextContract() {
     commandBasename: path.basename(capturedCommand),
     connectionState: connection.state,
     contextState: browserPageContext.state,
+    contextIdentityMatched,
+    contextObservedAtMatched,
+    contextAgeSeconds: browserPageContext.ageSeconds,
     contextUrl: browserPageContext.url,
     promptIncludesCurrentChromePage: prompt.includes("Current Chrome page"),
     promptIncludesUrl: prompt.includes("https://example.test/skfiy-browser-context"),

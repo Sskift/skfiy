@@ -20,6 +20,7 @@ export interface BrowserReadinessEvidence {
 
 type ReadConnectionStatus = (input: {
   homeDir: string;
+  generatedAt?: string;
 }) => Promise<ChromeExtensionConnectionStatus>;
 
 type ReadNativeHostStatus = (input: {
@@ -40,17 +41,19 @@ type NativeHostReadinessEvidence = Omit<
 export async function readBrowserReadinessEvidence({
   homeDir,
   cliShimPath,
+  generatedAt = new Date().toISOString(),
   readConnectionStatus = readChromeExtensionConnectionStatus,
   readNativeHostStatus: readNativeHost = readChromeNativeHostStatus
 }: {
   homeDir: string;
   cliShimPath: string;
+  generatedAt?: string;
   readConnectionStatus?: ReadConnectionStatus;
   readNativeHostStatus?: ReadNativeHostStatus;
 }): Promise<BrowserReadinessEvidence> {
   let connection: ChromeExtensionConnectionStatus;
   try {
-    connection = await readConnectionStatus({ homeDir });
+    connection = await readConnectionStatus({ homeDir, generatedAt });
   } catch {
     connection = {
       state: "unknown",
@@ -79,7 +82,7 @@ export async function readBrowserReadinessEvidence({
     }
   }
 
-  const context = createBrowserPageContextFromConnection(connection);
+  const context = createBrowserPageContextFromConnection(connection, { generatedAt });
   const nativeBlocker = readNativeHostBlocker(nativeHost.state);
   if (nativeBlocker) {
     return {

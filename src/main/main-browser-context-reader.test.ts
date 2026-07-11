@@ -12,11 +12,18 @@ describe("main Browser Context reader", () => {
       state: "connected",
       liveConnection: "connected",
       path: "/tmp/skfiy/chrome-connection.json",
-      observedAt: "2026-07-07T00:00:00.000Z",
+      observedAt: "2026-07-07T00:00:02.000Z",
+      requestId: "observe-current",
       pageControl: {
         state: "ready"
       },
       pageObservation: {
+        result: "passed",
+        state: "ready",
+        requestId: "observe-current",
+        tabId: 42,
+        windowId: 7,
+        host: "example.test",
         url: "https://example.test/current",
         title: "Current tab",
         visibleText: "Visible page text",
@@ -27,18 +34,60 @@ describe("main Browser Context reader", () => {
 
     await expect(readLatestBrowserPageContext({
       homeDir: "/Users/tester",
-      readConnectionStatus: async ({ homeDir }) => {
-        calls.push(homeDir);
+      generatedAt: "2026-07-07T00:00:02.000Z",
+      targetTabId: 42,
+      readConnectionStatus: async ({ homeDir, generatedAt }) => {
+        calls.push(`${homeDir}:${generatedAt}`);
         return connection;
       }
     })).resolves.toEqual({
       state: "ready",
+      tabId: 42,
+      windowId: 7,
+      requestId: "observe-current",
+      host: "example.test",
       url: "https://example.test/current",
       title: "Current tab",
       visibleText: "Visible page text",
-      observedAt: "2026-07-07T00:00:01.000Z"
+      observedAt: "2026-07-07T00:00:01.000Z",
+      ageSeconds: 1,
+      metadata: {
+        categories: ["title", "url", "visible_text"]
+      }
     });
-    expect(calls).toEqual(["/Users/tester"]);
+    expect(calls).toEqual(["/Users/tester:2026-07-07T00:00:02.000Z"]);
+  });
+
+  it("uses an injected clock to expire page evidence independently from connection status", async () => {
+    await expect(readLatestBrowserPageContext({
+      homeDir: "/Users/tester",
+      now: () => new Date("2026-07-07T00:10:00.000Z"),
+      readConnectionStatus: async () => ({
+        state: "connected",
+        liveConnection: "connected",
+        path: "/tmp/skfiy/chrome-connection.json",
+        observedAt: "2026-07-07T00:10:00.000Z",
+        latestCommand: {
+          observedAt: "2026-07-07T00:00:00.000Z",
+          messageType: "skfiy.page.observe",
+          requestId: "observe-old",
+          pageObservation: {
+            result: "passed",
+            state: "ready",
+            requestId: "observe-old",
+            observedAt: "2026-07-07T00:00:00.000Z",
+            tabId: 42,
+            windowId: 7,
+            host: "example.test",
+            url: "https://example.test/old",
+            visibleText: "Old private text"
+          }
+        }
+      })
+    })).resolves.toMatchObject({
+      state: "stale",
+      observedAt: "2026-07-07T00:00:00.000Z"
+    });
   });
 
   it("maps Browser Context read failures to the unavailable fallback", async () => {

@@ -57,6 +57,13 @@ export type ChromeExtensionPageControlInvoker = (
 
 export type ChromeExtensionTabState = "eligible" | "blocked";
 
+export interface ChromeExtensionTabScreenshotSummary {
+  state: "available" | "blocked" | "unknown";
+  code?: string;
+  reason?: string;
+  nextAction?: string;
+}
+
 export interface ChromeExtensionTabSummary {
   id?: number;
   windowId?: number;
@@ -69,6 +76,7 @@ export interface ChromeExtensionTabSummary {
   eligible: boolean;
   blocker?: string;
   nextAction?: string;
+  screenshot?: ChromeExtensionTabScreenshotSummary;
 }
 
 export interface ChromeExtensionTabDiscoveryInput {
@@ -449,9 +457,32 @@ function readTabSummaries(pageTabs: Record<string, unknown> | undefined): Chrome
       state,
       eligible: tab.eligible === true,
       ...(typeof tab.blocker === "string" ? { blocker: tab.blocker } : {}),
-      ...(typeof tab.nextAction === "string" ? { nextAction: tab.nextAction } : {})
+      ...(typeof tab.nextAction === "string" ? { nextAction: tab.nextAction } : {}),
+      ...(readTabScreenshotSummary(tab.screenshot)
+        ? { screenshot: readTabScreenshotSummary(tab.screenshot) }
+        : {})
     }];
   });
+}
+
+function readTabScreenshotSummary(value: unknown): ChromeExtensionTabScreenshotSummary | undefined {
+  const screenshot = readRecord(value);
+  if (
+    !screenshot
+    || (
+      screenshot.state !== "available"
+      && screenshot.state !== "blocked"
+      && screenshot.state !== "unknown"
+    )
+  ) {
+    return undefined;
+  }
+  return {
+    state: screenshot.state,
+    ...(typeof screenshot.code === "string" ? { code: screenshot.code } : {}),
+    ...(typeof screenshot.reason === "string" ? { reason: screenshot.reason } : {}),
+    ...(typeof screenshot.nextAction === "string" ? { nextAction: screenshot.nextAction } : {})
+  };
 }
 
 async function readFallbackTabs(tabLister: ChromeTabLister): Promise<ChromeExtensionTabSummary[]> {
@@ -529,7 +560,13 @@ function summarizeAppleEventsTab(tab: ChromeAppleEventsTab): ChromeExtensionTabS
     return {
       ...base,
       state: "eligible",
-      eligible: true
+      eligible: true,
+      screenshot: {
+        state: "unknown",
+        code: "chrome_capture_permission_unknown",
+        reason: "Chrome screenshot permission was not verified by extension tab discovery.",
+        nextAction: "Refresh tabs through the skfiy extension before relying on screenshot fallback."
+      }
     };
   }
   if (parsed.scheme === "chrome") {

@@ -832,7 +832,13 @@ describe("Chrome extension page control invoker", () => {
                 host: "allowed.example",
                 scheme: "https:",
                 state: "eligible",
-                eligible: true
+                eligible: true,
+                screenshot: {
+                  state: "blocked",
+                  code: "chrome_capture_permission_missing",
+                  reason: "Chrome visible-tab capture permission is missing.",
+                  nextAction: "Grant Chrome capture permission."
+                }
               }
             ]
           }
@@ -864,7 +870,13 @@ describe("Chrome extension page control invoker", () => {
         {
           id: 42,
           state: "eligible",
-          eligible: true
+          eligible: true,
+          screenshot: {
+            state: "blocked",
+            code: "chrome_capture_permission_missing",
+            reason: "Chrome visible-tab capture permission is missing.",
+            nextAction: "Grant Chrome capture permission."
+          }
         }
       ],
       extensionConnection: {

@@ -284,7 +284,11 @@ export function createDashboardSnapshot({
   runtimeHealth.extension = {
     ...sanitizeDashboardChromeExtensionStatus(extensionEvidence),
     pageControl: readDashboardPageControlEvidence(runtimeHealth, smokeEvidence.artifacts),
-    browserContext: readDashboardBrowserContextEvidence(runtimeHealth, smokeEvidence.artifacts)
+    browserContext: readDashboardBrowserContextEvidence(
+      runtimeHealth,
+      smokeEvidence.artifacts,
+      generatedAt
+    )
   };
   const snapshotRouteOutcome: Record<string, unknown> = routeOutcome
     ?? { ...createDashboardRouteOutcome(currentTurn, replay) };
@@ -3301,15 +3305,19 @@ function readDashboardPageControlEvidence(
 
 function readDashboardBrowserContextEvidence(
   runtimeHealth: Record<string, unknown>,
-  artifacts: Array<Record<string, unknown>>
+  artifacts: Array<Record<string, unknown>>,
+  generatedAt: string
 ): Record<string, unknown> {
-  const runtimeContext = readDashboardBrowserContextFromRuntime(runtimeHealth);
+  const runtimeContext = readDashboardBrowserContextFromRuntime(runtimeHealth, generatedAt);
   if (runtimeContext) {
     return runtimeContext;
   }
 
   const artifact = artifacts.find((candidate) => candidate.target === "chrome");
-  const artifactContext = readDashboardBrowserContextFromChromeArtifact(readRecord(artifact));
+  const artifactContext = readDashboardBrowserContextFromChromeArtifact(
+    readRecord(artifact),
+    generatedAt
+  );
   if (artifactContext) {
     return artifactContext;
   }
@@ -3319,7 +3327,8 @@ function readDashboardBrowserContextEvidence(
 }
 
 function readDashboardBrowserContextFromRuntime(
-  runtimeHealth: Record<string, unknown>
+  runtimeHealth: Record<string, unknown>,
+  generatedAt: string
 ): Record<string, unknown> | undefined {
   const extension = readRecord(runtimeHealth.extension);
   const connection = readRecord(extension?.connection);
@@ -3344,11 +3353,12 @@ function readDashboardBrowserContextFromRuntime(
     pageControl: readRecord(extension?.pageControl) ?? readRecord(connection?.pageControl),
     pageObservation: readRecord(extension?.pageObservation) ?? readRecord(connection?.pageObservation),
     latestCommand: readRecord(extension?.latestCommand) ?? readRecord(connection?.latestCommand)
-  }), "runtime-health");
+  }, { generatedAt }), "runtime-health");
 }
 
 function readDashboardBrowserContextFromChromeArtifact(
-  artifact: Record<string, unknown> | undefined
+  artifact: Record<string, unknown> | undefined,
+  generatedAt: string
 ): Record<string, unknown> | undefined {
   if (!artifact) {
     return undefined;
@@ -3358,14 +3368,18 @@ function readDashboardBrowserContextFromChromeArtifact(
     readRecord(artifact.browserContext),
     readRecord(readRecord(artifact.extension)?.browserContext),
     readRecord(readRecord(artifact.installedExtensionRun)?.browserContext),
-    readDashboardBrowserContextFromInstalledActionRun(readRecord(artifact.installedExtensionActionRun))
+    readDashboardBrowserContextFromInstalledActionRun(
+      readRecord(artifact.installedExtensionActionRun),
+      generatedAt
+    )
   ].reduce<Record<string, unknown> | undefined>((summary, candidate) =>
     summary ?? createDashboardBrowserContextSummary(candidate, "chrome-smoke"),
   undefined);
 }
 
 function readDashboardBrowserContextFromInstalledActionRun(
-  run: Record<string, unknown> | undefined
+  run: Record<string, unknown> | undefined,
+  generatedAt: string
 ): Record<string, unknown> | undefined {
   const observeRun = readRecord(run?.finalObserveRun) ?? readRecord(run?.observeRun);
   const connection = readRecord(observeRun?.extensionConnection);
@@ -3374,7 +3388,7 @@ function readDashboardBrowserContextFromInstalledActionRun(
   }
 
   return createDashboardBrowserContextSummary(
-    createBrowserPageContextFromConnection(connection),
+    createBrowserPageContextFromConnection(connection, { generatedAt }),
     "chrome-smoke"
   );
 }
@@ -4147,7 +4161,7 @@ function readWorkspaceChromeExtensionConnection({
       ...heartbeat,
       state: connected ? "connected" : "stale",
       observedAt
-    }),
+    }, { generatedAt }),
     "runtime-heartbeat"
   );
 

@@ -77,6 +77,7 @@ export type FirstRunBrowserContextState =
   | "sensitive-paused"
   | "not-probed"
   | "missing"
+  | "target-mismatch"
   | "stale"
   | "unavailable"
   | "unknown";
@@ -497,6 +498,15 @@ function createBrowserPageContextStep(
       "blocked",
       suppliedReason ?? "Browser Context is paused for a sensitive page.",
       suppliedNextAction ?? "Leave the sensitive page or explicitly resume Browser Context."
+    );
+  }
+
+  if (state === "target-mismatch") {
+    return createNonReadyStep(
+      "browser-context",
+      "blocked",
+      suppliedReason ?? "Browser Context belongs to a different Chrome tab.",
+      suppliedNextAction ?? "Refresh the tab list and select the intended tab again."
     );
   }
 

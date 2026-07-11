@@ -420,6 +420,234 @@ textarea:focus-visible {
   color: #8de6b0;
 }
 
+.browser-context-source {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  border: 1px solid rgba(142, 232, 255, 0.14);
+  border-radius: 7px;
+  background: rgba(7, 15, 26, 0.58);
+}
+
+.browser-context-source[data-ready="true"] {
+  border-color: rgba(141, 230, 176, 0.3);
+}
+
+.browser-context-source[data-state="stale"],
+.browser-context-source[data-state="blocked"],
+.browser-context-source[data-state="blocked_by_chrome_host_permission"],
+.browser-context-source[data-state="blocked_by_host_policy"],
+.browser-context-source[data-state="target-mismatch"] {
+  border-color: rgba(255, 194, 120, 0.3);
+}
+
+.browser-context-source-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 28px;
+  padding-left: 7px;
+  color: rgba(238, 247, 255, 0.78);
+  text-align: left;
+}
+
+.browser-context-source-summary > span {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 9px;
+  font-weight: 750;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.browser-context-source-summary button {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  background: transparent;
+}
+
+.browser-context-source-summary button:hover {
+  color: #ffffff;
+  background: rgba(142, 232, 255, 0.08);
+}
+
+.browser-context-source[data-ready="true"] .browser-context-source-summary span {
+  color: #8de6b0;
+}
+
+.browser-context-source-details {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 6px 6px;
+}
+
+.browser-context-source-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.browser-context-source-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 25px;
+  padding: 0 4px;
+  border: 1px solid rgba(142, 232, 255, 0.18);
+  border-radius: 6px;
+  color: rgba(238, 247, 255, 0.8);
+  background: rgba(20, 34, 51, 0.76);
+  font-size: 8px;
+  font-weight: 800;
+}
+
+.browser-context-source-actions button:hover:not(:disabled) {
+  border-color: rgba(142, 232, 255, 0.42);
+  color: #ffffff;
+}
+
+.browser-context-source-actions button:disabled {
+  color: rgba(238, 247, 255, 0.35);
+  background: rgba(238, 247, 255, 0.04);
+  cursor: default;
+}
+
+.browser-context-source-blocker,
+.browser-context-source-preview {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 5px 6px;
+  border-radius: 6px;
+  background: rgba(238, 247, 255, 0.05);
+}
+
+.browser-context-source-blocker {
+  border: 1px solid rgba(255, 194, 120, 0.18);
+}
+
+.browser-context-source-blocker p,
+.browser-context-source-blocker small,
+.browser-context-source-preview strong,
+.browser-context-source-preview span {
+  color: rgba(238, 247, 255, 0.66);
+  font-size: 8px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.browser-context-source-preview strong {
+  color: rgba(238, 247, 255, 0.82);
+  font-weight: 800;
+}
+
+.browser-context-source-tabs {
+  display: grid;
+  gap: 4px;
+  max-height: 145px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(142, 232, 255, 0.28) transparent;
+}
+
+.browser-context-source-tabs li {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.browser-context-source-tabs li > button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 27px;
+  padding: 0 6px;
+  border: 1px solid rgba(238, 247, 255, 0.1);
+  border-radius: 6px;
+  color: rgba(238, 247, 255, 0.8);
+  background: rgba(13, 22, 36, 0.62);
+  text-align: left;
+}
+
+.browser-context-source-tabs li > button[aria-current="true"] {
+  border-color: rgba(141, 230, 176, 0.32);
+  color: #8de6b0;
+}
+
+.browser-context-source-tabs li > button:disabled:not([aria-current="true"]) {
+  color: rgba(238, 247, 255, 0.42);
+  cursor: default;
+}
+
+.browser-context-source-tabs button strong,
+.browser-context-source-tabs button span {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 8px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.browser-context-source-tabs li > div {
+  display: grid;
+  gap: 2px;
+  padding: 0 6px 3px;
+}
+
+.browser-context-source-screenshot {
+  border-left: 2px solid rgba(238, 247, 255, 0.14);
+}
+
+.browser-context-source-screenshot[data-state="available"] {
+  border-left-color: rgba(141, 230, 176, 0.42);
+}
+
+.browser-context-source-screenshot[data-state="blocked"] {
+  border-left-color: rgba(255, 194, 120, 0.42);
+}
+
+.browser-context-source-tabs code,
+.browser-context-source-tabs .browser-context-source-screenshot strong,
+.browser-context-source-tabs small,
+.browser-context-source-tabs li[data-state="empty"] span,
+.browser-context-source-state {
+  color: rgba(238, 247, 255, 0.5);
+  font-size: 8px;
+  font-weight: 650;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.browser-context-source-tabs code {
+  color: #ffc278;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.browser-context-source-state {
+  min-height: 10px;
+  color: rgba(238, 247, 255, 0.56);
+}
+
 .conversation-history-loading,
 .conversation-empty {
   padding: 10px 8px;

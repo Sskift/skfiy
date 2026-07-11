@@ -4,6 +4,70 @@ import {
   parseProcessIds
 } from "./skfiy-process-matching.mjs";
 
+const SIGNAL_EXIT_CODES = {
+  SIGHUP: 129,
+  SIGINT: 130,
+  SIGTERM: 143
+};
+
+export function installSmokeSignalCleanup({
+  cleanup,
+  processLike = process,
+  exit = (code) => processLike.exit(code),
+  onCleanupError = () => undefined,
+  signals = Object.keys(SIGNAL_EXIT_CODES)
+}) {
+  let disposed = false;
+  let signalCleanupPromise;
+  const handlers = new Map();
+
+  const dispose = () => {
+    if (disposed) {
+      return;
+    }
+    disposed = true;
+    for (const [signal, handler] of handlers) {
+      processLike.removeListener(signal, handler);
+    }
+    handlers.clear();
+  };
+
+  for (const signal of signals) {
+    const handler = () => {
+      if (signalCleanupPromise) {
+        return;
+      }
+
+      const signalExitCode = SIGNAL_EXIT_CODES[signal] ?? 1;
+      processLike.exitCode = signalExitCode;
+      signalCleanupPromise = (async () => {
+        try {
+          await cleanup({ kind: "signal", signal });
+        } catch (error) {
+          processLike.exitCode = 1;
+          try {
+            onCleanupError(error);
+          } catch {
+            // Cleanup failure reporting must not prevent the smoke runner from exiting.
+          }
+        } finally {
+          dispose();
+          exit(processLike.exitCode ?? signalExitCode);
+        }
+      })();
+    };
+    handlers.set(signal, handler);
+    processLike.once(signal, handler);
+  }
+
+  return {
+    dispose,
+    waitForSignalCleanup() {
+      return signalCleanupPromise;
+    }
+  };
+}
+
 export async function cleanupOwnedProcesses({
   baselineProcessLines,
   readCurrentProcessLines,

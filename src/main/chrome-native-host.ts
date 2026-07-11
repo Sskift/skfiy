@@ -1090,6 +1090,7 @@ function summarizePageTabsForHeartbeat(value: unknown): Record<string, unknown> 
       if (!tab) {
         return undefined;
       }
+      const screenshot = summarizeTabScreenshotForHeartbeat(tab.screenshot);
       const summary: Record<string, unknown> = {
         ...(readFiniteNumber(tab.id) !== undefined ? { id: readFiniteNumber(tab.id) } : {}),
         ...(readFiniteNumber(tab.windowId) !== undefined ? { windowId: readFiniteNumber(tab.windowId) } : {}),
@@ -1101,7 +1102,8 @@ function summarizePageTabsForHeartbeat(value: unknown): Record<string, unknown> 
         ...(readBoundedString(tab.state) ? { state: readBoundedString(tab.state) } : {}),
         ...(readBoolean(tab.eligible) !== undefined ? { eligible: readBoolean(tab.eligible) } : {}),
         ...(readBoundedString(tab.blocker) ? { blocker: readBoundedString(tab.blocker) } : {}),
-        ...(readBoundedString(tab.nextAction) ? { nextAction: readBoundedString(tab.nextAction) } : {})
+        ...(readBoundedString(tab.nextAction) ? { nextAction: readBoundedString(tab.nextAction) } : {}),
+        ...(screenshot ? { screenshot } : {})
       };
       return Object.keys(summary).length > 0 ? summary : undefined;
     })
@@ -1115,6 +1117,28 @@ function summarizePageTabsForHeartbeat(value: unknown): Record<string, unknown> 
   return tabs.length > 0 || summary.result
     ? summary
     : undefined;
+}
+
+function summarizeTabScreenshotForHeartbeat(value: unknown): Record<string, unknown> | undefined {
+  const screenshot = readRecord(value);
+  if (
+    !screenshot
+    || (
+      screenshot.state !== "available"
+      && screenshot.state !== "blocked"
+      && screenshot.state !== "unknown"
+    )
+  ) {
+    return undefined;
+  }
+  return {
+    state: screenshot.state,
+    ...(readBoundedString(screenshot.code) ? { code: readBoundedString(screenshot.code) } : {}),
+    ...(readBoundedString(screenshot.reason) ? { reason: readBoundedString(screenshot.reason) } : {}),
+    ...(readBoundedString(screenshot.nextAction)
+      ? { nextAction: readBoundedString(screenshot.nextAction) }
+      : {})
+  };
 }
 
 function summarizeLatestCommandEvidence(value: unknown): ChromeExtensionCommandEvidence | undefined {

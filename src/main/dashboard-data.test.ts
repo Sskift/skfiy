@@ -779,7 +779,17 @@ describe("dashboard snapshot data", () => {
       status: createPageControlStatus({
         extension: {
           state: "connected",
+          connection: {
+            state: "connected",
+            observedAt: "2026-07-07T00:00:00.000Z"
+          },
           pageObservation: {
+            result: "passed",
+            state: "ready",
+            requestId: "observe-example-form",
+            tabId: 42,
+            windowId: 7,
+            host: "example.test",
             url: "https://example.test/form",
             title: "Example Form",
             visibleText: "token=page-secret should not be exposed",
@@ -805,6 +815,47 @@ describe("dashboard snapshot data", () => {
     expect(JSON.stringify(snapshot)).not.toContain("visibleText");
     expect(JSON.stringify(snapshot)).not.toContain("page-secret");
     expect(JSON.stringify(snapshot)).not.toContain("token=");
+  });
+
+  it("does not let a fresh Dashboard snapshot make an old Browser Context observation ready", () => {
+    const snapshot = createDashboardSnapshot({
+      generatedAt: "2026-07-07T00:10:01.000Z",
+      descriptor: createDashboardDescriptor({ port: 8787 }),
+      status: createPageControlStatus({
+        extension: {
+          state: "connected",
+          connection: {
+            state: "connected",
+            observedAt: "2026-07-07T00:06:01.000Z"
+          },
+          latestCommand: {
+            messageType: "skfiy.page.observe",
+            requestId: "observe-old",
+            observedAt: "2026-07-07T00:02:00.000Z",
+            pageObservation: {
+              result: "passed",
+              state: "ready",
+              requestId: "observe-old",
+              observedAt: "2026-07-07T00:02:00.000Z",
+              tabId: 42,
+              windowId: 7,
+              host: "example.test",
+              url: "https://example.test/old",
+              title: "Old page",
+              visibleText: "must never be exposed"
+            }
+          }
+        }
+      })
+    });
+
+    expect(snapshot.runtimeHealth.extension).toMatchObject({
+      browserContext: {
+        state: "stale",
+        observedAt: "2026-07-07T00:02:00.000Z"
+      }
+    });
+    expect(JSON.stringify(snapshot)).not.toContain("must never be exposed");
   });
 
   it("adds blocked Browser Context summary from pageControl blockers", () => {

@@ -615,6 +615,11 @@ function hasRealBrowserContextContractEvidence(contract) {
     && contract?.responseMessage === "我看到当前 Chrome 页面。"
     && contract?.connectionState === "connected"
     && contract?.contextState === "ready"
+    && contract?.contextIdentityMatched === true
+    && contract?.contextObservedAtMatched === true
+    && Number.isFinite(contract?.contextAgeSeconds)
+    && contract.contextAgeSeconds >= 0
+    && contract.contextAgeSeconds <= 300
     && contract?.contextUrl === "https://example.test/skfiy-browser-context"
     && contract?.promptIncludesCurrentChromePage === true
     && contract?.promptIncludesUrl === true

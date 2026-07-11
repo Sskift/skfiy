@@ -38,6 +38,7 @@ import {
   readExternalCuaStatusLabel
 } from "./app-view-model";
 import {
+  BrowserContextSourceControl,
   DesktopPet,
   FirstRunReadinessPanel,
   FinderPlanPreviewSummary,
@@ -63,6 +64,7 @@ import {
   createFirstRunReadinessSnapshot,
   type FirstRunReadinessStepId
 } from "../shared/first-run-readiness";
+import { BROWSER_CONTEXT_SOURCE_FRESHNESS_MS } from "../shared/browser-context-source";
 import { getDesktopApi } from "./app-desktop-api";
 import {
   appendAssistantConversationSubmission,
@@ -118,6 +120,7 @@ import type {
   AppPolicySettings,
   AssistantAgentMode,
   AssistantAgentSettingsResponse,
+  BrowserContextSourceSnapshot,
   ConversationHistorySnapshot,
   DesktopSessionDiagnostics,
   ObserveAppReplayRecord,
@@ -187,6 +190,13 @@ export default function App() {
   const [panelState, setPanelState] = useState(INITIAL_PANEL_STATE);
   const [assistantInput, setAssistantInput] = useState("");
   const [assistantInputSubmitting, setAssistantInputSubmitting] = useState(false);
+  const [browserContextSource, setBrowserContextSource] = useState<BrowserContextSourceSnapshot>({
+    state: "disconnected",
+    tabs: [],
+    freshness: { state: "unknown" }
+  });
+  const [browserContextSourceExpanded, setBrowserContextSourceExpanded] = useState(false);
+  const [browserContextSourceBusy, setBrowserContextSourceBusy] = useState(false);
   const [assistantConversation, setAssistantConversation] = useState<AssistantConversationMessage[]>([]);
   const [conversationHistory, setConversationHistory] = useState<ConversationHistorySnapshot>(
     createEmptyConversationHistorySnapshot
@@ -231,6 +241,9 @@ export default function App() {
   const pendingAssistantPromptRef = useRef<string | null>(null);
   const conversationHistoryAvailableRef = useRef(false);
   const conversationHistoryEventReceivedRef = useRef(false);
+  const browserContextSourceEventReceivedRef = useRef(false);
+  const browserContextSourceActionPendingRef = useRef(false);
+  const browserContextSourceRevisionRef = useRef(0);
   const taskControlEventReceivedRef = useRef(false);
   const taskControlSnapshotRef = useRef<TaskView["taskControl"]>(undefined);
   const petAttentionTaskControlRef = useRef<TaskView["taskControl"]>(task.taskControl);
@@ -280,6 +293,40 @@ export default function App() {
     setAssistantConversation([]);
   }, []);
 
+  const applyBrowserContextSourceSnapshot = useCallback((snapshot: BrowserContextSourceSnapshot) => {
+    setBrowserContextSource(snapshot);
+  }, []);
+
+  const runBrowserContextSourceAction = useCallback(async (
+    operation: () => Promise<BrowserContextSourceSnapshot>
+  ) => {
+    if (browserContextSourceActionPendingRef.current) return;
+
+    browserContextSourceActionPendingRef.current = true;
+    const revision = ++browserContextSourceRevisionRef.current;
+    setBrowserContextSourceBusy(true);
+    try {
+      const snapshot = await operation();
+      if (browserContextSourceRevisionRef.current === revision) {
+        applyBrowserContextSourceSnapshot(snapshot);
+      }
+    } catch {
+      if (browserContextSourceRevisionRef.current === revision) {
+        setBrowserContextSource((current) => ({
+          state: "unavailable",
+          code: "renderer_action_failed",
+          reason: "Browser Context action failed. Refresh and try again.",
+          nextAction: "Refresh Browser Context.",
+          tabs: current.tabs,
+          freshness: { state: "unknown" }
+        }));
+      }
+    } finally {
+      browserContextSourceActionPendingRef.current = false;
+      setBrowserContextSourceBusy(false);
+    }
+  }, [applyBrowserContextSourceSnapshot]);
+
   const refreshConversationHistory = useCallback(async () => {
     try {
       const snapshot = await api.getConversationHistory();
@@ -321,6 +368,92 @@ export default function App() {
       unsubscribe();
     };
   }, [api, applyConversationHistorySnapshot]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const hydrationRevision = browserContextSourceRevisionRef.current;
+    const unsubscribe = api.onBrowserContextSourceChanged((snapshot) => {
+      if (cancelled) return;
+      browserContextSourceEventReceivedRef.current = true;
+      browserContextSourceRevisionRef.current += 1;
+      applyBrowserContextSourceSnapshot(snapshot);
+    });
+
+    void api.getBrowserContextSource().then((snapshot) => {
+      if (
+        !cancelled
+        && !browserContextSourceEventReceivedRef.current
+        && browserContextSourceRevisionRef.current === hydrationRevision
+      ) {
+        applyBrowserContextSourceSnapshot(snapshot);
+      }
+    }).catch(() => {
+      if (
+        !cancelled
+        && !browserContextSourceEventReceivedRef.current
+        && browserContextSourceRevisionRef.current === hydrationRevision
+      ) {
+        setBrowserContextSource({
+          state: "unavailable",
+          code: "renderer_hydration_failed",
+          reason: "Browser Context source is unavailable.",
+          nextAction: "Refresh Browser Context.",
+          tabs: [],
+          freshness: { state: "unknown" }
+        });
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [api, applyBrowserContextSourceSnapshot]);
+
+  useEffect(() => {
+    const observedAt = browserContextSource.freshness.observedAt;
+    if (browserContextSource.freshness.state !== "fresh" || !observedAt) {
+      return undefined;
+    }
+    const observedAtMs = Date.parse(observedAt);
+    if (!Number.isFinite(observedAtMs)) {
+      return undefined;
+    }
+    const expiresAt = observedAtMs + BROWSER_CONTEXT_SOURCE_FRESHNESS_MS;
+    const expire = () => {
+      setBrowserContextSource((current) => {
+        if (
+          current.freshness.state !== "fresh"
+          || current.freshness.observedAt !== observedAt
+        ) {
+          return current;
+        }
+        return {
+          ...current,
+          ...(current.state === "ready"
+            ? {
+                state: "stale" as const,
+                code: "context_stale",
+                reason: "Browser Context is older than the current-turn freshness window.",
+                nextAction: "Refresh the selected Chrome tab before sending this turn."
+              }
+            : {}),
+          freshness: {
+            state: "stale",
+            observedAt,
+            ageMs: Math.max(0, Date.now() - observedAtMs)
+          }
+        };
+      });
+    };
+    const remainingMs = expiresAt - Date.now();
+    if (remainingMs <= 0) {
+      expire();
+      return undefined;
+    }
+    const timeout = window.setTimeout(expire, remainingMs);
+    return () => window.clearTimeout(timeout);
+  }, [browserContextSource.freshness.observedAt, browserContextSource.freshness.state]);
 
   useEffect(() => {
     return api.onTaskEvent((event) => {
@@ -649,6 +782,7 @@ export default function App() {
       assistantInputRef.current?.focus();
     } else if (!assistantPanelOpen) {
       setConversationNavigatorOpen(false);
+      setBrowserContextSourceExpanded(false);
     }
   }, [assistantPanelOpen, conversationNavigatorOpen]);
 
@@ -1830,6 +1964,33 @@ export default function App() {
                 providerReadinessLabel={readAssistantAgentReadinessLabel(
                   selectedAssistantAgentProvider.readiness
                 )}
+              />
+              <BrowserContextSourceControl
+                busy={browserContextSourceBusy
+                  || browserContextSource.state === "discovering"
+                  || browserContextSource.state === "selecting"}
+                disabled={assistantInputSubmitting || conversationRetrying || activeTaskControl}
+                expanded={browserContextSourceExpanded}
+                onClear={() => void runBrowserContextSourceAction(
+                  () => api.clearBrowserContextSource()
+                )}
+                onDisconnect={() => void runBrowserContextSourceAction(
+                  () => api.disconnectBrowserContextSource()
+                )}
+                onPause={() => void runBrowserContextSourceAction(
+                  () => api.pauseBrowserContextSource()
+                )}
+                onRefresh={() => void runBrowserContextSourceAction(
+                  () => api.refreshBrowserContextSource()
+                )}
+                onResume={() => void runBrowserContextSourceAction(
+                  () => api.resumeBrowserContextSource()
+                )}
+                onSelectTab={(tabId) => void runBrowserContextSourceAction(
+                  () => api.selectBrowserContextTab(tabId)
+                )}
+                onToggleExpanded={() => setBrowserContextSourceExpanded((expanded) => !expanded)}
+                snapshot={browserContextSource}
               />
               {conversationHistoryLoading && !conversationHistoryAvailable ? (
                 <div className="conversation-history-loading" role="status">

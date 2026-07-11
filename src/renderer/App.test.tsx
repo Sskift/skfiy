@@ -19,11 +19,27 @@ import type {
 } from "./app-types";
 import type { PetAtlasManifest } from "./pet-atlas";
 import type { TaskControlSnapshot } from "../shared/task-control";
+import {
+  BROWSER_CONTEXT_SOURCE_FRESHNESS_MS,
+  type BrowserContextSourceSnapshot
+} from "../shared/browser-context-source";
 
 let emitTaskEvent: (event: TaskEvent) => void;
 let emitStopTurnHotkey: () => void;
 let emitConversationHistoryChanged: (snapshot: ConversationHistorySnapshot) => void;
 let emitPetWindowLayoutInvalidated: () => void;
+let emitBrowserContextSourceChanged: (snapshot: BrowserContextSourceSnapshot) => void;
+
+function createBrowserContextSourceFixture(
+  overrides: Partial<BrowserContextSourceSnapshot> = {}
+): BrowserContextSourceSnapshot {
+  return {
+    state: "disconnected",
+    tabs: [],
+    freshness: { state: "unknown" },
+    ...overrides
+  };
+}
 
 const LOCAL_LUOXIAOHEI_SKIN = {
   displayName: "Luo Xiaohei local",
@@ -255,6 +271,7 @@ beforeEach(() => {
   emitStopTurnHotkey = () => undefined;
   emitConversationHistoryChanged = () => undefined;
   emitPetWindowLayoutInvalidated = () => undefined;
+  emitBrowserContextSourceChanged = () => undefined;
   const appPolicySettings: AppPolicySettings = {
     apps: [
       { name: "Ghostty", bundleId: "com.mitchellh.ghostty", policy: "allow" },
@@ -328,6 +345,13 @@ beforeEach(() => {
     setAssistantAgentSettings: vi
       .fn<DesktopApi["setAssistantAgentSettings"]>()
       .mockImplementation(async (update) => createAssistantAgentFixture(update.mode ?? "codex")),
+    getBrowserContextSource: vi.fn().mockResolvedValue(createBrowserContextSourceFixture()),
+    refreshBrowserContextSource: vi.fn().mockResolvedValue(createBrowserContextSourceFixture()),
+    selectBrowserContextTab: vi.fn().mockResolvedValue(createBrowserContextSourceFixture()),
+    pauseBrowserContextSource: vi.fn().mockResolvedValue(createBrowserContextSourceFixture()),
+    resumeBrowserContextSource: vi.fn().mockResolvedValue(createBrowserContextSourceFixture()),
+    clearBrowserContextSource: vi.fn().mockResolvedValue(createBrowserContextSourceFixture()),
+    disconnectBrowserContextSource: vi.fn().mockResolvedValue(createBrowserContextSourceFixture()),
     getFirstRunReadiness: vi.fn<DesktopApi["getFirstRunReadiness"]>().mockResolvedValue(
       createFirstRunReadinessSnapshot({
         providerReadiness: "chat-ready",
@@ -498,6 +522,10 @@ beforeEach(() => {
     }),
     onConversationHistoryChanged: vi.fn((callback: (snapshot: ConversationHistorySnapshot) => void) => {
       emitConversationHistoryChanged = callback;
+      return vi.fn();
+    }),
+    onBrowserContextSourceChanged: vi.fn((callback: (snapshot: BrowserContextSourceSnapshot) => void) => {
+      emitBrowserContextSourceChanged = callback;
       return vi.fn();
     })
   } satisfies DesktopApi;
@@ -2352,6 +2380,296 @@ describe("App", () => {
     });
     expect(screen.getByLabelText(/skfiy assistant input/i)).toBeInTheDocument();
     expect(screen.getByLabelText("你发送给 skfiy")).toHaveTextContent("打开 Ghostty 查看 pwd");
+  });
+
+  it("shows the selected Browser Context source, bounded preview, and distinct tab blockers", async () => {
+    const api = window.skfiy as DesktopApi;
+    const snapshot = createBrowserContextSourceFixture({
+      state: "ready",
+      selectedTabId: 42,
+      selectedWindowId: 7,
+      title: "Work queue",
+      host: "work.example",
+      freshness: {
+        state: "fresh",
+        observedAt: "2026-07-12T08:00:00.000Z",
+        ageMs: 2_000
+      },
+      preview: {
+        categories: ["title", "url", "visible_text", "forms", "interactive_elements"],
+        counts: {
+          forms: 2,
+          interactiveElements: 7,
+          fillableForms: 1,
+          sensitiveForms: 1
+        },
+        visibleTextChars: 834
+      },
+      tabs: [
+        {
+          tabId: 42,
+          windowId: 7,
+          title: "Work queue",
+          host: "work.example",
+          state: "eligible",
+          screenshot: {
+            state: "blocked",
+            code: "chrome_capture_permission_missing",
+            reason: "Chrome visible-tab capture permission is missing.",
+            nextAction: "Grant Chrome capture permission."
+          }
+        },
+        { tabId: 43, windowId: 7, title: "Docs", host: "docs.example", state: "eligible" },
+        { tabId: 44, title: "Chrome settings", state: "blocked", code: "internal_chrome_page", reason: "Chrome internal pages cannot be observed." },
+        { tabId: 45, title: "Local report", state: "blocked", code: "file_url_not_supported", reason: "Local file pages are unsupported." },
+        { tabId: 46, title: "Denied", host: "denied.example", state: "blocked", code: "blocked_by_host_policy", reason: "Host policy denied this page." },
+        { tabId: 47, title: "Needs access", host: "access.example", state: "blocked", code: "blocked_by_chrome_host_permission", reason: "Grant Chrome site access." },
+        { tabId: 48, title: "Reload me", host: "reload.example", state: "blocked", code: "content_script_not_loaded", reason: "Reload the content script." }
+      ]
+    });
+    api.getBrowserContextSource = vi.fn().mockResolvedValue({
+      ...snapshot,
+      url: "https://work.example/path?token=query-secret",
+      requestId: "private-request-id",
+      visibleText: "raw page text api_token=page-secret",
+      preview: {
+        ...snapshot.preview,
+        rawFormValue: "typed-form-secret"
+      }
+    } as BrowserContextSourceSnapshot);
+
+    render(<App />);
+    fireEvent.click(screen.getByLabelText(/skfiy desktop pet/i));
+
+    const source = await screen.findByLabelText("Browser Context source");
+    expect(source).toHaveAttribute("data-state", "ready");
+    expect(source).toHaveAttribute("data-freshness", "fresh");
+    expect(within(source).getByLabelText("Browser Context 状态")).toHaveTextContent(
+      "Work queue work.example Tab 42 Ready Fresh 2s"
+    );
+    expect(screen.getByRole("status", { name: "Background Agent 状态" })).toHaveTextContent(
+      "Codex"
+    );
+
+    fireEvent.click(within(source).getByRole("button", { name: "展开 Browser Context 来源" }));
+    expect(within(source).getByLabelText("Browser Context bounded preview")).toHaveTextContent(
+      "title url visible text forms interactive elements"
+    );
+    expect(within(source).getByLabelText("Browser Context bounded preview")).toHaveTextContent(
+      "Will share with this turn"
+    );
+    expect(within(source).getByLabelText("Browser Context bounded preview")).toHaveTextContent(
+      "834 text chars"
+    );
+    expect(within(source).getByLabelText("Browser Context bounded preview")).toHaveTextContent(
+      "2 forms 7 interactive 1 fillable 1 sensitive"
+    );
+    expect(within(source).getByRole("button", { name: "选择 Browser Context 标签页 Docs" }))
+      .toBeEnabled();
+    const screenshot = within(source).getByLabelText("Browser Context screenshot Work queue");
+    expect(screenshot).toHaveAttribute("data-state", "blocked");
+    expect(screenshot).toHaveAttribute("data-code", "chrome_capture_permission_missing");
+    expect(screenshot).toHaveTextContent("Screenshot blocked");
+    expect(screenshot).toHaveTextContent("Chrome visible-tab capture permission is missing.");
+    expect(screenshot).toHaveTextContent("Grant Chrome capture permission.");
+
+    for (const [title, code, reason] of [
+      ["Chrome settings", "internal_chrome_page", "Chrome internal pages cannot be observed."],
+      ["Local report", "file_url_not_supported", "Local file pages are unsupported."],
+      ["Denied", "blocked_by_host_policy", "Host policy denied this page."],
+      ["Needs access", "blocked_by_chrome_host_permission", "Grant Chrome site access."],
+      ["Reload me", "content_script_not_loaded", "Reload the content script."]
+    ]) {
+      const row = within(source).getByLabelText(`Browser Context 标签页 ${title}`);
+      expect(row).toHaveAttribute("data-code", code);
+      expect(row).toHaveTextContent(reason);
+      expect(within(row).getByRole("button", { name: `选择 Browser Context 标签页 ${title}` }))
+        .toBeDisabled();
+    }
+
+    expect(source).not.toHaveTextContent("query-secret");
+    expect(source).not.toHaveTextContent("private-request-id");
+    expect(source).not.toHaveTextContent("page-secret");
+    expect(source).not.toHaveTextContent("typed-form-secret");
+  });
+
+  it("runs Browser Context source actions through one serialized control path", async () => {
+    const api = window.skfiy as DesktopApi;
+    const ready = createBrowserContextSourceFixture({
+      state: "ready",
+      selectedTabId: 42,
+      title: "Work queue",
+      host: "work.example",
+      freshness: { state: "fresh", ageMs: 0 },
+      preview: {
+        categories: ["title", "visible_text"],
+        counts: {},
+        visibleTextChars: 120
+      },
+      tabs: [
+        { tabId: 42, title: "Work queue", host: "work.example", state: "eligible" },
+        { tabId: 43, title: "Docs", host: "docs.example", state: "eligible" }
+      ]
+    });
+    const selected = {
+      ...ready,
+      selectedTabId: 43,
+      title: "Docs",
+      host: "docs.example"
+    };
+    const paused = { ...selected, state: "paused" as const };
+    const empty = createBrowserContextSourceFixture({
+      state: "empty",
+      tabs: ready.tabs,
+      freshness: { state: "unknown" }
+    });
+    const disconnected = createBrowserContextSourceFixture();
+    let resolveRefresh: ((snapshot: BrowserContextSourceSnapshot) => void) | undefined;
+    api.getBrowserContextSource = vi.fn().mockResolvedValue(ready);
+    api.selectBrowserContextTab = vi.fn().mockResolvedValue(selected);
+    api.pauseBrowserContextSource = vi.fn().mockResolvedValue(paused);
+    api.resumeBrowserContextSource = vi.fn().mockResolvedValue(selected);
+    api.clearBrowserContextSource = vi.fn().mockResolvedValue(empty);
+    api.disconnectBrowserContextSource = vi.fn().mockResolvedValue(disconnected);
+    api.refreshBrowserContextSource = vi.fn().mockReturnValue(
+      new Promise<BrowserContextSourceSnapshot>((resolve) => {
+        resolveRefresh = resolve;
+      })
+    );
+
+    render(<App />);
+    fireEvent.click(screen.getByLabelText(/skfiy desktop pet/i));
+    const source = await screen.findByLabelText("Browser Context source");
+    fireEvent.click(within(source).getByRole("button", { name: "展开 Browser Context 来源" }));
+
+    fireEvent.click(within(source).getByRole("button", { name: "选择 Browser Context 标签页 Docs" }));
+    await waitFor(() => expect(api.selectBrowserContextTab).toHaveBeenCalledWith(43));
+    expect(within(source).getByLabelText("Browser Context 状态")).toHaveTextContent("Docs");
+
+    const refresh = within(source).getByRole("button", { name: "刷新 Browser Context" });
+    act(() => {
+      refresh.click();
+      refresh.click();
+    });
+    expect(api.refreshBrowserContextSource).toHaveBeenCalledTimes(1);
+    expect(refresh).toBeDisabled();
+    expect(source).toHaveAttribute("aria-busy", "true");
+    await act(async () => resolveRefresh?.(selected));
+
+    fireEvent.click(within(source).getByRole("button", { name: "暂停 Browser Context" }));
+    await waitFor(() => expect(api.pauseBrowserContextSource).toHaveBeenCalledTimes(1));
+    expect(source).toHaveAttribute("data-state", "paused");
+    expect(within(source).getByLabelText("Browser Context bounded preview")).toHaveTextContent(
+      "Bounded preview · not attached"
+    );
+    fireEvent.click(within(source).getByRole("button", { name: "恢复 Browser Context" }));
+    await waitFor(() => expect(api.resumeBrowserContextSource).toHaveBeenCalledTimes(1));
+    expect(source).toHaveAttribute("data-state", "ready");
+
+    fireEvent.click(within(source).getByRole("button", { name: "清除当前轮 Browser Context" }));
+    await waitFor(() => expect(api.clearBrowserContextSource).toHaveBeenCalledTimes(1));
+    expect(source).toHaveAttribute("data-state", "empty");
+
+    fireEvent.click(within(source).getByRole("button", { name: "断开 Browser Context" }));
+    await waitFor(() => expect(api.disconnectBrowserContextSource).toHaveBeenCalledTimes(1));
+    expect(source).toHaveAttribute("data-state", "disconnected");
+    expect(within(source).getByLabelText("Browser Context 状态")).not.toHaveTextContent("Ready");
+  });
+
+  it("never describes stale or disconnected Browser Context as ready", async () => {
+    const api = window.skfiy as DesktopApi;
+    api.getBrowserContextSource = vi.fn().mockResolvedValue(createBrowserContextSourceFixture({
+      state: "stale",
+      selectedTabId: 42,
+      title: "Old page",
+      host: "old.example",
+      freshness: { state: "stale", ageMs: 400_000 },
+      tabs: [{ tabId: 42, title: "Old page", host: "old.example", state: "eligible" }]
+    }));
+
+    render(<App />);
+    fireEvent.click(screen.getByLabelText(/skfiy desktop pet/i));
+    const source = await screen.findByLabelText("Browser Context source");
+    expect(source).toHaveAttribute("data-state", "stale");
+    expect(source).toHaveAttribute("data-freshness", "stale");
+    expect(within(source).getByLabelText("Browser Context 状态")).toHaveTextContent("Stale");
+    expect(within(source).getByLabelText("Browser Context 状态")).not.toHaveTextContent("Ready");
+
+    act(() => emitBrowserContextSourceChanged(createBrowserContextSourceFixture()));
+    expect(source).toHaveAttribute("data-state", "disconnected");
+    expect(within(source).getByLabelText("Browser Context 状态")).toHaveTextContent("Disconnected");
+    expect(within(source).getByLabelText("Browser Context 状态")).not.toHaveTextContent("Ready");
+  });
+
+  it("visibly expires a ready Browser Context source without waiting for another IPC event", async () => {
+    vi.useFakeTimers();
+    const observedAt = "2026-07-12T08:00:00.000Z";
+    vi.setSystemTime(new Date(observedAt));
+    const api = window.skfiy as DesktopApi;
+    api.getBrowserContextSource = vi.fn().mockResolvedValue(createBrowserContextSourceFixture({
+      state: "ready",
+      selectedTabId: 42,
+      title: "Expiring page",
+      host: "expiry.example",
+      freshness: { state: "fresh", observedAt, ageMs: 0 },
+      preview: { categories: ["visible_text"], counts: {}, visibleTextChars: 120 },
+      tabs: [{ tabId: 42, title: "Expiring page", host: "expiry.example", state: "eligible" }]
+    }));
+
+    render(<App />);
+    await act(async () => Promise.resolve());
+    fireEvent.click(screen.getByLabelText(/skfiy desktop pet/i));
+    const source = screen.getByLabelText("Browser Context source");
+    fireEvent.click(within(source).getByRole("button", { name: "展开 Browser Context 来源" }));
+    expect(source).toHaveAttribute("data-state", "ready");
+    expect(within(source).getByLabelText("Browser Context bounded preview")).toHaveTextContent(
+      "Will share with this turn"
+    );
+
+    act(() => vi.advanceTimersByTime(BROWSER_CONTEXT_SOURCE_FRESHNESS_MS + 1));
+
+    expect(source).toHaveAttribute("data-state", "stale");
+    expect(source).toHaveAttribute("data-freshness", "stale");
+    expect(within(source).getByLabelText("Browser Context 状态")).not.toHaveTextContent("Ready");
+    expect(within(source).getByLabelText("Browser Context bounded preview")).toHaveTextContent(
+      "Bounded preview · not attached"
+    );
+  });
+
+  it("applies source change events so sending a turn immediately shows consumed context as clear", async () => {
+    const api = window.skfiy as DesktopApi;
+    const ready = createBrowserContextSourceFixture({
+      state: "ready",
+      selectedTabId: 42,
+      title: "One-shot page",
+      host: "turn.example",
+      freshness: { state: "fresh", ageMs: 0 },
+      tabs: [{ tabId: 42, title: "One-shot page", host: "turn.example", state: "eligible" }]
+    });
+    api.getBrowserContextSource = vi.fn().mockResolvedValue(ready);
+    api.runCommand = vi.fn().mockImplementation(async () => {
+      emitBrowserContextSourceChanged(createBrowserContextSourceFixture({
+        state: "empty",
+        tabs: ready.tabs,
+        freshness: { state: "unknown" }
+      }));
+    });
+
+    render(<App />);
+    fireEvent.click(screen.getByLabelText(/skfiy desktop pet/i));
+    const source = await screen.findByLabelText("Browser Context source");
+    expect(source).toHaveAttribute("data-state", "ready");
+    fireEvent.change(screen.getByRole("textbox", { name: /ask skfiy/i }), {
+      target: { value: "Summarize this page" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "发送给 skfiy" }));
+
+    await waitFor(() => expect(api.runCommand).toHaveBeenCalledTimes(1));
+    expect(source).toHaveAttribute("data-state", "empty");
+    expect(within(source).getByLabelText("Browser Context 状态")).toHaveTextContent("Clear");
+    expect(within(source).getByLabelText("Browser Context 状态")).not.toHaveTextContent(
+      "One-shot page"
+    );
   });
 
   it("keeps the conversation panel usable while waiting for the background agent", async () => {

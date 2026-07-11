@@ -1,6 +1,8 @@
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   CirclePause,
   ClipboardList,
   History,
@@ -8,7 +10,9 @@ import {
   RefreshCw,
   Route as RouteIcon,
   ShieldCheck,
-  ShieldQuestion
+  ShieldQuestion,
+  Trash2,
+  Unplug
 } from "lucide-react";
 import type {
   KeyboardEvent as ReactKeyboardEvent,
@@ -37,6 +41,7 @@ import {
 import type { TaskView } from "./app-task-state";
 import type {
   AppPolicySettings,
+  BrowserContextSourceSnapshot,
   DesktopSessionDiagnostics,
   FirstRunReadinessSnapshot,
   FinderPlanPreview,
@@ -83,6 +88,303 @@ const FIRST_RUN_WORKFLOW_COPY: Record<
   finder: "Finder 工作流",
   "browser-context": "Browser Context"
 };
+
+const BROWSER_CONTEXT_STATE_COPY: Record<BrowserContextSourceSnapshot["state"], string> = {
+  disconnected: "Disconnected",
+  discovering: "Refreshing",
+  selecting: "Selecting",
+  empty: "Clear",
+  ready: "Ready",
+  partial: "Partial",
+  paused: "Paused",
+  blocked: "Blocked",
+  blocked_by_chrome_host_permission: "Site access blocked",
+  blocked_by_host_policy: "Host policy blocked",
+  active_tab_unavailable: "Tab unavailable",
+  content_script_not_loaded: "Content script unavailable",
+  not_loaded: "Not loaded",
+  "sensitive-paused": "Sensitive page paused",
+  "not-probed": "Not checked",
+  missing: "Missing",
+  "target-mismatch": "Target changed",
+  stale: "Stale",
+  unavailable: "Unavailable"
+};
+
+const BROWSER_CONTEXT_CATEGORY_COPY = {
+  title: "title",
+  url: "url",
+  visible_text: "visible text",
+  forms: "forms",
+  interactive_elements: "interactive elements"
+} as const;
+
+function readBrowserContextStateLabel(snapshot: BrowserContextSourceSnapshot): string {
+  if (snapshot.state === "ready" && snapshot.freshness.state !== "fresh") {
+    return snapshot.freshness.state === "stale" ? "Stale" : "Not ready";
+  }
+  return BROWSER_CONTEXT_STATE_COPY[snapshot.state];
+}
+
+function readBrowserContextFreshnessLabel(snapshot: BrowserContextSourceSnapshot): string {
+  if (snapshot.state === "empty" || snapshot.state === "disconnected") return "";
+  if (snapshot.freshness.state === "stale") return "Stale";
+  if (snapshot.freshness.state !== "fresh") return "Freshness unknown";
+  const ageMs = snapshot.freshness.ageMs;
+  if (typeof ageMs !== "number" || ageMs < 1_000) return "Fresh now";
+  if (ageMs < 60_000) return `Fresh ${Math.floor(ageMs / 1_000)}s`;
+  return `Fresh ${Math.floor(ageMs / 60_000)}m`;
+}
+
+function readBrowserContextSummary(snapshot: BrowserContextSourceSnapshot): string {
+  const hasSelectedSource = snapshot.state !== "empty" && snapshot.state !== "disconnected";
+  const stateLabel = readBrowserContextStateLabel(snapshot);
+  const freshnessLabel = readBrowserContextFreshnessLabel(snapshot);
+  const parts = [
+    "Browser Context",
+    hasSelectedSource ? snapshot.title : undefined,
+    hasSelectedSource ? snapshot.host : undefined,
+    hasSelectedSource && Number.isInteger(snapshot.selectedTabId)
+      ? `Tab ${snapshot.selectedTabId}`
+      : undefined,
+    stateLabel,
+    freshnessLabel && freshnessLabel !== stateLabel ? freshnessLabel : undefined
+  ].filter((part): part is string => Boolean(part));
+  return parts.join(" ");
+}
+
+function readBrowserContextTabLabel(
+  tab: BrowserContextSourceSnapshot["tabs"][number]
+): string {
+  return tab.title || (Number.isInteger(tab.tabId) ? `Tab ${tab.tabId}` : "Unknown tab");
+}
+
+export function BrowserContextSourceControl({
+  busy,
+  disabled = false,
+  expanded,
+  onClear,
+  onDisconnect,
+  onPause,
+  onRefresh,
+  onResume,
+  onSelectTab,
+  onToggleExpanded,
+  snapshot
+}: {
+  busy: boolean;
+  disabled?: boolean;
+  expanded: boolean;
+  onClear: () => void;
+  onDisconnect: () => void;
+  onPause: () => void;
+  onRefresh: () => void;
+  onResume: () => void;
+  onSelectTab: (tabId: number) => void;
+  onToggleExpanded: () => void;
+  snapshot: BrowserContextSourceSnapshot;
+}) {
+  const interactionDisabled = busy || disabled;
+  const stateLabel = readBrowserContextStateLabel(snapshot);
+  const freshnessLabel = readBrowserContextFreshnessLabel(snapshot);
+  const canPause = snapshot.state === "ready"
+    || snapshot.state === "partial"
+    || snapshot.state === "stale";
+  const previewAttached = snapshot.state === "ready" && snapshot.freshness.state === "fresh";
+  const preview = snapshot.preview;
+  const previewCategories = preview?.categories
+    .map((category) => BROWSER_CONTEXT_CATEGORY_COPY[category])
+    .join(" ");
+  const previewCounts = preview ? [
+    typeof preview.counts.forms === "number" ? `${preview.counts.forms} forms` : undefined,
+    typeof preview.counts.interactiveElements === "number"
+      ? `${preview.counts.interactiveElements} interactive`
+      : undefined,
+    typeof preview.counts.fillableForms === "number"
+      ? `${preview.counts.fillableForms} fillable`
+      : undefined,
+    typeof preview.counts.sensitiveForms === "number"
+      ? `${preview.counts.sensitiveForms} sensitive`
+      : undefined
+  ].filter((value): value is string => Boolean(value)).join(" ") : "";
+
+  return (
+    <section
+      className="browser-context-source"
+      aria-busy={busy}
+      aria-label="Browser Context source"
+      data-freshness={snapshot.freshness.state}
+      data-ready={snapshot.state === "ready" && snapshot.freshness.state === "fresh"}
+      data-state={snapshot.state}
+    >
+      <div className="browser-context-source-summary">
+        <span aria-label="Browser Context 状态" role="status">
+          {readBrowserContextSummary(snapshot)}
+        </span>
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-label={expanded ? "收起 Browser Context 来源" : "展开 Browser Context 来源"}
+          onClick={onToggleExpanded}
+        >
+          {expanded
+            ? <ChevronUp size={12} aria-hidden="true" />
+            : <ChevronDown size={12} aria-hidden="true" />}
+        </button>
+      </div>
+
+      {expanded ? (
+        <div className="browser-context-source-details">
+          <div className="browser-context-source-actions" aria-label="Browser Context controls">
+            <button
+              type="button"
+              aria-label="刷新 Browser Context"
+              disabled={interactionDisabled}
+              onClick={onRefresh}
+            >
+              <RefreshCw size={11} aria-hidden="true" />
+              <span>Refresh</span>
+            </button>
+            {snapshot.state === "paused" ? (
+              <button
+                type="button"
+                aria-label="恢复 Browser Context"
+                disabled={interactionDisabled}
+                onClick={onResume}
+              >
+                <Play size={11} aria-hidden="true" />
+                <span>Resume</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                aria-label="暂停 Browser Context"
+                disabled={interactionDisabled || !canPause}
+                onClick={onPause}
+              >
+                <CirclePause size={11} aria-hidden="true" />
+                <span>Pause</span>
+              </button>
+            )}
+            <button
+              type="button"
+              aria-label="清除当前轮 Browser Context"
+              disabled={interactionDisabled || snapshot.state === "empty" || snapshot.state === "disconnected"}
+              onClick={onClear}
+            >
+              <Trash2 size={11} aria-hidden="true" />
+              <span>Clear</span>
+            </button>
+            <button
+              type="button"
+              aria-label="断开 Browser Context"
+              disabled={interactionDisabled || snapshot.state === "disconnected"}
+              onClick={onDisconnect}
+            >
+              <Unplug size={11} aria-hidden="true" />
+              <span>Disconnect</span>
+            </button>
+          </div>
+
+          {snapshot.reason || snapshot.nextAction ? (
+            <div className="browser-context-source-blocker" data-code={snapshot.code ?? snapshot.state}>
+              {snapshot.reason ? <p>{snapshot.reason}</p> : null}
+              {snapshot.nextAction && snapshot.nextAction !== snapshot.reason
+                ? <small>{snapshot.nextAction}</small>
+                : null}
+            </div>
+          ) : null}
+
+          {preview ? (
+            <div
+              className="browser-context-source-preview"
+              aria-label="Browser Context bounded preview"
+              data-attached={previewAttached}
+            >
+              <strong>
+                {previewAttached ? "Will share with this turn" : "Bounded preview · not attached"}
+              </strong>
+              <span>{previewCategories || "metadata only"}</span>
+              <span>{preview.visibleTextChars} text chars</span>
+              {previewCounts ? <span>{previewCounts}</span> : null}
+            </div>
+          ) : null}
+
+          <ol className="browser-context-source-tabs" aria-label="Browser Context 标签页">
+            {snapshot.tabs.length > 0 ? snapshot.tabs.map((tab, index) => {
+              const label = readBrowserContextTabLabel(tab);
+              const selected = Number.isInteger(tab.tabId)
+                && tab.tabId === snapshot.selectedTabId;
+              const selectable = tab.state === "eligible" && Number.isInteger(tab.tabId);
+              const screenshotLabel = tab.screenshot?.state === "available"
+                ? "Screenshot available"
+                : tab.screenshot?.state === "blocked"
+                  ? "Screenshot blocked"
+                  : tab.screenshot
+                    ? "Screenshot unknown"
+                    : undefined;
+              return (
+                <li
+                  aria-label={`Browser Context 标签页 ${label}`}
+                  data-code={tab.code ?? tab.state}
+                  data-state={tab.state}
+                  key={`${tab.tabId ?? "unknown"}-${index}`}
+                >
+                  <button
+                    type="button"
+                    aria-current={selected ? "true" : undefined}
+                    aria-label={`选择 Browser Context 标签页 ${label}`}
+                    disabled={interactionDisabled || !selectable || selected}
+                    onClick={() => {
+                      if (typeof tab.tabId === "number") onSelectTab(tab.tabId);
+                    }}
+                  >
+                    <strong>{label}</strong>
+                    <span>{[tab.host, Number.isInteger(tab.tabId) ? `Tab ${tab.tabId}` : undefined]
+                      .filter(Boolean)
+                      .join(" ")}</span>
+                  </button>
+                  {tab.state === "blocked" ? (
+                    <div>
+                      {tab.code ? <code>{tab.code}</code> : null}
+                      {tab.reason ? <small>{tab.reason}</small> : null}
+                      {tab.nextAction && tab.nextAction !== tab.reason
+                        ? <small>{tab.nextAction}</small>
+                        : null}
+                    </div>
+                  ) : null}
+                  {tab.screenshot && screenshotLabel ? (
+                    <div
+                      aria-label={`Browser Context screenshot ${label}`}
+                      className="browser-context-source-screenshot"
+                      data-code={tab.screenshot.code ?? tab.screenshot.state}
+                      data-state={tab.screenshot.state}
+                    >
+                      <strong>{screenshotLabel}</strong>
+                      {tab.screenshot.code ? <code>{tab.screenshot.code}</code> : null}
+                      {tab.screenshot.reason ? <small>{tab.screenshot.reason}</small> : null}
+                      {tab.screenshot.nextAction
+                        && tab.screenshot.nextAction !== tab.screenshot.reason
+                        ? <small>{tab.screenshot.nextAction}</small>
+                        : null}
+                    </div>
+                  ) : null}
+                </li>
+              );
+            }) : (
+              <li data-state="empty">
+                <span>No discovered Chrome tabs.</span>
+              </li>
+            )}
+          </ol>
+          <span className="browser-context-source-state" aria-live="polite">
+            {busy ? "Updating Browser Context" : `${stateLabel}${freshnessLabel ? ` · ${freshnessLabel}` : ""}`}
+          </span>
+        </div>
+      ) : null}
+    </section>
+  );
+}
 
 export function FirstRunReadinessPanel({
   actionStepId,

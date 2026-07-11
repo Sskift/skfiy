@@ -67,6 +67,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   delete globalThis.chrome;
   delete globalThis.__skfiyContentScriptOnMessage;
@@ -84,6 +85,41 @@ describe("Chrome extension content script", () => {
     expect(mock.chrome.runtime.onMessage.removeListener).toHaveBeenCalledWith(oldListener);
     expect(mock.chrome.runtime.onMessage.addListener).toHaveBeenCalledTimes(1);
     expect(globalThis.__skfiyContentScriptOnMessage).not.toBe(oldListener);
+  });
+
+  it("stamps every page observation at the moment its snapshot is captured", async () => {
+    vi.useFakeTimers();
+    const mock = createChromeMock();
+    globalThis.chrome = mock.chrome;
+    document.title = "Observation clock";
+    document.body.innerHTML = "<main>Fresh page evidence</main>";
+
+    await importContentScript();
+    const listener = mock.listener();
+
+    vi.setSystemTime(new Date("2026-07-12T08:00:00.000Z"));
+    const first = sendContentMessage(listener, {
+      type: "skfiy.page.observe",
+      requestId: "observe-first"
+    });
+    vi.setSystemTime(new Date("2026-07-12T08:00:05.000Z"));
+    const second = sendContentMessage(listener, {
+      type: "skfiy.page.observe",
+      requestId: "observe-second"
+    });
+
+    expect(first.response).toMatchObject({
+      requestId: "observe-first",
+      snapshot: {
+        observedAt: "2026-07-12T08:00:00.000Z"
+      }
+    });
+    expect(second.response).toMatchObject({
+      requestId: "observe-second",
+      snapshot: {
+        observedAt: "2026-07-12T08:00:05.000Z"
+      }
+    });
   });
 
   it("reports page control readiness and DOM action capabilities", async () => {

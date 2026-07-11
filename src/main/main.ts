@@ -63,7 +63,8 @@ import {
   type ConversationProviderIdentity
 } from "../shared/conversation-history.js";
 import type { BrowserPageContext } from "./browser-page-context.js";
-import { readLatestBrowserPageContext } from "./main-browser-context-reader.js";
+import { createBrowserContextSourceRuntime } from "./browser-context-source-runtime.js";
+import { createBrowserContextTurnController } from "./browser-context-turn-controller.js";
 import {
   createAssistantComputerUseExecutor,
   type AssistantComputerUseToolIdentity,
@@ -142,6 +143,7 @@ import {
   readConversationRenameRequest,
   readConversationRetryRequest,
   readConversationSessionId,
+  readBrowserContextTabId,
   readPermissionSettingsTarget,
   readRunCommandRequest,
   readTaskApprovalDecisionRequest,
@@ -284,6 +286,14 @@ const firstRunReadinessController = createFirstRunReadinessController({
       fingerprint: createAssistantAgentSettingsFingerprint(settings)
     };
   }
+});
+const browserContextSourceRuntime = createBrowserContextSourceRuntime({
+  homeDir: os.homedir(),
+  cliShimPath: resolveCliShimPath()
+});
+const browserContextTurnController = createBrowserContextTurnController({
+  discoverTabs: browserContextSourceRuntime.discoverTabs,
+  observeTab: browserContextSourceRuntime.observeTab
 });
 const personalMemoryStore = createPersonalMemoryStore({
   baseDir: skfiyAppSupportDir
@@ -434,6 +444,17 @@ function emitConversationHistoryChanged(
   }
 
   window.webContents.send("skfiy:conversation-history-changed", snapshot);
+}
+
+function emitBrowserContextSourceChanged(
+  window: BrowserWindow | null,
+  snapshot = browserContextTurnController.read()
+): void {
+  if (!window || window.isDestroyed()) {
+    return;
+  }
+
+  window.webContents.send("skfiy:browser-context-source-changed", snapshot);
 }
 
 function recordConversationTaskEvent(event: TaskEvent): boolean {
@@ -714,6 +735,7 @@ async function createAssistantAgentTaskTurn(
   input: string,
   {
     createTurnId,
+    browserPageContext,
     provider,
     signal,
     sessionId,
@@ -721,6 +743,7 @@ async function createAssistantAgentTaskTurn(
     isRetry = false
   }: {
     createTurnId?: () => string;
+    browserPageContext?: BrowserPageContext;
     provider?: ConversationProviderIdentity;
     signal?: AbortSignal;
     sessionId?: string;
@@ -736,12 +759,7 @@ async function createAssistantAgentTaskTurn(
     return smokeTurn;
   }
 
-  const browserPageContext = isRetry
-    ? undefined
-    : await readLatestBrowserPageContext({
-        homeDir: os.homedir(),
-        readConnectionStatus: readChromeExtensionConnectionStatus
-      });
+  const attachedBrowserPageContext = isRetry ? undefined : browserPageContext;
   const personalMemory = personalMemoryStore.read();
   const personalSkillSettings = personalSkillSettingsStore.read();
   const recallableRecords = conversationSessionStore?.readRecallableRecords()
@@ -767,15 +785,19 @@ async function createAssistantAgentTaskTurn(
     const settings = providerMode ? { ...currentSettings, mode: providerMode } : currentSettings;
     const turn = await runAssistantAgentTurn(input, {
       settings,
-      ...(browserPageContext ? { browserPageContext } : {}),
+      ...(attachedBrowserPageContext ? { browserPageContext: attachedBrowserPageContext } : {}),
       ...(createTurnId ? { createTurnId } : {}),
       personalMemory,
       personalSkillSettings,
       recalledSessions,
       signal
     });
-    if (turn.status === "completed" && schedulePersonalization && browserPageContext) {
-      schedulePersonalMemoryPostTurnReview(input, turn, browserPageContext);
+    if (turn.status === "completed" && schedulePersonalization) {
+      schedulePersonalMemoryPostTurnReview(
+        input,
+        turn,
+        attachedBrowserPageContext ?? { state: "missing" }
+      );
     }
     return turn;
   } catch (error) {
@@ -1580,6 +1602,9 @@ async function runCommandTask(
   };
   emitConversationHistoryChanged(window, conversationTurn.snapshot);
 
+  const browserPageContext = browserContextTurnController.consumeForTurn();
+  emitBrowserContextSourceChanged(window);
+
   turnReplayStore.startTurn();
 
   const providerController = new AbortController();
@@ -1588,6 +1613,7 @@ async function runCommandTask(
   try {
     assistantTurn = await createAssistantAgentTaskTurn(command, {
       createTurnId: () => conversationTurn.turnId,
+      browserPageContext,
       provider: conversationProvider,
       signal: providerController.signal,
       sessionId: conversationTurn.sessionId
@@ -2108,6 +2134,50 @@ ipcMain.handle("skfiy:set-assistant-agent-settings", async (_event, update: unkn
 
 ipcMain.handle("skfiy:get-first-run-readiness", () => {
   return firstRunReadinessController.read();
+});
+
+ipcMain.handle("skfiy:get-browser-context-source", () => {
+  return browserContextTurnController.read();
+});
+
+ipcMain.handle("skfiy:refresh-browser-context-source", async (event) => {
+  const snapshot = await browserContextTurnController.refresh();
+  emitBrowserContextSourceChanged(BrowserWindow.fromWebContents(event.sender), snapshot);
+  return snapshot;
+});
+
+ipcMain.handle("skfiy:select-browser-context-tab", async (event, value: unknown) => {
+  const tabId = readBrowserContextTabId(value);
+  if (tabId === undefined) {
+    throw new Error("Browser Context tab id must be a positive bounded integer.");
+  }
+  const snapshot = await browserContextTurnController.selectTab(tabId);
+  emitBrowserContextSourceChanged(BrowserWindow.fromWebContents(event.sender), snapshot);
+  return snapshot;
+});
+
+ipcMain.handle("skfiy:pause-browser-context-source", (event) => {
+  const snapshot = browserContextTurnController.pause();
+  emitBrowserContextSourceChanged(BrowserWindow.fromWebContents(event.sender), snapshot);
+  return snapshot;
+});
+
+ipcMain.handle("skfiy:resume-browser-context-source", (event) => {
+  const snapshot = browserContextTurnController.resume();
+  emitBrowserContextSourceChanged(BrowserWindow.fromWebContents(event.sender), snapshot);
+  return snapshot;
+});
+
+ipcMain.handle("skfiy:clear-browser-context-source", (event) => {
+  const snapshot = browserContextTurnController.clear();
+  emitBrowserContextSourceChanged(BrowserWindow.fromWebContents(event.sender), snapshot);
+  return snapshot;
+});
+
+ipcMain.handle("skfiy:disconnect-browser-context-source", (event) => {
+  const snapshot = browserContextTurnController.disconnect();
+  emitBrowserContextSourceChanged(BrowserWindow.fromWebContents(event.sender), snapshot);
+  return snapshot;
 });
 
 ipcMain.handle("skfiy:test-background-agent", () => {

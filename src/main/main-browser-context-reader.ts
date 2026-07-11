@@ -6,18 +6,32 @@ import type { ChromeExtensionConnectionStatus } from "./chrome-native-host.js";
 
 export type ReadChromeExtensionConnectionStatus = (input: {
   homeDir: string;
+  generatedAt?: string;
 }) => Promise<ChromeExtensionConnectionStatus>;
 
 export async function readLatestBrowserPageContext({
   homeDir,
-  readConnectionStatus
+  readConnectionStatus,
+  generatedAt,
+  now = () => new Date(),
+  targetTabId
 }: {
   homeDir: string;
   readConnectionStatus: ReadChromeExtensionConnectionStatus;
+  generatedAt?: string;
+  now?: () => Date;
+  targetTabId?: number;
 }): Promise<BrowserPageContext> {
   try {
-    const connection = await readConnectionStatus({ homeDir });
-    return createBrowserPageContextFromConnection(connection);
+    const contextGeneratedAt = generatedAt ?? now().toISOString();
+    const connection = await readConnectionStatus({
+      homeDir,
+      generatedAt: contextGeneratedAt
+    });
+    return createBrowserPageContextFromConnection(connection, {
+      generatedAt: contextGeneratedAt,
+      ...(targetTabId !== undefined ? { targetTabId } : {})
+    });
   } catch (error) {
     return createBrowserPageContextReadFailure(error);
   }

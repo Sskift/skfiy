@@ -11,11 +11,13 @@ import type {
 } from "../shared/conversation-history.js";
 import type { TaskControlSnapshot } from "../shared/task-control.js";
 import type { PetAttentionRequest } from "../shared/pet-attention.js";
+import type { BrowserContextSourceSnapshot } from "../shared/browser-context-source.js";
 import type { PetWindowLayout } from "./app-pet-window-layout";
 
 export type {
   ConversationHistorySnapshot,
   ConversationRetryResult,
+  BrowserContextSourceSnapshot,
   FirstRunReadinessSnapshot,
   PetAttentionRequest,
   PetWindowLayout,
@@ -472,6 +474,13 @@ export interface DesktopApi {
   setAssistantAgentSettings: (
     update: Partial<Pick<AssistantAgentSettings, "mode">>
   ) => Promise<AssistantAgentSettingsResponse>;
+  getBrowserContextSource: () => Promise<BrowserContextSourceSnapshot>;
+  refreshBrowserContextSource: () => Promise<BrowserContextSourceSnapshot>;
+  selectBrowserContextTab: (tabId: number) => Promise<BrowserContextSourceSnapshot>;
+  pauseBrowserContextSource: () => Promise<BrowserContextSourceSnapshot>;
+  resumeBrowserContextSource: () => Promise<BrowserContextSourceSnapshot>;
+  clearBrowserContextSource: () => Promise<BrowserContextSourceSnapshot>;
+  disconnectBrowserContextSource: () => Promise<BrowserContextSourceSnapshot>;
   getFirstRunReadiness: () => Promise<FirstRunReadinessSnapshot>;
   testBackgroundAgent: () => Promise<FirstRunReadinessSnapshot>;
   testFinderAutomation: () => Promise<FirstRunReadinessSnapshot>;
@@ -519,6 +528,9 @@ export interface DesktopApi {
   onTaskEvent: (callback: (event: TaskEvent) => void) => () => void;
   onConversationHistoryChanged: (
     callback: (snapshot: ConversationHistorySnapshot) => void
+  ) => () => void;
+  onBrowserContextSourceChanged: (
+    callback: (snapshot: BrowserContextSourceSnapshot) => void
   ) => () => void;
 }
 

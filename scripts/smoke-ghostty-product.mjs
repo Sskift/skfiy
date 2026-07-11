@@ -24,7 +24,10 @@ import {
   isDesktopSessionPreflightBlocked
 } from "./smoke-desktop-preflight.mjs";
 import { acquireSmokeLock } from "./smoke-lock.mjs";
-import { cleanupOwnedProcesses } from "./smoke-owned-processes.mjs";
+import {
+  cleanupOwnedProcesses,
+  installSmokeSignalCleanup
+} from "./smoke-owned-processes.mjs";
 import {
   filterSkfiyGhosttySessionProcessLines,
   parseProcessIds,
@@ -78,6 +81,68 @@ async function main() {
   let launchedSkfiy = false;
   let baselineGhosttyProcessLines = [];
   let ghosttyBaselineCaptured = false;
+  let cleanupPromise;
+
+  async function performRunCleanup({ forceCleanup = false } = {}) {
+    if (cleanupPromise) {
+      return cleanupPromise;
+    }
+
+    cleanupPromise = (async () => {
+      try {
+        if (forceCleanup || !options.keepOpen) {
+          if (launchedSkfiy) {
+            await quitSkfiy();
+            await sleep(700);
+          }
+        }
+
+        if (ghosttyBaselineCaptured) {
+          try {
+            const cleanup = await cleanupOwnedProcesses({
+              baselineProcessLines: baselineGhosttyProcessLines,
+              readCurrentProcessLines: readSkfiyGhosttyProcesses
+            });
+            const remainingOwnedProcessLines = cleanup.remainingOwnedProcessLines;
+            evidence.skfiyGhosttyOwnedProcessIds = parseProcessIds(cleanup.ownedProcessLines);
+            evidence.skfiyGhosttyTargetedProcessIds = cleanup.targetedProcessIds;
+            evidence.skfiyGhosttyOwnedProcessIdsAfterCleanup = parseProcessIds(
+              remainingOwnedProcessLines
+            );
+            evidence.skfiyGhosttyCleanup = remainingOwnedProcessLines.length === 0
+              ? "passed"
+              : "failed";
+
+            if (remainingOwnedProcessLines.length > 0) {
+              evidence.result = "ghostty-cleanup-failed";
+              evidence.ghosttyCleanupReason =
+                "Ghostty product smoke could not close every Ghostty session it created.";
+              process.exitCode = process.exitCode ?? 1;
+            }
+          } catch (error) {
+            evidence.skfiyGhosttyCleanup = "failed";
+            evidence.ghosttyCleanupReason = error instanceof Error ? error.message : String(error);
+            evidence.result = "ghostty-cleanup-failed";
+            process.exitCode = process.exitCode ?? 1;
+          }
+        }
+        evidence.processesAfterCleanup = await readSkfiyProcesses();
+      } finally {
+        await smokeLock?.release();
+        smokeLock = undefined;
+      }
+    })();
+
+    return cleanupPromise;
+  }
+
+  const signalCleanup = installSmokeSignalCleanup({
+    cleanup: () => performRunCleanup({ forceCleanup: true }),
+    onCleanupError: (error) => {
+      evidence.result = "smoke-signal-cleanup-failed";
+      evidence.error = error instanceof Error ? error.message : String(error);
+    }
+  });
 
   try {
     const focusStealBlocker = readGhosttyFocusStealBlocker(options);
@@ -199,43 +264,15 @@ async function main() {
     evidence.error = error instanceof Error ? error.message : String(error);
     process.exitCode = 1;
   } finally {
-    if (!options.keepOpen && launchedSkfiy) {
-      await quitSkfiy();
-      await sleep(700);
-      if (ghosttyBaselineCaptured) {
-        try {
-          const cleanup = await cleanupOwnedProcesses({
-            baselineProcessLines: baselineGhosttyProcessLines,
-            readCurrentProcessLines: readSkfiyGhosttyProcesses
-          });
-          const remainingOwnedProcessLines = cleanup.remainingOwnedProcessLines;
-          evidence.skfiyGhosttyOwnedProcessIds = parseProcessIds(cleanup.ownedProcessLines);
-          evidence.skfiyGhosttyTargetedProcessIds = cleanup.targetedProcessIds;
-          evidence.skfiyGhosttyOwnedProcessIdsAfterCleanup = parseProcessIds(
-            remainingOwnedProcessLines
-          );
-          evidence.skfiyGhosttyCleanup = remainingOwnedProcessLines.length === 0
-            ? "passed"
-            : "failed";
-
-          if (remainingOwnedProcessLines.length > 0) {
-            evidence.result = "ghostty-cleanup-failed";
-            evidence.ghosttyCleanupReason =
-              "Ghostty product smoke could not close every Ghostty session it created.";
-            process.exitCode = process.exitCode ?? 1;
-          }
-        } catch (error) {
-          evidence.skfiyGhosttyCleanup = "failed";
-          evidence.ghosttyCleanupReason = error instanceof Error ? error.message : String(error);
-          evidence.result = "ghostty-cleanup-failed";
-          process.exitCode = process.exitCode ?? 1;
-        }
-      }
-      evidence.processesAfterCleanup = await readSkfiyProcesses();
-    } else if (options.keepOpen && ghosttyBaselineCaptured) {
-      evidence.skfiyGhosttyCleanup = "kept-open";
+    try {
+      await performRunCleanup();
+    } catch (error) {
+      evidence.result = "smoke-cleanup-failed";
+      evidence.error = error instanceof Error ? error.message : String(error);
+      process.exitCode = process.exitCode ?? 1;
+    } finally {
+      signalCleanup.dispose();
     }
-    await smokeLock?.release();
 
     if (options.outputPath) {
       try {

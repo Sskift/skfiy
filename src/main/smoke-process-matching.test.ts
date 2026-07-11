@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { EventEmitter } from "node:events";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -207,6 +208,81 @@ describe("smoke process matching", () => {
     expect(result.currentProcessLines).toEqual([baseline, laterUserLaunch, reusedPid]);
   });
 
+  it("runs owned-process cleanup once before exiting on smoke termination signals", async () => {
+    const lifecyclePath = path.join(process.cwd(), "scripts", "smoke-owned-processes.mjs");
+    const { installSmokeSignalCleanup } = await import(pathToFileURL(lifecyclePath).href) as {
+      installSmokeSignalCleanup: (options: Record<string, unknown>) => {
+        dispose: () => void;
+      };
+    };
+    const processLike = new EventEmitter() as EventEmitter & { exitCode?: number };
+    let releaseCleanup: (() => void) | undefined;
+    const cleanupGate = new Promise<void>((resolve) => {
+      releaseCleanup = resolve;
+    });
+    const cleanupReasons: unknown[] = [];
+    const exits: number[] = [];
+
+    installSmokeSignalCleanup({
+      processLike,
+      cleanup: async (reason: unknown) => {
+        cleanupReasons.push(reason);
+        await cleanupGate;
+      },
+      exit: (code: number) => {
+        exits.push(code);
+      }
+    });
+
+    processLike.emit("SIGTERM");
+    processLike.emit("SIGINT");
+    await Promise.resolve();
+
+    expect(cleanupReasons).toEqual([{ kind: "signal", signal: "SIGTERM" }]);
+    expect(exits).toEqual([]);
+
+    releaseCleanup?.();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(exits).toEqual([143]);
+    expect(processLike.exitCode).toBe(143);
+    expect(processLike.listenerCount("SIGHUP")).toBe(0);
+    expect(processLike.listenerCount("SIGINT")).toBe(0);
+    expect(processLike.listenerCount("SIGTERM")).toBe(0);
+  });
+
+  it("reports signal cleanup failures and exits non-zero", async () => {
+    const lifecyclePath = path.join(process.cwd(), "scripts", "smoke-owned-processes.mjs");
+    const { installSmokeSignalCleanup } = await import(pathToFileURL(lifecyclePath).href) as {
+      installSmokeSignalCleanup: (options: Record<string, unknown>) => {
+        dispose: () => void;
+      };
+    };
+    const processLike = new EventEmitter() as EventEmitter & { exitCode?: number };
+    const cleanupErrors: string[] = [];
+    const exits: number[] = [];
+
+    installSmokeSignalCleanup({
+      processLike,
+      cleanup: async () => {
+        throw new Error("owned Ghostty cleanup failed");
+      },
+      onCleanupError: (error: Error) => {
+        cleanupErrors.push(error.message);
+      },
+      exit: (code: number) => {
+        exits.push(code);
+      }
+    });
+
+    processLike.emit("SIGINT");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(cleanupErrors).toEqual(["owned Ghostty cleanup failed"]);
+    expect(exits).toEqual([1]);
+    expect(processLike.exitCode).toBe(1);
+  });
+
   it("uses ownership-aware Ghostty cleanup in both product smokes", () => {
     const sources = [
       "smoke-ui-product.mjs",
@@ -219,6 +295,9 @@ describe("smoke process matching", () => {
       expect(source).toContain("cleanupOwnedProcesses");
       expect(source).toContain("baselineGhosttyProcessLines");
       expect(source).toContain("remainingOwnedProcessLines");
+      expect(source).toContain("installSmokeSignalCleanup");
+      expect(source).toContain("signalCleanup.dispose()");
+      expect(source).not.toContain('evidence.skfiyGhosttyCleanup = "kept-open"');
       expect(source).not.toContain("quitSkfiyGhosttySessions");
     }
   });

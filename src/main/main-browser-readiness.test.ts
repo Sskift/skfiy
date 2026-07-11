@@ -90,13 +90,23 @@ describe("main Browser Context readiness", () => {
     const evidence = await readBrowserReadinessEvidence({
       homeDir: "/Users/tester",
       cliShimPath: "/repo/dist/skfiy",
+      generatedAt: "2026-07-07T00:00:00.000Z",
       readConnectionStatus: async () => ({
         state: "connected",
         liveConnection: "connected",
         path: "/connection.json",
+        observedAt: "2026-07-07T00:00:00.000Z",
+        requestId: "observe-private-page",
         launchOrigin: `chrome-extension://${extensionId}/`,
         pageControl: { state: "ready" },
         pageObservation: {
+          result: "passed",
+          state: "ready",
+          requestId: "observe-private-page",
+          observedAt: "2026-07-07T00:00:00.000Z",
+          tabId: 42,
+          windowId: 7,
+          host: "private.example",
           url: "https://private.example/secret",
           title: "Private page",
           visibleText: "token=do-not-serialize"
@@ -117,5 +127,41 @@ describe("main Browser Context readiness", () => {
     });
     expect(JSON.stringify(evidence)).not.toContain("private.example");
     expect(JSON.stringify(evidence)).not.toContain("do-not-serialize");
+  });
+
+  it("uses the readiness probe time instead of a newer heartbeat to expire old page evidence", async () => {
+    await expect(readBrowserReadinessEvidence({
+      homeDir: "/Users/tester",
+      cliShimPath: "/repo/dist/skfiy",
+      generatedAt: "2026-07-07T00:10:01.000Z",
+      readConnectionStatus: async () => ({
+        state: "connected",
+        liveConnection: "connected",
+        path: "/connection.json",
+        observedAt: "2026-07-07T00:06:01.000Z",
+        launchOrigin: `chrome-extension://${extensionId}/`,
+        latestCommand: {
+          messageType: "skfiy.page.observe",
+          requestId: "observe-old",
+          observedAt: "2026-07-07T00:02:00.000Z",
+          pageObservation: {
+            result: "passed",
+            state: "ready",
+            requestId: "observe-old",
+            observedAt: "2026-07-07T00:02:00.000Z",
+            tabId: 42,
+            windowId: 7,
+            host: "example.test",
+            url: "https://example.test/old",
+            visibleText: "old private text"
+          }
+        }
+      }),
+      readNativeHostStatus: async () => ({ state: "installed", reason: "installed" })
+    })).resolves.toMatchObject({
+      nativeHostState: "installed",
+      liveConnectionState: "connected",
+      browserContextState: "stale"
+    });
   });
 });

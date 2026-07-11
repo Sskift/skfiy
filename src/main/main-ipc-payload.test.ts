@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   isEnabledEnvFlag,
+  readBrowserContextTabId,
   readFiniteNumber,
   readConversationRenameRequest,
   readConversationRetryRequest,
@@ -103,6 +104,16 @@ describe("main IPC payload helpers", () => {
       requestId: "retry-request-789"
     })).toBeUndefined();
     expect(readConversationRetryRequest(null)).toBeUndefined();
+  });
+
+  it("accepts only positive bounded Chrome tab identifiers", () => {
+    expect(readBrowserContextTabId(42)).toBe(42);
+    expect(readBrowserContextTabId(2_147_483_647)).toBe(2_147_483_647);
+    expect(readBrowserContextTabId(0)).toBeUndefined();
+    expect(readBrowserContextTabId(-1)).toBeUndefined();
+    expect(readBrowserContextTabId(1.5)).toBeUndefined();
+    expect(readBrowserContextTabId("42")).toBeUndefined();
+    expect(readBrowserContextTabId(2_147_483_648)).toBeUndefined();
   });
 
   it("accepts only exact bounded Task Control approval identities", () => {

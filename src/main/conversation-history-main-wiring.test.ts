@@ -70,7 +70,9 @@ describe("conversation history main-process wiring", () => {
       "async function createAssistantAgentTaskTurn(",
       "function schedulePersonalMemoryPostTurnReview("
     );
-    expect(providerHelper).toContain("const browserPageContext = isRetry\n    ? undefined");
+    expect(providerHelper).toContain(
+      "const attachedBrowserPageContext = isRetry ? undefined : browserPageContext;"
+    );
     expect(source).toContain('ipcMain.handle("skfiy:get-conversation-history", () => {\n  return requireConversationSessionStore().read();');
   });
 

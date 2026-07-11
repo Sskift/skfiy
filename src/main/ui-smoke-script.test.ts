@@ -158,6 +158,20 @@ describe("packaged UI product smoke script", () => {
     expect(planSource).toContain("missing-conversation-continuity");
   });
 
+  it("captures the packaged turn-scoped Browser Context source without refreshing Chrome", () => {
+    const smokeSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-product.mjs"), "utf8");
+    const planSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-plan.mjs"), "utf8");
+
+    expect(smokeSource).toContain("inspectBrowserContextSource.toString()");
+    expect(smokeSource).toContain('aria-label="Browser Context source"');
+    expect(smokeSource).toContain('aria-label="展开 Browser Context 来源"');
+    expect(smokeSource).toContain('aria-label="Browser Context controls"');
+    expect(smokeSource).toContain("rawContextVisible");
+    expect(smokeSource).not.toContain('button[aria-label="刷新 Browser Context"]?.click()');
+    expect(planSource).toContain("missing-browser-context-source");
+    expect(planSource).toContain("hasBrowserContextSourceEvidence");
+  });
+
   it("records stop-turn task event summaries for product smoke diagnosis", () => {
     const smokeSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-product.mjs"), "utf8");
 
@@ -173,10 +187,17 @@ describe("packaged UI product smoke script", () => {
     expect(smokeSource).toContain("baselineProcessLines: baselineGhosttyProcessLines");
     expect(smokeSource).toContain("skfiyGhosttyOwnedProcessIdsAfterCleanup");
     expect(smokeSource).toContain("ghostty-cleanup-failed");
+    expect(smokeSource).toContain("installSmokeSignalCleanup");
+    expect(smokeSource).toContain("forceCleanup: true");
+    expect(smokeSource).toContain("signalCleanup.dispose()");
+    expect(smokeSource).not.toContain('evidence.skfiyGhosttyCleanup = "kept-open"');
   });
 
   it("preserves pre-existing skfiy instances and cleans only frozen smoke-owned app processes", () => {
     const smokeSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-product.mjs"), "utf8");
+    const cleanupStart = smokeSource.indexOf("async function performRunCleanup");
+    const cleanupEnd = smokeSource.indexOf("const signalCleanup", cleanupStart);
+    const cleanupSource = smokeSource.slice(cleanupStart, cleanupEnd);
 
     expect(smokeSource).toContain("skfiyAppBaselineProcessIds");
     expect(smokeSource).toContain("skfiyAppCdpPortConflictProcessIds");
@@ -190,6 +211,9 @@ describe("packaged UI product smoke script", () => {
     expect(smokeSource).toContain("findProcessTreeLines");
     expect(smokeSource).toContain("cleanupTrackedProcesses");
     expect(smokeSource).toContain("skfiy-app-cleanup-failed");
+    expect(cleanupSource).toContain("await freezeSkfiyOwnership();");
+    expect(cleanupSource.indexOf("await freezeSkfiyOwnership();"))
+      .toBeLessThan(cleanupSource.indexOf("await cleanupSkfiyOwnership();"));
     expect(smokeSource).not.toContain("tell application id");
   });
 
@@ -445,6 +469,22 @@ describe("packaged UI product smoke script", () => {
         replyVisible: true,
         replyText: "你好，我在。"
       },
+      browserContextSource: {
+        result: "passed",
+        source: "renderer-browser-context-source-product-path",
+        visible: true,
+        expanded: true,
+        state: "disconnected",
+        freshness: "unknown",
+        dataReady: false,
+        readyClaimVisible: false,
+        rawContextVisible: false,
+        actionLabels: ["刷新 Browser Context", "暂停 Browser Context", "清除当前轮 Browser Context", "断开 Browser Context"],
+        pauseDisabled: true,
+        clearDisabled: true,
+        disconnectDisabled: true,
+        tabListVisible: true
+      },
       conversationContinuity: {
         result: "passed",
         source: "renderer-conversation-continuity-product-path",
@@ -483,6 +523,17 @@ describe("packaged UI product smoke script", () => {
       ...passedEvidence,
       petSkinExperience: undefined
     })).toBe("missing-pet-skin-experience");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      browserContextSource: undefined
+    })).toBe("missing-browser-context-source");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      browserContextSource: {
+        ...passedEvidence.browserContextSource,
+        rawContextVisible: true
+      }
+    })).toBe("missing-browser-context-source");
     expect(classifyUiSmokeEvidence({
       ...passedEvidence,
       petDrag: {

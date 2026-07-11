@@ -185,6 +185,11 @@ describe("createFirstRunReadinessSnapshot", () => {
       state: "blocked_by_chrome_host_permission" as const,
       reason: "Chrome has not granted site access for the active page.",
       nextAction: "Grant site access from the skfiy extension popup."
+    },
+    {
+      state: "target-mismatch" as const,
+      reason: "The observed page belongs to a different Chrome tab.",
+      nextAction: "Refresh the tab list and select the intended tab again."
     }
   ])("preserves the exact $state Browser Context recovery pair", ({
     state,

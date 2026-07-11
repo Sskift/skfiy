@@ -27,7 +27,8 @@ import {
 import { acquireSmokeLock } from "./smoke-lock.mjs";
 import {
   cleanupOwnedProcesses,
-  cleanupTrackedProcesses
+  cleanupTrackedProcesses,
+  installSmokeSignalCleanup
 } from "./smoke-owned-processes.mjs";
 import {
   filterSkfiyGhosttySessionProcessLines,
@@ -75,6 +76,7 @@ async function main() {
     petDrag: undefined,
     petSkinExperience: undefined,
     assistantConversation: undefined,
+    browserContextSource: undefined,
     conversationContinuity: undefined,
     conversationRestart: undefined,
     isolatedAppSupport: false,
@@ -108,6 +110,7 @@ async function main() {
   let skfiyBaselineCaptured = false;
   let baselineGhosttyProcessLines = [];
   let ghosttyBaselineCaptured = false;
+  let cleanupPromise;
 
   async function freezeSkfiyOwnership() {
     const snapshot = await freezeOwnedSkfiyProcesses(
@@ -139,6 +142,101 @@ async function main() {
     );
     return cleanup;
   }
+
+  async function performRunCleanup({ forceCleanup = false } = {}) {
+    if (cleanupPromise) {
+      return cleanupPromise;
+    }
+
+    cleanupPromise = (async () => {
+      try {
+        if (forceCleanup || !options.keepOpen) {
+          if (skfiyBaselineCaptured) {
+            try {
+              await freezeSkfiyOwnership();
+              const cleanup = await cleanupSkfiyOwnership();
+              const remainingOwnedProcessLines = cleanup.remainingOwnedProcessLines;
+              evidence.processesAfterCleanup = remainingOwnedProcessLines;
+              evidence.skfiyAppCleanup = remainingOwnedProcessLines.length === 0
+                && evidence.skfiyAppCleanup !== "failed"
+                ? "passed"
+                : "failed";
+
+              if (remainingOwnedProcessLines.length > 0) {
+                evidence.result = "skfiy-app-cleanup-failed";
+                evidence.skfiyAppCleanupReason =
+                  "Packaged UI smoke could not close every skfiy app process it created.";
+                process.exitCode = process.exitCode ?? 1;
+              }
+            } catch (error) {
+              evidence.skfiyAppCleanup = "failed";
+              evidence.skfiyAppCleanupReason = error instanceof Error ? error.message : String(error);
+              evidence.skfiyAppOwnedProcessIdsAfterCleanup = parseProcessIds(
+                ownedSkfiyProcessLines
+              );
+              evidence.processesAfterCleanup = ownedSkfiyProcessLines;
+              evidence.result = "skfiy-app-cleanup-failed";
+              process.exitCode = process.exitCode ?? 1;
+            }
+          }
+          if (smokeHomeDir) {
+            await fs.rm(smokeHomeDir, { force: true, recursive: true });
+            evidence.isolatedAppSupportCleaned = true;
+            evidence.isolatedHomeCleaned = true;
+          }
+        } else if (skfiyBaselineCaptured) {
+          evidence.skfiyAppCleanup = "kept-open";
+        }
+
+        if (ghosttyBaselineCaptured) {
+          try {
+            const cleanup = await cleanupOwnedProcesses({
+              baselineProcessLines: baselineGhosttyProcessLines,
+              readCurrentProcessLines: readSkfiyGhosttyProcesses
+            });
+            const remainingOwnedProcessLines = cleanup.remainingOwnedProcessLines;
+            evidence.skfiyGhosttyOwnedProcessIds = parseProcessIds(cleanup.ownedProcessLines);
+            evidence.skfiyGhosttyTargetedProcessIds = cleanup.targetedProcessIds;
+            evidence.skfiyGhosttyOwnedProcessIdsAfterCleanup = parseProcessIds(
+              remainingOwnedProcessLines
+            );
+            evidence.skfiyGhosttyCleanup = remainingOwnedProcessLines.length === 0
+              ? "passed"
+              : "failed";
+
+            if (remainingOwnedProcessLines.length > 0) {
+              if (evidence.result !== "skfiy-app-cleanup-failed") {
+                evidence.result = "ghostty-cleanup-failed";
+              }
+              evidence.ghosttyCleanupReason =
+                "Packaged UI smoke could not close every Ghostty session it created.";
+              process.exitCode = process.exitCode ?? 1;
+            }
+          } catch (error) {
+            evidence.skfiyGhosttyCleanup = "failed";
+            evidence.ghosttyCleanupReason = error instanceof Error ? error.message : String(error);
+            if (evidence.result !== "skfiy-app-cleanup-failed") {
+              evidence.result = "ghostty-cleanup-failed";
+            }
+            process.exitCode = process.exitCode ?? 1;
+          }
+        }
+      } finally {
+        await smokeLock?.release();
+        smokeLock = undefined;
+      }
+    })();
+
+    return cleanupPromise;
+  }
+
+  const signalCleanup = installSmokeSignalCleanup({
+    cleanup: () => performRunCleanup({ forceCleanup: true }),
+    onCleanupError: (error) => {
+      evidence.result = "smoke-signal-cleanup-failed";
+      evidence.error = error instanceof Error ? error.message : String(error);
+    }
+  });
 
   try {
     assertUiSmokeReady(options);
@@ -261,81 +359,15 @@ async function main() {
     }
     process.exitCode = 1;
   } finally {
-    if (!options.keepOpen) {
-      if (skfiyBaselineCaptured) {
-        try {
-          const cleanup = await cleanupSkfiyOwnership();
-          const remainingOwnedProcessLines = cleanup.remainingOwnedProcessLines;
-          evidence.processesAfterCleanup = remainingOwnedProcessLines;
-          evidence.skfiyAppCleanup = remainingOwnedProcessLines.length === 0
-            && evidence.skfiyAppCleanup !== "failed"
-            ? "passed"
-            : "failed";
-
-          if (remainingOwnedProcessLines.length > 0) {
-            evidence.result = "skfiy-app-cleanup-failed";
-            evidence.skfiyAppCleanupReason =
-              "Packaged UI smoke could not close every skfiy app process it created.";
-            process.exitCode = process.exitCode ?? 1;
-          }
-        } catch (error) {
-          evidence.skfiyAppCleanup = "failed";
-          evidence.skfiyAppCleanupReason = error instanceof Error ? error.message : String(error);
-          evidence.skfiyAppOwnedProcessIdsAfterCleanup = parseProcessIds(
-            ownedSkfiyProcessLines
-          );
-          evidence.processesAfterCleanup = ownedSkfiyProcessLines;
-          evidence.result = "skfiy-app-cleanup-failed";
-          process.exitCode = process.exitCode ?? 1;
-        }
-      }
-      if (ghosttyBaselineCaptured) {
-        try {
-          const cleanup = await cleanupOwnedProcesses({
-            baselineProcessLines: baselineGhosttyProcessLines,
-            readCurrentProcessLines: readSkfiyGhosttyProcesses
-          });
-          const remainingOwnedProcessLines = cleanup.remainingOwnedProcessLines;
-          evidence.skfiyGhosttyOwnedProcessIds = parseProcessIds(cleanup.ownedProcessLines);
-          evidence.skfiyGhosttyTargetedProcessIds = cleanup.targetedProcessIds;
-          evidence.skfiyGhosttyOwnedProcessIdsAfterCleanup = parseProcessIds(
-            remainingOwnedProcessLines
-          );
-          evidence.skfiyGhosttyCleanup = remainingOwnedProcessLines.length === 0
-            ? "passed"
-            : "failed";
-
-          if (remainingOwnedProcessLines.length > 0) {
-            if (evidence.result !== "skfiy-app-cleanup-failed") {
-              evidence.result = "ghostty-cleanup-failed";
-            }
-            evidence.ghosttyCleanupReason =
-              "Packaged UI smoke could not close every Ghostty session it created.";
-            process.exitCode = process.exitCode ?? 1;
-          }
-        } catch (error) {
-          evidence.skfiyGhosttyCleanup = "failed";
-          evidence.ghosttyCleanupReason = error instanceof Error ? error.message : String(error);
-          if (evidence.result !== "skfiy-app-cleanup-failed") {
-            evidence.result = "ghostty-cleanup-failed";
-          }
-          process.exitCode = process.exitCode ?? 1;
-        }
-      }
-      if (smokeHomeDir) {
-        await fs.rm(smokeHomeDir, { force: true, recursive: true });
-        evidence.isolatedAppSupportCleaned = true;
-        evidence.isolatedHomeCleaned = true;
-      }
-    } else {
-      if (skfiyBaselineCaptured) {
-        evidence.skfiyAppCleanup = "kept-open";
-      }
-      if (ghosttyBaselineCaptured) {
-        evidence.skfiyGhosttyCleanup = "kept-open";
-      }
+    try {
+      await performRunCleanup();
+    } catch (error) {
+      evidence.result = "smoke-cleanup-failed";
+      evidence.error = error instanceof Error ? error.message : String(error);
+      process.exitCode = process.exitCode ?? 1;
+    } finally {
+      signalCleanup.dispose();
     }
-    await smokeLock?.release();
 
     if (options.outputPath) {
       try {
@@ -574,6 +606,7 @@ function createInspectFirstRunReadinessExpression(settleMs, smokeAssistantRetryP
     exercisePetSkinExperience.toString(),
     exerciseAssistantConversation.toString(),
     exerciseConversationContinuity.toString(),
+    inspectBrowserContextSource.toString(),
     dragPetByDelta.toString(),
     readVisiblePetDragSnapshot.toString(),
     readRendererScreenBounds.toString(),
@@ -727,6 +760,7 @@ async function inspectFirstRunReadinessExpression(settleMs, smokeAssistantRetryP
   const petDrag = await exercisePetDrag(pet);
   const assistantConversation = await exerciseAssistantConversation(pet);
   const conversationContinuity = await exerciseConversationContinuity(smokeAssistantRetryPrompt);
+  const browserContextSource = await inspectBrowserContextSource();
   const stopTurnBehavior = await exerciseStopTurnBehavior();
 
   if (pet) {
@@ -776,6 +810,7 @@ async function inspectFirstRunReadinessExpression(settleMs, smokeAssistantRetryP
     petDrag,
     petSkinExperience,
     assistantConversation,
+    browserContextSource,
     conversationContinuity,
     stopTurnBehavior,
     settingsOpenedViaContextMenu: Boolean(settings),
@@ -784,6 +819,76 @@ async function inspectFirstRunReadinessExpression(settleMs, smokeAssistantRetryP
     firstRunSteps,
     firstRunActions,
     visibleText: document.body.innerText.slice(0, 2_000)
+  };
+}
+
+async function inspectBrowserContextSource() {
+  const evidenceSource = "renderer-browser-context-source-product-path";
+  const source = document.querySelector('[aria-label="Browser Context source"]');
+  const expand = source?.querySelector('button[aria-label="展开 Browser Context 来源"]');
+  expand?.click();
+  const expanded = await waitForDomCondition(() => Boolean(
+    source?.querySelector('[aria-label="Browser Context controls"]')
+  ));
+  const controls = source?.querySelector('[aria-label="Browser Context controls"]');
+  const actionLabels = controls
+    ? Array.from(controls.querySelectorAll("button"))
+      .map((button) => button.getAttribute("aria-label") ?? "")
+      .filter(Boolean)
+    : [];
+  const pause = source?.querySelector('button[aria-label="暂停 Browser Context"]');
+  const clear = source?.querySelector('button[aria-label="清除当前轮 Browser Context"]');
+  const disconnect = source?.querySelector('button[aria-label="断开 Browser Context"]');
+  const text = source?.textContent ?? "";
+  const rawContextVisible = /https?:\/\//iu.test(text) || Boolean(
+    source && Array.from(source.querySelectorAll("*")).some((element) =>
+      Array.from(element.attributes).some((attribute) =>
+        /^(?:data-)?(?:url|request-id|visible-text|form-value)$/iu.test(attribute.name)
+      )
+    )
+  );
+  const state = source?.getAttribute("data-state") ?? "missing";
+  const freshness = source?.getAttribute("data-freshness") ?? "missing";
+  const dataReady = source?.getAttribute("data-ready") === "true";
+  const readyClaimVisible = /\bReady\b|Will share with this turn/iu.test(text);
+  const visible = Boolean(source);
+  const tabListVisible = Boolean(
+    source?.querySelector('[aria-label="Browser Context 标签页"]')
+  );
+  const passed = visible
+    && expanded
+    && state === "disconnected"
+    && freshness === "unknown"
+    && !dataReady
+    && !readyClaimVisible
+    && !rawContextVisible
+    && actionLabels.includes("刷新 Browser Context")
+    && actionLabels.includes("暂停 Browser Context")
+    && actionLabels.includes("清除当前轮 Browser Context")
+    && actionLabels.includes("断开 Browser Context")
+    && pause instanceof HTMLButtonElement
+    && pause.disabled
+    && clear instanceof HTMLButtonElement
+    && clear.disabled
+    && disconnect instanceof HTMLButtonElement
+    && disconnect.disabled
+    && tabListVisible;
+
+  return {
+    result: passed ? "passed" : "failed",
+    source: evidenceSource,
+    visible,
+    expanded,
+    state,
+    freshness,
+    dataReady,
+    readyClaimVisible,
+    rawContextVisible,
+    actionLabels,
+    pauseDisabled: pause instanceof HTMLButtonElement && pause.disabled,
+    clearDisabled: clear instanceof HTMLButtonElement && clear.disabled,
+    disconnectDisabled: disconnect instanceof HTMLButtonElement && disconnect.disabled,
+    tabListVisible
   };
 }
 
