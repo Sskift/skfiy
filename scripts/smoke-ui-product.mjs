@@ -376,6 +376,7 @@ function createInspectFirstRunReadinessExpression(settleMs, smokeAssistantRetryP
     readRendererScreenBounds.toString(),
     inferDisplayOrigin.toString(),
     readFiniteMetric.toString(),
+    isLocalRectContainedInWindow.toString(),
     isVisibleEdgeAligned.toString(),
     hasVisiblePetEdgeChecks.toString(),
     exerciseStopTurnBehavior.toString(),
@@ -715,6 +716,10 @@ async function exercisePetDrag(pet) {
       afterBounds: null,
       beforeVisiblePet: null,
       afterVisiblePet: null,
+      beforePetContainedInWindow: false,
+      afterPetContainedInWindow: false,
+      beforeVisualContainedInWindow: false,
+      afterVisualContainedInWindow: false,
       visibleEdgeChecks: [],
       moveEvents,
       totalDeltaX: 0,
@@ -759,6 +764,10 @@ async function exercisePetDrag(pet) {
   return {
     result: hasWindowBounds(beforeBounds)
       && hasWindowBounds(afterBounds)
+      && beforeSnapshot?.petContainedInWindow === true
+      && afterSnapshot?.petContainedInWindow === true
+      && beforeSnapshot?.visualContainedInWindow === true
+      && afterSnapshot?.visualContainedInWindow === true
       && hasVisiblePetEdgeChecks(visibleEdgeChecks)
       && totalDeltaY < 0
       && suppressedClickAfterDrag
@@ -769,6 +778,10 @@ async function exercisePetDrag(pet) {
     afterBounds,
     beforeVisiblePet: beforeSnapshot?.visiblePet ?? null,
     afterVisiblePet: afterSnapshot?.visiblePet ?? null,
+    beforePetContainedInWindow: beforeSnapshot?.petContainedInWindow ?? false,
+    afterPetContainedInWindow: afterSnapshot?.petContainedInWindow ?? false,
+    beforeVisualContainedInWindow: beforeSnapshot?.visualContainedInWindow ?? false,
+    afterVisualContainedInWindow: afterSnapshot?.visualContainedInWindow ?? false,
     visibleEdgeChecks,
     moveEvents,
     totalDeltaX,
@@ -791,7 +804,10 @@ async function exerciseVisiblePetEdgeChecks(pet, skfiy) {
     await dragPetByDelta(pet, move.deltaX, move.deltaY);
 
     const snapshot = await readVisiblePetDragSnapshot(pet, skfiy);
-    const passed = Boolean(snapshot) && isVisibleEdgeAligned(move.edge, snapshot);
+    const passed = Boolean(snapshot)
+      && snapshot.petContainedInWindow
+      && snapshot.visualContainedInWindow
+      && isVisibleEdgeAligned(move.edge, snapshot);
 
     checks.push({
       edge: move.edge,
@@ -800,6 +816,9 @@ async function exerciseVisiblePetEdgeChecks(pet, skfiy) {
       tolerance: 2,
       windowBounds: snapshot?.windowBounds ?? null,
       petRect: snapshot?.petRect ?? null,
+      visualRect: snapshot?.visualRect ?? null,
+      petContainedInWindow: snapshot?.petContainedInWindow ?? false,
+      visualContainedInWindow: snapshot?.visualContainedInWindow ?? false,
       visiblePet: snapshot?.visiblePet ?? null,
       displayBounds: snapshot?.screenBounds?.displayBounds ?? null,
       usableBounds: snapshot?.screenBounds?.usableBounds ?? null
@@ -842,6 +861,10 @@ async function readVisiblePetDragSnapshot(pet, skfiy) {
   }
 
   const petRect = rectToPlainObject(pet.getBoundingClientRect());
+  const visual = pet.querySelector(".pet-sprite-frame");
+  const visualRect = visual
+    ? rectToPlainObject(visual.getBoundingClientRect())
+    : null;
   const visiblePet = {
     x: roundMetric(windowBounds.x + petRect.x),
     y: roundMetric(windowBounds.y + petRect.y),
@@ -856,6 +879,10 @@ async function readVisiblePetDragSnapshot(pet, skfiy) {
   return {
     windowBounds,
     petRect,
+    visualRect,
+    petContainedInWindow: isLocalRectContainedInWindow(petRect, windowBounds),
+    visualContainedInWindow: Boolean(visualRect)
+      && isLocalRectContainedInWindow(visualRect, windowBounds),
     visiblePet,
     screenBounds: readRendererScreenBounds()
   };
@@ -939,6 +966,21 @@ export function isVisibleEdgeAligned(edge, snapshot) {
   }
 }
 
+export function isLocalRectContainedInWindow(rect, windowBounds) {
+  const tolerance = 0.5;
+
+  return Boolean(rect)
+    && hasWindowBounds(windowBounds)
+    && Number.isFinite(rect.top)
+    && Number.isFinite(rect.right)
+    && Number.isFinite(rect.bottom)
+    && Number.isFinite(rect.left)
+    && rect.top >= -tolerance
+    && rect.left >= -tolerance
+    && rect.right <= windowBounds.width + tolerance
+    && rect.bottom <= windowBounds.height + tolerance;
+}
+
 function hasVisiblePetEdgeChecks(edgeChecks) {
   const requiredEdges = ["top", "bottom", "left", "right"];
 
@@ -947,6 +989,8 @@ function hasVisiblePetEdgeChecks(edgeChecks) {
       edgeChecks.some((check) =>
         check?.edge === edge
         && check.passed === true
+        && check.petContainedInWindow === true
+        && check.visualContainedInWindow === true
         && hasWindowBounds(check.visiblePet)
         && hasWindowBounds(check.displayBounds)
         && hasWindowBounds(check.usableBounds)

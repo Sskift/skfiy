@@ -50,6 +50,8 @@ textarea:focus-visible {
 
 .pet-stage {
   -webkit-app-region: no-drag;
+  --pet-hitbox-width: 88px;
+  --pet-hitbox-height: 88px;
   position: relative;
   width: 100vw;
   height: 100vh;
@@ -95,15 +97,12 @@ textarea:focus-visible {
   left: 1px;
   top: 1px;
   z-index: 2;
-  width: var(--pet-hitbox-width, 166px);
-  height: var(--pet-hitbox-height, 184px);
+  width: var(--pet-hitbox-width);
+  height: var(--pet-hitbox-height);
+  overflow: hidden;
   padding: 0;
   border: 0;
   background: transparent;
-  animation-name: var(--pet-motion-animation-name, pet-bob);
-  animation-duration: var(--pet-motion-duration, 2.7s);
-  animation-timing-function: steps(4, end);
-  animation-iteration-count: infinite;
   cursor: grab;
   touch-action: none;
 }
@@ -127,10 +126,20 @@ textarea:focus-visible {
   cursor: grabbing;
 }
 
+.pet-motion-frame {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation-name: var(--pet-motion-animation-name, pet-bob);
+  animation-duration: var(--pet-motion-duration, 2.7s);
+  animation-timing-function: steps(4, end);
+  animation-iteration-count: infinite;
+}
+
 .pet-sprite-frame {
   position: absolute;
   left: 50%;
-  bottom: 0;
+  bottom: 1px;
   width: var(--pet-frame-width, 192px);
   height: var(--pet-frame-height, 208px);
   background-image: var(--pet-atlas-url);
@@ -154,20 +163,19 @@ textarea:focus-visible {
   --pet-motion-duration: 3.2s;
 }
 
-.pet-state-failed {
+.pet-state-failed .pet-motion-frame {
   animation-name: var(--pet-failed-animation-name, pet-error-shake);
   animation-duration: 0.34s;
   animation-timing-function: steps(2, end);
   animation-iteration-count: 3;
 }
 
+.pet-stage.status-completed .pet-motion-frame,
+.pet-stage.status-blocked .pet-motion-frame,
+.pet-stage.status-failed .pet-motion-frame,
 .pet-stage.status-completed .pet-sprite-frame,
 .pet-stage.status-blocked .pet-sprite-frame,
 .pet-stage.status-failed .pet-sprite-frame {
-  animation-iteration-count: 3;
-}
-
-.pet-stage.status-completed .skfiy-pet {
   animation-iteration-count: 3;
 }
 
@@ -187,7 +195,7 @@ textarea:focus-visible {
   -webkit-app-region: no-drag;
   position: absolute;
   left: 8px;
-  top: calc(var(--pet-hitbox-height, 66px) + 10px);
+  top: calc(var(--pet-hitbox-height) + 10px);
   z-index: 5;
   width: min(calc(100% - 20px), 268px);
   padding: 8px 10px;
@@ -205,7 +213,7 @@ textarea:focus-visible {
 .assistant-bubble.settings-bubble {
   left: 6px;
   width: min(calc(100% - 12px), 306px);
-  max-height: calc(100vh - var(--pet-hitbox-height, 66px) - 18px);
+  max-height: calc(100vh - var(--pet-hitbox-height) - 18px);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -1783,10 +1791,10 @@ textarea:focus-visible {
 @keyframes pet-bob {
   0%,
   100% {
-    transform: translateX(-50%) translateY(0);
+    transform: translateY(0);
   }
   50% {
-    transform: translateX(-50%) translateY(-5px);
+    transform: translateY(-5px);
   }
 }
 
@@ -1802,15 +1810,15 @@ textarea:focus-visible {
 @keyframes pet-error-shake {
   0%,
   100% {
-    transform: translateX(-50%) translateY(0);
+    transform: translateX(0);
   }
   50% {
-    transform: translateX(calc(-50% + 4px)) translateY(2px);
+    transform: translateX(4px);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .skfiy-pet,
+  .pet-motion-frame,
   .pet-sprite-frame {
     animation: none !important;
   }

@@ -31,7 +31,7 @@ describe("main window state", () => {
       kind: "set-bounds",
       bounds: {
         x: 80,
-        y: 346,
+        y: 370,
         ...EXPANDED_WINDOW_SIZE
       }
     });
@@ -70,7 +70,8 @@ describe("main window state", () => {
   });
 
   it("maps pet window modes to stable window sizes", () => {
-    expect(readPetWindowSize("compact")).toEqual(COMPACT_WINDOW_SIZE);
+    expect(COMPACT_WINDOW_SIZE).toEqual({ width: 90, height: 90 });
+    expect(readPetWindowSize("compact")).toEqual({ width: 90, height: 90 });
     expect(readPetWindowSize("expanded")).toEqual(EXPANDED_WINDOW_SIZE);
   });
 });

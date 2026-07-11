@@ -643,7 +643,9 @@ export function DesktopPet({
       onPointerCancel={onPointerCancel}
       style={getPetSpriteStyle(state, atlas)}
     >
-      <span className="pet-sprite-frame" aria-hidden="true" />
+      <span className="pet-motion-frame" aria-hidden="true">
+        <span className="pet-sprite-frame" />
+      </span>
     </button>
   );
 }

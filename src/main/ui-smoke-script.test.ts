@@ -631,4 +631,35 @@ describe("packaged UI product smoke script", () => {
       expect(isVisibleEdgeAligned(edge, { visiblePet: displayPet, screenBounds }), edge).toBe(false);
     }
   });
+
+  it("requires pet hitboxes and visuals to remain inside the native window", async () => {
+    const modulePath = path.join(process.cwd(), "scripts/smoke-ui-product.mjs");
+    const {
+      isLocalRectContainedInWindow
+    } = await import(pathToFileURL(modulePath).href) as {
+      isLocalRectContainedInWindow: (
+        rect: Record<string, number>,
+        windowBounds: Record<string, number>
+      ) => boolean;
+    };
+    const compactBounds = { x: 1200, y: 700, width: 90, height: 90 };
+
+    expect(isLocalRectContainedInWindow(
+      { top: 1, right: 89, bottom: 89, left: 1 },
+      compactBounds
+    )).toBe(true);
+    expect(isLocalRectContainedInWindow(
+      { top: 1, right: 51, bottom: 89, left: -37 },
+      compactBounds
+    )).toBe(false);
+    expect(isLocalRectContainedInWindow(
+      { top: 7, right: 85, bottom: 91, left: 5 },
+      compactBounds
+    )).toBe(false);
+
+    const smokeSource = readFileSync(modulePath, "utf8");
+    expect(smokeSource).toContain('pet.querySelector(".pet-sprite-frame")');
+    expect(smokeSource).toContain("petContainedInWindow");
+    expect(smokeSource).toContain("visualContainedInWindow");
+  });
 });

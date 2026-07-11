@@ -3,6 +3,8 @@ import {
   CUSTOM_PET_SKIN_STORAGE_KEY,
   DEFAULT_PET_SKIN_ID,
   PET_ATLAS,
+  PET_VISUAL_MAX_HEIGHT_PX,
+  PET_VISUAL_MAX_WIDTH_PX,
   SELECTED_PET_SKIN_STORAGE_KEY,
   getConfiguredPetAtlas,
   getPetStateForTask,
@@ -97,11 +99,39 @@ describe("pet atlas", () => {
     expect(PET_ATLAS.assetUrl).toContain("skfiy-black-cat-atlas.svg");
   });
 
-  it("scales pet hitbox and visual sprite for desktop use", () => {
+  it("scales the default visual sprite into the motion-safe pet footprint", () => {
     const style = getPetSpriteStyle("idle");
+    const visualScale = Number.parseFloat(style["--pet-visual-scale"]);
 
-    expect(Number.parseFloat(style["--pet-visual-scale"])).toBeLessThan(0.5);
-    expect(Number.parseInt(style["--pet-hitbox-width"], 10)).toBeLessThan(100);
+    expect(visualScale).toBeLessThan(0.5);
+    expect(PET_ATLAS.frameWidth * visualScale).toBeLessThanOrEqual(PET_VISUAL_MAX_WIDTH_PX);
+    expect(PET_ATLAS.frameHeight * visualScale).toBeLessThanOrEqual(PET_VISUAL_MAX_HEIGHT_PX);
+  });
+
+  it.each([
+    { frameWidth: 1_000, frameHeight: 100 },
+    { frameWidth: 100, frameHeight: 1_000 }
+  ])("caps valid custom skin visuals to the motion-safe footprint", ({ frameWidth, frameHeight }) => {
+    const manifest: PetAtlasManifest = {
+      ...CUSTOM_MANIFEST,
+      frameWidth,
+      frameHeight,
+      layout: {
+        hitboxWidth: frameWidth,
+        hitboxHeight: frameHeight,
+        visualScale: 100
+      }
+    };
+    const atlas = resolvePetAtlas({
+      selectedSkinId: manifest.slug,
+      customManifest: manifest
+    });
+    const style = getPetSpriteStyle("idle", atlas);
+    const visualScale = Number.parseFloat(style["--pet-visual-scale"]);
+
+    expect(isPetAtlasManifest(manifest)).toBe(true);
+    expect(frameWidth * visualScale).toBeLessThanOrEqual(PET_VISUAL_MAX_WIDTH_PX);
+    expect(frameHeight * visualScale).toBeLessThanOrEqual(PET_VISUAL_MAX_HEIGHT_PX);
   });
 
   it("turns a skin manifest into CSS variables without depending on backend state", () => {
@@ -133,8 +163,6 @@ describe("pet atlas", () => {
     expect(style["--pet-atlas-animation-name"]).toBe("none");
     expect(style["--pet-motion-animation-name"]).toBe("none");
     expect(style["--pet-failed-animation-name"]).toBe("none");
-    expect(style["--pet-hitbox-width"]).toBe("69px");
-    expect(style["--pet-hitbox-height"]).toBe("61px");
     expect(style["--pet-visual-scale"]).toBe("0.48");
     expect(style["--pet-bg-width"]).toBe("100%");
     expect(style["--pet-bg-height"]).toBe("100%");

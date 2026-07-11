@@ -9,7 +9,7 @@ import {
   type Size
 } from "./window-position.js";
 
-export const COMPACT_WINDOW_SIZE: Size = { width: 90, height: 66 };
+export const COMPACT_WINDOW_SIZE: Size = { width: 90, height: 90 };
 export const EXPANDED_WINDOW_SIZE: Size = { width: 320, height: 500 };
 
 export type PetWindowModeTransition =

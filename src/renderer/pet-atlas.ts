@@ -98,6 +98,8 @@ export const BUNDLED_PET_SKINS: Record<BundledPetSkinId, PetAtlas> = {
 
 export const PET_ATLAS = BUNDLED_PET_SKINS[DEFAULT_PET_SKIN_ID];
 const PRODUCT_PET_DISPLAY_SCALE = 0.48;
+export const PET_VISUAL_MAX_WIDTH_PX = 80;
+export const PET_VISUAL_MAX_HEIGHT_PX = 82;
 
 export const TASK_STATUS_TO_PET_STATE: Record<TaskStatusName, PetAtlasState> = {
   idle: "idle",
@@ -265,11 +267,11 @@ export function getPetSpriteStyle(
   const animation = atlas.states[state];
   const animatedRaster = atlas.rendering?.mode === "animated-raster";
   const sourceVisualScale = atlas.layout?.visualScale ?? 0.82;
-  const visualScale = sourceVisualScale * PRODUCT_PET_DISPLAY_SCALE;
-  const sourceHitboxWidth = atlas.layout?.hitboxWidth ?? Math.round(atlas.frameWidth * sourceVisualScale);
-  const sourceHitboxHeight = atlas.layout?.hitboxHeight ?? Math.round(atlas.frameHeight * sourceVisualScale);
-  const hitboxWidth = Math.round(sourceHitboxWidth * PRODUCT_PET_DISPLAY_SCALE);
-  const hitboxHeight = Math.round(sourceHitboxHeight * PRODUCT_PET_DISPLAY_SCALE);
+  const visualScale = Math.min(
+    sourceVisualScale * PRODUCT_PET_DISPLAY_SCALE,
+    PET_VISUAL_MAX_WIDTH_PX / atlas.frameWidth,
+    PET_VISUAL_MAX_HEIGHT_PX / atlas.frameHeight
+  );
   const lastColumn = Math.max(1, atlas.columns - 1);
   const lastRow = Math.max(1, atlas.rows - 1);
   const finalColumn = Math.max(0, Math.min(animation.frames - 1, lastColumn));
@@ -287,8 +289,6 @@ export function getPetSpriteStyle(
     "--pet-atlas-animation-name": animatedRaster ? "none" : "pet-atlas-play",
     "--pet-motion-animation-name": atlas.rendering?.ambientMotion === false ? "none" : "pet-bob",
     "--pet-failed-animation-name": atlas.rendering?.failureShake === false ? "none" : "pet-error-shake",
-    "--pet-hitbox-width": `${hitboxWidth}px`,
-    "--pet-hitbox-height": `${hitboxHeight}px`,
     "--pet-visual-scale": String(visualScale)
   };
 }
