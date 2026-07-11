@@ -11,6 +11,13 @@ import {
   RUNTIME_TURN_MARKER_SCHEMA_VERSION
 } from "./runtime-snapshot";
 import { createAutomationMonitorStatePath } from "./automation-monitor";
+import { readInitialAssistantAgentSettings } from "./assistant-agent";
+import {
+  createAssistantAgentSettingsFingerprint,
+  createAssistantAgentSettingsStorePath
+} from "./assistant-agent-settings";
+import { createFirstRunReadinessProgressStatePath } from "./first-run-readiness-progress";
+import { createSkfiyApplicationSupportPath } from "./personal-memory";
 
 function createPageControlStatus({
   extension
@@ -702,6 +709,67 @@ describe("dashboard snapshot data", () => {
     expect(JSON.stringify(snapshot)).not.toContain("planner-secret");
     expect(JSON.stringify(snapshot)).not.toContain("sk-secret");
     expect(JSON.stringify(snapshot)).not.toContain("token=");
+  });
+
+  it("reads the pet-owned provider selection and fresh readiness proofs from local progress", () => {
+    const homeDir = "/Users/tester";
+    const baseDir = createSkfiyApplicationSupportPath(homeDir);
+    const generatedAt = "2026-07-11T12:00:00.000Z";
+    const settings = {
+      ...readInitialAssistantAgentSettings({}, { cwd: "/repo" }),
+      mode: "hermes" as const
+    };
+    const files: Record<string, string> = {
+      [createAssistantAgentSettingsStorePath(baseDir)]: JSON.stringify({
+        schemaVersion: 1,
+        mode: "hermes"
+      }),
+      [createFirstRunReadinessProgressStatePath(baseDir)]: JSON.stringify({
+        schemaVersion: 1,
+        resumeStepId: "screen-recording",
+        providerProof: {
+          providerId: "hermes",
+          fingerprint: createAssistantAgentSettingsFingerprint(settings),
+          readiness: "chat-ready",
+          testedAt: generatedAt
+        },
+        finderProof: {
+          state: "proven-by-test",
+          reason: "Finder selection test passed.",
+          nextAction: "Finder is ready.",
+          testedAt: generatedAt
+        },
+        finderTestRequested: true
+      })
+    };
+
+    const snapshot = createDashboardWorkspaceSnapshot({
+      rootDir: "/repo",
+      descriptor: createDashboardDescriptor({ port: 8787 }),
+      generatedAt,
+      io: {
+        exists: (targetPath) => targetPath === "/repo/package.json" || targetPath in files,
+        readFile: (targetPath) => targetPath === "/repo/package.json"
+          ? JSON.stringify({ name: "skfiy", version: "0.1.0" })
+          : files[targetPath],
+        readdir: () => [],
+        stat: () => ({ mtimeMs: Date.parse(generatedAt) }),
+        homeDir: () => homeDir
+      }
+    });
+
+    expect(snapshot.firstRunReadiness).toMatchObject({
+      chatReady: true,
+      resumeStepId: "screen-recording",
+      readyWorkflows: ["chat"]
+    });
+    expect(snapshot.firstRunReadiness?.steps.find((step) => step.id === "finder-automation"))
+      .toMatchObject({ state: "ready" });
+    expect(snapshot.providers?.assistant).toMatchObject({
+      mode: "hermes",
+      readiness: "chat-ready",
+      readinessEvidenceSource: "pet-safe-test"
+    });
   });
 
   it("adds ready Browser Context summary without exposing page text", () => {

@@ -1,13 +1,23 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
+  createCliBackgroundAgentStatus,
   createCliStatusReader,
   readChromeHostPolicyForStatus,
   readNativeHostStatusForStatus,
   type CliStatusCommandRunner
 } from "./cli-status-reader";
 import type { StatusReaderInput } from "./cli-status-reader-input";
+import {
+  createAssistantAgentSettingsFingerprint,
+  createAssistantAgentSettingsStore
+} from "./assistant-agent-settings";
+import { readInitialAssistantAgentSettings } from "./assistant-agent";
+import { createFirstRunReadinessProgressStore } from "./first-run-readiness-progress";
+import { createSkfiyApplicationSupportPath } from "./personal-memory";
 
 describe("CLI status reader", () => {
   it("reports helper-missing status with safe fallback sections", async () => {
@@ -127,6 +137,62 @@ describe("CLI status reader", () => {
       },
       reason: "policy read denied"
     });
+  });
+
+  it("uses the same persisted provider and Finder proof that the pet recorded", async () => {
+    const homeDir = mkdtempSync(path.join(os.tmpdir(), "skfiy-cli-readiness-"));
+    try {
+      const rootDir = "/repo";
+      const baseDir = createSkfiyApplicationSupportPath(homeDir);
+      const now = new Date();
+      const settingsStore = createAssistantAgentSettingsStore(
+        readInitialAssistantAgentSettings({}, { cwd: rootDir }),
+        { baseDir }
+      );
+      const settings = settingsStore.set({ mode: "hermes" });
+      const progressStore = createFirstRunReadinessProgressStore({
+        baseDir,
+        now: () => now
+      });
+      progressStore.recordProviderProof({
+        providerId: "hermes",
+        fingerprint: createAssistantAgentSettingsFingerprint(settings),
+        readiness: "chat-ready"
+      });
+      progressStore.recordFinderProof({
+        state: "proven-by-test",
+        reason: "skfiy read Finder selection without changing files.",
+        nextAction: "Finder workflows are ready for planning and approval."
+      });
+
+      expect(createCliBackgroundAgentStatus(rootDir, {}, homeDir)).toMatchObject({
+        id: "hermes",
+        readiness: "chat-ready",
+        evidenceSource: "pet-safe-test"
+      });
+
+      const input = createStatusReaderInput({ rootDir, homeDir, extensionIds: [] });
+      const status = await createCliStatusReader({
+        commandRunner: async () => ({
+          exitCode: 1,
+          stdout: "",
+          stderr: "tmux session was not found"
+        })
+      })(input);
+
+      expect(status).toMatchObject({
+        backgroundAgent: { id: "hermes", readiness: "chat-ready" },
+        finder: {
+          automation: {
+            state: "proven-by-test",
+            evidenceSource: "finder-selection-test"
+          }
+        },
+        firstRunProgress: { resumeStepId: null }
+      });
+    } finally {
+      rmSync(homeDir, { force: true, recursive: true });
+    }
   });
 });
 

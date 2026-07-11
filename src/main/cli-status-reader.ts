@@ -26,6 +26,13 @@ import {
   type StatusReaderInput
 } from "./cli-status-reader-input.js";
 import { readInitialAssistantAgentSettings } from "./assistant-agent.js";
+import { createAssistantAgentSettingsStore } from "./assistant-agent-settings.js";
+import {
+  createEmptyFirstRunReadinessProgress,
+  createFirstRunReadinessProgressStore
+} from "./first-run-readiness-progress.js";
+import { createFirstRunPersistedStatusEvidence } from "./first-run-readiness-status.js";
+import { createSkfiyApplicationSupportPath } from "./personal-memory.js";
 
 export type CliStatusCommandRunner = (
   command: string,
@@ -71,7 +78,11 @@ export async function readCliStatus(
     state: helperExists ? "installed" : "missing",
     path: input.helperPath
   };
-  const backgroundAgent = createCliBackgroundAgentStatus(input.rootDir);
+  const localFirstRunEvidence = readCliLocalFirstRunEvidence({
+    rootDir: input.rootDir,
+    homeDir: input.homeDir
+  });
+  const backgroundAgent = localFirstRunEvidence.backgroundAgent;
 
   const extensionConnection = await readChromeExtensionConnectionForStatus(input);
   const effectiveInput = createStatusReaderInputWithInferredChromeExtensionIds(input, extensionConnection);
@@ -88,6 +99,8 @@ export async function readCliStatus(
       cli,
       helper,
       backgroundAgent,
+      finder: localFirstRunEvidence.finder,
+      firstRunProgress: localFirstRunEvidence.firstRunProgress,
       permissions: createUnknownPermissionStates(),
       desktopSession: {
         state: "unknown",
@@ -113,6 +126,8 @@ export async function readCliStatus(
     cli,
     helper,
     backgroundAgent,
+    finder: localFirstRunEvidence.finder,
+    firstRunProgress: localFirstRunEvidence.firstRunProgress,
     permissions,
     desktopSession,
     extension: createChromeExtensionAdapterStatus(nativeHost, extensionConnection, hostPolicy),
@@ -124,25 +139,36 @@ export async function readCliStatus(
 
 export function createCliBackgroundAgentStatus(
   rootDir: string,
-  env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env
+  env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env,
+  homeDir = ""
 ): Record<string, unknown> {
-  const settings = readInitialAssistantAgentSettings(env, { cwd: rootDir });
-  const selected = settings.mode === "codex"
-    ? { id: "codex", label: "Codex", binary: settings.codexBinary }
-    : settings.mode === "claude-code"
-      ? { id: "claude-code", label: "Claude Code", binary: settings.claudeCodeBinary }
-      : { id: "hermes", label: "Hermes", binary: settings.hermesBinary };
-  const configured = selected.binary.trim().length > 0;
+  return readCliLocalFirstRunEvidence({ rootDir, homeDir, env }).backgroundAgent;
+}
 
-  return {
-    id: selected.id,
-    label: selected.label,
-    configured,
-    readiness: configured ? "binary-configured" : "unconfigured",
-    reason: configured
-      ? "Background Agent binary is configured; a safe chat test has not been run by CLI status."
-      : "Selected Background Agent binary is not configured."
-  };
+function readCliLocalFirstRunEvidence({
+  rootDir,
+  homeDir,
+  env = process.env,
+  now = new Date()
+}: {
+  rootDir: string;
+  homeDir: string;
+  env?: NodeJS.ProcessEnv | Record<string, string | undefined>;
+  now?: Date;
+}) {
+  const initialSettings = readInitialAssistantAgentSettings(env, { cwd: rootDir });
+  if (!homeDir) {
+    return createFirstRunPersistedStatusEvidence({
+      settings: initialSettings,
+      progress: createEmptyFirstRunReadinessProgress(),
+      now
+    });
+  }
+
+  const baseDir = createSkfiyApplicationSupportPath(homeDir);
+  const settings = createAssistantAgentSettingsStore(initialSettings, { baseDir }).get();
+  const progress = createFirstRunReadinessProgressStore({ baseDir }).read();
+  return createFirstRunPersistedStatusEvidence({ settings, progress, now });
 }
 
 export async function readNativeHostStatusForStatus(

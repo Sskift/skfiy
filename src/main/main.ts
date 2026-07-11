@@ -34,6 +34,7 @@ import {
   type AssistantAgentTurnResult
 } from "./assistant-agent.js";
 import {
+  createAssistantAgentSettingsFingerprint,
   createAssistantAgentSettingsStore,
   readInitialAssistantAgentSettingsFromConfig
 } from "./assistant-agent-settings.js";
@@ -167,6 +168,7 @@ import {
   updateAssistantAgentSettingsResponse
 } from "./main-assistant-agent-settings-response.js";
 import { createFirstRunReadinessController } from "./first-run-readiness.js";
+import { createFirstRunReadinessProgressStore } from "./first-run-readiness-progress.js";
 import { readBrowserReadinessEvidence } from "./main-browser-readiness.js";
 import { testFinderAutomationReadiness } from "./main-finder-automation-readiness.js";
 import { readAppPolicySettingsUpdate, readPlannerProviderSettingsUpdate } from "./main-settings-updates.js";
@@ -252,8 +254,12 @@ const plannerProviderSettingsStore = createPlannerProviderSettingsStore(
   readInitialPlannerProviderSettings(process.env)
 );
 const assistantAgentSettingsStore = createAssistantAgentSettingsStore(
-  readInitialAssistantAgentSettingsFromConfig(process.env, { cwd: process.cwd() })
+  readInitialAssistantAgentSettingsFromConfig(process.env, { cwd: process.cwd() }),
+  { baseDir: skfiyAppSupportDir }
 );
+const firstRunReadinessProgressStore = createFirstRunReadinessProgressStore({
+  baseDir: skfiyAppSupportDir
+});
 const firstRunReadinessController = createFirstRunReadinessController({
   readProviderReadiness: async () => readSelectedProviderReadiness(
     await readAssistantAgentSettingsResponse({ store: assistantAgentSettingsStore })
@@ -269,7 +275,15 @@ const firstRunReadinessController = createFirstRunReadinessController({
   }),
   testFinderAutomation: () => testFinderAutomationReadiness({
     getFinderSelection: () => createDesktopHelper().getFinderSelection()
-  })
+  }),
+  progressStore: firstRunReadinessProgressStore,
+  readProviderEvidenceIdentity: () => {
+    const settings = assistantAgentSettingsStore.get();
+    return {
+      providerId: settings.mode,
+      fingerprint: createAssistantAgentSettingsFingerprint(settings)
+    };
+  }
 });
 const personalMemoryStore = createPersonalMemoryStore({
   baseDir: skfiyAppSupportDir
@@ -2076,11 +2090,20 @@ ipcMain.handle("skfiy:get-assistant-agent-settings", async () => {
 });
 
 ipcMain.handle("skfiy:set-assistant-agent-settings", async (_event, update: unknown) => {
-  firstRunReadinessController.resetBackgroundAgentTest();
-  return updateAssistantAgentSettingsResponse({
+  const previousProviderFingerprint = createAssistantAgentSettingsFingerprint(
+    assistantAgentSettingsStore.get()
+  );
+  const response = await updateAssistantAgentSettingsResponse({
     store: assistantAgentSettingsStore,
     update
   });
+  const nextProviderFingerprint = createAssistantAgentSettingsFingerprint(
+    assistantAgentSettingsStore.get()
+  );
+  if (nextProviderFingerprint !== previousProviderFingerprint) {
+    firstRunReadinessController.resetBackgroundAgentTest();
+  }
+  return response;
 });
 
 ipcMain.handle("skfiy:get-first-run-readiness", () => {

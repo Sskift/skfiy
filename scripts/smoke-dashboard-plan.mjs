@@ -1,5 +1,6 @@
 import path from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
 
 export const PRODUCT_PATH = "dist/skfiy -> skfiy dashboard -> loopback dashboard server";
 export const DEFAULT_TIMEOUT_MS = 8_000;
@@ -309,6 +310,19 @@ function hasFirstRunReadinessEvidence(readiness) {
   const nonReadyStepIds = steps
     .filter((step) => step.state !== "ready")
     .map((step) => step.id);
+  const [backgroundAgent, screenRecording, accessibility, finderAutomation, browserContext] = steps;
+  const expectedWorkflows = [
+    ...(backgroundAgent.state === "ready" ? ["chat"] : []),
+    ...(screenRecording.state === "ready" && accessibility.state === "ready"
+      ? ["computer-use"]
+      : []),
+    ...(screenRecording.state === "ready"
+      && accessibility.state === "ready"
+      && finderAutomation.state === "ready"
+      ? ["finder"]
+      : []),
+    ...(browserContext.state === "ready" ? ["browser-context"] : [])
+  ];
   const resumeStepValid = readiness.resumeStepId === null
     ? nonReadyStepIds.length === 0
     : nonReadyStepIds.includes(readiness.resumeStepId);
@@ -317,6 +331,7 @@ function hasFirstRunReadinessEvidence(readiness) {
     && readiness.computerUseReady === (
       steps[1].state === "ready" && steps[2].state === "ready"
     )
+    && isDeepStrictEqual(readiness.readyWorkflows, expectedWorkflows)
     && resumeStepValid;
 }
 
@@ -986,6 +1001,7 @@ function hasDashboardStatusAutoDiscoveryEvidence(evidence, cliOutput) {
   const status = evidence?.stdoutJson;
   const dashboard = status?.dashboard;
   const dashboardReadiness = status?.readiness?.checks?.dashboard;
+  const expectedFirstRunReadiness = evidence?.expectedFirstRunReadiness;
 
   return evidence?.productPath === "dist/skfiy dashboard -> dashboard-server.json -> skfiy status --json"
     && Array.isArray(evidence?.command)
@@ -998,6 +1014,9 @@ function hasDashboardStatusAutoDiscoveryEvidence(evidence, cliOutput) {
     && evidence?.tokenLeakDetected === false
     && status?.schemaVersion === 1
     && status?.command === "status"
+    && hasFirstRunReadinessEvidence(expectedFirstRunReadiness)
+    && hasFirstRunReadinessEvidence(status?.firstRunReadiness)
+    && isDeepStrictEqual(status.firstRunReadiness, expectedFirstRunReadiness)
     && dashboard?.state === "running"
     && dashboard?.source === "dashboard-server-state"
     && dashboard?.url === cliOutput?.url

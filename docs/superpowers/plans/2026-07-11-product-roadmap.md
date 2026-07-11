@@ -152,6 +152,8 @@ Status: in progress and the highest product priority.
 
 ### 1.1 First-Run Readiness
 
+Status: implementation complete; packaged UI acceptance smoke pending.
+
 Build a pet-first setup path that answers four questions:
 
 1. Is a Background Agent available?
@@ -169,6 +171,8 @@ Features:
 - A visible distinction between optional enhancements and blockers for normal
   chat.
 - Resume setup from the last incomplete step without resetting working state.
+- Persist only bounded setup progress and recent safe-test proofs; OS and
+  browser grants remain live observations and are never restored from disk.
 
 Acceptance:
 
@@ -593,8 +597,9 @@ Acceptance:
 
 Unless a product blocker changes priority, execute feature cuts in this order:
 
-1. Pet-first first-run readiness using existing provider, permission, Finder,
-   and Chrome status APIs.
+1. **Implementation complete; packaged UI smoke pending:** Pet-first first-run
+   readiness using existing provider, permission, Finder, and Chrome status
+   APIs.
 2. Local conversation session navigation and safe retry semantics.
 3. Browser Context source, freshness, pause, and explicit tab targeting.
 4. Compact Computer Use plan preview with unified approval, stop, completion,
@@ -657,7 +662,9 @@ npm run smoke:ghostty
 
 Run only the smokes relevant to the changed feature. Default smoke commands
 remain output-free. Use `--output` only for explicit release, dogfood, or
-debugging evidence capture.
+debugging evidence capture. Packaged smokes must baseline running apps before
+launch, terminate only identities created by that run, and report a typed
+cleanup failure instead of leaving owned Ghostty or skfiy processes behind.
 
 Build verification must produce:
 

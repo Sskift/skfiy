@@ -29,6 +29,7 @@ describe("CLI product smoke script", () => {
       createCliSmokeHelpText,
       createCliSmokeCommandRuns,
       createDefaultCliSmokeOptions,
+      isSafeCliSmokeScratchPath,
       parseCliSmokeArgs
     } = await import(pathToFileURL(modulePath).href) as {
       CLI_COMMAND_MATRIX: Array<{ id: string; args: string[] }>;
@@ -37,6 +38,7 @@ describe("CLI product smoke script", () => {
       createCliSmokeHelpText: (defaults: Record<string, unknown>) => string;
       createCliSmokeCommandRuns: (options: Record<string, unknown>) => Array<{ id: string }>;
       createDefaultCliSmokeOptions: (rootDir: string) => Record<string, unknown>;
+      isSafeCliSmokeScratchPath: (options: Record<string, unknown>) => boolean;
       parseCliSmokeArgs: (
         argv: string[],
         defaults: Record<string, unknown>
@@ -58,6 +60,12 @@ describe("CLI product smoke script", () => {
       outputPath: undefined,
       requirePassed: false
     });
+    expect(isSafeCliSmokeScratchPath(defaults)).toBe(true);
+    expect(isSafeCliSmokeScratchPath({
+      ...defaults,
+      isolatedHomeDir: "/Users/tester/home",
+      scratchDir: "/Users/tester"
+    })).toBe(false);
     expect(parseCliSmokeArgs([
       "--cli",
       "dist/skfiy",
@@ -104,6 +112,12 @@ describe("CLI product smoke script", () => {
     expect(createCliSmokeHelpText(defaults)).toContain("smoke:cli");
     expect(createCliSmokeHelpText(defaults)).toContain("--isolated-home");
     expect(createCliSmokeHelpText(defaults)).toContain("--profile <full|basic>");
+    const productSource = readFileSync(
+      path.join(process.cwd(), "scripts/smoke-cli-product.mjs"),
+      "utf8"
+    );
+    expect(productSource).toContain("async function cleanupCliSmokeScratch(options) {");
+    expect(productSource).toContain("assertSafeCliSmokeScratchPath(options);");
   });
 
   it("classifies CLI smoke evidence only when built binary commands are stable and isolated", async () => {
@@ -120,6 +134,7 @@ describe("CLI product smoke script", () => {
     const passedEvidence = {
       cliPath: "/repo/dist/skfiy",
       isolatedHomeDir: "/repo/.skfiy-cli-smoke/home",
+      scratchCleaned: true,
       runnerHasTmux: false,
       productPath: PRODUCT_PATH,
       profile: "full",
@@ -151,6 +166,10 @@ describe("CLI product smoke script", () => {
 
     expect(classifyCliSmokeEvidence(passedEvidence)).toBe("passed");
     expect(classifyCliSmokeEvidence(basicEvidence)).toBe("passed");
+    expect(classifyCliSmokeEvidence({
+      ...basicEvidence,
+      scratchCleaned: false
+    })).toBe("failed");
     expect(classifyCliSmokeEvidence({
       ...basicEvidence,
       commands: [...basicEvidence.commands, createPassingCommandEvidence(CLI_COMMAND_MATRIX.at(-1)!)]
@@ -437,6 +456,53 @@ describe("CLI product smoke script", () => {
           }
         : command)
     })).toBe("failed");
+    expect(classifyCliSmokeEvidence({
+      ...passedEvidence,
+      commands: passedEvidence.commands.map((command) => command.id === "status-json"
+        ? {
+            ...command,
+            stdoutJson: {
+              ...command.stdoutJson,
+              firstRunReadiness: undefined
+            }
+          }
+        : command)
+    })).toBe("failed");
+    expect(classifyCliSmokeEvidence({
+      ...passedEvidence,
+      commands: passedEvidence.commands.map((command) => command.id === "status-json"
+        ? {
+            ...command,
+            stdoutJson: {
+              ...command.stdoutJson,
+              firstRunReadiness: {
+                ...(command.stdoutJson as Record<string, any>).firstRunReadiness,
+                chatReady: true,
+                readyWorkflows: ["chat"]
+              }
+            }
+          }
+        : command)
+    })).toBe("failed");
+    expect(classifyCliSmokeEvidence({
+      ...passedEvidence,
+      commands: passedEvidence.commands.map((command) => command.id === "status-json"
+        ? {
+            ...command,
+            stdoutJson: {
+              ...command.stdoutJson,
+              firstRunReadiness: {
+                ...(command.stdoutJson as Record<string, any>).firstRunReadiness,
+                steps: (command.stdoutJson as Record<string, any>).firstRunReadiness.steps.map((step: Record<string, unknown>) => (
+                  step.id === "browser-context"
+                    ? { ...step, reason: undefined, nextAction: undefined }
+                    : step
+                ))
+              }
+            }
+          }
+        : command)
+    })).toBe("failed");
   });
 });
 
@@ -495,6 +561,50 @@ function createPassingCommandEvidence(command: { id: string; args: string[] }) {
       stdoutJson: {
         schemaVersion: 1,
         command: "status",
+        firstRunReadiness: {
+          schemaVersion: 1,
+          chatReady: false,
+          computerUseReady: false,
+          readyWorkflows: [],
+          resumeStepId: "background-agent",
+          steps: [
+            {
+              id: "background-agent",
+              requirement: "required-for-chat",
+              state: "action-required",
+              reason: "Background Agent chat readiness has not been proven by a safe test turn.",
+              nextAction: "Run a safe Background Agent test turn."
+            },
+            {
+              id: "screen-recording",
+              requirement: "computer-use",
+              state: "unknown",
+              reason: "Screen Recording permission has not been checked.",
+              nextAction: "Refresh macOS permission status."
+            },
+            {
+              id: "accessibility",
+              requirement: "computer-use",
+              state: "unknown",
+              reason: "Accessibility permission has not been checked.",
+              nextAction: "Refresh macOS permission status."
+            },
+            {
+              id: "finder-automation",
+              requirement: "optional",
+              state: "unknown",
+              reason: "Finder Automation readiness has not been proven by a test.",
+              nextAction: "Run the Finder Automation readiness test."
+            },
+            {
+              id: "browser-context",
+              requirement: "optional",
+              state: "action-required",
+              reason: "Chrome Native Messaging host is not installed.",
+              nextAction: "Install the skfiy Chrome Native Messaging host."
+            }
+          ]
+        },
         readiness: {
           state: "needs-action",
           ready: false,

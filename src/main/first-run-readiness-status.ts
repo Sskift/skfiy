@@ -9,6 +9,12 @@ import {
   type FirstRunProviderReadiness,
   type FirstRunReadinessSnapshot
 } from "../shared/first-run-readiness.js";
+import type { AssistantAgentSettings } from "./assistant-agent.js";
+import { createAssistantAgentSettingsFingerprint } from "./assistant-agent-settings.js";
+import {
+  readUsableFirstRunReadinessEvidence,
+  type FirstRunReadinessProgress
+} from "./first-run-readiness-progress.js";
 import { readRecord } from "./record-utils.js";
 
 export function createFirstRunReadinessFromStatus(
@@ -26,6 +32,8 @@ export function createFirstRunReadinessFromStatus(
   const extension = readRecord(status.extension);
   const browserContext = readRecord(extension?.browserContext)
     ?? readRecord(extension?.pageControl);
+  const firstRunProgress = readRecord(status.firstRunProgress);
+  const previousResumeStepId = readFirstRunReadinessStepId(firstRunProgress?.resumeStepId);
 
   return createFirstRunReadinessSnapshot({
     providerReadiness: readProviderReadiness(backgroundAgent?.readiness),
@@ -54,8 +62,70 @@ export function createFirstRunReadinessFromStatus(
           ? { nextAction: readString(browserContext?.nextAction) }
           : {})
       }
-    }
+    },
+    ...(previousResumeStepId ? { previousResumeStepId } : {})
   });
+}
+
+export function createFirstRunPersistedStatusEvidence({
+  settings,
+  progress,
+  now = new Date()
+}: {
+  settings: AssistantAgentSettings;
+  progress: FirstRunReadinessProgress;
+  now?: Date;
+}): {
+  backgroundAgent: Record<string, unknown>;
+  finder: { automation: Record<string, unknown> };
+  firstRunProgress: { resumeStepId: string | null };
+} {
+  const provider = readSelectedProvider(settings);
+  const evidence = readUsableFirstRunReadinessEvidence(progress, {
+    providerId: settings.mode,
+    fingerprint: createAssistantAgentSettingsFingerprint(settings),
+    now
+  });
+  const providerReadiness = evidence.providerProof
+    ? evidence.providerReadiness
+    : provider.configured
+      ? "binary-configured"
+      : "unconfigured";
+  const finderAutomation = evidence.finderProof
+    ? {
+        state: evidence.finderAutomation.state,
+        reason: evidence.finderAutomation.reason,
+        nextAction: evidence.finderAutomation.nextAction,
+        evidenceSource: "finder-selection-test",
+        testedAt: evidence.finderProof.testedAt
+      }
+    : evidence.finderTestRequested
+      ? {
+          state: "unknown",
+          reason: "The previous Finder Automation test proof is stale and must be refreshed.",
+          nextAction: "Run the read-only Finder Automation readiness test again.",
+          evidenceSource: "stale-finder-selection-test"
+        }
+      : {
+          state: "unknown",
+          reason: "Finder Automation readiness has not been proven by a test.",
+          nextAction: "Run the read-only Finder Automation readiness test.",
+          evidenceSource: "not-tested"
+        };
+
+  return {
+    backgroundAgent: {
+      id: settings.mode,
+      label: provider.label,
+      configured: provider.configured,
+      readiness: providerReadiness,
+      evidenceSource: evidence.providerProof ? "pet-safe-test" : "configuration",
+      reason: createPersistedProviderReadinessReason(provider.label, providerReadiness),
+      ...(evidence.providerProof ? { testedAt: evidence.providerProof.testedAt } : {})
+    },
+    finder: { automation: finderAutomation },
+    firstRunProgress: { resumeStepId: evidence.resumeStepId }
+  };
 }
 
 function readProviderReadiness(value: unknown): FirstRunProviderReadiness {
@@ -68,6 +138,51 @@ function readProviderReadiness(value: unknown): FirstRunProviderReadiness {
     || value === "unavailable"
     ? value
     : "unknown";
+}
+
+function readFirstRunReadinessStepId(value: unknown) {
+  return value === "background-agent"
+    || value === "screen-recording"
+    || value === "accessibility"
+    || value === "finder-automation"
+    || value === "browser-context"
+    ? value
+    : undefined;
+}
+
+function readSelectedProvider(settings: AssistantAgentSettings): {
+  label: "Codex" | "Claude Code" | "Hermes";
+  configured: boolean;
+} {
+  if (settings.mode === "codex") {
+    return { label: "Codex", configured: settings.codexBinary.trim().length > 0 };
+  }
+  if (settings.mode === "claude-code") {
+    return { label: "Claude Code", configured: settings.claudeCodeBinary.trim().length > 0 };
+  }
+  return { label: "Hermes", configured: settings.hermesBinary.trim().length > 0 };
+}
+
+function createPersistedProviderReadinessReason(
+  label: string,
+  readiness: FirstRunProviderReadiness
+): string {
+  if (readiness === "chat-ready") {
+    return `${label} passed the bounded Background Agent safe test.`;
+  }
+  if (readiness === "auth-or-permission-blocked") {
+    return `${label} safe test is blocked by authentication or provider permissions.`;
+  }
+  if (readiness === "unavailable") {
+    return `${label} is unavailable.`;
+  }
+  if (readiness === "unconfigured") {
+    return `${label} is not configured.`;
+  }
+  if (readiness === "unknown") {
+    return `${label} safe-test readiness is unknown.`;
+  }
+  return `${label} binary is configured; a safe chat test has not been proven.`;
 }
 
 function readPermissionState(value: unknown): FirstRunPermissionState {

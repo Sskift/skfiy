@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createFirstRunReadinessController } from "./first-run-readiness";
+import {
+  createFirstRunReadinessProgressStore,
+  type FirstRunReadinessProgressIo
+} from "./first-run-readiness-progress";
 
 function createDependencies() {
   return {
@@ -142,4 +146,202 @@ describe("first-run readiness controller", () => {
     expect(first.resumeStepId).toBe("finder-automation");
     expect(second.resumeStepId).toBe("finder-automation");
   });
+
+  it("restores safe provider proof and the last incomplete step after controller recreation", async () => {
+    const dependencies = createDependencies();
+    const files = new Map<string, string>();
+    const io = createProgressIo(files);
+    const now = () => new Date("2026-07-11T12:00:00.000Z");
+    const createProgressStore = () => createFirstRunReadinessProgressStore({
+      baseDir: "/tmp/skfiy",
+      io,
+      now
+    });
+    const identity = {
+      providerId: "codex",
+      fingerprint: "a".repeat(64)
+    } as const;
+    const first = createFirstRunReadinessController({
+      ...dependencies,
+      progressStore: createProgressStore(),
+      readProviderEvidenceIdentity: () => identity
+    });
+
+    const tested = await first.testBackgroundAgent();
+    expect(tested.chatReady).toBe(true);
+    expect(tested.resumeStepId).toBe("screen-recording");
+
+    dependencies.readProviderReadiness.mockClear();
+    const restored = createFirstRunReadinessController({
+      ...dependencies,
+      progressStore: createProgressStore(),
+      readProviderEvidenceIdentity: () => identity
+    });
+    const snapshot = await restored.read();
+
+    expect(snapshot.chatReady).toBe(true);
+    expect(snapshot.resumeStepId).toBe("screen-recording");
+    expect(dependencies.readProviderReadiness).not.toHaveBeenCalled();
+  });
+
+  it("invalidates persisted provider proof when the selected provider identity changes", async () => {
+    const dependencies = createDependencies();
+    const files = new Map<string, string>();
+    const io = createProgressIo(files);
+    const now = () => new Date("2026-07-11T12:00:00.000Z");
+    const first = createFirstRunReadinessController({
+      ...dependencies,
+      progressStore: createFirstRunReadinessProgressStore({ baseDir: "/tmp/skfiy", io, now }),
+      readProviderEvidenceIdentity: () => ({
+        providerId: "codex",
+        fingerprint: "a".repeat(64)
+      })
+    });
+    await first.testBackgroundAgent();
+
+    const changed = createFirstRunReadinessController({
+      ...dependencies,
+      progressStore: createFirstRunReadinessProgressStore({ baseDir: "/tmp/skfiy", io, now }),
+      readProviderEvidenceIdentity: () => ({
+        providerId: "claude-code",
+        fingerprint: "b".repeat(64)
+      })
+    });
+
+    await expect(changed.read()).resolves.toMatchObject({ chatReady: false });
+    expect(dependencies.readProviderReadiness).toHaveBeenCalled();
+  });
+
+  it("stops using a safe-test proof when its bounded TTL expires in the same app process", async () => {
+    const dependencies = createDependencies();
+    const files = new Map<string, string>();
+    const io = createProgressIo(files);
+    let now = new Date("2026-07-11T12:00:00.000Z");
+    const controller = createFirstRunReadinessController({
+      ...dependencies,
+      progressStore: createFirstRunReadinessProgressStore({
+        baseDir: "/tmp/skfiy",
+        io,
+        now: () => now,
+        providerProofTtlMs: 1_000
+      }),
+      readProviderEvidenceIdentity: () => ({
+        providerId: "codex",
+        fingerprint: "a".repeat(64)
+      })
+    });
+
+    await expect(controller.testBackgroundAgent()).resolves.toMatchObject({ chatReady: true });
+    now = new Date(now.getTime() + 1_001);
+
+    await expect(controller.read()).resolves.toMatchObject({ chatReady: false });
+    expect(dependencies.readProviderReadiness).toHaveBeenCalled();
+  });
+
+  it("revalidates a persisted Finder test request after controller recreation", async () => {
+    const dependencies = createDependencies();
+    dependencies.readProviderReadiness.mockResolvedValue("chat-ready");
+    const files = new Map<string, string>();
+    const io = createProgressIo(files);
+    const now = () => new Date("2026-07-11T12:00:00.000Z");
+    const createController = () => createFirstRunReadinessController({
+      ...dependencies,
+      progressStore: createFirstRunReadinessProgressStore({ baseDir: "/tmp/skfiy", io, now }),
+      readProviderEvidenceIdentity: () => ({
+        providerId: "codex",
+        fingerprint: "a".repeat(64)
+      })
+    });
+
+    await createController().testFinderAutomation();
+    dependencies.testFinderAutomation.mockResolvedValueOnce({
+      state: "blocked",
+      code: "finder-automation-denied",
+      reason: "macOS denied skfiy permission to control Finder.",
+      nextAction: "Open Privacy & Security > Automation and allow skfiy to control Finder.",
+      evidenceSource: "finder-selection-test"
+    });
+
+    const restored = await createController().read();
+    await createController().read();
+
+    expect(restored.steps.find((step) => step.id === "finder-automation")?.state).toBe("blocked");
+    expect(dependencies.testFinderAutomation).toHaveBeenCalledTimes(3);
+  });
+
+  it("automatically revalidates a persisted Finder request at most once per controller", async () => {
+    const dependencies = createDependencies();
+    dependencies.readProviderReadiness.mockResolvedValue("chat-ready");
+    const files = new Map<string, string>();
+    const io = createProgressIo(files);
+    const now = () => new Date("2026-07-11T12:00:00.000Z");
+    const createProgressStore = () => createFirstRunReadinessProgressStore({
+      baseDir: "/tmp/skfiy",
+      io,
+      now
+    });
+    const createController = () => createFirstRunReadinessController({
+      ...dependencies,
+      progressStore: createProgressStore(),
+      readProviderEvidenceIdentity: () => ({
+        providerId: "codex",
+        fingerprint: "a".repeat(64)
+      })
+    });
+
+    await createController().testFinderAutomation();
+    const restored = createController();
+    await restored.read();
+    await restored.read();
+
+    expect(dependencies.testFinderAutomation).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps live readiness usable when optional progress persistence fails", async () => {
+    const dependencies = createDependencies();
+    const io = createProgressIo(new Map());
+    io.writeFile = () => {
+      throw new Error("disk is read-only");
+    };
+    const controller = createFirstRunReadinessController({
+      ...dependencies,
+      progressStore: createFirstRunReadinessProgressStore({
+        baseDir: "/tmp/skfiy",
+        io
+      }),
+      readProviderEvidenceIdentity: () => ({
+        providerId: "codex",
+        fingerprint: "a".repeat(64)
+      })
+    });
+
+    await expect(controller.testBackgroundAgent()).resolves.toMatchObject({ chatReady: true });
+    await expect(controller.testFinderAutomation()).resolves.toMatchObject({
+      steps: expect.arrayContaining([
+        expect.objectContaining({ id: "finder-automation", state: "ready" })
+      ])
+    });
+    await expect(controller.read()).resolves.toMatchObject({ chatReady: true });
+  });
 });
+
+function createProgressIo(files: Map<string, string>): FirstRunReadinessProgressIo {
+  return {
+    exists: (targetPath) => files.has(targetPath),
+    mkdir: () => undefined,
+    readFile: (targetPath) => {
+      const value = files.get(targetPath);
+      if (value === undefined) throw new Error(`Missing file: ${targetPath}`);
+      return value;
+    },
+    rename: (fromPath, toPath) => {
+      const value = files.get(fromPath);
+      if (value === undefined) throw new Error(`Missing file: ${fromPath}`);
+      files.set(toPath, value);
+      files.delete(fromPath);
+    },
+    writeFile: (targetPath, content) => {
+      files.set(targetPath, content);
+    }
+  };
+}

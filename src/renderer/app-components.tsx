@@ -74,6 +74,16 @@ const FIRST_RUN_STATE_COPY = {
   unknown: "未知"
 } as const;
 
+const FIRST_RUN_WORKFLOW_COPY: Record<
+  FirstRunReadinessSnapshot["readyWorkflows"][number],
+  string
+> = {
+  chat: "普通聊天",
+  "computer-use": "Computer Use",
+  finder: "Finder 工作流",
+  "browser-context": "Browser Context"
+};
+
 export function FirstRunReadinessPanel({
   actionStepId,
   loading,
@@ -114,12 +124,26 @@ export function FirstRunReadinessPanel({
       <p className="first-run-scope">
         {snapshot.computerUseReady ? "Computer Use 已就绪" : "Computer Use 可稍后设置"}
       </p>
-      <div className="first-run-list">
+      <div
+        aria-label="当前可用工作流"
+        aria-live="polite"
+        className="first-run-ready-workflows"
+      >
+        <strong>现在可用</strong>
+        {snapshot.readyWorkflows.length > 0 ? (
+          snapshot.readyWorkflows.map((workflow) => (
+            <span key={workflow}>{FIRST_RUN_WORKFLOW_COPY[workflow]}</span>
+          ))
+        ) : (
+          <span data-state="empty">尚无已验证工作流</span>
+        )}
+      </div>
+      <ol className="first-run-list" aria-label="首次运行步骤">
         {snapshot.steps.map((step) => {
           const label = FIRST_RUN_STEP_COPY[step.id];
           const actionBusy = actionStepId === step.id;
           return (
-            <div
+            <li
               className="first-run-step"
               aria-current={snapshot.resumeStepId === step.id ? "step" : undefined}
               aria-label={`${label} 就绪项`}
@@ -218,10 +242,10 @@ export function FirstRunReadinessPanel({
                   </button>
                 </div>
               ) : null}
-            </div>
+            </li>
           );
         })}
-      </div>
+      </ol>
     </section>
   );
 }

@@ -1415,6 +1415,17 @@ describe("App", () => {
     expect(screen.getByLabelText(/skfiy agent status/i)).toBeInTheDocument();
     expect(screen.queryByLabelText("权限引导")).not.toBeInTheDocument();
     expect(api.openPermissionSettings).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Ask skfiy" }), {
+      target: { value: "没有 Computer Use 权限也请正常回复" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "发送给 skfiy" }));
+    await waitFor(() => expect(api.runCommand).toHaveBeenCalledWith(
+      "没有 Computer Use 权限也请正常回复",
+      { mode: "active" }
+    ));
+    act(() => emitTaskEvent({ status: "completed", message: "普通聊天仍然可用" }));
+    expect(await screen.findByText("普通聊天仍然可用")).toBeInTheDocument();
   });
 
   it("opens settings details from a right click on the pet without starting legacy input capture", () => {
@@ -1466,6 +1477,9 @@ describe("App", () => {
     const checklist = await screen.findByLabelText("首次运行就绪检查");
     expect(within(checklist).getByText("普通聊天可用")).toBeInTheDocument();
     expect(within(checklist).getByText("Computer Use 可稍后设置")).toBeInTheDocument();
+    const readyWorkflows = within(checklist).getByLabelText("当前可用工作流");
+    expect(within(readyWorkflows).getByText("普通聊天")).toBeInTheDocument();
+    expect(within(readyWorkflows).queryByText("Computer Use")).not.toBeInTheDocument();
     expect(within(checklist).getByLabelText("Background Agent 就绪项")).toHaveAttribute(
       "data-state",
       "ready"
@@ -1501,6 +1515,95 @@ describe("App", () => {
     fireEvent.click(within(checklist).getByRole("button", { name: "只读测试 Finder Automation" }));
     await waitFor(() => expect(api.testFinderAutomation).toHaveBeenCalledTimes(1));
     expect(api.runCommand).not.toHaveBeenCalled();
+  });
+
+  it("does not let an older readiness refresh overwrite a newer safe-test result", async () => {
+    const api = window.skfiy as DesktopApi;
+    const unproven = createFirstRunReadinessSnapshot({
+      providerReadiness: "version-ok"
+    });
+    const proven = createFirstRunReadinessSnapshot({
+      providerReadiness: "chat-ready"
+    });
+    let resolveSlowRefresh!: (snapshot: typeof unproven) => void;
+    api.getFirstRunReadiness = vi.fn<DesktopApi["getFirstRunReadiness"]>()
+      .mockResolvedValueOnce(unproven)
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        resolveSlowRefresh = resolve;
+      }));
+    api.testBackgroundAgent = vi.fn<DesktopApi["testBackgroundAgent"]>()
+      .mockResolvedValue(proven);
+
+    render(<App />);
+    fireEvent.contextMenu(screen.getByLabelText(/skfiy desktop pet/i));
+
+    const checklist = await screen.findByLabelText("首次运行就绪检查");
+    fireEvent.click(within(checklist).getByRole("button", {
+      name: "刷新首次运行就绪状态"
+    }));
+    fireEvent.click(within(checklist).getByRole("button", {
+      name: "安全测试 Background Agent"
+    }));
+    await waitFor(() => {
+      expect(within(checklist).getByText("普通聊天可用")).toBeInTheDocument();
+    });
+
+    await act(async () => {
+      resolveSlowRefresh(unproven);
+      await Promise.resolve();
+    });
+
+    expect(within(checklist).getByText("普通聊天可用")).toBeInTheDocument();
+    expect(within(checklist).queryByRole("button", {
+      name: "安全测试 Background Agent"
+    })).not.toBeInTheDocument();
+  });
+
+  it("clears an older safe-test busy state when a newer readiness refresh wins", async () => {
+    const api = window.skfiy as DesktopApi;
+    const unproven = createFirstRunReadinessSnapshot({
+      providerReadiness: "version-ok"
+    });
+    const proven = createFirstRunReadinessSnapshot({
+      providerReadiness: "chat-ready"
+    });
+    let resolveSlowTest!: (snapshot: typeof proven) => void;
+    api.getFirstRunReadiness = vi.fn<DesktopApi["getFirstRunReadiness"]>()
+      .mockResolvedValue(unproven);
+    api.testBackgroundAgent = vi.fn<DesktopApi["testBackgroundAgent"]>()
+      .mockImplementation(() => new Promise((resolve) => {
+        resolveSlowTest = resolve;
+      }));
+
+    render(<App />);
+    fireEvent.contextMenu(screen.getByLabelText(/skfiy desktop pet/i));
+
+    const checklist = await screen.findByLabelText("首次运行就绪检查");
+    fireEvent.click(within(checklist).getByRole("button", {
+      name: "安全测试 Background Agent"
+    }));
+    expect(within(checklist).getByRole("button", {
+      name: "安全测试 Background Agent"
+    })).toHaveTextContent("测试中");
+
+    fireEvent.click(within(checklist).getByRole("button", {
+      name: "刷新首次运行就绪状态"
+    }));
+    await waitFor(() => {
+      expect(within(checklist).getByRole("button", {
+        name: "安全测试 Background Agent"
+      })).toHaveTextContent("安全测试");
+    });
+
+    await act(async () => {
+      resolveSlowTest(proven);
+      await Promise.resolve();
+    });
+
+    expect(within(checklist).getByText("Background Agent 需要处理")).toBeInTheDocument();
+    expect(within(checklist).getByRole("button", {
+      name: "安全测试 Background Agent"
+    })).toHaveTextContent("安全测试");
   });
 
   it("keeps the read-only Finder re-test visible after a successful proof", async () => {

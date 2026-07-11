@@ -35,6 +35,10 @@ import {
   type AssistantAgentSettings
 } from "./assistant-agent.js";
 import {
+  createAssistantAgentSettingsStore,
+  type AssistantAgentSettingsStoreIo
+} from "./assistant-agent-settings.js";
+import {
   createSkfiyApplicationSupportPath,
   readPersonalMemorySnapshot
 } from "./personal-memory.js";
@@ -79,7 +83,15 @@ import {
   readRouteOutcome,
   type RouteOutcome
 } from "../shared/route-outcome.js";
-import { createFirstRunReadinessFromStatus } from "./first-run-readiness-status.js";
+import {
+  createFirstRunPersistedStatusEvidence,
+  createFirstRunReadinessFromStatus
+} from "./first-run-readiness-status.js";
+import {
+  createEmptyFirstRunReadinessProgress,
+  createFirstRunReadinessProgressStore,
+  type FirstRunReadinessProgressIo
+} from "./first-run-readiness-progress.js";
 import type { FirstRunReadinessSnapshot } from "../shared/first-run-readiness.js";
 
 const STALE_SMOKE_EVIDENCE_SECONDS = 86_400;
@@ -276,17 +288,37 @@ export function createDashboardSnapshot({
   };
   const snapshotRouteOutcome: Record<string, unknown> = routeOutcome
     ?? { ...createDashboardRouteOutcome(currentTurn, replay) };
+  const persistedBackgroundAgent = readRecord(status.backgroundAgent);
   const providers = providerSettings
     ? createDashboardProviderSummaries(providerSettings, generatedAt)
     : undefined;
-  const finderAutomation = createDashboardFinderFirstRunEvidence(smokeEvidence.artifacts);
+  if (
+    providers?.assistant
+    && persistedBackgroundAgent
+    && persistedBackgroundAgent.evidenceSource === "pet-safe-test"
+  ) {
+    providers.assistant = applyDashboardAssistantReadinessEvidence(
+      providers.assistant,
+      persistedBackgroundAgent
+    );
+  }
+  const persistedFinderAutomation = readRecord(readRecord(status.finder)?.automation);
+  const finderAutomation = persistedFinderAutomation
+    ?? createDashboardFinderFirstRunEvidence(smokeEvidence.artifacts);
   const firstRunReadiness = createFirstRunReadinessFromStatus({
-    ...(providers?.assistant ? { backgroundAgent: providers.assistant } : {}),
+    ...(persistedBackgroundAgent
+      ? { backgroundAgent: persistedBackgroundAgent }
+      : providers?.assistant
+        ? { backgroundAgent: providers.assistant }
+        : {}),
     permissions,
     desktopSession: readRecord(runtimeHealth.desktopSession) ?? { state: "unknown" },
     finder: { automation: finderAutomation },
     extension: readRecord(runtimeHealth.extension) ?? { state: "unknown" },
-    nativeHost: readRecord(runtimeHealth.nativeHost) ?? { state: "unknown" }
+    nativeHost: readRecord(runtimeHealth.nativeHost) ?? { state: "unknown" },
+    ...(readRecord(status.firstRunProgress)
+      ? { firstRunProgress: readRecord(status.firstRunProgress) }
+      : {})
   });
 
   return {
@@ -414,6 +446,14 @@ export function createDashboardWorkspaceSnapshot({
   });
   const hostPolicy = readWorkspaceChromeHostPolicy(io);
   const runtimeSnapshot = readWorkspaceRuntimeSnapshot(io, snapshotGeneratedAt);
+  const resolvedProviderSettings = providerSettings
+    ?? readWorkspaceProviderSettings(env, rootDir, io);
+  const localFirstRunEvidence = readWorkspaceFirstRunEvidence({
+    generatedAt: snapshotGeneratedAt,
+    io,
+    settings: resolvedProviderSettings.assistant
+      ?? readInitialAssistantAgentSettings(env, { cwd: rootDir })
+  });
 
   const snapshot = createDashboardSnapshot({
     generatedAt: snapshotGeneratedAt,
@@ -442,6 +482,9 @@ export function createDashboardWorkspaceSnapshot({
         state: cliInstalled ? "installed" : "missing",
         path: cliPath
       },
+      backgroundAgent: localFirstRunEvidence.backgroundAgent,
+      finder: localFirstRunEvidence.finder,
+      firstRunProgress: localFirstRunEvidence.firstRunProgress,
       extension: createWorkspaceChromeExtensionStatus(nativeHost, extensionConnection, hostPolicy),
       nativeHost,
       desktopSession: readWorkspaceDesktopSession(helperPath, helperInstalled, io),
@@ -458,7 +501,7 @@ export function createDashboardWorkspaceSnapshot({
     longHorizon: readWorkspaceLongHorizon(io),
     automation: readWorkspaceAutomationMonitors(io, snapshotGeneratedAt),
     personalMemory: readWorkspacePersonalMemory(io),
-    providerSettings: providerSettings ?? readWorkspaceProviderSettings(env, rootDir)
+    providerSettings: resolvedProviderSettings
   });
 
   return snapshot;
@@ -585,11 +628,81 @@ function readWorkspacePersonalMemory(io: DashboardWorkspaceIo): Record<string, u
 
 function readWorkspaceProviderSettings(
   env: DashboardProviderEnv,
-  rootDir: string
+  rootDir: string,
+  io?: DashboardWorkspaceIo
 ): DashboardProviderSettingsInput {
+  const initialAssistant = readInitialAssistantAgentSettings(env, { cwd: rootDir });
+  const homeDir = io?.homeDir?.();
+  const assistant = homeDir && io
+    ? createAssistantAgentSettingsStore(initialAssistant, {
+        baseDir: createSkfiyApplicationSupportPath(homeDir),
+        io: createReadOnlyAssistantSettingsIo(io)
+      }).get()
+    : initialAssistant;
+
   return {
-    assistant: readInitialAssistantAgentSettings(env, { cwd: rootDir }),
+    assistant,
     planner: readInitialPlannerProviderSettings(env)
+  };
+}
+
+function readWorkspaceFirstRunEvidence({
+  generatedAt,
+  io,
+  settings
+}: {
+  generatedAt: string;
+  io: DashboardWorkspaceIo;
+  settings: AssistantAgentSettings;
+}) {
+  const homeDir = io.homeDir?.();
+  const progress = homeDir
+    ? createFirstRunReadinessProgressStore({
+        baseDir: createSkfiyApplicationSupportPath(homeDir),
+        io: createReadOnlyFirstRunProgressIo(io)
+      }).read()
+    : createEmptyFirstRunReadinessProgress();
+
+  return createFirstRunPersistedStatusEvidence({
+    settings,
+    progress,
+    now: new Date(generatedAt)
+  });
+}
+
+function createReadOnlyAssistantSettingsIo(
+  io: DashboardWorkspaceIo
+): AssistantAgentSettingsStoreIo {
+  return {
+    exists: io.exists,
+    readFile: io.readFile,
+    mkdir: () => {
+      throw new Error("Dashboard readiness settings adapter is read-only.");
+    },
+    writeFile: () => {
+      throw new Error("Dashboard readiness settings adapter is read-only.");
+    },
+    rename: () => {
+      throw new Error("Dashboard readiness settings adapter is read-only.");
+    }
+  };
+}
+
+function createReadOnlyFirstRunProgressIo(
+  io: DashboardWorkspaceIo
+): FirstRunReadinessProgressIo {
+  return {
+    exists: io.exists,
+    readFile: io.readFile,
+    mkdir: () => {
+      throw new Error("Dashboard readiness progress adapter is read-only.");
+    },
+    writeFile: () => {
+      throw new Error("Dashboard readiness progress adapter is read-only.");
+    },
+    rename: () => {
+      throw new Error("Dashboard readiness progress adapter is read-only.");
+    }
   };
 }
 
@@ -606,6 +719,48 @@ function createDashboardProviderSummaries(
       : {}),
     ...(providerSettings.planner
       ? { planner: summarizeDashboardPlannerProvider(providerSettings.planner) }
+      : {})
+  };
+}
+
+function applyDashboardAssistantReadinessEvidence(
+  assistant: Record<string, unknown>,
+  evidence: Record<string, unknown>
+): Record<string, unknown> {
+  const providerId = readNonEmptyStringValue(evidence.id);
+  const readiness = readNonEmptyStringValue(evidence.readiness) ?? "unknown";
+  const configured = typeof evidence.configured === "boolean"
+    ? evidence.configured
+    : assistant.configured === true;
+  const reason = readNonEmptyStringValue(evidence.reason);
+  const providerStates = Array.isArray(assistant.providers)
+    ? assistant.providers.map((provider) => {
+        const record = readRecord(provider);
+        return record && providerId && record.id === providerId
+          ? {
+              ...record,
+              configured,
+              readiness,
+              ...(reason ? { readinessDetail: reason } : {})
+            }
+          : provider;
+      })
+    : assistant.providers;
+
+  return {
+    ...assistant,
+    ...(providerId ? { mode: providerId, selectedProvider: providerId } : {}),
+    ...(readNonEmptyStringValue(evidence.label) ? { label: evidence.label } : {}),
+    configured,
+    readiness,
+    health: readiness === "chat-ready" ? "available" : configured ? "unknown" : "unavailable",
+    ...(reason ? { detail: reason } : {}),
+    ...(providerStates ? { providers: providerStates } : {}),
+    ...(readNonEmptyStringValue(evidence.evidenceSource)
+      ? { readinessEvidenceSource: evidence.evidenceSource }
+      : {}),
+    ...(readNonEmptyStringValue(evidence.testedAt)
+      ? { readinessTestedAt: evidence.testedAt }
       : {})
   };
 }

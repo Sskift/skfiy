@@ -1298,10 +1298,43 @@ textarea:focus-visible {
   color: rgba(238, 247, 255, 0.64);
 }
 
+.first-run-ready-workflows {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.first-run-ready-workflows strong,
+.first-run-ready-workflows span {
+  padding: 2px 5px;
+  border-radius: 999px;
+  font-size: 8px;
+  line-height: 1.15;
+}
+
+.first-run-ready-workflows strong {
+  padding-left: 0;
+  color: rgba(238, 247, 255, 0.58);
+}
+
+.first-run-ready-workflows span {
+  color: #8de6b0;
+  background: rgba(141, 230, 176, 0.1);
+}
+
+.first-run-ready-workflows span[data-state="empty"] {
+  color: rgba(238, 247, 255, 0.56);
+  background: rgba(238, 247, 255, 0.06);
+}
+
 .first-run-list {
   display: grid;
   gap: 5px;
-  margin-top: 7px;
+  margin: 7px 0 0;
+  padding: 0;
+  list-style: none;
 }
 
 .first-run-step {

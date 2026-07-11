@@ -209,6 +209,14 @@ actions from the pet chat path. Explicit app-control intents are still admitted
 by skfiy, checked against app policy, and executed by skfiy's Computer Use
 orchestrators.
 
+The Background Agent mode selected in pet settings persists locally in
+`settings/background-agent.json`; the file stores only the schema version and
+provider mode. First-run setup separately persists the last incomplete step and
+recent bounded safe-test proofs. Provider proof is tied to a redacted settings
+fingerprint, Finder proof is revalidated, and both expire. Screen Recording,
+Accessibility, and Browser Context are always read from live state and are
+never restored as granted from the progress file.
+
 ## Safety Model
 
 skfiy treats each Computer Use turn as permissioned app control, with
@@ -254,6 +262,11 @@ current Computer Use turn without reading raw task internals.
 dashboard, extension, and `money-run`. It also performs a read-only tmux probe of
 `money-run` and reports `mutatesSession: false`, so dashboards and plugin
 adapters can show long-horizon readiness without controlling the session.
+It also includes top-level `firstRunReadiness`, derived from the same persisted
+provider/Finder evidence and current permission/browser observations used by
+the pet and Dashboard. The Dashboard product smoke requires its snapshot and
+the compiled CLI status response to expose structurally identical first-run
+readiness for the same isolated HOME.
 `skfiy dashboard --json` returns the loopback URL, server PID, auth/update
 metadata, event-store contract, and matching descriptor in one token-free
 launcher response. It also writes
@@ -480,6 +493,12 @@ npm run dogfood:cohort -- \
 The UI smoke uses the compiled app bundle, drags the real desktop pet upward,
 checks the native window bounds changed, verifies the post-drag click is
 suppressed, and then clicks the pet to capture permission onboarding evidence.
+Before launch it freezes the existing skfiy and `skfiy-shell` Ghostty process
+baseline. Cleanup targets only the smoke CDP root, its descendants, and new
+Ghostty instances created after that baseline; it never performs a bundle-wide
+quit and reports a typed cleanup failure if an owned process remains. The CLI
+smoke similarly removes its isolated `.skfiy-cli-smoke` scratch tree on default
+output-free runs.
 The dashboard smoke launches the compiled CLI dashboard with an isolated HOME,
 then runs the compiled CLI again as `skfiy status --json` without
 `--dashboard-url`; passing evidence requires status to auto-discover the

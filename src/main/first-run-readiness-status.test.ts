@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { createFirstRunReadinessFromStatus } from "./first-run-readiness-status";
+import {
+  createFirstRunPersistedStatusEvidence,
+  createFirstRunReadinessFromStatus
+} from "./first-run-readiness-status";
+import {
+  createAssistantAgentSettingsFingerprint,
+  readInitialAssistantAgentSettingsFromConfig
+} from "./assistant-agent-settings";
+import { normalizeFirstRunReadinessProgress } from "./first-run-readiness-progress";
 
 describe("first-run readiness status adapter", () => {
   it("normalizes the same status evidence for CLI and Dashboard surfaces", () => {
@@ -108,5 +116,90 @@ describe("first-run readiness status adapter", () => {
 
     expect(contradictory.steps.find((step) => step.id === "finder-automation")?.state)
       .toBe("unknown");
+  });
+
+  it("maps fresh local provider and Finder proofs into one status input without private data", () => {
+    const settings = readInitialAssistantAgentSettingsFromConfig({
+      SKFIY_ASSISTANT_AGENT: "hermes",
+      SKFIY_HERMES_BIN: "/Users/alice/private/hermes",
+      SKFIY_ASSISTANT_AGENT_CWD: "/Users/alice/private/workspace"
+    }, { cwd: "/repo" });
+    const now = new Date("2026-07-11T12:00:00.000Z");
+    const fingerprint = createAssistantAgentSettingsFingerprint(settings);
+    const progress = normalizeFirstRunReadinessProgress({
+      schemaVersion: 1,
+      resumeStepId: "screen-recording",
+      providerProof: {
+        providerId: "hermes",
+        fingerprint,
+        readiness: "chat-ready",
+        testedAt: now.toISOString()
+      },
+      finderProof: {
+        state: "proven-by-test",
+        reason: "skfiy read Finder selection without changing files.",
+        nextAction: "Finder workflows are ready for planning and approval.",
+        testedAt: now.toISOString()
+      },
+      finderTestRequested: true
+    });
+
+    const status = createFirstRunPersistedStatusEvidence({
+      settings,
+      progress,
+      now
+    });
+
+    expect(status).toMatchObject({
+      backgroundAgent: {
+        id: "hermes",
+        label: "Hermes",
+        readiness: "chat-ready",
+        evidenceSource: "pet-safe-test"
+      },
+      finder: {
+        automation: {
+          state: "proven-by-test",
+          evidenceSource: "finder-selection-test"
+        }
+      }
+    });
+    expect(JSON.stringify(status)).not.toContain("/Users/alice");
+  });
+
+  it("does not promote mismatched or expired local proofs", () => {
+    const settings = readInitialAssistantAgentSettingsFromConfig({}, { cwd: "/repo" });
+    const testedAt = "2026-07-10T10:00:00.000Z";
+    const progress = normalizeFirstRunReadinessProgress({
+      schemaVersion: 1,
+      providerProof: {
+        providerId: "codex",
+        fingerprint: "a".repeat(64),
+        readiness: "chat-ready",
+        testedAt
+      },
+      finderProof: {
+        state: "proven-by-test",
+        reason: "Finder test passed.",
+        nextAction: "No action required.",
+        testedAt
+      },
+      finderTestRequested: true
+    });
+
+    const status = createFirstRunPersistedStatusEvidence({
+      settings,
+      progress,
+      now: new Date("2026-07-11T12:00:00.000Z")
+    });
+
+    expect(status.backgroundAgent).toMatchObject({
+      readiness: "binary-configured",
+      evidenceSource: "configuration"
+    });
+    expect(status.finder.automation).toMatchObject({
+      state: "unknown",
+      evidenceSource: "stale-finder-selection-test"
+    });
   });
 });

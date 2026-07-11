@@ -239,6 +239,7 @@ export default function App() {
   const suppressNextPetClickRef = useRef(false);
   const pendingPetSkinPreviewIdRef = useRef<string | null>(null);
   const petSkinInteractionRevisionRef = useRef(0);
+  const firstRunReadinessRevisionRef = useRef(0);
   const [petWindowLayout, setPetWindowLayout] = useState<PetWindowLayout>({
     placement: "below-right",
     petOffset: { x: 1, y: 1 },
@@ -603,14 +604,23 @@ export default function App() {
   }, [api]);
 
   const refreshFirstRunReadiness = useCallback(async () => {
+    const revision = ++firstRunReadinessRevisionRef.current;
+    setFirstRunActionStepId(null);
     setFirstRunReadinessLoading(true);
     try {
-      setFirstRunReadiness(await api.getFirstRunReadiness());
+      const snapshot = await api.getFirstRunReadiness();
+      if (revision === firstRunReadinessRevisionRef.current) {
+        setFirstRunReadiness(snapshot);
+      }
     } catch {
-      setFirstRunReadiness(createFirstRunReadinessSnapshot({}));
+      if (revision === firstRunReadinessRevisionRef.current) {
+        setFirstRunReadiness(createFirstRunReadinessSnapshot({}));
+      }
     } finally {
-      setFirstRunReadinessLoaded(true);
-      setFirstRunReadinessLoading(false);
+      if (revision === firstRunReadinessRevisionRef.current) {
+        setFirstRunReadinessLoaded(true);
+        setFirstRunReadinessLoading(false);
+      }
     }
   }, [api]);
 
@@ -1083,32 +1093,50 @@ export default function App() {
   }
 
   async function testBackgroundAgentReadiness() {
+    const revision = ++firstRunReadinessRevisionRef.current;
     setFirstRunActionStepId("background-agent");
     try {
-      setFirstRunReadiness(await api.testBackgroundAgent());
-      setFirstRunReadinessLoaded(true);
+      const snapshot = await api.testBackgroundAgent();
+      if (revision === firstRunReadinessRevisionRef.current) {
+        setFirstRunReadiness(snapshot);
+        setFirstRunReadinessLoaded(true);
+      }
     } catch {
-      setTask((current) => preserveActiveTaskControlView(
-        current,
-        createTaskStatusView("failed", "Background Agent 安全测试失败，请重试.")
-      ));
+      if (revision === firstRunReadinessRevisionRef.current) {
+        setTask((current) => preserveActiveTaskControlView(
+          current,
+          createTaskStatusView("failed", "Background Agent 安全测试失败，请重试.")
+        ));
+      }
     } finally {
-      setFirstRunActionStepId(null);
+      if (revision === firstRunReadinessRevisionRef.current) {
+        setFirstRunActionStepId(null);
+        setFirstRunReadinessLoading(false);
+      }
     }
   }
 
   async function testFinderReadiness() {
+    const revision = ++firstRunReadinessRevisionRef.current;
     setFirstRunActionStepId("finder-automation");
     try {
-      setFirstRunReadiness(await api.testFinderAutomation());
-      setFirstRunReadinessLoaded(true);
+      const snapshot = await api.testFinderAutomation();
+      if (revision === firstRunReadinessRevisionRef.current) {
+        setFirstRunReadiness(snapshot);
+        setFirstRunReadinessLoaded(true);
+      }
     } catch {
-      setTask((current) => preserveActiveTaskControlView(
-        current,
-        createTaskStatusView("failed", "Finder Automation 只读测试失败，请重试.")
-      ));
+      if (revision === firstRunReadinessRevisionRef.current) {
+        setTask((current) => preserveActiveTaskControlView(
+          current,
+          createTaskStatusView("failed", "Finder Automation 只读测试失败，请重试.")
+        ));
+      }
     } finally {
-      setFirstRunActionStepId(null);
+      if (revision === firstRunReadinessRevisionRef.current) {
+        setFirstRunActionStepId(null);
+        setFirstRunReadinessLoading(false);
+      }
     }
   }
 

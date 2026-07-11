@@ -11,6 +11,7 @@ import {
   createCliSmokeCommandRuns,
   createCliSmokeHelpText,
   createDefaultCliSmokeOptions,
+  isSafeCliSmokeScratchPath,
   parseCliSmokeArgs,
   writeCliSmokeEvidence
 } from "./smoke-cli-plan.mjs";
@@ -37,6 +38,7 @@ async function main() {
     profile: options.profile,
     runnerHasTmux: Boolean(process.env.TMUX),
     artifactPath: options.outputPath,
+    scratchCleaned: false,
     commands: [],
     providerPromptContract: undefined,
     realTurnIdentityContract: undefined,
@@ -79,6 +81,8 @@ async function main() {
       evidence.commands.push(commandEvidence);
     }
 
+    await cleanupCliSmokeScratch(options);
+    evidence.scratchCleaned = true;
     evidence.result = classifyCliSmokeEvidence(evidence);
     if (options.requirePassed && evidence.result !== "passed") {
       process.exitCode = 2;
@@ -89,6 +93,17 @@ async function main() {
     process.exitCode = 1;
   } finally {
     await smokeLock?.release();
+
+    if (!evidence.scratchCleaned) {
+      try {
+        await cleanupCliSmokeScratch(options);
+        evidence.scratchCleaned = true;
+      } catch (error) {
+        evidence.scratchCleanupError = error instanceof Error ? error.message : String(error);
+        evidence.result = "scratch-cleanup-failed";
+        process.exitCode = process.exitCode ?? 1;
+      }
+    }
 
     if (options.outputPath) {
       try {
@@ -1268,12 +1283,25 @@ function assertCliSmokeReady(options) {
   if (!existsSync(options.cliPath)) {
     throw new Error(`Built CLI is missing at ${options.cliPath}. Run npm run build first.`);
   }
+  assertSafeCliSmokeScratchPath(options);
+}
+
+function assertSafeCliSmokeScratchPath(options) {
+  if (!isSafeCliSmokeScratchPath(options)) {
+    throw new Error("CLI smoke isolated home must be a home directory inside .skfiy-cli-smoke.");
+  }
 }
 
 async function prepareIsolatedHome(options) {
-  await rm(options.isolatedHomeDir, { force: true, recursive: true });
+  assertSafeCliSmokeScratchPath(options);
+  await rm(options.scratchDir, { force: true, recursive: true });
   await mkdir(options.isolatedHomeDir, { recursive: true });
   await mkdir(options.scratchDir, { recursive: true });
+}
+
+async function cleanupCliSmokeScratch(options) {
+  assertSafeCliSmokeScratchPath(options);
+  await rm(options.scratchDir, { force: true, recursive: true });
 }
 
 function runCommand(run, options) {

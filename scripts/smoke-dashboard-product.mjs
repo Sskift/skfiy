@@ -156,7 +156,8 @@ async function main() {
     }
     evidence.dashboardStatusAutoDiscovery = await collectDashboardStatusAutoDiscoveryEvidence(options, {
       homeDir: isolatedHomeDir,
-      cliOutput: launched.cliOutput
+      cliOutput: launched.cliOutput,
+      dashboardFirstRunReadiness: evidence.snapshotResponse?.body?.firstRunReadiness
     });
     evidence.freshInstallRuntimeSnapshot = await collectFreshInstallRuntimeSnapshotEvidence(options);
     evidence.missingAfterTurnRuntimeSnapshot = await collectMissingAfterTurnRuntimeSnapshotEvidence(options);
@@ -1230,7 +1231,10 @@ function findAutomationMonitor(snapshot, monitorId) {
   return monitors.find((monitor) => monitor?.id === monitorId);
 }
 
-async function collectDashboardStatusAutoDiscoveryEvidence(options, { homeDir, cliOutput }) {
+async function collectDashboardStatusAutoDiscoveryEvidence(
+  options,
+  { homeDir, cliOutput, dashboardFirstRunReadiness }
+) {
   const command = [options.cliPath, "status", "--json"];
   const result = await runCliJsonCommand(command, {
     homeDir,
@@ -1245,6 +1249,7 @@ async function collectDashboardStatusAutoDiscoveryEvidence(options, { homeDir, c
     expectedUrl: cliOutput?.url,
     expectedPid: cliOutput?.serverPid,
     expectedStatePath: cliOutput?.statePath,
+    expectedFirstRunReadiness: dashboardFirstRunReadiness,
     ...result
   };
 }

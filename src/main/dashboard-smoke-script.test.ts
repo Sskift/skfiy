@@ -348,6 +348,44 @@ describe("dashboard product smoke script", () => {
       distMainBundleMtimeMs: 2000,
       fingerprint: "dashboard-build-current"
     };
+    const firstRunReadiness = {
+      schemaVersion: 1,
+      chatReady: true,
+      computerUseReady: true,
+      readyWorkflows: ["chat", "computer-use"],
+      resumeStepId: "finder-automation",
+      steps: [
+        {
+          id: "background-agent",
+          requirement: "required-for-chat",
+          state: "ready"
+        },
+        {
+          id: "screen-recording",
+          requirement: "computer-use",
+          state: "ready"
+        },
+        {
+          id: "accessibility",
+          requirement: "computer-use",
+          state: "ready"
+        },
+        {
+          id: "finder-automation",
+          requirement: "optional",
+          state: "unknown",
+          reason: "Finder Automation has not been tested.",
+          nextAction: "Run the read-only Finder test."
+        },
+        {
+          id: "browser-context",
+          requirement: "optional",
+          state: "unknown",
+          reason: "Browser Context has not been observed.",
+          nextAction: "Refresh Browser Context."
+        }
+      ]
+    };
     const passedEvidence = withRuntimeSnapshotCoverage({
       cliPath: "/repo/dist/skfiy",
       runnerHasTmux: false,
@@ -512,44 +550,7 @@ describe("dashboard product smoke script", () => {
               missingTargets: []
             }
           },
-          firstRunReadiness: {
-            schemaVersion: 1,
-            chatReady: true,
-            computerUseReady: true,
-            readyWorkflows: ["chat", "computer-use"],
-            resumeStepId: "finder-automation",
-            steps: [
-              {
-                id: "background-agent",
-                requirement: "required-for-chat",
-                state: "ready"
-              },
-              {
-                id: "screen-recording",
-                requirement: "computer-use",
-                state: "ready"
-              },
-              {
-                id: "accessibility",
-                requirement: "computer-use",
-                state: "ready"
-              },
-              {
-                id: "finder-automation",
-                requirement: "optional",
-                state: "unknown",
-                reason: "Finder Automation has not been tested.",
-                nextAction: "Run the read-only Finder test."
-              },
-              {
-                id: "browser-context",
-                requirement: "optional",
-                state: "unknown",
-                reason: "Browser Context has not been observed.",
-                nextAction: "Refresh Browser Context."
-              }
-            ]
-          },
+          firstRunReadiness,
           permissions: {
             screenRecording: "granted",
             accessibility: "granted",
@@ -1288,6 +1289,7 @@ describe("dashboard product smoke script", () => {
         expectedUrl: "http://127.0.0.1:51234/",
         expectedPid: 4242,
         expectedStatePath: "/Users/tester/Library/Application Support/skfiy/dashboard-server.json",
+        expectedFirstRunReadiness: firstRunReadiness,
         exitCode: 0,
         signal: null,
         stdout: "{}",
@@ -1296,6 +1298,7 @@ describe("dashboard product smoke script", () => {
         stdoutJson: {
           schemaVersion: 1,
           command: "status",
+          firstRunReadiness,
           dashboard: {
             state: "running",
             source: "dashboard-server-state",
@@ -1436,6 +1439,19 @@ describe("dashboard product smoke script", () => {
         body: {
           ...passedEvidence.snapshotResponse.body,
           firstRunReadiness: undefined
+        }
+      }
+    })).toBe("failed");
+    expect(classifyDashboardSmokeEvidence({
+      ...passedEvidence,
+      dashboardStatusAutoDiscovery: {
+        ...passedEvidence.dashboardStatusAutoDiscovery,
+        stdoutJson: {
+          ...passedEvidence.dashboardStatusAutoDiscovery.stdoutJson,
+          firstRunReadiness: {
+            ...firstRunReadiness,
+            chatReady: false
+          }
         }
       }
     })).toBe("failed");

@@ -74,6 +74,20 @@ export function createDefaultCliSmokeOptions(rootDir) {
   };
 }
 
+export function isSafeCliSmokeScratchPath(options) {
+  if (
+    typeof options?.isolatedHomeDir !== "string"
+    || typeof options?.scratchDir !== "string"
+  ) {
+    return false;
+  }
+
+  const expectedScratchDir = path.dirname(options.isolatedHomeDir);
+  return path.basename(options.isolatedHomeDir) === "home"
+    && path.basename(expectedScratchDir) === ".skfiy-cli-smoke"
+    && path.resolve(options.scratchDir) === path.resolve(expectedScratchDir);
+}
+
 export function parseCliSmokeArgs(argv, defaults) {
   const options = { ...defaults };
 
@@ -133,6 +147,7 @@ export function classifyCliSmokeEvidence(evidence) {
   if (
     !evidence
     || evidence.runnerHasTmux
+    || evidence.scratchCleaned !== true
     || evidence.productPath !== PRODUCT_PATH
     || !isBuiltCliPath(evidence.cliPath)
     || !isIsolatedHomeDir(evidence.isolatedHomeDir)
@@ -169,7 +184,7 @@ dist/skfiy -> commands/status/doctor/chrome status/mcp/dashboard/release/alpha/s
 
 Options:
   --cli <path>            Built CLI path. Default: ${defaults.cliPath}
-  --isolated-home <path>  Temporary HOME for Chrome host status. Default: ${defaults.isolatedHomeDir}
+  --isolated-home <path>  Temporary HOME ending in .skfiy-cli-smoke/home. Default: ${defaults.isolatedHomeDir}
   --timeout-ms <ms>       Wait time for each CLI command. Default: ${defaults.timeoutMs}
   --profile <full|basic>  Matrix profile. basic skips release/alpha/nested dashboard smoke.
   --output <path>         Optional: write the full JSON result to a file.
@@ -267,6 +282,7 @@ function isPassingCommandEvidence(command, expected, cliPath) {
 
   if (expected.id === "status-json") {
     return command.stdoutJson?.command === "status"
+      && hasCanonicalFirstRunReadinessEvidence(command.stdoutJson?.firstRunReadiness)
       && hasStatusReadinessEvidence(command.stdoutJson?.readiness)
       && hasMoneyRunStatusEvidence(command.stdoutJson?.moneyRun);
   }
@@ -331,6 +347,76 @@ function hasStatusReadinessEvidence(readiness) {
     && hasReadinessCheck(checks?.moneyRun)
     && checks.moneyRun.session === "money-run"
     && checks.moneyRun.mutatesSession === false;
+}
+
+export function hasCanonicalFirstRunReadinessEvidence(snapshot) {
+  const expectedSteps = [
+    ["background-agent", "required-for-chat"],
+    ["screen-recording", "computer-use"],
+    ["accessibility", "computer-use"],
+    ["finder-automation", "optional"],
+    ["browser-context", "optional"]
+  ];
+  const allowedStates = new Set(["ready", "action-required", "blocked", "unknown"]);
+
+  if (
+    snapshot?.schemaVersion !== 1
+    || typeof snapshot?.chatReady !== "boolean"
+    || typeof snapshot?.computerUseReady !== "boolean"
+    || !Array.isArray(snapshot?.readyWorkflows)
+    || !Array.isArray(snapshot?.steps)
+    || snapshot.steps.length !== expectedSteps.length
+  ) {
+    return false;
+  }
+
+  const stepsValid = expectedSteps.every(([id, requirement], index) => {
+    const step = snapshot.steps[index];
+    if (
+      step?.id !== id
+      || step?.requirement !== requirement
+      || !allowedStates.has(step?.state)
+    ) {
+      return false;
+    }
+
+    if (step.state === "ready") {
+      return step.reason === undefined && step.nextAction === undefined;
+    }
+
+    return typeof step.reason === "string"
+      && step.reason.trim().length > 0
+      && typeof step.nextAction === "string"
+      && step.nextAction.trim().length > 0
+      && !hasTokenLeak([step.reason, step.nextAction]);
+  });
+  if (!stepsValid) {
+    return false;
+  }
+
+  const [backgroundAgent, screenRecording, accessibility, finderAutomation, browserContext] =
+    snapshot.steps;
+  const chatReady = backgroundAgent.state === "ready";
+  const computerUseReady = screenRecording.state === "ready" && accessibility.state === "ready";
+  const expectedWorkflows = [
+    ...(chatReady ? ["chat"] : []),
+    ...(computerUseReady ? ["computer-use"] : []),
+    ...(computerUseReady && finderAutomation.state === "ready" ? ["finder"] : []),
+    ...(browserContext.state === "ready" ? ["browser-context"] : [])
+  ];
+  const resumeStep = snapshot.resumeStepId === null
+    ? undefined
+    : snapshot.steps.find((step) => step.id === snapshot.resumeStepId);
+
+  return snapshot.chatReady === chatReady
+    && snapshot.computerUseReady === computerUseReady
+    && snapshot.readyWorkflows.length === expectedWorkflows.length
+    && snapshot.readyWorkflows.every((workflow, index) => workflow === expectedWorkflows[index])
+    && (
+      snapshot.resumeStepId === null
+        ? snapshot.steps.every((step) => step.state === "ready")
+        : Boolean(resumeStep && resumeStep.state !== "ready")
+    );
 }
 
 function hasReadinessCheck(check) {
