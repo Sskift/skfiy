@@ -252,6 +252,26 @@ typed states with their own recovery guidance. Screenshot availability is shown
 as an independent per-tab capability, so missing Chrome capture permission does
 not incorrectly block bounded text context.
 
+## Task Control
+
+Every Computer Use turn uses one compact Task Control card. The card keeps the
+current app, bounded target, risk, approval requirement, expected verification,
+and persistent Stop action together instead of splitting them across chat
+messages. Mutating approval is bound to the exact execution and plan; a stale or
+mismatched approval cannot resume a different plan. Known permission, desktop
+session, host-policy, app-policy, and route-readiness blockers become a typed
+blocked result before an approval control is shown.
+
+Waiting, approval, executing, verifying, completed, failed, cancelled, blocked,
+confirmation-required, app-policy-denied, and user-denied states remain
+distinct in the pet, replay, compiled CLI status, and Dashboard. Terminal
+summaries report whether an external side effect was recorded or may have
+occurred. Stop prevents later dispatch and records `Task stopped`; it never
+claims to undo an action that was already dispatched or completed. Recovery
+controls either open readiness details or prepare a bounded follow-up draft for
+observation, verification, or plan revision. They do not automatically replay a
+mutation.
+
 ## Safety Model
 
 skfiy treats each Computer Use turn as permissioned app control, with
@@ -290,8 +310,9 @@ same Chrome host policy used by the CLI and MV3 native-host bridge.
 `/snapshot.json` to expose real `currentTurn` and `replay` fields from that
 runtime snapshot before dashboard evidence can pass. Runtime snapshots include
 bounded approval/stop state, latest action, latest verification, latest
-screenshot, timeline tail, and replay summaries so the dashboard can inspect the
-current Computer Use turn without reading raw task internals.
+screenshot, canonical bounded Task Control state, timeline tail, and replay
+summaries so the dashboard can inspect the current Computer Use turn without
+reading raw task internals.
 
 `skfiy status --json` includes a top-level `readiness` summary for runtime,
 dashboard, extension, and `money-run`. It also performs a read-only tmux probe of
@@ -528,11 +549,15 @@ npm run dogfood:cohort -- \
 The UI smoke uses the compiled app bundle, drags the real desktop pet upward,
 checks the native window bounds changed, verifies the post-drag click is
 suppressed, and then clicks the pet to capture permission onboarding evidence.
-Before launch it freezes the existing skfiy and `skfiy-shell` Ghostty process
-baseline. Cleanup targets only the smoke CDP root, its descendants, and new
-Ghostty instances created after that baseline; it never performs a bundle-wide
-quit and reports a typed cleanup failure if an owned process remains. The CLI
-smoke similarly removes its isolated `.skfiy-cli-smoke` scratch tree on default
+Before launch it freezes the existing skfiy process baseline. Each run also
+creates a unique Ghostty ownership marker; renderer replay proves each
+`open_session` PID, and cleanup freezes that process's PID, argv, and start-time
+identity before targeting it. Pre-existing, concurrent, or later user Ghostty
+sessions are never inferred from the shared `skfiy-shell` title. Cleanup targets
+only the smoke CDP root, its descendants, and those replay-proven Ghostty
+identities; it never performs a bundle-wide quit and reports a typed cleanup
+failure if ownership cannot be proven or an owned process remains. The CLI smoke
+similarly removes its isolated `.skfiy-cli-smoke` scratch tree on default
 output-free runs.
 The dashboard smoke launches the compiled CLI dashboard with an isolated HOME,
 then runs the compiled CLI again as `skfiy status --json` without
@@ -605,7 +630,7 @@ movement, and suppressed click-after-drag from the packaged app. It also calls
 out panic stop evidence from `runtimeStatus.stopTurnHotkey` plus the UI smoke
 `stopTurnBehavior`: `behaviorResult: passed`,
 `behaviorSource: renderer-escape-key-product-path`,
-`behaviorBeforeStatus: approval_required`, `behaviorAfterStatus: idle`, and
+`behaviorBeforeStatus: approval_required`, `behaviorAfterStatus: cancelled`, and
 `behaviorAfterMessage: Task stopped.`.
 The generated tester/review commands use
 `<path-to-downloaded-alpha-manifest.json>` so testers replace it with the
