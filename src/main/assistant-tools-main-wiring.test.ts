@@ -128,8 +128,16 @@ describe("assistant tool bridge main-process wiring", () => {
     expect(taskDispatchToolResult).not.toContain("emitTaskEvent(window, dispatch.taskStatus)");
     expect(appPolicyBlocked).toContain("emitTaskControlEventForTool(window, appPolicyPreflight.taskEvent, toolIdentity)");
     expect(appPolicyBlocked).not.toContain("emitTaskEvent(window, appPolicyPreflight.taskEvent)");
-    expect(planApproval).toContain('gate: "action-plan"');
-    expect(planApproval).toContain("planId: taskControl.plan.planId");
+    expect(planApproval).toContain(
+      'const approvalGate = preparedFinderPlanPreview ? "finder-plan" : "action-plan";'
+    );
+    expect(planApproval).toContain(
+      "createDerivedComputerUsePlanId(taskControl.plan.planId, preparedFinderPlanPreview)"
+    );
+    expect(planApproval).toContain(": taskControl.plan.planId;");
+    expect(planApproval).toContain("gate: approvalGate");
+    expect(planApproval).toContain("planId: approvalPlanId");
+    expect(planApproval).toContain("approvedPlanPreview: preparedFinderPlanPreview");
     expect(planApproval).toContain("emitTaskControlEventForTool(");
     expect(planApproval).toContain("createTaskControlApproval(approval)");
     expect(plannerUnavailable).toContain("emitTaskControlEventForTool(window, createPlannerUnavailableTaskEvent({");
