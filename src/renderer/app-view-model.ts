@@ -441,9 +441,9 @@ const TASK_CONTROL_RISK_LABELS = {
 } as const;
 
 export const TASK_CONTROL_RECOVERY_LABELS: Record<TaskControlRecoveryAction, string> = {
-  retry_observation: "Retry observation",
-  retry_verification: "Retry verification",
-  revise_plan: "Revise plan",
+  retry_observation: "Prepare observation retry",
+  retry_verification: "Prepare verification retry",
+  revise_plan: "Prepare plan revision",
   open_readiness: "Open readiness details"
 };
 

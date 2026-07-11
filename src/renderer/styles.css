@@ -43,7 +43,10 @@ button {
 
 button:focus-visible,
 input:focus-visible,
-textarea:focus-visible {
+textarea:focus-visible,
+.task-control-card:focus-visible,
+.first-run-readiness:focus-visible,
+.turn-replay-panel:focus-visible {
   outline: 2px solid #8ee8ff;
   outline-offset: 2px;
 }
@@ -1291,7 +1294,8 @@ textarea:focus-visible {
   min-width: 0;
 }
 
-.task-control-heading strong {
+.task-control-heading h2 {
+  margin: 0;
   color: #ffffff;
   font-size: 11px;
   line-height: 1.1;

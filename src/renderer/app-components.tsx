@@ -388,6 +388,7 @@ export function BrowserContextSourceControl({
 
 export function FirstRunReadinessPanel({
   actionStepId,
+  focusRef,
   loading,
   onOpenPermissionSettings,
   onRefresh,
@@ -396,6 +397,7 @@ export function FirstRunReadinessPanel({
   snapshot
 }: {
   actionStepId: FirstRunReadinessStepId | null;
+  focusRef?: Ref<HTMLElement>;
   loading: boolean;
   onOpenPermissionSettings: (target: PermissionSettingsTarget) => void;
   onRefresh: () => void;
@@ -405,9 +407,11 @@ export function FirstRunReadinessPanel({
 }) {
   return (
     <section
+      ref={focusRef}
       className="first-run-readiness"
       aria-label="首次运行就绪检查"
       data-resume-step={snapshot.resumeStepId ?? "complete"}
+      tabIndex={-1}
     >
       <div className="first-run-heading">
         <div>
@@ -594,6 +598,7 @@ export function FinderPlanPreviewSummary({ preview }: { preview: FinderPlanPrevi
 export function TaskControlCard({
   actionError,
   approvalDecisionPending,
+  cardRef,
   onApprove,
   onDeny,
   onOpenReplay,
@@ -604,6 +609,7 @@ export function TaskControlCard({
 }: {
   actionError?: string;
   approvalDecisionPending: boolean;
+  cardRef?: Ref<HTMLElement>;
   onApprove: (input: TaskApprovalDecisionInput) => void;
   onDeny: (input: TaskApprovalDecisionInput) => void;
   onOpenReplay: () => void;
@@ -612,6 +618,7 @@ export function TaskControlCard({
   snapshot: TaskControlSnapshot;
   stopPending: boolean;
 }) {
+  const headingId = useId();
   const view = getTaskControlCardViewModel(snapshot);
   const approvalInput = snapshot.approval ? {
     executionId: snapshot.executionId,
@@ -620,20 +627,36 @@ export function TaskControlCard({
 
   return (
     <section
+      ref={cardRef}
       className="task-control-card"
       aria-label="Computer Use task control"
+      aria-labelledby={headingId}
       data-phase={snapshot.phase}
       data-status={snapshot.status}
+      tabIndex={-1}
     >
       <div className="task-control-heading">
         <div>
-          <strong>Task Control</strong>
+          <h2 id={headingId}>Task Control</h2>
           <span>{view.statusLabel}</span>
         </div>
         <code>{snapshot.status}</code>
       </div>
 
-      <p className="task-control-message">{view.message}</p>
+      <p
+        className="task-control-message"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        <span className="sr-only">
+          {`Task status ${snapshot.status}. ${view.statusLabel}.`}
+        </span>
+        {view.message}
+        {snapshot.phase === "terminal" ? (
+          <span className="sr-only">{` ${view.sideEffectMessage}`}</span>
+        ) : null}
+      </p>
 
       <dl className="task-control-plan" aria-label="Computer Use plan preview">
         <div>
@@ -673,13 +696,16 @@ export function TaskControlCard({
 
       <div
         className="task-control-actions"
-        aria-busy={approvalDecisionPending ? "true" : undefined}
+        aria-busy={approvalDecisionPending || stopPending ? "true" : undefined}
         aria-label="Task Control actions"
+        role="group"
       >
         {view.active ? (
           <button
             type="button"
+            aria-keyshortcuts="Escape"
             aria-label={stopPending ? "Stopping task" : "Stop task"}
+            data-task-control-action="stop"
             disabled={stopPending}
             onClick={onStop}
           >
@@ -692,6 +718,7 @@ export function TaskControlCard({
             <button
               type="button"
               aria-label="Approve task plan"
+              data-task-control-action="approve"
               disabled={approvalDecisionPending}
               onClick={() => onApprove(approvalInput)}
             >
@@ -701,6 +728,7 @@ export function TaskControlCard({
             <button
               type="button"
               aria-label="Deny task plan"
+              data-task-control-action="deny"
               disabled={approvalDecisionPending}
               onClick={() => onDeny(approvalInput)}
             >
@@ -710,7 +738,12 @@ export function TaskControlCard({
           </>
         ) : null}
         {snapshot.replayAvailable ? (
-          <button type="button" aria-label="Open task replay" onClick={onOpenReplay}>
+          <button
+            type="button"
+            aria-label="Open task replay"
+            data-task-control-action="replay"
+            onClick={onOpenReplay}
+          >
             <History size={13} aria-hidden="true" />
             <span>Open replay</span>
           </button>
@@ -718,13 +751,18 @@ export function TaskControlCard({
       </div>
 
       {snapshot.recoveryActions.length > 0 ? (
-        <div className="task-control-recovery" aria-label="Task recovery actions">
+        <div
+          className="task-control-recovery"
+          aria-label="Task recovery actions"
+          role="group"
+        >
           <strong>Recovery</strong>
           <div>
-            {snapshot.recoveryActions.map((action) => (
+            {snapshot.recoveryActions.map((action, index) => (
               <button
                 type="button"
                 aria-label={TASK_CONTROL_RECOVERY_LABELS[action]}
+                data-task-control-primary-recovery={index === 0 ? "true" : undefined}
                 key={action}
                 onClick={() => onRecover(action)}
               >
@@ -738,11 +776,22 @@ export function TaskControlCard({
   );
 }
 
-export function LocalReplayViewer({ replay }: { replay: TurnReplay | null }) {
+export function LocalReplayViewer({
+  focusRef,
+  replay
+}: {
+  focusRef?: Ref<HTMLElement>;
+  replay: TurnReplay | null;
+}) {
   const replayViewModel = getLocalReplayViewModel(replay);
 
   return (
-    <div className="turn-replay-panel" aria-label="本地回放">
+    <section
+      ref={focusRef}
+      className="turn-replay-panel"
+      aria-label="本地回放"
+      tabIndex={-1}
+    >
       <div className="turn-replay-heading">
         <strong>本地回放</strong>
         <span>{replayViewModel.headingOutcome}</span>
@@ -763,7 +812,7 @@ export function LocalReplayViewer({ replay }: { replay: TurnReplay | null }) {
       ) : (
         <p>暂无回放</p>
       )}
-    </div>
+    </section>
   );
 }
 

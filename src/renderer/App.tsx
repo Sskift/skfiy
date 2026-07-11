@@ -134,7 +134,10 @@ import type {
   TaskEvent,
   TurnReplay
 } from "./app-types";
-import type { TaskControlRecoveryAction } from "../shared/task-control";
+import type {
+  TaskControlRecoveryAction,
+  TaskControlSnapshot
+} from "../shared/task-control";
 import {
   PET_LONG_RUNNING_ATTENTION_DELAY_MS,
   createPetAttentionNotice,
@@ -179,6 +182,19 @@ export type {
   VisiblePetRect,
   WindowBounds
 } from "./app-types";
+
+type TaskControlFocusTarget =
+  | "approve"
+  | "composer"
+  | "readiness"
+  | "replay"
+  | "stop"
+  | "terminal";
+
+interface TaskControlFocusRequest {
+  origin: Element | null;
+  target: TaskControlFocusTarget;
+}
 
 export default function App() {
   const api = useMemo(getDesktopApi, []);
@@ -232,9 +248,13 @@ export default function App() {
   const [taskControlActionError, setTaskControlActionError] = useState("");
   const [taskControlDecisionPending, setTaskControlDecisionPending] = useState(false);
   const [taskStopPending, setTaskStopPending] = useState(false);
+  const [taskControlFocusRevision, setTaskControlFocusRevision] = useState(0);
   const [replayRecords, setReplayRecords] = useState<ObserveAppReplayRecord[]>([]);
   const assistantInputRef = useRef<HTMLTextAreaElement | null>(null);
   const assistantPanelRef = useRef<HTMLElement | null>(null);
+  const firstRunReadinessFocusRef = useRef<HTMLElement | null>(null);
+  const replayFocusRef = useRef<HTMLElement | null>(null);
+  const taskControlCardRef = useRef<HTMLElement | null>(null);
   const petButtonRef = useRef<HTMLButtonElement | null>(null);
   const petDragRef = useRef<PetDragState | null>(null);
   const petWindowLayoutRevisionRef = useRef(0);
@@ -248,6 +268,7 @@ export default function App() {
   const taskControlSnapshotRef = useRef<TaskView["taskControl"]>(undefined);
   const petAttentionTaskControlRef = useRef<TaskView["taskControl"]>(task.taskControl);
   const pendingTaskControlDecisionRef = useRef<TaskApprovalDecisionInput | null>(null);
+  const taskControlFocusRequestRef = useRef<TaskControlFocusRequest | null>(null);
   const taskStopPendingRef = useRef(false);
   const suppressNextPetClickRef = useRef(false);
   const pendingPetSkinPreviewIdRef = useRef<string | null>(null);
@@ -269,6 +290,73 @@ export default function App() {
   const transitionPanelState = useCallback((action: PanelStateAction) => {
     setPanelState((state) => reducePanelState(state, action));
   }, []);
+
+  const requestTaskControlFocus = useCallback((target: TaskControlFocusTarget) => {
+    taskControlFocusRequestRef.current = {
+      origin: document.activeElement,
+      target
+    };
+    setTaskControlFocusRevision((revision) => revision + 1);
+  }, []);
+
+  const requestTaskControlTransitionFocus = useCallback((
+    previous: TaskControlSnapshot | undefined,
+    next: TaskControlSnapshot
+  ) => {
+    const activeElement = document.activeElement;
+    const focusIsBody = !activeElement
+      || activeElement === document.body
+      || activeElement === document.documentElement;
+    const focusIsComposer = activeElement === assistantInputRef.current;
+    const focusIsTaskControl = Boolean(
+      activeElement && taskControlCardRef.current?.contains(activeElement)
+    );
+    const focusIsDecision = activeElement instanceof Element
+      && activeElement.matches(
+        '[data-task-control-action="approve"], [data-task-control-action="deny"]'
+      );
+    const newExecution = previous?.executionId !== next.executionId;
+    const newApproval = next.phase === "approval"
+      && next.status === "approval_required"
+      && next.approval !== undefined
+      && next.plan.approvalRequired
+      && next.plan.risk.level !== "blocked"
+      && (
+        previous?.phase !== "approval"
+        || previous.approval?.planId !== next.approval.planId
+        || newExecution
+      );
+
+    if (
+      newApproval
+      && (
+        focusIsBody
+        || focusIsComposer
+        || (focusIsTaskControl && (newExecution || previous?.phase === "terminal"))
+      )
+    ) {
+      requestTaskControlFocus("approve");
+      return;
+    }
+
+    if (
+      next.phase === "terminal"
+      && previous?.phase !== "terminal"
+      && (focusIsBody || focusIsComposer || focusIsTaskControl)
+    ) {
+      requestTaskControlFocus("terminal");
+      return;
+    }
+
+    if (
+      previous?.phase === "approval"
+      && next.phase !== "approval"
+      && next.phase !== "terminal"
+      && (focusIsBody || focusIsDecision)
+    ) {
+      requestTaskControlFocus("stop");
+    }
+  }, [requestTaskControlFocus]);
 
   const applyPetSkinState = useCallback((state: PetSkinState) => {
     const installedAtlas = isPetAtlasManifest(state.installedSkin)
@@ -334,7 +422,9 @@ export default function App() {
       return snapshot;
     } catch {
       setConversationHistoryLoading(false);
-      setConversationFeedback("本地会话历史不可用，已有历史不会被空数据覆盖。");
+      setConversationFeedback((current) =>
+        current || "本地会话历史不可用，已有历史不会被空数据覆盖。"
+      );
       return null;
     }
   }, [api, applyConversationHistorySnapshot]);
@@ -359,7 +449,9 @@ export default function App() {
     }).catch(() => {
       if (!cancelled) {
         setConversationHistoryLoading(false);
-        setConversationFeedback("本地会话历史不可用，已有历史不会被空数据覆盖。");
+        setConversationFeedback((current) =>
+          current || "本地会话历史不可用，已有历史不会被空数据覆盖。"
+        );
       }
     });
 
@@ -467,6 +559,7 @@ export default function App() {
 
       taskControlEventReceivedRef.current = true;
       if (event.taskControl) {
+        requestTaskControlTransitionFocus(activeTaskControl, event.taskControl);
         taskControlSnapshotRef.current = event.taskControl;
         setTaskControlActionError("");
         const pendingDecision = pendingTaskControlDecisionRef.current;
@@ -524,7 +617,7 @@ export default function App() {
         transitionPanelState({ type: transition.panelAction });
       }
     });
-  }, [api, transitionPanelState]);
+  }, [api, requestTaskControlTransitionFocus, transitionPanelState]);
 
   useEffect(() => api.onPetWindowLayoutInvalidated(() => {
     setPetWindowLayoutInvalidation((revision) => revision + 1);
@@ -618,6 +711,7 @@ export default function App() {
 
     void api.getTaskControl().then((snapshot) => {
       if (!cancelled && !taskControlEventReceivedRef.current && snapshot) {
+        requestTaskControlTransitionFocus(undefined, snapshot);
         taskControlSnapshotRef.current = snapshot;
         setTask(createTaskViewFromTaskControl(snapshot));
         transitionPanelState({ type: "non-idle-task-event" });
@@ -629,7 +723,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [api, transitionPanelState]);
+  }, [api, requestTaskControlTransitionFocus, transitionPanelState]);
 
   useEffect(() => {
     let cancelled = false;
@@ -981,16 +1075,25 @@ export default function App() {
     }
 
     if (action === "open_readiness") {
+      requestTaskControlFocus("readiness");
       setAdvancedSettingsOpen(false);
       transitionPanelState({ type: "open-details" });
       return;
     }
 
-    setAssistantInput(createTaskControlRecoveryDraft(snapshot, action));
+    requestTaskControlFocus("composer");
     transitionPanelState({ type: "open-assistant" });
+    if (assistantInput.trim()) {
+      setConversationFeedback("已有草稿，未覆盖。清空或发送后再准备恢复操作。");
+      return;
+    }
+
+    setConversationFeedback("");
+    setAssistantInput(createTaskControlRecoveryDraft(snapshot, action));
   }
 
   function openTaskControlReplay() {
+    requestTaskControlFocus("replay");
     setAdvancedSettingsOpen(true);
     transitionPanelState({ type: "open-details" });
     void refreshTurnReplay();
@@ -1569,6 +1672,66 @@ export default function App() {
     transitionPanelState({ type: "open-details" });
   }
 
+  useLayoutEffect(() => {
+    const request = taskControlFocusRequestRef.current;
+    if (!request) {
+      return;
+    }
+
+    const focusTarget = (() => {
+      const card = taskControlCardRef.current;
+      switch (request.target) {
+        case "approve":
+          return card?.querySelector<HTMLElement>('[data-task-control-action="approve"]') ?? null;
+        case "composer":
+          return assistantInputRef.current;
+        case "readiness":
+          return firstRunReadinessFocusRef.current;
+        case "replay":
+          return replayFocusRef.current;
+        case "stop":
+          return card?.querySelector<HTMLElement>('[data-task-control-action="stop"]') ?? null;
+        case "terminal":
+          return card?.querySelector<HTMLElement>('[data-task-control-action="replay"]')
+            ?? card?.querySelector<HTMLElement>('[data-task-control-primary-recovery="true"]')
+            ?? card;
+      }
+    })();
+
+    const activeElement = document.activeElement;
+    const focusCanSafelyMove = !activeElement
+      || activeElement === document.body
+      || activeElement === document.documentElement
+      || activeElement === request.origin
+      || activeElement === focusTarget;
+    if (!focusCanSafelyMove) {
+      taskControlFocusRequestRef.current = null;
+      return;
+    }
+
+    if (!focusTarget || (focusTarget instanceof HTMLButtonElement && focusTarget.disabled)) {
+      return;
+    }
+
+    focusTarget.focus();
+    if (document.activeElement === focusTarget) {
+      taskControlFocusRequestRef.current = null;
+    }
+  }, [
+    advancedSettingsOpen,
+    assistantPanelOpen,
+    detailsOpen,
+    firstRunReadinessLoaded,
+    task.taskControl?.executionId,
+    task.taskControl?.phase,
+    task.taskControl?.recoveryActions,
+    task.taskControl?.replayAvailable,
+    task.taskControl?.status,
+    taskControlDecisionPending,
+    taskControlFocusRevision,
+    taskStopPending
+  ]);
+
   const activeTaskControl = Boolean(task.taskControl && task.taskControl.phase !== "terminal");
   const {
     assistantInputPanel,
@@ -1688,6 +1851,7 @@ export default function App() {
     <TaskControlCard
       actionError={taskControlActionError}
       approvalDecisionPending={taskControlDecisionPending}
+      cardRef={taskControlCardRef}
       onApprove={(input) => void approveTask(input)}
       onDeny={(input) => void denyTask(input)}
       onOpenReplay={openTaskControlReplay}
@@ -1705,7 +1869,12 @@ export default function App() {
       data-pet-panel-placement={petWindowLayout.placement}
       style={createPetWindowLayoutStyle(petWindowLayout)}
     >
-      <div className="status-orb" role="status" aria-label="Task status">
+      <div
+        className="status-orb"
+        role="status"
+        aria-label="Task status"
+        aria-live={task.taskControl ? "off" : undefined}
+      >
         <strong>{status.label}</strong>
         <span>{status.pulse}</span>
       </div>
@@ -1749,6 +1918,7 @@ export default function App() {
               {firstRunReadinessLoaded ? (
                 <FirstRunReadinessPanel
                   actionStepId={firstRunActionStepId}
+                  focusRef={firstRunReadinessFocusRef}
                   loading={firstRunReadinessLoading}
                   onOpenPermissionSettings={(permission) => {
                     void openFirstRunPermissionSettings(permission);
@@ -1874,7 +2044,7 @@ export default function App() {
                         </div>
                       ) : null}
                     </div>
-                      <LocalReplayViewer replay={turnReplay} />
+                      <LocalReplayViewer focusRef={replayFocusRef} replay={turnReplay} />
                     </div>
                   ) : null}
                 </details>

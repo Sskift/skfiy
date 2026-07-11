@@ -57,6 +57,9 @@ describe("pet accessibility styling", () => {
     const styles = readFileSync(path.join(process.cwd(), "src/renderer/styles.css"), "utf8");
 
     expect(styles).toContain(".skfiy-pet:focus-visible");
+    expect(styles).toContain(".task-control-card:focus-visible");
+    expect(styles).toContain(".first-run-readiness:focus-visible");
+    expect(styles).toContain(".turn-replay-panel:focus-visible");
     expect(styles).toContain("outline: 2px solid #8ee8ff");
     expect(styles).toContain("@media (prefers-reduced-motion: reduce)");
     expect(styles).toContain(".pet-motion-frame,\n  .pet-sprite-frame");

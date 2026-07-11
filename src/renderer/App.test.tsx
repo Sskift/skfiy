@@ -555,6 +555,150 @@ describe("App", () => {
     expect(api.getTaskControl).toHaveBeenCalledTimes(1);
   });
 
+  it("moves focus from the composer to a newly arrived plan-bound approval", async () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByLabelText(/skfiy desktop pet/i));
+    const composer = screen.getByRole("textbox", { name: /ask skfiy/i });
+    await waitFor(() => expect(composer).toHaveFocus());
+
+    act(() => emitTaskEvent({
+      status: "approval_required",
+      taskControl: createTaskControlApprovalFixture()
+    } as TaskEvent));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Approve task plan" })).toHaveFocus();
+    });
+    expect(screen.getByRole("status", { name: "Task status" })).toHaveAttribute(
+      "aria-live",
+      "off"
+    );
+    expect(within(screen.getByLabelText("Computer Use task control")).getByRole("status"))
+      .toHaveAttribute("aria-live", "polite");
+    expect(composer).not.toBeInTheDocument();
+  });
+
+  it("does not steal approval focus from another still-available control", async () => {
+    render(<App />);
+
+    const pet = screen.getByLabelText(/skfiy desktop pet/i);
+    pet.focus();
+    expect(pet).toHaveFocus();
+    act(() => emitTaskEvent({
+      status: "approval_required",
+      taskControl: createTaskControlApprovalFixture()
+    } as TaskEvent));
+
+    expect(await screen.findByRole("button", { name: "Approve task plan" })).toBeEnabled();
+    expect(pet).toHaveFocus();
+  });
+
+  it("keeps keyboard focus continuous from approval through execution and terminal replay", async () => {
+    render(<App />);
+
+    act(() => emitTaskEvent({
+      status: "approval_required",
+      taskControl: createTaskControlApprovalFixture()
+    } as TaskEvent));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Approve task plan" })).toHaveFocus();
+    });
+
+    act(() => emitTaskEvent({
+      status: "executing",
+      taskControl: createTaskControlFixture()
+    } as TaskEvent));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Stop task" })).toHaveFocus());
+
+    act(() => emitTaskEvent({
+      status: "completed",
+      taskControl: createTaskControlFixture({
+        phase: "terminal",
+        status: "completed",
+        outcome: "completed",
+        replayAvailable: true
+      })
+    } as TaskEvent));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Open task replay" })).toHaveFocus();
+    });
+  });
+
+  it.each([
+    {
+      label: "first recovery action",
+      snapshot: createTaskControlFixture({
+        phase: "terminal",
+        status: "failed",
+        outcome: "failed",
+        recoveryActions: ["retry_verification", "revise_plan"]
+      }),
+      target: "Prepare verification retry"
+    },
+    {
+      label: "card fallback",
+      snapshot: createTaskControlFixture({
+        phase: "terminal",
+        status: "user_denied",
+        outcome: "user_denied"
+      }),
+      target: "Computer Use task control"
+    }
+  ])("moves terminal focus to the $label when replay is unavailable", async ({ snapshot, target }) => {
+    render(<App />);
+
+    act(() => emitTaskEvent({
+      status: "executing",
+      taskControl: createTaskControlFixture()
+    } as TaskEvent));
+    screen.getByRole("button", { name: "Stop task" }).focus();
+    act(() => emitTaskEvent({
+      status: snapshot.status === "user_denied" ? "denied" : "failed",
+      taskControl: snapshot
+    } as TaskEvent));
+
+    const focusTarget = target === "Computer Use task control"
+      ? screen.getByLabelText(target)
+      : screen.getByRole("button", { name: target });
+    await waitFor(() => expect(focusTarget).toHaveFocus());
+  });
+
+  it("uses Escape from approval once and waits for the authoritative terminal snapshot", async () => {
+    const api = window.skfiy as DesktopApi;
+    render(<App />);
+
+    act(() => emitTaskEvent({
+      status: "approval_required",
+      taskControl: createTaskControlApprovalFixture()
+    } as TaskEvent));
+    const approve = await screen.findByRole("button", { name: "Approve task plan" });
+    await waitFor(() => expect(approve).toHaveFocus());
+
+    fireEvent.keyDown(approve, { key: "Escape" });
+    fireEvent.keyDown(approve, { key: "Escape" });
+
+    expect(api.stopTask).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("Computer Use task control")).toHaveAttribute(
+      "data-status",
+      "approval_required"
+    );
+    expect(screen.getByRole("button", { name: "Stopping task" })).toBeDisabled();
+
+    act(() => emitTaskEvent({
+      status: "cancelled",
+      taskControl: createTaskControlFixture({
+        phase: "terminal",
+        status: "cancelled",
+        outcome: "cancelled",
+        replayAvailable: true
+      })
+    } as TaskEvent));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Open task replay" })).toHaveFocus();
+    });
+  });
+
   it("hydrates the bound Finder preview before enabling its decision controls", async () => {
     const finderPlanPreview = {
       rootPath: "/Users/tester/Private/Downloads",
@@ -762,12 +906,93 @@ describe("App", () => {
       })
     } as TaskEvent));
 
-    fireEvent.click(screen.getByRole("button", { name: "Retry verification" }));
+    fireEvent.click(screen.getByRole("button", { name: "Prepare verification retry" }));
 
     expect(screen.getByRole("textbox", { name: /ask skfiy/i })).toHaveValue(
       "Retry verification only for Ghostty (skfiy-shell). Do not repeat any mutation."
     );
+    expect(screen.getByRole("textbox", { name: /ask skfiy/i })).toHaveFocus();
     expect((window.skfiy as DesktopApi).runCommand).not.toHaveBeenCalled();
+  });
+
+  it("preserves an existing composer draft when preparing Task Control recovery", async () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByLabelText(/skfiy desktop pet/i));
+    const composer = screen.getByRole("textbox", { name: /ask skfiy/i });
+    fireEvent.change(composer, { target: { value: "Keep this unfinished thought." } });
+
+    act(() => emitTaskEvent({
+      status: "failed",
+      message: "Verification did not pass.",
+      taskControl: createTaskControlFixture({
+        phase: "terminal",
+        status: "failed",
+        outcome: "failed",
+        message: "Verification did not pass.",
+        recoveryActions: ["retry_verification"]
+      })
+    } as TaskEvent));
+
+    fireEvent.click(screen.getByRole("button", { name: "Prepare verification retry" }));
+
+    const preservedComposer = screen.getByRole("textbox", { name: /ask skfiy/i });
+    expect(preservedComposer).toHaveValue("Keep this unfinished thought.");
+    await waitFor(() => expect(preservedComposer).toHaveFocus());
+    expect(screen.getByText(/已有草稿，未覆盖/)).toBeInTheDocument();
+    expect((window.skfiy as DesktopApi).runCommand).not.toHaveBeenCalled();
+  });
+
+  it("focuses readiness details from the Task Control recovery action", async () => {
+    render(<App />);
+
+    act(() => emitTaskEvent({
+      status: "blocked",
+      taskControl: createTaskControlFixture({
+        phase: "terminal",
+        status: "blocked",
+        outcome: "blocked",
+        recoveryActions: ["open_readiness"]
+      })
+    } as TaskEvent));
+
+    fireEvent.click(screen.getByRole("button", { name: "Open readiness details" }));
+
+    const readiness = await screen.findByLabelText("首次运行就绪检查");
+    await waitFor(() => expect(readiness).toHaveFocus());
+    expect(readiness).toHaveAttribute("tabindex", "-1");
+  });
+
+  it("does not apply a delayed readiness focus after the user moves elsewhere", async () => {
+    const api = window.skfiy as DesktopApi;
+    let resolveReadiness: (
+      snapshot: ReturnType<typeof createFirstRunReadinessSnapshot>
+    ) => void = () => undefined;
+    api.getFirstRunReadiness = vi.fn(() => new Promise<
+      ReturnType<typeof createFirstRunReadinessSnapshot>
+    >((resolve) => {
+      resolveReadiness = resolve;
+    }));
+    render(<App />);
+
+    act(() => emitTaskEvent({
+      status: "blocked",
+      taskControl: createTaskControlFixture({
+        phase: "terminal",
+        status: "blocked",
+        outcome: "blocked",
+        recoveryActions: ["open_readiness"]
+      })
+    } as TaskEvent));
+    fireEvent.click(screen.getByRole("button", { name: "Open readiness details" }));
+    await waitFor(() => expect(api.getFirstRunReadiness).toHaveBeenCalled());
+
+    const pet = screen.getByLabelText(/skfiy desktop pet/i);
+    pet.focus();
+    await act(async () => resolveReadiness(createFirstRunReadinessSnapshot({})));
+
+    expect(await screen.findByLabelText("首次运行就绪检查")).not.toHaveFocus();
+    expect(pet).toHaveFocus();
   });
 
   it("opens the existing detailed replay surface from a terminal Task Control card", async () => {
@@ -789,7 +1014,9 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open task replay" }));
 
     expect(screen.getByLabelText("skfiy settings")).toBeInTheDocument();
-    expect(await screen.findByLabelText("本地回放")).toBeInTheDocument();
+    const replay = await screen.findByRole("region", { name: "本地回放" });
+    await waitFor(() => expect(replay).toHaveFocus());
+    expect(replay).toHaveAttribute("tabindex", "-1");
     expect((window.skfiy as DesktopApi).getTurnReplay).toHaveBeenCalled();
   });
 

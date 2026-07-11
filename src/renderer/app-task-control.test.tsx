@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { TaskControlSnapshot } from "../shared/task-control";
@@ -56,6 +56,67 @@ function createApprovalSnapshot({
 }
 
 describe("TaskControlCard", () => {
+  it("exposes one labelled region with an exact atomic live status", () => {
+    render(
+      <TaskControlCard
+        snapshot={createApprovalSnapshot()}
+        onApprove={vi.fn()}
+        onDeny={vi.fn()}
+        onOpenReplay={vi.fn()}
+        onRecover={vi.fn()}
+        onStop={vi.fn()}
+        approvalDecisionPending={false}
+        stopPending={false}
+      />
+    );
+
+    const card = screen.getByLabelText("Computer Use task control");
+    const heading = within(card).getByRole("heading", { level: 2, name: "Task Control" });
+    expect(card).toHaveAttribute("aria-labelledby", heading.id);
+    expect(card).toHaveAttribute("tabindex", "-1");
+    expect(screen.getByRole("region", { name: "Task Control" })).toBe(card);
+
+    const liveStatus = within(card).getByRole("status");
+    expect(liveStatus).toHaveAttribute("aria-live", "polite");
+    expect(liveStatus).toHaveAttribute("aria-atomic", "true");
+    expect(liveStatus).toHaveTextContent("Task status approval_required. Approval required.");
+    expect(liveStatus).toHaveTextContent("Waiting for the supported app adapter.");
+  });
+
+  it("keeps Task Control actions on the native Tab, Enter, and Space button contract", () => {
+    render(
+      <TaskControlCard
+        snapshot={createApprovalSnapshot()}
+        onApprove={vi.fn()}
+        onDeny={vi.fn()}
+        onOpenReplay={vi.fn()}
+        onRecover={vi.fn()}
+        onStop={vi.fn()}
+        approvalDecisionPending={false}
+        stopPending={false}
+      />
+    );
+
+    const actions = screen.getByRole("group", { name: "Task Control actions" });
+    const buttons = within(actions).getAllByRole("button");
+    expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([
+      "Stop task",
+      "Approve task plan",
+      "Deny task plan"
+    ]);
+    for (const button of buttons) {
+      expect(button.tagName).toBe("BUTTON");
+      expect(button).toHaveAttribute("type", "button");
+      expect(button.tabIndex).toBe(0);
+    }
+
+    const approve = screen.getByRole("button", { name: "Approve task plan" });
+    approve.focus();
+    expect(document.activeElement).toBe(approve);
+    const stop = screen.getByRole("button", { name: "Stop task" });
+    expect(stop).toHaveAttribute("aria-keyshortcuts", "Escape");
+  });
+
   it("shows a compact safe plan preview and a persistent stop in every active phase", () => {
     const onStop = vi.fn();
     const { rerender } = render(
@@ -219,16 +280,20 @@ describe("TaskControlCard", () => {
     );
 
     const card = screen.getByLabelText("Computer Use task control");
+    const liveStatus = within(card).getByRole("status");
     expect(card).toHaveAttribute("data-status", "failed");
+    expect(liveStatus).toHaveTextContent("Task status failed. Failed.");
+    expect(liveStatus).toHaveTextContent("Dispatched or completed actions, if any, were not undone.");
     expect(card).toHaveTextContent("Dispatched or completed actions, if any, were not undone.");
     expect(screen.getByLabelText("Task Control completion summary")).toHaveTextContent(
       "Dispatched or completed actions, if any, were not undone."
     );
     fireEvent.click(screen.getByRole("button", { name: "Open task replay" }));
-    fireEvent.click(screen.getByRole("button", { name: "Retry observation" }));
-    fireEvent.click(screen.getByRole("button", { name: "Retry verification" }));
-    fireEvent.click(screen.getByRole("button", { name: "Revise plan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Prepare observation retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Prepare verification retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Prepare plan revision" }));
     fireEvent.click(screen.getByRole("button", { name: "Open readiness details" }));
+    expect(screen.getByRole("group", { name: "Task recovery actions" })).toBeInTheDocument();
     expect(onOpenReplay).toHaveBeenCalledTimes(1);
     expect(onRecover.mock.calls.map(([action]) => action)).toEqual([
       "retry_observation",
@@ -265,6 +330,7 @@ describe("TaskControlCard", () => {
       );
       expect(card).toHaveAttribute("data-status", outcome);
       expect(card).toHaveTextContent(outcome);
+      expect(liveStatus).toHaveTextContent(`Task status ${outcome}.`);
     }
   });
 
@@ -415,6 +481,7 @@ describe("TaskControlCard", () => {
       />
     );
     expect(screen.getByLabelText("Task Control actions")).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("group", { name: "Task Control actions" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Approve task plan" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Deny task plan" })).toBeDisabled();
   });
@@ -460,6 +527,10 @@ describe("TaskControlCard", () => {
     expect(screen.getByLabelText("Computer Use task control")).toHaveAttribute(
       "data-status",
       "executing"
+    );
+    expect(screen.getByRole("group", { name: "Task Control actions" })).toHaveAttribute(
+      "aria-busy",
+      "true"
     );
     expect(screen.getByRole("button", { name: "Stopping task" })).toBeDisabled();
     expect(screen.queryByText("cancelled")).not.toBeInTheDocument();
