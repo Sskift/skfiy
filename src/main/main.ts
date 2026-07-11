@@ -1,4 +1,12 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, screen, systemPreferences } from "electron";
+import {
+  app,
+  BrowserWindow,
+  globalShortcut,
+  ipcMain,
+  Notification as ElectronNotification,
+  screen,
+  systemPreferences
+} from "electron";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -117,6 +125,7 @@ import {
 } from "./main-runtime-snapshot-writer.js";
 import { preserveActiveTaskControlRuntimeEvent } from "./main-runtime-snapshot-payload.js";
 import { readDefaultLocalOriginPetSkin } from "./pet-skin.js";
+import { createPetNotificationCoordinator } from "./pet-notification.js";
 import { readDefaultApprovalBypass } from "./approval-bypass.js";
 import {
   createAutomationMonitorManager,
@@ -302,6 +311,7 @@ const assistantComputerUseExecutor = createAssistantComputerUseExecutor({
   replayStore: turnReplayStore
 });
 const chromeTurnHostGrantStore = createChromeTurnHostGrantStore();
+const petNotificationCoordinator = createPetNotificationCoordinator();
 let mainWindow: BrowserWindow | null = null;
 let currentPetAnchor: Point | null = null;
 let currentPetSize: Size | null = null;
@@ -2173,6 +2183,32 @@ ipcMain.handle("skfiy:run-automation-monitor-now", async (_event, id: unknown) =
 
 ipcMain.handle("skfiy:get-runtime-status", () => {
   return createRuntimeStatusResponse(stopTurnHotkeyRegistered);
+});
+
+ipcMain.handle("skfiy:notify-pet-attention", (event, input: unknown) => {
+  if (smokeWindowHidden) {
+    return;
+  }
+
+  const window = BrowserWindow.fromWebContents(event.sender);
+  const notice = petNotificationCoordinator.take(input, {
+    windowFocused: Boolean(window && !window.isDestroyed() && window.isFocused())
+  });
+  if (!notice || !ElectronNotification.isSupported()) {
+    return;
+  }
+
+  const notification = new ElectronNotification({
+    title: notice.title,
+    body: notice.body,
+    silent: true
+  });
+  notification.on("click", () => {
+    if (!window || window.isDestroyed()) return;
+    window.show();
+    window.focus();
+  });
+  notification.show();
 });
 
 ipcMain.handle("skfiy:get-pet-skin", async () => {

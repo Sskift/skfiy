@@ -128,6 +128,10 @@ export function classifyUiSmokeEvidence(evidence) {
     return "failed";
   }
 
+  if (!hasPetKeyboardEvidence(evidence.petKeyboard)) {
+    return "missing-pet-keyboard";
+  }
+
   if (!hasPetDragEvidence(evidence.petDrag)) {
     return "missing-pet-drag";
   }
@@ -320,6 +324,20 @@ function hasRelevantFirstRunActions(steps, actionLabels) {
 
 function hasNonEmptyText(value) {
   return typeof value === "string" && value.trim().length > 0;
+}
+
+function hasPetKeyboardEvidence(value) {
+  return value?.result === "passed"
+    && value.source === "renderer-keyboard-pet-entry"
+    && value.nativeButton === true
+    && value.chatShortcutFocused === true
+    && value.chatOpened === true
+    && value.settingsShortcutFocused === true
+    && value.settingsOpened === true
+    && value.restoredCompact === true
+    && typeof value.shortcuts === "string"
+    && value.shortcuts.includes("Enter")
+    && value.shortcuts.includes("Shift+F10");
 }
 
 function hasPetDragEvidence(petDrag) {

@@ -121,6 +121,13 @@ import type {
   TurnReplay
 } from "./app-types";
 import type { TaskControlRecoveryAction } from "../shared/task-control";
+import {
+  PET_LONG_RUNNING_ATTENTION_DELAY_MS,
+  createPetAttentionNotice,
+  createPetAttentionRequestForTask,
+  type PetAttentionNotice,
+  type PetAttentionRequest
+} from "../shared/pet-attention";
 
 export type {
   AppPolicy,
@@ -196,6 +203,7 @@ export default function App() {
     useState<PlannerProviderSettings>(DEFAULT_PLANNER_PROVIDER_SETTINGS);
   const [turnReplay, setTurnReplay] = useState<TurnReplay | null>(null);
   const [task, setTask] = useState<TaskView>(() => createInitialTaskView());
+  const [petAttentionNotice, setPetAttentionNotice] = useState<PetAttentionNotice | null>(null);
   const [taskControlActionError, setTaskControlActionError] = useState("");
   const [taskControlDecisionPending, setTaskControlDecisionPending] = useState(false);
   const [taskStopPending, setTaskStopPending] = useState(false);
@@ -207,6 +215,7 @@ export default function App() {
   const conversationHistoryEventReceivedRef = useRef(false);
   const taskControlEventReceivedRef = useRef(false);
   const taskControlSnapshotRef = useRef<TaskView["taskControl"]>(undefined);
+  const petAttentionTaskControlRef = useRef<TaskView["taskControl"]>(task.taskControl);
   const pendingTaskControlDecisionRef = useRef<TaskApprovalDecisionInput | null>(null);
   const taskStopPendingRef = useRef(false);
   const suppressNextPetClickRef = useRef(false);
@@ -340,6 +349,79 @@ export default function App() {
       }
     });
   }, [api, transitionPanelState]);
+
+  const publishPetAttention = useCallback((request: PetAttentionRequest) => {
+    setPetAttentionNotice(createPetAttentionNotice(request));
+    void api.notifyPetAttention(request).catch(() => {
+      // The in-app announcement remains available when native notifications are unavailable.
+    });
+  }, [api]);
+
+  petAttentionTaskControlRef.current = task.taskControl;
+
+  useEffect(() => {
+    const snapshot = task.taskControl;
+    if (!snapshot) {
+      setPetAttentionNotice(null);
+      return;
+    }
+
+    const taskState = {
+      executionId: snapshot.executionId,
+      phase: snapshot.phase,
+      status: snapshot.status
+    };
+    const immediateRequest = createPetAttentionRequestForTask(taskState);
+    if (immediateRequest) {
+      publishPetAttention(immediateRequest);
+      return;
+    }
+
+    if (snapshot.phase === "terminal") {
+      setPetAttentionNotice(null);
+      return;
+    }
+
+    setPetAttentionNotice((current) =>
+      current?.executionId === snapshot.executionId && current.kind === "long-running"
+        ? current
+        : null
+    );
+  }, [
+    publishPetAttention,
+    task.taskControl?.executionId,
+    task.taskControl?.phase,
+    task.taskControl?.status
+  ]);
+
+  const longRunningAttentionEligible = task.taskControl?.phase === "waiting"
+    || task.taskControl?.phase === "executing"
+    || task.taskControl?.phase === "verifying";
+
+  useEffect(() => {
+    const executionId = task.taskControl?.executionId;
+    if (!executionId || !longRunningAttentionEligible) {
+      return;
+    }
+
+    const timeout = window.setTimeout(() => {
+      const latestSnapshot = petAttentionTaskControlRef.current;
+      if (!latestSnapshot || latestSnapshot.executionId !== executionId) return;
+      const longRunningRequest = createPetAttentionRequestForTask({
+        executionId,
+        phase: latestSnapshot.phase,
+        status: latestSnapshot.status,
+        longRunning: true
+      });
+      if (longRunningRequest) publishPetAttention(longRunningRequest);
+    }, PET_LONG_RUNNING_ATTENTION_DELAY_MS);
+
+    return () => window.clearTimeout(timeout);
+  }, [
+    longRunningAttentionEligible,
+    publishPetAttention,
+    task.taskControl?.executionId
+  ]);
 
   useEffect(() => {
     if (
@@ -995,7 +1077,7 @@ export default function App() {
     }
   }
 
-  function startPetDrag(event: ReactPointerEvent<HTMLDivElement>) {
+  function startPetDrag(event: ReactPointerEvent<HTMLButtonElement>) {
     if (!shouldStartPetDrag({ button: event.button })) {
       return;
     }
@@ -1008,7 +1090,7 @@ export default function App() {
     event.currentTarget.setPointerCapture?.(event.pointerId);
   }
 
-  function movePetDrag(event: ReactPointerEvent<HTMLDivElement>) {
+  function movePetDrag(event: ReactPointerEvent<HTMLButtonElement>) {
     const drag = petDragRef.current;
 
     if (!isMatchingPetDragPointer(drag, event.pointerId)) {
@@ -1050,7 +1132,7 @@ export default function App() {
     }
   }
 
-  function stopPetDrag(event: ReactPointerEvent<HTMLDivElement>) {
+  function stopPetDrag(event: ReactPointerEvent<HTMLButtonElement>) {
     const drag = petDragRef.current;
 
     if (!isMatchingPetDragPointer(drag, event.pointerId)) {
@@ -1080,9 +1162,13 @@ export default function App() {
     if (transition.panelAction) transitionPanelState(transition.panelAction);
   }
 
-  function toggleDetailsFromPet(event: ReactMouseEvent<HTMLDivElement>) {
+  function toggleDetailsFromPet(event: ReactMouseEvent<HTMLButtonElement>) {
     event.preventDefault();
     transitionPanelState({ type: "toggle-details" });
+  }
+
+  function openDetailsFromPetKeyboard() {
+    transitionPanelState({ type: "open-details" });
   }
 
   const activeTaskControl = Boolean(task.taskControl && task.taskControl.phase !== "terminal");
@@ -1131,12 +1217,25 @@ export default function App() {
   return (
     <main
       className={`pet-stage status-${task.status}${panelVisibility.showPanel ? " panel-open" : ""}`}
-      aria-label="skfiy desktop pet"
+      aria-label="skfiy desktop stage"
     >
       <div className="status-orb" role="status" aria-label="Task status">
         <strong>{status.label}</strong>
         <span>{status.pulse}</span>
       </div>
+
+      {petAttentionNotice ? (
+        <div
+          aria-label="skfiy attention"
+          aria-live={petAttentionNotice.urgency}
+          className="pet-attention-announcement"
+          data-attention-kind={petAttentionNotice.kind}
+          role="status"
+        >
+          <strong>{petAttentionNotice.title}</strong>
+          <span>{petAttentionNotice.body}</span>
+        </div>
+      ) : null}
 
       {panelVisibility.showPanel ? (
         <section
@@ -1484,9 +1583,11 @@ export default function App() {
 
       <DesktopPet
         state={petState}
+        statusLabel={status.label}
         atlas={petAtlas}
         onClick={openAssistantPanelFromPet}
         onContextMenu={toggleDetailsFromPet}
+        onOpenSettingsFromKeyboard={openDetailsFromPetKeyboard}
         onPointerDown={startPetDrag}
         onPointerMove={movePetDrag}
         onPointerUp={stopPetDrag}

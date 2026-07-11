@@ -11,6 +11,7 @@ import {
   ShieldQuestion
 } from "lucide-react";
 import type {
+  KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
   ReactNode
@@ -585,26 +586,45 @@ export function UserDashboardPanel({
 
 export function DesktopPet({
   state,
+  statusLabel,
   atlas,
   onClick,
   onContextMenu,
+  onOpenSettingsFromKeyboard,
   onPointerDown,
   onPointerMove,
   onPointerUp
 }: {
   state: PetAtlasState;
+  statusLabel: string;
   atlas: PetAtlas;
   onClick: () => void;
-  onContextMenu: (event: ReactMouseEvent<HTMLDivElement>) => void;
-  onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
-  onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void;
-  onPointerUp: (event: ReactPointerEvent<HTMLDivElement>) => void;
+  onContextMenu: (event: ReactMouseEvent<HTMLButtonElement>) => void;
+  onOpenSettingsFromKeyboard: () => void;
+  onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => void;
+  onPointerMove: (event: ReactPointerEvent<HTMLButtonElement>) => void;
+  onPointerUp: (event: ReactPointerEvent<HTMLButtonElement>) => void;
 }) {
   const animation = atlas.states[state];
 
+  function handleKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
+    if (event.repeat) return;
+    if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
+      event.preventDefault();
+      onOpenSettingsFromKeyboard();
+      return;
+    }
+    if (event.key === "Enter" || event.key === " " || event.key === "Spacebar") {
+      event.preventDefault();
+      onClick();
+    }
+  }
+
   return (
-    <div
-      aria-label="skfiy Codex-style pet"
+    <button
+      type="button"
+      aria-keyshortcuts="Enter Space Shift+F10"
+      aria-label={`skfiy desktop pet, ${statusLabel}. Enter opens chat; Shift+F10 opens settings.`}
       className={`skfiy-pet pet-state-${state}`}
       data-pet-skin={atlas.slug}
       data-atlas-state={state}
@@ -614,6 +634,7 @@ export function DesktopPet({
       data-settings-entry="right-click"
       onClick={onClick}
       onContextMenu={onContextMenu}
+      onKeyDown={handleKeyDown}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -621,6 +642,6 @@ export function DesktopPet({
       style={getPetSpriteStyle(state, atlas)}
     >
       <span className="pet-sprite-frame" aria-hidden="true" />
-    </div>
+    </button>
   );
 }

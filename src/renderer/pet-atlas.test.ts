@@ -5,6 +5,7 @@ import {
   PET_ATLAS,
   SELECTED_PET_SKIN_STORAGE_KEY,
   getConfiguredPetAtlas,
+  getPetStateForTask,
   getPetSpriteStyle,
   isPetAtlasManifest,
   resolvePetAtlas,
@@ -158,5 +159,11 @@ describe("pet atlas", () => {
 
   it("falls back to the default skin for removed legacy bundled skin ids", () => {
     expect(resolvePetAtlas({ selectedSkinId: "skfiy-cloudbot" }).slug).toBe("skfiy-black-cat");
+  });
+
+  it("uses neutral or failure motion for denied, cancelled, and blocked terminals", () => {
+    expect(getPetStateForTask("denied")).toBe("idle");
+    expect(getPetStateForTask("cancelled")).toBe("idle");
+    expect(getPetStateForTask("blocked")).toBe("failed");
   });
 });

@@ -111,10 +111,10 @@ export const TASK_STATUS_TO_PET_STATE: Record<TaskStatusName, PetAtlasState> = {
   needs_confirmation: "waiting",
   needs_clarification: "waiting",
   completed: "waving",
-  denied: "review",
-  blocked: "waiting",
+  denied: "idle",
+  blocked: "failed",
   failed: "failed",
-  cancelled: "waving"
+  cancelled: "idle"
 };
 
 export function getPetStateForTask(status: TaskStatusName): PetAtlasState {

@@ -179,6 +179,8 @@ describe("packaged UI product smoke script", () => {
     const componentSource = readFileSync(path.join(process.cwd(), "src/renderer/app-components.tsx"), "utf8");
 
     expect(smokeSource).toContain('new MouseEvent("contextmenu"');
+    expect(smokeSource).toContain('new KeyboardEvent("keydown"');
+    expect(smokeSource).toContain("exercisePetKeyboard.toString()");
     expect(smokeSource).toContain('[aria-label="首次运行就绪检查"]');
     expect(smokeSource).toContain('step.getAttribute("data-step-id")');
     expect(smokeSource).toContain("Math.max(30_000, settleMs)");
@@ -199,6 +201,17 @@ describe("packaged UI product smoke script", () => {
       runnerHasTmux: false,
       productPath: "LaunchServices -> renderer DOM -> React first-run readiness",
       petClicked: true,
+      petKeyboard: {
+        result: "passed",
+        source: "renderer-keyboard-pet-entry",
+        nativeButton: true,
+        chatShortcutFocused: true,
+        chatOpened: true,
+        settingsShortcutFocused: true,
+        settingsOpened: true,
+        restoredCompact: true,
+        shortcuts: "Enter Space Shift+F10"
+      },
       petDrag: {
         result: "passed",
         source: "renderer-pointer-events-window-bounds",
@@ -381,6 +394,10 @@ describe("packaged UI product smoke script", () => {
     };
 
     expect(classifyUiSmokeEvidence(passedEvidence)).toBe("passed");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      petKeyboard: undefined
+    })).toBe("missing-pet-keyboard");
     expect(classifyUiSmokeEvidence({
       ...passedEvidence,
       runnerHasTmux: true

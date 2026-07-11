@@ -59,6 +59,7 @@ async function main() {
     rendererScreenshot: undefined,
     layoutDiagnostics: undefined,
     petClicked: false,
+    petKeyboard: undefined,
     petDrag: undefined,
     assistantConversation: undefined,
     conversationContinuity: undefined,
@@ -248,7 +249,7 @@ async function verifyConversationRestart(options, expectedSessionId) {
       `const expectedSessionId = ${JSON.stringify(expectedSessionId)};`,
       "const snapshot = await window.skfiy.getConversationHistory();",
       "const session = snapshot.sessions.find((candidate) => candidate.id === expectedSessionId);",
-      "const pet = Array.from(document.querySelectorAll('[aria-label]')).find((element) => /skfiy codex-style pet/i.test(element.getAttribute('aria-label') || ''));",
+      "const pet = Array.from(document.querySelectorAll('[aria-label]')).find((element) => /skfiy desktop pet/i.test(element.getAttribute('aria-label') || ''));",
       "pet?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));",
       "const deadline = Date.now() + 3000;",
       "let picker;",
@@ -365,6 +366,7 @@ function createInspectFirstRunReadinessExpression(settleMs, smokeAssistantRetryP
   return [
     "(() => {",
     inspectFirstRunReadinessExpression.toString(),
+    exercisePetKeyboard.toString(),
     exercisePetDrag.toString(),
     exerciseVisiblePetEdgeChecks.toString(),
     exerciseAssistantConversation.toString(),
@@ -470,8 +472,9 @@ async function readProcessLines(pattern) {
 
 async function inspectFirstRunReadinessExpression(settleMs, smokeAssistantRetryPrompt) {
   const pet = Array.from(document.querySelectorAll("[aria-label]")).find((element) =>
-    /skfiy codex-style pet/i.test(element.getAttribute("aria-label") ?? "")
+    /skfiy desktop pet/i.test(element.getAttribute("aria-label") ?? "")
   );
+  const petKeyboard = await exercisePetKeyboard(pet);
   const petDrag = await exercisePetDrag(pet);
   const assistantConversation = await exerciseAssistantConversation(pet);
   const conversationContinuity = await exerciseConversationContinuity(smokeAssistantRetryPrompt);
@@ -519,6 +522,7 @@ async function inspectFirstRunReadinessExpression(settleMs, smokeAssistantRetryP
 
   return {
     petClicked: Boolean(pet),
+    petKeyboard,
     petDrag,
     assistantConversation,
     conversationContinuity,
@@ -532,9 +536,78 @@ async function inspectFirstRunReadinessExpression(settleMs, smokeAssistantRetryP
   };
 }
 
+async function exercisePetKeyboard(pet) {
+  const source = "renderer-keyboard-pet-entry";
+  if (!pet || pet.tagName.toLowerCase() !== "button") {
+    return {
+      result: "missing",
+      source,
+      nativeButton: false,
+      chatOpened: false,
+      settingsOpened: false,
+      restoredCompact: false,
+      chatShortcutFocused: false,
+      settingsShortcutFocused: false
+    };
+  }
+
+  pet.focus();
+  const chatShortcutFocused = document.activeElement === pet;
+  pet.dispatchEvent(new KeyboardEvent("keydown", {
+    bubbles: true,
+    cancelable: true,
+    key: "Enter"
+  }));
+  const chatOpened = await waitForDomCondition(
+    () => document.querySelector('[aria-label="skfiy assistant panel"]'),
+    2_000
+  );
+
+  pet.focus();
+  const settingsShortcutFocused = document.activeElement === pet;
+  pet.dispatchEvent(new KeyboardEvent("keydown", {
+    bubbles: true,
+    cancelable: true,
+    key: "F10",
+    shiftKey: true
+  }));
+  const settingsOpened = await waitForDomCondition(
+    () => document.querySelector('[aria-label="skfiy settings"]'),
+    2_000
+  );
+  pet.dispatchEvent(new MouseEvent("contextmenu", {
+    bubbles: true,
+    cancelable: true,
+    view: window
+  }));
+  const restoredCompact = await waitForDomCondition(
+    () => !document.querySelector('[aria-label="skfiy settings"]'),
+    2_000
+  );
+  await new Promise((resolve) => window.setTimeout(resolve, 250));
+
+  return {
+    result: chatShortcutFocused
+      && chatOpened
+      && settingsShortcutFocused
+      && settingsOpened
+      && restoredCompact
+      ? "passed"
+      : "failed",
+    source,
+    nativeButton: true,
+    chatOpened,
+    settingsOpened,
+    restoredCompact,
+    chatShortcutFocused,
+    settingsShortcutFocused,
+    shortcuts: pet.getAttribute("aria-keyshortcuts") ?? ""
+  };
+}
+
 async function inspectSettingsLayoutExpression(settleMs) {
   const pet = Array.from(document.querySelectorAll("[aria-label]")).find((element) =>
-    /skfiy codex-style pet/i.test(element.getAttribute("aria-label") ?? "")
+    /skfiy desktop pet/i.test(element.getAttribute("aria-label") ?? "")
   );
 
   if (pet && !document.querySelector('[aria-label="skfiy settings"]')) {

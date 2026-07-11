@@ -95,6 +95,7 @@ export const fallbackDesktopApi: DesktopApi = {
       registered: false
     }
   }),
+  notifyPetAttention: async () => undefined,
   getPetSkin: async () => null,
   getWindowBounds: async () => null,
   moveWindowBy: () => undefined,

@@ -10,6 +10,11 @@ import type { TaskControlSnapshot } from "../shared/task-control.js";
 
 type ManualMode = "active" | "quiet";
 type PetWindowMode = "compact" | "expanded";
+type PetAttentionKind = "approval" | "completed" | "failure" | "long-running";
+interface PetAttentionRequest {
+  kind: PetAttentionKind;
+  executionId: string;
+}
 interface TaskApprovalDecisionInput {
   executionId: string;
   planId: string;
@@ -611,6 +616,7 @@ interface DesktopApi {
   ) => Promise<AutomationMonitorSnapshot>;
   runAutomationMonitorNow: (id: string) => Promise<AutomationMonitorSnapshot>;
   getRuntimeStatus: () => Promise<RuntimeStatus>;
+  notifyPetAttention: (input: PetAttentionRequest) => Promise<void>;
   getPetSkin: () => Promise<PetSkinManifest | null>;
   getWindowBounds: () => Promise<WindowBounds | null>;
   moveWindowBy: (deltaX: number, deltaY: number, visibleRect?: VisiblePetRect) => void;
@@ -1071,6 +1077,11 @@ const api: DesktopApi = {
           registered: false
         }
       };
+  },
+  async notifyPetAttention(input) {
+    const request = readPetAttentionRequest(input);
+    if (!request) return;
+    await ipcRenderer.invoke("skfiy:notify-pet-attention", request);
   },
   async getPetSkin() {
     const payload = await ipcRenderer.invoke("skfiy:get-pet-skin");
@@ -2200,6 +2211,36 @@ function isAutomationMonitorLastResult(value: unknown): value is AutomationMonit
     || value === "blocked"
     || value === "error"
   );
+}
+
+function readPetAttentionRequest(value: unknown): PetAttentionRequest | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+
+  const candidate = value as Record<string, unknown>;
+  const keys = Object.keys(candidate);
+  const kind = candidate.kind;
+  const executionId = typeof candidate.executionId === "string"
+    ? candidate.executionId.trim()
+    : "";
+  if (
+    keys.length !== 2
+    || !keys.includes("kind")
+    || !keys.includes("executionId")
+    || (
+      kind !== "approval"
+      && kind !== "completed"
+      && kind !== "failure"
+      && kind !== "long-running"
+    )
+    || !executionId
+    || executionId.length > 160
+  ) {
+    return null;
+  }
+
+  return { kind, executionId };
 }
 
 function isPetSkinManifest(value: unknown): value is PetSkinManifest {

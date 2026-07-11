@@ -10,11 +10,13 @@ import type {
   ConversationRetryResult
 } from "../shared/conversation-history.js";
 import type { TaskControlSnapshot } from "../shared/task-control.js";
+import type { PetAttentionRequest } from "../shared/pet-attention.js";
 
 export type {
   ConversationHistorySnapshot,
   ConversationRetryResult,
   FirstRunReadinessSnapshot,
+  PetAttentionRequest,
   RouteOutcome,
   RouteOutcomeKind,
   RouteOutcomeTone,
@@ -453,6 +455,7 @@ export interface DesktopApi {
   ) => Promise<AutomationMonitorSnapshot>;
   runAutomationMonitorNow: (id: string) => Promise<AutomationMonitorSnapshot>;
   getRuntimeStatus: () => Promise<RuntimeStatus>;
+  notifyPetAttention: (input: PetAttentionRequest) => Promise<void>;
   getPetSkin: () => Promise<PetAtlasManifest | null>;
   getWindowBounds: () => Promise<WindowBounds | null>;
   moveWindowBy: (deltaX: number, deltaY: number, visibleRect?: VisiblePetRect) => void;
