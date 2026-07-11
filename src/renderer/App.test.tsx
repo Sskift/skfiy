@@ -2186,6 +2186,32 @@ describe("App", () => {
     expect(screen.queryByLabelText(/skfiy command capsule/i)).not.toBeInTheDocument();
   });
 
+  it("keeps small pointer jitter as a normal pet click", () => {
+    render(<App />);
+
+    const pet = screen.getByLabelText(/skfiy desktop pet/i);
+    const api = window.skfiy as DesktopApi;
+    fireEvent.pointerDown(pet, { button: 0, pointerId: 9, screenX: 100, screenY: 100 });
+    fireEvent.pointerMove(pet, { pointerId: 9, screenX: 102, screenY: 102 });
+    fireEvent.pointerUp(pet, { pointerId: 9, screenX: 102, screenY: 102 });
+    fireEvent.click(pet);
+
+    expect(api.moveWindowBy).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("skfiy assistant panel")).toBeInTheDocument();
+  });
+
+  it("keeps the next intentional click after a cancelled drag", () => {
+    render(<App />);
+
+    const pet = screen.getByLabelText(/skfiy desktop pet/i);
+    fireEvent.pointerDown(pet, { button: 0, pointerId: 10, screenX: 100, screenY: 100 });
+    fireEvent.pointerMove(pet, { pointerId: 10, screenX: 110, screenY: 100 });
+    fireEvent.pointerCancel(pet, { pointerId: 10, screenX: 110, screenY: 100 });
+    fireEvent.click(pet);
+
+    expect(screen.getByLabelText("skfiy assistant panel")).toBeInTheDocument();
+  });
+
   it("sends the visible pet rect when dragging", () => {
     render(<App />);
 

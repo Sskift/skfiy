@@ -591,6 +591,7 @@ export function DesktopPet({
   onClick,
   onContextMenu,
   onOpenSettingsFromKeyboard,
+  onPointerCancel,
   onPointerDown,
   onPointerMove,
   onPointerUp
@@ -601,6 +602,7 @@ export function DesktopPet({
   onClick: () => void;
   onContextMenu: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   onOpenSettingsFromKeyboard: () => void;
+  onPointerCancel: (event: ReactPointerEvent<HTMLButtonElement>) => void;
   onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => void;
   onPointerMove: (event: ReactPointerEvent<HTMLButtonElement>) => void;
   onPointerUp: (event: ReactPointerEvent<HTMLButtonElement>) => void;
@@ -638,7 +640,7 @@ export function DesktopPet({
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
+      onPointerCancel={onPointerCancel}
       style={getPetSpriteStyle(state, atlas)}
     >
       <span className="pet-sprite-frame" aria-hidden="true" />

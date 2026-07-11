@@ -107,18 +107,20 @@ export function calculatePetWindowBounds({
   positionOverride
 }: CalculatePetWindowBoundsOptions): PetWindowBounds {
   if (positionOverride) {
-    return {
+    return clampWindowBoundsToNearestDisplay({
       ...positionOverride,
       ...windowSize
-    };
+    }, displays);
   }
 
   const display = findDisplayContainingPoint(displays, cursorPoint) ?? findNearestDisplay(displays, cursorPoint);
   const workArea = display?.workArea ?? { x: 0, y: 0, width: windowSize.width, height: windowSize.height };
+  const requestedX = workArea.x + Math.max(margin, workArea.width - windowSize.width - margin);
+  const requestedY = workArea.y + Math.max(margin, workArea.height - windowSize.height - margin);
 
   return {
-    x: workArea.x + Math.max(margin, workArea.width - windowSize.width - margin),
-    y: workArea.y + Math.max(margin, workArea.height - windowSize.height - margin),
+    x: Math.round(clamp(requestedX, workArea.x, workArea.x + workArea.width - windowSize.width)),
+    y: Math.round(clamp(requestedY, workArea.y, workArea.y + workArea.height - windowSize.height)),
     ...windowSize
   };
 }
@@ -155,11 +157,16 @@ export function calculatePetWindowDragMove({
   displays
 }: CalculatePetWindowDragMoveOptions): PetWindowDragMove {
   if (!visiblePetRect) {
+    const bounds = clampWindowBoundsToNearestDisplay({
+      ...currentBounds,
+      x: Math.round(currentBounds.x + delta.x),
+      y: Math.round(currentBounds.y + delta.y)
+    }, displays);
     return {
       kind: "window-position",
       position: {
-        x: Math.round(currentBounds.x + delta.x),
-        y: Math.round(currentBounds.y + delta.y)
+        x: bounds.x,
+        y: bounds.y
       }
     };
   }
@@ -244,7 +251,7 @@ function findNearestDisplay(
 }
 
 function readDisplayBounds(display: DisplayLike | undefined): WorkArea | undefined {
-  return display?.bounds ?? display?.workArea;
+  return display?.workArea ?? display?.bounds;
 }
 
 function clampWindowBoundsToNearestDisplay(

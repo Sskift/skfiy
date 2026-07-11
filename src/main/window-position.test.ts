@@ -92,7 +92,7 @@ describe("calculatePetWindowBounds", () => {
     expect(override).toEqual({ x: 80, y: 120 });
   });
 
-  it("clamps the visible pet anchor to the display bounds", () => {
+  it("clamps the visible pet anchor to the display work area", () => {
     const displays = [
       {
         bounds: { x: 0, y: 0, width: 1440, height: 900 },
@@ -105,7 +105,7 @@ describe("calculatePetWindowBounds", () => {
       delta: { x: -1000, y: -1000 },
       petSize: { width: 90, height: 66 },
       displays
-    })).toEqual({ x: 0, y: 0 });
+    })).toEqual({ x: 0, y: 25 });
 
     expect(movePetAnchorByDelta({
       anchor: { x: 100, y: 100 },
@@ -166,9 +166,64 @@ describe("calculatePetWindowBounds", () => {
       displays
     })).toEqual({
       kind: "visible-pet-bounds",
-      bounds: { x: -1, y: -433, width: 320, height: 500 },
-      petAnchor: { x: 0, y: 0 },
+      bounds: { x: -1, y: -408, width: 320, height: 500 },
+      petAnchor: { x: 0, y: 25 },
       petSize: { width: 90, height: 66 }
+    });
+  });
+
+  it("clamps an explicit debug override into the nearest work area", () => {
+    expect(calculatePetWindowBounds({
+      cursorPoint: { x: 100, y: 100 },
+      displays: [
+        {
+          bounds: { x: 0, y: 0, width: 1440, height: 900 },
+          workArea: { x: 0, y: 25, width: 1400, height: 835 }
+        }
+      ],
+      windowSize: { width: 320, height: 500 },
+      margin: 28,
+      positionOverride: { x: 10_000, y: -10_000 }
+    })).toEqual({
+      x: 1080,
+      y: 25,
+      width: 320,
+      height: 500
+    });
+  });
+
+  it("keeps the initial compact pet fully inside a small work area", () => {
+    expect(calculatePetWindowBounds({
+      cursorPoint: { x: 50, y: 40 },
+      displays: [
+        {
+          bounds: { x: 0, y: 0, width: 100, height: 80 },
+          workArea: { x: 0, y: 0, width: 100, height: 80 }
+        }
+      ],
+      windowSize: { width: 90, height: 66 },
+      margin: 28
+    })).toEqual({
+      x: 10,
+      y: 14,
+      width: 90,
+      height: 66
+    });
+  });
+
+  it("clamps fallback window movement when a visible pet rect is unavailable", () => {
+    expect(calculatePetWindowDragMove({
+      currentBounds: { x: 100, y: 100, width: 90, height: 66 },
+      delta: { x: -10_000, y: -10_000 },
+      displays: [
+        {
+          bounds: { x: 0, y: 0, width: 1440, height: 900 },
+          workArea: { x: 0, y: 25, width: 1400, height: 835 }
+        }
+      ]
+    })).toEqual({
+      kind: "window-position",
+      position: { x: 0, y: 25 }
     });
   });
 });

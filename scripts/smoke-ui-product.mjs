@@ -913,29 +913,27 @@ function readFiniteMetric(value, fallback) {
   return Number.isFinite(value) ? Number(value) : fallback;
 }
 
-function isVisibleEdgeAligned(edge, snapshot) {
+export function isVisibleEdgeAligned(edge, snapshot) {
   const tolerance = 2;
   const pet = snapshot.visiblePet;
-  const { displayBounds, usableBounds } = snapshot.screenBounds;
-  const displayRight = displayBounds.x + displayBounds.width;
-  const displayBottom = displayBounds.y + displayBounds.height;
+  const { usableBounds } = snapshot.screenBounds;
   const usableRight = usableBounds.x + usableBounds.width;
   const usableBottom = usableBounds.y + usableBounds.height;
   const near = (a, b) => Math.abs(a - b) <= tolerance;
 
   switch (edge) {
     case "top":
-      return pet.top >= displayBounds.y - tolerance
-        && (near(pet.top, displayBounds.y) || near(pet.top, usableBounds.y));
+      return pet.top >= usableBounds.y - tolerance
+        && near(pet.top, usableBounds.y);
     case "bottom":
-      return pet.bottom <= displayBottom + tolerance
-        && (near(pet.bottom, displayBottom) || near(pet.bottom, usableBottom));
+      return pet.bottom <= usableBottom + tolerance
+        && near(pet.bottom, usableBottom);
     case "left":
-      return pet.left >= displayBounds.x - tolerance
-        && (near(pet.left, displayBounds.x) || near(pet.left, usableBounds.x));
+      return pet.left >= usableBounds.x - tolerance
+        && near(pet.left, usableBounds.x);
     case "right":
-      return pet.right <= displayRight + tolerance
-        && (near(pet.right, displayRight) || near(pet.right, usableRight));
+      return pet.right <= usableRight + tolerance
+        && near(pet.right, usableRight);
     default:
       return false;
   }

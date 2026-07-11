@@ -221,30 +221,30 @@ describe("packaged UI product smoke script", () => {
           {
             edge: "top",
             passed: true,
-            visiblePet: { x: 1212, y: 0, width: 90, height: 66, top: 0, right: 1302, bottom: 66, left: 1212 },
+            visiblePet: { x: 1212, y: 25, width: 90, height: 66, top: 25, right: 1302, bottom: 91, left: 1212 },
             displayBounds: { x: 0, y: 0, width: 1440, height: 900 },
-            usableBounds: { x: 0, y: 25, width: 1440, height: 875 }
+            usableBounds: { x: 48, y: 25, width: 1344, height: 835 }
           },
           {
             edge: "bottom",
             passed: true,
-            visiblePet: { x: 1212, y: 834, width: 90, height: 66, top: 834, right: 1302, bottom: 900, left: 1212 },
+            visiblePet: { x: 1212, y: 794, width: 90, height: 66, top: 794, right: 1302, bottom: 860, left: 1212 },
             displayBounds: { x: 0, y: 0, width: 1440, height: 900 },
-            usableBounds: { x: 0, y: 25, width: 1440, height: 875 }
+            usableBounds: { x: 48, y: 25, width: 1344, height: 835 }
           },
           {
             edge: "left",
             passed: true,
-            visiblePet: { x: 0, y: 732, width: 90, height: 66, top: 732, right: 90, bottom: 798, left: 0 },
+            visiblePet: { x: 48, y: 732, width: 90, height: 66, top: 732, right: 138, bottom: 798, left: 48 },
             displayBounds: { x: 0, y: 0, width: 1440, height: 900 },
-            usableBounds: { x: 0, y: 25, width: 1440, height: 875 }
+            usableBounds: { x: 48, y: 25, width: 1344, height: 835 }
           },
           {
             edge: "right",
             passed: true,
-            visiblePet: { x: 1350, y: 732, width: 90, height: 66, top: 732, right: 1440, bottom: 798, left: 1350 },
+            visiblePet: { x: 1302, y: 732, width: 90, height: 66, top: 732, right: 1392, bottom: 798, left: 1302 },
             displayBounds: { x: 0, y: 0, width: 1440, height: 900 },
-            usableBounds: { x: 0, y: 25, width: 1440, height: 875 }
+            usableBounds: { x: 48, y: 25, width: 1344, height: 835 }
           }
         ],
         moveEvents: [
@@ -590,5 +590,45 @@ describe("packaged UI product smoke script", () => {
     expect(inferDisplayOrigin(1473, 949, 982)).toBe(1440);
     expect(inferDisplayOrigin(-1512, 949, 982)).toBe(-1545);
     expect(source).toContain("inferDisplayOrigin.toString()");
+  });
+
+  it("requires all visible pet edges to align with usable screen bounds", async () => {
+    const modulePath = path.join(process.cwd(), "scripts/smoke-ui-product.mjs");
+    const {
+      isVisibleEdgeAligned
+    } = await import(pathToFileURL(modulePath).href) as {
+      isVisibleEdgeAligned: (edge: string, snapshot: Record<string, unknown>) => boolean;
+    };
+    const screenBounds = {
+      displayBounds: { x: 0, y: 0, width: 1440, height: 900 },
+      usableBounds: { x: 48, y: 25, width: 1344, height: 835 }
+    };
+    const edgeCases = [
+      {
+        edge: "top",
+        usablePet: { top: 25, right: 290, bottom: 91, left: 200 },
+        displayPet: { top: 0, right: 290, bottom: 66, left: 200 }
+      },
+      {
+        edge: "bottom",
+        usablePet: { top: 794, right: 290, bottom: 860, left: 200 },
+        displayPet: { top: 834, right: 290, bottom: 900, left: 200 }
+      },
+      {
+        edge: "left",
+        usablePet: { top: 200, right: 138, bottom: 266, left: 48 },
+        displayPet: { top: 200, right: 90, bottom: 266, left: 0 }
+      },
+      {
+        edge: "right",
+        usablePet: { top: 200, right: 1392, bottom: 266, left: 1302 },
+        displayPet: { top: 200, right: 1440, bottom: 266, left: 1350 }
+      }
+    ];
+
+    for (const { edge, usablePet, displayPet } of edgeCases) {
+      expect(isVisibleEdgeAligned(edge, { visiblePet: usablePet, screenBounds }), edge).toBe(true);
+      expect(isVisibleEdgeAligned(edge, { visiblePet: displayPet, screenBounds }), edge).toBe(false);
+    }
   });
 });

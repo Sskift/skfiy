@@ -118,7 +118,8 @@ import {
 } from "./main-window-state.js";
 import {
   applyPetWindowDragMove,
-  applyPetWindowMode
+  applyPetWindowMode,
+  applyPetWindowRehome
 } from "./main-window-controls.js";
 import {
   createMainRuntimeSnapshotPersistenceQueue
@@ -1728,6 +1729,8 @@ async function runCommandTask(
 }
 
 async function createWindow() {
+  currentPetAnchor = null;
+  currentPetSize = null;
   const initialBounds = calculatePetWindowBounds({
     cursorPoint: screen.getCursorScreenPoint(),
     displays: screen.getAllDisplays(),
@@ -1772,6 +1775,17 @@ async function createWindow() {
   }
 }
 
+function rehomePetWindow() {
+  const nextAnchorState = applyPetWindowRehome({
+    currentPetAnchor,
+    currentPetSize,
+    displays: screen.getAllDisplays(),
+    window: mainWindow
+  });
+  currentPetAnchor = nextAnchorState.currentPetAnchor;
+  currentPetSize = nextAnchorState.currentPetSize;
+}
+
 ipcMain.on("skfiy:move-window-by", (event, deltaX: unknown, deltaY: unknown, visibleRectValue: unknown) => {
   const window = BrowserWindow.fromWebContents(event.sender);
   const nextAnchorState = applyPetWindowDragMove({
@@ -1789,13 +1803,17 @@ ipcMain.on("skfiy:move-window-by", (event, deltaX: unknown, deltaY: unknown, vis
 
 ipcMain.on("skfiy:set-window-mode", (event, mode: unknown) => {
   const window = BrowserWindow.fromWebContents(event.sender);
-  applyPetWindowMode({
+  const nextAnchorState = applyPetWindowMode({
     currentPetAnchor,
     currentPetSize,
     displays: screen.getAllDisplays(),
     mode,
     window
   });
+  if (nextAnchorState) {
+    currentPetAnchor = nextAnchorState.currentPetAnchor;
+    currentPetSize = nextAnchorState.currentPetSize;
+  }
 });
 
 ipcMain.handle("skfiy:get-window-bounds", (event) => {
@@ -2217,6 +2235,9 @@ ipcMain.handle("skfiy:get-pet-skin", async () => {
 
 app.whenReady().then(async () => {
   automationMonitorManager.start();
+  screen.on("display-added", rehomePetWindow);
+  screen.on("display-removed", rehomePetWindow);
+  screen.on("display-metrics-changed", rehomePetWindow);
   await createWindow();
   if (!stopTurnHotkeyRegistered) {
     stopTurnHotkeyRegistered = registerStopTurnHotkey({

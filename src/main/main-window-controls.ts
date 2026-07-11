@@ -3,9 +3,14 @@ import {
   readPetWindowMode,
   readVisiblePetRect
 } from "./main-ipc-payload.js";
-import { createPetWindowModeTransition } from "./main-window-state.js";
+import {
+  COMPACT_WINDOW_SIZE,
+  createPetWindowModeTransition
+} from "./main-window-state.js";
 import {
   calculatePetWindowDragMove,
+  calculatePetWindowOffsetForMode,
+  movePetAnchorByDelta,
   type DisplayLike,
   type PetWindowBounds,
   type Point,
@@ -35,6 +40,11 @@ export interface ApplyPetWindowDragMoveOptions extends PetWindowAnchorState {
 export interface ApplyPetWindowModeOptions extends PetWindowAnchorState {
   displays: readonly DisplayLike[];
   mode: unknown;
+  window: PetWindowControlTarget | null;
+}
+
+export interface ApplyPetWindowRehomeOptions extends PetWindowAnchorState {
+  displays: readonly DisplayLike[];
   window: PetWindowControlTarget | null;
 }
 
@@ -80,11 +90,11 @@ export function applyPetWindowMode({
   displays,
   mode,
   window
-}: ApplyPetWindowModeOptions): boolean {
+}: ApplyPetWindowModeOptions): PetWindowAnchorState | null {
   const nextMode = readPetWindowMode(mode);
 
   if (!window || window.isDestroyed() || !nextMode) {
-    return false;
+    return null;
   }
 
   const transition = createPetWindowModeTransition({
@@ -97,7 +107,66 @@ export function applyPetWindowMode({
 
   if (transition.kind === "set-bounds") {
     window.setBounds(transition.bounds);
+
+    if (currentPetAnchor && currentPetSize) {
+      const nextOffset = calculatePetWindowOffsetForMode({
+        mode: nextMode,
+        windowSize: {
+          width: transition.bounds.width,
+          height: transition.bounds.height
+        },
+        petSize: currentPetSize
+      });
+
+      return {
+        currentPetAnchor: {
+          x: transition.bounds.x + nextOffset.x,
+          y: transition.bounds.y + nextOffset.y
+        },
+        currentPetSize
+      };
+    }
   }
 
-  return true;
+  return { currentPetAnchor, currentPetSize };
+}
+
+export function applyPetWindowRehome({
+  currentPetAnchor,
+  currentPetSize,
+  displays,
+  window
+}: ApplyPetWindowRehomeOptions): PetWindowAnchorState {
+  if (!window || window.isDestroyed() || displays.length === 0) {
+    return { currentPetAnchor, currentPetSize };
+  }
+
+  const currentBounds = window.getBounds();
+  const petSize = currentPetSize ?? {
+    width: Math.min(COMPACT_WINDOW_SIZE.width, currentBounds.width),
+    height: Math.min(COMPACT_WINDOW_SIZE.height, currentBounds.height)
+  };
+  const petAnchor = currentPetAnchor ?? {
+    x: currentBounds.x + 1,
+    y: currentBounds.y + 1
+  };
+  const nextAnchor = movePetAnchorByDelta({
+    anchor: petAnchor,
+    delta: { x: 0, y: 0 },
+    petSize,
+    displays
+  });
+  const nextPosition = {
+    x: Math.round(currentBounds.x + nextAnchor.x - petAnchor.x),
+    y: Math.round(currentBounds.y + nextAnchor.y - petAnchor.y)
+  };
+
+  if (nextPosition.x !== currentBounds.x || nextPosition.y !== currentBounds.y) {
+    window.setPosition(nextPosition.x, nextPosition.y);
+  }
+
+  return {
+    currentPetAnchor: nextAnchor,
+    currentPetSize: petSize
+  };
 }

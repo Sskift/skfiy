@@ -1147,6 +1147,17 @@ export default function App() {
     }
   }
 
+  function cancelPetDrag(event: ReactPointerEvent<HTMLButtonElement>) {
+    const drag = petDragRef.current;
+
+    if (!isMatchingPetDragPointer(drag, event.pointerId)) {
+      return;
+    }
+
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    petDragRef.current = null;
+  }
+
   function openAssistantPanelFromPet() {
     const transition = createPetClickPanelTransition({
       suppressNextClick: suppressNextPetClickRef.current,
@@ -1588,6 +1599,7 @@ export default function App() {
         onClick={openAssistantPanelFromPet}
         onContextMenu={toggleDetailsFromPet}
         onOpenSettingsFromKeyboard={openDetailsFromPetKeyboard}
+        onPointerCancel={cancelPetDrag}
         onPointerDown={startPetDrag}
         onPointerMove={movePetDrag}
         onPointerUp={stopPetDrag}
