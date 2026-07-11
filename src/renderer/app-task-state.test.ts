@@ -5,6 +5,7 @@ import {
   appendAssistantConversationSubmission,
   appendAssistantConversationSubmissionFailure,
   createAssistantInputSubmissionTransition,
+  createConversationRetryTaskView,
   createTaskActionFailureView,
   createTaskEventUiTransition,
   createInitialTaskView,
@@ -13,7 +14,9 @@ import {
   createStopTurnUiTransition,
   createTaskStatusView,
   createTaskViewFromEvent,
+  createTaskViewFromTaskControl,
   isAssistantConversationReplyEvent,
+  preserveActiveTaskControlView,
   readAssistantConversationReply,
   removePendingAssistantConversationMessages,
   shouldStopCurrentTurnFromKeyboard,
@@ -24,6 +27,7 @@ import {
   type TaskActionFailure
 } from "./app-task-state";
 import type { ObserveAppReplayRecord } from "./app-types";
+import type { TaskControlSnapshot } from "../shared/task-control";
 
 function createReplayRecord(stage: ObserveAppReplayRecord["stage"], screenshotPath: string): ObserveAppReplayRecord {
   return {
@@ -36,6 +40,132 @@ function createReplayRecord(stage: ObserveAppReplayRecord["stage"], screenshotPa
 }
 
 describe("app task state", () => {
+  it("hydrates renderer task state from the strict Task Control snapshot", () => {
+    const snapshot: TaskControlSnapshot = {
+      schemaVersion: 1,
+      executionId: "execution-1",
+      phase: "terminal",
+      status: "app_policy_denied",
+      outcome: "app_policy_denied",
+      message: "Chrome is denied by app policy.",
+      plan: {
+        planId: "plan-1",
+        route: "chrome",
+        appName: "Chrome",
+        target: "example.test",
+        risk: {
+          level: "medium",
+          reason: "The request would change the page.",
+          requiresApproval: true
+        },
+        approvalRequired: true,
+        expectedVerification: "Confirm the requested page state.",
+        mutating: true
+      },
+      sideEffectState: "none",
+      replayAvailable: true,
+      recoveryActions: ["open_readiness"]
+    };
+
+    expect(createTaskViewFromTaskControl(snapshot)).toEqual({
+      status: "denied",
+      message: "Chrome is denied by app policy.",
+      route: "chrome",
+      taskControl: snapshot
+    });
+  });
+
+  it("keeps the Task Control phase authoritative over a late raw lifecycle status", () => {
+    const snapshot: TaskControlSnapshot = {
+      schemaVersion: 1,
+      executionId: "execution-authoritative",
+      phase: "executing",
+      status: "executing",
+      message: "Executing the approved plan.",
+      plan: {
+        planId: "plan-authoritative",
+        route: "finder",
+        appName: "Finder",
+        target: "Selected Finder folder",
+        risk: {
+          level: "medium",
+          reason: "Finder organization can move files.",
+          requiresApproval: true
+        },
+        approvalRequired: true,
+        expectedVerification: "Verify every approved file operation.",
+        mutating: true
+      },
+      sideEffectState: "none",
+      replayAvailable: true,
+      recoveryActions: []
+    };
+
+    expect(createTaskViewFromEvent({
+      status: "waiting",
+      message: "Raw adapter restarted.",
+      route: "finder",
+      taskControl: snapshot
+    })).toMatchObject({
+      status: "executing",
+      message: "Executing the approved plan.",
+      route: "finder",
+      taskControl: snapshot
+    });
+  });
+
+  it("preserves an active Task Control view from unrelated transient task state", () => {
+    const snapshot: TaskControlSnapshot = {
+      schemaVersion: 1,
+      executionId: "execution-preserved",
+      phase: "approval",
+      status: "approval_required",
+      message: "Review this plan.",
+      plan: {
+        planId: "plan-preserved",
+        route: "ghostty",
+        appName: "Ghostty",
+        target: "skfiy-shell",
+        risk: {
+          level: "medium",
+          reason: "This command can change local state.",
+          requiresApproval: true
+        },
+        approvalRequired: true,
+        expectedVerification: "Confirm the bounded command result.",
+        mutating: true
+      },
+      approval: {
+        gate: "action-plan",
+        planId: "plan-preserved"
+      },
+      sideEffectState: "none",
+      replayAvailable: false,
+      recoveryActions: []
+    };
+    const current = createTaskViewFromTaskControl(snapshot);
+
+    expect(preserveActiveTaskControlView(
+      current,
+      createTaskActionFailureView("set-app-policy")
+    )).toBe(current);
+    expect(preserveActiveTaskControlView(
+      current,
+      createTaskStatusView("idle", "Permissions ready.")
+    )).toBe(current);
+
+    const terminal = createTaskViewFromTaskControl({
+      ...snapshot,
+      phase: "terminal",
+      status: "cancelled",
+      outcome: "cancelled",
+      approval: undefined,
+      message: "Task stopped. No external mutation was recorded before cancellation."
+    });
+    const failed = createTaskActionFailureView("set-app-policy");
+    expect(preserveActiveTaskControlView(terminal, failed)).toBe(failed);
+  });
+
   it("creates task view state from task events with default status messages", () => {
     expect(createInitialTaskView()).toEqual({
       status: "idle",
@@ -109,6 +239,21 @@ describe("app task state", () => {
       { status: "failed", message: "切换 Background Agent 失败." },
       { status: "failed", message: "切换规划模式失败." }
     ]);
+  });
+
+  it("maps provider-only retry results to terminal task views", () => {
+    expect(createConversationRetryTaskView({
+      status: "completed",
+      message: "Retry completed."
+    })).toEqual({ status: "completed", message: "Retry completed." });
+    expect(createConversationRetryTaskView({
+      status: "provider-failed",
+      message: "Retry failed."
+    })).toEqual({ status: "failed", message: "Retry failed." });
+    expect(createConversationRetryTaskView({
+      status: "computer-use-blocked",
+      message: "Computer Use stayed disabled."
+    })).toEqual({ status: "blocked", message: "Computer Use stayed disabled." });
   });
 
   it("preserves route metadata from task events", () => {

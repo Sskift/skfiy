@@ -176,7 +176,16 @@ export function createRuntimeSnapshotFromReplay({
   const latestVerification = verificationSummaries.at(-1);
   const latestScreenshot = screenshotSummaries.at(-1);
   const latestToolCall = toolCallSummaries.at(-1);
-  const approvalState = readApprovalState(replay.transcript, state);
+  const latestApprovalDecision = readLatestApprovalDecision(replay.transcript);
+  const approvalRequired = isApprovalPendingState(state);
+  const approvalWasRequired = replay.transcript.approvalRequired
+    || approvalRequired
+    || latestApprovalDecision !== undefined;
+  const approvalState = readApprovalState({
+    approvalWasRequired,
+    latestApprovalDecision,
+    state
+  });
 
   const snapshotCurrentTurn = mergeRuntimeCurrentTurnPanel(
     {
@@ -189,8 +198,10 @@ export function createRuntimeSnapshotFromReplay({
       ...(replay.transcript.planner?.providerLabel
         ? { plannerProvider: replay.transcript.planner.providerLabel }
         : {}),
-      approvalRequired: replay.transcript.approvalRequired || state === "approval_required",
+      approvalRequired,
+      approvalWasRequired,
       approvalState,
+      ...(latestApprovalDecision ? { latestApprovalDecision } : {}),
       stopState: isActiveTurnState(state) ? "available" : "inactive",
       ...(latestMessage ? { latestMessage } : {}),
       ...(latestAction ? { latestAction } : {}),
@@ -407,7 +418,7 @@ function readTurnStateFromOutcome(outcome: string): string {
     case "needs_clarification":
       return "needs_clarification";
     case "verification_failed":
-      return "needs_confirmation";
+      return "failed";
     case "failed":
       return "failed";
     case "completed":
@@ -425,8 +436,10 @@ function readTurnStateFromOutcome(outcome: string): string {
 
 function isActiveTurnState(state: string): boolean {
   return state === "planned"
+    || state === "waiting"
     || state === "observing"
     || state === "executing"
+    || state === "verifying"
     || state === "running"
     || state === "approval_required";
 }
@@ -437,14 +450,16 @@ function createRuntimeCurrentTurnPanel(
   const state = readRuntimeCurrentTurnState(currentTurn) ?? "idle";
   const message = readRuntimeCurrentTurnMessage(currentTurn);
   const command = readRuntimeCurrentTurnCommand(currentTurn);
+  const approvalRequired = isApprovalPendingState(state);
 
   return {
     state,
     ...(command ? { command } : {}),
     ...readRuntimeCurrentTurnRouteMetadata(currentTurn),
     ...readRuntimeStopTurnBehaviorField(currentTurn?.stopTurnBehavior),
-    approvalRequired: state === "approval_required",
-    approvalState: state === "approval_required" ? "required" : "not-required",
+    approvalRequired,
+    approvalWasRequired: approvalRequired,
+    approvalState: approvalRequired ? "required" : "not-required",
     stopState: isActiveTurnState(state) ? "available" : "inactive",
     ...(message ? { latestMessage: message } : {}),
     source: "runtime-snapshot",
@@ -464,6 +479,12 @@ function mergeRuntimeCurrentTurnPanel(
   const message = readRuntimeCurrentTurnMessage(currentTurn);
   const command = readRuntimeCurrentTurnCommand(currentTurn);
   const nextState = state ?? String(base.state ?? "idle");
+  const approvalRequired = isApprovalPendingState(nextState);
+  const latestApprovalDecision = readApprovalDecision(base.latestApprovalDecision);
+  const approvalWasRequired = base.approvalWasRequired === true
+    || base.approvalRequired === true
+    || approvalRequired
+    || latestApprovalDecision !== undefined;
 
   return {
     ...base,
@@ -472,10 +493,13 @@ function mergeRuntimeCurrentTurnPanel(
     ...readRuntimeCurrentTurnRouteMetadata(currentTurn),
     ...readRuntimeStopTurnBehaviorField(currentTurn.stopTurnBehavior),
     ...(message ? { latestMessage: message } : {}),
-    approvalRequired: base.approvalRequired === true || nextState === "approval_required",
-    approvalState: base.approvalRequired === true || nextState === "approval_required"
-      ? "required"
-      : "not-required",
+    approvalRequired,
+    approvalWasRequired,
+    approvalState: readApprovalState({
+      approvalWasRequired,
+      latestApprovalDecision,
+      state: nextState
+    }),
     stopState: isActiveTurnState(nextState) ? "available" : "inactive",
     updateSource: "live-task-event"
   };
@@ -648,23 +672,54 @@ function summarizeAction(action: TurnTranscriptAction): Record<string, unknown> 
   }
 }
 
-function readApprovalState(transcript: {
-  approvalRequired: boolean;
+type RuntimeApprovalDecision = "approved" | "denied" | "bypassed";
+
+function readLatestApprovalDecision(transcript: {
   actions: TurnTranscriptAction[];
-}, state: string): string {
+}): RuntimeApprovalDecision | undefined {
   const latestDecision = transcript.actions
     .filter((action) => action.type === "approval_decision")
     .at(-1);
 
   if (latestDecision?.type === "approval_decision") {
-    return latestDecision.decision === "bypassed" ? "bypassed" : latestDecision.decision;
+    return latestDecision.decision;
   }
 
-  if (transcript.approvalRequired || state === "approval_required") {
+  return undefined;
+}
+
+function readApprovalState({
+  approvalWasRequired,
+  latestApprovalDecision,
+  state
+}: {
+  approvalWasRequired: boolean;
+  latestApprovalDecision?: RuntimeApprovalDecision;
+  state: string;
+}): string {
+  if (isApprovalPendingState(state)) {
     return "required";
   }
 
+  if (latestApprovalDecision) {
+    return latestApprovalDecision;
+  }
+
+  if (approvalWasRequired) {
+    return state === "denied" || state === "user_denied" ? "denied" : "resolved";
+  }
+
   return "not-required";
+}
+
+function readApprovalDecision(value: unknown): RuntimeApprovalDecision | undefined {
+  return value === "approved" || value === "denied" || value === "bypassed"
+    ? value
+    : undefined;
+}
+
+function isApprovalPendingState(state: string): boolean {
+  return state === "approval_required";
 }
 
 function createLatestToolCurrentTurnFields(

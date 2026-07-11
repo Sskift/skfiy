@@ -282,7 +282,7 @@ async function runSmokeCommand(cdp, options, run, context) {
 
   if (run.approvalAction === "deny") {
     await cdp.send("Runtime.evaluate", {
-      expression: "window.skfiy.denyTask()",
+      expression: "window.skfiy.getTaskControl().then((task) => { if (!task?.approval) throw new Error('Ghostty smoke denial is not plan-bound.'); return window.skfiy.denyTask({ executionId: task.executionId, planId: task.approval.planId }); })",
       awaitPromise: true,
       returnByValue: true
     });

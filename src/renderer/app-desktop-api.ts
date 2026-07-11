@@ -83,6 +83,7 @@ export const fallbackDesktopApi: DesktopApi = {
     message: "Conversation history is unavailable.",
     snapshot: createEmptyConversationHistorySnapshot()
   }),
+  getTaskControl: async () => null,
   getTurnReplay: async () => null,
   getAutomationMonitors: async () => DEFAULT_AUTOMATION_MONITOR_SNAPSHOT,
   upsertTmuxMonitor: async () => DEFAULT_AUTOMATION_MONITOR_SNAPSHOT,

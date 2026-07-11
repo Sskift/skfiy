@@ -655,7 +655,7 @@ describe("runGhosttyCommandTask", () => {
     });
   });
 
-  it("fails after submission when the completion marker is not observed", async () => {
+  it("requires confirmation after submission when the completion marker is not observed", async () => {
     const client = createDesktopClient();
     client.ocrImage.mockImplementation(async (inputPath: string) => ({
       labels: inputPath.includes("before")
@@ -683,11 +683,12 @@ describe("runGhosttyCommandTask", () => {
       "action_verified",
       "submitted",
       "screenshot_after",
-      "verification_failed"
+      "action_verified"
     ]);
     expect(events.at(-1)).toMatchObject({
-      type: "verification_failed",
-      stage: "after",
+      type: "action_verified",
+      actionType: "command_completion",
+      status: "needs_user_confirmation",
       reason: "Command completion marker was not observed in Ghostty output."
     });
   });

@@ -157,6 +157,23 @@ describe("packaged UI product smoke script", () => {
     expect(smokeSource).toContain("taskEvents: summarizeTaskEvents(events)");
   });
 
+  it("captures packaged Task Control plan, stop, replay, and blocked-route DOM evidence", () => {
+    const smokeSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-product.mjs"), "utf8");
+    const planSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-plan.mjs"), "utf8");
+
+    expect(smokeSource).toContain("readTaskControlDomEvidence.toString()");
+    expect(smokeSource).toContain('aria-label="Computer Use task control"');
+    expect(smokeSource).toContain('aria-label="Approve task plan"');
+    expect(smokeSource).toContain('aria-label="Stop task"');
+    expect(smokeSource).toContain('aria-label="Open task replay"');
+    expect(smokeSource).toContain('aria-label="本地回放"');
+    expect(smokeSource).toContain("Dispatched or completed actions, if any, were not undone.");
+    expect(smokeSource).toContain("blockedApproveVisible");
+    expect(planSource).toContain("approvalTaskControl");
+    expect(planSource).toContain("terminalTaskControl");
+    expect(planSource).toContain("blockedRoute");
+  });
+
   it("opens pet settings by context menu and reads stable first-run step hooks", () => {
     const smokeSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-product.mjs"), "utf8");
     const componentSource = readFileSync(path.join(process.cwd(), "src/renderer/app-components.tsx"), "utf8");
@@ -293,7 +310,51 @@ describe("packaged UI product smoke script", () => {
         command: "在 Ghostty 执行 mkdir skfiy-stop-smoke",
         beforeStatus: "approval_required",
         afterStatus: "cancelled",
-        afterMessage: "Task stopped."
+        afterMessage: "Task stopped. Dispatched or completed actions, if any, were not undone.",
+        sideEffectStateBeforeStop: "possible",
+        approvalTaskControl: {
+          visible: true,
+          phase: "approval",
+          status: "approval_required",
+          message: "Approval required: Command can create or modify local state.",
+          app: "Ghostty",
+          target: "skfiy-shell · 在 Ghostty 执行 mkdir skfiy-stop-smoke",
+          risk: "MediumCommand can create or modify local state.",
+          approval: "Required",
+          expectedVerification: "Confirm the owned Ghostty session remains active and observe the command completion marker.",
+          stopVisible: true,
+          approveVisible: true,
+          completionSummaryVisible: false,
+          completionSummaryText: "",
+          replayEntryVisible: false
+        },
+        terminalTaskControl: {
+          visible: true,
+          phase: "terminal",
+          status: "cancelled",
+          message: "Task stopped. Dispatched or completed actions, if any, were not undone.",
+          app: "Ghostty",
+          target: "skfiy-shell · 在 Ghostty 执行 mkdir skfiy-stop-smoke",
+          risk: "MediumCommand can create or modify local state.",
+          approval: "Required",
+          expectedVerification: "Confirm the owned Ghostty session remains active and observe the command completion marker.",
+          stopVisible: false,
+          approveVisible: false,
+          completionSummaryVisible: true,
+          completionSummaryText: "CancelledDispatched or completed actions, if any, were not undone.",
+          replayEntryVisible: true
+        },
+        replay: {
+          visible: true,
+          text: "cancelled: Task stopped. Dispatched or completed actions, if any, were not undone."
+        },
+        blockedRoute: {
+          command: "在 Ghostty 执行 rm -rf ~/Desktop/demo",
+          status: "blocked",
+          message: "Route policy blocks destructive or sensitive terminal commands before Computer Use.",
+          blockedApproveVisible: false,
+          legacyApproveVisible: false
+        }
       },
       assistantConversation: {
         result: "passed",
@@ -338,6 +399,36 @@ describe("packaged UI product smoke script", () => {
     expect(classifyUiSmokeEvidence({
       ...passedEvidence,
       stopTurnBehavior: undefined
+    })).toBe("missing-stop-turn-behavior");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      stopTurnBehavior: {
+        ...passedEvidence.stopTurnBehavior,
+        approvalTaskControl: {
+          ...passedEvidence.stopTurnBehavior.approvalTaskControl,
+          approveVisible: false
+        }
+      }
+    })).toBe("missing-stop-turn-behavior");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      stopTurnBehavior: {
+        ...passedEvidence.stopTurnBehavior,
+        terminalTaskControl: {
+          ...passedEvidence.stopTurnBehavior.terminalTaskControl,
+          completionSummaryText: "Cancelled"
+        }
+      }
+    })).toBe("missing-stop-turn-behavior");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      stopTurnBehavior: {
+        ...passedEvidence.stopTurnBehavior,
+        blockedRoute: {
+          ...passedEvidence.stopTurnBehavior.blockedRoute,
+          blockedApproveVisible: true
+        }
+      }
     })).toBe("missing-stop-turn-behavior");
     expect(classifyUiSmokeEvidence({
       ...passedEvidence,

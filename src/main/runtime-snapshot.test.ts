@@ -12,6 +12,8 @@ import { createRuntimeSnapshotCurrentTurnFromTaskEvent } from "./main-runtime-sn
 import { createStopTurnTaskEvent } from "./main-route-task-events";
 import { CHROME_BUNDLE_ID } from "./task-routing";
 import type { TurnReplay } from "./computer-use/turn-replay-store";
+import { createTurnReplayStore } from "./computer-use/turn-replay-store";
+import { createConversationRetryResultTaskEvent } from "./main-route-task-events";
 
 function createReplay(): TurnReplay {
   return {
@@ -74,6 +76,43 @@ function createReplay(): TurnReplay {
 }
 
 describe("runtime snapshot", () => {
+  it.each([
+    ["completed", "completed"],
+    ["provider-failed", "failed"]
+  ] as const)(
+    "closes a %s provider-only retry in replay and runtime state",
+    (retryStatus, expectedState) => {
+      const store = createTurnReplayStore();
+      store.startTurn();
+      store.recordTaskEvent(createConversationRetryResultTaskEvent({
+        status: retryStatus,
+        message: `Provider retry ${retryStatus}.`
+      }));
+
+      const replay = store.getReplay();
+      expect(replay).toMatchObject({
+        transcript: { outcome: expectedState },
+        timeline: [{ status: expectedState }]
+      });
+      expect(createRuntimeSnapshotFromReplay({
+        replay,
+        observedAt: "2026-07-11T08:00:00.000Z"
+      })).toMatchObject({
+        currentTurn: {
+          state: expectedState,
+          stopState: "inactive"
+        },
+        replay: {
+          outcome: expectedState
+        },
+        routeOutcome: {
+          kind: expectedState,
+          state: expectedState
+        }
+      });
+    }
+  );
+
   it("summarizes active turn and replay state for dashboard panels", () => {
     expect(createRuntimeSnapshotStatePath("/Users/tester"))
       .toBe("/Users/tester/Library/Application Support/skfiy/runtime-snapshot.json");
@@ -92,6 +131,7 @@ describe("runtime snapshot", () => {
         risk: "low",
         plannerProvider: "External CUA",
         approvalRequired: true,
+        approvalWasRequired: true,
         approvalState: "required",
         stopState: "available",
         latestMessage: "Approval required (low): Read-only terminal command.",
@@ -186,6 +226,7 @@ describe("runtime snapshot", () => {
         command: "take screenshot",
         latestMessage: "Capturing the desktop.",
         approvalRequired: false,
+        approvalWasRequired: false,
         approvalState: "not-required",
         stopState: "available",
         source: "runtime-snapshot",
@@ -220,7 +261,9 @@ describe("runtime snapshot", () => {
     })).toMatchObject({
       currentTurn: {
         state: "needs_confirmation",
-        approvalState: "not-required"
+        approvalRequired: false,
+        approvalState: "not-required",
+        stopState: "inactive"
       },
       routeOutcome: {
         kind: "needs_confirmation",
@@ -495,7 +538,9 @@ describe("runtime snapshot", () => {
         routeReason: "User denied this browser mutation.",
         denialKind: "user",
         latestMessage: "User denied this browser mutation.",
-        approvalState: "required"
+        approvalRequired: false,
+        approvalWasRequired: true,
+        approvalState: "denied"
       },
       routeOutcome: {
         kind: "user_denied",
@@ -603,8 +648,10 @@ describe("runtime snapshot", () => {
         toolCallId: "turn-agent-1-tool-1",
         route: "chrome",
         latestToolStatus: "completed",
-        approvalRequired: true,
+        approvalRequired: false,
+        approvalWasRequired: true,
         approvalState: "approved",
+        latestApprovalDecision: "approved",
         stopState: "inactive"
       },
       routeOutcome: {
@@ -648,6 +695,66 @@ describe("runtime snapshot", () => {
     });
   });
 
+  it.each([
+    ["completed", "completed", "resolved", "inactive"],
+    ["denied", "denied", "denied", "inactive"],
+    ["blocked", "blocked", "resolved", "inactive"],
+    ["failed", "failed", "resolved", "inactive"],
+    ["cancelled", "cancelled", "resolved", "inactive"],
+    ["needs_confirmation", "needs_confirmation", "resolved", "inactive"]
+  ] as const)(
+    "keeps historical approval separate from current pending state for %s turns",
+    (status, outcome, approvalState, stopState) => {
+      const base = createReplay();
+      const replay: TurnReplay = {
+        transcript: {
+          ...base.transcript,
+          approvalRequired: true,
+          actions: [],
+          outcome
+        },
+        timeline: [{
+          status,
+          command: "bounded Computer Use task",
+          message: `Task is ${status}.`
+        }]
+      };
+
+      expect(createRuntimeSnapshotFromReplay({
+        replay,
+        observedAt: "2026-06-20T10:01:40.000Z"
+      }).currentTurn).toMatchObject({
+        state: status,
+        approvalRequired: false,
+        approvalWasRequired: true,
+        approvalState,
+        stopState
+      });
+    }
+  );
+
+  it.each([
+    "planned",
+    "waiting",
+    "observing",
+    "executing",
+    "verifying",
+    "running",
+    "approval_required"
+  ])("keeps Stop available for the recoverable %s phase", (status) => {
+    expect(createRuntimeSnapshotFromReplay({
+      replay: null,
+      currentTurn: {
+        status,
+        message: `Task is ${status}.`
+      },
+      observedAt: "2026-06-20T10:01:50.000Z"
+    }).currentTurn).toMatchObject({
+      state: status,
+      stopState: "available"
+    });
+  });
+
   it("lets the latest live event refresh replay-derived current turn state", () => {
     expect(createRuntimeSnapshotFromReplay({
       replay: createReplay(),
@@ -661,6 +768,9 @@ describe("runtime snapshot", () => {
         state: "completed",
         command: "pwd",
         latestMessage: "Screenshot saved: /tmp/manual.png",
+        approvalRequired: false,
+        approvalWasRequired: true,
+        approvalState: "resolved",
         updateSource: "live-task-event",
         stopState: "inactive"
       },

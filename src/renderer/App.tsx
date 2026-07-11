@@ -23,6 +23,7 @@ import {
   type PetAtlas
 } from "./pet-atlas";
 import {
+  createTaskControlRecoveryDraft,
   getAppShellViewModel,
   readAssistantAgentProviderDetail,
   readAssistantAgentReadinessLabel,
@@ -33,6 +34,7 @@ import {
   FirstRunReadinessPanel,
   FinderPlanPreviewSummary,
   LocalReplayViewer,
+  TaskControlCard,
   TaskReplay,
   UserDashboardPanel
 } from "./app-components";
@@ -56,12 +58,15 @@ import {
   appendAssistantConversationSubmission,
   appendAssistantConversationSubmissionFailure,
   createAssistantInputSubmissionTransition,
+  createConversationRetryTaskView,
   createInitialTaskView,
   createAssistantSubmissionFailureTaskView,
   createTaskActionFailureView,
   createTaskEventUiTransition,
+  createTaskViewFromTaskControl,
   createStopTurnUiTransition,
   createTaskStatusView,
+  preserveActiveTaskControlView,
   updateAssistantConversationForTaskEvent,
   updateReplayRecordsForTaskEvent,
   shouldStopCurrentTurnFromKeyboard,
@@ -111,9 +116,11 @@ import type {
   PlannerProviderMode,
   PlannerProviderSettings,
   StartupWarning,
+  TaskApprovalDecisionInput,
   TaskEvent,
   TurnReplay
 } from "./app-types";
+import type { TaskControlRecoveryAction } from "../shared/task-control";
 
 export type {
   AppPolicy,
@@ -189,18 +196,26 @@ export default function App() {
     useState<PlannerProviderSettings>(DEFAULT_PLANNER_PROVIDER_SETTINGS);
   const [turnReplay, setTurnReplay] = useState<TurnReplay | null>(null);
   const [task, setTask] = useState<TaskView>(() => createInitialTaskView());
+  const [taskControlActionError, setTaskControlActionError] = useState("");
+  const [taskControlDecisionPending, setTaskControlDecisionPending] = useState(false);
+  const [taskStopPending, setTaskStopPending] = useState(false);
   const [replayRecords, setReplayRecords] = useState<ObserveAppReplayRecord[]>([]);
   const assistantInputRef = useRef<HTMLTextAreaElement | null>(null);
   const petDragRef = useRef<PetDragState | null>(null);
   const pendingAssistantPromptRef = useRef<string | null>(null);
   const conversationHistoryAvailableRef = useRef(false);
   const conversationHistoryEventReceivedRef = useRef(false);
+  const taskControlEventReceivedRef = useRef(false);
+  const taskControlSnapshotRef = useRef<TaskView["taskControl"]>(undefined);
+  const pendingTaskControlDecisionRef = useRef<TaskApprovalDecisionInput | null>(null);
+  const taskStopPendingRef = useRef(false);
   const suppressNextPetClickRef = useRef(false);
   const { assistantPanelOpen, detailsOpen, permissionOnboardingOpen } = panelState;
   const activeConversationSession = useMemo(
     () => readActiveConversationSession(conversationHistory),
     [conversationHistory]
   );
+  const conversationRetrying = conversationAction?.action === "retry";
 
   const transitionPanelState = useCallback((action: PanelStateAction) => {
     setPanelState((state) => reducePanelState(state, action));
@@ -258,8 +273,53 @@ export default function App() {
   useEffect(() => {
     return api.onTaskEvent((event) => {
       const transition = createTaskEventUiTransition(event, pendingAssistantPromptRef.current);
+      const activeTaskControl = taskControlSnapshotRef.current;
+      const preserveActiveTaskControl = Boolean(
+        activeTaskControl
+        && activeTaskControl.phase !== "terminal"
+        && !event.taskControl
+      );
 
-      setTask(transition.task);
+      taskControlEventReceivedRef.current = true;
+      if (event.taskControl) {
+        taskControlSnapshotRef.current = event.taskControl;
+        setTaskControlActionError("");
+        const pendingDecision = pendingTaskControlDecisionRef.current;
+        const nextApproval = event.taskControl.approval;
+        if (
+          pendingDecision
+          && (
+            event.taskControl.phase !== "approval"
+            || !nextApproval
+            || event.taskControl.executionId !== pendingDecision.executionId
+            || nextApproval.planId !== pendingDecision.planId
+          )
+        ) {
+          pendingTaskControlDecisionRef.current = null;
+          setTaskControlDecisionPending(false);
+        }
+        if (event.taskControl.phase === "terminal") {
+          taskStopPendingRef.current = false;
+          setTaskStopPending(false);
+        }
+      } else if (
+        !preserveActiveTaskControl
+        && (
+        event.status === "completed"
+        || event.status === "denied"
+        || event.status === "blocked"
+        || event.status === "failed"
+        || event.status === "cancelled"
+        )
+      ) {
+        taskControlSnapshotRef.current = undefined;
+        pendingTaskControlDecisionRef.current = null;
+        taskStopPendingRef.current = false;
+        setTaskControlDecisionPending(false);
+        setTaskStopPending(false);
+      }
+
+      setTask((current) => preserveActiveTaskControlView(current, transition.task));
       setReplayRecords((records) => updateReplayRecordsForTaskEvent(records, event));
 
       if (transition.clearPendingAssistantPrompt) pendingAssistantPromptRef.current = null;
@@ -279,6 +339,34 @@ export default function App() {
         transitionPanelState({ type: transition.panelAction });
       }
     });
+  }, [api, transitionPanelState]);
+
+  useEffect(() => {
+    if (
+      !assistantInputSubmitting
+      && (!task.taskControl || task.taskControl.phase === "terminal")
+    ) {
+      taskStopPendingRef.current = false;
+      setTaskStopPending(false);
+    }
+  }, [assistantInputSubmitting, task.taskControl]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    void api.getTaskControl().then((snapshot) => {
+      if (!cancelled && !taskControlEventReceivedRef.current && snapshot) {
+        taskControlSnapshotRef.current = snapshot;
+        setTask(createTaskViewFromTaskControl(snapshot));
+        transitionPanelState({ type: "non-idle-task-event" });
+      }
+    }).catch(() => {
+      // Task Control hydration is optional for older main-process builds.
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, [api, transitionPanelState]);
 
   useEffect(() => {
@@ -433,20 +521,70 @@ export default function App() {
   ]);
 
   const stopCurrentTurn = useCallback(async () => {
+    if (taskStopPendingRef.current) {
+      return;
+    }
+
+    if (task.taskControl && task.taskControl.phase !== "terminal") {
+      setTaskControlActionError("");
+      taskStopPendingRef.current = true;
+      setTaskStopPending(true);
+      transitionPanelState({ type: "non-idle-task-event" });
+
+      try {
+        await api.stopTask();
+      } catch {
+        taskStopPendingRef.current = false;
+        setTaskStopPending(false);
+        setTaskControlActionError("Stop request failed. The task state has not changed.");
+      }
+      return;
+    }
+
+    if (assistantInputSubmitting || conversationRetrying) {
+      taskStopPendingRef.current = true;
+      setTaskStopPending(true);
+      try {
+        await api.stopTask();
+      } catch {
+        taskStopPendingRef.current = false;
+        setTaskStopPending(false);
+        setTask((current) => preserveActiveTaskControlView(
+          current,
+          createTaskActionFailureView("stop-current-turn")
+        ));
+      }
+      return;
+    }
+
     const transition = createStopTurnUiTransition(task.status);
     if (!transition) {
       return;
     }
 
+    taskStopPendingRef.current = true;
+    setTaskStopPending(true);
     transitionPanelState({ type: transition.panelAction });
-    setTask(transition.task);
+    setTask((current) => preserveActiveTaskControlView(current, transition.task));
 
     try {
       await api.stopTask();
     } catch {
-      setTask(createTaskActionFailureView("stop-current-turn"));
+      taskStopPendingRef.current = false;
+      setTaskStopPending(false);
+      setTask((current) => preserveActiveTaskControlView(
+        current,
+        createTaskActionFailureView("stop-current-turn")
+      ));
     }
-  }, [api, task.status, transitionPanelState]);
+  }, [
+    api,
+    assistantInputSubmitting,
+    conversationRetrying,
+    task.status,
+    task.taskControl,
+    transitionPanelState
+  ]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -455,7 +593,12 @@ export default function App() {
       }
 
       event.preventDefault();
-      if (conversationNavigatorOpen && !createStopTurnUiTransition(task.status)) {
+      if (
+        conversationNavigatorOpen
+        && !assistantInputSubmitting
+        && !conversationRetrying
+        && !createStopTurnUiTransition(task.status)
+      ) {
         setConversationNavigatorOpen(false);
         window.setTimeout(() => {
           document.querySelector<HTMLElement>('button[aria-label="打开会话导航"]')?.focus();
@@ -467,7 +610,13 @@ export default function App() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [conversationNavigatorOpen, stopCurrentTurn, task.status]);
+  }, [
+    assistantInputSubmitting,
+    conversationNavigatorOpen,
+    conversationRetrying,
+    stopCurrentTurn,
+    task.status
+  ]);
 
   useEffect(() => {
     if (conversationNavigatorOpen) {
@@ -483,24 +632,85 @@ export default function App() {
     });
   }, [api, stopCurrentTurn]);
 
-  async function approveTask() {
-    transitionPanelState({ type: "close-details" });
+  async function approveTask(input: TaskApprovalDecisionInput) {
+    await submitTaskControlDecision("approved", input);
+  }
+
+  async function denyTask(input: TaskApprovalDecisionInput) {
+    await submitTaskControlDecision("denied", input);
+  }
+
+  async function submitTaskControlDecision(
+    decision: "approved" | "denied",
+    input: TaskApprovalDecisionInput
+  ) {
+    const snapshot = taskControlSnapshotRef.current;
+    if (
+      !snapshot
+      || snapshot.phase !== "approval"
+      || !snapshot.approval
+      || snapshot.executionId !== input.executionId
+      || snapshot.approval.planId !== input.planId
+    ) {
+      setTaskControlActionError("This approval is stale and was not sent. Review the current plan.");
+      return;
+    }
+    if (pendingTaskControlDecisionRef.current) {
+      return;
+    }
+
+    pendingTaskControlDecisionRef.current = { ...input };
+    setTaskControlDecisionPending(true);
+    setTaskControlActionError("");
 
     try {
-      await api.approveTask();
+      if (decision === "approved") {
+        await api.approveTask(input);
+      } else {
+        await api.denyTask(input);
+      }
     } catch {
-      setTask(createTaskActionFailureView("approve-task"));
+      const pending = pendingTaskControlDecisionRef.current;
+      if (pending?.executionId === input.executionId && pending.planId === input.planId) {
+        pendingTaskControlDecisionRef.current = null;
+        setTaskControlDecisionPending(false);
+        setTaskControlActionError(decision === "approved"
+          ? "Approval request failed. The plan is still waiting for a decision."
+          : "Denial request failed. The plan is still waiting for a decision.");
+      }
     }
   }
 
-  async function denyTask() {
-    transitionPanelState({ type: "close-details" });
+  function rejectUnboundLegacyApproval() {
+    setTask((current) => preserveActiveTaskControlView(
+      current,
+      createTaskStatusView(
+        "failed",
+        "审批请求缺少当前 Task Control 计划绑定，未发送审批决定."
+      )
+    ));
+  }
 
-    try {
-      await api.denyTask();
-    } catch {
-      setTask(createTaskActionFailureView("deny-task"));
+  function recoverTaskControl(action: TaskControlRecoveryAction) {
+    const snapshot = task.taskControl;
+    if (!snapshot) {
+      return;
     }
+
+    if (action === "open_readiness") {
+      setAdvancedSettingsOpen(false);
+      transitionPanelState({ type: "open-details" });
+      return;
+    }
+
+    setAssistantInput(createTaskControlRecoveryDraft(snapshot, action));
+    transitionPanelState({ type: "open-assistant" });
+  }
+
+  function openTaskControlReplay() {
+    setAdvancedSettingsOpen(true);
+    transitionPanelState({ type: "open-details" });
+    void refreshTurnReplay();
   }
 
   async function openPermissionSettings(permission: PermissionSettingsTarget) {
@@ -518,7 +728,10 @@ export default function App() {
       }
       await refreshFirstRunReadiness();
     } catch {
-      setTask(createTaskActionFailureView("open-permission-settings"));
+      setTask((current) => preserveActiveTaskControlView(
+        current,
+        createTaskActionFailureView("open-permission-settings")
+      ));
     }
   }
 
@@ -535,7 +748,10 @@ export default function App() {
     }
 
     if (transition.readyTaskMessage) {
-      setTask(createTaskStatusView("idle", transition.readyTaskMessage));
+      setTask((current) => preserveActiveTaskControlView(
+        current,
+        createTaskStatusView("idle", transition.readyTaskMessage)
+      ));
     }
   }
 
@@ -543,7 +759,10 @@ export default function App() {
     try {
       setAppPolicySettings(await api.setAppPolicy({ bundleId, policy }));
     } catch {
-      setTask(createTaskActionFailureView("set-app-policy"));
+      setTask((current) => preserveActiveTaskControlView(
+        current,
+        createTaskActionFailureView("set-app-policy")
+      ));
     }
   }
 
@@ -552,7 +771,10 @@ export default function App() {
       setAssistantAgentSettings(await api.setAssistantAgentSettings({ mode }));
       await refreshFirstRunReadiness();
     } catch {
-      setTask(createTaskActionFailureView("set-assistant-agent"));
+      setTask((current) => preserveActiveTaskControlView(
+        current,
+        createTaskActionFailureView("set-assistant-agent")
+      ));
     }
   }
 
@@ -562,7 +784,10 @@ export default function App() {
       setFirstRunReadiness(await api.testBackgroundAgent());
       setFirstRunReadinessLoaded(true);
     } catch {
-      setTask(createTaskStatusView("failed", "Background Agent 安全测试失败，请重试."));
+      setTask((current) => preserveActiveTaskControlView(
+        current,
+        createTaskStatusView("failed", "Background Agent 安全测试失败，请重试.")
+      ));
     } finally {
       setFirstRunActionStepId(null);
     }
@@ -574,7 +799,10 @@ export default function App() {
       setFirstRunReadiness(await api.testFinderAutomation());
       setFirstRunReadinessLoaded(true);
     } catch {
-      setTask(createTaskStatusView("failed", "Finder Automation 只读测试失败，请重试."));
+      setTask((current) => preserveActiveTaskControlView(
+        current,
+        createTaskStatusView("failed", "Finder Automation 只读测试失败，请重试.")
+      ));
     } finally {
       setFirstRunActionStepId(null);
     }
@@ -598,7 +826,10 @@ export default function App() {
     try {
       setPlannerProviderSettings(await api.setPlannerProviderSettings({ mode }));
     } catch {
-      setTask(createTaskActionFailureView("set-planner-provider"));
+      setTask((current) => preserveActiveTaskControlView(
+        current,
+        createTaskActionFailureView("set-planner-provider")
+      ));
     }
   }
 
@@ -678,15 +909,31 @@ export default function App() {
       setConversationFeedback("此轮不能安全重试，避免重复 Computer Use。");
       return;
     }
+    if (
+      taskControlSnapshotRef.current
+      && taskControlSnapshotRef.current.phase !== "terminal"
+    ) {
+      setConversationFeedback("先完成或停止当前 Computer Use，再安全重试 Background Agent。");
+      return;
+    }
 
     setConversationAction({ action: "retry", sessionId: session.id, turnId: turn.id });
     setConversationFeedback("");
+    taskControlSnapshotRef.current = undefined;
+    pendingTaskControlDecisionRef.current = null;
+    setTaskControlDecisionPending(false);
+    setTask(createTaskStatusView(
+      "planned",
+      "Retrying the Background Agent only. Computer Use remains disabled."
+    ));
     try {
       const result = await api.retryConversationTurn(request);
       applyConversationHistorySnapshot(result.snapshot);
       setConversationFeedback(result.message);
+      setTask(createConversationRetryTaskView(result));
     } catch {
       setConversationFeedback("安全重试失败，请稍后再试。");
+      setTask(createTaskStatusView("failed", "Background Agent 安全重试失败。"));
     } finally {
       setConversationAction(null);
     }
@@ -696,7 +943,9 @@ export default function App() {
     event?.preventDefault();
     const transition = createAssistantInputSubmissionTransition(
       assistantInput,
-      assistantInputSubmitting || conversationAction?.action === "retry"
+      assistantInputSubmitting
+        || conversationAction?.action === "retry"
+        || Boolean(task.taskControl && task.taskControl.phase !== "terminal")
     );
 
     if (transition.type === "blocked") {
@@ -709,8 +958,10 @@ export default function App() {
       setAssistantConversation((messages) => appendAssistantConversationSubmission(messages, transition.command));
     }
     setAssistantInputSubmitting(true);
+    taskStopPendingRef.current = false;
+    setTaskStopPending(false);
     transitionPanelState({ type: transition.panelAction });
-    setTask(transition.task);
+    setTask((current) => preserveActiveTaskControlView(current, transition.task));
     setAssistantInput("");
 
     try {
@@ -725,7 +976,10 @@ export default function App() {
       } else {
         await refreshConversationHistory();
       }
-      setTask(createAssistantSubmissionFailureTaskView());
+      setTask((current) => preserveActiveTaskControlView(
+        current,
+        createAssistantSubmissionFailureTaskView()
+      ));
     } finally {
       setAssistantInputSubmitting(false);
     }
@@ -783,7 +1037,9 @@ export default function App() {
     const dragTransition = move.panelTransition;
 
     if (dragTransition) {
-      if (dragTransition.resetTaskBubble) setTask(createTaskStatusView("idle"));
+      if (dragTransition.resetTaskBubble) {
+        setTask((current) => preserveActiveTaskControlView(current, createTaskStatusView("idle")));
+      }
       if (dragTransition.clearReplayRecords) setReplayRecords([]);
       transitionPanelState(dragTransition.panelAction);
     }
@@ -817,7 +1073,9 @@ export default function App() {
 
     suppressNextPetClickRef.current = transition.nextSuppressNextClick;
 
-    if (transition.resetTaskBubble) setTask(createTaskStatusView("idle"));
+    if (transition.resetTaskBubble) {
+      setTask((current) => preserveActiveTaskControlView(current, createTaskStatusView("idle")));
+    }
     if (transition.clearReplayRecords) setReplayRecords([]);
     if (transition.panelAction) transitionPanelState(transition.panelAction);
   }
@@ -827,7 +1085,7 @@ export default function App() {
     transitionPanelState({ type: "toggle-details" });
   }
 
-  const conversationRetrying = conversationAction?.action === "retry";
+  const activeTaskControl = Boolean(task.taskControl && task.taskControl.phase !== "terminal");
   const {
     assistantInputPanel,
     panelVisibility,
@@ -856,6 +1114,20 @@ export default function App() {
     api.setWindowMode(panelVisibility.showPanel ? "expanded" : "compact");
   }, [api, panelVisibility.showPanel]);
 
+  const taskControlCard = task.taskControl ? (
+    <TaskControlCard
+      actionError={taskControlActionError}
+      approvalDecisionPending={taskControlDecisionPending}
+      onApprove={(input) => void approveTask(input)}
+      onDeny={(input) => void denyTask(input)}
+      onOpenReplay={openTaskControlReplay}
+      onRecover={recoverTaskControl}
+      onStop={() => void stopCurrentTurn()}
+      snapshot={task.taskControl}
+      stopPending={taskStopPending}
+    />
+  ) : null;
+
   return (
     <main
       className={`pet-stage status-${task.status}${panelVisibility.showPanel ? " panel-open" : ""}`}
@@ -873,11 +1145,12 @@ export default function App() {
         >
           {detailsOpen ? (
             <>
+              {taskControlCard}
               <UserDashboardPanel
                 appPolicySettings={appPolicySettings}
                 desktopSessionDiagnostics={desktopSessionDiagnostics}
-                onApprove={() => void approveTask()}
-                onDeny={() => void denyTask()}
+                onApprove={rejectUnboundLegacyApproval}
+                onDeny={rejectUnboundLegacyApproval}
                 onRefresh={refreshDashboardStatus}
                 onStop={() => void stopCurrentTurn()}
                 permissions={permissions}
@@ -1044,6 +1317,7 @@ export default function App() {
             </>
           ) : permissionOnboardingOpen ? (
             <>
+              {taskControlCard}
               <p>需要授权</p>
               <div className="permissions-panel" aria-label="缺失权限">
                 <div className="permissions-heading">
@@ -1078,6 +1352,7 @@ export default function App() {
               className="assistant-input-panel"
               aria-label="skfiy assistant input"
             >
+              {taskControlCard}
               <ConversationAssistantHeader
                 action={conversationAction}
                 activeSession={activeConversationSession}
@@ -1143,16 +1418,30 @@ export default function App() {
                 value={assistantInput}
                 placeholder="Ask skfiy..."
                 rows={3}
-                disabled={assistantInputSubmitting || conversationRetrying}
+                disabled={assistantInputSubmitting || conversationRetrying || activeTaskControl}
                 onChange={(event) => setAssistantInput(event.currentTarget.value)}
                 onKeyDown={submitAssistantInputFromKeyboard}
               />
               <div className="assistant-input-actions">
                 <span>{conversationRetrying ? "安全重试中" : assistantInputPanel.statusLabel}</span>
+                {(assistantInputSubmitting || conversationRetrying) && !activeTaskControl ? (
+                  <button
+                    className="assistant-turn-stop"
+                    type="button"
+                    aria-label={taskStopPending
+                      ? "Stopping Background Agent turn"
+                      : "Stop Background Agent turn"}
+                    disabled={taskStopPending}
+                    onClick={() => void stopCurrentTurn()}
+                  >
+                    <CirclePause size={13} aria-hidden="true" />
+                    <span>{taskStopPending ? "Stopping…" : "Stop"}</span>
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   aria-label="发送给 skfiy"
-                  disabled={assistantInputPanel.submitDisabled}
+                  disabled={assistantInputPanel.submitDisabled || activeTaskControl}
                   onClick={() => void submitAssistantInput()}
                 >
                   <Play size={13} aria-hidden="true" />
@@ -1160,6 +1449,8 @@ export default function App() {
                 </button>
               </div>
             </div>
+          ) : task.taskControl ? (
+            taskControlCard
           ) : task.status === "approval_required" ? (
             <>
               <p>{task.message}</p>
@@ -1167,11 +1458,11 @@ export default function App() {
                 <FinderPlanPreviewSummary preview={task.finderPlanPreview} />
               ) : null}
               <div className="approval-actions">
-                <button type="button" aria-label="确认" onClick={approveTask}>
+                <button type="button" aria-label="确认" onClick={rejectUnboundLegacyApproval}>
                   <Play size={14} aria-hidden="true" />
                   <span>确认</span>
                 </button>
-                <button type="button" aria-label="拒绝" onClick={denyTask}>
+                <button type="button" aria-label="拒绝" onClick={rejectUnboundLegacyApproval}>
                   <CirclePause size={14} aria-hidden="true" />
                   <span>拒绝</span>
                 </button>

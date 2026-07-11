@@ -1175,11 +1175,13 @@ describe("DashboardApp", () => {
     expect(within(activity).queryByText("planner-secret")).not.toBeInTheDocument();
   });
 
-  it("shows route confirmation distinctly in the Activity approval queue", async () => {
+  it("shows route confirmation as recovery attention without a pending approval", async () => {
     render(<DashboardApp loadSnapshot={vi.fn(async () => ({
       ...snapshot,
       currentTurn: {
         state: "needs_confirmation",
+        approvalRequired: false,
+        approvalWasRequired: true,
         approvalState: "required",
         targetRoute: { kind: "finder", bundleId: "com.apple.finder" },
         latestMessage: "Confirm before organizing Finder."
@@ -1187,12 +1189,12 @@ describe("DashboardApp", () => {
     }))} />);
 
     const activity = await screen.findByRole("region", { name: "Activity" });
-    const details = within(activity).getByRole("list", { name: "Approval queue details" });
-    expect(within(activity).getByText("Review pending route confirmation and browser access requests.")).toBeInTheDocument();
-    expect(within(activity).getByText("1 pending")).toBeInTheDocument();
-    expect(within(details).getByText("Route confirmation")).toBeInTheDocument();
-    expect(within(details).getByText("Confirm before organizing Finder.")).toBeInTheDocument();
-    expect(within(details).queryByText("Computer Use approval")).not.toBeInTheDocument();
+    expect(within(activity).getByRole("heading", { name: "Approvals" })).toBeInTheDocument();
+    expect(within(activity).getByText("No pending local approvals.")).toBeInTheDocument();
+    expect(within(activity).queryByRole("list", { name: "Approval queue details" })).not.toBeInTheDocument();
+    expect(within(activity).getByRole("heading", { name: "Confirm route" })).toBeInTheDocument();
+    expect(within(activity).getAllByText("Confirm before organizing Finder.").length).toBeGreaterThan(0);
+    expect(within(activity).queryByText("Computer Use approval")).not.toBeInTheDocument();
   });
 
   it("shows runtime snapshot freshness and latest replay details in Activity without screenshot paths", async () => {

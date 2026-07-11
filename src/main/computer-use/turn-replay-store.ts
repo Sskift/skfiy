@@ -11,12 +11,18 @@ import {
   readRouteOutcome,
   type RouteOutcome
 } from "../../shared/route-outcome.js";
+import {
+  cloneTaskControlSnapshot,
+  type TaskControlSnapshot
+} from "../../shared/task-control.js";
 
 export type TurnReplayTaskStatus =
   | "idle"
   | "planned"
+  | "waiting"
   | "observing"
   | "executing"
+  | "verifying"
   | "approval_required"
   | "needs_confirmation"
   | "needs_clarification"
@@ -38,6 +44,7 @@ export interface TurnReplayTaskEvent {
   denialKind?: string;
   policyKind?: string;
   routeOutcome?: RouteOutcome;
+  taskControl?: TaskControlSnapshot;
   stopTurnBehavior?: TurnReplayStopTurnBehavior;
 }
 
@@ -127,7 +134,7 @@ export function createTurnReplayStore(options: TurnReplayStoreOptions = {}) {
     return {
       transcript,
       routeOutcome: createReplayRouteOutcome(transcript, timeline),
-      timeline: timeline.map((event) => ({ ...event }))
+      timeline: timeline.map(sanitizeTurnReplayTaskEvent)
     };
   }
 }
@@ -140,7 +147,8 @@ function createReplayTranscript(
   const finalStatus = timeline.at(-1)?.status;
 
   if (
-    finalStatus === "failed"
+    finalStatus === "completed"
+    || finalStatus === "failed"
     || finalStatus === "denied"
     || finalStatus === "blocked"
     || finalStatus === "cancelled"
@@ -197,12 +205,13 @@ function createReplayRouteOutcome(
 }
 
 function sanitizeTurnReplayTaskEvent(event: TurnReplayTaskEvent): TurnReplayTaskEvent {
-  const { routeOutcome, ...eventWithoutRouteOutcome } = event;
+  const { routeOutcome, taskControl, ...eventWithoutStructuredPayloads } = event;
   const sanitizedRouteOutcome = sanitizeTurnReplayRouteOutcome(routeOutcome);
 
   return {
-    ...eventWithoutRouteOutcome,
-    ...(sanitizedRouteOutcome ? { routeOutcome: sanitizedRouteOutcome } : {})
+    ...eventWithoutStructuredPayloads,
+    ...(sanitizedRouteOutcome ? { routeOutcome: sanitizedRouteOutcome } : {}),
+    ...(taskControl ? { taskControl: cloneTaskControlSnapshot(taskControl) } : {})
   };
 }
 
@@ -249,7 +258,7 @@ function readSanitizedTurnReplayRouteOutcomeString(value: unknown): string | und
 
 function readRouteStateFromTranscriptOutcome(outcome: TurnTranscriptOutcome): string {
   if (outcome === "verification_failed") {
-    return "needs_confirmation";
+    return "failed";
   }
 
   return outcome;

@@ -556,7 +556,7 @@ async function approvePendingFinderTasks(cdp, options, sendCdp) {
     approvedEventCount = cdp.events.length;
     approvalAttempts += 1;
     await sendCdp("Runtime.evaluate", {
-      expression: "window.skfiy.approveTask()",
+      expression: "window.skfiy.getTaskControl().then((task) => { if (!task?.approval) throw new Error('Finder smoke approval is not plan-bound.'); return window.skfiy.approveTask({ executionId: task.executionId, planId: task.approval.planId }); })",
       awaitPromise: false,
       returnByValue: true
     }, `Finder approveTask ${approvalAttempts}`);

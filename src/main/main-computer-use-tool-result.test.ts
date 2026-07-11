@@ -41,6 +41,35 @@ describe("main Computer Use tool result helpers", () => {
       }
     });
 
+    expect(createToolResultFromTaskEvent({
+      type: "action_verified",
+      actionType: "command_completion",
+      status: "needs_user_confirmation",
+      reason: "Completion marker was not observed."
+    } as ComputerUseTaskEvent)).toEqual({
+      status: "failed",
+      summary: "Completion marker was not observed.",
+      evidence: {
+        summary: "Computer Use verification stopped for explicit user confirmation."
+      }
+    });
+
+    expect(createToolResultFromTaskEvent({
+      type: "approval_required",
+      command: "unsupported instruction",
+      risk: {
+        level: "blocked",
+        reason: "Terminal input is not an executable supported command.",
+        requiresApproval: true
+      }
+    } as ComputerUseTaskEvent)).toEqual({
+      status: "blocked",
+      summary: "Terminal input is not an executable supported command.",
+      evidence: {
+        summary: "Computer Use route was blocked before execution."
+      }
+    });
+
     expect(createToolResultFromTaskEvent({ type: "observing", message: "Watching" } as ComputerUseTaskEvent))
       .toBeUndefined();
   });

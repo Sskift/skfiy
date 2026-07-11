@@ -18,6 +18,7 @@ import type {
   TaskEvent
 } from "./app-types";
 import type { PetAtlasManifest } from "./pet-atlas";
+import type { TaskControlSnapshot } from "../shared/task-control";
 
 let emitTaskEvent: (event: TaskEvent) => void;
 let emitStopTurnHotkey: () => void;
@@ -161,6 +162,58 @@ function createConversationTurnFixture({
   };
 }
 
+function createTaskControlFixture(
+  overrides: Partial<TaskControlSnapshot> = {}
+): TaskControlSnapshot {
+  return {
+    schemaVersion: 1,
+    executionId: "execution-1",
+    phase: "executing",
+    status: "executing",
+    message: "Running the approved action.",
+    plan: {
+      planId: "plan-1",
+      route: "ghostty",
+      appName: "Ghostty",
+      target: "skfiy-shell",
+      risk: {
+        level: "medium",
+        reason: "This command can change local state.",
+        requiresApproval: true
+      },
+      approvalRequired: true,
+      expectedVerification: "Confirm the bounded command result.",
+      mutating: true
+    },
+    sideEffectState: "possible",
+    replayAvailable: false,
+    recoveryActions: [],
+    ...overrides
+  };
+}
+
+function createTaskControlApprovalFixture({
+  finderPlanPreview,
+  gate = "action-plan"
+}: {
+  finderPlanPreview?: NonNullable<TaskControlSnapshot["approval"]>["finderPlanPreview"];
+  gate?: NonNullable<TaskControlSnapshot["approval"]>["gate"];
+} = {}): TaskControlSnapshot {
+  const snapshot = createTaskControlFixture({
+    phase: "approval",
+    status: "approval_required",
+    sideEffectState: "none"
+  });
+  return {
+    ...snapshot,
+    approval: {
+      gate,
+      planId: gate === "finder-plan" ? `${snapshot.plan.planId}:finder-1` : snapshot.plan.planId,
+      ...(finderPlanPreview ? { finderPlanPreview } : {})
+    }
+  };
+}
+
 beforeEach(() => {
   emitTaskEvent = () => undefined;
   emitStopTurnHotkey = () => undefined;
@@ -300,6 +353,7 @@ beforeEach(() => {
         message: "Conversation history is unavailable.",
         snapshot: createEmptyConversationHistorySnapshot()
       }),
+    getTaskControl: vi.fn<DesktopApi["getTaskControl"]>().mockResolvedValue(null),
     getTurnReplay: vi.fn<DesktopApi["getTurnReplay"]>().mockResolvedValue(null),
     getAutomationMonitors: vi.fn<DesktopApi["getAutomationMonitors"]>().mockResolvedValue({
       schemaVersion: 1,
@@ -386,6 +440,262 @@ afterEach(() => {
 });
 
 describe("App", () => {
+  it("hydrates Task Control after a renderer refresh", async () => {
+    const api = window.skfiy as DesktopApi & {
+      getTaskControl: () => Promise<TaskControlSnapshot | null>;
+    };
+    api.getTaskControl = vi.fn().mockResolvedValue(createTaskControlFixture({
+      phase: "waiting",
+      status: "waiting",
+      sideEffectState: "none"
+    }));
+
+    render(<App />);
+
+    const card = await screen.findByLabelText("Computer Use task control");
+    expect(card).toHaveAttribute("data-phase", "waiting");
+    expect(card).toHaveTextContent("Ghostty");
+    expect(api.getTaskControl).toHaveBeenCalledTimes(1);
+  });
+
+  it("hydrates the bound Finder preview before enabling its decision controls", async () => {
+    const finderPlanPreview = {
+      rootPath: "/Users/tester/Private/Downloads",
+      operationCount: 2,
+      destructiveOperationCount: 0,
+      createFolders: ["Images"],
+      moveFiles: [{
+        from: "/Users/tester/Private/Downloads/photo.png",
+        to: "/Users/tester/Private/Downloads/Images/photo.png"
+      }]
+    };
+    const snapshot = createTaskControlApprovalFixture({
+      gate: "finder-plan",
+      finderPlanPreview
+    });
+    snapshot.plan = {
+      ...snapshot.plan,
+      route: "finder",
+      appName: "Finder",
+      target: "Selected Finder folder"
+    };
+    const api = window.skfiy as DesktopApi;
+    api.getTaskControl = vi.fn().mockResolvedValue(snapshot);
+
+    render(<App />);
+
+    expect(await screen.findByLabelText("Finder plan preview")).toHaveTextContent(
+      "photo.png -> Images/photo.png"
+    );
+    expect(screen.getByRole("button", { name: "Approve task plan" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Approve task plan" }));
+    expect(api.approveTask).toHaveBeenCalledWith({
+      executionId: snapshot.executionId,
+      planId: snapshot.approval?.planId
+    });
+  });
+
+  it("does not let a late hydration response replace a newer task event", async () => {
+    let resolveHydration: (snapshot: TaskControlSnapshot | null) => void = () => undefined;
+    const api = window.skfiy as DesktopApi;
+    api.getTaskControl = vi.fn(() => new Promise<TaskControlSnapshot | null>((resolve) => {
+      resolveHydration = resolve;
+    }));
+
+    render(<App />);
+    act(() => emitTaskEvent({ status: "completed", message: "Newer task event" }));
+    await act(async () => resolveHydration(createTaskControlFixture()));
+
+    expect(screen.getByText("Newer task event")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Computer Use task control")).not.toBeInTheDocument();
+  });
+
+  it("waits for an authoritative Task Control event before showing a stopped result", async () => {
+    render(<App />);
+
+    act(() => emitTaskEvent({
+      status: "executing",
+      message: "Running the approved action.",
+      taskControl: createTaskControlFixture()
+    } as TaskEvent));
+    fireEvent.click(screen.getByRole("button", { name: "Stop task" }));
+
+    expect((window.skfiy as DesktopApi).stopTask).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("Computer Use task control")).toHaveAttribute(
+      "data-status",
+      "executing"
+    );
+    expect(screen.queryByText("cancelled")).not.toBeInTheDocument();
+
+    act(() => emitTaskEvent({
+      status: "cancelled",
+      message: "Task stopped. Dispatched or completed actions, if any, were not undone.",
+      taskControl: createTaskControlFixture({
+        phase: "terminal",
+        status: "cancelled",
+        outcome: "cancelled",
+        message: "Task stopped. Dispatched or completed actions, if any, were not undone.",
+        replayAvailable: true
+      })
+    } as TaskEvent));
+
+    expect(screen.getByLabelText("Computer Use task control")).toHaveAttribute(
+      "data-status",
+      "cancelled"
+    );
+    expect(screen.getByLabelText("Task Control completion summary")).toHaveTextContent(
+      /were not undone/
+    );
+  });
+
+  it("keeps a plan-bound approval visible when the approval request fails", async () => {
+    const api = window.skfiy as DesktopApi;
+    api.approveTask = vi.fn().mockRejectedValue(new Error("approval IPC failed"));
+    render(<App />);
+
+    act(() => emitTaskEvent({
+      status: "approval_required",
+      message: "Review this plan.",
+      taskControl: createTaskControlApprovalFixture()
+    } as TaskEvent));
+    fireEvent.click(screen.getByRole("button", { name: "Approve task plan" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Approval request failed");
+    expect(screen.getByLabelText("Computer Use task control")).toHaveAttribute(
+      "data-status",
+      "approval_required"
+    );
+  });
+
+  it("keeps active Task Control authoritative when an unrelated raw failure arrives", () => {
+    const snapshot = createTaskControlApprovalFixture();
+    render(<App />);
+
+    act(() => emitTaskEvent({
+      status: "approval_required",
+      message: "Review this plan.",
+      taskControl: snapshot
+    } as TaskEvent));
+    act(() => emitTaskEvent({
+      status: "failed",
+      message: "A settings readiness check failed."
+    }));
+
+    const card = screen.getByLabelText("Computer Use task control");
+    expect(card).toHaveAttribute("data-status", "approval_required");
+    expect(card).toHaveTextContent("Running the approved action.");
+    expect(screen.getByRole("button", { name: "Approve task plan" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Stop task" })).toBeEnabled();
+    expect(screen.queryByText("A settings readiness check failed.")).not.toBeInTheDocument();
+  });
+
+  it("serializes plan decisions and sends the exact displayed binding", async () => {
+    let finishApproval: (() => void) | undefined;
+    const api = window.skfiy as DesktopApi;
+    api.approveTask = vi.fn(() => new Promise<void>((resolve) => {
+      finishApproval = resolve;
+    }));
+    const snapshot = createTaskControlApprovalFixture();
+    render(<App />);
+
+    act(() => emitTaskEvent({
+      status: "approval_required",
+      message: "Review this plan.",
+      taskControl: snapshot
+    } as TaskEvent));
+    const approve = screen.getByRole("button", { name: "Approve task plan" });
+    const deny = screen.getByRole("button", { name: "Deny task plan" });
+    act(() => {
+      approve.click();
+      approve.click();
+      deny.click();
+    });
+
+    expect(api.approveTask).toHaveBeenCalledTimes(1);
+    expect(api.approveTask).toHaveBeenCalledWith({
+      executionId: snapshot.executionId,
+      planId: snapshot.approval?.planId
+    });
+    expect(api.denyTask).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Task Control actions")).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("button", { name: "Approve task plan" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Deny task plan" })).toBeDisabled();
+
+    await act(async () => finishApproval?.());
+  });
+
+  it("rejects a stale approval click after a newer bound snapshot arrives", () => {
+    const api = window.skfiy as DesktopApi;
+    const first = createTaskControlApprovalFixture();
+    const second = createTaskControlApprovalFixture();
+    second.executionId = "execution-2";
+    second.plan = { ...second.plan, planId: "plan-2", target: "new-target" };
+    second.approval = { gate: "action-plan", planId: "plan-2" };
+    render(<App />);
+
+    act(() => emitTaskEvent({
+      status: "approval_required",
+      taskControl: first
+    } as TaskEvent));
+    const staleApprove = screen.getByRole("button", { name: "Approve task plan" });
+
+    act(() => {
+      emitTaskEvent({ status: "approval_required", taskControl: second } as TaskEvent);
+      staleApprove.click();
+    });
+
+    expect(api.approveTask).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("This approval is stale and was not sent");
+    expect(screen.getByLabelText("Computer Use task control")).toHaveTextContent("new-target");
+  });
+
+  it("opens recovery as a safe draft without replaying the mutation", () => {
+    render(<App />);
+
+    act(() => emitTaskEvent({
+      status: "failed",
+      message: "Verification did not pass.",
+      taskControl: createTaskControlFixture({
+        phase: "terminal",
+        status: "failed",
+        outcome: "failed",
+        message: "Verification did not pass.",
+        replayAvailable: true,
+        recoveryActions: ["retry_verification", "revise_plan", "open_readiness"]
+      })
+    } as TaskEvent));
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry verification" }));
+
+    expect(screen.getByRole("textbox", { name: /ask skfiy/i })).toHaveValue(
+      "Retry verification only for Ghostty (skfiy-shell). Do not repeat any mutation."
+    );
+    expect((window.skfiy as DesktopApi).runCommand).not.toHaveBeenCalled();
+  });
+
+  it("opens the existing detailed replay surface from a terminal Task Control card", async () => {
+    render(<App />);
+
+    act(() => emitTaskEvent({
+      status: "completed",
+      message: "Task completed and verified.",
+      taskControl: createTaskControlFixture({
+        phase: "terminal",
+        status: "completed",
+        outcome: "completed",
+        message: "Task completed and verified.",
+        sideEffectState: "occurred",
+        replayAvailable: true
+      })
+    } as TaskEvent));
+
+    fireEvent.click(screen.getByRole("button", { name: "Open task replay" }));
+
+    expect(screen.getByLabelText("skfiy settings")).toBeInTheDocument();
+    expect(await screen.findByLabelText("本地回放")).toBeInTheDocument();
+    expect((window.skfiy as DesktopApi).getTurnReplay).toHaveBeenCalled();
+  });
+
   it("starts as a Codex-style pet overlay with controls tucked away", () => {
     render(<App />);
 
@@ -761,6 +1071,10 @@ describe("App", () => {
     expect(screen.getByRole("textbox", { name: "Ask skfiy" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "发送给 skfiy" })).toBeDisabled();
     expect(screen.getByText("安全重试中")).toBeInTheDocument();
+    const retryStop = screen.getByRole("button", { name: "Stop Background Agent turn" });
+    expect(retryStop).toBeEnabled();
+    fireEvent.click(retryStop);
+    await waitFor(() => expect(api.stopTask).toHaveBeenCalledTimes(1));
     expect(api.runCommand).not.toHaveBeenCalled();
 
     await act(async () => {
@@ -1475,8 +1789,10 @@ describe("App", () => {
     expect(pet).toHaveAttribute("data-atlas-state", "idle");
 
     const cases: Array<[TaskEvent["status"], string, string, string]> = [
+      ["waiting", "Waiting", "Waiting for adapter readiness", "waiting"],
       ["observing", "Observing", "Reading the screen", "review"],
       ["executing", "Executing", "Typing in Ghostty", "running"],
+      ["verifying", "Verifying", "Checking the requested result", "review"],
       ["approval_required", "Approval required", "Needs a human check", "waiting"],
       ["needs_confirmation", "Needs confirmation", "Verification failed", "waiting"],
       ["needs_clarification", "Needs clarification", "Clarify the target app", "waiting"],
@@ -1592,7 +1908,68 @@ describe("App", () => {
     expect(screen.getByLabelText(/skfiy assistant input/i)).toBeInTheDocument();
     expect(screen.getByText("Background Agent 正在回复...")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "发送给 skfiy" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Stop Background Agent turn" })).toBeEnabled();
 
+    act(() => resolveRunCommand?.());
+  });
+
+  it("serializes duplicate provider Stop clicks beside the composer", async () => {
+    const api = window.skfiy as DesktopApi;
+    let resolveRunCommand: (() => void) | undefined;
+    api.runCommand = vi.fn<DesktopApi["runCommand"]>().mockImplementation(
+      () => new Promise<void>((resolve) => {
+        resolveRunCommand = resolve;
+      })
+    );
+    api.stopTask = vi.fn<DesktopApi["stopTask"]>().mockImplementation(
+      () => new Promise<void>(() => undefined)
+    );
+    render(<App />);
+
+    fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
+    fireEvent.change(screen.getByRole("textbox", { name: /ask skfiy/i }), {
+      target: { value: "请先分析这个任务" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "发送给 skfiy" }));
+    const stop = await screen.findByRole("button", { name: "Stop Background Agent turn" });
+    act(() => {
+      stop.click();
+      stop.click();
+    });
+
+    expect(api.stopTask).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Stopping Background Agent turn" })).toBeDisabled();
+    expect(screen.getByRole("status", { name: /task status/i })).toHaveTextContent("Planned");
+    act(() => resolveRunCommand?.());
+  });
+
+  it("uses only the authoritative Task Control Stop after a provider turn enters Computer Use", async () => {
+    const api = window.skfiy as DesktopApi;
+    let resolveRunCommand: (() => void) | undefined;
+    api.runCommand = vi.fn<DesktopApi["runCommand"]>().mockImplementation(
+      () => new Promise<void>((resolve) => {
+        resolveRunCommand = resolve;
+      })
+    );
+    render(<App />);
+
+    fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
+    fireEvent.change(screen.getByRole("textbox", { name: /ask skfiy/i }), {
+      target: { value: "请在 Ghostty 执行任务" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "发送给 skfiy" }));
+    expect(await screen.findByRole("button", { name: "Stop Background Agent turn" })).toBeEnabled();
+
+    act(() => emitTaskEvent({
+      status: "approval_required",
+      taskControl: createTaskControlApprovalFixture()
+    } as TaskEvent));
+    fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
+
+    expect(screen.getByRole("button", { name: "Stop task" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Stop Background Agent turn" }))
+      .not.toBeInTheDocument();
+    expect(screen.getAllByText("Stop")).toHaveLength(1);
     act(() => resolveRunCommand?.());
   });
 
@@ -1844,16 +2221,40 @@ describe("App", () => {
     expect(screen.getByText("任务已停止.")).toBeInTheDocument();
   });
 
-  it("exposes approval controls when a command is waiting for approval", () => {
+  it("keeps legacy approval visible but refuses to send an unbound decision", () => {
     render(<App />);
 
     act(() => emitTaskEvent({ status: "approval_required", message: "Needs a human check" }));
     fireEvent.click(screen.getByRole("button", { name: "确认" }));
-    fireEvent.click(screen.getByRole("button", { name: "拒绝" }));
 
     const api = window.skfiy as DesktopApi;
-    expect(api.approveTask).toHaveBeenCalledTimes(1);
-    expect(api.denyTask).toHaveBeenCalledTimes(1);
+    expect(api.approveTask).not.toHaveBeenCalled();
+    expect(api.denyTask).not.toHaveBeenCalled();
+    expect(screen.getByText("审批请求缺少当前 Task Control 计划绑定，未发送审批决定.")).toBeInTheDocument();
+  });
+
+  it("blocks a second prompt while an active Task Control approval stays visible", () => {
+    const api = window.skfiy as DesktopApi;
+    render(<App />);
+    fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
+    const snapshot = createTaskControlApprovalFixture();
+
+    act(() => emitTaskEvent({
+      status: "approval_required",
+      message: "Review this plan.",
+      taskControl: snapshot
+    } as TaskEvent));
+    fireEvent.click(screen.getByLabelText(/skfiy codex-style pet/i));
+
+    const input = screen.getByRole("textbox", { name: /ask skfiy/i });
+    expect(input).toBeDisabled();
+    expect(screen.getByRole("button", { name: "发送给 skfiy" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "发送给 skfiy" }));
+    expect(api.runCommand).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Computer Use task control")).toHaveAttribute(
+      "data-status",
+      "approval_required"
+    );
   });
 
   it("shows Finder plan preview details inside the approval panel", () => {

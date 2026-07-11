@@ -13,6 +13,11 @@ const finderRoute: ExecutableCommandRoute = {
   bundleId: "com.apple.finder"
 };
 
+const chromeRoute: ExecutableCommandRoute = {
+  kind: "chrome",
+  bundleId: "com.google.Chrome"
+};
+
 const planPreview: FinderPlanPreview = {
   rootPath: "/tmp/skfiy-fixture",
   operationCount: 1,
@@ -22,9 +27,39 @@ const planPreview: FinderPlanPreview = {
 };
 
 describe("createComputerUseTaskEventDispatch", () => {
+  it("projects a started route into an explicit waiting phase", () => {
+    const dispatch = createComputerUseTaskEventDispatch({
+      actionApproved: false,
+      command: "run pwd in Ghostty",
+      event: {
+        type: "started",
+        command: "pwd",
+        risk: {
+          level: "low",
+          reason: "Read-only terminal command.",
+          requiresApproval: false
+        }
+      },
+      mode: "active",
+      finderPlanApproved: false,
+      route: ghosttyRoute
+    });
+
+    expect(dispatch).toMatchObject({
+      taskStatus: {
+        status: "waiting",
+        message: "Risk low: Read-only terminal command.",
+        replayReset: true,
+        route: "ghostty"
+      },
+      toolResult: undefined
+    });
+    expect(dispatch.approvalRequest).toBeUndefined();
+  });
+
   it("turns unapproved risk events into approval requests and route-aware task status", () => {
     const dispatch = createComputerUseTaskEventDispatch({
-      approved: false,
+      actionApproved: false,
       command: "run pwd in Ghostty",
       event: {
         type: "approval_required",
@@ -36,14 +71,14 @@ describe("createComputerUseTaskEventDispatch", () => {
         }
       },
       mode: "active",
-      planApproved: false,
+      finderPlanApproved: false,
       route: ghosttyRoute
     });
 
     expect(dispatch).toMatchObject({
       approvalRequest: {
         command: "pwd",
-        planApproved: false,
+        gate: "action-plan",
         reason: "Terminal command needs approval."
       },
       taskStatus: {
@@ -62,9 +97,39 @@ describe("createComputerUseTaskEventDispatch", () => {
     });
   });
 
+  it("keeps replayed approval-risk evidence executing after the bound plan was approved", () => {
+    const dispatch = createComputerUseTaskEventDispatch({
+      actionApproved: true,
+      command: "run mkdir fixture in Ghostty",
+      event: {
+        type: "approval_required",
+        command: "mkdir fixture",
+        risk: {
+          level: "medium",
+          reason: "Terminal command needs approval.",
+          requiresApproval: true
+        }
+      },
+      finderPlanApproved: false,
+      mode: "active",
+      route: ghosttyRoute
+    });
+
+    expect(dispatch.approvalRequest).toBeUndefined();
+    expect(dispatch.taskStatus).toMatchObject({
+      status: "executing",
+      message: "Approval satisfied (medium): Terminal command needs approval.",
+      route: "ghostty",
+      routeOutcome: {
+        kind: "running",
+        value: "executing"
+      }
+    });
+  });
+
   it("keeps Finder plan confirmation distinct from initial Computer Use approval", () => {
     const dispatch = createComputerUseTaskEventDispatch({
-      approved: true,
+      actionApproved: true,
       command: "整理 Finder 测试文件夹 /tmp/skfiy-fixture",
       event: {
         type: "plan_confirmation_required",
@@ -73,13 +138,13 @@ describe("createComputerUseTaskEventDispatch", () => {
         reason: "Confirm moving 1 file."
       },
       mode: "active",
-      planApproved: false,
+      finderPlanApproved: false,
       route: finderRoute
     });
 
     expect(dispatch.approvalRequest).toEqual({
       command: "整理 Finder 测试文件夹 /tmp/skfiy-fixture",
-      planApproved: true,
+      gate: "finder-plan",
       approvedPlanPreview: planPreview,
       reason: "Confirm moving 1 file."
     });
@@ -93,9 +158,72 @@ describe("createComputerUseTaskEventDispatch", () => {
     expect(dispatch.toolResult).toBeUndefined();
   });
 
+  it("turns blocked-risk approval events into one blocked terminal result without pending approval", () => {
+    const dispatch = createComputerUseTaskEventDispatch({
+      actionApproved: false,
+      command: "run an unsupported instruction in Ghostty",
+      event: {
+        type: "approval_required",
+        command: "unsupported instruction",
+        risk: {
+          level: "blocked",
+          reason: "Terminal input is not an executable supported command.",
+          requiresApproval: true
+        }
+      },
+      mode: "active",
+      finderPlanApproved: false,
+      route: ghosttyRoute
+    });
+
+    expect(dispatch.approvalRequest).toBeUndefined();
+    expect(dispatch.taskStatus).toMatchObject({
+      status: "blocked",
+      message: "Terminal input is not an executable supported command.",
+      command: "unsupported instruction",
+      route: "ghostty",
+      routeOutcome: {
+        kind: "blocked",
+        value: "blocked",
+        routeLabel: "ghostty"
+      }
+    });
+    expect(dispatch.toolResult).toEqual({
+      status: "blocked",
+      summary: "Terminal input is not an executable supported command.",
+      evidence: {
+        summary: "Computer Use route was blocked before execution."
+      }
+    });
+  });
+
+  it("projects successful verification evidence through an explicit verifying phase", () => {
+    const dispatch = createComputerUseTaskEventDispatch({
+      actionApproved: true,
+      command: "run pwd in Ghostty",
+      event: {
+        type: "action_verified",
+        actionType: "press_key",
+        status: "passed",
+        message: "press_key helper result accepted."
+      },
+      mode: "active",
+      finderPlanApproved: true,
+      route: ghosttyRoute
+    });
+
+    expect(dispatch.approvalRequest).toBeUndefined();
+    expect(dispatch.toolResult).toBeUndefined();
+    expect(dispatch.taskStatus).toMatchObject({
+      status: "verifying",
+      message: "Verified press_key: press_key helper result accepted.",
+      route: "ghostty"
+    });
+  });
+
   it("returns terminal tool results for completed orchestration events", () => {
     const dispatch = createComputerUseTaskEventDispatch({
-      approved: true,
+      actionApproved: true,
       command: "run pwd in Ghostty",
       event: {
         type: "completed",
@@ -103,7 +231,7 @@ describe("createComputerUseTaskEventDispatch", () => {
         summary: "pwd completed."
       },
       mode: "quiet",
-      planApproved: true,
+      finderPlanApproved: true,
       route: ghosttyRoute
     });
 
@@ -128,24 +256,24 @@ describe("createComputerUseTaskEventDispatch", () => {
     });
   });
 
-  it("returns failed tool results for verification failures without requesting approval", () => {
+  it("keeps non-resumable verification failures terminal and failed on both projections", () => {
     const dispatch = createComputerUseTaskEventDispatch({
-      approved: true,
+      actionApproved: true,
       command: "run pwd in Ghostty",
       event: {
         type: "verification_failed",
-        stage: "permissions",
-        reason: "Accessibility is denied."
+        stage: "after",
+        reason: "Expected terminal completion marker was not observed."
       },
       mode: "active",
-      planApproved: true,
+      finderPlanApproved: true,
       route: ghosttyRoute
     });
 
     expect(dispatch.approvalRequest).toBeUndefined();
     expect(dispatch.taskStatus).toMatchObject({
       status: "failed",
-      message: "Accessibility is denied.",
+      message: "Verification failed (after): Expected terminal completion marker was not observed.",
       route: "ghostty",
       routeOutcome: {
         kind: "failed",
@@ -156,10 +284,56 @@ describe("createComputerUseTaskEventDispatch", () => {
     });
     expect(dispatch.toolResult).toEqual({
       status: "failed",
-      summary: "Accessibility is denied.",
+      summary: "Expected terminal completion marker was not observed.",
       evidence: {
-        summary: "Computer Use route stopped during permissions verification."
+        summary: "Computer Use route stopped during after verification."
       }
     });
+  });
+
+  it("keeps confirmation-required verification distinct and terminal", () => {
+    const dispatch = createComputerUseTaskEventDispatch({
+      actionApproved: true,
+      command: "run pwd in Ghostty",
+      event: {
+        type: "action_verified",
+        actionType: "command_completion",
+        status: "needs_user_confirmation",
+        reason: "Completion marker was not observed."
+      },
+      mode: "active",
+      finderPlanApproved: true,
+      route: ghosttyRoute
+    });
+
+    expect(dispatch.taskStatus).toMatchObject({
+      status: "needs_confirmation",
+      routeOutcome: { kind: "needs_confirmation" }
+    });
+    expect(dispatch.toolResult).toMatchObject({
+      status: "failed",
+      summary: "Completion marker was not observed."
+    });
+  });
+
+  it("keeps extracted Chrome page text out of the default completion event", () => {
+    const dispatch = createComputerUseTaskEventDispatch({
+      actionApproved: true,
+      command: "打开 Chrome 测试页面 https://example.test 并提取正文",
+      event: {
+        type: "completed",
+        command: "https://example.test",
+        summary: "Chrome test page extracted: private page body"
+      },
+      mode: "active",
+      finderPlanApproved: false,
+      route: chromeRoute
+    });
+
+    expect(dispatch.taskStatus.message).toBe(
+      "Chrome page action completed; verification evidence is available in replay."
+    );
+    expect(dispatch.taskStatus.message).not.toContain("private page body");
+    expect(dispatch.toolResult?.summary).toContain("private page body");
   });
 });

@@ -13,6 +13,16 @@ export function isSameComputerUseToolIdentity(
 }
 
 export function createToolResultFromTaskEvent(event: ComputerUseTaskEvent): AssistantComputerUseToolResult | undefined {
+  if (event.type === "approval_required" && event.risk.level === "blocked") {
+    return {
+      status: "blocked",
+      summary: event.risk.reason,
+      evidence: {
+        summary: "Computer Use route was blocked before execution."
+      }
+    };
+  }
+
   if (event.type === "completed") {
     return {
       status: "completed",
@@ -26,9 +36,21 @@ export function createToolResultFromTaskEvent(event: ComputerUseTaskEvent): Assi
   if (event.type === "verification_failed") {
     return {
       status: "failed",
-      summary: event.reason,
+      summary: event.reason ?? "Computer Use action verification needs review.",
       evidence: {
         summary: `Computer Use route stopped during ${event.stage} verification.`
+      }
+    };
+  }
+
+  if (event.type === "action_verified" && event.status !== "passed") {
+    return {
+      status: "failed",
+      summary: event.reason ?? "Computer Use action verification needs review.",
+      evidence: {
+        summary: event.status === "needs_user_confirmation"
+          ? "Computer Use verification stopped for explicit user confirmation."
+          : "Computer Use action verification failed."
       }
     };
   }

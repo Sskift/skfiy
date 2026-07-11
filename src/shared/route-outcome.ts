@@ -276,7 +276,7 @@ export function readRouteOutcome({
     });
   }
 
-  if (["planned", "observing", "executing", "running"].includes(state)) {
+  if (["planned", "waiting", "observing", "executing", "verifying", "running"].includes(state)) {
     return createOutcome({
       kind: "running",
       title: "Route running",
@@ -457,7 +457,7 @@ function isRouteOutcomeStateCompatible(kind: RouteOutcomeKind, state: string): b
     case "stopped":
       return state === "cancelled";
     case "running":
-      return ["planned", "observing", "executing", "running"].includes(state);
+      return ["planned", "waiting", "observing", "executing", "verifying", "running"].includes(state);
     case "approval_required":
       return state === "approval_required" || state === "running" || state === "observing";
     default:
@@ -648,7 +648,7 @@ function readRouteStateValue(value: string | undefined): string | undefined {
   }
 
   if (value === "verification_failed") {
-    return "needs_confirmation";
+    return "failed";
   }
 
   if (value === "passed" || value === "verified" || value === "ok" || value === "success" || value === "succeeded") {

@@ -8,7 +8,7 @@ describe("Chrome approval main-process wiring", () => {
     const preflightSource = readFileSync(path.join(process.cwd(), "src/main/main-computer-use-preflight.ts"), "utf8");
     const routeEventSource = readFileSync(path.join(process.cwd(), "src/main/main-route-task-events.ts"), "utf8");
     const importIndex = source.indexOf("applyApprovedChromeTaskHostPolicy");
-    const approvalIndex = source.indexOf("if (approved && route.kind === \"chrome\")");
+    const approvalIndex = source.indexOf("if (actionApproved && route.kind === \"chrome\")");
     const preflightIndex = source.indexOf("createChromeHostPolicyPreflightDecision", approvalIndex);
     const runIndex = source.indexOf("if (route.kind === \"chrome\")", approvalIndex + 1);
     const taskEpochIndex = source.indexOf("const { controller, taskId } = startComputerUseTaskEpoch();", approvalIndex);
@@ -28,6 +28,24 @@ describe("Chrome approval main-process wiring", () => {
     expect(routeEventSource).toContain("Chrome host policy approval failed");
   });
 
+  it("rejects durable host-policy blocks before rendering approval and guards async grants with an epoch", () => {
+    const source = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
+    const continuationStart = source.indexOf("async function continueComputerUseTask({");
+    const inspectionIndex = source.indexOf("await inspectChromeTaskHostPolicy({", continuationStart);
+    const approvalIndex = source.indexOf(
+      "taskControl.plan.approvalRequired\n      || appPolicyPreflight.kind === \"approval_required\"",
+      continuationStart
+    );
+    const grantEpochIndex = source.indexOf("startComputerUseTaskEpoch();", approvalIndex);
+    const grantIndex = source.indexOf("await applyApprovedChromeTaskHostPolicy({", grantEpochIndex);
+    const staleIndex = source.indexOf("hostPolicyTaskId !== currentTaskId", grantIndex);
+
+    expect(inspectionIndex).toBeGreaterThan(continuationStart);
+    expect(inspectionIndex).toBeLessThan(approvalIndex);
+    expect(grantEpochIndex).toBeLessThan(grantIndex);
+    expect(staleIndex).toBeGreaterThan(grantIndex);
+  });
+
   it("records Chrome host policy terminal preflight events into replay", () => {
     const source = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
     const preflightStart = source.indexOf("const chromeHostPolicyPreflight = createChromeHostPolicyPreflightDecision({");
@@ -42,7 +60,7 @@ describe("Chrome approval main-process wiring", () => {
     expect(terminalStart).toBeGreaterThan(preflightStart);
     expect(allowedStart).toBeGreaterThan(terminalStart);
     expect(terminalBlock).toContain("completeComputerUseToolCall(toolIdentity, chromeHostPolicyPreflight.toolResult)");
-    expect(terminalBlock).toContain("emitTurnReplayTaskEvent(window, chromeHostPolicyPreflight.taskEvent)");
+    expect(terminalBlock).toContain("emitTaskControlEventForTool(window, chromeHostPolicyPreflight.taskEvent, toolIdentity)");
     expect(terminalBlock).not.toContain("emitTaskEvent(window, chromeHostPolicyPreflight.taskEvent)");
   });
 });

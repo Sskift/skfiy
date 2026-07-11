@@ -2695,11 +2695,7 @@ export function readBrowserContextSummary(snapshot: DashboardSnapshot): Dashboar
 export function readUserAttentionSummary(snapshot: DashboardSnapshot): DashboardUserAttentionSummary {
   const currentTurnState = readString(snapshot.currentTurn.state) ?? "idle";
   const approvalState = readString(snapshot.currentTurn.approvalState) ?? "";
-  if (
-    currentTurnState.includes("approval")
-    || approvalState === "pending"
-    || snapshot.currentTurn.approvalRequired === true
-  ) {
+  if (isCurrentTurnApprovalPending(snapshot.currentTurn)) {
     return {
       title: "Waiting on you",
       value: "Review pending approval",
@@ -3217,7 +3213,7 @@ function readHomeNextAction(
     return { detail: routeNextAction.title, tone: routeNextAction.tone };
   }
 
-  if (readString(snapshot.currentTurn.approvalState) === "required") {
+  if (isCurrentTurnApprovalPending(snapshot.currentTurn) && !routeNextAction) {
     return { detail: "Review the pending approval.", tone: "warning" };
   }
 
@@ -3393,20 +3389,8 @@ export function readApprovalQueueSummary(snapshot: DashboardSnapshot): Dashboard
     ?? readString(extension.state)
     ?? "unknown";
   const items: DashboardStatusItem[] = [];
-  const currentTurnState = readString(snapshot.currentTurn.state) ?? "idle";
-  const approvalState = readString(snapshot.currentTurn.approvalState) ?? "";
 
-  if (currentTurnState === "needs_confirmation") {
-    const detail = readString(snapshot.currentTurn.latestMessage)
-      ?? readString(snapshot.currentTurn.command)
-      ?? "Review the pending route confirmation.";
-    items.push(createStatusItem("Route confirmation", detail, "warning"));
-  } else if (
-    currentTurnState.includes("approval")
-    || approvalState === "pending"
-    || approvalState === "required"
-    || snapshot.currentTurn.approvalRequired === true
-  ) {
+  if (isCurrentTurnApprovalPending(snapshot.currentTurn)) {
     const risk = readString(snapshot.currentTurn.risk) ?? "review";
     const detail = readString(snapshot.currentTurn.latestMessage)
       ?? readString(snapshot.currentTurn.command)
@@ -3661,6 +3645,18 @@ export function readRuntimeSnapshotDetails(snapshot: DashboardSnapshot): Dashboa
         createStatusItem("target", readString(snapshot.currentTurn.targetApp) ?? "unknown"),
         createStatusItem("risk", readString(snapshot.currentTurn.risk) ?? "unknown"),
         createStatusItem("approval", readString(snapshot.currentTurn.approvalState) ?? "unknown"),
+        createStatusItem(
+          "approval pending",
+          isCurrentTurnApprovalPending(snapshot.currentTurn) ? "yes" : "no"
+        ),
+        createStatusItem(
+          "approval was required",
+          snapshot.currentTurn.approvalWasRequired === true ? "yes" : "no"
+        ),
+        createStatusItem(
+          "latest approval decision",
+          readString(snapshot.currentTurn.latestApprovalDecision) ?? "none"
+        ),
         createStatusItem("stop", readString(snapshot.currentTurn.stopState) ?? "unknown"),
         createStatusItem("agent provider", readString(snapshot.currentTurn.agentProvider) ?? "unknown"),
         createStatusItem("command", readString(snapshot.currentTurn.command) ?? "none"),
@@ -4058,13 +4054,7 @@ function readCurrentTurnDetail(snapshot: DashboardSnapshot): string {
 }
 
 export function readNextAction(snapshot: DashboardSnapshot): DashboardNextAction {
-  const currentTurnState = readString(snapshot.currentTurn.state) ?? "";
-  const approvalState = readString(snapshot.currentTurn.approvalState) ?? "";
-  if (
-    currentTurnState.includes("approval")
-    || approvalState === "pending"
-    || snapshot.currentTurn.approvalRequired === true
-  ) {
+  if (isCurrentTurnApprovalPending(snapshot.currentTurn)) {
     return {
       title: "Review pending approval",
       detail: readString(snapshot.currentTurn.command)
@@ -4649,6 +4639,45 @@ function readRecordArray(value: unknown): Array<Record<string, unknown>> {
       .map((item) => readRecord(item))
       .filter((item): item is Record<string, unknown> => Boolean(item))
     : [];
+}
+
+const TERMINAL_OR_RECOVERY_APPROVAL_STATES = new Set([
+  "idle",
+  "needs_confirmation",
+  "needs_clarification",
+  "verification_failed",
+  "completed",
+  "denied",
+  "user_denied",
+  "app_policy_denied",
+  "chrome_host_policy_denied",
+  "blocked",
+  "failed",
+  "cancelled",
+  "stopped"
+]);
+
+function isCurrentTurnApprovalPending(currentTurn: Record<string, unknown>): boolean {
+  const state = readString(currentTurn.state) ?? "idle";
+  if (TERMINAL_OR_RECOVERY_APPROVAL_STATES.has(state)) {
+    return false;
+  }
+
+  const approvalState = readString(currentTurn.approvalState);
+  if (
+    approvalState === "approved"
+    || approvalState === "denied"
+    || approvalState === "bypassed"
+    || approvalState === "resolved"
+    || approvalState === "not-required"
+  ) {
+    return false;
+  }
+
+  return state === "approval_required"
+    || approvalState === "pending"
+    || approvalState === "required"
+    || currentTurn.approvalRequired === true;
 }
 
 function readString(value: unknown): string | undefined {

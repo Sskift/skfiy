@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from "
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { runFinderOrganizationTask } from "./finder-task";
+import { runFinderOrganizationTask, type FinderPlanPreview } from "./finder-task";
 import type {
   DesktopActionResult,
   DesktopExecutableAction,
@@ -330,10 +330,22 @@ describe("runFinderOrganizationTask", () => {
     };
 
     try {
+      const previewEvents = await collectEvents(
+        runFinderOrganizationTask("整理 Finder 选中文件夹", {
+          approved: true,
+          desktopClient,
+          createScreenshotPath: () => "/tmp/skfiy-finder-before.png"
+        })
+      );
+      const approvedPlanPreview = previewEvents.find((event) => event.type === "plan_preview")
+        ?.preview as FinderPlanPreview | undefined;
+      expect(approvedPlanPreview).toBeDefined();
+
       const events = await collectEvents(
         runFinderOrganizationTask("整理 Finder 选中文件夹", {
           approved: true,
           planApproved: true,
+          approvedPlanPreview,
           desktopClient,
           createScreenshotPath: () => "/tmp/skfiy-finder-before.png"
         })
@@ -475,10 +487,23 @@ describe("runFinderOrganizationTask", () => {
     };
 
     try {
+      const previewEvents = await collectEvents(
+        runFinderOrganizationTask("整理 Finder 当前文件夹", {
+          approved: true,
+          desktopClient,
+          createScreenshotPath: () => "/tmp/skfiy-finder-before.png"
+        })
+      );
+      const approvedPlanPreview = previewEvents.find((event) => event.type === "plan_preview")
+        ?.preview as FinderPlanPreview | undefined;
+      expect(approvedPlanPreview).toBeDefined();
+      actions.length = 0;
+
       const events = await collectEvents(
         runFinderOrganizationTask("整理 Finder 当前文件夹", {
           approved: true,
           planApproved: true,
+          approvedPlanPreview,
           desktopClient,
           createScreenshotPath: () => "/tmp/skfiy-finder-before.png"
         })
@@ -520,6 +545,50 @@ describe("runFinderOrganizationTask", () => {
         .resolves.toBe("document");
       await expect(readFile(path.join(rootPath, "Code", "script.ts"), "utf8"))
         .resolves.toBe("code");
+    } finally {
+      await rm(rootPath, { recursive: true, force: true });
+    }
+  });
+
+  it("fails closed when semantic Finder approval has no bound plan preview", async () => {
+    const rootPath = await createFixture();
+    const desktopClient = {
+      async executeAction(action: DesktopExecutableAction): Promise<DesktopActionResult> {
+        if (action.type === "observe_app") {
+          return {
+            bundleId: "com.apple.finder",
+            isRunning: true,
+            isActive: true,
+            screenshotPath: action.screenshotOutputPath,
+            frontmostBundleId: "com.apple.finder",
+            accessibilityTrusted: true
+          };
+        }
+        return { ok: true };
+      },
+      async getFinderSelection() {
+        return {
+          source: "finder-applescript" as const,
+          frontmostBundleId: "com.apple.finder",
+          targetPath: rootPath,
+          selection: []
+        };
+      }
+    };
+
+    try {
+      const events = await collectEvents(runFinderOrganizationTask("整理 Finder 当前文件夹", {
+        approved: true,
+        planApproved: true,
+        desktopClient
+      }));
+
+      expect(events.at(-1)).toMatchObject({
+        type: "verification_failed",
+        stage: "selection",
+        reason: "Finder approved plan no longer matches the current Finder target."
+      });
+      expect(await readdir(rootPath)).toEqual(["notes.pdf", "photo.png", "script.ts"]);
     } finally {
       await rm(rootPath, { recursive: true, force: true });
     }

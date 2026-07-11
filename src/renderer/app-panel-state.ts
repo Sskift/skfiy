@@ -15,6 +15,7 @@ export type PanelStateAction =
   | { type: "open-assistant" }
   | { type: "toggle-assistant" }
   | { type: "toggle-details" }
+  | { type: "open-details" }
   | { type: "close-for-drag" }
   | { type: "close-details" }
   | { type: "close-permission-onboarding" };
@@ -53,6 +54,12 @@ export function reducePanelState(
       return {
         assistantPanelOpen: false,
         detailsOpen: !state.detailsOpen,
+        permissionOnboardingOpen: false
+      };
+    case "open-details":
+      return {
+        assistantPanelOpen: false,
+        detailsOpen: true,
         permissionOnboardingOpen: false
       };
     case "close-for-drag":

@@ -712,6 +712,9 @@ describe("readRuntimeSnapshotDetails", () => {
         { label: "target", value: "Ghostty", tone: "neutral" },
         { label: "risk", value: "low", tone: "neutral" },
         { label: "approval", value: "approved", tone: "neutral" },
+        { label: "approval pending", value: "no", tone: "neutral" },
+        { label: "approval was required", value: "yes", tone: "neutral" },
+        { label: "latest approval decision", value: "approved", tone: "neutral" },
         { label: "route outcome", value: "executing", tone: "warning" },
         { label: "route detail", value: "Typing command.", tone: "neutral" },
         { label: "latest action", value: "type_text: 3 chars", tone: "neutral" },
@@ -959,11 +962,13 @@ describe("readApprovalQueueSummary", () => {
     expect(JSON.stringify(summary)).not.toContain("planner-secret");
   });
 
-  it("keeps route confirmation distinct from Computer Use approval", () => {
+  it("keeps route confirmation out of the pending approval queue", () => {
     const summary = readApprovalQueueSummary({
       ...createClearApprovalQueueSnapshotFixture(),
       currentTurn: {
         state: "needs_confirmation",
+        approvalRequired: false,
+        approvalWasRequired: true,
         approvalState: "required",
         targetRoute: { kind: "finder", bundleId: "com.apple.finder" },
         latestMessage: "Confirm before organizing Finder."
@@ -972,17 +977,48 @@ describe("readApprovalQueueSummary", () => {
 
     expect(summary).toMatchObject({
       title: "Approvals",
-      value: "1 pending",
-      detail: "Review pending route confirmation and browser access requests.",
-      tone: "warning",
-      items: [
-        {
-          label: "Route confirmation",
-          value: "Confirm before organizing Finder.",
-          tone: "warning"
-        }
-      ]
+      value: "clear",
+      detail: "No pending local approvals.",
+      tone: "success",
+      items: []
     });
+  });
+
+  it.each([
+    "completed",
+    "denied",
+    "blocked",
+    "failed",
+    "cancelled",
+    "needs_confirmation"
+  ])("does not resurrect stale approval metadata for terminal or recovery %s turns", (state) => {
+    const snapshot: DashboardSnapshot = {
+      ...createClearApprovalQueueSnapshotFixture(),
+      currentTurn: {
+        state,
+        approvalRequired: true,
+        approvalWasRequired: true,
+        approvalState: "required",
+        command: "bounded Computer Use task",
+        latestMessage: `Task is ${state}.`
+      }
+    };
+
+    expect(readApprovalQueueSummary(snapshot)).toMatchObject({
+      value: "clear",
+      items: []
+    });
+    expect(readRuntimeSnapshotDetails(snapshot)).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: "current-turn",
+        items: expect.arrayContaining([
+          { label: "approval pending", value: "no", tone: "neutral" },
+          { label: "approval was required", value: "yes", tone: "neutral" }
+        ])
+      })
+    ]));
+    expect(readUserAttentionSummary(snapshot).value).not.toBe("Review pending approval");
+    expect(readNextAction(snapshot).title).not.toBe("Review pending approval");
   });
 
   it("reports a clear queue when no local approvals are waiting", () => {
@@ -2446,7 +2482,7 @@ describe("readRouteOutcome", () => {
     });
   });
 
-  it("keeps replay verification failures as confirmation route outcomes", () => {
+  it("keeps replay verification failures as failed route outcomes", () => {
     const outcome = readRouteOutcome({
       ...createSnapshot(),
       currentTurn: {},
@@ -2464,14 +2500,14 @@ describe("readRouteOutcome", () => {
     });
 
     expect(outcome).toMatchObject({
-      kind: "needs_confirmation",
-      title: "Route needs confirmation",
-      value: "needs_confirmation",
+      kind: "failed",
+      title: "Route failed",
+      value: "failed",
       detail: "Completion marker was not observed.",
-      tone: "warning",
+      tone: "danger",
       source: "runtime-snapshot",
       routeLabel: "ghostty",
-      state: "needs_confirmation"
+      state: "failed"
     });
   });
 
@@ -2766,7 +2802,10 @@ function createRuntimeSnapshotDetailFixture(): DashboardSnapshot {
       command: "pwd",
       targetApp: "Ghostty",
       risk: "low",
+      approvalRequired: false,
+      approvalWasRequired: true,
       approvalState: "approved",
+      latestApprovalDecision: "approved",
       stopState: "armed",
       agentProvider: "Codex",
       latestAction: { type: "type_text", textLength: 3 },

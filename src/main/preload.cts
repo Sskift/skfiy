@@ -6,14 +6,21 @@ import type {
   ConversationSession,
   ConversationTurn
 } from "../shared/conversation-history.js";
+import type { TaskControlSnapshot } from "../shared/task-control.js";
 
 type ManualMode = "active" | "quiet";
 type PetWindowMode = "compact" | "expanded";
+interface TaskApprovalDecisionInput {
+  executionId: string;
+  planId: string;
+}
 type TaskStatus =
   | "idle"
   | "planned"
+  | "waiting"
   | "observing"
   | "executing"
+  | "verifying"
   | "running"
   | "approval_required"
   | "needs_confirmation"
@@ -104,6 +111,66 @@ const routeOutcomeTones = new Set<RouteOutcomeTone>([
   "neutral"
 ]);
 
+const taskControlRoutes = new Set(["ghostty", "chrome", "finder", "tmux_supervision"]);
+const taskControlRiskLevels = new Set(["low", "medium", "high", "blocked"]);
+const taskControlPhases = new Set(["waiting", "approval", "executing", "verifying", "terminal"]);
+const taskControlOutcomes = new Set([
+  "app_policy_denied",
+  "user_denied",
+  "blocked",
+  "confirmation_required",
+  "failed",
+  "cancelled",
+  "completed"
+]);
+const taskControlRecoveryActions = new Set([
+  "retry_observation",
+  "retry_verification",
+  "revise_plan",
+  "open_readiness"
+]);
+const taskControlSideEffectStates = new Set(["none", "possible", "occurred"]);
+const taskControlPlanKeys = new Set([
+  "planId",
+  "route",
+  "appName",
+  "target",
+  "risk",
+  "approvalRequired",
+  "expectedVerification",
+  "mutating"
+]);
+const taskControlRiskKeys = new Set(["level", "reason", "requiresApproval"]);
+const taskControlApprovalKeys = new Set(["gate", "planId", "finderPlanPreview"]);
+const taskControlFinderPreviewKeys = new Set([
+  "rootPath",
+  "operationCount",
+  "destructiveOperationCount",
+  "createFolders",
+  "moveFiles"
+]);
+const taskControlFinderMoveKeys = new Set(["from", "to"]);
+const taskApprovalDecisionKeys = new Set(["executionId", "planId"]);
+const taskControlSnapshotKeys = new Set([
+  "schemaVersion",
+  "executionId",
+  "phase",
+  "status",
+  "message",
+  "plan",
+  "sideEffectState",
+  "replayAvailable",
+  "recoveryActions",
+  "approval",
+  "outcome"
+]);
+const taskControlActiveStatusByPhase = {
+  waiting: "waiting",
+  approval: "approval_required",
+  executing: "executing",
+  verifying: "verifying"
+} as const;
+
 interface TaskEvent {
   status: TaskStatus;
   message?: string;
@@ -114,6 +181,7 @@ interface TaskEvent {
   policyKind?: string;
   backgroundAgentFailure?: true;
   routeOutcome?: RouteOutcome;
+  taskControl?: TaskControlSnapshot;
   stopTurnBehavior?: TaskEventStopTurnBehavior;
   replayReset?: boolean;
   replayRecord?: ObserveAppReplayRecord;
@@ -335,6 +403,7 @@ interface TurnReplay {
     denialKind?: string;
     policyKind?: string;
     routeOutcome?: RouteOutcome;
+    taskControl?: TaskControlSnapshot;
     stopTurnBehavior?: TaskEventStopTurnBehavior;
   }>;
 }
@@ -500,8 +569,8 @@ interface VisiblePetRect {
 
 interface DesktopApi {
   runCommand: (command: string, options: { mode: ManualMode }) => Promise<void>;
-  approveTask: () => Promise<void>;
-  denyTask: () => Promise<void>;
+  approveTask: (input: TaskApprovalDecisionInput) => Promise<void>;
+  denyTask: (input: TaskApprovalDecisionInput) => Promise<void>;
   takeScreenshot: () => Promise<void>;
   stopTask: () => Promise<void>;
   getPermissions: () => Promise<PermissionSummary>;
@@ -534,6 +603,7 @@ interface DesktopApi {
   retryConversationTurn: (
     input: { sessionId: string; turnId: string; requestId: string }
   ) => Promise<ConversationRetryResult>;
+  getTaskControl: () => Promise<TaskControlSnapshot | null>;
   getTurnReplay: () => Promise<TurnReplay | null>;
   getAutomationMonitors: () => Promise<AutomationMonitorSnapshot>;
   upsertTmuxMonitor: (
@@ -555,8 +625,10 @@ interface DesktopApi {
 const taskStatuses = new Set<TaskStatus>([
   "idle",
   "planned",
+  "waiting",
   "observing",
   "executing",
+  "verifying",
   "running",
   "approval_required",
   "needs_confirmation",
@@ -585,6 +657,10 @@ function isTaskEvent(value: unknown): value is TaskEvent {
     && (candidate.policyKind === undefined || typeof candidate.policyKind === "string")
     && (candidate.backgroundAgentFailure === undefined || candidate.backgroundAgentFailure === true)
     && (candidate.routeOutcome === undefined || isRouteOutcome(candidate.routeOutcome))
+    && (
+      candidate.taskControl === undefined
+      || isTaskControlSnapshot(candidate.taskControl)
+    )
     && (
       candidate.stopTurnBehavior === undefined
       || isTaskEventStopTurnBehavior(candidate.stopTurnBehavior)
@@ -789,11 +865,13 @@ const api: DesktopApi = {
   async runCommand(command, options) {
     await ipcRenderer.invoke("skfiy:run-command", command, options);
   },
-  async approveTask() {
-    await ipcRenderer.invoke("skfiy:approve-task");
+  async approveTask(input) {
+    const decision = requireTaskApprovalDecisionInput(input);
+    await ipcRenderer.invoke("skfiy:approve-task", decision);
   },
-  async denyTask() {
-    await ipcRenderer.invoke("skfiy:deny-task");
+  async denyTask(input) {
+    const decision = requireTaskApprovalDecisionInput(input);
+    await ipcRenderer.invoke("skfiy:deny-task", decision);
   },
   async takeScreenshot() {
     await ipcRenderer.invoke("skfiy:take-screenshot");
@@ -946,9 +1024,13 @@ const api: DesktopApi = {
       ? payload
       : createConversationStorageErrorResult();
   },
+  async getTaskControl() {
+    const payload = await ipcRenderer.invoke("skfiy:get-task-control");
+    return isTaskControlSnapshot(payload) ? cloneTaskControlSnapshot(payload) : null;
+  },
   async getTurnReplay() {
     const payload = await ipcRenderer.invoke("skfiy:get-turn-replay");
-    return isTurnReplay(payload) ? payload : null;
+    return isTurnReplay(payload) ? cloneTurnReplayTaskControls(payload) : null;
   },
   async getAutomationMonitors() {
     const payload = await ipcRenderer.invoke("skfiy:get-automation-monitors");
@@ -1013,7 +1095,7 @@ const api: DesktopApi = {
   onTaskEvent(callback) {
     const listener = (_event: IpcRendererEvent, payload: unknown) => {
       if (isTaskEvent(payload)) {
-        callback(payload);
+        callback(cloneTaskEventTaskControl(payload));
       }
     };
 
@@ -1540,10 +1622,283 @@ function isTurnReplayTimelineEvent(
     && (event.policyKind === undefined || typeof event.policyKind === "string")
     && (event.routeOutcome === undefined || isRouteOutcome(event.routeOutcome))
     && (
+      event.taskControl === undefined
+      || isTaskControlSnapshot(event.taskControl)
+    )
+    && (
       event.stopTurnBehavior === undefined
       || isTaskEventStopTurnBehavior(event.stopTurnBehavior)
     )
   );
+}
+
+function isTaskControlSnapshot(value: unknown): value is TaskControlSnapshot {
+  const snapshot = readTaskControlRecord(value);
+  if (!snapshot || !hasStrictTaskControlKeys(
+    snapshot,
+    taskControlSnapshotKeys,
+    [
+      "schemaVersion",
+      "executionId",
+      "phase",
+      "status",
+      "message",
+      "plan",
+      "sideEffectState",
+      "replayAvailable",
+      "recoveryActions"
+    ]
+  )) {
+    return false;
+  }
+
+  if (
+    snapshot.schemaVersion !== 1
+    || !isTaskControlIdentifier(snapshot.executionId)
+    || typeof snapshot.phase !== "string"
+    || !taskControlPhases.has(snapshot.phase)
+    || typeof snapshot.status !== "string"
+    || !isTaskControlStatus(snapshot.status)
+    || !isTaskControlText(snapshot.message, 2_000)
+    || !isComputerUsePlanPreview(snapshot.plan)
+    || typeof snapshot.sideEffectState !== "string"
+    || !taskControlSideEffectStates.has(snapshot.sideEffectState)
+    || typeof snapshot.replayAvailable !== "boolean"
+    || !isTaskControlRecoveryActionList(snapshot.recoveryActions)
+  ) {
+    return false;
+  }
+
+  if (snapshot.phase === "terminal") {
+    return typeof snapshot.outcome === "string"
+      && taskControlOutcomes.has(snapshot.outcome)
+      && snapshot.status === snapshot.outcome
+      && snapshot.approval === undefined;
+  }
+
+  const approvalIsValid = snapshot.phase === "approval"
+    ? isTaskControlApproval(snapshot.approval, snapshot.plan)
+    : snapshot.approval === undefined;
+
+  return approvalIsValid
+    && snapshot.outcome === undefined
+    && snapshot.status === taskControlActiveStatusByPhase[
+      snapshot.phase as keyof typeof taskControlActiveStatusByPhase
+    ]
+    && snapshot.recoveryActions.length === 0;
+}
+
+function isTaskControlApproval(value: unknown, planValue: unknown): boolean {
+  const approval = readTaskControlRecord(value);
+  const plan = readTaskControlRecord(planValue);
+  if (!approval || !plan || !hasStrictTaskControlKeys(
+    approval,
+    taskControlApprovalKeys,
+    ["gate", "planId"]
+  )) {
+    return false;
+  }
+  if (
+    (approval.gate !== "action-plan" && approval.gate !== "finder-plan")
+    || !isTaskControlIdentifier(approval.planId)
+    || !isTaskControlIdentifier(plan.planId)
+  ) {
+    return false;
+  }
+
+  if (approval.gate === "action-plan") {
+    return approval.planId === plan.planId && approval.finderPlanPreview === undefined;
+  }
+
+  return approval.planId.startsWith(`${plan.planId}:`)
+    && isTaskControlFinderPlanPreview(approval.finderPlanPreview);
+}
+
+function isTaskControlFinderPlanPreview(value: unknown): boolean {
+  const preview = readTaskControlRecord(value);
+  if (!preview || !hasStrictTaskControlKeys(
+    preview,
+    taskControlFinderPreviewKeys,
+    [...taskControlFinderPreviewKeys]
+  )) {
+    return false;
+  }
+
+  return isTaskControlText(preview.rootPath, 2_000)
+    && isTaskControlBoundedCount(preview.operationCount)
+    && isTaskControlBoundedCount(preview.destructiveOperationCount)
+    && (preview.destructiveOperationCount as number) <= (preview.operationCount as number)
+    && isTaskControlTextList(preview.createFolders)
+    && Array.isArray(preview.moveFiles)
+    && preview.moveFiles.length <= 2_000
+    && preview.moveFiles.every(isTaskControlFinderMove);
+}
+
+function isTaskControlFinderMove(value: unknown): boolean {
+  const move = readTaskControlRecord(value);
+  return Boolean(move)
+    && hasStrictTaskControlKeys(
+      move!,
+      taskControlFinderMoveKeys,
+      [...taskControlFinderMoveKeys]
+    )
+    && isTaskControlText(move!.from, 2_000)
+    && isTaskControlText(move!.to, 2_000);
+}
+
+function isTaskControlTextList(value: unknown): boolean {
+  return Array.isArray(value)
+    && value.length <= 2_000
+    && value.every((entry) => isTaskControlText(entry, 2_000));
+}
+
+function isTaskControlBoundedCount(value: unknown): boolean {
+  return Number.isSafeInteger(value)
+    && (value as number) >= 0
+    && (value as number) <= 2_000;
+}
+
+function isComputerUsePlanPreview(value: unknown): boolean {
+  const plan = readTaskControlRecord(value);
+  if (!plan || !hasStrictTaskControlKeys(
+    plan,
+    taskControlPlanKeys,
+    [...taskControlPlanKeys]
+  )) {
+    return false;
+  }
+
+  const risk = readTaskControlRecord(plan.risk);
+  if (!risk || !hasStrictTaskControlKeys(
+    risk,
+    taskControlRiskKeys,
+    [...taskControlRiskKeys]
+  )) {
+    return false;
+  }
+
+  return isTaskControlIdentifier(plan.planId)
+    && typeof plan.route === "string"
+    && taskControlRoutes.has(plan.route)
+    && isTaskControlText(plan.appName, 160)
+    && isTaskControlText(plan.target, 2_000)
+    && typeof risk.level === "string"
+    && taskControlRiskLevels.has(risk.level)
+    && isTaskControlText(risk.reason, 2_000)
+    && typeof risk.requiresApproval === "boolean"
+    && typeof plan.approvalRequired === "boolean"
+    && isTaskControlText(plan.expectedVerification, 2_000)
+    && typeof plan.mutating === "boolean"
+    && (
+      risk.level !== "blocked"
+      || (plan.approvalRequired === false && plan.mutating === false)
+    );
+}
+
+function isTaskControlStatus(value: string): boolean {
+  return value === "waiting"
+    || value === "approval_required"
+    || value === "executing"
+    || value === "verifying"
+    || taskControlOutcomes.has(value);
+}
+
+function isTaskControlRecoveryActionList(value: unknown): value is string[] {
+  if (!Array.isArray(value) || value.length > taskControlRecoveryActions.size) {
+    return false;
+  }
+
+  const unique = new Set(value);
+  return unique.size === value.length
+    && value.every((action) => typeof action === "string" && taskControlRecoveryActions.has(action));
+}
+
+function isTaskControlIdentifier(value: unknown): value is string {
+  return typeof value === "string"
+    && value.length > 0
+    && value.length <= 160
+    && /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(value);
+}
+
+function requireTaskApprovalDecisionInput(value: unknown): TaskApprovalDecisionInput {
+  const input = readTaskControlRecord(value);
+  if (!input || !hasStrictTaskControlKeys(
+    input,
+    taskApprovalDecisionKeys,
+    [...taskApprovalDecisionKeys]
+  ) || !isTaskControlIdentifier(input.executionId) || !isTaskControlIdentifier(input.planId)) {
+    throw new Error("Task approval decision must be bound to a valid execution and plan.");
+  }
+
+  return {
+    executionId: input.executionId,
+    planId: input.planId
+  };
+}
+
+function isTaskControlText(value: unknown, maxLength: number): value is string {
+  return typeof value === "string"
+    && value.trim().length > 0
+    && value.length <= maxLength
+    && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(value);
+}
+
+function readTaskControlRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+function hasStrictTaskControlKeys(
+  value: Record<string, unknown>,
+  allowed: ReadonlySet<string>,
+  required: readonly string[]
+): boolean {
+  const keys = Object.keys(value);
+  return keys.every((key) => allowed.has(key))
+    && required.every((key) => Object.hasOwn(value, key));
+}
+
+function cloneTaskControlSnapshot(snapshot: TaskControlSnapshot): TaskControlSnapshot {
+  return {
+    ...snapshot,
+    plan: {
+      ...snapshot.plan,
+      risk: { ...snapshot.plan.risk }
+    },
+    recoveryActions: [...snapshot.recoveryActions],
+    ...(snapshot.approval ? { approval: cloneTaskControlApproval(snapshot.approval) } : {})
+  };
+}
+
+function cloneTaskControlApproval(
+  approval: NonNullable<TaskControlSnapshot["approval"]>
+): NonNullable<TaskControlSnapshot["approval"]> {
+  return {
+    ...approval,
+    ...(approval.finderPlanPreview ? {
+      finderPlanPreview: {
+        ...approval.finderPlanPreview,
+        createFolders: [...approval.finderPlanPreview.createFolders],
+        moveFiles: approval.finderPlanPreview.moveFiles.map((move) => ({ ...move }))
+      }
+    } : {})
+  };
+}
+
+function cloneTaskEventTaskControl(event: TaskEvent): TaskEvent {
+  return event.taskControl
+    ? { ...event, taskControl: cloneTaskControlSnapshot(event.taskControl) }
+    : { ...event };
+}
+
+function cloneTurnReplayTaskControls(replay: TurnReplay): TurnReplay {
+  return {
+    ...replay,
+    timeline: replay.timeline.map((event) => event.taskControl
+      ? { ...event, taskControl: cloneTaskControlSnapshot(event.taskControl) }
+      : { ...event })
+  };
 }
 
 function isTaskStatus(value: unknown): value is TaskStatus {

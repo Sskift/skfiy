@@ -9,8 +9,10 @@ import {
 const CANONICAL_TASK_STATUSES = [
   "idle",
   "planned",
+  "waiting",
   "observing",
   "executing",
+  "verifying",
   "running",
   "approval_required",
   "needs_confirmation",
@@ -44,6 +46,16 @@ describe("task status boundary contract", () => {
     for (const status of CANONICAL_TASK_STATUSES) {
       expect(preload).toContain(`"${status}"`);
     }
+  });
+
+  it("keeps waiting and verifying running in the standalone Dashboard fallback", () => {
+    const dashboardServer = readFileSync(
+      path.join(process.cwd(), "src/main/dashboard-server.ts"),
+      "utf8"
+    );
+    const fallbackRunningSet = "[\\\"planned\\\", \\\"waiting\\\", \\\"observing\\\", \\\"executing\\\", \\\"verifying\\\", \\\"running\\\"]";
+
+    expect(dashboardServer.split(fallbackRunningSet)).toHaveLength(3);
   });
 
   it("keeps route metadata fields on task events across the bridge boundary", () => {

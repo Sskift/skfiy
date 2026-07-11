@@ -1,5 +1,32 @@
 import type { RuntimeSnapshotCurrentTurnInput } from "./runtime-snapshot.js";
 import type { TaskEvent } from "./task-event-view.js";
+import {
+  cloneTaskControlSnapshot,
+  type TaskControlSnapshot
+} from "../shared/task-control.js";
+
+export function preserveActiveTaskControlRuntimeEvent(
+  event: TaskEvent,
+  taskControl: TaskControlSnapshot | null
+): TaskEvent {
+  if (
+    !taskControl
+    || taskControl.phase === "terminal"
+    || event.taskControl
+  ) {
+    return event;
+  }
+
+  const status = taskControl.phase === "approval"
+    ? "approval_required"
+    : taskControl.phase;
+  return {
+    status,
+    message: taskControl.message,
+    route: taskControl.plan.route,
+    taskControl: cloneTaskControlSnapshot(taskControl)
+  };
+}
 
 export function createRuntimeSnapshotCurrentTurnFromTaskEvent(
   event: TaskEvent

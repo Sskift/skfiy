@@ -97,4 +97,28 @@ describe("main smoke assistant turn", () => {
       now: () => new Date(createdAt)
     })).toBeUndefined();
   });
+
+  it("keeps policy-blocked smoke routes deterministic without planning an executable tool call", () => {
+    expect(createSmokeAssistantAgentTaskTurn("在 Ghostty 执行 rm -rf ~/Desktop/demo", {
+      env: { SKFIY_SMOKE_ASSISTANT_COMPUTER_USE: "1" },
+      createId: () => "assistant-smoke-turn-blocked",
+      now: () => new Date(createdAt)
+    })).toEqual({
+      id: "assistant-smoke-turn-blocked",
+      createdAt,
+      status: "completed",
+      providerLabel: "Codex",
+      message: "skfiy 的 smoke Background Agent fixture 保留了不可执行的路由结果。",
+      route: {
+        kind: "blocked",
+        reason: "Route policy blocks destructive or sensitive terminal commands before Computer Use.",
+        targetRoute: {
+          kind: "ghostty",
+          bundleId: "com.mitchellh.ghostty"
+        }
+      },
+      toolCalls: [],
+      cancellation: { requested: false }
+    });
+  });
 });

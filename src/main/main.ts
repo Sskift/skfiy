@@ -9,6 +9,11 @@ import {
   type TurnReplay
 } from "./computer-use/turn-replay-store.js";
 import {
+  createAppPolicyBoundComputerUsePlanPreview,
+  createComputerUsePlanPreview,
+  createDerivedComputerUsePlanId
+} from "./computer-use-plan-preview.js";
+import {
   createAppPolicySettingsStore,
   decideAppPolicy,
   readInitialAppPolicySettings
@@ -53,7 +58,10 @@ import {
   type AssistantComputerUseToolIdentity,
   type AssistantComputerUseToolResult
 } from "./assistant-computer-use-executor.js";
-import { applyApprovedChromeTaskHostPolicy } from "./chrome-approval-policy.js";
+import {
+  applyApprovedChromeTaskHostPolicy,
+  inspectChromeTaskHostPolicy
+} from "./chrome-approval-policy.js";
 import { createChromeTurnHostGrantStore } from "./chrome-turn-host-grant.js";
 import { createChromeCdpClient } from "./chrome-cdp-client.js";
 import { readChromeCdpEndpoint } from "./chrome-cdp-settings.js";
@@ -70,7 +78,10 @@ import { createExternalCuaTerminalPlannerFromEnv } from "./external-cua-planner.
 import { readDesktopSessionDiagnosticsForRenderer } from "./desktop-session-diagnostics.js";
 import { resolveHelperPath as resolveDesktopHelperPath } from "./helper-path.js";
 import { runChromePageTask } from "./orchestrator/chrome-task.js";
-import { runFinderOrganizationTask } from "./orchestrator/finder-task.js";
+import {
+  requiresFinderPlanConfirmation,
+  runFinderOrganizationTask
+} from "./orchestrator/finder-task.js";
 import { runGhosttyCommandTask } from "./orchestrator/ghostty-task.js";
 import {
   assertDesktopActionResult,
@@ -82,7 +93,6 @@ import { runTmuxSupervisionTask } from "./orchestrator/tmux-supervision-task.js"
 import {
   readPermissionsForRenderer
 } from "./permissions.js";
-import type { CommandRoute } from "./task-routing.js";
 import { readStartupWarnings } from "./startup-guard.js";
 import {
   registerStopTurnHotkey,
@@ -103,8 +113,9 @@ import {
   applyPetWindowMode
 } from "./main-window-controls.js";
 import {
-  persistMainRuntimeSnapshot
+  createMainRuntimeSnapshotPersistenceQueue
 } from "./main-runtime-snapshot-writer.js";
+import { preserveActiveTaskControlRuntimeEvent } from "./main-runtime-snapshot-payload.js";
 import { readDefaultLocalOriginPetSkin } from "./pet-skin.js";
 import { readDefaultApprovalBypass } from "./approval-bypass.js";
 import {
@@ -120,6 +131,7 @@ import {
   readConversationSessionId,
   readPermissionSettingsTarget,
   readRunCommandRequest,
+  readTaskApprovalDecisionRequest,
   readTmuxMonitorInput
 } from "./main-ipc-payload.js";
 import {
@@ -162,9 +174,11 @@ import {
   createPendingApproval,
   createPendingApprovalDeniedTaskEvent,
   createStartedComputerUseTaskState,
+  readApprovedPendingApprovalContinuation,
   readComputerUseRouteForToolCallState,
   readComputerUseToolCallIdentityToCancel,
   USER_DENIED_COMPUTER_USE_REASON,
+  type ComputerUseApprovalGate,
   type ComputerUseCommandRoute,
   type PendingApproval
 } from "./main-pending-approval.js";
@@ -173,20 +187,39 @@ import {
   createAssistantToolPlanRouteTaskEvent,
   createAssistantTurnFailedRouteTaskEvent,
   createComputerUseFailureTaskEvent,
+  createComputerUsePlanApprovalRequiredTaskEvent,
+  createComputerUsePlanBlockedTaskEvent,
+  createConversationRetryResultTaskEvent,
+  createConversationRetryStartedTaskEvent,
+  createConversationRetryUnexpectedFailureTaskEvent,
   createNeedsClarificationRouteTaskEvent,
-  createNeedsConfirmationRouteTaskEvent,
   createPlannerResolvedTaskEvent,
   createPlannerUnavailableTaskEvent,
   createTerminalRouteTaskEvent
 } from "./main-route-task-events.js";
+import {
+  advanceComputerUseTaskControl,
+  createTaskControlExecutionId,
+  createTaskControlStopMessage,
+  decorateTaskEventWithTaskControl,
+  readComputerUseTaskSideEffectState,
+  startComputerUseTaskControl
+} from "./main-task-control.js";
+import { createTaskControlStore } from "./task-control-store.js";
 import { createStopTaskEventDecision } from "./main-stop-task.js";
 import { createSmokeAssistantAgentTaskTurn } from "./main-smoke-assistant-turn.js";
 import {
   readTurnReplayTaskEvent,
+  withRouteTaskEventMetadata,
   type ComputerUseTaskEvent,
   type ManualMode,
   type TaskEvent
 } from "./task-event-view.js";
+import type {
+  TaskControlApproval,
+  TaskControlSideEffectState,
+  TaskControlSnapshot
+} from "../shared/task-control.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -257,6 +290,7 @@ const turnReplayStore = createTurnReplayStore({
     persistRuntimeSnapshot(replay);
   }
 });
+const taskControlStore = createTaskControlStore();
 const automationMonitorManager = createAutomationMonitorManager({
   store: createAutomationMonitorStore({
     filePath: createAutomationMonitorStatePath(os.homedir()),
@@ -283,6 +317,7 @@ let activeAssistantTurnController: AbortController | null = null;
 let conversationRetryInProgress = false;
 let pendingApproval: PendingApproval | null = null;
 let stopTurnHotkeyRegistered = false;
+const runtimeSnapshotPersistenceQueue = createMainRuntimeSnapshotPersistenceQueue();
 
 function createNodeAutomationMonitorStoreIo(): AutomationMonitorStoreIo {
   return {
@@ -302,17 +337,18 @@ function persistRuntimeSnapshot(
   replay: TurnReplay | null,
   currentTurnEvent?: TaskEvent
 ): void {
-  void persistMainRuntimeSnapshot({
+  runtimeSnapshotPersistenceQueue.enqueue({
     homeDir: os.homedir(),
     replay,
     ...(currentTurnEvent ? { currentTurnEvent } : {})
-  }).catch(() => {
-    // Dashboard runtime evidence is best-effort and must not block Computer Use turns.
   });
 }
 
 function emitTaskEvent(window: BrowserWindow | null, event: TaskEvent) {
-  persistRuntimeSnapshot(turnReplayStore.getReplay(), event);
+  persistRuntimeSnapshot(
+    turnReplayStore.getReplay(),
+    preserveActiveTaskControlRuntimeEvent(event, taskControlStore.read())
+  );
 
   if (!window || window.isDestroyed()) {
     return;
@@ -358,7 +394,7 @@ function recordConversationTaskEvent(event: TaskEvent): boolean {
     return false;
   }
 
-  if (event.status === "approval_required" || event.status === "needs_confirmation") {
+  if (event.status === "approval_required") {
     store.recordApproval({
       ...context,
       toolCallId: context.toolCallId,
@@ -367,6 +403,18 @@ function recordConversationTaskEvent(event: TaskEvent): boolean {
       reason: event.routeReason ?? event.message
     });
     return false;
+  }
+
+  if (event.status === "needs_confirmation") {
+    const summary = event.message ?? "Computer Use verification needs user confirmation.";
+    store.recordComputerUseResult({
+      ...context,
+      toolCallId: context.toolCallId,
+      status: "failed",
+      summary,
+      text: summary
+    });
+    return true;
   }
 
   if (event.status === "cancelled") {
@@ -411,6 +459,112 @@ function emitTurnReplayTaskEvent(window: BrowserWindow | null, event: TaskEvent)
   if (conversationTerminal) {
     activeConversationTurn = null;
   }
+}
+
+function recordConversationRetryTerminalTaskEvent(
+  event: TaskEvent
+): void {
+  const latestStatus = turnReplayStore.getReplay()?.timeline.at(-1)?.status;
+  if (
+    latestStatus === "completed"
+    || latestStatus === "failed"
+    || latestStatus === "denied"
+    || latestStatus === "blocked"
+    || latestStatus === "cancelled"
+    || latestStatus === "needs_confirmation"
+    || latestStatus === "needs_clarification"
+  ) {
+    return;
+  }
+
+  turnReplayStore.recordTaskEvent(readTurnReplayTaskEvent(event));
+  persistRuntimeSnapshot(turnReplayStore.getReplay(), event);
+}
+
+function startTaskControlForComputerUse({
+  command,
+  forceApproval,
+  route,
+  toolIdentity
+}: {
+  command: string;
+  forceApproval: boolean;
+  route: ComputerUseCommandRoute;
+  toolIdentity: AssistantComputerUseToolIdentity;
+}): TaskControlSnapshot {
+  const plan = createComputerUsePlanPreview({ command, route, forceApproval });
+  return startComputerUseTaskControl({
+    store: taskControlStore,
+    identity: toolIdentity,
+    plan,
+    message: `Plan ready for ${plan.appName}: ${plan.target}.`
+  });
+}
+
+function readTaskControlForTool(
+  toolIdentity: AssistantComputerUseToolIdentity
+): TaskControlSnapshot {
+  const snapshot = taskControlStore.read();
+  const executionId = createTaskControlExecutionId(toolIdentity);
+  if (!snapshot || snapshot.executionId !== executionId) {
+    throw new Error(`Task Control execution ${executionId} is not active.`);
+  }
+
+  return snapshot;
+}
+
+function emitTaskControlTurnReplayTaskEvent(
+  window: BrowserWindow | null,
+  event: TaskEvent,
+  {
+    executionId,
+    sideEffectState,
+    approval
+  }: {
+    executionId: string;
+    sideEffectState?: TaskControlSideEffectState;
+    approval?: TaskControlApproval;
+  }
+): TaskControlSnapshot {
+  const snapshot = advanceComputerUseTaskControl({
+    store: taskControlStore,
+    executionId,
+    event,
+    sideEffectState,
+    approval
+  });
+  emitTurnReplayTaskEvent(window, decorateTaskEventWithTaskControl(event, snapshot));
+  return snapshot;
+}
+
+function emitTaskControlEventForTool(
+  window: BrowserWindow | null,
+  event: TaskEvent,
+  toolIdentity: AssistantComputerUseToolIdentity,
+  sideEffectState?: TaskControlSideEffectState,
+  approval?: TaskControlApproval
+): TaskControlSnapshot {
+  return emitTaskControlTurnReplayTaskEvent(window, event, {
+    executionId: createTaskControlExecutionId(toolIdentity),
+    ...(sideEffectState ? { sideEffectState } : {}),
+    ...(approval ? { approval } : {})
+  });
+}
+
+function createTaskControlApproval(
+  approval: PendingApproval
+): TaskControlApproval {
+  return {
+    gate: approval.gate,
+    planId: approval.planId,
+    ...(approval.approvedPlanPreview ? {
+      finderPlanPreview: {
+        ...approval.approvedPlanPreview,
+        createFolders: [...approval.approvedPlanPreview.createFolders],
+        moveFiles: approval.approvedPlanPreview.moveFiles.map((move) => ({ ...move }))
+      }
+    } : {})
+  };
 }
 
 function stopActiveConversationTurn(window: BrowserWindow | null, reason: string): void {
@@ -613,96 +767,255 @@ function emitAssistantToolPlanTaskEvent(
   window: BrowserWindow | null,
   turn: AssistantAgentTurnResult,
   command: string,
-  route: CommandRoute
+  route: ComputerUseCommandRoute,
+  toolIdentity: AssistantComputerUseToolIdentity
 ): void {
-  const event = createAssistantToolPlanRouteTaskEvent({ command, route, turn });
-  if (!event) {
-    return;
+  const event = createAssistantToolPlanRouteTaskEvent({ command, route, turn })
+    ?? withRouteTaskEventMetadata({
+      status: "waiting",
+      message: "Computer Use plan is ready.",
+      command
+    }, route);
+
+  emitTaskControlEventForTool(window, event, toolIdentity);
+}
+
+async function bindGhosttyPlannerCommand({
+  command,
+  forceApproval,
+  route,
+  toolIdentity,
+  window
+}: {
+  command: string;
+  forceApproval: boolean;
+  route: Extract<ComputerUseCommandRoute, { kind: "ghostty" }>;
+  toolIdentity: AssistantComputerUseToolIdentity;
+  window: BrowserWindow | null;
+}): Promise<string | null> {
+  const plannerRuntime = decidePlannerProviderRuntime(plannerProviderSettingsStore.get());
+  if (plannerRuntime.decision === "unavailable") {
+    completeComputerUseToolCall(toolIdentity, createToolResult("failed", plannerRuntime.message));
+    emitTaskControlEventForTool(window, createPlannerUnavailableTaskEvent({
+      command,
+      message: plannerRuntime.message,
+      route,
+      status: plannerRuntime.status
+    }), toolIdentity);
+    return null;
   }
 
-  emitTurnReplayTaskEvent(window, event);
+  const { controller, taskId } = startComputerUseTaskEpoch();
+  try {
+    const plannedCommand = await resolvePlannerCommand({
+      input: command,
+      runtime: plannerRuntime,
+      signal: controller.signal,
+      createExternalPlanner: () => createExternalCuaTerminalPlannerFromEnv(process.env)
+    });
+    if (controller.signal.aborted || taskId !== currentTaskId) {
+      return null;
+    }
+
+    const latestAppPolicy = decideAppPolicy(
+      appPolicySettingsStore.get(),
+      route.bundleId
+    );
+    const plan = createAppPolicyBoundComputerUsePlanPreview({
+      appPolicy: latestAppPolicy.decision,
+      command: plannedCommand.command,
+      route,
+      forceApproval
+    });
+    taskControlStore.bindPlan({
+      executionId: createTaskControlExecutionId(toolIdentity),
+      message: `Bound exact ${plan.appName} plan for ${plan.target}.`,
+      plan
+    });
+
+    if (plannedCommand.providerLabel) {
+      turnReplayStore.recordComputerUseEvent({
+        type: "planner_resolved",
+        providerLabel: plannedCommand.providerLabel,
+        input: command,
+        command: plannedCommand.command,
+        rationale: plannedCommand.rationale
+      });
+      emitTaskControlEventForTool(window, createPlannerResolvedTaskEvent({
+        command: plannedCommand.command,
+        plannedCommand,
+        providerLabel: plannedCommand.providerLabel,
+        route
+      }), toolIdentity);
+    }
+
+    return plannedCommand.command;
+  } catch (error) {
+    if (controller.signal.aborted || taskId !== currentTaskId) {
+      return null;
+    }
+
+    const message = error instanceof Error ? error.message : "Computer Use Planner failed.";
+    completeComputerUseToolCall(toolIdentity, createToolResult("failed", message));
+    emitTaskControlEventForTool(window, createPlannerUnavailableTaskEvent({
+      command,
+      message,
+      route,
+      status: "failed"
+    }), toolIdentity);
+    return null;
+  } finally {
+    if (activeTaskController === controller) {
+      activeTaskController = null;
+    }
+  }
 }
 
 function dispatchComputerUseTaskEvent({
-  approved,
+  actionApproved,
   command,
+  finderPlanApproved,
   mode,
-  planApproved,
   route,
   taskEvent,
   toolIdentity,
   window
 }: {
-  approved: boolean;
+  actionApproved: boolean;
   command: string;
+  finderPlanApproved: boolean;
   mode: ManualMode;
-  planApproved: boolean;
   route: ComputerUseCommandRoute;
   taskEvent: ComputerUseTaskEvent;
   toolIdentity: AssistantComputerUseToolIdentity;
   window: BrowserWindow | null;
 }): void {
+  const taskControl = readTaskControlForTool(toolIdentity);
   const dispatch = createComputerUseTaskEventDispatch({
-    approved,
+    actionApproved,
     command,
     event: taskEvent,
+    finderPlanApproved,
     mode,
-    planApproved,
     route
   });
+  let approvalContext: TaskControlApproval | undefined;
 
   if (dispatch.approvalRequest) {
-    requireComputerUseApproval({
+    const approvalPlanId = dispatch.approvalRequest.gate === "finder-plan"
+      ? createDerivedComputerUsePlanId(
+        taskControl.plan.planId,
+        dispatch.approvalRequest.approvedPlanPreview
+      )
+      : taskControl.plan.planId;
+    const approval = requireComputerUseApproval({
       command: dispatch.approvalRequest.command,
+      gate: dispatch.approvalRequest.gate,
       mode,
+      planId: approvalPlanId,
       route,
       toolIdentity,
       reason: dispatch.approvalRequest.reason,
-      planApproved: dispatch.approvalRequest.planApproved,
+      actionApproved,
+      finderPlanApproved,
       approvedPlanPreview: dispatch.approvalRequest.approvedPlanPreview
     });
+    approvalContext = createTaskControlApproval(approval);
   }
+
+  const sideEffectState = readComputerUseTaskSideEffectState(
+    taskEvent,
+    taskControl.plan,
+    {
+      actionApproved,
+      finderPlanApproved,
+      ...(route.kind === "finder" ? {
+        finderPlanConfirmationRequired: requiresFinderPlanConfirmation(command)
+      } : {})
+    }
+  );
 
   if (dispatch.toolResult) {
     completeComputerUseToolCall(toolIdentity, dispatch.toolResult);
-    emitTurnReplayTaskEvent(window, dispatch.taskStatus);
+    emitTaskControlEventForTool(
+      window,
+      dispatch.taskStatus,
+      toolIdentity,
+      sideEffectState,
+      approvalContext
+    );
     return;
   }
 
-  emitTurnReplayTaskEvent(window, dispatch.taskStatus);
+  emitTaskControlEventForTool(
+    window,
+    dispatch.taskStatus,
+    toolIdentity,
+    sideEffectState,
+    approvalContext
+  );
 }
 
 function requireComputerUseApproval({
+  actionApproved,
   command,
+  finderPlanApproved,
+  gate,
   mode,
+  planId,
   route,
   toolIdentity,
   reason,
-  planApproved = false,
   approvedPlanPreview
 }: {
+  actionApproved: boolean;
   command: string;
+  finderPlanApproved: boolean;
+  gate: ComputerUseApprovalGate;
   mode: ManualMode;
+  planId: string;
   route: ComputerUseCommandRoute;
   toolIdentity: AssistantComputerUseToolIdentity;
   reason: string;
-  planApproved?: boolean;
   approvedPlanPreview?: import("./orchestrator/finder-task.js").FinderPlanPreview;
-}): void {
+}): PendingApproval {
+  const taskControl = readTaskControlForTool(toolIdentity);
+  if (taskControl.phase === "terminal" || taskControl.plan.risk.level === "blocked") {
+    throw new Error("A terminal or blocked Computer Use plan cannot request approval.");
+  }
+  if (gate === "action-plan") {
+    if (!taskControl.plan.approvalRequired || planId !== taskControl.plan.planId) {
+      throw new Error("Computer Use action approval is not bound to the active plan.");
+    }
+  } else if (
+    route.kind !== "finder"
+    || !approvedPlanPreview
+    || planId !== createDerivedComputerUsePlanId(
+      taskControl.plan.planId,
+      approvedPlanPreview
+    )
+  ) {
+    throw new Error("Finder approval is not bound to the active Finder plan preview.");
+  }
+
   assistantComputerUseExecutor.requireApproval({
     ...toolIdentity,
     reason
   });
-  pendingApproval = createPendingApproval(
+  pendingApproval = createPendingApproval({
     command,
     mode,
-    toolIdentity,
+    identity: toolIdentity,
     route,
-    planApproved,
-    approvedPlanPreview
-  );
+    gate,
+    planId,
+    actionApproved,
+    finderPlanApproved,
+    ...(approvedPlanPreview ? { approvedPlanPreview } : {})
+  });
   activeComputerUseToolIdentity = toolIdentity;
   activeComputerUseRoute = route;
+  return pendingApproval;
 }
 
 function completeComputerUseToolCall(
@@ -752,6 +1065,19 @@ async function resumePendingApprovalTask(
   window: BrowserWindow | null,
   approval: PendingApproval
 ): Promise<void> {
+  const taskControl = readTaskControlForTool(approval);
+  const approvalMatchesPlan = approval.gate === "action-plan"
+    ? approval.planId === taskControl.plan.planId
+    : approval.route.kind === "finder"
+      && Boolean(approval.approvedPlanPreview)
+      && approval.planId === createDerivedComputerUsePlanId(
+        taskControl.plan.planId,
+        approval.approvedPlanPreview
+      );
+  if (!approvalMatchesPlan || taskControl.phase !== "approval") {
+    throw new Error("Pending Computer Use approval no longer matches the active plan.");
+  }
+  const continuation = readApprovedPendingApprovalContinuation(approval);
   pendingApproval = null;
   assistantComputerUseExecutor.resumeApproval({
     turnId: approval.turnId,
@@ -774,8 +1100,8 @@ async function resumePendingApprovalTask(
     window,
     command: approval.command,
     mode: approval.mode,
-    approved: true,
-    planApproved: approval.planApproved === true,
+    actionApproved: continuation.actionApproved,
+    finderPlanApproved: continuation.finderPlanApproved,
     approvedPlanPreview: approval.approvedPlanPreview,
     route: approval.route,
     toolIdentity: {
@@ -789,23 +1115,26 @@ async function continueComputerUseTask({
   window,
   command,
   mode,
-  approved,
-  planApproved,
+  actionApproved,
+  finderPlanApproved,
   approvedPlanPreview,
+  approvalReason,
   route,
   toolIdentity
 }: {
   window: BrowserWindow | null;
   command: string;
   mode: ManualMode;
-  approved: boolean;
-  planApproved: boolean;
+  actionApproved: boolean;
+  finderPlanApproved: boolean;
   approvedPlanPreview?: import("./orchestrator/finder-task.js").FinderPlanPreview;
+  approvalReason?: string;
   route: ComputerUseCommandRoute;
   toolIdentity: AssistantComputerUseToolIdentity;
 }): Promise<void> {
   activeComputerUseToolIdentity = toolIdentity;
   activeComputerUseRoute = route;
+  let taskControl = readTaskControlForTool(toolIdentity);
   const conversationStore = conversationSessionStore;
   const markConversationDispatching = () => {
     if (conversationStore && activeConversationTurn?.turnId === toolIdentity.turnId) {
@@ -814,51 +1143,177 @@ async function continueComputerUseTask({
     }
   };
 
+  let appPolicyPreflight = route.kind === "tmux_supervision"
+    ? { kind: "continue" as const }
+    : createAppPolicyPreflightDecision({
+      appPolicy: decideAppPolicy(appPolicySettingsStore.get(), route.bundleId),
+      approved: actionApproved,
+      command,
+      mode,
+      route
+    });
+
+  if (appPolicyPreflight.kind === "blocked") {
+    clearPendingComputerUseTask();
+    completeComputerUseToolCall(toolIdentity, appPolicyPreflight.toolResult);
+    emitTaskControlEventForTool(window, appPolicyPreflight.taskEvent, toolIdentity);
+    return;
+  }
+
+  if (taskControl.plan.risk.level === "blocked") {
+    clearPendingComputerUseTask();
+    const event = createComputerUsePlanBlockedTaskEvent({
+      command,
+      reason: taskControl.plan.risk.reason,
+      route
+    });
+    completeComputerUseToolCall(toolIdentity, createToolResult("blocked", taskControl.plan.risk.reason));
+    emitTaskControlEventForTool(window, event, toolIdentity);
+    return;
+  }
+
+  if (route.kind === "chrome") {
+    const { controller, taskId } = startComputerUseTaskEpoch();
+    let hostPolicyInspection: Awaited<ReturnType<typeof inspectChromeTaskHostPolicy>>;
+    try {
+      hostPolicyInspection = await inspectChromeTaskHostPolicy({
+        command,
+        route,
+        homeDir: os.homedir()
+      });
+    } finally {
+      if (activeTaskController === controller) {
+        activeTaskController = null;
+      }
+    }
+    if (controller.signal.aborted || taskId !== currentTaskId) {
+      return;
+    }
+    if (hostPolicyInspection.status === "blocked" || hostPolicyInspection.status === "failed") {
+      const chromeHostPolicyPreflight = createChromeHostPolicyPreflightDecision({
+        command,
+        result: hostPolicyInspection,
+        route
+      });
+      if (chromeHostPolicyPreflight.kind === "blocked" || chromeHostPolicyPreflight.kind === "failed") {
+        clearPendingComputerUseTask();
+        completeComputerUseToolCall(toolIdentity, chromeHostPolicyPreflight.toolResult);
+        emitTaskControlEventForTool(window, chromeHostPolicyPreflight.taskEvent, toolIdentity);
+        return;
+      }
+    }
+  }
+
+  appPolicyPreflight = route.kind === "tmux_supervision"
+    ? { kind: "continue" as const }
+    : createAppPolicyPreflightDecision({
+      appPolicy: decideAppPolicy(appPolicySettingsStore.get(), route.bundleId),
+      approved: actionApproved,
+      command,
+      mode,
+      route
+    });
+  if (appPolicyPreflight.kind === "blocked") {
+    clearPendingComputerUseTask();
+    completeComputerUseToolCall(toolIdentity, appPolicyPreflight.toolResult);
+    emitTaskControlEventForTool(window, appPolicyPreflight.taskEvent, toolIdentity);
+    return;
+  }
+
+  if (
+    !actionApproved
+    && appPolicyPreflight.kind === "approval_required"
+    && !taskControl.plan.approvalRequired
+  ) {
+    const reboundPlan = createAppPolicyBoundComputerUsePlanPreview({
+      appPolicy: "ask",
+      command,
+      route
+    });
+    taskControl = taskControlStore.bindPlan({
+      executionId: taskControl.executionId,
+      message: `Updated ${reboundPlan.appName} plan for the latest app policy.`,
+      plan: reboundPlan
+    });
+  }
+
+  if (
+    !actionApproved
+    && (
+      taskControl.plan.approvalRequired
+      || appPolicyPreflight.kind === "approval_required"
+    )
+  ) {
+    const event = appPolicyPreflight.kind === "approval_required"
+      ? appPolicyPreflight.taskEvent
+      : createComputerUsePlanApprovalRequiredTaskEvent({
+        command,
+        reason: approvalReason ?? taskControl.plan.risk.reason,
+        route
+      });
+    const reason = appPolicyPreflight.kind === "approval_required"
+      ? appPolicyPreflight.approvalRequest.reason
+      : approvalReason ?? taskControl.plan.risk.reason;
+    clearPendingComputerUseTask();
+    const approval = requireComputerUseApproval({
+      actionApproved,
+      command,
+      finderPlanApproved,
+      gate: "action-plan",
+      mode,
+      planId: taskControl.plan.planId,
+      route,
+      toolIdentity,
+      reason
+    });
+    emitTaskControlEventForTool(
+      window,
+      event,
+      toolIdentity,
+      undefined,
+      createTaskControlApproval(approval)
+    );
+    return;
+  }
+
+  emitTaskControlEventForTool(window, withRouteTaskEventMetadata({
+    status: "executing",
+    message: `Executing ${taskControl.plan.appName} plan for ${taskControl.plan.target}.`,
+    command
+  }, route), toolIdentity, taskControl.sideEffectState);
+
   if (route.kind === "tmux_supervision") {
     markConversationDispatching();
     await runTmuxSupervisionCommandTask(window, {
       command,
       mode,
-      approved,
+      actionApproved,
       route,
       toolIdentity
     });
     return;
   }
 
-  const appPolicyPreflight = createAppPolicyPreflightDecision({
-    appPolicy: decideAppPolicy(appPolicySettingsStore.get(), route.bundleId),
-    approved,
-    command,
-    mode,
-    route
-  });
-
-  if (appPolicyPreflight.kind === "blocked") {
-    clearPendingComputerUseTask();
-    completeComputerUseToolCall(toolIdentity, appPolicyPreflight.toolResult);
-    emitTurnReplayTaskEvent(window, appPolicyPreflight.taskEvent);
-    return;
-  }
-
-  if (appPolicyPreflight.kind === "approval_required") {
-    clearPendingComputerUseTask();
-    requireComputerUseApproval({
-      ...appPolicyPreflight.approvalRequest,
-      toolIdentity
-    });
-    emitTurnReplayTaskEvent(window, appPolicyPreflight.taskEvent);
-    return;
-  }
-
-  if (approved && route.kind === "chrome") {
-    const hostPolicyApproval = await applyApprovedChromeTaskHostPolicy({
-      command,
-      route,
-      homeDir: os.homedir(),
-      toolIdentity,
-      turnGrantStore: chromeTurnHostGrantStore
-    });
+  if (actionApproved && route.kind === "chrome") {
+    const { controller: hostPolicyController, taskId: hostPolicyTaskId } = startComputerUseTaskEpoch();
+    let hostPolicyApproval: Awaited<ReturnType<typeof applyApprovedChromeTaskHostPolicy>>;
+    try {
+      hostPolicyApproval = await applyApprovedChromeTaskHostPolicy({
+        command,
+        route,
+        homeDir: os.homedir(),
+        toolIdentity,
+        turnGrantStore: chromeTurnHostGrantStore
+      });
+    } finally {
+      if (activeTaskController === hostPolicyController) {
+        activeTaskController = null;
+      }
+    }
+    if (hostPolicyController.signal.aborted || hostPolicyTaskId !== currentTaskId) {
+      chromeTurnHostGrantStore.clear(toolIdentity);
+      return;
+    }
     const chromeHostPolicyPreflight = createChromeHostPolicyPreflightDecision({
       command,
       result: hostPolicyApproval,
@@ -868,12 +1323,12 @@ async function continueComputerUseTask({
     if (chromeHostPolicyPreflight.kind === "blocked" || chromeHostPolicyPreflight.kind === "failed") {
       clearPendingComputerUseTask();
       completeComputerUseToolCall(toolIdentity, chromeHostPolicyPreflight.toolResult);
-      emitTurnReplayTaskEvent(window, chromeHostPolicyPreflight.taskEvent);
+      emitTaskControlEventForTool(window, chromeHostPolicyPreflight.taskEvent, toolIdentity);
       return;
     }
 
     if (chromeHostPolicyPreflight.kind === "allowed_current_turn") {
-      emitTurnReplayTaskEvent(window, chromeHostPolicyPreflight.taskEvent);
+      emitTaskControlEventForTool(window, chromeHostPolicyPreflight.taskEvent, toolIdentity);
     }
   }
 
@@ -886,8 +1341,8 @@ async function continueComputerUseTask({
       const desktopClient = createFinderDesktopClient(helper);
 
       for await (const taskEvent of runFinderOrganizationTask(command, {
-        approved,
-        planApproved,
+        approved: actionApproved,
+        planApproved: finderPlanApproved,
         approvedPlanPreview,
         desktopClient,
         createScreenshotPath: () => createScreenshotPath("finder-before")
@@ -898,10 +1353,10 @@ async function continueComputerUseTask({
 
         turnReplayStore.recordComputerUseEvent(taskEvent);
         dispatchComputerUseTaskEvent({
-          approved,
+          actionApproved,
           command,
+          finderPlanApproved,
           mode,
-          planApproved,
           route,
           taskEvent,
           toolIdentity,
@@ -919,7 +1374,7 @@ async function continueComputerUseTask({
       const desktopClient = createChromeDesktopClient(helper);
 
       for await (const taskEvent of runChromePageTask(command, chromeClient, {
-        approved,
+        approved: actionApproved,
         desktopClient,
         createScreenshotPath: () => createScreenshotPath("chrome-fallback")
       })) {
@@ -929,10 +1384,10 @@ async function continueComputerUseTask({
 
         turnReplayStore.recordComputerUseEvent(taskEvent);
         dispatchComputerUseTaskEvent({
-          approved,
+          actionApproved,
           command,
+          finderPlanApproved,
           mode,
-          planApproved,
           route,
           taskEvent,
           toolIdentity,
@@ -942,48 +1397,11 @@ async function continueComputerUseTask({
       return;
     }
 
-    const plannerRuntime = decidePlannerProviderRuntime(plannerProviderSettingsStore.get());
-
-    if (plannerRuntime.decision === "unavailable") {
-      clearPendingComputerUseTask();
-      completeComputerUseToolCall(toolIdentity, createToolResult("failed", plannerRuntime.message));
-      emitTurnReplayTaskEvent(window, createPlannerUnavailableTaskEvent({
-        command,
-        message: plannerRuntime.message,
-        route,
-        status: plannerRuntime.status
-      }));
-      return;
-    }
-
-    const plannedCommand = await resolvePlannerCommand({
-      input: command,
-      runtime: plannerRuntime,
-      signal: controller.signal,
-      createExternalPlanner: () => createExternalCuaTerminalPlannerFromEnv(process.env)
-    });
-
-    if (plannedCommand.providerLabel) {
-      turnReplayStore.recordComputerUseEvent({
-        type: "planner_resolved",
-        providerLabel: plannedCommand.providerLabel,
-        input: command,
-        command: plannedCommand.command,
-        rationale: plannedCommand.rationale
-      });
-      emitTurnReplayTaskEvent(window, createPlannerResolvedTaskEvent({
-        command,
-        plannedCommand,
-        providerLabel: plannedCommand.providerLabel,
-        route
-      }));
-    }
-
     const helper = createDesktopHelper();
     const desktopClient = createGhosttyDesktopClient(helper);
 
-    for await (const taskEvent of runGhosttyCommandTask(desktopClient, plannedCommand.command, {
-      approved,
+    for await (const taskEvent of runGhosttyCommandTask(desktopClient, command, {
+      approved: actionApproved,
       createScreenshotPath: (stage) => createScreenshotPath(`ghostty-${stage}`),
       signal: controller.signal
     })) {
@@ -993,10 +1411,10 @@ async function continueComputerUseTask({
 
       turnReplayStore.recordComputerUseEvent(taskEvent);
       dispatchComputerUseTaskEvent({
-        approved,
+        actionApproved,
         command,
+        finderPlanApproved,
         mode,
-        planApproved,
         route,
         taskEvent,
         toolIdentity,
@@ -1010,11 +1428,11 @@ async function continueComputerUseTask({
 
     const message = error instanceof Error ? error.message : "Task failed.";
     completeComputerUseToolCall(toolIdentity, createToolResult("failed", message));
-    emitTurnReplayTaskEvent(window, createComputerUseFailureTaskEvent({
+    emitTaskControlEventForTool(window, createComputerUseFailureTaskEvent({
       command,
       message,
       route
-    }));
+    }), toolIdentity);
   } finally {
     if (activeTaskController === controller) {
       activeTaskController = null;
@@ -1027,13 +1445,13 @@ async function runTmuxSupervisionCommandTask(
   {
     command,
     mode,
-    approved,
+    actionApproved,
     route,
     toolIdentity
   }: {
     command: string;
     mode: ManualMode;
-    approved: boolean;
+    actionApproved: boolean;
     route: Extract<ComputerUseCommandRoute, { kind: "tmux_supervision" }>;
     toolIdentity: AssistantComputerUseToolIdentity;
   }
@@ -1044,7 +1462,7 @@ async function runTmuxSupervisionCommandTask(
     for await (const taskEvent of runTmuxSupervisionTask(
       route.sessionName,
       createTmuxSupervisionClient(),
-      { approved }
+      { approved: actionApproved }
     )) {
       if (controller.signal.aborted || taskId !== currentTaskId) {
         return;
@@ -1055,10 +1473,10 @@ async function runTmuxSupervisionCommandTask(
         turnReplayStore.recordComputerUseEvent(replayEvent);
       }
       dispatchComputerUseTaskEvent({
-        approved,
+        actionApproved,
         command,
+        finderPlanApproved: false,
         mode,
-        planApproved: false,
         route,
         taskEvent,
         toolIdentity,
@@ -1072,11 +1490,11 @@ async function runTmuxSupervisionCommandTask(
 
     const message = error instanceof Error ? error.message : "tmux supervision failed.";
     completeComputerUseToolCall(toolIdentity, createToolResult("failed", message));
-    emitTurnReplayTaskEvent(window, createComputerUseFailureTaskEvent({
+    emitTaskControlEventForTool(window, createComputerUseFailureTaskEvent({
       command,
       message,
       route
-    }));
+    }), toolIdentity);
   } finally {
     if (activeTaskController === controller) {
       activeTaskController = null;
@@ -1088,14 +1506,17 @@ async function runCommandTask(
   window: BrowserWindow | null,
   command: string,
   mode: ManualMode,
-  approved: boolean,
-  planApproved = false
+  actionApproved: boolean
 ) {
   if (activeConversationTurn || conversationRetryInProgress) {
     emitTaskEvent(window, createRejectedRunCommandTaskEvent(
       "Finish or stop the current conversation turn before starting another."
     ));
     return;
+  }
+
+  if (taskControlStore.read()?.phase === "terminal") {
+    taskControlStore.clear();
   }
 
   const conversationStore = requireConversationSessionStore();
@@ -1110,9 +1531,7 @@ async function runCommandTask(
   };
   emitConversationHistoryChanged(window, conversationTurn.snapshot);
 
-  if (!approved) {
-    turnReplayStore.startTurn();
-  }
+  turnReplayStore.startTurn();
 
   const providerController = new AbortController();
   activeAssistantTurnController = providerController;
@@ -1174,7 +1593,7 @@ async function runCommandTask(
 
   const route = assistantTurn.route;
   const routeDecision = createRunCommandRouteDecision({
-    approved,
+    approved: actionApproved,
     assistantTurnStatus: assistantTurn.status,
     route
   });
@@ -1233,27 +1652,43 @@ async function runCommandTask(
   };
   emitConversationHistoryChanged(window);
   activeComputerUseToolIdentity = toolIdentity;
+  activeComputerUseRoute = routeDecision.executionRoute;
   assistantComputerUseExecutor.planToolCall(computerUsePlan.planInput);
+  const executionRoute = routeDecision.executionRoute;
+  const appPolicyRequiresApproval = executionRoute.kind !== "tmux_supervision"
+    && decideAppPolicy(appPolicySettingsStore.get(), executionRoute.bundleId).decision === "ask";
+  const forceApproval = !actionApproved && (
+    routeDecision.kind === "needs_confirmation" || appPolicyRequiresApproval
+  );
+  startTaskControlForComputerUse({
+    command: plannedCommand,
+    forceApproval,
+    route: executionRoute,
+    toolIdentity
+  });
 
-  emitAssistantToolPlanTaskEvent(window, assistantTurn, plannedCommand, route);
+  emitAssistantToolPlanTaskEvent(
+    window,
+    assistantTurn,
+    plannedCommand,
+    executionRoute,
+    toolIdentity
+  );
 
-  if (routeDecision.kind === "needs_confirmation") {
-    clearPendingComputerUseTask();
-    requireComputerUseApproval({
+  const boundCommand = executionRoute.kind === "ghostty"
+    ? await bindGhosttyPlannerCommand({
       command: plannedCommand,
-      mode,
-      route: routeDecision.executionRoute,
+      forceApproval,
+      route: executionRoute,
       toolIdentity,
-      reason: routeDecision.route.reason
-    });
-    emitTurnReplayTaskEvent(window, createNeedsConfirmationRouteTaskEvent({
-      command: plannedCommand,
-      route: routeDecision.route
-    }));
+      window
+    })
+    : plannedCommand;
+  if (!boundCommand) {
     return;
   }
 
-  if (approved) {
+  if (actionApproved) {
     assistantComputerUseExecutor.bypassApproval({
       ...toolIdentity,
       reason: "Explicit approval bypass enabled for this Computer Use turn."
@@ -1270,11 +1705,14 @@ async function runCommandTask(
 
   await continueComputerUseTask({
     window,
-    command: plannedCommand,
+    command: boundCommand,
     mode,
-    approved,
-    planApproved,
-    route: routeDecision.executionRoute,
+    actionApproved,
+    finderPlanApproved: false,
+    ...(routeDecision.kind === "needs_confirmation"
+      ? { approvalReason: routeDecision.route.reason }
+      : {}),
+    route: executionRoute,
     toolIdentity
   });
 }
@@ -1375,49 +1813,69 @@ ipcMain.handle(
   }
 );
 
-ipcMain.handle("skfiy:approve-task", async (event) => {
+ipcMain.handle("skfiy:approve-task", async (event, value: unknown) => {
   const window = BrowserWindow.fromWebContents(event.sender);
+  const request = readTaskApprovalDecisionRequest(value);
   const approval = pendingApproval;
-
-  if (!approval) {
-    emitTaskEvent(window, createPendingApprovalDeniedTaskEvent(null));
-    return;
+  const taskControl = taskControlStore.read();
+  if (
+    !request
+    || !approval
+    || !taskControl
+    || taskControl.phase !== "approval"
+    || taskControl.executionId !== request.executionId
+    || approval.planId !== request.planId
+    || taskControl.approval?.planId !== request.planId
+    || taskControl.approval.gate !== approval.gate
+  ) {
+    throw new Error("Task approval no longer matches the displayed Task Control plan.");
   }
 
   await resumePendingApprovalTask(window, approval);
 });
 
-ipcMain.handle("skfiy:deny-task", async (event) => {
+ipcMain.handle("skfiy:deny-task", async (event, value: unknown) => {
   const window = BrowserWindow.fromWebContents(event.sender);
+  const request = readTaskApprovalDecisionRequest(value);
   const approval = pendingApproval;
+  const taskControl = taskControlStore.read();
 
-  if (approval) {
-    assistantComputerUseExecutor.resumeApproval({
-      turnId: approval.turnId,
+  if (
+    !request
+    || !approval
+    || !taskControl
+    || taskControl.phase !== "approval"
+    || taskControl.executionId !== request.executionId
+    || approval.planId !== request.planId
+    || taskControl.approval?.planId !== request.planId
+    || taskControl.approval.gate !== approval.gate
+  ) {
+    throw new Error("Task denial no longer matches the displayed Task Control plan.");
+  }
+
+  assistantComputerUseExecutor.resumeApproval({
+    turnId: approval.turnId,
+    toolCallId: approval.toolCallId,
+    decision: "denied",
+    reason: USER_DENIED_COMPUTER_USE_REASON
+  });
+  if (conversationSessionStore && activeConversationTurn?.turnId === approval.turnId) {
+    conversationSessionStore.recordApproval({
+      ...activeConversationTurn,
       toolCallId: approval.toolCallId,
       decision: "denied",
+      text: "Computer Use denied.",
       reason: USER_DENIED_COMPUTER_USE_REASON
     });
-    if (conversationSessionStore && activeConversationTurn?.turnId === approval.turnId) {
-      conversationSessionStore.recordApproval({
-        ...activeConversationTurn,
-        toolCallId: approval.toolCallId,
-        decision: "denied",
-        text: "Computer Use denied.",
-        reason: USER_DENIED_COMPUTER_USE_REASON
-      });
-      emitConversationHistoryChanged(window);
-    }
+    emitConversationHistoryChanged(window);
   }
 
   clearActiveComputerUseTask();
 
   const denialEvent = createPendingApprovalDeniedTaskEvent(approval);
-  if (approval) {
-    emitTurnReplayTaskEvent(window, denialEvent);
-  } else {
-    emitTaskEvent(window, denialEvent);
-  }
+  emitTaskControlTurnReplayTaskEvent(window, denialEvent, {
+    executionId: taskControl.executionId
+  });
 });
 
 ipcMain.handle("skfiy:take-screenshot", async (event) => {
@@ -1436,14 +1894,34 @@ ipcMain.handle("skfiy:take-screenshot", async (event) => {
 
 ipcMain.handle("skfiy:stop-task", async (event) => {
   const window = BrowserWindow.fromWebContents(event.sender);
-  const stopTask = createStopTaskEventDecision({ activeRoute: activeComputerUseRoute, pendingApproval });
+  const taskControl = taskControlStore.read();
+  const hasLiveProviderTurn = activeAssistantTurnController !== null
+    || conversationRetryInProgress
+    || activeConversationTurn !== null;
+  if (taskControl?.phase === "terminal" && !hasLiveProviderTurn) {
+    return taskControl;
+  }
+  const activeTaskControl = taskControl?.phase === "terminal" ? null : taskControl;
+  const hadActiveConversationTurn = hasLiveProviderTurn;
+  const stopTask = createStopTaskEventDecision({
+    activeRoute: activeComputerUseRoute,
+    pendingApproval,
+    ...(activeTaskControl ? { message: createTaskControlStopMessage(activeTaskControl) } : {})
+  });
   activeAssistantTurnController?.abort(new Error(stopTask.cancellationReason));
   activeAssistantTurnController = null;
   stopActiveConversationTurn(window, stopTask.cancellationReason);
   cancelActiveComputerUseToolCall(stopTask.cancellationReason);
   clearActiveComputerUseTask();
 
-  if (stopTask.delivery === "turn-replay") {
+  if (activeTaskControl) {
+    emitTaskControlTurnReplayTaskEvent(window, stopTask.event, {
+      executionId: activeTaskControl.executionId
+    });
+    return;
+  }
+
+  if (stopTask.delivery === "turn-replay" || hadActiveConversationTurn) {
     emitTurnReplayTaskEvent(window, stopTask.event);
     return;
   }
@@ -1625,6 +2103,13 @@ ipcMain.handle("skfiy:retry-conversation-turn", async (event, value: unknown) =>
   }
 
   conversationRetryInProgress = true;
+  if (taskControlStore.read()?.phase === "terminal") {
+    taskControlStore.clear();
+  }
+  turnReplayStore.startTurn();
+  const retryStartedEvent = createConversationRetryStartedTaskEvent();
+  turnReplayStore.recordTaskEvent(readTurnReplayTaskEvent(retryStartedEvent));
+  persistRuntimeSnapshot(turnReplayStore.getReplay(), retryStartedEvent);
   const controller = new AbortController();
   activeAssistantTurnController = controller;
   try {
@@ -1641,8 +2126,16 @@ ipcMain.handle("skfiy:retry-conversation-turn", async (event, value: unknown) =>
         signal: controller.signal
       })
     });
+    recordConversationRetryTerminalTaskEvent(
+      createConversationRetryResultTaskEvent(result)
+    );
     emitConversationHistoryChanged(window, result.snapshot);
     return result;
+  } catch (error) {
+    recordConversationRetryTerminalTaskEvent(
+      createConversationRetryUnexpectedFailureTaskEvent()
+    );
+    throw error;
   } finally {
     conversationRetryInProgress = false;
     if (activeAssistantTurnController === controller) {
@@ -1653,6 +2146,10 @@ ipcMain.handle("skfiy:retry-conversation-turn", async (event, value: unknown) =>
 
 ipcMain.handle("skfiy:get-turn-replay", () => {
   return turnReplayStore.getReplay();
+});
+
+ipcMain.handle("skfiy:get-task-control", () => {
+  return taskControlStore.read();
 });
 
 ipcMain.handle("skfiy:get-automation-monitors", () => {

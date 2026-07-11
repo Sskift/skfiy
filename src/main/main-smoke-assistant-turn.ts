@@ -74,6 +74,19 @@ export function createSmokeAssistantAgentTaskTurn(
 
   if (env.SKFIY_SMOKE_ASSISTANT_COMPUTER_USE === "1") {
     const route = selectCommandRoute(input);
+    if (route.kind === "blocked") {
+      const createdAt = now().toISOString();
+      return {
+        id: createId(),
+        createdAt,
+        status: "completed",
+        providerLabel: "Codex",
+        message: "skfiy 的 smoke Background Agent fixture 保留了不可执行的路由结果。",
+        route,
+        toolCalls: [],
+        cancellation: { requested: false }
+      };
+    }
     if (
       route.kind === "chrome"
       || route.kind === "finder"

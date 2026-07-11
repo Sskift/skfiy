@@ -367,7 +367,50 @@ function hasStopTurnBehaviorEvidence(value) {
     && value.beforeStatus === "approval_required"
     && value.afterStatus === "cancelled"
     && typeof value.afterMessage === "string"
-    && value.afterMessage.includes("Task stopped");
+    && value.afterMessage.includes("Task stopped")
+    && value.afterMessage.includes("Dispatched or completed actions, if any, were not undone.")
+    && (value.sideEffectStateBeforeStop === "possible" || value.sideEffectStateBeforeStop === "occurred")
+    && hasApprovalTaskControlEvidence(value.approvalTaskControl)
+    && hasTerminalTaskControlEvidence(value.terminalTaskControl)
+    && value.replay?.visible === true
+    && typeof value.replay.text === "string"
+    && value.replay.text.includes("Task stopped")
+    && value.replay.text.includes("cancelled")
+    && value.blockedRoute?.status === "blocked"
+    && typeof value.blockedRoute.message === "string"
+    && value.blockedRoute.message.trim().length > 0
+    && value.blockedRoute.blockedApproveVisible === false
+    && value.blockedRoute.legacyApproveVisible === false;
+}
+
+function hasApprovalTaskControlEvidence(value) {
+  return value?.visible === true
+    && value.phase === "approval"
+    && value.status === "approval_required"
+    && value.app === "Ghostty"
+    && value.target.startsWith("skfiy-shell ·")
+    && typeof value.risk === "string"
+    && value.risk.startsWith("Medium")
+    && value.approval === "Required"
+    && typeof value.expectedVerification === "string"
+    && value.expectedVerification.includes("owned Ghostty session")
+    && value.stopVisible === true
+    && value.approveVisible === true;
+}
+
+function hasTerminalTaskControlEvidence(value) {
+  return value?.visible === true
+    && value.phase === "terminal"
+    && value.status === "cancelled"
+    && typeof value.message === "string"
+    && value.message.includes("Task stopped")
+    && value.message.includes("Dispatched or completed actions, if any, were not undone.")
+    && value.stopVisible === false
+    && value.approveVisible === false
+    && value.completionSummaryVisible === true
+    && typeof value.completionSummaryText === "string"
+    && value.completionSummaryText.includes("Dispatched or completed actions, if any, were not undone.")
+    && value.replayEntryVisible === true;
 }
 
 function hasAssistantConversationEvidence(value) {

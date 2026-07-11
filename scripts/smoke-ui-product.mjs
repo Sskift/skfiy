@@ -377,6 +377,7 @@ function createInspectFirstRunReadinessExpression(settleMs, smokeAssistantRetryP
     isVisibleEdgeAligned.toString(),
     hasVisiblePetEdgeChecks.toString(),
     exerciseStopTurnBehavior.toString(),
+    readTaskControlDomEvidence.toString(),
     summarizeTaskEvents.toString(),
     waitForDomCondition.toString(),
     waitForTaskEvent.toString(),
@@ -1208,6 +1209,8 @@ function setTextAreaValue(textarea, value) {
 async function exerciseStopTurnBehavior() {
   const skfiy = window.skfiy;
   const command = "在 Ghostty 执行 mkdir skfiy-stop-smoke";
+  const blockedCommand = "在 Ghostty 执行 rm -rf ~/Desktop/demo";
+  const noUndoWording = "Dispatched or completed actions, if any, were not undone.";
 
   if (
     !skfiy
@@ -1222,6 +1225,16 @@ async function exerciseStopTurnBehavior() {
       afterStatus: "missing",
       beforeMessage: "",
       afterMessage: "",
+      approvalTaskControl: readTaskControlDomEvidence(),
+      terminalTaskControl: readTaskControlDomEvidence(),
+      replay: { visible: false, text: "" },
+      blockedRoute: {
+        command: blockedCommand,
+        status: "missing",
+        message: "",
+        blockedApproveVisible: false,
+        legacyApproveVisible: false
+      },
       taskEvents: []
     };
   }
@@ -1233,10 +1246,19 @@ async function exerciseStopTurnBehavior() {
 
   try {
     await skfiy.runCommand(command, { mode: "active" });
-    const before = await waitForTaskEvent(events, (event) => event.status === "approval_required");
-    const approvalVisible = await waitForDomCondition(() =>
-      document.querySelector('button[aria-label="确认"]')
+    const before = await waitForTaskEvent(
+      events,
+      (event) => event.status === "approval_required"
+        && event.taskControl?.phase === "approval"
+        && event.taskControl?.status === "approval_required",
+      10_000
     );
+    const approvalVisible = await waitForDomCondition(() =>
+      document.querySelector('[aria-label="Computer Use task control"][data-phase="approval"]')
+        && document.querySelector('button[aria-label="Approve task plan"]')
+        && document.querySelector('button[aria-label="Stop task"]')
+    );
+    const approvalTaskControl = readTaskControlDomEvidence();
 
     if (!approvalVisible) {
       return {
@@ -1247,11 +1269,31 @@ async function exerciseStopTurnBehavior() {
         afterStatus: "missing-approval-ui",
         beforeMessage: before?.message ?? "",
         afterMessage: "",
+        approvalTaskControl,
+        terminalTaskControl: readTaskControlDomEvidence(),
+        replay: { visible: false, text: "" },
+        blockedRoute: {
+          command: blockedCommand,
+          status: "missing",
+          message: "",
+          blockedApproveVisible: false,
+          legacyApproveVisible: false
+        },
         eventCount: events.length,
         taskEvents: summarizeTaskEvents(events)
       };
     }
 
+    document.querySelector('button[aria-label="Approve task plan"]')?.click();
+    const sideEffectEvent = await waitForTaskEvent(
+      events,
+      (event) => event.taskControl?.sideEffectState === "possible"
+        || event.taskControl?.sideEffectState === "occurred",
+      10_000
+    );
+    const activeStopVisible = await waitForDomCondition(() =>
+      document.querySelector('button[aria-label="Stop task"]')
+    );
     window.dispatchEvent(new KeyboardEvent("keydown", {
       key: "Escape",
       bubbles: true,
@@ -1262,16 +1304,83 @@ async function exerciseStopTurnBehavior() {
       events,
       (event) => event.status === "cancelled" && typeof event.message === "string"
         && event.message.includes("Task stopped")
+        && event.taskControl?.phase === "terminal"
+        && event.taskControl?.status === "cancelled",
+      10_000
     );
+    const terminalVisible = await waitForDomCondition(() =>
+      document.querySelector('[aria-label="Computer Use task control"][data-phase="terminal"][data-status="cancelled"]')
+        && document.querySelector('[aria-label="Task Control completion summary"]')
+        && document.querySelector('button[aria-label="Open task replay"]')
+    );
+    const terminalTaskControl = readTaskControlDomEvidence();
+
+    document.querySelector('button[aria-label="Open task replay"]')?.click();
+    const replayVisible = await waitForDomCondition(() => {
+      const replay = document.querySelector('[aria-label="本地回放"]');
+      return replay?.textContent?.includes("Task stopped")
+        && replay.textContent.includes("cancelled");
+    }, 10_000);
+    const replayText = document.querySelector('[aria-label="本地回放"]')?.textContent?.trim() ?? "";
+
+    await skfiy.runCommand(blockedCommand, { mode: "active" });
+    const blocked = await waitForTaskEvent(
+      events,
+      (event) => event.status === "blocked" && event.command === blockedCommand,
+      10_000
+    );
+    await waitForDomCondition(() =>
+      !document.querySelector('[aria-label="Computer Use task control"]')
+        && !document.querySelector('button[aria-label="Approve task plan"]')
+        && !document.querySelector('button[aria-label="确认"]')
+    );
+    const blockedApproveVisible = Boolean(
+      document.querySelector('button[aria-label="Approve task plan"]')
+    );
+    const legacyApproveVisible = Boolean(document.querySelector('button[aria-label="确认"]'));
+    const blockedRoute = {
+      command: blockedCommand,
+      status: blocked?.status ?? "missing",
+      message: blocked?.message ?? "",
+      blockedApproveVisible,
+      legacyApproveVisible
+    };
+    const passed = before?.status === "approval_required"
+      && approvalTaskControl.visible
+      && approvalTaskControl.app === "Ghostty"
+      && approvalTaskControl.target.startsWith("skfiy-shell ·")
+      && approvalTaskControl.risk.startsWith("Medium")
+      && approvalTaskControl.approval === "Required"
+      && approvalTaskControl.expectedVerification.length > 0
+      && approvalTaskControl.stopVisible
+      && approvalTaskControl.approveVisible
+      && Boolean(sideEffectEvent)
+      && activeStopVisible
+      && after?.status === "cancelled"
+      && after.message?.includes(noUndoWording)
+      && terminalVisible
+      && terminalTaskControl.completionSummaryVisible
+      && terminalTaskControl.completionSummaryText.includes(noUndoWording)
+      && terminalTaskControl.replayEntryVisible
+      && replayVisible
+      && replayText.includes("Task stopped")
+      && blocked?.status === "blocked"
+      && !blockedApproveVisible
+      && !legacyApproveVisible;
 
     return {
-      result: before?.status === "approval_required" && after?.status === "cancelled" ? "passed" : "failed",
+      result: passed ? "passed" : "failed",
       source: "renderer-escape-key-product-path",
       command,
       beforeStatus: before?.status ?? "missing",
       afterStatus: after?.status ?? "missing",
       beforeMessage: before?.message ?? "",
       afterMessage: after?.message ?? "",
+      sideEffectStateBeforeStop: sideEffectEvent?.taskControl?.sideEffectState ?? "missing",
+      approvalTaskControl,
+      terminalTaskControl,
+      replay: { visible: replayVisible, text: replayText.slice(0, 2_000) },
+      blockedRoute,
       eventCount: events.length,
       taskEvents: summarizeTaskEvents(events)
     };
@@ -1284,6 +1393,19 @@ async function exerciseStopTurnBehavior() {
       afterStatus: "error",
       beforeMessage: "",
       afterMessage: error instanceof Error ? error.message : String(error),
+      approvalTaskControl: readTaskControlDomEvidence(),
+      terminalTaskControl: readTaskControlDomEvidence(),
+      replay: {
+        visible: Boolean(document.querySelector('[aria-label="本地回放"]')),
+        text: document.querySelector('[aria-label="本地回放"]')?.textContent?.trim().slice(0, 2_000) ?? ""
+      },
+      blockedRoute: {
+        command: blockedCommand,
+        status: "error",
+        message: error instanceof Error ? error.message : String(error),
+        blockedApproveVisible: Boolean(document.querySelector('button[aria-label="Approve task plan"]')),
+        legacyApproveVisible: Boolean(document.querySelector('button[aria-label="确认"]'))
+      },
       eventCount: events.length,
       taskEvents: summarizeTaskEvents(events)
     };
@@ -1292,13 +1414,53 @@ async function exerciseStopTurnBehavior() {
   }
 }
 
+function readTaskControlDomEvidence() {
+  const card = document.querySelector('[aria-label="Computer Use task control"]');
+  const fields = card
+    ? Object.fromEntries(Array.from(card.querySelectorAll('[aria-label="Computer Use plan preview"] > div'))
+        .map((row) => [
+          row.querySelector("dt")?.textContent?.trim() ?? "",
+          row.querySelector("dd")?.textContent?.trim() ?? ""
+        ]))
+    : {};
+  const completionSummary = card?.querySelector('[aria-label="Task Control completion summary"]');
+
+  return {
+    visible: Boolean(card),
+    phase: card?.getAttribute("data-phase") ?? "",
+    status: card?.getAttribute("data-status") ?? "",
+    message: card?.querySelector(".task-control-message")?.textContent?.trim() ?? "",
+    app: fields.App ?? "",
+    target: fields.Target ?? "",
+    risk: fields.Risk ?? "",
+    approval: fields.Approval ?? "",
+    expectedVerification: fields["Expected verification"] ?? "",
+    stopVisible: Boolean(card?.querySelector('button[aria-label="Stop task"]')),
+    approveVisible: Boolean(card?.querySelector('button[aria-label="Approve task plan"]')),
+    completionSummaryVisible: Boolean(completionSummary),
+    completionSummaryText: completionSummary?.textContent?.trim() ?? "",
+    replayEntryVisible: Boolean(card?.querySelector('button[aria-label="Open task replay"]'))
+  };
+}
+
 function summarizeTaskEvents(events) {
   return events.map((event) => ({
     status: typeof event.status === "string" ? event.status : undefined,
     message: typeof event.message === "string" ? event.message.slice(0, 240) : undefined,
     command: typeof event.command === "string" ? event.command.slice(0, 240) : undefined,
     target: typeof event.target === "string" ? event.target : undefined,
-    mode: typeof event.mode === "string" ? event.mode : undefined
+    mode: typeof event.mode === "string" ? event.mode : undefined,
+    taskControl: event.taskControl ? {
+      phase: event.taskControl.phase,
+      status: event.taskControl.status,
+      sideEffectState: event.taskControl.sideEffectState,
+      replayAvailable: event.taskControl.replayAvailable,
+      app: event.taskControl.plan?.appName,
+      target: event.taskControl.plan?.target,
+      risk: event.taskControl.plan?.risk?.level,
+      approvalRequired: event.taskControl.plan?.approvalRequired,
+      expectedVerification: event.taskControl.plan?.expectedVerification
+    } : undefined
   }));
 }
 

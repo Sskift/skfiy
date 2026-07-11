@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createChromeHostPolicyStatePath } from "./chrome-host-policy";
 import {
   applyApprovedChromeTaskHostPolicy,
+  inspectChromeTaskHostPolicy,
   readChromeApprovalPolicyHost
 } from "./chrome-approval-policy";
 import { createChromeTurnHostGrantStore } from "./chrome-turn-host-grant";
@@ -222,6 +223,17 @@ describe("Chrome approval host policy", () => {
       io,
       toolIdentity: firstTool,
       turnGrantStore: createChromeTurnHostGrantStore()
+    })).resolves.toEqual({
+      status: "blocked",
+      host: "example.com",
+      reason: "blocked_host"
+    });
+
+    await expect(inspectChromeTaskHostPolicy({
+      command: "打开 Chrome 测试页面 https://example.com/docs 并提取正文",
+      route: chromeRoute,
+      homeDir: "/Users/tester",
+      io
     })).resolves.toEqual({
       status: "blocked",
       host: "example.com",

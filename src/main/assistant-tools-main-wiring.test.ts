@@ -11,9 +11,9 @@ describe("assistant tool bridge main-process wiring", () => {
     const routeDecisionIndex = source.indexOf("const routeDecision = createRunCommandRouteDecision({");
     const clarificationIndex = source.indexOf("if (routeDecision.kind === \"needs_clarification\")");
     const terminalRouteStateIndex = source.indexOf("if (routeDecision.kind === \"terminal_route_state\")");
-    const confirmationIndex = source.indexOf("if (routeDecision.kind === \"needs_confirmation\")");
     const executorPlanIndex = source.indexOf("assistantComputerUseExecutor.planToolCall");
-    const toolPlanIndex = source.indexOf("emitAssistantToolPlanTaskEvent(window, assistantTurn, plannedCommand, route)");
+    const taskControlPlanIndex = source.indexOf("startTaskControlForComputerUse({", executorPlanIndex);
+    const toolPlanIndex = source.indexOf("emitAssistantToolPlanTaskEvent(", taskControlPlanIndex);
     const continuationIndex = source.indexOf("await continueComputerUseTask({", toolPlanIndex);
     const tmuxIndex = source.indexOf("if (route.kind === \"tmux_supervision\")");
 
@@ -30,11 +30,17 @@ describe("assistant tool bridge main-process wiring", () => {
     expect(terminalRouteStateIndex).toBeGreaterThan(clarificationIndex);
     expect(terminalRouteStateIndex).toBeLessThan(executorPlanIndex);
     expect(executorPlanIndex).toBeGreaterThan(assistantTurnIndex);
-    expect(executorPlanIndex).toBeLessThan(toolPlanIndex);
+    expect(executorPlanIndex).toBeLessThan(taskControlPlanIndex);
+    expect(taskControlPlanIndex).toBeLessThan(toolPlanIndex);
     expect(toolPlanIndex).toBeGreaterThan(clarificationIndex);
-    expect(confirmationIndex).toBeGreaterThan(toolPlanIndex);
-    expect(confirmationIndex).toBeLessThan(continuationIndex);
     expect(continuationIndex).toBeGreaterThan(toolPlanIndex);
+    const forceApprovalIndex = source.lastIndexOf("const forceApproval =", taskControlPlanIndex);
+    expect(source.slice(forceApprovalIndex, taskControlPlanIndex)).toContain(
+      'routeDecision.kind === "needs_confirmation"'
+    );
+    expect(source.slice(toolPlanIndex, continuationIndex + 500)).toContain(
+      "approvalReason: routeDecision.route.reason"
+    );
     expect(tmuxIndex).toBeGreaterThan(-1);
   });
 
@@ -83,20 +89,12 @@ describe("assistant tool bridge main-process wiring", () => {
 
   it("records structured route terminal and approval events into replay", () => {
     const source = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
-    const taskDispatchToolResult = sliceSource(
+    const taskDispatchToolResult = sliceSource(source, "if (dispatch.toolResult) {", "\n  }\n\n  emitTaskControlEventForTool");
+    const appPolicyBlocked = sliceSource(source, "if (appPolicyPreflight.kind === \"blocked\")", "if (taskControl.plan.risk.level === \"blocked\")");
+    const planApproval = sliceSource(
       source,
-      "if (dispatch.toolResult) {",
-      "\n  }\n\n  emitTurnReplayTaskEvent(window, dispatch.taskStatus);"
-    );
-    const appPolicyBlocked = sliceSource(
-      source,
-      "if (appPolicyPreflight.kind === \"blocked\")",
-      "if (appPolicyPreflight.kind === \"approval_required\")"
-    );
-    const appPolicyApproval = sliceSource(
-      source,
-      "if (appPolicyPreflight.kind === \"approval_required\")",
-      "if (approved && route.kind === \"chrome\")"
+      "if (\n    !actionApproved\n    && (\n      taskControl.plan.approvalRequired",
+      "emitTaskControlEventForTool(window, withRouteTaskEventMetadata"
     );
     const plannerUnavailable = sliceSource(
       source,
@@ -113,11 +111,6 @@ describe("assistant tool bridge main-process wiring", () => {
       "const message = error instanceof Error ? error.message : \"tmux supervision failed.\"",
       "async function runCommandTask("
     );
-    const routeConfirmation = sliceSource(
-      source,
-      "if (routeDecision.kind === \"needs_confirmation\")",
-      "if (approved) {"
-    );
     const denyHandler = sliceSource(
       source,
       "ipcMain.handle(\"skfiy:deny-task\"",
@@ -130,23 +123,26 @@ describe("assistant tool bridge main-process wiring", () => {
     );
 
     expect(taskDispatchToolResult).toContain("completeComputerUseToolCall(toolIdentity, dispatch.toolResult)");
-    expect(taskDispatchToolResult).toContain("emitTurnReplayTaskEvent(window, dispatch.taskStatus)");
+    expect(taskDispatchToolResult).toContain("emitTaskControlEventForTool(");
+    expect(taskDispatchToolResult).toContain("dispatch.taskStatus");
     expect(taskDispatchToolResult).not.toContain("emitTaskEvent(window, dispatch.taskStatus)");
-    expect(appPolicyBlocked).toContain("emitTurnReplayTaskEvent(window, appPolicyPreflight.taskEvent)");
+    expect(appPolicyBlocked).toContain("emitTaskControlEventForTool(window, appPolicyPreflight.taskEvent, toolIdentity)");
     expect(appPolicyBlocked).not.toContain("emitTaskEvent(window, appPolicyPreflight.taskEvent)");
-    expect(appPolicyApproval).toContain("emitTurnReplayTaskEvent(window, appPolicyPreflight.taskEvent)");
-    expect(appPolicyApproval).not.toContain("emitTaskEvent(window, appPolicyPreflight.taskEvent)");
-    expect(plannerUnavailable).toContain("emitTurnReplayTaskEvent(window, createPlannerUnavailableTaskEvent({");
+    expect(planApproval).toContain('gate: "action-plan"');
+    expect(planApproval).toContain("planId: taskControl.plan.planId");
+    expect(planApproval).toContain("emitTaskControlEventForTool(");
+    expect(planApproval).toContain("createTaskControlApproval(approval)");
+    expect(plannerUnavailable).toContain("emitTaskControlEventForTool(window, createPlannerUnavailableTaskEvent({");
     expect(plannerUnavailable).not.toContain("emitTaskEvent(window, createPlannerUnavailableTaskEvent({");
-    expect(computerUseFailure).toContain("emitTurnReplayTaskEvent(window, createComputerUseFailureTaskEvent({");
-    expect(tmuxFailure).toContain("emitTurnReplayTaskEvent(window, createComputerUseFailureTaskEvent({");
-    expect(routeConfirmation).toContain("emitTurnReplayTaskEvent(window, createNeedsConfirmationRouteTaskEvent({");
-    expect(routeConfirmation).not.toContain("emitTaskEvent(window, createNeedsConfirmationRouteTaskEvent({");
+    expect(computerUseFailure).toContain("emitTaskControlEventForTool(window, createComputerUseFailureTaskEvent({");
+    expect(tmuxFailure).toContain("emitTaskControlEventForTool(window, createComputerUseFailureTaskEvent({");
+    expect(source).toContain("approvalReason: routeDecision.route.reason");
     expect(denyHandler).toContain("const denialEvent = createPendingApprovalDeniedTaskEvent(approval)");
-    expect(denyHandler).toContain("if (approval) {\n    emitTurnReplayTaskEvent(window, denialEvent);");
-    expect(denyHandler).toContain("emitTaskEvent(window, denialEvent)");
+    expect(denyHandler).toContain("emitTaskControlTurnReplayTaskEvent(window, denialEvent");
+    expect(denyHandler).not.toContain("emitTaskEvent(window, denialEvent)");
     expect(stopHandler).toContain("const stopTask = createStopTaskEventDecision({");
-    expect(stopHandler).toContain("if (stopTask.delivery === \"turn-replay\") {\n    emitTurnReplayTaskEvent(window, stopTask.event);");
+    expect(stopHandler).toContain("emitTaskControlTurnReplayTaskEvent(window, stopTask.event");
+    expect(stopHandler).toContain("emitTurnReplayTaskEvent(window, stopTask.event)");
     expect(stopHandler).toContain("emitTaskEvent(window, stopTask.event)");
   });
 });

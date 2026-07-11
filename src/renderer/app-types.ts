@@ -9,6 +9,7 @@ import type {
   ConversationHistorySnapshot,
   ConversationRetryResult
 } from "../shared/conversation-history.js";
+import type { TaskControlSnapshot } from "../shared/task-control.js";
 
 export type {
   ConversationHistorySnapshot,
@@ -16,14 +17,17 @@ export type {
   FirstRunReadinessSnapshot,
   RouteOutcome,
   RouteOutcomeKind,
-  RouteOutcomeTone
+  RouteOutcomeTone,
+  TaskControlSnapshot
 };
 
 export type TaskStatus =
   | "idle"
   | "planned"
+  | "waiting"
   | "observing"
   | "executing"
+  | "verifying"
   | "running"
   | "approval_required"
   | "needs_confirmation"
@@ -201,6 +205,7 @@ export interface TurnReplay {
     denialKind?: string;
     policyKind?: string;
     routeOutcome?: RouteOutcome;
+    taskControl?: TaskControlSnapshot;
     stopTurnBehavior?: TaskEventStopTurnBehavior;
   }>;
 }
@@ -333,6 +338,7 @@ export interface TaskEvent {
   policyKind?: string;
   backgroundAgentFailure?: true;
   routeOutcome?: RouteOutcome;
+  taskControl?: TaskControlSnapshot;
   stopTurnBehavior?: TaskEventStopTurnBehavior;
   replayReset?: boolean;
   replayRecord?: ObserveAppReplayRecord;
@@ -405,8 +411,8 @@ export interface ObserveAppReplayRecord {
 
 export interface DesktopApi {
   runCommand: (command: string, options: { mode: ManualMode }) => Promise<void>;
-  approveTask: () => Promise<void>;
-  denyTask: () => Promise<void>;
+  approveTask: (input: TaskApprovalDecisionInput) => Promise<void>;
+  denyTask: (input: TaskApprovalDecisionInput) => Promise<void>;
   takeScreenshot: () => Promise<void>;
   stopTask: () => Promise<void>;
   getPermissions: () => Promise<PermissionSummary>;
@@ -439,6 +445,7 @@ export interface DesktopApi {
   retryConversationTurn: (
     input: { sessionId: string; turnId: string; requestId: string }
   ) => Promise<ConversationRetryResult>;
+  getTaskControl: () => Promise<TaskControlSnapshot | null>;
   getTurnReplay: () => Promise<TurnReplay | null>;
   getAutomationMonitors: () => Promise<AutomationMonitorSnapshot>;
   upsertTmuxMonitor: (
@@ -455,4 +462,9 @@ export interface DesktopApi {
   onConversationHistoryChanged: (
     callback: (snapshot: ConversationHistorySnapshot) => void
   ) => () => void;
+}
+
+export interface TaskApprovalDecisionInput {
+  executionId: string;
+  planId: string;
 }

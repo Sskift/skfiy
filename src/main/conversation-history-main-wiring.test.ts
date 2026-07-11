@@ -25,7 +25,8 @@ describe("conversation history main-process wiring", () => {
     expect(continueIndex).toBeGreaterThan(planIndex);
     expect(source).toContain("conversationStore.markComputerUseDispatching(");
     expect(runCommand).toContain("const plannedCommand = computerUsePlan.planInput.command;");
-    expect(runCommand).toContain("emitAssistantToolPlanTaskEvent(window, assistantTurn, plannedCommand, route)");
+    expect(runCommand).toContain("emitAssistantToolPlanTaskEvent(");
+    expect(runCommand).toContain("executionRoute,\n    toolIdentity");
     expect(runCommand).toContain("command: plannedCommand,");
   });
 
@@ -50,6 +51,16 @@ describe("conversation history main-process wiring", () => {
       "ipcMain.handle(\"skfiy:retry-conversation-turn\"",
       "ipcMain.handle(\"skfiy:get-turn-replay\""
     );
+    const replayBoundaryIndex = retryHandler.indexOf("turnReplayStore.startTurn();");
+    const retryProviderIndex = retryHandler.indexOf("retryConversationProviderTurn({");
+    expect(replayBoundaryIndex).toBeGreaterThan(-1);
+    expect(replayBoundaryIndex).toBeLessThan(retryProviderIndex);
+    expect(retryHandler).toContain("taskControlStore.clear();");
+    expect(retryHandler).toContain("const retryStartedEvent = createConversationRetryStartedTaskEvent();");
+    expect(retryHandler).toContain("turnReplayStore.recordTaskEvent(readTurnReplayTaskEvent(retryStartedEvent));");
+    expect(retryHandler).not.toContain("emitTaskEvent(window, createConversationRetryStartedTaskEvent())");
+    expect(retryHandler).toContain("createConversationRetryResultTaskEvent(result)");
+    expect(retryHandler).toContain("createConversationRetryUnexpectedFailureTaskEvent()");
     expect(retryHandler).toContain("retryConversationProviderTurn({");
     expect(retryHandler).toContain("isRetry: true");
     expect(retryHandler).not.toContain("runCommandTask(");
@@ -83,13 +94,35 @@ describe("conversation history main-process wiring", () => {
       "async function continueComputerUseTask(",
       "async function runTmuxSupervisionCommandTask("
     );
-    const preflightIndex = continuation.indexOf("const appPolicyPreflight");
+    const preflightIndex = continuation.indexOf("let appPolicyPreflight");
     const dispatchingIndex = continuation.lastIndexOf("markConversationDispatching();");
-    const executionIndex = continuation.indexOf("const { controller, taskId } = startComputerUseTaskEpoch()");
+    const executionIndex = continuation.indexOf(
+      "const { controller, taskId } = startComputerUseTaskEpoch()",
+      dispatchingIndex
+    );
 
     expect(preflightIndex).toBeGreaterThan(-1);
     expect(dispatchingIndex).toBeGreaterThan(preflightIndex);
     expect(executionIndex).toBeGreaterThan(dispatchingIndex);
+  });
+
+  it("closes the conversation turn for terminal confirmation-required verification", () => {
+    const source = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
+    const recorder = sliceSource(
+      source,
+      "function recordConversationTaskEvent(event: TaskEvent)",
+      "function emitTurnReplayTaskEvent("
+    );
+    const confirmation = sliceSource(
+      recorder,
+      'if (event.status === "needs_confirmation")',
+      'if (event.status === "cancelled")'
+    );
+
+    expect(recorder).toContain('if (event.status === "approval_required")');
+    expect(recorder).not.toContain('event.status === "approval_required" || event.status === "needs_confirmation"');
+    expect(confirmation).toContain('status: "failed"');
+    expect(confirmation).toContain("return true;");
   });
 });
 

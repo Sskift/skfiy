@@ -10,6 +10,11 @@ import {
   createChromeHostPolicyApprovalFailedTaskEvent,
   createChromeHostPolicyBlockedTaskEvent,
   createComputerUseFailureTaskEvent,
+  createComputerUsePlanApprovalRequiredTaskEvent,
+  createComputerUsePlanBlockedTaskEvent,
+  createConversationRetryResultTaskEvent,
+  createConversationRetryStartedTaskEvent,
+  createConversationRetryUnexpectedFailureTaskEvent,
   createNeedsClarificationRouteTaskEvent,
   createNeedsConfirmationRouteTaskEvent,
   createPlannerResolvedTaskEvent,
@@ -26,6 +31,38 @@ import {
 } from "./task-routing";
 
 describe("main route task event helpers", () => {
+  it("models provider-only retry progress and every bounded terminal result", () => {
+    expect(createConversationRetryStartedTaskEvent()).toEqual({
+      status: "planned",
+      message: "Retrying the Background Agent only. Computer Use remains disabled."
+    });
+
+    const cases = [
+      ["completed", "completed"],
+      ["provider-failed", "failed"],
+      ["cancelled", "cancelled"],
+      ["computer-use-blocked", "blocked"],
+      ["unsafe-retry-blocked", "blocked"],
+      ["not-found", "blocked"],
+      ["retry-in-progress", "blocked"],
+      ["storage-error", "failed"]
+    ] as const;
+    for (const [status, taskStatus] of cases) {
+      expect(createConversationRetryResultTaskEvent({
+        status,
+        message: `Retry result: ${status}`
+      })).toEqual({
+        status: taskStatus,
+        message: `Retry result: ${status}`
+      });
+    }
+
+    expect(createConversationRetryUnexpectedFailureTaskEvent()).toEqual({
+      status: "failed",
+      message: "Background Agent retry failed unexpectedly. The retry is closed and safe to review."
+    });
+  });
+
   it("maps chat route assistant turns to completed or failed task events", () => {
     expect(createAssistantChatRouteTaskEvent({
       status: "completed",
@@ -290,6 +327,41 @@ describe("main route task event helpers", () => {
     });
   });
 
+  it("creates generic plan-bound approval and blocked events", () => {
+    const route = {
+      kind: "ghostty",
+      bundleId: GHOSTTY_BUNDLE_ID
+    } as const;
+
+    expect(createComputerUsePlanApprovalRequiredTaskEvent({
+      command: "run mkdir fixture",
+      reason: "Terminal command can modify local state.",
+      route
+    })).toMatchObject({
+      status: "approval_required",
+      message: "Approval required: Terminal command can modify local state.",
+      route: "ghostty",
+      routeOutcome: {
+        kind: "approval_required",
+        value: "approval_required"
+      }
+    });
+
+    expect(createComputerUsePlanBlockedTaskEvent({
+      command: "unsupported command",
+      reason: "Terminal input is not a supported executable command.",
+      route
+    })).toMatchObject({
+      status: "blocked",
+      message: "Terminal input is not a supported executable command.",
+      route: "ghostty",
+      routeOutcome: {
+        kind: "blocked",
+        value: "blocked"
+      }
+    });
+  });
+
   it("creates distinct Chrome host-policy route events", () => {
     const route = {
       kind: "chrome",
@@ -417,13 +489,13 @@ describe("main route task event helpers", () => {
       },
       route
     })).toMatchObject({
-      status: "executing",
+      status: "waiting",
       message: "External CUA planned: pwd (Read the current working directory.)",
       command: "run pwd in Ghostty",
       route: "ghostty",
       routeOutcome: {
         kind: "running",
-        value: "executing",
+        value: "waiting",
         detail: "External CUA planned: pwd (Read the current working directory.)",
         routeLabel: "ghostty",
         source: "task-event"
@@ -439,7 +511,7 @@ describe("main route task event helpers", () => {
       },
       route
     })).toMatchObject({
-      status: "executing",
+      status: "waiting",
       message: "External CUA planned: pwd",
       route: "ghostty",
       routeOutcome: {

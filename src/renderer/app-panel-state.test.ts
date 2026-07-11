@@ -65,6 +65,11 @@ describe("app panel state", () => {
       detailsOpen: true,
       permissionOnboardingOpen: false
     });
+    expect(reducePanelState(openEverything, { type: "open-details" })).toEqual({
+      assistantPanelOpen: false,
+      detailsOpen: true,
+      permissionOnboardingOpen: false
+    });
   });
 
   it("closes the appropriate panel scopes", () => {

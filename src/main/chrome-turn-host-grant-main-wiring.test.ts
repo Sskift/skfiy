@@ -7,7 +7,7 @@ describe("Chrome tool-scoped host grant main wiring", () => {
     const source = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
     const preflight = sliceSource(
       source,
-      "const hostPolicyApproval = await applyApprovedChromeTaskHostPolicy({",
+      "hostPolicyApproval = await applyApprovedChromeTaskHostPolicy({",
       "const chromeHostPolicyPreflight = createChromeHostPolicyPreflightDecision({"
     );
     const complete = sliceSource(

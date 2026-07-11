@@ -19,6 +19,11 @@ export interface PersistMainRuntimeSnapshotInput {
   writer?: MainRuntimeSnapshotWriter;
 }
 
+export interface MainRuntimeSnapshotPersistenceQueue {
+  enqueue(input: PersistMainRuntimeSnapshotInput): void;
+  drain(): Promise<void>;
+}
+
 const defaultRuntimeSnapshotWriter: MainRuntimeSnapshotWriter = {
   writeRuntimeSnapshot,
   writeRuntimeTurnMarker
@@ -46,4 +51,24 @@ export async function persistMainRuntimeSnapshot({
       currentTurn
     });
   }
+}
+
+export function createMainRuntimeSnapshotPersistenceQueue({
+  persist = persistMainRuntimeSnapshot
+}: {
+  persist?: (input: PersistMainRuntimeSnapshotInput) => Promise<void>;
+} = {}): MainRuntimeSnapshotPersistenceQueue {
+  let tail = Promise.resolve();
+
+  return {
+    enqueue(input) {
+      tail = tail
+        .catch(() => undefined)
+        .then(() => persist(input))
+        .catch(() => undefined);
+    },
+    drain() {
+      return tail;
+    }
+  };
 }

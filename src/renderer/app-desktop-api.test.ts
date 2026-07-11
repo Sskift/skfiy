@@ -52,6 +52,7 @@ describe("app desktop api", () => {
       status: "storage-error",
       snapshot: { sessions: [] }
     });
+    await expect(api.getTaskControl()).resolves.toBeNull();
     await expect(api.getTurnReplay()).resolves.toBeNull();
     await expect(api.getWindowBounds()).resolves.toBeNull();
   });

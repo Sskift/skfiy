@@ -1,11 +1,89 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  createTaskEvent,
   readTurnReplayTaskEvent,
   withRouteTaskEventMetadata
 } from "./task-event-view";
 
 describe("task event route metadata", () => {
+  it("projects raw lifecycle events into waiting, verifying, and terminal failed phases", () => {
+    expect(createTaskEvent({
+      type: "started",
+      command: "pwd",
+      risk: {
+        level: "low",
+        reason: "Read-only terminal command.",
+        requiresApproval: false
+      }
+    }, "active")).toMatchObject({
+      status: "waiting",
+      replayReset: true
+    });
+
+    expect(createTaskEvent({
+      type: "action_verified",
+      actionType: "press_key",
+      status: "passed",
+      message: "press_key helper result accepted."
+    }, "active")).toMatchObject({
+      status: "verifying",
+      message: "Verified press_key: press_key helper result accepted."
+    });
+
+    expect(createTaskEvent({
+      type: "action_verified",
+      actionType: "command_completion",
+      status: "needs_user_confirmation",
+      reason: "Completion marker was not observed."
+    }, "active")).toMatchObject({
+      status: "needs_confirmation",
+      message: "Verification needs confirmation for command_completion: Completion marker was not observed."
+    });
+
+    expect(createTaskEvent({
+      type: "screenshot_after",
+      path: "/tmp/after.png",
+      observation: {
+        bundleId: "com.mitchellh.ghostty",
+        isRunning: true,
+        isActive: true,
+        screenshotPath: "/tmp/after.png"
+      }
+    }, "active")).toMatchObject({
+      status: "verifying",
+      replayRecord: {
+        stage: "after",
+        bundleId: "com.mitchellh.ghostty"
+      }
+    });
+
+    expect(createTaskEvent({
+      type: "verification_failed",
+      stage: "after",
+      reason: "Expected completion marker was not observed."
+    }, "active")).toEqual({
+      status: "failed",
+      message: "Verification failed (after): Expected completion marker was not observed."
+    });
+  });
+
+  it("projects blocked approval risks into blocked terminal events", () => {
+    expect(createTaskEvent({
+      type: "approval_required",
+      command: "unsupported instruction",
+      risk: {
+        level: "blocked",
+        reason: "Terminal input is not an executable supported command.",
+        requiresApproval: true
+      }
+    }, "active")).toEqual({
+      status: "blocked",
+      message: "Terminal input is not an executable supported command.",
+      command: "unsupported instruction"
+    });
+  });
+
   it("adds route-policy metadata for confirmation-gated routes", () => {
     expect(withRouteTaskEventMetadata({
       status: "needs_confirmation",

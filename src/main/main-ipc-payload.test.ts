@@ -10,6 +10,7 @@ import {
   readPermissionSettingsTarget,
   readPetWindowMode,
   readRunCommandRequest,
+  readTaskApprovalDecisionRequest,
   readTmuxMonitorInput,
   readVisiblePetRect
 } from "./main-ipc-payload";
@@ -94,6 +95,26 @@ describe("main IPC payload helpers", () => {
       requestId: "retry-request-789"
     })).toBeUndefined();
     expect(readConversationRetryRequest(null)).toBeUndefined();
+  });
+
+  it("accepts only exact bounded Task Control approval identities", () => {
+    expect(readTaskApprovalDecisionRequest({
+      executionId: "turn-1:tool-1",
+      planId: "task-plan-abc:derived"
+    })).toEqual({
+      executionId: "turn-1:tool-1",
+      planId: "task-plan-abc:derived"
+    });
+    expect(readTaskApprovalDecisionRequest({ planId: "task-plan-abc" })).toBeUndefined();
+    expect(readTaskApprovalDecisionRequest({
+      executionId: "turn-1:tool-1",
+      planId: "task-plan-abc",
+      stale: true
+    })).toBeUndefined();
+    expect(readTaskApprovalDecisionRequest({
+      executionId: "turn/unsafe",
+      planId: "task-plan-abc"
+    })).toBeUndefined();
   });
 
   it("normalizes env flags", () => {

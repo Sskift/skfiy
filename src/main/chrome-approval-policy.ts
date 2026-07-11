@@ -39,6 +39,63 @@ export type ApprovedChromeHostPolicyResult =
       message: string;
     };
 
+export type ChromeHostPolicyInspectionResult =
+  | { status: "approval_required"; host: string }
+  | { status: "already_allowed"; host: string; scope: "always" }
+  | { status: "blocked"; host: string; reason: "blocked_host" }
+  | { status: "skipped"; reason: "not_chrome_route" | "missing_http_host" }
+  | { status: "failed"; host?: string; message: string };
+
+export async function inspectChromeTaskHostPolicy({
+  command,
+  route,
+  homeDir,
+  io
+}: {
+  command: string;
+  route: CommandRoute;
+  homeDir: string;
+  io?: ChromeHostPolicyIo;
+}): Promise<ChromeHostPolicyInspectionResult> {
+  if (route.kind !== "chrome") {
+    return { status: "skipped", reason: "not_chrome_route" };
+  }
+
+  const host = readChromeApprovalPolicyHost(command);
+  if (!host) {
+    return { status: "skipped", reason: "missing_http_host" };
+  }
+
+  try {
+    const current = await readChromeHostPolicyState({ homeDir, io });
+    if (current.state === "invalid") {
+      return {
+        status: "failed",
+        host,
+        message: current.reason ?? "Chrome host policy state is invalid."
+      };
+    }
+
+    const decision = decideChromeHostPolicy({
+      ...current.policy,
+      currentTurnAllowedHosts: []
+    }, host);
+    if (decision.decision === "block") {
+      return { status: "blocked", host, reason: "blocked_host" };
+    }
+    if (decision.decision === "allow") {
+      return { status: "already_allowed", host, scope: "always" };
+    }
+    return { status: "approval_required", host };
+  } catch (error) {
+    return {
+      status: "failed",
+      host,
+      message: error instanceof Error ? error.message : "Chrome host policy approval failed."
+    };
+  }
+}
+
 export async function applyApprovedChromeTaskHostPolicy({
   command,
   route,
@@ -54,88 +111,29 @@ export async function applyApprovedChromeTaskHostPolicy({
   toolIdentity?: ChromeTurnHostGrantIdentity;
   turnGrantStore?: ChromeTurnHostGrantStore;
 }): Promise<ApprovedChromeHostPolicyResult> {
-  if (route.kind !== "chrome") {
-    return {
-      status: "skipped",
-      reason: "not_chrome_route"
-    };
+  const inspection = await inspectChromeTaskHostPolicy({ command, route, homeDir, io });
+  if (inspection.status !== "approval_required") {
+    return inspection;
   }
 
-  const host = readChromeApprovalPolicyHost(command);
-  if (!host) {
-    return {
-      status: "skipped",
-      reason: "missing_http_host"
-    };
-  }
-
-  try {
-    const current = await readChromeHostPolicyState({
-      homeDir,
-      io
-    });
-
-    if (current.state === "invalid") {
-      return {
-        status: "failed",
-        host,
-        message: current.reason ?? "Chrome host policy state is invalid."
-      };
-    }
-
-    const durablePolicy = {
-      ...current.policy,
-      currentTurnAllowedHosts: []
-    };
-    const currentDecision = decideChromeHostPolicy(durablePolicy, host);
-
-    if (currentDecision.decision === "block") {
-      return {
-        status: "blocked",
-        host,
-        reason: "blocked_host"
-      };
-    }
-
-    if (currentDecision.decision === "allow") {
-      return {
-        status: "already_allowed",
-        host,
-        scope: "always"
-      };
-    }
-
-    if (!toolIdentity || !turnGrantStore) {
-      return {
-        status: "failed",
-        host,
-        message: CHROME_CURRENT_TURN_HOST_GRANT_REQUIRED_MESSAGE
-      };
-    }
-
-    if (turnGrantStore.has(toolIdentity, host)) {
-      return {
-        status: "already_allowed",
-        host,
-        scope: "current_turn"
-      };
-    }
-
-    const grant = turnGrantStore.grant(toolIdentity, host);
-
-    return {
-      status: "updated",
-      host,
-      action: "allow_current_turn",
-      grant
-    };
-  } catch (error) {
+  const host = inspection.host;
+  if (!toolIdentity || !turnGrantStore) {
     return {
       status: "failed",
       host,
-      message: error instanceof Error ? error.message : "Chrome host policy approval failed."
+      message: CHROME_CURRENT_TURN_HOST_GRANT_REQUIRED_MESSAGE
     };
   }
+  if (turnGrantStore.has(toolIdentity, host)) {
+    return { status: "already_allowed", host, scope: "current_turn" };
+  }
+
+  return {
+    status: "updated",
+    host,
+    action: "allow_current_turn",
+    grant: turnGrantStore.grant(toolIdentity, host)
+  };
 }
 
 export function readChromeApprovalPolicyHost(command: string): string | undefined {

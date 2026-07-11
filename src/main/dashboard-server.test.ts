@@ -1043,10 +1043,62 @@ describe("dashboard loopback HTTP response helper", () => {
       expect(homePanel?.textContent).toContain("Confirm route");
       expect(homePanel?.textContent).not.toContain("Approval required");
       expect(homePanel?.textContent).not.toContain("Review the pending approval");
-      expect(approvalsPanel?.textContent).toContain("Route confirmation: Confirm before organizing Finder.");
+      expect(approvalsPanel?.textContent).toContain("No pending approvals.");
+      expect(approvalsPanel?.textContent).not.toContain("Route confirmation");
       expect(approvalsPanel?.textContent).not.toContain("Computer Use approval");
     } finally {
       cleanup();
+    }
+  });
+
+  it("does not render stale approvals for terminal or recovery task states", async () => {
+    const descriptor = createDashboardDescriptor({ port: 8787 });
+
+    for (const state of [
+      "completed",
+      "denied",
+      "blocked",
+      "failed",
+      "cancelled",
+      "needs_confirmation"
+    ]) {
+      const cleanup = await renderDashboardHtmlWithSnapshot({
+        schemaVersion: 1,
+        generatedAt: "2026-06-20T00:01:00.000Z",
+        descriptor,
+        runtimeHealth: {
+          dashboard: { state: "running", url: descriptor.url },
+          runtimeSnapshot: {
+            state: "available",
+            observedAt: "2026-06-20T00:01:00.000Z"
+          },
+          extension: { state: "connected", connection: { state: "connected" } }
+        },
+        operatorReadiness: { state: "ready" },
+        permissions: {},
+        currentTurn: {
+          state,
+          source: "runtime-snapshot",
+          approvalRequired: true,
+          approvalWasRequired: true,
+          approvalState: "required",
+          latestMessage: "Historical approval must not stay pending."
+        },
+        replay: { state: "available", source: "runtime-snapshot" },
+        smokeEvidence: { artifacts: [] },
+        dogfoodRelease: { state: "unknown" },
+        longHorizon: { state: "unknown" },
+        alerts: []
+      });
+
+      try {
+        const approvalsPanel = document.querySelector('[data-user-panel="approvals"]');
+
+        expect(approvalsPanel?.textContent).toContain("No pending approvals.");
+        expect(approvalsPanel?.textContent).not.toContain("Computer Use approval");
+      } finally {
+        cleanup();
+      }
     }
   });
 
@@ -1362,7 +1414,7 @@ describe("dashboard loopback HTTP response helper", () => {
     }
   });
 
-  it("renders replay verification failures as route confirmation in the fallback Home panel", async () => {
+  it("renders replay verification failures as failed in the fallback Home panel", async () => {
     const descriptor = createDashboardDescriptor({ port: 8787 });
     const cleanup = await renderDashboardHtmlWithSnapshot({
       schemaVersion: 1,
@@ -1399,12 +1451,11 @@ describe("dashboard loopback HTTP response helper", () => {
     try {
       const homePanel = document.querySelector('[data-user-panel="home"]');
 
-      expect(homePanel?.textContent).toContain("Confirm");
-      expect(homePanel?.textContent).toContain("Route needs confirmation");
-      expect(homePanel?.textContent).toContain("Confirm route");
+      expect(homePanel?.textContent).toContain("Failed");
+      expect(homePanel?.textContent).toContain("Route failed");
+      expect(homePanel?.textContent).toContain("Review route failure");
       expect(homePanel?.textContent).toContain("Completion marker was not observed.");
-      expect(homePanel?.textContent).not.toContain("Route failed");
-      expect(homePanel?.textContent).not.toContain("Review route failure");
+      expect(homePanel?.textContent).not.toContain("Route needs confirmation");
     } finally {
       cleanup();
     }

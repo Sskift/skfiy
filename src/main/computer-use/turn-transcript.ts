@@ -383,7 +383,7 @@ export function createTurnTranscript(
         }
         break;
       case "verification_failed":
-        outcome = event.stage === "permissions" ? "failed" : "needs_confirmation";
+        outcome = "failed";
         break;
       case "completed":
         command = event.command;

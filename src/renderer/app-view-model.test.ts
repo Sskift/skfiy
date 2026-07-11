@@ -17,11 +17,18 @@ import {
   getReplayOcrLabel,
   getTaskReplayRows,
   getUserDashboardPanelViewModel,
+  canStopTurn,
   readPetRouteOutcome,
   readSelectedAssistantAgentProvider
 } from "./app-view-model";
 
 describe("app view model", () => {
+  it("keeps terminal confirmation outcomes out of active Stop states", () => {
+    expect(canStopTurn("approval_required")).toBe(true);
+    expect(canStopTurn("verifying")).toBe(true);
+    expect(canStopTurn("needs_confirmation")).toBe(false);
+  });
+
   it("derives assistant input panel labels and submit availability", () => {
     expect(getAssistantInputPanelViewModel({
       input: "  ",

@@ -12,7 +12,7 @@ import {
 
 export interface ComputerUseTaskEventApprovalRequest {
   command: string;
-  planApproved: boolean;
+  gate: "action-plan" | "finder-plan";
   approvedPlanPreview?: FinderPlanPreview;
   reason: string;
 }
@@ -24,53 +24,86 @@ export interface ComputerUseTaskEventDispatch {
 }
 
 export function createComputerUseTaskEventDispatch({
-  approved,
+  actionApproved,
   command,
   event,
+  finderPlanApproved,
   mode,
-  planApproved,
   route
 }: {
-  approved: boolean;
+  actionApproved: boolean;
   command: string;
   event: ComputerUseTaskEvent;
+  finderPlanApproved: boolean;
   mode: ManualMode;
-  planApproved: boolean;
   route: ExecutableCommandRoute;
 }): ComputerUseTaskEventDispatch {
+  const taskStatus = event.type === "approval_required"
+    && event.risk.level !== "blocked"
+    && actionApproved
+    ? createSatisfiedApprovalTaskEvent(event, mode)
+    : createSafeTaskEvent(event, mode, route);
+
   return {
-    ...readComputerUseTaskEventApprovalRequest({ approved, command, event, planApproved }),
-    taskStatus: withRouteTaskEventMetadata(createTaskEvent(event, mode), route),
+    ...readComputerUseTaskEventApprovalRequest({ actionApproved, command, event, finderPlanApproved }),
+    taskStatus: withRouteTaskEventMetadata(taskStatus, route),
     toolResult: createToolResultFromTaskEvent(event)
   };
 }
 
+function createSafeTaskEvent(
+  event: ComputerUseTaskEvent,
+  mode: ManualMode,
+  route: ExecutableCommandRoute
+): TaskEvent {
+  if (route.kind === "chrome" && event.type === "completed") {
+    return {
+      status: "completed",
+      message: "Chrome page action completed; verification evidence is available in replay.",
+      ...("command" in event ? { command: event.command } : {})
+    };
+  }
+  return createTaskEvent(event, mode);
+}
+
+function createSatisfiedApprovalTaskEvent(
+  event: Extract<ComputerUseTaskEvent, { type: "approval_required" }>,
+  mode: ManualMode
+): TaskEvent {
+  const prefix = mode === "quiet" ? "Quiet mode: " : "";
+  return {
+    status: "executing",
+    message: `${prefix}Approval satisfied (${event.risk.level}): ${event.risk.reason}`,
+    command: "command" in event ? event.command : `监督 tmux ${event.sessionName}`
+  };
+}
+
 function readComputerUseTaskEventApprovalRequest({
-  approved,
+  actionApproved,
   command,
   event,
-  planApproved
+  finderPlanApproved
 }: {
-  approved: boolean;
+  actionApproved: boolean;
   command: string;
   event: ComputerUseTaskEvent;
-  planApproved: boolean;
+  finderPlanApproved: boolean;
 }): Pick<ComputerUseTaskEventDispatch, "approvalRequest"> {
-  if (event.type === "approval_required" && !approved) {
+  if (event.type === "approval_required" && event.risk.level !== "blocked" && !actionApproved) {
     return {
       approvalRequest: {
         command: "command" in event ? event.command : command,
-        planApproved: false,
+        gate: "action-plan",
         reason: event.risk.reason
       }
     };
   }
 
-  if (event.type === "plan_confirmation_required" && !planApproved) {
+  if (event.type === "plan_confirmation_required" && !finderPlanApproved) {
     return {
       approvalRequest: {
         command,
-        planApproved: true,
+        gate: "finder-plan",
         approvedPlanPreview: event.preview,
         reason: event.reason
       }

@@ -1,4 +1,5 @@
 import type { AssistantAgentTurnResult } from "./assistant-agent.js";
+import type { ConversationRetryResult } from "../shared/conversation-history.js";
 import { summarizeAssistantToolPlan } from "./assistant-tools.js";
 import type { ResolvedPlannerCommand } from "./planner-command.js";
 import type { CommandRoute, ExecutableCommandRoute } from "./task-routing.js";
@@ -18,6 +19,39 @@ export function createAssistantChatRouteTaskEvent({
   return {
     status: status === "completed" ? "completed" : "failed",
     message
+  };
+}
+
+export function createConversationRetryStartedTaskEvent(): TaskEvent {
+  return {
+    status: "planned",
+    message: "Retrying the Background Agent only. Computer Use remains disabled."
+  };
+}
+
+export function createConversationRetryResultTaskEvent(
+  result: Pick<ConversationRetryResult, "status" | "message">
+): TaskEvent {
+  switch (result.status) {
+    case "completed":
+      return { status: "completed", message: result.message };
+    case "cancelled":
+      return { status: "cancelled", message: result.message };
+    case "computer-use-blocked":
+    case "unsafe-retry-blocked":
+    case "not-found":
+    case "retry-in-progress":
+      return { status: "blocked", message: result.message };
+    case "provider-failed":
+    case "storage-error":
+      return { status: "failed", message: result.message };
+  }
+}
+
+export function createConversationRetryUnexpectedFailureTaskEvent(): TaskEvent {
+  return {
+    status: "failed",
+    message: "Background Agent retry failed unexpectedly. The retry is closed and safe to review."
   };
 }
 
@@ -137,6 +171,42 @@ export function createAppPolicyApprovalRequiredTaskEvent({
   });
 }
 
+export function createComputerUsePlanApprovalRequiredTaskEvent({
+  command,
+  reason,
+  route
+}: {
+  command: string;
+  reason: string;
+  route: ExecutableCommandRoute;
+}): TaskEvent {
+  return withRouteTaskEventMetadata({
+    status: "approval_required",
+    message: `Approval required: ${reason}`,
+    command
+  }, route, {
+    routeReason: reason
+  });
+}
+
+export function createComputerUsePlanBlockedTaskEvent({
+  command,
+  reason,
+  route
+}: {
+  command: string;
+  reason: string;
+  route: ExecutableCommandRoute;
+}): TaskEvent {
+  return withRouteTaskEventMetadata({
+    status: "blocked",
+    message: reason,
+    command
+  }, route, {
+    routeReason: reason
+  });
+}
+
 export function createChromeHostPolicyBlockedTaskEvent({
   command,
   host,
@@ -233,7 +303,7 @@ export function createPlannerResolvedTaskEvent({
     : `${providerLabel} planned: ${plannedCommand.command}`;
 
   return withRouteTaskEventMetadata({
-    status: "executing",
+    status: "waiting",
     message,
     command
   }, route);

@@ -318,7 +318,7 @@ describe("createTurnTranscript", () => {
     });
   });
 
-  it("keeps verification failures that need a human distinct from permission failures", () => {
+  it("keeps explicit confirmation signals distinct from terminal verification failures", () => {
     expect(createTurnTranscript([
       {
         type: "verification_failed",
@@ -326,7 +326,7 @@ describe("createTurnTranscript", () => {
         reason: "Completion marker was not observed."
       }
     ])).toMatchObject({
-      outcome: "needs_confirmation"
+      outcome: "failed"
     });
 
     expect(createTurnTranscript([

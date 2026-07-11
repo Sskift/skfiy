@@ -4,8 +4,10 @@ import type { CSSProperties } from "react";
 export type TaskStatusName =
   | "idle"
   | "planned"
+  | "waiting"
   | "observing"
   | "executing"
+  | "verifying"
   | "running"
   | "approval_required"
   | "needs_confirmation"
@@ -100,8 +102,10 @@ const PRODUCT_PET_DISPLAY_SCALE = 0.48;
 export const TASK_STATUS_TO_PET_STATE: Record<TaskStatusName, PetAtlasState> = {
   idle: "idle",
   planned: "review",
+  waiting: "waiting",
   observing: "review",
   executing: "running",
+  verifying: "review",
   running: "running",
   approval_required: "waiting",
   needs_confirmation: "waiting",
