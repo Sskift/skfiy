@@ -172,6 +172,24 @@ describe("packaged UI product smoke script", () => {
     expect(smokeSource).toContain("ghostty-cleanup-failed");
   });
 
+  it("preserves pre-existing skfiy instances and cleans only frozen smoke-owned app processes", () => {
+    const smokeSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-product.mjs"), "utf8");
+
+    expect(smokeSource).toContain("skfiyAppBaselineProcessIds");
+    expect(smokeSource).toContain("skfiyAppCdpPortConflictProcessIds");
+    expect(smokeSource).toContain("skfiyAppLaunchRootProcessIds");
+    expect(smokeSource).toContain("skfiyAppOwnedProcessIds");
+    expect(smokeSource).toContain("skfiyAppTargetedProcessIds");
+    expect(smokeSource).toContain("skfiyAppOwnedProcessIdsAfterCleanup");
+    expect(smokeSource).toContain("freezeOwnedSkfiyProcesses");
+    expect(smokeSource).toContain("waitForOwnedSkfiyLaunch");
+    expect(smokeSource).toContain("filterSkfiyLaunchRootProcessLines");
+    expect(smokeSource).toContain("findProcessTreeLines");
+    expect(smokeSource).toContain("cleanupTrackedProcesses");
+    expect(smokeSource).toContain("skfiy-app-cleanup-failed");
+    expect(smokeSource).not.toContain("tell application id");
+  });
+
   it("exercises local skin preview, apply, and reset through the packaged product API", () => {
     const smokeSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-product.mjs"), "utf8");
     const planSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-plan.mjs"), "utf8");

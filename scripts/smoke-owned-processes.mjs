@@ -18,6 +18,28 @@ export async function cleanupOwnedProcesses({
     baselineProcessLines,
     observedProcessLines
   );
+
+  return cleanupTrackedProcesses({
+    trackedProcessLines: ownedProcessLines,
+    readCurrentProcessLines,
+    terminateProcess,
+    sleep,
+    gracefulTimeoutMs,
+    forceTimeoutMs,
+    pollIntervalMs
+  });
+}
+
+export async function cleanupTrackedProcesses({
+  trackedProcessLines,
+  readCurrentProcessLines,
+  terminateProcess = (pid, signal) => process.kill(pid, signal),
+  sleep = defaultSleep,
+  gracefulTimeoutMs = 2_000,
+  forceTimeoutMs = 1_000,
+  pollIntervalMs = 100
+}) {
+  const ownedProcessLines = [...trackedProcessLines];
   const targetedProcessIds = new Set();
 
   await signalTrackedProcesses({

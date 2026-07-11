@@ -78,6 +78,50 @@ describe("smoke process matching", () => {
     ])).toEqual([owned[0]]);
   });
 
+  it("narrows a post-baseline skfiy launch to the smoke CDP root and its descendants", async () => {
+    const {
+      filterSkfiyLaunchRootProcessLines,
+      filterTrackedProcessLines,
+      findNewProcessLines,
+      findProcessTreeLines
+    } = await import(pathToFileURL(modulePath).href) as {
+      filterSkfiyLaunchRootProcessLines: (lines: string[], port: number) => string[];
+      filterTrackedProcessLines: (trackedLines: string[], currentLines: string[]) => string[];
+      findNewProcessLines: (baselineLines: string[], currentLines: string[]) => string[];
+      findProcessTreeLines: (rootLines: string[], currentLines: string[]) => string[];
+    };
+    const baseline = [
+      "31000 1 /repo/dist/skfiy.app/Contents/MacOS/skfiy",
+      "31001 31000 /repo/dist/skfiy.app/Contents/Frameworks/Electron Helper.app/Contents/MacOS/Electron Helper"
+    ];
+    const concurrentUserLaunch = [
+      "31005 1 /repo/dist/skfiy.app/Contents/MacOS/skfiy",
+      "31006 31005 /repo/dist/skfiy.app/Contents/Frameworks/Electron Helper.app/Contents/MacOS/Electron Helper"
+    ];
+    const smokeLaunch = [
+      "31010 1 /repo/dist/skfiy.app/Contents/MacOS/skfiy --remote-debugging-port=9310",
+      "31011 31010 /repo/dist/skfiy.app/Contents/Frameworks/Electron Helper (GPU).app/Contents/MacOS/Electron Helper (GPU)",
+      "31012 31011 /repo/dist/skfiy.app/Contents/Frameworks/Electron Helper (Renderer).app/Contents/MacOS/Electron Helper (Renderer)"
+    ];
+    const unrelatedPortArgument =
+      "31020 1 /repo/dist/skfiy.app/Contents/Frameworks/Electron Helper.app/Contents/MacOS/Electron Helper --remote-debugging-port=9310";
+    const current = [
+      ...baseline,
+      ...concurrentUserLaunch,
+      ...smokeLaunch,
+      unrelatedPortArgument
+    ];
+    const postBaseline = findNewProcessLines(baseline, current);
+    const launchRoots = filterSkfiyLaunchRootProcessLines(postBaseline, 9310);
+
+    expect(launchRoots).toEqual([smokeLaunch[0]]);
+    expect(findProcessTreeLines(launchRoots, current)).toEqual(smokeLaunch);
+    expect(filterTrackedProcessLines([smokeLaunch[1]], [
+      smokeLaunch[0],
+      smokeLaunch[1].replace("31011 31010", "31011 1")
+    ])).toEqual([smokeLaunch[1].replace("31011 31010", "31011 1")]);
+  });
+
   it("gracefully terminates only smoke-owned processes and force-kills stubborn owned ones", async () => {
     const lifecyclePath = path.join(process.cwd(), "scripts", "smoke-owned-processes.mjs");
     const { cleanupOwnedProcesses } = await import(pathToFileURL(lifecyclePath).href) as {
@@ -125,6 +169,44 @@ describe("smoke process matching", () => {
     });
   });
 
+  it("cleans only identities frozen after launch and ignores later or reused processes", async () => {
+    const lifecyclePath = path.join(process.cwd(), "scripts", "smoke-owned-processes.mjs");
+    const { cleanupTrackedProcesses } = await import(pathToFileURL(lifecyclePath).href) as {
+      cleanupTrackedProcesses: (options: Record<string, unknown>) => Promise<{
+        targetedProcessIds: number[];
+        remainingOwnedProcessLines: string[];
+        currentProcessLines: string[];
+      }>;
+    };
+    const baseline = "31000 /repo/dist/skfiy.app/Contents/MacOS/skfiy";
+    const frozenOwned = "31010 /repo/dist/skfiy.app/Contents/MacOS/skfiy --remote-debugging-port=9310";
+    const laterUserLaunch = "31020 /repo/dist/skfiy.app/Contents/MacOS/skfiy";
+    const reusedPid = "31011 /tmp/other-process --remote-debugging-port=9310";
+    let current = [baseline, frozenOwned, laterUserLaunch, reusedPid];
+    const signals: Array<{ pid: number; signal: string }> = [];
+
+    const result = await cleanupTrackedProcesses({
+      trackedProcessLines: [
+        frozenOwned,
+        "31011 /repo/dist/skfiy.app/Contents/Frameworks/Electron Helper.app/Contents/MacOS/Electron Helper"
+      ],
+      readCurrentProcessLines: async () => [...current],
+      terminateProcess: (pid: number, signal: string) => {
+        signals.push({ pid, signal });
+        current = current.filter((line) => !line.startsWith(`${pid} `));
+      },
+      sleep: async () => undefined,
+      gracefulTimeoutMs: 100,
+      forceTimeoutMs: 100,
+      pollIntervalMs: 100
+    });
+
+    expect(signals).toEqual([{ pid: 31010, signal: "SIGTERM" }]);
+    expect(result.targetedProcessIds).toEqual([31010]);
+    expect(result.remainingOwnedProcessLines).toEqual([]);
+    expect(result.currentProcessLines).toEqual([baseline, laterUserLaunch, reusedPid]);
+  });
+
   it("uses ownership-aware Ghostty cleanup in both product smokes", () => {
     const sources = [
       "smoke-ui-product.mjs",
@@ -139,6 +221,25 @@ describe("smoke process matching", () => {
       expect(source).toContain("remainingOwnedProcessLines");
       expect(source).not.toContain("quitSkfiyGhosttySessions");
     }
+  });
+
+  it("keeps packaged UI app cleanup ownership-aware without bundle-wide quit", () => {
+    const source = readFileSync(
+      path.join(process.cwd(), "scripts", "smoke-ui-product.mjs"),
+      "utf8"
+    );
+
+    expect(source).toContain("baselineSkfiyProcessLines = await readSkfiyProcesses()");
+    expect(source).toContain("findNewProcessLines(");
+    expect(source).toContain("filterSkfiyLaunchRootProcessLines(");
+    expect(source).toContain("findProcessTreeLines(");
+    expect(source).toContain("readParentedProcessLines(SKFIY_APP_PROCESS_PATTERN)");
+    expect(source).toContain("cleanupTrackedProcesses({");
+    expect(source).toContain("trackedProcessLines: ownedSkfiyProcessLines");
+    expect(source).toContain("skfiyAppOwnedProcessIdsAfterCleanup");
+    expect(source).toContain("skfiy-app-cleanup-failed");
+    expect(source).not.toContain("tell application id");
+    expect(source).not.toContain("quitSkfiy()");
   });
 
   it("keeps product smoke scripts off the broad dist/skfiy.app process pattern", () => {

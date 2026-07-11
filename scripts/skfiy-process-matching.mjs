@@ -3,6 +3,8 @@ export const SKFIY_GHOSTTY_SESSION_PROCESS_PATTERN =
   "/Ghostty\\.app/Contents/MacOS/ghostty";
 
 const SKFIY_APP_PROCESS_REGEX = new RegExp(SKFIY_APP_PROCESS_PATTERN);
+const SKFIY_APP_MAIN_PROCESS_REGEX =
+  /\/skfiy\.app\/Contents\/MacOS\/skfiy(?:\s|$)/;
 const GHOSTTY_EXECUTABLE_PROCESS_REGEX =
   /^\d+\s+\/(?:\S+\/)*Ghostty\.app\/Contents\/MacOS\/ghostty(?:\s|$)/;
 const SKFIY_GHOSTTY_SESSION_TITLE_REGEX = /(?:^|\s)--title=skfiy-shell(?:\s|$)/;
@@ -13,6 +15,44 @@ export function isSkfiyAppProcessLine(line) {
 
 export function filterSkfiyAppProcessLines(lines) {
   return lines.filter((line) => isSkfiyAppProcessLine(line));
+}
+
+export function filterSkfiyLaunchRootProcessLines(lines, remoteDebuggingPort) {
+  const launchArgument = `--remote-debugging-port=${remoteDebuggingPort}`;
+
+  return lines.filter((line) => {
+    const record = parseProcessRecord(line);
+    return record
+      && SKFIY_APP_MAIN_PROCESS_REGEX.test(record.command)
+      && hasCommandArgument(record.command, launchArgument);
+  });
+}
+
+export function findProcessTreeLines(rootProcessLines, currentProcessLines) {
+  const ownedProcessIds = new Set(parseProcessIds(rootProcessLines));
+  const records = currentProcessLines.flatMap((line) => {
+    const record = parseProcessRecord(line);
+    return record ? [{ line, record }] : [];
+  });
+  let changed = true;
+
+  while (changed) {
+    changed = false;
+    for (const { record } of records) {
+      if (
+        record.parentPid !== undefined
+        && ownedProcessIds.has(record.parentPid)
+        && !ownedProcessIds.has(record.pid)
+      ) {
+        ownedProcessIds.add(record.pid);
+        changed = true;
+      }
+    }
+  }
+
+  return records
+    .filter(({ record }) => ownedProcessIds.has(record.pid))
+    .map(({ line }) => line);
 }
 
 export function isSkfiyGhosttySessionProcessLine(line) {
@@ -56,7 +96,17 @@ export function filterTrackedProcessLines(trackedLines, currentLines) {
 }
 
 function parseProcessRecord(line) {
-  const match = /^(\d+)\s+(.+)$/.exec(String(line).trim());
+  const value = String(line).trim();
+  const parentedMatch = /^(\d+)\s+(\d+)\s+(.+)$/.exec(value);
+  if (parentedMatch) {
+    return {
+      pid: Number(parentedMatch[1]),
+      parentPid: Number(parentedMatch[2]),
+      command: parentedMatch[3]
+    };
+  }
+
+  const match = /^(\d+)\s+(.+)$/.exec(value);
   if (!match) {
     return undefined;
   }
@@ -69,4 +119,8 @@ function parseProcessRecord(line) {
 
 function processIdentity(record) {
   return `${record.pid}\0${record.command}`;
+}
+
+function hasCommandArgument(command, expectedArgument) {
+  return command.split(/\s+/).includes(expectedArgument);
 }
