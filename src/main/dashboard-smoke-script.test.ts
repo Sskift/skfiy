@@ -2000,6 +2000,33 @@ describe("dashboard product smoke script", () => {
             recentSmokeEvidence: {
               state: "needs-evidence",
               requiredTargets: ["chrome", "cli"],
+              recentPassedTargets: [],
+              missingTargets: ["chrome", "cli"]
+            }
+          },
+          smokeEvidence: { artifacts: [] }
+        }
+      }
+    })).toBe("passed");
+    expect(classifyDashboardSmokeEvidence({
+      ...passedEvidence,
+      snapshotResponse: {
+        ...passedEvidence.snapshotResponse,
+        body: {
+          ...passedEvidence.snapshotResponse.body,
+          operatorReadiness: {
+            ...passedEvidence.snapshotResponse.body.operatorReadiness,
+            state: "blocked",
+            extensionReadiness: {
+              state: "blocked",
+              bridge: "native-messaging",
+              liveConnection: "unknown",
+              nativeHostState: "missing",
+              reason: "Chrome extension native messaging path is not ready."
+            },
+            recentSmokeEvidence: {
+              state: "needs-evidence",
+              requiredTargets: ["chrome", "cli"],
               recentPassedTargets: ["cli"],
               missingTargets: ["chrome"]
             }

@@ -198,9 +198,20 @@ export function classifyDashboardSmokeEvidence(evidence) {
   }
 
   const chromeBlocked = hasChromeBlockedSmokeEvidence(snapshot.smokeEvidence.artifacts, snapshot);
+  const currentCliStatusReady = hasDashboardStatusAutoDiscoveryEvidence(
+    evidence.dashboardStatusAutoDiscovery,
+    cliOutput
+  );
+
+  if (!currentCliStatusReady) {
+    return "failed";
+  }
 
   if (!hasOperatorReadinessEvidence(snapshot.operatorReadiness)) {
-    if (!hasOperatorReadinessBlockedByChromeEvidence(snapshot.operatorReadiness)) {
+    if (!hasOperatorReadinessBlockedByChromeEvidence(
+      snapshot.operatorReadiness,
+      currentCliStatusReady
+    )) {
       return "failed";
     }
 
@@ -229,10 +240,6 @@ export function classifyDashboardSmokeEvidence(evidence) {
   }
 
   if (!hasDashboardAutomationMonitorApiEvidence(evidence.dashboardAutomationMonitorApi)) {
-    return "failed";
-  }
-
-  if (!hasDashboardStatusAutoDiscoveryEvidence(evidence.dashboardStatusAutoDiscovery, cliOutput)) {
     return "failed";
   }
 
@@ -1539,7 +1546,10 @@ function hasOperatorReadinessEvidence(operatorReadiness) {
     && recentSmokeEvidence.missingTargets.length === 0;
 }
 
-function hasOperatorReadinessBlockedByChromeEvidence(operatorReadiness) {
+function hasOperatorReadinessBlockedByChromeEvidence(
+  operatorReadiness,
+  currentCliStatusReady = false
+) {
   const commandSurface = operatorReadiness?.commandSurface;
   const extensionReadiness = operatorReadiness?.extensionReadiness;
   const packagedBinary = operatorReadiness?.packagedBinary;
@@ -1565,7 +1575,10 @@ function hasOperatorReadinessBlockedByChromeEvidence(operatorReadiness) {
       recentSmokeEvidence.requiredTargets.includes(target)
     )
     && Array.isArray(recentSmokeEvidence?.recentPassedTargets)
-    && recentSmokeEvidence.recentPassedTargets.includes("cli")
+    && (
+      recentSmokeEvidence.recentPassedTargets.includes("cli")
+      || currentCliStatusReady === true
+    )
     && Array.isArray(recentSmokeEvidence?.missingTargets)
     && recentSmokeEvidence.missingTargets.includes("chrome");
 }
