@@ -129,6 +129,11 @@ export interface PermissionSummary {
   accessibility: PermissionStatus;
 }
 
+export interface FinderAutomationStatus {
+  state: PermissionState;
+  finderRunning: boolean;
+}
+
 export interface DesktopAppState {
   bundleId: string;
   pid?: number;

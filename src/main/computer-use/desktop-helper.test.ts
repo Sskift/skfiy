@@ -290,6 +290,64 @@ describe("DesktopHelperClient", () => {
     });
   });
 
+  it.each([
+    { state: "granted", finderRunning: true },
+    { state: "denied", finderRunning: true },
+    { state: "not-determined", finderRunning: true },
+    { state: "unknown", finderRunning: false }
+  ] as const)(
+    "parses no-prompt Finder Automation state $state",
+    async (status) => {
+      const { calls, client } = createClientWithResponses([
+        {
+          stdout: JSON.stringify({
+            ok: true,
+            command: "finder-automation-status",
+            data: status
+          }),
+          stderr: "",
+          exitCode: 0
+        }
+      ]);
+
+      await expect(client.getFinderAutomationStatus()).resolves.toEqual(status);
+      expect(calls).toEqual([{
+        command: "/tmp/skfiy-helper",
+        args: ["finder-automation-status"]
+      }]);
+    }
+  );
+
+  it.each([
+    {
+      state: "authorized",
+      finderRunning: true
+    },
+    {
+      state: "granted",
+      finderRunning: "yes"
+    },
+    {
+      state: "denied",
+      finderRunning: true,
+      osStatus: -1743
+    }
+  ])("rejects unsafe Finder Automation status shape %#", async (data) => {
+    const { client } = createClientWithResponses([{
+      stdout: JSON.stringify({
+        ok: true,
+        command: "finder-automation-status",
+        data
+      }),
+      stderr: "",
+      exitCode: 0
+    }]);
+
+    await expect(client.getFinderAutomationStatus()).rejects.toThrow(
+      "Desktop helper returned invalid JSON shape for finder-automation-status"
+    );
+  });
+
   it("reads desktop session preflight diagnostics from the helper", async () => {
     const { calls, client } = createClientWithResponses([
       {

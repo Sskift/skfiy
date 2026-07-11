@@ -13,6 +13,7 @@ import type {
   DesktopHelperProcessResult,
   DesktopPoint,
   DesktopWindowInfo,
+  FinderAutomationStatus,
   FinderItemLayoutItem,
   FinderItemLayoutResult,
   OpenGhosttySessionResult,
@@ -272,6 +273,14 @@ export class DesktopHelperClient {
 
   async getPermissions(): Promise<PermissionSummary> {
     return this.runJson("permissions-status", ["permissions-status"], readPermissionSummary);
+  }
+
+  async getFinderAutomationStatus(): Promise<FinderAutomationStatus> {
+    return this.runJson(
+      "finder-automation-status",
+      ["finder-automation-status"],
+      readFinderAutomationStatus
+    );
   }
 
   async openPermissionSettings(
@@ -677,6 +686,24 @@ function readPermissionSummary(payload: unknown, commandName: string): Permissio
   };
 }
 
+function readFinderAutomationStatus(
+  payload: unknown,
+  commandName: string
+): FinderAutomationStatus {
+  const record = readRecord(payload, commandName);
+  requireExactKeys(record, ["state", "finderRunning"], commandName);
+  const state = readString(record, "state", commandName);
+
+  if (!isPermissionState(state)) {
+    throw invalidShape(commandName, `expected Finder Automation state to be known, got ${state}`);
+  }
+
+  return {
+    state,
+    finderRunning: readBoolean(record, "finderRunning", commandName)
+  };
+}
+
 function readFinderSelectionResult(
   payload: unknown,
   commandName: string
@@ -837,6 +864,22 @@ function readRecord(payload: unknown, commandName: string): Record<string, unkno
   }
 
   return payload;
+}
+
+function requireExactKeys(
+  record: Record<string, unknown>,
+  expectedKeys: readonly string[],
+  commandName: string
+): void {
+  const actualKeys = Object.keys(record).sort();
+  const sortedExpectedKeys = [...expectedKeys].sort();
+
+  if (
+    actualKeys.length !== sortedExpectedKeys.length
+    || actualKeys.some((key, index) => key !== sortedExpectedKeys[index])
+  ) {
+    throw invalidShape(commandName, `expected exactly ${sortedExpectedKeys.join(", ")}`);
+  }
 }
 
 function requireNonEmptyString(value: unknown, label: string): string {

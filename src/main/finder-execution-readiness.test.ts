@@ -1,0 +1,535 @@
+import { constants as fsConstants } from "node:fs";
+import path from "node:path";
+
+import { describe, expect, it, vi } from "vitest";
+
+import type { FinderSelectionResult } from "./computer-use/types";
+import {
+  areFinderExecutionPreparationsEquivalent,
+  prepareFinderExecutionReadiness,
+  type FinderExecutionReadinessDirectoryEntry,
+  type FinderExecutionReadinessIo,
+  type FinderExecutionReadinessPathStatus
+} from "./finder-execution-readiness";
+
+const ROOT = "/Users/tester/Private/token=secret/finder-fixture";
+
+describe("Finder execution readiness preparation", () => {
+  it.each([
+    {
+      label: "unknown Automation",
+      automationStatus: { state: "unknown", finderRunning: true },
+      blockerCode: "finder_automation_unproven"
+    },
+    {
+      label: "undetermined Automation",
+      automationStatus: { state: "not-determined", finderRunning: true },
+      blockerCode: "finder_automation_unproven"
+    },
+    {
+      label: "denied Automation",
+      automationStatus: { state: "denied", finderRunning: true },
+      blockerCode: "finder_automation_blocked"
+    },
+    {
+      label: "non-running Finder",
+      automationStatus: { state: "granted", finderRunning: false },
+      blockerCode: "finder_not_running"
+    }
+  ] as const)("fails $label closed without inspecting Finder or the filesystem", async ({
+    automationStatus,
+    blockerCode
+  }) => {
+    const harness = createHarness();
+
+    const result = await prepareFinderExecutionReadiness({
+      command: "整理 Finder 选中文件夹",
+      automationStatus,
+      io: harness.io,
+      getFinderSelection: harness.getFinderSelection
+    });
+
+    expect(result).toMatchObject({
+      kind: "blocked",
+      blocker: { code: blockerCode }
+    });
+    expect(harness.getFinderSelection).not.toHaveBeenCalled();
+    expectReadIoUnused(harness.io);
+  });
+
+  it("blocks a missing root without leaking the private path or token", async () => {
+    const harness = createHarness({
+      rootStatusError: errorWithCode("ENOENT", `missing ${ROOT}`)
+    });
+
+    const result = await prepareAbsolute(harness);
+
+    expect(result).toMatchObject({
+      kind: "blocked",
+      blocker: { code: "finder_root_unavailable" }
+    });
+    expect(JSON.stringify(result)).not.toContain(ROOT);
+    expect(JSON.stringify(result)).not.toContain("token=secret");
+    expect(harness.io.readDirectoryEntries).not.toHaveBeenCalled();
+  });
+
+  it("blocks a file target before reading entries", async () => {
+    const harness = createHarness({ rootStatus: fileStatus() });
+
+    await expect(prepareAbsolute(harness)).resolves.toMatchObject({
+      kind: "blocked",
+      blocker: { code: "finder_root_not_directory" }
+    });
+    expect(harness.io.checkAccess).not.toHaveBeenCalled();
+    expect(harness.io.readDirectoryEntries).not.toHaveBeenCalled();
+  });
+
+  it("distinguishes unreadable and unwritable roots without exposing errors", async () => {
+    const unreadable = createHarness();
+    unreadable.io.checkAccess.mockRejectedValueOnce(
+      errorWithCode("EACCES", `cannot read ${ROOT} token=secret`)
+    );
+    const unreadableResult = await prepareAbsolute(unreadable);
+
+    expect(unreadableResult).toMatchObject({
+      kind: "blocked",
+      blocker: { code: "finder_root_unreadable" }
+    });
+    expect(JSON.stringify(unreadableResult)).not.toContain("token=secret");
+    expect(unreadable.io.readDirectoryEntries).not.toHaveBeenCalled();
+
+    const unwritable = createHarness();
+    unwritable.io.checkAccess
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(errorWithCode("EACCES", `cannot write ${ROOT}`));
+
+    await expect(prepareAbsolute(unwritable)).resolves.toMatchObject({
+      kind: "blocked",
+      blocker: { code: "finder_root_unwritable" }
+    });
+    expect(unwritable.io.checkAccess).toHaveBeenNthCalledWith(
+      1,
+      ROOT,
+      fsConstants.R_OK | fsConstants.X_OK
+    );
+    expect(unwritable.io.checkAccess).toHaveBeenNthCalledWith(
+      2,
+      ROOT,
+      fsConstants.W_OK | fsConstants.X_OK
+    );
+  });
+
+  it("maps a read-directory failure to one bounded private-data-free blocker", async () => {
+    const harness = createHarness();
+    harness.io.readDirectoryEntries.mockRejectedValueOnce(
+      new Error(`helper failed at ${ROOT} Bearer abc.def token=secret`)
+    );
+
+    const result = await prepareAbsolute(harness);
+
+    expect(result).toMatchObject({
+      kind: "blocked",
+      blocker: { code: "finder_root_unreadable" }
+    });
+    expect(JSON.stringify(result)).not.toContain(ROOT);
+    expect(JSON.stringify(result)).not.toContain("abc.def");
+    if (result.kind === "blocked") {
+      expect(result.blocker.reason.length).toBeLessThanOrEqual(320);
+      expect(result.blocker.nextAction.length).toBeLessThanOrEqual(320);
+    }
+  });
+
+  it("does not request approval for an empty/no-op plan", async () => {
+    const harness = createHarness({
+      entries: [directoryEntry("already-organized")]
+    });
+
+    await expect(prepareAbsolute(harness)).resolves.toMatchObject({
+      kind: "blocked",
+      blocker: { code: "finder_plan_noop" }
+    });
+  });
+
+  it("finds existing file and folder destination collisions read-only", async () => {
+    const existingFolderAsFile = createHarness({
+      entries: [fileEntry("photo.png")],
+      pathStatuses: new Map([
+        [path.join(ROOT, "Images"), fileStatus()]
+      ])
+    });
+    await expect(prepareAbsolute(existingFolderAsFile)).resolves.toMatchObject({
+      kind: "blocked",
+      blocker: { code: "finder_destination_collision" }
+    });
+
+    const existingMoveDestination = createHarness({
+      entries: [fileEntry("photo.png")],
+      pathStatuses: new Map([
+        [path.join(ROOT, "Images"), directoryStatus()],
+        [path.join(ROOT, "Images", "photo.png"), fileStatus()]
+      ])
+    });
+    await expect(prepareAbsolute(existingMoveDestination)).resolves.toMatchObject({
+      kind: "blocked",
+      blocker: { code: "finder_destination_collision" }
+    });
+  });
+
+  it("fails closed when a destination cannot be inspected", async () => {
+    const destination = path.join(ROOT, "Images");
+    const harness = createHarness({
+      entries: [fileEntry("photo.png")],
+      pathStatusErrors: new Map([
+        [destination, errorWithCode("EACCES", `${destination} token=secret`)]
+      ])
+    });
+
+    const result = await prepareAbsolute(harness);
+
+    expect(result).toMatchObject({
+      kind: "blocked",
+      blocker: { code: "finder_destination_unavailable" }
+    });
+    expect(JSON.stringify(result)).not.toContain(ROOT);
+    expect(JSON.stringify(result)).not.toContain("token=secret");
+  });
+
+  it.each([
+    { selection: [], label: "zero" },
+    {
+      selection: [
+        selectionItem(ROOT),
+        selectionItem("/Users/tester/Private/other-folder")
+      ],
+      label: "multiple"
+    }
+  ] as const)("blocks selected-folder grounding with $label selected directories", async ({ selection }) => {
+    const harness = createHarness({
+      selection: {
+        source: "finder-applescript",
+        targetPath: path.dirname(ROOT),
+        selection: [...selection]
+      }
+    });
+
+    const result = await prepareFinderExecutionReadiness({
+      command: "整理 Finder 选中文件夹",
+      automationStatus: readyAutomationStatus(),
+      io: harness.io,
+      getFinderSelection: harness.getFinderSelection
+    });
+
+    expect(result).toMatchObject({
+      kind: "blocked",
+      blocker: { code: "finder_target_unresolved" }
+    });
+    expect(harness.getFinderSelection).toHaveBeenCalledTimes(1);
+    expectReadIoUnused(harness.io);
+  });
+
+  it("blocks a current-folder target that has no target path or selected fallback", async () => {
+    const harness = createHarness({
+      selection: {
+        source: "finder-applescript",
+        selection: []
+      }
+    });
+
+    await expect(prepareFinderExecutionReadiness({
+      command: "整理 Finder 当前文件夹",
+      automationStatus: readyAutomationStatus(),
+      io: harness.io,
+      getFinderSelection: harness.getFinderSelection
+    })).resolves.toMatchObject({
+      kind: "blocked",
+      blocker: { code: "finder_target_unresolved" }
+    });
+    expectReadIoUnused(harness.io);
+  });
+
+  it("sanitizes selection failures and never continues to filesystem inspection", async () => {
+    const harness = createHarness();
+    harness.getFinderSelection.mockRejectedValueOnce(
+      new Error(`Not authorized at ${ROOT} token=secret`)
+    );
+
+    const result = await prepareFinderExecutionReadiness({
+      command: "整理 Finder 当前文件夹",
+      automationStatus: readyAutomationStatus(),
+      io: harness.io,
+      getFinderSelection: harness.getFinderSelection
+    });
+
+    expect(result).toMatchObject({
+      kind: "blocked",
+      blocker: { code: "finder_selection_unavailable" }
+    });
+    expect(JSON.stringify(result)).not.toContain(ROOT);
+    expect(JSON.stringify(result)).not.toContain("token=secret");
+    expectReadIoUnused(harness.io);
+  });
+
+  it("returns an exact absolute-path preview without reading Finder selection or calling mutations", async () => {
+    const harness = createHarness({ entries: fixtureEntries() });
+    const mutationCalls = createMutationSpies();
+    const input = {
+      command: `整理 Finder 测试文件夹 ${ROOT}`,
+      automationStatus: readyAutomationStatus(),
+      io: harness.io,
+      getFinderSelection: harness.getFinderSelection,
+      ...mutationCalls
+    };
+
+    const result = await prepareFinderExecutionReadiness(input);
+
+    expect(result).toEqual({
+      kind: "ready",
+      targetKind: "absolute_path",
+      resolvedRoot: ROOT,
+      preview: expectedFixturePreview(ROOT)
+    });
+    expect(harness.getFinderSelection).not.toHaveBeenCalled();
+    expectMutationSpiesUnused(mutationCalls);
+  });
+
+  it.each([
+    {
+      command: "整理 Finder 当前文件夹",
+      targetKind: "current_finder_folder" as const,
+      selection: {
+        source: "finder-applescript" as const,
+        targetPath: ROOT,
+        selection: []
+      }
+    },
+    {
+      command: "整理 Finder 选中文件夹",
+      targetKind: "selected_finder_folder" as const,
+      selection: {
+        source: "finder-applescript" as const,
+        targetPath: path.dirname(ROOT),
+        selection: [selectionItem(ROOT)]
+      }
+    }
+  ])("prepares an exact $targetKind preview from proven read-only selection", async ({
+    command,
+    selection,
+    targetKind
+  }) => {
+    const harness = createHarness({ entries: fixtureEntries(), selection });
+
+    const result = await prepareFinderExecutionReadiness({
+      command,
+      automationStatus: readyAutomationStatus(),
+      io: harness.io,
+      getFinderSelection: harness.getFinderSelection
+    });
+
+    expect(result).toEqual({
+      kind: "ready",
+      targetKind,
+      resolvedRoot: ROOT,
+      preview: expectedFixturePreview(ROOT)
+    });
+    expect(harness.getFinderSelection).toHaveBeenCalledTimes(1);
+  });
+
+  it("requires the bounded item drag/drop fixture before readiness", async () => {
+    const missingFixture = createHarness({ entries: [fileEntry("notes.pdf")] });
+
+    await expect(prepareFinderExecutionReadiness({
+      command: `拖放 Finder 测试文件夹 ${ROOT}`,
+      automationStatus: readyAutomationStatus(),
+      io: missingFixture.io,
+      getFinderSelection: missingFixture.getFinderSelection
+    })).resolves.toMatchObject({
+      kind: "blocked",
+      blocker: { code: "finder_drag_fixture_missing" }
+    });
+
+    const validFixture = createHarness({ entries: fixtureEntries() });
+    await expect(prepareFinderExecutionReadiness({
+      command: `拖放 Finder 测试文件夹 ${ROOT}`,
+      automationStatus: readyAutomationStatus(),
+      io: validFixture.io,
+      getFinderSelection: validFixture.getFinderSelection
+    })).resolves.toMatchObject({
+      kind: "ready",
+      targetKind: "item_drag_drop",
+      resolvedRoot: ROOT
+    });
+  });
+
+  it("supports approval-time TOCTOU comparison using repeated read-only preparation", async () => {
+    const first = await prepareAbsolute(createHarness({ entries: fixtureEntries() }));
+    const same = await prepareAbsolute(createHarness({ entries: fixtureEntries() }));
+    const changed = await prepareAbsolute(createHarness({
+      entries: [...fixtureEntries(), fileEntry("archive.zip")]
+    }));
+
+    expect(first.kind).toBe("ready");
+    expect(same.kind).toBe("ready");
+    expect(changed.kind).toBe("ready");
+    if (first.kind !== "ready" || same.kind !== "ready" || changed.kind !== "ready") {
+      throw new Error("Expected ready Finder preparations.");
+    }
+
+    expect(areFinderExecutionPreparationsEquivalent(first, same)).toBe(true);
+    expect(areFinderExecutionPreparationsEquivalent(first, changed)).toBe(false);
+  });
+});
+
+interface HarnessOptions {
+  rootPath?: string;
+  rootStatus?: FinderExecutionReadinessPathStatus;
+  rootStatusError?: Error;
+  entries?: readonly FinderExecutionReadinessDirectoryEntry[];
+  selection?: FinderSelectionResult;
+  pathStatuses?: ReadonlyMap<string, FinderExecutionReadinessPathStatus>;
+  pathStatusErrors?: ReadonlyMap<string, Error>;
+}
+
+function createHarness({
+  rootPath = ROOT,
+  rootStatus = directoryStatus(),
+  rootStatusError,
+  entries = fixtureEntries(),
+  selection = {
+    source: "finder-applescript",
+    targetPath: rootPath,
+    selection: []
+  },
+  pathStatuses = new Map(),
+  pathStatusErrors = new Map()
+}: HarnessOptions = {}) {
+  const io = {
+    statPath: vi.fn(async (candidatePath: string) => {
+      if (candidatePath === rootPath) {
+        if (rootStatusError) throw rootStatusError;
+        return rootStatus;
+      }
+      const error = pathStatusErrors.get(candidatePath);
+      if (error) throw error;
+      const status = pathStatuses.get(candidatePath);
+      if (status) return status;
+      throw errorWithCode("ENOENT", "not found");
+    }),
+    readDirectoryEntries: vi.fn(async () => entries),
+    checkAccess: vi.fn(async () => undefined)
+  };
+  const getFinderSelection = vi.fn(async () => selection);
+
+  return {
+    io,
+    getFinderSelection
+  };
+}
+
+async function prepareAbsolute(harness: ReturnType<typeof createHarness>) {
+  return prepareFinderExecutionReadiness({
+    command: `整理 Finder 测试文件夹 ${ROOT}`,
+    automationStatus: readyAutomationStatus(),
+    io: harness.io,
+    getFinderSelection: harness.getFinderSelection
+  });
+}
+
+function fixtureEntries(): FinderExecutionReadinessDirectoryEntry[] {
+  return [
+    fileEntry("photo.png"),
+    fileEntry("notes.pdf"),
+    fileEntry("script.ts")
+  ];
+}
+
+function expectedFixturePreview(rootPath: string) {
+  return {
+    rootPath,
+    operationCount: 6,
+    destructiveOperationCount: 0,
+    createFolders: [
+      path.join(rootPath, "Documents"),
+      path.join(rootPath, "Images"),
+      path.join(rootPath, "Code")
+    ],
+    moveFiles: [
+      {
+        from: path.join(rootPath, "notes.pdf"),
+        to: path.join(rootPath, "Documents", "notes.pdf")
+      },
+      {
+        from: path.join(rootPath, "photo.png"),
+        to: path.join(rootPath, "Images", "photo.png")
+      },
+      {
+        from: path.join(rootPath, "script.ts"),
+        to: path.join(rootPath, "Code", "script.ts")
+      }
+    ]
+  };
+}
+
+function fileEntry(name: string): FinderExecutionReadinessDirectoryEntry {
+  return {
+    name,
+    isDirectory: () => false
+  };
+}
+
+function directoryEntry(name: string): FinderExecutionReadinessDirectoryEntry {
+  return {
+    name,
+    isDirectory: () => true
+  };
+}
+
+function directoryStatus(): FinderExecutionReadinessPathStatus {
+  return { isDirectory: () => true };
+}
+
+function fileStatus(): FinderExecutionReadinessPathStatus {
+  return { isDirectory: () => false };
+}
+
+function selectionItem(candidatePath: string) {
+  return {
+    path: candidatePath,
+    name: path.basename(candidatePath),
+    kind: "directory" as const
+  };
+}
+
+function errorWithCode(code: string, message: string): Error {
+  return Object.assign(new Error(message), { code });
+}
+
+function readyAutomationStatus() {
+  return {
+    state: "granted" as const,
+    finderRunning: true
+  };
+}
+
+function expectReadIoUnused(io: FinderExecutionReadinessIo): void {
+  expect(io.statPath).not.toHaveBeenCalled();
+  expect(io.checkAccess).not.toHaveBeenCalled();
+  expect(io.readDirectoryEntries).not.toHaveBeenCalled();
+}
+
+function createMutationSpies() {
+  return {
+    activateApp: vi.fn(),
+    openFinder: vi.fn(),
+    captureScreenshot: vi.fn(),
+    getFinderItemLayout: vi.fn(),
+    createDirectory: vi.fn(),
+    moveFile: vi.fn(),
+    drag: vi.fn()
+  };
+}
+
+function expectMutationSpiesUnused(spies: ReturnType<typeof createMutationSpies>): void {
+  for (const spy of Object.values(spies)) {
+    expect(spy).not.toHaveBeenCalled();
+  }
+}

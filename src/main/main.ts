@@ -92,8 +92,12 @@ import { resolveHelperPath as resolveDesktopHelperPath } from "./helper-path.js"
 import { runChromePageTask } from "./orchestrator/chrome-task.js";
 import {
   requiresFinderPlanConfirmation,
-  runFinderOrganizationTask
+  runFinderOrganizationTask,
+  type FinderPlanPreview
 } from "./orchestrator/finder-task.js";
+import {
+  prepareFinderExecutionReadiness
+} from "./finder-execution-readiness.js";
 import { runGhosttyCommandTask } from "./orchestrator/ghostty-task.js";
 import {
   assertDesktopActionResult,
@@ -156,6 +160,7 @@ import {
   createAppPolicyPreflightDecision,
   createChromeHostPolicyPreflightDecision,
   createComputerUseExecutionReadinessPreflightDecision,
+  createFinderExecutionReadinessPreflightDecision,
   createTmuxSupervisionExecutionReadinessPreflightDecision,
   type ComputerUseExecutionReadinessPreflightDecision
 } from "./main-computer-use-preflight.js";
@@ -1235,9 +1240,11 @@ function finishClaimedApprovalFailure({
 }
 
 async function readComputerUseExecutionReadiness({
+  approvedPlanPreview,
   command,
   route
 }: {
+  approvedPlanPreview?: FinderPlanPreview;
   command: string;
   route: ComputerUseCommandRoute;
 }): Promise<ComputerUseExecutionReadinessPreflightDecision> {
@@ -1265,10 +1272,44 @@ async function readComputerUseExecutionReadiness({
     readPermissionsForRenderer({ helper }),
     readDesktopSessionDiagnosticsForRenderer({ helper })
   ]);
-  return createComputerUseExecutionReadinessPreflightDecision({
+  const desktopReadiness = createComputerUseExecutionReadinessPreflightDecision({
     command,
     desktopSession,
     permissions,
+    route
+  });
+  if (desktopReadiness.kind === "blocked" || route.kind !== "finder") {
+    return desktopReadiness;
+  }
+
+  let preparation: Awaited<ReturnType<typeof prepareFinderExecutionReadiness>>;
+  try {
+    const automationStatus = await helper.getFinderAutomationStatus();
+    preparation = await prepareFinderExecutionReadiness({
+      automationStatus,
+      command,
+      getFinderSelection: () => helper.getFinderSelection(),
+      io: {
+        checkAccess: (candidatePath, mode) => fs.promises.access(candidatePath, mode),
+        readDirectoryEntries: (rootPath) => fs.promises.readdir(rootPath, { withFileTypes: true }),
+        statPath: (candidatePath) => fs.promises.stat(candidatePath)
+      }
+    });
+  } catch {
+    preparation = {
+      kind: "blocked",
+      blocker: {
+        code: "finder_automation_unproven",
+        reason: "Finder readiness could not be inspected with the no-prompt helper probe.",
+        nextAction: "Open readiness details and retry the read-only Finder test."
+      }
+    };
+  }
+
+  return createFinderExecutionReadinessPreflightDecision({
+    approvedPlanPreview,
+    command,
+    preparation,
     route
   });
 }
@@ -1385,7 +1426,11 @@ async function continueComputerUseTask({
   const { controller: readinessController, taskId: readinessTaskId } = startComputerUseTaskEpoch();
   let executionReadiness: ComputerUseExecutionReadinessPreflightDecision;
   try {
-    executionReadiness = await readComputerUseExecutionReadiness({ command, route });
+    executionReadiness = await readComputerUseExecutionReadiness({
+      approvedPlanPreview,
+      command,
+      route
+    });
   } finally {
     if (activeTaskController === readinessController) {
       activeTaskController = null;
@@ -1398,6 +1443,20 @@ async function continueComputerUseTask({
     clearPendingComputerUseTask();
     completeComputerUseToolCall(toolIdentity, executionReadiness.toolResult);
     emitTaskControlEventForTool(window, executionReadiness.taskEvent, toolIdentity);
+    return;
+  }
+  const preparedFinderPlanPreview = route.kind === "finder"
+    ? executionReadiness.finderPlanPreview
+    : undefined;
+  if (route.kind === "finder" && !preparedFinderPlanPreview) {
+    const reason = "Finder readiness did not produce an exact plan preview. Open readiness details and retry.";
+    clearPendingComputerUseTask();
+    completeComputerUseToolCall(toolIdentity, createToolResult("blocked", reason));
+    emitTaskControlEventForTool(window, createComputerUsePlanBlockedTaskEvent({
+      command,
+      reason,
+      route
+    }), toolIdentity);
     return;
   }
 
@@ -1425,27 +1484,35 @@ async function continueComputerUseTask({
       || appPolicyPreflight.kind === "approval_required"
     )
   ) {
-    const event = appPolicyPreflight.kind === "approval_required"
+    const baseEvent = appPolicyPreflight.kind === "approval_required"
       ? appPolicyPreflight.taskEvent
       : createComputerUsePlanApprovalRequiredTaskEvent({
         command,
         reason: approvalReason ?? taskControl.plan.risk.reason,
         route
       });
+    const event = preparedFinderPlanPreview
+      ? { ...baseEvent, finderPlanPreview: preparedFinderPlanPreview }
+      : baseEvent;
     const reason = appPolicyPreflight.kind === "approval_required"
       ? appPolicyPreflight.approvalRequest.reason
       : approvalReason ?? taskControl.plan.risk.reason;
+    const approvalGate = preparedFinderPlanPreview ? "finder-plan" : "action-plan";
+    const approvalPlanId = preparedFinderPlanPreview
+      ? createDerivedComputerUsePlanId(taskControl.plan.planId, preparedFinderPlanPreview)
+      : taskControl.plan.planId;
     clearPendingComputerUseTask();
     const approval = requireComputerUseApproval({
       actionApproved,
       command,
       finderPlanApproved,
-      gate: "action-plan",
+      gate: approvalGate,
       mode,
-      planId: taskControl.plan.planId,
+      planId: approvalPlanId,
       route,
       toolIdentity,
-      reason
+      reason,
+      ...(preparedFinderPlanPreview ? { approvedPlanPreview: preparedFinderPlanPreview } : {})
     });
     emitTaskControlEventForTool(
       window,
@@ -1456,6 +1523,12 @@ async function continueComputerUseTask({
     );
     return;
   }
+
+  const effectiveFinderPlanApproved = route.kind === "finder"
+    && actionApproved
+    && preparedFinderPlanPreview
+    ? true
+    : finderPlanApproved;
 
   emitTaskControlEventForTool(window, withRouteTaskEventMetadata({
     status: "executing",
@@ -1523,8 +1596,8 @@ async function continueComputerUseTask({
 
       for await (const taskEvent of runFinderOrganizationTask(command, {
         approved: actionApproved,
-        planApproved: finderPlanApproved,
-        approvedPlanPreview,
+        planApproved: effectiveFinderPlanApproved,
+        approvedPlanPreview: preparedFinderPlanPreview,
         desktopClient,
         createScreenshotPath: () => createScreenshotPath("finder-before")
       })) {
@@ -1536,7 +1609,7 @@ async function continueComputerUseTask({
         dispatchComputerUseTaskEvent({
           actionApproved,
           command,
-          finderPlanApproved,
+          finderPlanApproved: effectiveFinderPlanApproved,
           mode,
           route,
           taskEvent,

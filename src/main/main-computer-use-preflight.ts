@@ -15,16 +15,97 @@ import type { ExecutableCommandRoute } from "./task-routing.js";
 import type { ManualMode, TaskEvent } from "./task-event-view.js";
 import type { PermissionState, PermissionSummary } from "./computer-use/types.js";
 import type { TmuxSupervisionSessionProbe } from "./tmux-supervision-client.js";
+import type {
+  FinderExecutionReadinessResult,
+  ReadyFinderExecutionPreparation
+} from "./finder-execution-readiness.js";
+import {
+  areFinderPlanPreviewsEquivalent,
+  type FinderPlanPreview
+} from "./orchestrator/finder-task.js";
 
 export type AppPolicyCommandRoute = Exclude<ExecutableCommandRoute, { kind: "tmux_supervision" }>;
 
 export type ComputerUseExecutionReadinessPreflightDecision =
-  | { kind: "continue" }
+  | { kind: "continue"; finderPlanPreview?: FinderPlanPreview }
   | {
       kind: "blocked";
       taskEvent: TaskEvent;
       toolResult: AssistantComputerUseToolResult;
     };
+
+export function createFinderExecutionReadinessPreflightDecision({
+  approvedPlanPreview,
+  command,
+  preparation,
+  route
+}: {
+  approvedPlanPreview?: FinderPlanPreview;
+  command: string;
+  preparation: FinderExecutionReadinessResult;
+  route: Extract<ExecutableCommandRoute, { kind: "finder" }>;
+}): ComputerUseExecutionReadinessPreflightDecision {
+  if (preparation.kind === "blocked") {
+    return createFinderBlockedReadinessDecision({
+      code: preparation.blocker.code,
+      command,
+      reason: `${preparation.blocker.reason} ${preparation.blocker.nextAction}`,
+      route
+    });
+  }
+
+  if (
+    approvedPlanPreview
+    && !areFinderPlanPreviewsEquivalent(preparation.preview, approvedPlanPreview)
+  ) {
+    return createFinderBlockedReadinessDecision({
+      code: "finder-plan-changed-after-approval",
+      command,
+      reason: "The Finder target changed after approval. Review the new preview and approve a new plan before any action.",
+      route
+    });
+  }
+
+  return {
+    kind: "continue",
+    finderPlanPreview: cloneFinderPlanPreview(preparation)
+  };
+}
+
+function createFinderBlockedReadinessDecision({
+  code,
+  command,
+  reason,
+  route
+}: {
+  code: string;
+  command: string;
+  reason: string;
+  route: Extract<ExecutableCommandRoute, { kind: "finder" }>;
+}): Extract<ComputerUseExecutionReadinessPreflightDecision, { kind: "blocked" }> {
+  const bounded = boundedReason(
+    reason,
+    "Finder readiness could not be proven safely. Open readiness details and retry."
+  );
+  return {
+    kind: "blocked",
+    taskEvent: {
+      ...createComputerUsePlanBlockedTaskEvent({ command, reason: bounded, route }),
+      policyKind: code.slice(0, 160)
+    },
+    toolResult: createToolResult("blocked", bounded)
+  };
+}
+
+function cloneFinderPlanPreview(
+  preparation: ReadyFinderExecutionPreparation
+): FinderPlanPreview {
+  return {
+    ...preparation.preview,
+    createFolders: [...preparation.preview.createFolders],
+    moveFiles: preparation.preview.moveFiles.map((move) => ({ ...move }))
+  };
+}
 
 export function createTmuxSupervisionExecutionReadinessPreflightDecision({
   command,

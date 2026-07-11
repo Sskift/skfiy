@@ -89,7 +89,9 @@ export function readApprovedPendingApprovalContinuation(
   approval: PendingApproval
 ): ApprovedPendingApprovalContinuation {
   return {
-    actionApproved: approval.actionApproved === true || approval.gate === "action-plan",
+    actionApproved: approval.actionApproved === true
+      || approval.gate === "action-plan"
+      || approval.gate === "finder-plan",
     finderPlanApproved: approval.finderPlanApproved === true || approval.gate === "finder-plan"
   };
 }

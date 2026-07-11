@@ -139,6 +139,33 @@ describe("Task Control main-process wiring", () => {
     expect(readiness).toContain("createTmuxSupervisionExecutionReadinessPreflightDecision({");
     expect(readiness).not.toContain('if (route.kind === "tmux_supervision") {\n    return { kind: "continue" };');
   });
+
+  it("prepares and rechecks an exact Finder plan before one plan-bound approval", () => {
+    const source = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
+    const readiness = sliceSource(
+      source,
+      "async function readComputerUseExecutionReadiness(",
+      "async function continueComputerUseTask("
+    );
+    const continuation = sliceSource(
+      source,
+      "async function continueComputerUseTask(",
+      "async function runTmuxSupervisionCommandTask("
+    );
+
+    expect(readiness).toContain("helper.getFinderAutomationStatus()");
+    expect(readiness).toContain("prepareFinderExecutionReadiness({");
+    expect(readiness).toContain("getFinderSelection: () => helper.getFinderSelection()");
+    expect(readiness).toContain("fs.promises.access(candidatePath, mode)");
+    expect(readiness).toContain("fs.promises.readdir(rootPath, { withFileTypes: true })");
+    expect(readiness).toContain("createFinderExecutionReadinessPreflightDecision({");
+    expect(continuation).toContain("approvedPlanPreview,");
+    expect(continuation).toContain('const approvalGate = preparedFinderPlanPreview ? "finder-plan" : "action-plan";');
+    expect(continuation).toContain("createDerivedComputerUsePlanId(taskControl.plan.planId, preparedFinderPlanPreview)");
+    expect(continuation).toContain("approvedPlanPreview: preparedFinderPlanPreview");
+    expect(continuation.indexOf("readComputerUseExecutionReadiness({"))
+      .toBeLessThan(continuation.indexOf("requireComputerUseApproval({"));
+  });
 });
 
 function sliceSource(source: string, startNeedle: string, endNeedle: string): string {

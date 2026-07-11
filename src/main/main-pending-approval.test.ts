@@ -63,7 +63,7 @@ describe("main pending approval helpers", () => {
       route: actionApproval.route,
       gate: "finder-plan",
       planId: "plan-finder-456",
-      actionApproved: true,
+      actionApproved: false,
       finderPlanApproved: false
     });
     expect(readApprovedPendingApprovalContinuation(finderApproval)).toEqual({

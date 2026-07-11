@@ -134,6 +134,11 @@ import Vision
      screenRecording: { status: String, granted: Boolean },
      accessibility: { status: String, granted: Boolean }
    }
+ - finder-automation-status:
+   data = {
+     state: "granted" | "denied" | "not-determined" | "unknown",
+     finderRunning: Boolean
+   }
  - open-permission-settings --permission screen-recording|accessibility|automation-finder:
    data = { permission: String, url: String, opened: Boolean }
 
@@ -144,6 +149,8 @@ import Vision
    screenshot capture.
  - Finder semantic observation uses in-process Apple Events and returns a
    structured permission error if macOS Automation consent is missing.
+ - Finder Automation status uses the no-prompt system permission probe and
+   never sends an Apple Event, launches Finder, or changes files.
  */
 
 let supportedCommands = [
@@ -165,6 +172,7 @@ let supportedCommands = [
     "double-tap-fn",
     "get-app-state",
     "permissions-status",
+    "finder-automation-status",
     "open-permission-settings"
 ]
 
@@ -378,6 +386,27 @@ struct PermissionStatusInfo: Encodable {
 struct PermissionsStatusPayload: Encodable {
     let screenRecording: PermissionStatusInfo
     let accessibility: PermissionStatusInfo
+}
+
+enum FinderAutomationPermissionState {
+    case granted
+    case denied
+    case notDetermined
+    case unknown
+
+    var value: String {
+        switch self {
+        case .granted: return "granted"
+        case .denied: return "denied"
+        case .notDetermined: return "not-determined"
+        case .unknown: return "unknown"
+        }
+    }
+}
+
+struct FinderAutomationStatusPayload: Encodable {
+    let state: String
+    let finderRunning: Bool
 }
 
 struct OpenPermissionSettingsPayload: Encodable {
@@ -1783,6 +1812,67 @@ func handlePermissionsStatus(_ arguments: ArraySlice<String>) throws -> Permissi
     )
 }
 
+func readFinderAutomationStatus() -> FinderAutomationStatusPayload {
+    let finderBundleIdentifier = "com.apple.finder"
+    let finderRunning = !NSRunningApplication.runningApplications(
+        withBundleIdentifier: finderBundleIdentifier
+    ).isEmpty
+
+    guard finderRunning else {
+        return FinderAutomationStatusPayload(
+            state: FinderAutomationPermissionState.unknown.value,
+            finderRunning: false
+        )
+    }
+
+    var target = AEAddressDesc()
+    let descriptorStatus = finderBundleIdentifier.withCString { bundleIdentifier in
+        AECreateDesc(
+            DescType(typeApplicationBundleID),
+            bundleIdentifier,
+            finderBundleIdentifier.lengthOfBytes(using: .utf8),
+            &target
+        )
+    }
+
+    guard descriptorStatus == noErr else {
+        return FinderAutomationStatusPayload(
+            state: FinderAutomationPermissionState.unknown.value,
+            finderRunning: true
+        )
+    }
+    defer { AEDisposeDesc(&target) }
+
+    let askUserIfNeeded = false
+    let permissionStatus = AEDeterminePermissionToAutomateTarget(
+        &target,
+        typeWildCard,
+        typeWildCard,
+        askUserIfNeeded
+    )
+    let state: FinderAutomationPermissionState
+
+    switch permissionStatus {
+    case noErr:
+        state = .granted
+    case OSStatus(errAEEventNotPermitted):
+        state = .denied
+    case OSStatus(errAEEventWouldRequireUserConsent):
+        state = .notDetermined
+    default:
+        state = .unknown
+    }
+
+    return FinderAutomationStatusPayload(state: state.value, finderRunning: true)
+}
+
+func handleFinderAutomationStatus(
+    _ arguments: ArraySlice<String>
+) throws -> FinderAutomationStatusPayload {
+    _ = try parseOptions(arguments, allowed: [])
+    return readFinderAutomationStatus()
+}
+
 func handleOpenPermissionSettings(_ arguments: ArraySlice<String>) throws -> OpenPermissionSettingsPayload {
     let options = try parseOptions(arguments, allowed: ["--permission"])
     let permission = try permissionKind(for: requiredOption("--permission", in: options))
@@ -1850,6 +1940,8 @@ do {
         succeed(command: commandName, data: try handleGetAppState(arguments))
     case "permissions-status":
         succeed(command: commandName, data: try handlePermissionsStatus(arguments))
+    case "finder-automation-status":
+        succeed(command: commandName, data: try handleFinderAutomationStatus(arguments))
     case "open-permission-settings":
         succeed(command: commandName, data: try handleOpenPermissionSettings(arguments))
     default:

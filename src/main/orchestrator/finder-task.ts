@@ -37,7 +37,7 @@ export const FINDER_ORGANIZATION_RISK: RiskDecision = {
   requiresApproval: true
 };
 
-type FinderOrganizationTarget =
+export type FinderOrganizationTarget =
   | { kind: "absolute_path"; rootPath: string }
   | { kind: "current_finder_folder" }
   | { kind: "selected_finder_folder" }
@@ -344,7 +344,7 @@ function readFinderPlanConfirmationReason(target: FinderOrganizationTarget): str
   return "Finder current-folder organization needs confirmation after plan preview.";
 }
 
-function createFinderPlanPreview(
+export function createFinderPlanPreview(
   rootPath: string,
   operations: FinderOrganizationOperation[]
 ): FinderPlanPreview {
@@ -370,7 +370,7 @@ function createFinderPlanPreview(
   };
 }
 
-function areFinderPlanPreviewsEquivalent(left: FinderPlanPreview, right: FinderPlanPreview): boolean {
+export function areFinderPlanPreviewsEquivalent(left: FinderPlanPreview, right: FinderPlanPreview): boolean {
   return path.resolve(left.rootPath) === path.resolve(right.rootPath)
     && left.operationCount === right.operationCount
     && left.destructiveOperationCount === right.destructiveOperationCount
@@ -705,7 +705,7 @@ async function cleanupEmptyPrecreatedFolders(folderPaths: readonly string[]): Pr
   }
 }
 
-function findFinderItemDragDropMove(
+export function findFinderItemDragDropMove(
   rootPath: string,
   operations: FinderOrganizationOperation[]
 ):
@@ -950,7 +950,7 @@ export function parseFinderOrganizationIntent(input: string):
   };
 }
 
-function resolveSemanticFinderFolder(
+export function resolveSemanticFinderFolder(
   kind: "current_finder_folder" | "selected_finder_folder",
   selection: FinderSelectionResult | undefined
 ):

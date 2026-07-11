@@ -4,6 +4,7 @@ import {
   createAppPolicyPreflightDecision,
   createChromeHostPolicyPreflightDecision,
   createComputerUseExecutionReadinessPreflightDecision,
+  createFinderExecutionReadinessPreflightDecision,
   createTmuxSupervisionExecutionReadinessPreflightDecision
 } from "./main-computer-use-preflight";
 import {
@@ -32,6 +33,107 @@ const tmuxRoute = {
 } as const;
 
 describe("main Computer Use preflight", () => {
+  it("turns a typed Finder preparation blocker into a terminal result before approval", () => {
+    const decision = createFinderExecutionReadinessPreflightDecision({
+      command: "整理 Finder 选中文件夹",
+      preparation: {
+        kind: "blocked",
+        blocker: {
+          code: "finder_target_unresolved",
+          reason: "The Finder route needs exactly one selected folder before it can be prepared.",
+          nextAction: "Select exactly one Finder folder, then retry."
+        }
+      },
+      route: finderRoute
+    });
+
+    expect(decision).toMatchObject({
+      kind: "blocked",
+      taskEvent: {
+        status: "blocked",
+        policyKind: "finder_target_unresolved",
+        route: "finder",
+        routeOutcome: { kind: "blocked", value: "blocked" }
+      },
+      toolResult: { status: "blocked" }
+    });
+    expect(JSON.stringify(decision)).not.toContain("/Users/");
+  });
+
+  it("carries a defensive exact Finder preview into the approval gate", () => {
+    const preview = {
+      rootPath: "/tmp/finder-ready",
+      operationCount: 2,
+      destructiveOperationCount: 0,
+      createFolders: ["/tmp/finder-ready/Images"],
+      moveFiles: [{
+        from: "/tmp/finder-ready/photo.png",
+        to: "/tmp/finder-ready/Images/photo.png"
+      }]
+    };
+    const preparation = {
+      kind: "ready" as const,
+      targetKind: "absolute_path" as const,
+      resolvedRoot: "/tmp/finder-ready",
+      preview
+    };
+    const decision = createFinderExecutionReadinessPreflightDecision({
+      command: "整理 Finder 测试文件夹 /tmp/finder-ready",
+      preparation,
+      route: finderRoute
+    });
+
+    expect(decision).toEqual({ kind: "continue", finderPlanPreview: preview });
+    expect(decision.kind).toBe("continue");
+    if (decision.kind === "continue" && decision.finderPlanPreview) {
+      expect(decision.finderPlanPreview).not.toBe(preview);
+      expect(decision.finderPlanPreview.moveFiles[0]).not.toBe(preview.moveFiles[0]);
+    }
+  });
+
+  it("blocks a changed Finder preview after approval before any action resumes", () => {
+    const approvedPlanPreview = {
+      rootPath: "/tmp/finder-ready",
+      operationCount: 2,
+      destructiveOperationCount: 0,
+      createFolders: ["/tmp/finder-ready/Images"],
+      moveFiles: [{
+        from: "/tmp/finder-ready/photo.png",
+        to: "/tmp/finder-ready/Images/photo.png"
+      }]
+    };
+    const decision = createFinderExecutionReadinessPreflightDecision({
+      approvedPlanPreview,
+      command: "整理 Finder 测试文件夹 /tmp/finder-ready",
+      preparation: {
+        kind: "ready",
+        targetKind: "absolute_path",
+        resolvedRoot: "/tmp/finder-ready",
+        preview: {
+          ...approvedPlanPreview,
+          operationCount: 4,
+          moveFiles: [
+            ...approvedPlanPreview.moveFiles,
+            {
+              from: "/tmp/finder-ready/archive.zip",
+              to: "/tmp/finder-ready/Archives/archive.zip"
+            }
+          ]
+        }
+      },
+      route: finderRoute
+    });
+
+    expect(decision).toMatchObject({
+      kind: "blocked",
+      taskEvent: {
+        status: "blocked",
+        policyKind: "finder-plan-changed-after-approval",
+        message: expect.stringContaining("changed after approval")
+      }
+    });
+  });
+
   it("continues tmux supervision only for an exact observable read-only probe", () => {
     expect(createTmuxSupervisionExecutionReadinessPreflightDecision({
       command: "observe tmux session money-run",
