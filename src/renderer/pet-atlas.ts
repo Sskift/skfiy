@@ -139,21 +139,53 @@ function isNonNegativeInteger(value: unknown): value is number {
   return Number.isInteger(value) && Number(value) >= 0;
 }
 
-function isPetAnimationState(value: unknown): value is PetAnimationState {
+function isPetAnimationState(
+  value: unknown,
+  columns: number,
+  rows: number
+): value is PetAnimationState {
   return (
     isRecord(value)
     && isNonNegativeInteger(value.row)
+    && value.row < rows
     && isPositiveInteger(value.frames)
+    && value.frames <= columns
     && isPositiveInteger(value.frameMs)
   );
 }
 
-function hasCompleteStateMap(value: unknown): value is Record<PetAtlasState, PetAnimationState> {
+function hasCompleteStateMap(
+  value: unknown,
+  columns: number,
+  rows: number
+): value is Record<PetAtlasState, PetAnimationState> {
   if (!isRecord(value)) {
     return false;
   }
 
-  return PET_STATE_NAMES.every((state) => isPetAnimationState(value[state]));
+  return PET_STATE_NAMES.every((state) =>
+    isPetAnimationState(value[state], columns, rows)
+  );
+}
+
+function isSafePetSkinAsset(value: unknown, source: unknown): value is string {
+  if (typeof value !== "string" || value.trim().length === 0) {
+    return false;
+  }
+
+  if (source !== "custom-user") {
+    return true;
+  }
+
+  try {
+    const assetUrl = new URL(value);
+    return assetUrl.protocol === "file:"
+      && assetUrl.hostname === ""
+      && assetUrl.username === ""
+      && assetUrl.password === "";
+  } catch {
+    return false;
+  }
 }
 
 export function isPetAtlasManifest(value: unknown): value is PetAtlasManifest {
@@ -170,8 +202,7 @@ export function isPetAtlasManifest(value: unknown): value is PetAtlasManifest {
     && value.displayName.trim().length > 0
     && typeof value.slug === "string"
     && value.slug.trim().length > 0
-    && typeof value.asset === "string"
-    && value.asset.trim().length > 0
+    && isSafePetSkinAsset(value.asset, value.source)
     && isPositiveInteger(value.frameWidth)
     && isPositiveInteger(value.frameHeight)
     && isPositiveInteger(value.columns)
@@ -197,7 +228,7 @@ export function isPetAtlasManifest(value: unknown): value is PetAtlasManifest {
         && (layout.visualScale === undefined || isPositiveNumber(layout.visualScale))
       )
     )
-    && hasCompleteStateMap(value.states)
+    && hasCompleteStateMap(value.states, Number(value.columns), Number(value.rows))
   );
 }
 
@@ -208,7 +239,11 @@ export function resolvePetAtlas(input?: {
   const selectedSkinId = input?.selectedSkinId ?? DEFAULT_PET_SKIN_ID;
   const customManifest = input?.customManifest;
 
-  if (customManifest && selectedSkinId === customManifest.slug) {
+  if (
+    customManifest
+    && isPetAtlasManifest(customManifest)
+    && selectedSkinId === customManifest.slug
+  ) {
     return {
       ...customManifest,
       assetUrl: customManifest.asset,
@@ -221,19 +256,6 @@ export function resolvePetAtlas(input?: {
   }
 
   return PET_ATLAS;
-}
-
-function readJsonStorageValue(storage: Storage, key: string): unknown {
-  const rawValue = storage.getItem(key);
-  if (!rawValue) {
-    return null;
-  }
-
-  try {
-    return JSON.parse(rawValue);
-  } catch {
-    return null;
-  }
 }
 
 function hasStorageApi(value: unknown): value is Storage {
@@ -254,10 +276,9 @@ export function getConfiguredPetAtlas(storage?: Storage): PetAtlas {
   }
 
   const selectedSkinId = targetStorage.getItem(SELECTED_PET_SKIN_STORAGE_KEY);
-  const customValue = readJsonStorageValue(targetStorage, CUSTOM_PET_SKIN_STORAGE_KEY);
-  const customManifest = isPetAtlasManifest(customValue) ? customValue : null;
+  targetStorage.removeItem(CUSTOM_PET_SKIN_STORAGE_KEY);
 
-  return resolvePetAtlas({ selectedSkinId, customManifest });
+  return resolvePetAtlas({ selectedSkinId });
 }
 
 export function getPetSpriteStyle(

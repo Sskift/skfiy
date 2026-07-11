@@ -10,6 +10,7 @@ export const SMOKE_ASSISTANT_REPLY_ENV = "SKFIY_SMOKE_ASSISTANT_REPLY";
 export const SMOKE_ASSISTANT_RETRY_PROMPT_ENV = "SKFIY_SMOKE_ASSISTANT_RETRY_PROMPT";
 export const SMOKE_ASSISTANT_RETRY_REPLY_ENV = "SKFIY_SMOKE_ASSISTANT_RETRY_REPLY";
 export const SMOKE_APP_SUPPORT_DIR_ENV = "SKFIY_SMOKE_APP_SUPPORT_DIR";
+export const SMOKE_PET_SKIN_SOURCE_ENV = "SKFIY_SMOKE_PET_SKIN_SOURCE";
 export const SMOKE_HOME_ENV = "HOME";
 export const DEFAULT_SMOKE_ASSISTANT_PROMPT = "你好 skfiy，请用一句话回复。";
 export const DEFAULT_SMOKE_ASSISTANT_REPLY = "你好，我是 skfiy。";
@@ -39,6 +40,7 @@ const FIRST_RUN_ACTION_LABELS = {
 const FIRST_RUN_REFRESH_ACTION_LABEL = "刷新首次运行就绪状态";
 const FINDER_AUTOMATION_SETTINGS_ACTION_LABEL = "打开 Finder Automation 设置";
 const REQUIRED_VISIBLE_PET_EDGE_CHECKS = ["top", "bottom", "left", "right"];
+const DEFAULT_PET_SKIN_ID = "skfiy-black-cat";
 
 export function createDefaultUiSmokeOptions(rootDir) {
   return {
@@ -55,6 +57,7 @@ export function createDefaultUiSmokeOptions(rootDir) {
     smokeAssistantRetryReply: DEFAULT_SMOKE_ASSISTANT_RETRY_REPLY,
     smokeAppSupportDir: undefined,
     smokeHomeDir: undefined,
+    smokePetSkinSourcePath: undefined,
     launchMode: "hidden",
     stealsFocus: false,
     requirePassed: false,
@@ -136,6 +139,10 @@ export function classifyUiSmokeEvidence(evidence) {
     return "missing-pet-drag";
   }
 
+  if (!hasPetSkinExperienceEvidence(evidence.petSkinExperience)) {
+    return "missing-pet-skin-experience";
+  }
+
   if (hasBlockedDesktopSessionEvidence(evidence.desktopSessionDiagnostics)) {
     return "desktop-session-blocked";
   }
@@ -195,7 +202,10 @@ export function formatUiLaunchCommand(options) {
   const smokeHomeEnv = options.smokeHomeDir
     ? ` --env ${SMOKE_HOME_ENV}=${shellEscapeEnvValue(options.smokeHomeDir)}`
     : "";
-  return `open -n${noFocusFlag} -a ${options.appPath} --env ${STRICT_APPROVAL_ENV} --env ${SMOKE_ASSISTANT_COMPUTER_USE_ENV}${hiddenEnv}${smokeAssistantPromptEnv}${smokeAssistantEnv}${smokeAssistantRetryPromptEnv}${smokeAssistantRetryReplyEnv}${smokeAppSupportDirEnv}${smokeHomeEnv} --args --remote-debugging-port=${options.port}`;
+  const smokePetSkinSourceEnv = options.smokePetSkinSourcePath
+    ? ` --env ${SMOKE_PET_SKIN_SOURCE_ENV}=${shellEscapeEnvValue(options.smokePetSkinSourcePath)}`
+    : "";
+  return `open -n${noFocusFlag} -a ${options.appPath} --env ${STRICT_APPROVAL_ENV} --env ${SMOKE_ASSISTANT_COMPUTER_USE_ENV}${hiddenEnv}${smokeAssistantPromptEnv}${smokeAssistantEnv}${smokeAssistantRetryPromptEnv}${smokeAssistantRetryReplyEnv}${smokeAppSupportDirEnv}${smokeHomeEnv}${smokePetSkinSourceEnv} --args --remote-debugging-port=${options.port}`;
 }
 
 export function createUiHelpText(defaults) {
@@ -356,6 +366,22 @@ function hasPetDragEvidence(petDrag) {
     && petDrag.totalDeltaY < 0
     && petDrag.upwardMovement === true
     && petDrag.suppressedClickAfterDrag === true;
+}
+
+function hasPetSkinExperienceEvidence(value) {
+  return value?.result === "passed"
+    && value.source === "renderer-pet-skin-settings-product-path"
+    && value.initialSkinId === DEFAULT_PET_SKIN_ID
+    && value.previewSkinId === "luoxiaohei-local"
+    && value.skinIdBeforeApply === DEFAULT_PET_SKIN_ID
+    && value.previewDidNotApply === true
+    && value.skinIdAfterApply === "luoxiaohei-local"
+    && value.skinIdAfterReset === DEFAULT_PET_SKIN_ID
+    && value.cancelledPreview === true
+    && value.skinIdAfterCancel === DEFAULT_PET_SKIN_ID
+    && value.installedOptionPreserved === true
+    && value.localOnlyNoticeVisible === true
+    && value.controlsFocusable === true;
 }
 
 function hasVisiblePetEdgeChecks(edgeChecks) {

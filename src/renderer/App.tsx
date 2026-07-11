@@ -18,6 +18,8 @@ import {
   type PointerEvent as ReactPointerEvent
 } from "react";
 import {
+  DEFAULT_PET_SKIN_ID,
+  PET_ATLAS,
   getConfiguredPetAtlas,
   isPetAtlasManifest,
   resolvePetAtlas,
@@ -40,9 +42,11 @@ import {
   FirstRunReadinessPanel,
   FinderPlanPreviewSummary,
   LocalReplayViewer,
+  PetSkinSettingsPanel,
   TaskControlCard,
   TaskReplay,
-  UserDashboardPanel
+  UserDashboardPanel,
+  type PetSkinSettingsFeedback
 } from "./app-components";
 import {
   ConversationAssistantHeader,
@@ -121,6 +125,7 @@ import type {
   PermissionSummary,
   PlannerProviderMode,
   PlannerProviderSettings,
+  PetSkinState,
   StartupWarning,
   TaskApprovalDecisionInput,
   TaskEvent,
@@ -175,6 +180,10 @@ export type {
 export default function App() {
   const api = useMemo(getDesktopApi, []);
   const [petAtlas, setPetAtlas] = useState<PetAtlas>(() => getConfiguredPetAtlas());
+  const [installedPetAtlas, setInstalledPetAtlas] = useState<PetAtlas | null>(null);
+  const [previewPetAtlas, setPreviewPetAtlas] = useState<PetAtlas | null>(null);
+  const [petSkinBusy, setPetSkinBusy] = useState(false);
+  const [petSkinFeedback, setPetSkinFeedback] = useState<PetSkinSettingsFeedback | null>(null);
   const [panelState, setPanelState] = useState(INITIAL_PANEL_STATE);
   const [assistantInput, setAssistantInput] = useState("");
   const [assistantInputSubmitting, setAssistantInputSubmitting] = useState(false);
@@ -228,6 +237,8 @@ export default function App() {
   const pendingTaskControlDecisionRef = useRef<TaskApprovalDecisionInput | null>(null);
   const taskStopPendingRef = useRef(false);
   const suppressNextPetClickRef = useRef(false);
+  const pendingPetSkinPreviewIdRef = useRef<string | null>(null);
+  const petSkinInteractionRevisionRef = useRef(0);
   const [petWindowLayout, setPetWindowLayout] = useState<PetWindowLayout>({
     placement: "below-right",
     petOffset: { x: 1, y: 1 },
@@ -243,6 +254,22 @@ export default function App() {
 
   const transitionPanelState = useCallback((action: PanelStateAction) => {
     setPanelState((state) => reducePanelState(state, action));
+  }, []);
+
+  const applyPetSkinState = useCallback((state: PetSkinState) => {
+    const installedAtlas = isPetAtlasManifest(state.installedSkin)
+      ? resolvePetAtlas({
+          selectedSkinId: state.installedSkin.slug,
+          customManifest: state.installedSkin
+        })
+      : null;
+
+    setInstalledPetAtlas(installedAtlas);
+    setPetAtlas(
+      installedAtlas && state.selectedSkinId === installedAtlas.slug
+        ? installedAtlas
+        : resolvePetAtlas({ selectedSkinId: state.selectedSkinId })
+    );
   }, []);
 
   const applyConversationHistorySnapshot = useCallback((snapshot: ConversationHistorySnapshot) => {
@@ -472,21 +499,32 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
+    const hydrationRevision = petSkinInteractionRevisionRef.current;
 
-    void api.getPetSkin().then((skin) => {
-      if (!cancelled && isPetAtlasManifest(skin)) {
-        setPetAtlas(resolvePetAtlas({
-          selectedSkinId: skin.slug,
-          customManifest: skin
-        }));
+    void api.getPetSkinState().then((state) => {
+      if (
+        !cancelled
+        && petSkinInteractionRevisionRef.current === hydrationRevision
+      ) {
+        applyPetSkinState(state);
       }
     }).catch(() => {
-      // A missing local skin should quietly keep the bundled fallback.
+      // A missing skin state should quietly keep the bundled fallback.
     });
 
     return () => {
       cancelled = true;
     };
+  }, [api, applyPetSkinState]);
+
+  useEffect(() => () => {
+    const previewId = pendingPetSkinPreviewIdRef.current;
+    pendingPetSkinPreviewIdRef.current = null;
+    if (previewId) {
+      void api.cancelPetSkinImport(previewId).catch(() => {
+        // Preview expiry remains a main-process cleanup backstop.
+      });
+    }
   }, [api]);
 
   useEffect(() => {
@@ -876,6 +914,171 @@ export default function App() {
         current,
         createTaskActionFailureView("set-assistant-agent")
       ));
+    }
+  }
+
+  async function releasePendingPetSkinPreview(): Promise<
+    { released: true } | { released: false; message: string }
+  > {
+    const previewId = pendingPetSkinPreviewIdRef.current;
+    if (!previewId) return { released: true };
+
+    try {
+      const result = await api.cancelPetSkinImport(previewId);
+      if (result.result === "blocked" && result.reason !== "unknown-preview") {
+        return { released: false, message: result.message };
+      }
+      pendingPetSkinPreviewIdRef.current = null;
+      return { released: true };
+    } catch {
+      return {
+        released: false,
+        message: "无法清理本地预览，请重试取消或关闭 skfiy。"
+      };
+    }
+  }
+
+  async function selectPetSkinCandidate(skinId: string) {
+    petSkinInteractionRevisionRef.current += 1;
+    const candidate = skinId === DEFAULT_PET_SKIN_ID
+      ? PET_ATLAS
+      : installedPetAtlas?.slug === skinId
+        ? installedPetAtlas
+        : null;
+    if (!candidate) {
+      setPetSkinFeedback({ kind: "error", message: "此皮肤当前不可用。" });
+      return;
+    }
+
+    setPetSkinBusy(true);
+    const release = await releasePendingPetSkinPreview();
+    if (!release.released) {
+      setPetSkinFeedback({ kind: "error", message: release.message });
+      setPetSkinBusy(false);
+      return;
+    }
+    setPreviewPetAtlas(candidate);
+    setPetSkinFeedback({ kind: "status", message: "正在预览，尚未应用。" });
+    setPetSkinBusy(false);
+  }
+
+  async function beginPetSkinImport() {
+    petSkinInteractionRevisionRef.current += 1;
+    setPetSkinBusy(true);
+    setPetSkinFeedback(null);
+
+    try {
+      const release = await releasePendingPetSkinPreview();
+      if (!release.released) {
+        setPetSkinFeedback({ kind: "error", message: release.message });
+        return;
+      }
+      setPreviewPetAtlas(null);
+
+      const result = await api.beginPetSkinImport();
+      if (result.result === "cancelled") {
+        return;
+      }
+      if (result.result === "blocked") {
+        setPetSkinFeedback({ kind: "error", message: result.message });
+        return;
+      }
+      if (
+        !isPetAtlasManifest(result.manifest)
+        || result.manifest.source !== "custom-user"
+      ) {
+        setPetSkinFeedback({
+          kind: "error",
+          message: "无法验证此皮肤文件，请选择有效的本地图像。"
+        });
+        void api.cancelPetSkinImport(result.previewId).catch(() => undefined);
+        return;
+      }
+
+      pendingPetSkinPreviewIdRef.current = result.previewId;
+      setPreviewPetAtlas(resolvePetAtlas({
+        selectedSkinId: result.manifest.slug,
+        customManifest: result.manifest
+      }));
+      setPetSkinFeedback({ kind: "status", message: "图片验证通过，可先预览再应用。" });
+    } catch {
+      setPetSkinFeedback({ kind: "error", message: "无法导入皮肤，请稍后重试。" });
+    } finally {
+      setPetSkinBusy(false);
+    }
+  }
+
+  async function applyPetSkinPreview() {
+    const candidate = previewPetAtlas;
+    if (!candidate) return;
+
+    petSkinInteractionRevisionRef.current += 1;
+    setPetSkinBusy(true);
+    setPetSkinFeedback(null);
+    const previewId = pendingPetSkinPreviewIdRef.current;
+    pendingPetSkinPreviewIdRef.current = null;
+    try {
+      const result = previewId
+        ? await api.confirmPetSkinImport(previewId)
+        : await api.selectPetSkin(candidate.slug);
+      if (result.result === "blocked") {
+        setPreviewPetAtlas(null);
+        setPetSkinFeedback({ kind: "error", message: result.message });
+        return;
+      }
+
+      applyPetSkinState(result.state);
+      setPreviewPetAtlas(null);
+      setPetSkinFeedback({ kind: "status", message: `${candidate.displayName} 已应用。` });
+    } catch {
+      if (previewId) {
+        void api.cancelPetSkinImport(previewId).catch(() => undefined);
+      }
+      setPreviewPetAtlas(null);
+      setPetSkinFeedback({ kind: "error", message: "应用皮肤失败，请重新预览。" });
+    } finally {
+      setPetSkinBusy(false);
+    }
+  }
+
+  async function cancelPetSkinPreview() {
+    petSkinInteractionRevisionRef.current += 1;
+    setPetSkinBusy(true);
+    try {
+      const release = await releasePendingPetSkinPreview();
+      if (!release.released) {
+        setPetSkinFeedback({ kind: "error", message: release.message });
+        return;
+      }
+      setPreviewPetAtlas(null);
+      setPetSkinFeedback({ kind: "status", message: "已取消预览。" });
+    } finally {
+      setPetSkinBusy(false);
+    }
+  }
+
+  async function resetPetSkin() {
+    petSkinInteractionRevisionRef.current += 1;
+    setPetSkinBusy(true);
+    setPetSkinFeedback(null);
+    try {
+      const release = await releasePendingPetSkinPreview();
+      if (!release.released) {
+        setPetSkinFeedback({ kind: "error", message: release.message });
+        return;
+      }
+      setPreviewPetAtlas(null);
+      const result = await api.resetPetSkin();
+      if (result.result === "blocked") {
+        setPetSkinFeedback({ kind: "error", message: result.message });
+        return;
+      }
+      applyPetSkinState(result.state);
+      setPetSkinFeedback({ kind: "status", message: "已恢复默认外观，本地皮肤仍保留。" });
+    } catch {
+      setPetSkinFeedback({ kind: "error", message: "恢复默认外观失败，请重试。" });
+    } finally {
+      setPetSkinBusy(false);
     }
   }
 
@@ -1404,6 +1607,18 @@ export default function App() {
                   <span>Agent 与应用策略</span>
                 </div>
                 <div className="settings-grid">
+                  <PetSkinSettingsPanel
+                    activeAtlas={petAtlas}
+                    installedAtlas={installedPetAtlas}
+                    previewAtlas={previewPetAtlas}
+                    busy={petSkinBusy}
+                    feedback={petSkinFeedback}
+                    onSelectCandidate={(skinId) => void selectPetSkinCandidate(skinId)}
+                    onBeginImport={() => void beginPetSkinImport()}
+                    onApplyPreview={() => void applyPetSkinPreview()}
+                    onCancelPreview={() => void cancelPetSkinPreview()}
+                    onReset={() => void resetPetSkin()}
+                  />
                   <div className="app-policy-panel" aria-label="Background Agent 设置">
                     <div className="app-policy-heading">
                       <strong>Background Agent</strong>

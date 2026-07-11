@@ -47,7 +47,8 @@ describe("packaged UI product smoke script", () => {
       launchMode: "hidden",
       stealsFocus: false,
       smokeAssistantPrompt: "你好 skfiy，请用一句话回复。",
-      smokeAssistantReply: "你好，我是 skfiy。"
+      smokeAssistantReply: "你好，我是 skfiy。",
+      smokePetSkinSourcePath: undefined
     });
     expect(parseUiSmokeArgs([], defaults)).toMatchObject({
       outputPath: undefined,
@@ -76,10 +77,14 @@ describe("packaged UI product smoke script", () => {
     const isolatedLaunch = formatUiLaunchCommand({
       ...defaults,
       smokeAppSupportDir: "/tmp/skfiy ui smoke",
-      smokeHomeDir: "/tmp/skfiy smoke home"
+      smokeHomeDir: "/tmp/skfiy smoke home",
+      smokePetSkinSourcePath: "/tmp/skfiy smoke home/pet-skin.png"
     });
     expect(isolatedLaunch).toContain("--env SKFIY_SMOKE_APP_SUPPORT_DIR='/tmp/skfiy ui smoke'");
     expect(isolatedLaunch).toContain("--env HOME='/tmp/skfiy smoke home'");
+    expect(isolatedLaunch).toContain(
+      "--env SKFIY_SMOKE_PET_SKIN_SOURCE='/tmp/skfiy smoke home/pet-skin.png'"
+    );
     expect(parseUiSmokeArgs(["--visible"], defaults)).toMatchObject({
       launchMode: "visible",
       stealsFocus: true
@@ -165,6 +170,21 @@ describe("packaged UI product smoke script", () => {
     expect(smokeSource).toContain("baselineProcessLines: baselineGhosttyProcessLines");
     expect(smokeSource).toContain("skfiyGhosttyOwnedProcessIdsAfterCleanup");
     expect(smokeSource).toContain("ghostty-cleanup-failed");
+  });
+
+  it("exercises local skin preview, apply, and reset through the packaged product API", () => {
+    const smokeSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-product.mjs"), "utf8");
+    const planSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-plan.mjs"), "utf8");
+
+    expect(planSource).toContain("SKFIY_SMOKE_PET_SKIN_SOURCE");
+    expect(planSource).toContain("missing-pet-skin-experience");
+    expect(smokeSource).toContain("exercisePetSkinExperience.toString()");
+    expect(smokeSource).toContain("petSkinExperience");
+    expect(smokeSource).toContain("previewDidNotApply");
+    expect(smokeSource).toContain("skinIdAfterApply");
+    expect(smokeSource).toContain("skinIdAfterReset");
+    expect(smokeSource).toContain("cancelledPreview");
+    expect(smokeSource).toContain("skinIdAfterCancel");
   });
 
   it("captures packaged Task Control plan, stop, replay, and blocked-route DOM evidence", () => {
@@ -265,6 +285,21 @@ describe("packaged UI product smoke script", () => {
         totalDeltaY: -88,
         upwardMovement: true,
         suppressedClickAfterDrag: true
+      },
+      petSkinExperience: {
+        result: "passed",
+        source: "renderer-pet-skin-settings-product-path",
+        initialSkinId: "skfiy-black-cat",
+        previewSkinId: "luoxiaohei-local",
+        skinIdBeforeApply: "skfiy-black-cat",
+        previewDidNotApply: true,
+        skinIdAfterApply: "luoxiaohei-local",
+        skinIdAfterReset: "skfiy-black-cat",
+        cancelledPreview: true,
+        skinIdAfterCancel: "skfiy-black-cat",
+        installedOptionPreserved: true,
+        localOnlyNoticeVisible: true,
+        controlsFocusable: true
       },
       settingsOpenedViaContextMenu: true,
       firstRunReadinessVisible: true,
@@ -416,6 +451,10 @@ describe("packaged UI product smoke script", () => {
       ...passedEvidence,
       petDrag: undefined
     })).toBe("missing-pet-drag");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      petSkinExperience: undefined
+    })).toBe("missing-pet-skin-experience");
     expect(classifyUiSmokeEvidence({
       ...passedEvidence,
       petDrag: {

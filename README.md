@@ -14,10 +14,9 @@ The first version keeps the public surface narrow while the control loop is
 hardened: the desktop pet opens the background agent, app policy gates any
 desktop-control intent, Computer Use is a tool the agent can invoke, and task
 state remains visible in the floating companion. The pet art is now
-manifest-driven and separate from the backend: skfiy first looks for a local
-`luoxiaohei-local` skin pack under the user's Application Support directory,
-then falls back to bundled original skins when no local origin art has been
-imported.
+manifest-driven and separate from the backend: the main process owns the
+persisted selection, local imports stay under the user's Application Support
+directory, and the bundled original skin remains the safe fallback.
 
 ## Smoke Policy
 
@@ -64,8 +63,8 @@ be deleted locally.
 ## MVP Scope
 
 - Floating desktop companion with active and quiet modes.
-- Manifest-driven pixel pet skins, with a local `luoxiaohei-local` origin skin
-  preferred when installed and the bundled black-cat skin as the fallback.
+- Manifest-driven pixel pet skins with main-owned selection, local import and
+  preview, and the bundled black-cat skin as the fallback.
 - App-agnostic macOS helper primitives for app listing, app activation,
   screenshots/OCR, clicks, drags, scrolls, text input, hotkeys, and key presses.
 - Target-specific adapters for early fixtures: Ghostty terminal turns, Chrome
@@ -80,10 +79,17 @@ be deleted locally.
 The desktop pet renderer is intentionally independent from the backend. The
 main process emits task status such as `idle`, `executing`, `waiting`, or
 `failed`; the renderer maps those states to the selected skin manifest and atlas.
-At startup, the packaged app asks the main process for the local
-`luoxiaohei-local` skin. If present, that user-owned skin wins. If it is missing
-or invalid, the renderer falls back to the bundled original `skfiy-black-cat`
-skin.
+At startup, the packaged app asks the main process for the persisted selection
+and any validated local `luoxiaohei-local` skin. An existing installation with
+no saved selection keeps its legacy local-first behavior. New installations and
+explicit resets use the bundled original `skfiy-black-cat` skin.
+
+In Pet settings, **选择本地图片** opens the native file chooser. A selected
+PNG, GIF, SVG, or single-scan baseline JPEG is validated and shown in a separate preview; the
+active desktop pet does not change until **应用并保存** is selected. **取消预览**
+discards staged data, while **恢复默认外观** selects the bundled skin without
+deleting an already imported local option. User-provided images stay local and
+must be licensed for the user's intended use.
 
 Import a local origin image exported from an authorized source:
 
@@ -103,9 +109,12 @@ This copies the image into:
 ```
 
 and writes `skin.pet.json` with `redistribution: "local-only"` metadata. The
-importer supports PNG, GIF, WebP, SVG, and JPEG. GIF/WebP sources can stay as
+importer supports PNG, GIF, SVG, and single-scan baseline JPEG. GIF sources can stay as
 native animated raster skins; sprite atlases remain available for frame-mapped
-skins.
+skins. WebP is rejected until its VP8/VP8L stream can be fully validated without
+an unpackaged decoder dependency. New imports store a relative,
+content-versioned asset name and never persist the original source path; legacy
+file-URL manifests remain readable.
 
 A skin is a `.pet.json` manifest plus an atlas image:
 
@@ -113,7 +122,7 @@ A skin is a `.pet.json` manifest plus an atlas image:
 {
   "displayName": "licensed local cat",
   "slug": "licensed-local-cat",
-  "asset": "file:///Users/me/Library/Application%20Support/skfiy/skins/cat/atlas.png",
+  "asset": "origin-0123456789abcdef.png",
   "frameWidth": 192,
   "frameHeight": 208,
   "columns": 8,
@@ -140,12 +149,10 @@ Every skin must define all renderer states: `idle`, `running-right`,
 extra CSS bob/shake layer; animated source art can disable both so only the
 image's own frames move. `layout.hitboxWidth` and `layout.hitboxHeight` should
 match the visible cropped bounds, not the original transparent square canvas,
-so click and drag feel attached to the pet. During local prototype work, a
-custom manifest can also be stored in
-`localStorage` under `skfiy.petSkin.customManifest`, with
-`skfiy.petSkin.selectedId` set to the same slug. The packaged-product path is
-the `skin import` command above, because it keeps user-provided art outside git
-and outside public release assets.
+so click and drag feel attached to the pet. Renderer `localStorage` is not a
+trusted custom-skin source; use Pet settings or the packaged `skin import`
+command so validation and storage remain main-process owned and user-provided
+art stays outside git and public release assets.
 
 For the Luo Xiaohei direction, use only official or otherwise licensed images in
 private/local skin packs; do not commit those assets to this public repository
@@ -153,7 +160,7 @@ or include them in release artifacts without permission. The best crop target is
 the cat-form, avatar/sticker-like pose: full ears visible, tail included when it
 does not make the figure too wide, alpha/flat background preferred, bottom
 center aligned, and padded by roughly 12-16% after trimming transparent or flat
-background bounds. For animated raster skins, crop the exported GIF/WebP to the
+background bounds. For animated raster skins, crop the exported GIF to the
 union of visible alpha across all frames and set the manifest hitbox to that
 cropped size. For atlas skins, export a consistent 8-by-9 atlas at 192x208 per
 frame so the existing animation mapping can drive idle, run, wave, jump,

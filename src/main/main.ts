@@ -1,11 +1,13 @@
 import {
   app,
   BrowserWindow,
+  dialog,
   globalShortcut,
   ipcMain,
   Notification as ElectronNotification,
   screen,
-  systemPreferences
+  systemPreferences,
+  type OpenDialogOptions
 } from "electron";
 import fs from "node:fs";
 import os from "node:os";
@@ -125,7 +127,7 @@ import {
   createMainRuntimeSnapshotPersistenceQueue
 } from "./main-runtime-snapshot-writer.js";
 import { preserveActiveTaskControlRuntimeEvent } from "./main-runtime-snapshot-payload.js";
-import { readDefaultLocalOriginPetSkin } from "./pet-skin.js";
+import { createPetSkinController } from "./pet-skin-controller.js";
 import { createPetNotificationCoordinator } from "./pet-notification.js";
 import { readDefaultApprovalBypass } from "./approval-bypass.js";
 import {
@@ -314,6 +316,28 @@ const assistantComputerUseExecutor = createAssistantComputerUseExecutor({
 const chromeTurnHostGrantStore = createChromeTurnHostGrantStore();
 const petNotificationCoordinator = createPetNotificationCoordinator();
 let mainWindow: BrowserWindow | null = null;
+const petSkinController = createPetSkinController({
+  homeDir: process.env.HOME?.trim() || os.homedir(),
+  chooseSourcePath: async () => {
+    const smokeSourcePath = process.env.SKFIY_SMOKE_PET_SKIN_SOURCE?.trim();
+    if (smokeSourcePath) return smokeSourcePath;
+
+    const options: OpenDialogOptions = {
+      title: "选择本地 Pet skin 图片",
+      buttonLabel: "预览",
+      properties: ["openFile"],
+      filters: [{
+        name: "Pet skin 图片",
+        extensions: ["png", "gif", "svg", "jpg", "jpeg"]
+      }]
+    };
+    const owner = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+    const selection = owner
+      ? await dialog.showOpenDialog(owner, options)
+      : await dialog.showOpenDialog(options);
+    return selection.canceled ? null : selection.filePaths[0] ?? null;
+  }
+});
 let currentPetAnchor: Point | null = null;
 let currentPetSize: Size | null = null;
 let currentTaskId = 0;
@@ -2247,8 +2271,38 @@ ipcMain.handle("skfiy:notify-pet-attention", (event, input: unknown) => {
 });
 
 ipcMain.handle("skfiy:get-pet-skin", async () => {
-  return readDefaultLocalOriginPetSkin({ homeDir: os.homedir() });
+  return (await petSkinController.getState()).installedSkin;
 });
+
+ipcMain.handle("skfiy:get-pet-skin-state", () => {
+  return petSkinController.getState();
+});
+
+ipcMain.handle("skfiy:begin-pet-skin-import", () => {
+  return petSkinController.beginImport();
+});
+
+ipcMain.handle("skfiy:confirm-pet-skin-import", (_event, previewId: unknown) => {
+  return petSkinController.confirmImport(readPetSkinIpcIdentifier(previewId));
+});
+
+ipcMain.handle("skfiy:cancel-pet-skin-import", (_event, previewId: unknown) => {
+  return petSkinController.cancelImport(readPetSkinIpcIdentifier(previewId));
+});
+
+ipcMain.handle("skfiy:select-pet-skin", (_event, skinId: unknown) => {
+  return petSkinController.select(readPetSkinIpcIdentifier(skinId));
+});
+
+ipcMain.handle("skfiy:reset-pet-skin", () => {
+  return petSkinController.reset();
+});
+
+function readPetSkinIpcIdentifier(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const normalized = value.trim();
+  return /^[a-zA-Z0-9._-]{1,128}$/.test(normalized) ? normalized : "";
+}
 
 app.whenReady().then(async () => {
   automationMonitorManager.start();
@@ -2272,6 +2326,7 @@ app.whenReady().then(async () => {
 
 app.on("before-quit", () => {
   automationMonitorManager.stop();
+  void petSkinController.dispose();
 });
 
 app.on("window-all-closed", () => {

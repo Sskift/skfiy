@@ -938,7 +938,10 @@ describe("CLI command surface", () => {
     const sourcePath = path.join(rootDir, "luoxiaohei official.png");
     writeFileSync(
       sourcePath,
-      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+      Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABAQAAAAA3bvkkAAAACklEQVQI12NgAAAAAgAB4iG8MwAAAABJRU5ErkJggg==",
+        "base64"
+      )
     );
     const stdout = { write: vi.fn() };
     const stderr = { write: vi.fn() };
@@ -984,14 +987,13 @@ describe("CLI command surface", () => {
     expect(manifest).toMatchObject({
       displayName: "Luo Xiaohei local",
       slug: "luoxiaohei-local",
-      asset: expect.stringMatching(/^file:\/\//),
+      asset: expect.stringMatching(/^origin-[a-f0-9]{16}\.png$/),
       frameWidth: 192,
       frameHeight: 208,
       columns: 1,
       rows: 1,
       source: "custom-user",
       origin: {
-        sourcePath,
         licenseSource: "canva-local",
         redistribution: "local-only"
       },
@@ -1005,8 +1007,11 @@ describe("CLI command surface", () => {
   it("marks imported animated raster skins so Chromium keeps the source animation", async () => {
     const homeDir = createTempRoot();
     const rootDir = createTempRoot();
-    const sourcePath = path.join(rootDir, "luoxiaohei-local.webp");
-    writeFileSync(sourcePath, Buffer.from("RIFF\u0004\u0000\u0000\u0000WEBP", "binary"));
+    const sourcePath = path.join(rootDir, "luoxiaohei-local.gif");
+    writeFileSync(sourcePath, Buffer.from(
+      "R0lGODlhAQABAPAAAAAAAAAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==",
+      "base64"
+    ));
     const stdout = { write: vi.fn() };
     const stderr = { write: vi.fn() };
 
@@ -1031,7 +1036,7 @@ describe("CLI command surface", () => {
     const output = JSON.parse(String(stdout.write.mock.calls[0][0]));
     const manifest = JSON.parse(readFileSync(output.manifestPath, "utf8"));
     expect(manifest).toMatchObject({
-      asset: expect.stringMatching(/origin\.webp$/),
+      asset: expect.stringMatching(/^origin-[a-f0-9]{16}\.gif$/),
       rendering: {
         mode: "animated-raster",
         ambientMotion: false,

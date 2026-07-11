@@ -17,7 +17,9 @@ import type {
   ReactNode,
   Ref
 } from "react";
+import { useId } from "react";
 import {
+  DEFAULT_PET_SKIN_ID,
   getPetSpriteStyle,
   type PetAtlas,
   type PetAtlasState
@@ -585,6 +587,197 @@ export function UserDashboardPanel({
   );
 }
 
+export type PetSkinSettingsFeedback = {
+  kind: "status" | "error";
+  message: string;
+};
+
+export function PetSkinSettingsPanel({
+  activeAtlas,
+  installedAtlas,
+  previewAtlas,
+  busy,
+  feedback,
+  onSelectCandidate,
+  onBeginImport,
+  onApplyPreview,
+  onCancelPreview,
+  onReset
+}: {
+  activeAtlas: PetAtlas;
+  installedAtlas: PetAtlas | null;
+  previewAtlas: PetAtlas | null;
+  busy: boolean;
+  feedback: PetSkinSettingsFeedback | null;
+  onSelectCandidate: (skinId: string) => void;
+  onBeginImport: () => void;
+  onApplyPreview: () => void;
+  onCancelPreview: () => void;
+  onReset: () => void;
+}) {
+  const choiceName = useId();
+  const candidateAtlas = previewAtlas ?? activeAtlas;
+  const localAtlas = previewAtlas?.source === "custom-user"
+    ? previewAtlas
+    : installedAtlas ?? (activeAtlas.source === "custom-user" ? activeAtlas : null);
+
+  return (
+    <section
+      className="app-policy-panel pet-skin-panel"
+      aria-busy={busy}
+      aria-label="Pet skin 设置"
+      data-active-skin={activeAtlas.slug}
+      data-preview-skin={previewAtlas?.slug ?? ""}
+    >
+      <div className="app-policy-heading pet-skin-heading">
+        <strong>Pet skin</strong>
+        <span>当前：{activeAtlas.displayName}</span>
+      </div>
+
+      <fieldset
+        className="pet-skin-choices"
+        aria-label="皮肤候选"
+        disabled={busy}
+        role="radiogroup"
+      >
+        <legend className="sr-only">皮肤候选</legend>
+        <label className="pet-skin-choice" data-selected={candidateAtlas.slug === DEFAULT_PET_SKIN_ID}>
+          <input
+            type="radio"
+            name={choiceName}
+            value={DEFAULT_PET_SKIN_ID}
+            checked={candidateAtlas.slug === DEFAULT_PET_SKIN_ID}
+            onChange={() => onSelectCandidate(DEFAULT_PET_SKIN_ID)}
+          />
+          <span>
+            <strong>默认黑猫</strong>
+            <small>内置皮肤</small>
+          </span>
+          {activeAtlas.slug === DEFAULT_PET_SKIN_ID ? <em>当前</em> : null}
+        </label>
+
+        {localAtlas ? (
+          <label className="pet-skin-choice" data-selected={candidateAtlas.slug === localAtlas.slug}>
+            <input
+              type="radio"
+              name={choiceName}
+              value={localAtlas.slug}
+              checked={candidateAtlas.slug === localAtlas.slug}
+              onChange={() => onSelectCandidate(localAtlas.slug)}
+            />
+            <span>
+              <strong>{localAtlas.displayName}</strong>
+              <small>仅本机</small>
+            </span>
+            {activeAtlas.slug === localAtlas.slug ? <em>当前</em> : null}
+          </label>
+        ) : null}
+      </fieldset>
+
+      <div className="pet-skin-import">
+        <button
+          type="button"
+          aria-label="选择本地图片"
+          aria-busy={busy}
+          disabled={busy}
+          onClick={onBeginImport}
+        >
+          {busy ? "正在处理…" : "选择本地图片"}
+        </button>
+        <div className="pet-skin-guidance">
+          <p>支持 PNG、GIF、SVG、单扫描基线 JPEG，最大 16 MB。</p>
+          <p>仅保存在本机；请只选择你有权使用的图片。</p>
+        </div>
+      </div>
+
+      {previewAtlas ? (
+        <div className="pet-skin-preview" data-state="pending">
+          <div
+            className="pet-skin-preview-artwork"
+            role="img"
+            aria-label="皮肤预览"
+            data-pet-skin={previewAtlas.slug}
+            style={getPetSpriteStyle("idle", previewAtlas)}
+          >
+            <PetSkinArtwork atlas={previewAtlas} state="idle" />
+          </div>
+          <div className="pet-skin-preview-copy">
+            <strong>{previewAtlas.displayName}</strong>
+            <span>预览中，尚未应用</span>
+          </div>
+          <div className="pet-skin-preview-actions">
+            <button
+              type="button"
+              aria-label="应用并保存"
+              disabled={busy}
+              onClick={onApplyPreview}
+            >
+              应用并保存
+            </button>
+            <button
+              type="button"
+              aria-label="取消预览"
+              disabled={busy}
+              onClick={onCancelPreview}
+            >
+              取消预览
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {feedback ? (
+        feedback.kind === "error" ? (
+          <p className="pet-skin-feedback" role="alert" data-kind="error">
+            {feedback.message}
+          </p>
+        ) : (
+          <p className="pet-skin-feedback" role="status" aria-live="polite" data-kind="status">
+            {feedback.message}
+          </p>
+        )
+      ) : null}
+
+      <div className="pet-skin-reset">
+        <button
+          type="button"
+          aria-label="恢复默认外观"
+          disabled={busy}
+          onClick={onReset}
+        >
+          恢复默认外观
+        </button>
+        <span>不会删除已导入皮肤，可随时再次选择。</span>
+      </div>
+    </section>
+  );
+}
+
+export function PetSkinArtwork({
+  atlas,
+  state
+}: {
+  atlas: PetAtlas;
+  state: PetAtlasState;
+}) {
+  const animation = atlas.states[state];
+
+  return (
+    <span
+      className={`pet-artwork pet-state-${state}`}
+      aria-hidden="true"
+      data-pet-artwork={atlas.slug}
+      data-atlas-state={state}
+      data-frame-count={animation.frames}
+      style={getPetSpriteStyle(state, atlas)}
+    >
+      <span className="pet-motion-frame" aria-hidden="true">
+        <span className="pet-sprite-frame" />
+      </span>
+    </span>
+  );
+}
+
 export function DesktopPet({
   buttonRef,
   state,
@@ -647,9 +840,7 @@ export function DesktopPet({
       onPointerCancel={onPointerCancel}
       style={getPetSpriteStyle(state, atlas)}
     >
-      <span className="pet-motion-frame" aria-hidden="true">
-        <span className="pet-sprite-frame" />
-      </span>
+      <PetSkinArtwork atlas={atlas} state={state} />
     </button>
   );
 }

@@ -20,6 +20,7 @@ import {
   SMOKE_ASSISTANT_RETRY_REPLY_ENV,
   SMOKE_APP_SUPPORT_DIR_ENV,
   SMOKE_HOME_ENV,
+  SMOKE_PET_SKIN_SOURCE_ENV,
   STRICT_APPROVAL_ENV,
   writeUiSmokeEvidence
 } from "./smoke-ui-plan.mjs";
@@ -67,6 +68,7 @@ async function main() {
     petClicked: false,
     petKeyboard: undefined,
     petDrag: undefined,
+    petSkinExperience: undefined,
     assistantConversation: undefined,
     conversationContinuity: undefined,
     conversationRestart: undefined,
@@ -106,6 +108,14 @@ async function main() {
       "Library",
       "Application Support",
       "skfiy"
+    );
+    options.smokePetSkinSourcePath = path.join(smokeHomeDir, "pet-skin-smoke.png");
+    await fs.writeFile(
+      options.smokePetSkinSourcePath,
+      Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABAQAAAAA3bvkkAAAACklEQVQI12NgAAAAAgAB4iG8MwAAAABJRU5ErkJggg==",
+        "base64"
+      )
     );
     evidence.isolatedAppSupport = true;
     evidence.isolatedHome = true;
@@ -267,6 +277,9 @@ async function launchSkfiy(options) {
     ...(options.smokeHomeDir
       ? ["--env", `${SMOKE_HOME_ENV}=${options.smokeHomeDir}`]
       : []),
+    ...(options.smokePetSkinSourcePath
+      ? ["--env", `${SMOKE_PET_SKIN_SOURCE_ENV}=${options.smokePetSkinSourcePath}`]
+      : []),
     "--args",
     `--remote-debugging-port=${options.port}`
   ]);
@@ -417,6 +430,7 @@ function createInspectFirstRunReadinessExpression(settleMs, smokeAssistantRetryP
     exercisePetDrag.toString(),
     exerciseVisiblePetEdgeChecks.toString(),
     exercisePetPanelLayoutAtAnchor.toString(),
+    exercisePetSkinExperience.toString(),
     exerciseAssistantConversation.toString(),
     exerciseConversationContinuity.toString(),
     dragPetByDelta.toString(),
@@ -550,6 +564,7 @@ async function inspectFirstRunReadinessExpression(settleMs, smokeAssistantRetryP
     Math.max(30_000, settleMs)
   );
   const settings = document.querySelector('[aria-label="skfiy settings"]');
+  const petSkinExperience = await exercisePetSkinExperience(pet);
   const firstRunReadiness = document.querySelector('[aria-label="首次运行就绪检查"]');
   const firstRunSteps = firstRunReadiness
     ? Array.from(firstRunReadiness.querySelectorAll(".first-run-step")).map((step) => ({
@@ -581,6 +596,7 @@ async function inspectFirstRunReadinessExpression(settleMs, smokeAssistantRetryP
     petClicked: Boolean(pet),
     petKeyboard,
     petDrag,
+    petSkinExperience,
     assistantConversation,
     conversationContinuity,
     stopTurnBehavior,
@@ -591,6 +607,110 @@ async function inspectFirstRunReadinessExpression(settleMs, smokeAssistantRetryP
     firstRunActions,
     visibleText: document.body.innerText.slice(0, 2_000)
   };
+}
+
+async function exercisePetSkinExperience(pet) {
+  const source = "renderer-pet-skin-settings-product-path";
+  const initialSkinId = pet?.getAttribute("data-pet-skin") ?? "missing";
+
+  try {
+    const panelReady = await waitForDomCondition(
+      () => document.querySelector('[aria-label="Pet skin 设置"]'),
+      3_000
+    );
+    if (!pet || !panelReady) {
+      throw new Error("Pet skin settings are unavailable.");
+    }
+
+    const importButton = document.querySelector('button[aria-label="选择本地图片"]');
+    const resetButton = document.querySelector('button[aria-label="恢复默认外观"]');
+    importButton?.focus();
+    const controlsFocusable = document.activeElement === importButton
+      && !importButton.disabled
+      && resetButton instanceof HTMLButtonElement;
+    importButton?.click();
+
+    const previewReady = await waitForDomCondition(
+      () => document.querySelector('[aria-label="皮肤预览"][data-pet-skin="luoxiaohei-local"]'),
+      5_000
+    );
+    const preview = document.querySelector('[aria-label="皮肤预览"]');
+    const previewSkinId = preview?.getAttribute("data-pet-skin") ?? "missing";
+    const skinIdBeforeApply = pet.getAttribute("data-pet-skin") ?? "missing";
+    const previewDidNotApply = previewReady && skinIdBeforeApply === initialSkinId;
+    const localOnlyNoticeVisible = document.querySelector('[aria-label="Pet skin 设置"]')
+      ?.textContent?.includes("仅本机") === true;
+
+    document.querySelector('button[aria-label="应用并保存"]')?.click();
+    const applied = await waitForDomCondition(
+      () => pet.getAttribute("data-pet-skin") === "luoxiaohei-local",
+      5_000
+    );
+    const skinIdAfterApply = pet.getAttribute("data-pet-skin") ?? "missing";
+
+    document.querySelector('button[aria-label="恢复默认外观"]')?.click();
+    const reset = await waitForDomCondition(
+      () => pet.getAttribute("data-pet-skin") === "skfiy-black-cat",
+      5_000
+    );
+    const skinIdAfterReset = pet.getAttribute("data-pet-skin") ?? "missing";
+    const installedOptionPreserved = Boolean(
+      document.querySelector('input[type="radio"][value="luoxiaohei-local"]')
+    );
+    importButton?.click();
+    const cancelPreviewReady = await waitForDomCondition(
+      () => document.querySelector('[aria-label="皮肤预览"][data-pet-skin="luoxiaohei-local"]'),
+      5_000
+    );
+    document.querySelector('button[aria-label="取消预览"]')?.click();
+    const cancelledPreview = cancelPreviewReady && await waitForDomCondition(
+      () => !document.querySelector('[aria-label="皮肤预览"]'),
+      5_000
+    );
+    const skinIdAfterCancel = pet.getAttribute("data-pet-skin") ?? "missing";
+    const passed = previewReady
+      && previewDidNotApply
+      && applied
+      && reset
+      && cancelledPreview
+      && skinIdAfterCancel === "skfiy-black-cat"
+      && installedOptionPreserved
+      && localOnlyNoticeVisible
+      && controlsFocusable;
+
+    return {
+      result: passed ? "passed" : "failed",
+      source,
+      initialSkinId,
+      previewSkinId,
+      skinIdBeforeApply,
+      previewDidNotApply,
+      skinIdAfterApply,
+      skinIdAfterReset,
+      cancelledPreview,
+      skinIdAfterCancel,
+      installedOptionPreserved,
+      localOnlyNoticeVisible,
+      controlsFocusable
+    };
+  } catch (error) {
+    return {
+      result: "failed",
+      source,
+      initialSkinId,
+      previewSkinId: "missing",
+      skinIdBeforeApply: pet?.getAttribute("data-pet-skin") ?? "missing",
+      previewDidNotApply: false,
+      skinIdAfterApply: "missing",
+      skinIdAfterReset: "missing",
+      cancelledPreview: false,
+      skinIdAfterCancel: pet?.getAttribute("data-pet-skin") ?? "missing",
+      installedOptionPreserved: false,
+      localOnlyNoticeVisible: false,
+      controlsFocusable: false,
+      reason: error instanceof Error ? error.message : String(error)
+    };
+  }
 }
 
 async function exercisePetKeyboard(pet) {

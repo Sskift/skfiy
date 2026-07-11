@@ -168,13 +168,14 @@ describe("pet atlas", () => {
     expect(style["--pet-bg-height"]).toBe("100%");
   });
 
-  it("reads a user-selected custom skin from storage when the manifest is complete", () => {
+  it("does not trust a custom skin manifest injected through renderer storage", () => {
     const storage = createMemoryStorage();
     storage.setItem(SELECTED_PET_SKIN_STORAGE_KEY, CUSTOM_MANIFEST.slug);
     storage.setItem(CUSTOM_PET_SKIN_STORAGE_KEY, JSON.stringify(CUSTOM_MANIFEST));
 
     expect(isPetAtlasManifest(CUSTOM_MANIFEST)).toBe(true);
-    expect(getConfiguredPetAtlas(storage).slug).toBe(CUSTOM_MANIFEST.slug);
+    expect(getConfiguredPetAtlas(storage).slug).toBe(DEFAULT_PET_SKIN_ID);
+    expect(storage.getItem(CUSTOM_PET_SKIN_STORAGE_KEY)).toBeNull();
   });
 
   it("falls back to the default skin when custom storage is incomplete", () => {
@@ -187,6 +188,31 @@ describe("pet atlas", () => {
 
   it("falls back to the default skin for removed legacy bundled skin ids", () => {
     expect(resolvePetAtlas({ selectedSkinId: "skfiy-cloudbot" }).slug).toBe("skfiy-black-cat");
+  });
+
+  it("rejects remote custom assets and atlas states outside the declared grid", () => {
+    expect(isPetAtlasManifest({
+      ...CUSTOM_MANIFEST,
+      asset: "https://example.com/remote-skin.png"
+    })).toBe(false);
+    expect(isPetAtlasManifest({
+      ...CUSTOM_MANIFEST,
+      asset: "file://example.com/remote-skin.png"
+    })).toBe(false);
+    expect(isPetAtlasManifest({
+      ...CUSTOM_MANIFEST,
+      states: {
+        ...CUSTOM_MANIFEST.states,
+        review: { row: CUSTOM_MANIFEST.rows, frames: 1, frameMs: 100 }
+      }
+    })).toBe(false);
+    expect(isPetAtlasManifest({
+      ...CUSTOM_MANIFEST,
+      states: {
+        ...CUSTOM_MANIFEST.states,
+        review: { row: 0, frames: CUSTOM_MANIFEST.columns + 1, frameMs: 100 }
+      }
+    })).toBe(false);
   });
 
   it("uses neutral or failure motion for denied, cancelled, and blocked terminals", () => {

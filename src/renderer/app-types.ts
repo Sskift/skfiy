@@ -74,6 +74,48 @@ export type TurnTranscriptOutcome =
   | "cancelled"
   | "failed"
   | "running";
+
+export interface PetSkinState {
+  selectedSkinId: string;
+  installedSkin: PetAtlasManifest | null;
+}
+
+export type PetSkinBlockedReason =
+  | "invalid-source"
+  | "too-large"
+  | "unsupported-format"
+  | "source-selection-failed"
+  | "unknown-preview"
+  | "stale-preview"
+  | "write-failed"
+  | "selection-unavailable";
+
+export interface PetSkinBlockedResult {
+  result: "blocked";
+  reason: PetSkinBlockedReason;
+  message: string;
+}
+
+export type BeginPetSkinImportResult =
+  | { result: "cancelled" }
+  | { result: "preview-ready"; previewId: string; manifest: PetAtlasManifest }
+  | PetSkinBlockedResult;
+
+export type ConfirmPetSkinImportResult =
+  | { result: "imported"; state: PetSkinState }
+  | PetSkinBlockedResult;
+
+export type CancelPetSkinImportResult =
+  | { result: "cancelled" }
+  | PetSkinBlockedResult;
+
+export type SelectPetSkinResult =
+  | { result: "selected"; state: PetSkinState }
+  | PetSkinBlockedResult;
+
+export type ResetPetSkinResult =
+  | { result: "reset"; state: PetSkinState }
+  | PetSkinBlockedResult;
 export interface ControlledAppPolicyEntry {
   name: string;
   bundleId: string;
@@ -459,6 +501,12 @@ export interface DesktopApi {
   getRuntimeStatus: () => Promise<RuntimeStatus>;
   notifyPetAttention: (input: PetAttentionRequest) => Promise<void>;
   getPetSkin: () => Promise<PetAtlasManifest | null>;
+  getPetSkinState: () => Promise<PetSkinState>;
+  beginPetSkinImport: () => Promise<BeginPetSkinImportResult>;
+  confirmPetSkinImport: (previewId: string) => Promise<ConfirmPetSkinImportResult>;
+  cancelPetSkinImport: (previewId: string) => Promise<CancelPetSkinImportResult>;
+  selectPetSkin: (skinId: string) => Promise<SelectPetSkinResult>;
+  resetPetSkin: () => Promise<ResetPetSkinResult>;
   getWindowBounds: () => Promise<WindowBounds | null>;
   moveWindowBy: (deltaX: number, deltaY: number, visibleRect?: VisiblePetRect) => void;
   setWindowMode: (

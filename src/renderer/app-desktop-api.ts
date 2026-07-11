@@ -1,4 +1,5 @@
 import type { DesktopApi } from "./app-types";
+import { DEFAULT_PET_SKIN_ID } from "./pet-atlas";
 import { createFirstRunReadinessSnapshot } from "../shared/first-run-readiness";
 import { createEmptyConversationHistorySnapshot } from "./app-conversation-state";
 import {
@@ -97,6 +98,29 @@ export const fallbackDesktopApi: DesktopApi = {
   }),
   notifyPetAttention: async () => undefined,
   getPetSkin: async () => null,
+  getPetSkinState: async () => ({
+    selectedSkinId: DEFAULT_PET_SKIN_ID,
+    installedSkin: null
+  }),
+  beginPetSkinImport: async () => ({ result: "cancelled" }),
+  confirmPetSkinImport: async () => ({
+    result: "blocked",
+    reason: "unknown-preview",
+    message: "皮肤预览已失效，请重新选择本地图片。"
+  }),
+  cancelPetSkinImport: async () => ({ result: "cancelled" }),
+  selectPetSkin: async () => ({
+    result: "blocked",
+    reason: "selection-unavailable",
+    message: "此皮肤当前不可用。"
+  }),
+  resetPetSkin: async () => ({
+    result: "reset",
+    state: {
+      selectedSkinId: DEFAULT_PET_SKIN_ID,
+      installedSkin: null
+    }
+  }),
   getWindowBounds: async () => null,
   moveWindowBy: () => undefined,
   setWindowMode: async () => null,

@@ -54,7 +54,7 @@ export async function runSkinImportCli({
       sourcePath: invocation.options.sourcePath,
       reason: "pet-skin-import-failed",
       error: readErrorMessage(error),
-      nextAction: "Export a local PNG, GIF, WebP, SVG, or JPEG from an authorized Luo Xiaohei source, then retry `skfiy skin import --source <path>`."
+      nextAction: "Export a local PNG, GIF, SVG, or single-scan baseline JPEG from an authorized Luo Xiaohei source, then retry `skfiy skin import --source <path>`."
     }, null, 2)}\n`);
     return 1;
   }

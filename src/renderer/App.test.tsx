@@ -47,6 +47,41 @@ const LOCAL_LUOXIAOHEI_SKIN = {
   }
 } satisfies PetAtlasManifest;
 
+const PREVIEW_LUOXIAOHEI_SKIN = {
+  ...LOCAL_LUOXIAOHEI_SKIN,
+  asset: "file:///Users/tester/Library/Application%20Support/skfiy/skins/.previews/preview-1/origin.png"
+} satisfies PetAtlasManifest;
+
+type PetSkinStateFixture = {
+  selectedSkinId: string;
+  installedSkin: PetAtlasManifest | null;
+};
+
+type PetSkinDesktopApiFixture = DesktopApi & {
+  getPetSkinState: () => Promise<PetSkinStateFixture>;
+  beginPetSkinImport: () => Promise<
+    | { result: "cancelled" }
+    | { result: "preview-ready"; previewId: string; manifest: PetAtlasManifest }
+    | { result: "blocked"; reason: string; message: string }
+  >;
+  confirmPetSkinImport: (previewId: string) => Promise<
+    | { result: "imported"; state: PetSkinStateFixture }
+    | { result: "blocked"; reason: string; message: string }
+  >;
+  cancelPetSkinImport: (previewId: string) => Promise<
+    | { result: "cancelled" }
+    | { result: "blocked"; reason: string; message: string }
+  >;
+  selectPetSkin: (skinId: string) => Promise<
+    | { result: "selected"; state: PetSkinStateFixture }
+    | { result: "blocked"; reason: string; message: string }
+  >;
+  resetPetSkin: () => Promise<
+    | { result: "reset"; state: PetSkinStateFixture }
+    | { result: "blocked"; reason: string; message: string }
+  >;
+};
+
 function createAssistantAgentFixture(mode: AssistantAgentMode): AssistantAgentSettingsResponse {
   return {
     settings: {
@@ -414,6 +449,33 @@ beforeEach(() => {
     }),
     notifyPetAttention: vi.fn<DesktopApi["notifyPetAttention"]>().mockResolvedValue(undefined),
     getPetSkin: vi.fn<DesktopApi["getPetSkin"]>().mockResolvedValue(null),
+    getPetSkinState: vi.fn<DesktopApi["getPetSkinState"]>().mockResolvedValue({
+      selectedSkinId: "skfiy-black-cat",
+      installedSkin: null
+    }),
+    beginPetSkinImport: vi.fn<DesktopApi["beginPetSkinImport"]>().mockResolvedValue({
+      result: "cancelled"
+    }),
+    confirmPetSkinImport: vi.fn<DesktopApi["confirmPetSkinImport"]>().mockResolvedValue({
+      result: "blocked",
+      reason: "unknown-preview",
+      message: "皮肤预览已失效，请重新选择本地图片。"
+    }),
+    cancelPetSkinImport: vi.fn<DesktopApi["cancelPetSkinImport"]>().mockResolvedValue({
+      result: "cancelled"
+    }),
+    selectPetSkin: vi.fn<DesktopApi["selectPetSkin"]>().mockResolvedValue({
+      result: "blocked",
+      reason: "selection-unavailable",
+      message: "此皮肤当前不可用。"
+    }),
+    resetPetSkin: vi.fn<DesktopApi["resetPetSkin"]>().mockResolvedValue({
+      result: "reset",
+      state: {
+        selectedSkinId: "skfiy-black-cat",
+        installedSkin: null
+      }
+    }),
     getWindowBounds: vi.fn<DesktopApi["getWindowBounds"]>().mockResolvedValue({
       x: 100,
       y: 100,
@@ -722,9 +784,12 @@ describe("App", () => {
   });
 
   it("prefers a local Luo Xiaohei skin loaded by the main process", async () => {
-    (window.skfiy as DesktopApi).getPetSkin = vi
-      .fn<DesktopApi["getPetSkin"]>()
-      .mockResolvedValue(LOCAL_LUOXIAOHEI_SKIN);
+    (window.skfiy as DesktopApi).getPetSkinState = vi
+      .fn<DesktopApi["getPetSkinState"]>()
+      .mockResolvedValue({
+        selectedSkinId: LOCAL_LUOXIAOHEI_SKIN.slug,
+        installedSkin: LOCAL_LUOXIAOHEI_SKIN
+      });
 
     render(<App />);
 
@@ -737,6 +802,199 @@ describe("App", () => {
     expect(screen.getByLabelText(/skfiy desktop pet/i).getAttribute("style")).toContain(
       "source.png"
     );
+  });
+
+  it("previews an installed skin before applying it and can reset without deleting it", async () => {
+    const api = window.skfiy as PetSkinDesktopApiFixture;
+    api.getPetSkinState = vi.fn().mockResolvedValue({
+      selectedSkinId: "skfiy-black-cat",
+      installedSkin: LOCAL_LUOXIAOHEI_SKIN
+    });
+    api.beginPetSkinImport = vi.fn().mockResolvedValue({ result: "cancelled" });
+    api.confirmPetSkinImport = vi.fn();
+    api.cancelPetSkinImport = vi.fn().mockResolvedValue({ result: "cancelled" });
+    api.selectPetSkin = vi.fn().mockResolvedValue({
+      result: "selected",
+      state: {
+        selectedSkinId: LOCAL_LUOXIAOHEI_SKIN.slug,
+        installedSkin: LOCAL_LUOXIAOHEI_SKIN
+      }
+    });
+    api.resetPetSkin = vi.fn().mockResolvedValue({
+      result: "reset",
+      state: {
+        selectedSkinId: "skfiy-black-cat",
+        installedSkin: LOCAL_LUOXIAOHEI_SKIN
+      }
+    });
+
+    render(<App />);
+    const pet = screen.getByLabelText(/skfiy desktop pet/i);
+    fireEvent.contextMenu(pet);
+
+    expect(await screen.findByLabelText("Pet skin 设置")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: /Luo Xiaohei local/ }));
+
+    expect(await screen.findByLabelText("皮肤预览")).toHaveAttribute(
+      "data-pet-skin",
+      LOCAL_LUOXIAOHEI_SKIN.slug
+    );
+    expect(pet).toHaveAttribute("data-pet-skin", "skfiy-black-cat");
+    expect(api.selectPetSkin).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "应用并保存" }));
+    await waitFor(() => {
+      expect(pet).toHaveAttribute("data-pet-skin", LOCAL_LUOXIAOHEI_SKIN.slug);
+    });
+    expect(api.selectPetSkin).toHaveBeenCalledWith(LOCAL_LUOXIAOHEI_SKIN.slug);
+
+    fireEvent.click(screen.getByRole("button", { name: "恢复默认外观" }));
+    await waitFor(() => {
+      expect(pet).toHaveAttribute("data-pet-skin", "skfiy-black-cat");
+    });
+    expect(api.resetPetSkin).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("radio", { name: /Luo Xiaohei local/ })).toBeInTheDocument();
+    expect(screen.getByText(/不会删除已导入皮肤/)).toBeInTheDocument();
+  });
+
+  it("keeps a local import as a separate preview until the user applies it", async () => {
+    const api = window.skfiy as PetSkinDesktopApiFixture;
+    api.getPetSkinState = vi.fn().mockResolvedValue({
+      selectedSkinId: "skfiy-black-cat",
+      installedSkin: null
+    });
+    api.beginPetSkinImport = vi.fn().mockResolvedValue({
+      result: "preview-ready",
+      previewId: "preview-1",
+      manifest: PREVIEW_LUOXIAOHEI_SKIN
+    });
+    api.confirmPetSkinImport = vi.fn().mockResolvedValue({
+      result: "imported",
+      state: {
+        selectedSkinId: LOCAL_LUOXIAOHEI_SKIN.slug,
+        installedSkin: LOCAL_LUOXIAOHEI_SKIN
+      }
+    });
+    api.cancelPetSkinImport = vi.fn().mockResolvedValue({ result: "cancelled" });
+    api.selectPetSkin = vi.fn();
+    api.resetPetSkin = vi.fn();
+
+    render(<App />);
+    const pet = screen.getByLabelText(/skfiy desktop pet/i);
+    fireEvent.contextMenu(pet);
+    await screen.findByLabelText("Pet skin 设置");
+
+    fireEvent.click(screen.getByRole("button", { name: "选择本地图片" }));
+
+    const preview = await screen.findByLabelText("皮肤预览");
+    expect(preview).toHaveAttribute("data-pet-skin", PREVIEW_LUOXIAOHEI_SKIN.slug);
+    expect(preview.getAttribute("style")).toContain(".previews/preview-1/origin.png");
+    expect(screen.getByText("预览中，尚未应用")).toBeInTheDocument();
+    expect(pet).toHaveAttribute("data-pet-skin", "skfiy-black-cat");
+
+    fireEvent.click(screen.getByRole("button", { name: "应用并保存" }));
+    await waitFor(() => {
+      expect(api.confirmPetSkinImport).toHaveBeenCalledWith("preview-1");
+      expect(pet).toHaveAttribute("data-pet-skin", LOCAL_LUOXIAOHEI_SKIN.slug);
+    });
+  });
+
+  it("keeps a staged preview retryable when cancel cleanup fails", async () => {
+    const api = window.skfiy as PetSkinDesktopApiFixture;
+    api.getPetSkinState = vi.fn().mockResolvedValue({
+      selectedSkinId: "skfiy-black-cat",
+      installedSkin: null
+    });
+    api.beginPetSkinImport = vi.fn().mockResolvedValue({
+      result: "preview-ready",
+      previewId: "preview-cancel",
+      manifest: PREVIEW_LUOXIAOHEI_SKIN
+    });
+    api.cancelPetSkinImport = vi.fn()
+      .mockResolvedValueOnce({
+        result: "blocked",
+        reason: "write-failed",
+        message: "无法在本机清理皮肤预览，请重试。"
+      })
+      .mockResolvedValueOnce({ result: "cancelled" });
+
+    render(<App />);
+    const pet = screen.getByLabelText(/skfiy desktop pet/i);
+    fireEvent.contextMenu(pet);
+    await screen.findByLabelText("Pet skin 设置");
+    fireEvent.click(screen.getByRole("button", { name: "选择本地图片" }));
+    await screen.findByLabelText("皮肤预览");
+
+    fireEvent.click(screen.getByRole("button", { name: "取消预览" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("无法在本机清理皮肤预览");
+    expect(screen.getByLabelText("皮肤预览")).toBeInTheDocument();
+    expect(pet).toHaveAttribute("data-pet-skin", "skfiy-black-cat");
+
+    fireEvent.click(screen.getByRole("button", { name: "取消预览" }));
+    await waitFor(() => {
+      expect(screen.queryByLabelText("皮肤预览")).not.toBeInTheDocument();
+    });
+    expect(api.cancelPetSkinImport).toHaveBeenNthCalledWith(1, "preview-cancel");
+    expect(api.cancelPetSkinImport).toHaveBeenNthCalledWith(2, "preview-cancel");
+  });
+
+  it("shows a bounded import error without changing the active skin", async () => {
+    const api = window.skfiy as PetSkinDesktopApiFixture;
+    api.getPetSkinState = vi.fn().mockResolvedValue({
+      selectedSkinId: "skfiy-black-cat",
+      installedSkin: null
+    });
+    api.beginPetSkinImport = vi.fn().mockResolvedValue({
+      result: "blocked",
+      reason: "invalid-content",
+      message: "无法验证此皮肤文件，请选择有效的本地图像。"
+    });
+    api.confirmPetSkinImport = vi.fn();
+    api.cancelPetSkinImport = vi.fn().mockResolvedValue({ result: "cancelled" });
+    api.selectPetSkin = vi.fn();
+    api.resetPetSkin = vi.fn();
+
+    render(<App />);
+    const pet = screen.getByLabelText(/skfiy desktop pet/i);
+    fireEvent.contextMenu(pet);
+    await screen.findByLabelText("Pet skin 设置");
+    fireEvent.click(screen.getByRole("button", { name: "选择本地图片" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "无法验证此皮肤文件，请选择有效的本地图像。"
+    );
+    expect(pet).toHaveAttribute("data-pet-skin", "skfiy-black-cat");
+    expect(screen.queryByLabelText("皮肤预览")).not.toBeInTheDocument();
+  });
+
+  it("does not let late startup skin hydration overwrite a newer reset", async () => {
+    const api = window.skfiy as PetSkinDesktopApiFixture;
+    let resolveHydration: ((state: PetSkinStateFixture) => void) | undefined;
+    api.getPetSkinState = vi.fn().mockReturnValue(new Promise<PetSkinStateFixture>((resolve) => {
+      resolveHydration = resolve;
+    }));
+    api.resetPetSkin = vi.fn().mockResolvedValue({
+      result: "reset",
+      state: {
+        selectedSkinId: "skfiy-black-cat",
+        installedSkin: LOCAL_LUOXIAOHEI_SKIN
+      }
+    });
+
+    render(<App />);
+    const pet = screen.getByLabelText(/skfiy desktop pet/i);
+    fireEvent.contextMenu(pet);
+    await screen.findByLabelText("Pet skin 设置");
+    fireEvent.click(screen.getByRole("button", { name: "恢复默认外观" }));
+    await waitFor(() => expect(api.resetPetSkin).toHaveBeenCalledTimes(1));
+
+    resolveHydration?.({
+      selectedSkinId: LOCAL_LUOXIAOHEI_SKIN.slug,
+      installedSkin: LOCAL_LUOXIAOHEI_SKIN
+    });
+    await act(async () => Promise.resolve());
+
+    expect(pet).toHaveAttribute("data-pet-skin", "skfiy-black-cat");
   });
 
   it("opens the agent panel from a plain left click on the pet without obsolete audio controls", async () => {
