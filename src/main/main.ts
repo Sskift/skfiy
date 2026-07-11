@@ -154,7 +154,10 @@ import {
 } from "./main-computer-use-tool-result.js";
 import {
   createAppPolicyPreflightDecision,
-  createChromeHostPolicyPreflightDecision
+  createChromeHostPolicyPreflightDecision,
+  createComputerUseExecutionReadinessPreflightDecision,
+  createTmuxSupervisionExecutionReadinessPreflightDecision,
+  type ComputerUseExecutionReadinessPreflightDecision
 } from "./main-computer-use-preflight.js";
 import { createRunCommandRouteDecision } from "./main-command-routing.js";
 import { createComputerUseTaskEventDispatch } from "./main-task-event-dispatch.js";
@@ -221,6 +224,7 @@ import {
   readComputerUseTaskSideEffectState,
   startComputerUseTaskControl
 } from "./main-task-control.js";
+import { runClaimedTaskApprovalContinuation } from "./main-task-approval-resolution.js";
 import { createTaskControlStore } from "./task-control-store.js";
 import { createStopTaskEventDecision } from "./main-stop-task.js";
 import { createSmokeAssistantAgentTaskTurn } from "./main-smoke-assistant-turn.js";
@@ -1149,36 +1153,123 @@ async function resumePendingApprovalTask(
     throw new Error("Pending Computer Use approval no longer matches the active plan.");
   }
   const continuation = readApprovedPendingApprovalContinuation(approval);
-  pendingApproval = null;
   assistantComputerUseExecutor.resumeApproval({
     turnId: approval.turnId,
     toolCallId: approval.toolCallId,
     decision: "approved",
     reason: "User approved this Computer Use turn."
   });
-  if (conversationSessionStore && activeConversationTurn?.turnId === approval.turnId) {
-    conversationSessionStore.recordApproval({
-      ...activeConversationTurn,
-      toolCallId: approval.toolCallId,
-      decision: "approved",
-      text: "Computer Use approved.",
-      reason: "User approved this Computer Use turn."
-    });
-    emitConversationHistoryChanged(window);
+  pendingApproval = null;
+
+  await runClaimedTaskApprovalContinuation({
+    announceClaimed: () => {
+      emitTaskControlEventForTool(window, withRouteTaskEventMetadata({
+        status: "executing",
+        message: `Approval accepted. Rechecking ${taskControl.plan.appName} readiness before execution.`,
+        command: approval.command
+      }, approval.route), approval);
+
+      if (conversationSessionStore && activeConversationTurn?.turnId === approval.turnId) {
+        try {
+          conversationSessionStore.recordApproval({
+            ...activeConversationTurn,
+            toolCallId: approval.toolCallId,
+            decision: "approved",
+            text: "Computer Use approved.",
+            reason: "User approved this Computer Use turn."
+          });
+          emitConversationHistoryChanged(window);
+        } catch (error) {
+          conversationSessionStorageError = error;
+        }
+      }
+    },
+    continueTask: () => continueComputerUseTask({
+      window,
+      command: approval.command,
+      mode: approval.mode,
+      actionApproved: continuation.actionApproved,
+      finderPlanApproved: continuation.finderPlanApproved,
+      approvedPlanPreview: approval.approvedPlanPreview,
+      route: approval.route,
+      toolIdentity: {
+        turnId: approval.turnId,
+        toolCallId: approval.toolCallId
+      }
+    }),
+    finishFailure: (error) => finishClaimedApprovalFailure({ approval, error, window })
+  });
+}
+
+function finishClaimedApprovalFailure({
+  approval,
+  error: _error,
+  window
+}: {
+  approval: PendingApproval;
+  error: unknown;
+  window: BrowserWindow | null;
+}): void {
+  const executionId = createTaskControlExecutionId(approval);
+  const taskControl = taskControlStore.read();
+  if (
+    !taskControl
+    || taskControl.executionId !== executionId
+    || taskControl.phase === "terminal"
+  ) {
+    return;
   }
 
-  await continueComputerUseTask({
-    window,
+  const message = "Approved Computer Use continuation failed before it could complete. Review readiness and replay, then revise the plan.";
+  try {
+    completeComputerUseToolCall(approval, createToolResult("failed", message));
+  } catch {
+    // Task Control remains the authoritative terminal state if the legacy tool projection already settled.
+  }
+  clearActiveComputerUseTask();
+  emitTaskControlTurnReplayTaskEvent(window, createComputerUseFailureTaskEvent({
     command: approval.command,
-    mode: approval.mode,
-    actionApproved: continuation.actionApproved,
-    finderPlanApproved: continuation.finderPlanApproved,
-    approvedPlanPreview: approval.approvedPlanPreview,
-    route: approval.route,
-    toolIdentity: {
-      turnId: approval.turnId,
-      toolCallId: approval.toolCallId
+    message,
+    route: approval.route
+  }), { executionId });
+}
+
+async function readComputerUseExecutionReadiness({
+  command,
+  route
+}: {
+  command: string;
+  route: ComputerUseCommandRoute;
+}): Promise<ComputerUseExecutionReadinessPreflightDecision> {
+  if (route.kind === "tmux_supervision") {
+    let probe;
+    try {
+      probe = await createTmuxSupervisionClient().probeSession(route.sessionName);
+    } catch {
+      probe = {
+        state: "unknown" as const,
+        sessionName: route.sessionName,
+        reason: "tmux readiness probe failed unexpectedly. Check tmux readiness, then retry.",
+        mutatesSession: false as const
+      };
     }
+    return createTmuxSupervisionExecutionReadinessPreflightDecision({
+      command,
+      probe,
+      route
+    });
+  }
+
+  const helper = createDesktopHelper();
+  const [permissions, desktopSession] = await Promise.all([
+    readPermissionsForRenderer({ helper }),
+    readDesktopSessionDiagnosticsForRenderer({ helper })
+  ]);
+  return createComputerUseExecutionReadinessPreflightDecision({
+    command,
+    desktopSession,
+    permissions,
+    route
   });
 }
 
@@ -1288,6 +1379,25 @@ async function continueComputerUseTask({
     clearPendingComputerUseTask();
     completeComputerUseToolCall(toolIdentity, appPolicyPreflight.toolResult);
     emitTaskControlEventForTool(window, appPolicyPreflight.taskEvent, toolIdentity);
+    return;
+  }
+
+  const { controller: readinessController, taskId: readinessTaskId } = startComputerUseTaskEpoch();
+  let executionReadiness: ComputerUseExecutionReadinessPreflightDecision;
+  try {
+    executionReadiness = await readComputerUseExecutionReadiness({ command, route });
+  } finally {
+    if (activeTaskController === readinessController) {
+      activeTaskController = null;
+    }
+  }
+  if (readinessController.signal.aborted || readinessTaskId !== currentTaskId) {
+    return;
+  }
+  if (executionReadiness.kind === "blocked") {
+    clearPendingComputerUseTask();
+    completeComputerUseToolCall(toolIdentity, executionReadiness.toolResult);
+    emitTaskControlEventForTool(window, executionReadiness.taskEvent, toolIdentity);
     return;
   }
 
@@ -1968,18 +2078,22 @@ ipcMain.handle("skfiy:deny-task", async (event, value: unknown) => {
     decision: "denied",
     reason: USER_DENIED_COMPUTER_USE_REASON
   });
-  if (conversationSessionStore && activeConversationTurn?.turnId === approval.turnId) {
-    conversationSessionStore.recordApproval({
-      ...activeConversationTurn,
-      toolCallId: approval.toolCallId,
-      decision: "denied",
-      text: "Computer Use denied.",
-      reason: USER_DENIED_COMPUTER_USE_REASON
-    });
-    emitConversationHistoryChanged(window);
-  }
-
   clearActiveComputerUseTask();
+
+  if (conversationSessionStore && activeConversationTurn?.turnId === approval.turnId) {
+    try {
+      conversationSessionStore.recordApproval({
+        ...activeConversationTurn,
+        toolCallId: approval.toolCallId,
+        decision: "denied",
+        text: "Computer Use denied.",
+        reason: USER_DENIED_COMPUTER_USE_REASON
+      });
+      emitConversationHistoryChanged(window);
+    } catch (error) {
+      conversationSessionStorageError = error;
+    }
+  }
 
   const denialEvent = createPendingApprovalDeniedTaskEvent(approval);
   emitTaskControlTurnReplayTaskEvent(window, denialEvent, {

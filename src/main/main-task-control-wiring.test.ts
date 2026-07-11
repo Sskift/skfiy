@@ -91,6 +91,54 @@ describe("Task Control main-process wiring", () => {
     expect(deny.indexOf("throw new Error("))
       .toBeLessThan(deny.indexOf("clearActiveComputerUseTask();"));
   });
+
+  it("leaves approval before async continuation and terminalizes a claimed approval failure", () => {
+    const source = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
+    const resume = sliceSource(
+      source,
+      "async function resumePendingApprovalTask(",
+      "async function continueComputerUseTask("
+    );
+
+    expect(resume.indexOf("assistantComputerUseExecutor.resumeApproval({"))
+      .toBeLessThan(resume.indexOf("pendingApproval = null;"));
+    expect(resume.indexOf("pendingApproval = null;"))
+      .toBeLessThan(resume.indexOf("Approval accepted. Rechecking"));
+    expect(resume.indexOf("Approval accepted. Rechecking"))
+      .toBeLessThan(resume.indexOf("continueTask: () => continueComputerUseTask({"));
+    expect(resume).toContain("runClaimedTaskApprovalContinuation({");
+    expect(resume).toContain("finishFailure: (error) => finishClaimedApprovalFailure({");
+  });
+
+  it("runs live execution readiness before creating any pending approval", () => {
+    const source = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
+    const continuation = sliceSource(
+      source,
+      "async function continueComputerUseTask(",
+      "async function runTmuxSupervisionCommandTask("
+    );
+    const readinessIndex = continuation.indexOf("readComputerUseExecutionReadiness({");
+    const approvalIndex = continuation.indexOf("requireComputerUseApproval({", readinessIndex);
+
+    expect(readinessIndex).toBeGreaterThan(-1);
+    expect(approvalIndex).toBeGreaterThan(readinessIndex);
+    expect(continuation).toContain('executionReadiness.kind === "blocked"');
+    expect(continuation.indexOf('executionReadiness.kind === "blocked"'))
+      .toBeLessThan(approvalIndex);
+  });
+
+  it("uses the read-only tmux session probe instead of assuming supervision is executable", () => {
+    const source = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
+    const readiness = sliceSource(
+      source,
+      "async function readComputerUseExecutionReadiness(",
+      "async function continueComputerUseTask("
+    );
+
+    expect(readiness).toContain("createTmuxSupervisionClient().probeSession(route.sessionName)");
+    expect(readiness).toContain("createTmuxSupervisionExecutionReadinessPreflightDecision({");
+    expect(readiness).not.toContain('if (route.kind === "tmux_supervision") {\n    return { kind: "continue" };');
+  });
 });
 
 function sliceSource(source: string, startNeedle: string, endNeedle: string): string {

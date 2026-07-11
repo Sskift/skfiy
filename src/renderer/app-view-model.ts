@@ -471,13 +471,40 @@ export function getTaskControlCardViewModel(snapshot: TaskControlSnapshot): {
     message: sanitizeTaskControlText(snapshot.message),
     riskDetail: sanitizeTaskControlText(snapshot.plan.risk.reason),
     riskLabel: TASK_CONTROL_RISK_LABELS[snapshot.plan.risk.level],
-    sideEffectMessage: snapshot.sideEffectState === "none"
-      ? "No external mutation was recorded before cancellation."
-      : "Dispatched or completed actions, if any, were not undone.",
+    sideEffectMessage: readTaskControlTerminalSummary(snapshot),
     statusLabel: TASK_CONTROL_STATUS_LABELS[snapshot.status],
     target: sanitizeTaskControlText(snapshot.plan.target),
     verification: sanitizeTaskControlText(snapshot.plan.expectedVerification)
   };
+}
+
+function readTaskControlTerminalSummary(snapshot: TaskControlSnapshot): string {
+  if (snapshot.outcome === "completed") {
+    if (snapshot.sideEffectState === "none") {
+      return "Completed without a recorded external mutation.";
+    }
+    if (snapshot.sideEffectState === "occurred") {
+      return "Completed and recorded an external change. Review replay for verification evidence.";
+    }
+
+    return "Completed, but an external change may have occurred. Review replay for verification evidence.";
+  }
+
+  if (snapshot.sideEffectState !== "none") {
+    return "Dispatched or completed actions, if any, were not undone.";
+  }
+
+  if (snapshot.outcome === "cancelled") {
+    return "Task stopped before an external mutation was recorded.";
+  }
+  if (snapshot.outcome === "app_policy_denied" || snapshot.outcome === "user_denied") {
+    return "The request was denied before an external mutation was recorded.";
+  }
+  if (snapshot.outcome === "blocked") {
+    return "The task was blocked before an external mutation was recorded.";
+  }
+
+  return "No external mutation was recorded before this task ended.";
 }
 
 export function createTaskControlRecoveryDraft(

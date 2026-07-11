@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   createAppPolicyPreflightDecision,
-  createChromeHostPolicyPreflightDecision
+  createChromeHostPolicyPreflightDecision,
+  createComputerUseExecutionReadinessPreflightDecision,
+  createTmuxSupervisionExecutionReadinessPreflightDecision
 } from "./main-computer-use-preflight";
 import {
   CHROME_BUNDLE_ID,
@@ -24,8 +26,199 @@ const finderRoute = {
   kind: "finder",
   bundleId: FINDER_BUNDLE_ID
 } as const;
+const tmuxRoute = {
+  kind: "tmux_supervision",
+  sessionName: "money-run"
+} as const;
 
 describe("main Computer Use preflight", () => {
+  it("continues tmux supervision only for an exact observable read-only probe", () => {
+    expect(createTmuxSupervisionExecutionReadinessPreflightDecision({
+      command: "observe tmux session money-run",
+      probe: {
+        state: "observable",
+        sessionName: "money-run",
+        reason: "tmux session money-run is observable through read-only probes.",
+        mutatesSession: false
+      },
+      route: tmuxRoute
+    })).toEqual({ kind: "continue" });
+
+    expect(createTmuxSupervisionExecutionReadinessPreflightDecision({
+      command: "observe tmux session money-run",
+      probe: {
+        state: "observable",
+        sessionName: "different-session",
+        reason: "A different session was observed.",
+        mutatesSession: false
+      },
+      route: tmuxRoute
+    })).toMatchObject({
+      kind: "blocked",
+      taskEvent: {
+        status: "blocked",
+        route: "tmux_supervision",
+        routeOutcome: { kind: "blocked", value: "blocked" }
+      },
+      toolResult: { status: "blocked" }
+    });
+  });
+
+  it("fails missing and unknown tmux targets closed before approval", () => {
+    for (const probe of [
+      {
+        state: "missing" as const,
+        sessionName: "money-run",
+        reason: "tmux session money-run was not found. Start it, then retry.",
+        mutatesSession: false as const
+      },
+      {
+        state: "unknown" as const,
+        sessionName: "money-run",
+        reason: "tmux session money-run readiness could not be confirmed with read-only probes. Check tmux readiness, then retry.",
+        mutatesSession: false as const
+      }
+    ]) {
+      expect(createTmuxSupervisionExecutionReadinessPreflightDecision({
+        command: "observe tmux session money-run",
+        probe,
+        route: tmuxRoute
+      })).toMatchObject({
+        kind: "blocked",
+        taskEvent: {
+          status: "blocked",
+          command: "observe tmux session money-run",
+          route: "tmux_supervision",
+          routeOutcome: {
+            kind: "blocked",
+            value: "blocked",
+            routeLabel: "tmux_supervision"
+          }
+        },
+        toolResult: { status: "blocked" }
+      });
+    }
+  });
+
+  it("continues only when live desktop permissions and session readiness are proven", () => {
+    for (const route of [ghosttyRoute, chromeRoute, finderRoute]) {
+      expect(createComputerUseExecutionReadinessPreflightDecision({
+        command: "bounded Computer Use task",
+        desktopSession: {
+          state: "controllable",
+          status: { controllable: true },
+          reason: "Desktop session is controllable."
+        },
+        permissions: {
+          screenRecording: { state: "granted" },
+          accessibility: { state: "granted" }
+        },
+        route
+      })).toEqual({ kind: "continue" });
+    }
+  });
+
+  it("blocks a known permission failure before approval can be requested", () => {
+    expect(createComputerUseExecutionReadinessPreflightDecision({
+      command: "run pwd in Ghostty",
+      desktopSession: {
+        state: "controllable",
+        status: { controllable: true },
+        reason: "Desktop session is controllable."
+      },
+      permissions: {
+        screenRecording: { state: "denied" },
+        accessibility: { state: "granted" }
+      },
+      route: ghosttyRoute
+    })).toMatchObject({
+      kind: "blocked",
+      taskEvent: {
+        status: "blocked",
+        message: "Screen Recording permission is denied. Open readiness details, grant it to skfiy, then retry.",
+        command: "run pwd in Ghostty",
+        route: "ghostty",
+        routeOutcome: {
+          kind: "blocked",
+          value: "blocked",
+          routeLabel: "ghostty"
+        }
+      },
+      toolResult: {
+        status: "blocked",
+        summary: "Screen Recording permission is denied. Open readiness details, grant it to skfiy, then retry."
+      }
+    });
+  });
+
+  it("fails closed on unknown readiness and preserves a locked-session blocker", () => {
+    expect(createComputerUseExecutionReadinessPreflightDecision({
+      command: "organize Downloads in Finder",
+      desktopSession: {
+        state: "unknown",
+        status: null,
+        reason: "Desktop session status is unknown."
+      },
+      permissions: {
+        screenRecording: { state: "granted" },
+        accessibility: { state: "granted" }
+      },
+      route: finderRoute
+    })).toMatchObject({
+      kind: "blocked",
+      taskEvent: {
+        status: "blocked",
+        message: "Desktop session status is unknown. Open readiness details and retry."
+      }
+    });
+
+    expect(createComputerUseExecutionReadinessPreflightDecision({
+      command: "open https://example.test in Chrome",
+      desktopSession: {
+        state: "blocked",
+        status: {
+          controllable: false,
+          frontmostBundleId: "com.apple.loginwindow",
+          mainDisplayAsleep: true
+        },
+        reason: "Main display is asleep and desktop session is locked by loginwindow. Wake and unlock the Mac, then retry."
+      },
+      permissions: {
+        screenRecording: { state: "granted" },
+        accessibility: { state: "granted" }
+      },
+      route: chromeRoute
+    })).toMatchObject({
+      kind: "blocked",
+      taskEvent: {
+        status: "blocked",
+        message: "Main display is asleep and desktop session is locked by loginwindow. Wake and unlock the Mac, then retry."
+      }
+    });
+  });
+
+  it("reports an ungranted Accessibility state independently from Screen Recording", () => {
+    expect(createComputerUseExecutionReadinessPreflightDecision({
+      command: "organize Downloads in Finder",
+      desktopSession: {
+        state: "controllable",
+        status: { controllable: true },
+        reason: "Desktop session is controllable."
+      },
+      permissions: {
+        screenRecording: { state: "granted" },
+        accessibility: { state: "not-determined" }
+      },
+      route: finderRoute
+    })).toMatchObject({
+      kind: "blocked",
+      taskEvent: {
+        status: "blocked",
+        message: "Accessibility permission has not been granted. Open readiness details, grant it to skfiy, then retry."
+      }
+    });
+  });
+
   it("turns denied app policy into a routed blocked task event and tool result", () => {
     expect(createAppPolicyPreflightDecision({
       appPolicy: {

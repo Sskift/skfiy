@@ -268,6 +268,76 @@ describe("TaskControlCard", () => {
     }
   });
 
+  it("uses outcome-specific completion copy instead of describing every terminal as cancellation", () => {
+    const { rerender } = render(
+      <TaskControlCard
+        snapshot={createTaskControlSnapshot({
+          phase: "terminal",
+          status: "completed",
+          outcome: "completed",
+          message: "The requested read-only check completed.",
+          sideEffectState: "none",
+          replayAvailable: true
+        })}
+        onApprove={vi.fn()}
+        onDeny={vi.fn()}
+        onOpenReplay={vi.fn()}
+        onRecover={vi.fn()}
+        onStop={vi.fn()}
+        approvalDecisionPending={false}
+        stopPending={false}
+      />
+    );
+
+    const summary = screen.getByLabelText("Task Control completion summary");
+    expect(summary).toHaveTextContent("Completed without a recorded external mutation.");
+    expect(summary).not.toHaveTextContent("cancellation");
+    expect(summary).not.toHaveTextContent("were not undone");
+
+    rerender(
+      <TaskControlCard
+        snapshot={createTaskControlSnapshot({
+          phase: "terminal",
+          status: "completed",
+          outcome: "completed",
+          message: "The requested change completed and verification passed.",
+          sideEffectState: "occurred",
+          replayAvailable: true
+        })}
+        onApprove={vi.fn()}
+        onDeny={vi.fn()}
+        onOpenReplay={vi.fn()}
+        onRecover={vi.fn()}
+        onStop={vi.fn()}
+        approvalDecisionPending={false}
+        stopPending={false}
+      />
+    );
+    expect(summary).toHaveTextContent("Completed and recorded an external change. Review replay for verification evidence.");
+    expect(summary).not.toHaveTextContent("cancellation");
+
+    rerender(
+      <TaskControlCard
+        snapshot={createTaskControlSnapshot({
+          phase: "terminal",
+          status: "cancelled",
+          outcome: "cancelled",
+          message: "Task stopped.",
+          sideEffectState: "possible",
+          replayAvailable: true
+        })}
+        onApprove={vi.fn()}
+        onDeny={vi.fn()}
+        onOpenReplay={vi.fn()}
+        onRecover={vi.fn()}
+        onStop={vi.fn()}
+        approvalDecisionPending={false}
+        stopPending={false}
+      />
+    );
+    expect(summary).toHaveTextContent("Dispatched or completed actions, if any, were not undone.");
+  });
+
   it("shows the existing safe Finder operation summary for a bound second approval", () => {
     const finderPlanPreview = {
       rootPath: "/Users/tester/Private/Downloads",

@@ -1,18 +1,142 @@
 import type { AppPolicyDecision } from "./app-policy-settings.js";
 import type { AssistantComputerUseToolResult } from "./assistant-computer-use-executor.js";
 import type { ApprovedChromeHostPolicyResult } from "./chrome-approval-policy.js";
+import type { DesktopSessionDiagnostics } from "./desktop-session-diagnostics.js";
 import { createToolResult } from "./main-computer-use-tool-result.js";
 import {
   createAppPolicyApprovalRequiredTaskEvent,
   createAppPolicyBlockedTaskEvent,
   createChromeHostPolicyAllowedTaskEvent,
   createChromeHostPolicyApprovalFailedTaskEvent,
-  createChromeHostPolicyBlockedTaskEvent
+  createChromeHostPolicyBlockedTaskEvent,
+  createComputerUsePlanBlockedTaskEvent
 } from "./main-route-task-events.js";
 import type { ExecutableCommandRoute } from "./task-routing.js";
 import type { ManualMode, TaskEvent } from "./task-event-view.js";
+import type { PermissionState, PermissionSummary } from "./computer-use/types.js";
+import type { TmuxSupervisionSessionProbe } from "./tmux-supervision-client.js";
 
 export type AppPolicyCommandRoute = Exclude<ExecutableCommandRoute, { kind: "tmux_supervision" }>;
+
+export type ComputerUseExecutionReadinessPreflightDecision =
+  | { kind: "continue" }
+  | {
+      kind: "blocked";
+      taskEvent: TaskEvent;
+      toolResult: AssistantComputerUseToolResult;
+    };
+
+export function createTmuxSupervisionExecutionReadinessPreflightDecision({
+  command,
+  probe,
+  route
+}: {
+  command: string;
+  probe: TmuxSupervisionSessionProbe;
+  route: Extract<ExecutableCommandRoute, { kind: "tmux_supervision" }>;
+}): ComputerUseExecutionReadinessPreflightDecision {
+  if (
+    probe.state === "observable"
+    && probe.sessionName === route.sessionName
+    && probe.mutatesSession === false
+  ) {
+    return { kind: "continue" };
+  }
+
+  const reason = probe.sessionName !== route.sessionName
+    ? "tmux readiness probe did not match the requested session. Refresh readiness, then retry."
+    : boundedReason(
+      probe.reason,
+      "tmux readiness could not be confirmed with read-only probes. Check tmux readiness, then retry."
+    );
+  return {
+    kind: "blocked",
+    taskEvent: createComputerUsePlanBlockedTaskEvent({ command, reason, route }),
+    toolResult: createToolResult("blocked", reason)
+  };
+}
+
+export function createComputerUseExecutionReadinessPreflightDecision({
+  command,
+  desktopSession,
+  permissions,
+  route
+}: {
+  command: string;
+  desktopSession: DesktopSessionDiagnostics;
+  permissions: PermissionSummary;
+  route: AppPolicyCommandRoute;
+}): ComputerUseExecutionReadinessPreflightDecision {
+  const reason = readExecutionReadinessBlocker({ desktopSession, permissions });
+  if (!reason) {
+    return { kind: "continue" };
+  }
+
+  return {
+    kind: "blocked",
+    taskEvent: createComputerUsePlanBlockedTaskEvent({ command, reason, route }),
+    toolResult: createToolResult("blocked", reason)
+  };
+}
+
+function readExecutionReadinessBlocker({
+  desktopSession,
+  permissions
+}: {
+  desktopSession: DesktopSessionDiagnostics;
+  permissions: PermissionSummary;
+}): string | undefined {
+  if (desktopSession.state === "blocked") {
+    return boundedReason(
+      desktopSession.reason,
+      "Desktop session is not controllable. Wake and unlock the Mac, then retry."
+    );
+  }
+  if (desktopSession.state !== "controllable") {
+    const reason = boundedReason(
+      desktopSession.reason,
+      "Desktop session status is unknown."
+    );
+    return `${stripTrailingPeriod(reason)}. Open readiness details and retry.`;
+  }
+
+  const screenRecording = readPermissionBlocker(
+    "Screen Recording",
+    permissions.screenRecording.state
+  );
+  if (screenRecording) {
+    return screenRecording;
+  }
+
+  return readPermissionBlocker("Accessibility", permissions.accessibility.state);
+}
+
+function readPermissionBlocker(label: string, state: PermissionState): string | undefined {
+  if (state === "granted") {
+    return undefined;
+  }
+  if (state === "denied") {
+    return `${label} permission is denied. Open readiness details, grant it to skfiy, then retry.`;
+  }
+  if (state === "not-determined") {
+    return `${label} permission has not been granted. Open readiness details, grant it to skfiy, then retry.`;
+  }
+
+  return `${label} permission status is unknown. Open readiness details and retry.`;
+}
+
+function boundedReason(value: string, fallback: string): string {
+  const reason = value
+    .replace(/[\u0000-\u001f\u007f]/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .slice(0, 500);
+  return reason || fallback;
+}
+
+function stripTrailingPeriod(value: string): string {
+  return value.replace(/[.!?]+$/u, "");
+}
 
 export type AppPolicyPreflightDecision =
   | { kind: "continue" }
