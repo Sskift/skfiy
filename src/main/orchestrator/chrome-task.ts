@@ -154,7 +154,7 @@ export async function* runChromePageTask(
   if (isChromeFormIntent(parsed) && hasSensitiveFormInput(parsed.fields)) {
     yield {
       type: "verification_failed",
-      stage: "sensitive",
+      stage: "input",
       reason: "Sensitive form input is not allowed for Chrome Computer Use."
     };
     return;
@@ -178,7 +178,7 @@ export async function* runChromePageTask(
       if (hasSensitiveText(snapshot.text)) {
         yield {
           type: "verification_failed",
-          stage: "sensitive",
+          stage: "extraction",
           reason: "Sensitive UI text is visible."
         };
         return;
@@ -268,7 +268,7 @@ export async function* runChromePageTask(
     if (hasSensitiveText(extractedText)) {
       yield {
         type: "verification_failed",
-        stage: "sensitive",
+        stage: "extraction",
         reason: "Sensitive UI text is visible."
       };
       return;

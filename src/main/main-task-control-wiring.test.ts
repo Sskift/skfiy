@@ -9,7 +9,7 @@ describe("Task Control main-process wiring", () => {
     const clearIndex = runCommand.indexOf("taskControlStore.clear();");
     const beginTurnIndex = runCommand.indexOf("conversationStore.beginTurn({");
 
-    expect(source).toContain("const taskControlStore = createTaskControlStore();");
+    expect(source).toContain("const taskControlStore = createTaskControlStore({");
     expect(source).toContain("startTaskControlForComputerUse({");
     expect(source).toContain("emitTaskControlEventForTool(window, event, toolIdentity)");
     expect(source).toContain('ipcMain.handle("skfiy:get-task-control", () => {');
@@ -138,6 +138,23 @@ describe("Task Control main-process wiring", () => {
     expect(readiness).toContain("createTmuxSupervisionClient().probeSession(route.sessionName)");
     expect(readiness).toContain("createTmuxSupervisionExecutionReadinessPreflightDecision({");
     expect(readiness).not.toContain('if (route.kind === "tmux_supervision") {\n    return { kind: "continue" };');
+  });
+
+  it("prepares only an exact registered recovery and never routes it through Computer Use", () => {
+    const source = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
+    const handler = sliceSource(
+      source,
+      'ipcMain.handle("skfiy:prepare-task-recovery"',
+      'ipcMain.handle("skfiy:take-screenshot"'
+    );
+
+    expect(source).toContain("const taskRecoveryRegistry = createTaskRecoveryRegistry();");
+    expect(source).toContain("onChanged: (snapshot) => taskRecoveryRegistry.sync(snapshot)");
+    expect(handler).toContain("taskRecoveryRegistry.prepare(value, taskControlStore.read())");
+    expect(handler).not.toContain("runCommandTask");
+    expect(handler).not.toContain("continueComputerUseTask");
+    expect(handler).not.toContain("executeAction");
+    expect(handler).not.toContain("resumeApproval");
   });
 
   it("prepares and rechecks an exact Finder plan before one plan-bound approval", () => {

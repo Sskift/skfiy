@@ -95,7 +95,7 @@ export type FinderTaskEvent =
     }
   | {
       type: "verification_failed";
-      stage: "input" | "file_operation" | "desktop_session" | "activate" | "observe" | "selection" | "layout" | "drag";
+      stage: "input" | "file_operation" | "desktop_session" | "activate" | "observe" | "selection" | "layout" | "drag" | "after";
       reason: string;
     }
   | {
@@ -193,7 +193,7 @@ export async function* runFinderOrganizationTask(
   if (!rootStatus.ok) {
     yield {
       type: "verification_failed",
-      stage: "file_operation",
+      stage: "observe",
       reason: rootStatus.reason
     };
     return;
@@ -586,7 +586,7 @@ async function* performFinderItemDragDrop(
   if (!move) {
     yield {
       type: "verification_failed",
-      stage: "file_operation",
+      stage: "input",
       reason: "Finder item drag/drop requires a photo.png -> Images/photo.png fixture move."
     };
     return { ok: false, precreatedFolders };
@@ -668,7 +668,7 @@ async function* performFinderItemDragDrop(
     await cleanupEmptyPrecreatedFolders(precreatedFolders);
     yield {
       type: "verification_failed",
-      stage: "file_operation",
+      stage: "after",
       reason: moveVerified.reason
     };
     return { ok: false, precreatedFolders };

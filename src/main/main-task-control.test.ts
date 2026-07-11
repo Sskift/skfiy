@@ -7,6 +7,7 @@ import {
   createTaskControlExecutionId,
   createTaskControlStopMessage,
   decorateTaskEventWithTaskControl,
+  readComputerUseTaskFailureStage,
   readComputerUseTaskSideEffectState,
   startComputerUseTaskControl
 } from "./main-task-control";
@@ -84,12 +85,12 @@ describe("main Task Control projection", () => {
       {
         event: routed({ status: "needs_confirmation", message: "Verification needs confirmation." }),
         outcome: "confirmation_required",
-        recoveryActions: ["retry_observation", "retry_verification", "revise_plan", "open_readiness"]
+        recoveryActions: ["retry_observation", "retry_verification", "revise_plan"]
       },
       {
-        event: routed({ status: "failed", message: "Verification failed." }),
+        event: routed({ status: "failed", message: "Preflight failed." }),
         outcome: "failed",
-        recoveryActions: ["retry_observation", "retry_verification", "revise_plan", "open_readiness"]
+        recoveryActions: ["revise_plan", "open_readiness"]
       }
     ];
 
@@ -112,6 +113,134 @@ describe("main Task Control projection", () => {
         recoveryActions: item.recoveryActions
       });
     }
+  });
+
+  it("keeps canonical outcome stages authoritative over incompatible caller hints", () => {
+    const store = createTaskControlStore();
+    startComputerUseTaskControl({ store, identity, plan: createPlan(), message: "Plan ready." });
+
+    const terminal = advanceComputerUseTaskControl({
+      store,
+      executionId,
+      event: routed({
+        status: "blocked",
+        message: "Denied by app policy.",
+        denialKind: "app_policy"
+      }),
+      failureStage: "verification"
+    });
+
+    expect(terminal).toMatchObject({
+      outcome: "app_policy_denied",
+      failureStage: "preflight",
+      recoveryActions: ["revise_plan", "open_readiness"]
+    });
+  });
+
+  it.each([
+    {
+      stage: "preflight",
+      sideEffectState: "none",
+      actions: ["revise_plan", "open_readiness"]
+    },
+    {
+      stage: "observation",
+      sideEffectState: "none",
+      actions: ["retry_observation", "revise_plan", "open_readiness"]
+    },
+    {
+      stage: "execution",
+      sideEffectState: "none",
+      actions: ["revise_plan"]
+    },
+    {
+      stage: "execution",
+      sideEffectState: "possible",
+      actions: ["retry_verification", "revise_plan"]
+    },
+    {
+      stage: "verification",
+      sideEffectState: "possible",
+      actions: ["retry_observation", "retry_verification", "revise_plan"]
+    }
+  ] as const)(
+    "exposes only $stage recovery capabilities for side effect $sideEffectState",
+    ({ stage, sideEffectState, actions }) => {
+      const store = createTaskControlStore();
+      startComputerUseTaskControl({ store, identity, plan: createPlan(), message: "Plan ready." });
+      if (sideEffectState !== "none") {
+        advance(store, { status: "executing", message: "Dispatched." }, sideEffectState);
+      }
+
+      const terminal = advanceComputerUseTaskControl({
+        store,
+        executionId,
+        event: routed({ status: "failed", message: `${stage} failed.` }),
+        failureStage: stage
+      });
+
+      expect(terminal).toMatchObject({
+        failureStage: stage,
+        executionPlanId: "plan-control-1",
+        recoveryActions: actions
+      });
+      expect(terminal.recoveryDescriptors?.map((descriptor) => descriptor.action)).toEqual(actions);
+      expect(terminal.recoveryDescriptors).toEqual(
+        expect.arrayContaining(actions.map((action) => expect.objectContaining({
+          action,
+          executionId,
+          planId: "plan-control-1",
+          route: "ghostty",
+          outcome: "failed",
+          failureStage: stage
+        })))
+      );
+    }
+  );
+
+  it("binds recovery to the exact derived Finder approval plan", () => {
+    const store = createTaskControlStore();
+    const finderIdentity = { turnId: "turn-finder", toolCallId: "tool-finder" };
+    const finderExecutionId = createTaskControlExecutionId(finderIdentity);
+    startComputerUseTaskControl({
+      store,
+      identity: finderIdentity,
+      plan: createPlan({ planId: "finder-plan", route: "finder", appName: "Finder" }),
+      message: "Finder plan ready."
+    });
+    advanceComputerUseTaskControl({
+      store,
+      executionId: finderExecutionId,
+      event: routed({ status: "approval_required", message: "Approve exact Finder plan." }),
+      approval: {
+        gate: "finder-plan",
+        planId: "finder-plan:derived-abc",
+        finderPlanPreview: {
+          rootPath: "/tmp/fixture",
+          operationCount: 0,
+          destructiveOperationCount: 0,
+          createFolders: [],
+          moveFiles: []
+        }
+      }
+    });
+    advanceComputerUseTaskControl({
+      store,
+      executionId: finderExecutionId,
+      event: routed({ status: "executing", message: "Executing Finder plan." }),
+      sideEffectState: "possible"
+    });
+    const terminal = advanceComputerUseTaskControl({
+      store,
+      executionId: finderExecutionId,
+      event: routed({ status: "failed", message: "Finder verification failed." }),
+      failureStage: "verification"
+    });
+
+    expect(terminal.executionPlanId).toBe("finder-plan:derived-abc");
+    expect(terminal.recoveryDescriptors).toEqual(expect.arrayContaining([
+      expect.objectContaining({ planId: "finder-plan:derived-abc", route: "finder" })
+    ]));
   });
 
   it("keeps Stop honest about side effects and decorates renderer events", () => {
@@ -248,6 +377,55 @@ describe("main Task Control projection", () => {
         screenshotPath: "/tmp/private/after.png"
       }
     }, mutatingPlan)).toBeUndefined();
+  });
+
+  it("maps native adapter failures to stable recovery stages", () => {
+    expect(readComputerUseTaskFailureStage({
+      type: "verification_failed",
+      stage: "permissions",
+      reason: "Permission missing."
+    })).toBe("preflight");
+    expect(readComputerUseTaskFailureStage({
+      type: "verification_failed",
+      stage: "before",
+      reason: "Before observation missing."
+    })).toBe("observation");
+    expect(readComputerUseTaskFailureStage({
+      type: "verification_failed",
+      stage: "interaction",
+      reason: "Interaction failed."
+    })).toBe("execution");
+    expect(readComputerUseTaskFailureStage({
+      type: "verification_failed",
+      stage: "initialize",
+      reason: "Terminal initialization may have dispatched input."
+    })).toBe("execution");
+    expect(readComputerUseTaskFailureStage({
+      type: "verification_failed",
+      stage: "layout",
+      reason: "Finder layout failed after bounded preparation."
+    })).toBe("execution");
+    expect(readComputerUseTaskFailureStage({
+      type: "verification_failed",
+      stage: "input",
+      reason: "Sensitive input was blocked."
+    })).toBe("preflight");
+    expect(readComputerUseTaskFailureStage({
+      type: "verification_failed",
+      stage: "sensitive",
+      reason: "Legacy sensitive output needs conservative verification."
+    })).toBe("verification");
+    expect(readComputerUseTaskFailureStage({
+      type: "verification_failed",
+      stage: "after",
+      reason: "After verification missing."
+    })).toBe("verification");
+    expect(readComputerUseTaskFailureStage({
+      type: "action_verified",
+      actionType: "press_key",
+      status: "needs_user_confirmation",
+      reason: "Marker ambiguous."
+    })).toBe("verification");
   });
 
   it("keeps screenshot paths out of the default Task Control message", () => {

@@ -31,7 +31,6 @@ import {
   type PetWindowLayout
 } from "./app-pet-window-layout";
 import {
-  createTaskControlRecoveryDraft,
   getAppShellViewModel,
   readAssistantAgentProviderDetail,
   readAssistantAgentReadinessLabel,
@@ -135,9 +134,18 @@ import type {
   TurnReplay
 } from "./app-types";
 import type {
-  TaskControlRecoveryAction,
+  TaskControlRecoveryDescriptor,
   TaskControlSnapshot
 } from "../shared/task-control";
+import { createTaskControlRecoveryRequest } from "../shared/task-control";
+import {
+  areTaskControlRecoveryDescriptorsEqual,
+  createPreparedTaskRecovery,
+  isTaskControlRecoveryDescriptorCurrent,
+  reconcilePreparedTaskRecovery,
+  releasePreparedTaskRecovery,
+  type PreparedTaskRecovery
+} from "./app-task-control-recovery";
 import {
   PET_LONG_RUNNING_ATTENTION_DELAY_MS,
   createPetAttentionNotice,
@@ -196,6 +204,13 @@ interface TaskControlFocusRequest {
   target: TaskControlFocusTarget;
 }
 
+interface PendingTaskControlRecoveryPreparation {
+  composerDraft: string;
+  descriptor: TaskControlRecoveryDescriptor;
+  focusOrigin: Element | null;
+  revision: number;
+}
+
 export default function App() {
   const api = useMemo(getDesktopApi, []);
   const [petAtlas, setPetAtlas] = useState<PetAtlas>(() => getConfiguredPetAtlas());
@@ -247,6 +262,10 @@ export default function App() {
   const [petAttentionNotice, setPetAttentionNotice] = useState<PetAttentionNotice | null>(null);
   const [taskControlActionError, setTaskControlActionError] = useState("");
   const [taskControlDecisionPending, setTaskControlDecisionPending] = useState(false);
+  const [preparedTaskRecovery, setPreparedTaskRecovery] =
+    useState<PreparedTaskRecovery | null>(null);
+  const [taskRecoveryPreparationPending, setTaskRecoveryPreparationPending] = useState(false);
+  const [taskRecoveryFeedback, setTaskRecoveryFeedback] = useState("");
   const [taskStopPending, setTaskStopPending] = useState(false);
   const [taskControlFocusRevision, setTaskControlFocusRevision] = useState(0);
   const [replayRecords, setReplayRecords] = useState<ObserveAppReplayRecord[]>([]);
@@ -258,6 +277,7 @@ export default function App() {
   const petButtonRef = useRef<HTMLButtonElement | null>(null);
   const petDragRef = useRef<PetDragState | null>(null);
   const petWindowLayoutRevisionRef = useRef(0);
+  const assistantInputValueRef = useRef(assistantInput);
   const pendingAssistantPromptRef = useRef<string | null>(null);
   const conversationHistoryAvailableRef = useRef(false);
   const conversationHistoryEventReceivedRef = useRef(false);
@@ -268,6 +288,10 @@ export default function App() {
   const taskControlSnapshotRef = useRef<TaskView["taskControl"]>(undefined);
   const petAttentionTaskControlRef = useRef<TaskView["taskControl"]>(task.taskControl);
   const pendingTaskControlDecisionRef = useRef<TaskApprovalDecisionInput | null>(null);
+  const pendingTaskControlRecoveryRef =
+    useRef<PendingTaskControlRecoveryPreparation | null>(null);
+  const taskRecoveryFeedbackDescriptorRef = useRef<TaskControlRecoveryDescriptor | null>(null);
+  const taskControlRecoveryRevisionRef = useRef(0);
   const taskControlFocusRequestRef = useRef<TaskControlFocusRequest | null>(null);
   const taskStopPendingRef = useRef(false);
   const suppressNextPetClickRef = useRef(false);
@@ -286,6 +310,7 @@ export default function App() {
     [conversationHistory]
   );
   const conversationRetrying = conversationAction?.action === "retry";
+  assistantInputValueRef.current = assistantInput;
 
   const transitionPanelState = useCallback((action: PanelStateAction) => {
     setPanelState((state) => reducePanelState(state, action));
@@ -298,6 +323,11 @@ export default function App() {
     };
     setTaskControlFocusRevision((revision) => revision + 1);
   }, []);
+
+  function clearTaskRecoveryFeedback() {
+    taskRecoveryFeedbackDescriptorRef.current = null;
+    setTaskRecoveryFeedback("");
+  }
 
   const requestTaskControlTransitionFocus = useCallback((
     previous: TaskControlSnapshot | undefined,
@@ -341,8 +371,17 @@ export default function App() {
 
     if (
       next.phase === "terminal"
-      && previous?.phase !== "terminal"
-      && (focusIsBody || focusIsComposer || focusIsTaskControl)
+      && (
+        (
+          previous?.phase !== "terminal"
+          && (focusIsBody || focusIsComposer || focusIsTaskControl)
+        )
+        || (
+          previous?.phase === "terminal"
+          && focusIsTaskControl
+          && haveTaskControlTerminalFocusTargetsChanged(previous, next)
+        )
+      )
     ) {
       requestTaskControlFocus("terminal");
       return;
@@ -631,6 +670,44 @@ export default function App() {
   }, [api]);
 
   petAttentionTaskControlRef.current = task.taskControl;
+
+  useEffect(() => {
+    const feedbackDescriptor = taskRecoveryFeedbackDescriptorRef.current;
+    if (
+      feedbackDescriptor
+      && !isTaskControlRecoveryDescriptorCurrent(task.taskControl, feedbackDescriptor)
+    ) {
+      clearTaskRecoveryFeedback();
+    }
+
+    const pending = pendingTaskControlRecoveryRef.current;
+    if (
+      pending
+      && !isTaskControlRecoveryDescriptorCurrent(task.taskControl, pending.descriptor)
+    ) {
+      taskControlRecoveryRevisionRef.current += 1;
+      pendingTaskControlRecoveryRef.current = null;
+      setTaskRecoveryPreparationPending(false);
+      setTaskControlActionError(
+        "The recovery source changed before preparation completed. Nothing was applied."
+      );
+    }
+
+    if (!preparedTaskRecovery) return;
+    const reconciliation = reconcilePreparedTaskRecovery(
+      preparedTaskRecovery,
+      assistantInputValueRef.current,
+      task.taskControl
+    );
+    if (!("stale" in reconciliation)) return;
+
+    setPreparedTaskRecovery(null);
+    setAssistantInput(reconciliation.draft);
+    clearTaskRecoveryFeedback();
+    setConversationFeedback(reconciliation.editedDraftPreserved
+      ? "The prepared recovery became stale. Your edited text was preserved and was not sent."
+      : "The prepared recovery became stale, so its generated draft was cleared. Nothing was sent.");
+  }, [preparedTaskRecovery, task.taskControl]);
 
   useEffect(() => {
     const snapshot = task.taskControl;
@@ -1068,28 +1145,155 @@ export default function App() {
     ));
   }
 
-  function recoverTaskControl(action: TaskControlRecoveryAction) {
-    const snapshot = task.taskControl;
-    if (!snapshot) {
+  function cancelPendingTaskRecoveryPreparation() {
+    if (!pendingTaskControlRecoveryRef.current) return;
+    taskControlRecoveryRevisionRef.current += 1;
+    pendingTaskControlRecoveryRef.current = null;
+    setTaskRecoveryPreparationPending(false);
+  }
+
+  async function recoverTaskControl(descriptor: TaskControlRecoveryDescriptor) {
+    const snapshot = taskControlSnapshotRef.current;
+    if (!isTaskControlRecoveryDescriptorCurrent(snapshot, descriptor)) {
+      clearTaskRecoveryFeedback();
+      setTaskControlActionError(
+        "This recovery option is stale and was not prepared. Review the current task state."
+      );
       return;
     }
 
-    if (action === "open_readiness") {
+    if (descriptor.action === "open_readiness" && descriptor.mode === "navigation") {
       requestTaskControlFocus("readiness");
       setAdvancedSettingsOpen(false);
       transitionPanelState({ type: "open-details" });
       return;
     }
 
-    requestTaskControlFocus("composer");
-    transitionPanelState({ type: "open-assistant" });
+    if (preparedTaskRecovery) {
+      requestTaskControlFocus("composer");
+      transitionPanelState({ type: "open-assistant" });
+      setConversationFeedback(
+        "A prepared recovery is already bound. Use it as a new request or clear it first."
+      );
+      return;
+    }
+
     if (assistantInput.trim()) {
+      requestTaskControlFocus("composer");
+      transitionPanelState({ type: "open-assistant" });
       setConversationFeedback("已有草稿，未覆盖。清空或发送后再准备恢复操作。");
       return;
     }
 
-    setConversationFeedback("");
-    setAssistantInput(createTaskControlRecoveryDraft(snapshot, action));
+    if (pendingTaskControlRecoveryRef.current) return;
+
+    const revision = ++taskControlRecoveryRevisionRef.current;
+    const pending: PendingTaskControlRecoveryPreparation = {
+      composerDraft: assistantInputValueRef.current,
+      descriptor: { ...descriptor },
+      focusOrigin: document.activeElement,
+      revision
+    };
+    pendingTaskControlRecoveryRef.current = pending;
+    setTaskRecoveryPreparationPending(true);
+    setTaskControlActionError("");
+    clearTaskRecoveryFeedback();
+
+    try {
+      const result = await api.prepareTaskRecovery(
+        createTaskControlRecoveryRequest(descriptor)
+      );
+      if (pendingTaskControlRecoveryRef.current?.revision !== revision) return;
+
+      const currentSnapshot = taskControlSnapshotRef.current;
+      if (!isTaskControlRecoveryDescriptorCurrent(currentSnapshot, descriptor)) {
+        setTaskControlActionError(
+          "This recovery option became stale and was not prepared. Review the current task state."
+        );
+        return;
+      }
+      if (result.state === "rejected") {
+        setTaskControlActionError(result.message);
+        return;
+      }
+      if (!areTaskControlRecoveryDescriptorsEqual(result.descriptor, descriptor)) {
+        setTaskControlActionError(
+          "The prepared recovery did not match the current task and was not applied."
+        );
+        return;
+      }
+      if (
+        descriptor.mode === "draft_only"
+        && assistantInputValueRef.current !== pending.composerDraft
+      ) {
+        setTaskControlActionError(
+          "Composer changed while recovery was being prepared. Your draft was preserved and recovery was not bound."
+        );
+        return;
+      }
+
+      const noActionFeedback = withNoComputerUseActionRan(result.message);
+      if (descriptor.mode === "prepare_only") {
+        taskRecoveryFeedbackDescriptorRef.current = { ...descriptor };
+        setTaskRecoveryFeedback(noActionFeedback);
+        return;
+      }
+
+      const prepared = createPreparedTaskRecovery(result);
+      if (!prepared) {
+        setTaskControlActionError(
+          "The prepared recovery did not include the required main-process draft."
+        );
+        return;
+      }
+
+      setPreparedTaskRecovery(prepared);
+      setAssistantInput(prepared.generatedDraft);
+      setConversationFeedback(noActionFeedback);
+      taskRecoveryFeedbackDescriptorRef.current = { ...descriptor };
+      setTaskRecoveryFeedback(noActionFeedback);
+
+      const activeElement = document.activeElement;
+      const focusCanSafelyMove = !activeElement
+        || activeElement === document.body
+        || activeElement === document.documentElement
+        || activeElement === pending.focusOrigin;
+      if (focusCanSafelyMove) {
+        requestTaskControlFocus("composer");
+        transitionPanelState({ type: "open-assistant" });
+      }
+    } catch {
+      if (pendingTaskControlRecoveryRef.current?.revision === revision) {
+        setTaskControlActionError(
+          "Recovery preparation failed. The task state has not changed."
+        );
+      }
+    } finally {
+      if (pendingTaskControlRecoveryRef.current?.revision === revision) {
+        pendingTaskControlRecoveryRef.current = null;
+        setTaskRecoveryPreparationPending(false);
+      }
+    }
+  }
+
+  function releasePreparedTaskRecoveryBinding(
+    intent: "clear_prepared_recovery" | "use_as_new_request"
+  ) {
+    if (!preparedTaskRecovery) return;
+    const release = releasePreparedTaskRecovery(
+      preparedTaskRecovery,
+      assistantInput,
+      intent
+    );
+    setPreparedTaskRecovery(null);
+    setAssistantInput(release.draft);
+    clearTaskRecoveryFeedback();
+    setConversationFeedback(intent === "use_as_new_request"
+      ? "Recovery binding removed. Review the text, then send it as a new request when ready."
+      : release.editedDraftPreserved
+        ? "Prepared recovery cleared. Your edited text was preserved and was not sent."
+        : "Prepared recovery and its generated draft were cleared. Nothing was sent.");
+    requestTaskControlFocus("composer");
   }
 
   function openTaskControlReplay() {
@@ -1510,6 +1714,13 @@ export default function App() {
 
   async function submitAssistantInput(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
+    if (preparedTaskRecovery) {
+      setConversationFeedback(
+        "This text is still bound to a prepared recovery. Use it as a new request or clear it first."
+      );
+      assistantInputRef.current?.focus();
+      return;
+    }
     const transition = createAssistantInputSubmissionTransition(
       assistantInput,
       assistantInputSubmitting
@@ -1606,10 +1817,16 @@ export default function App() {
     const dragTransition = move.panelTransition;
 
     if (dragTransition) {
-      if (dragTransition.resetTaskBubble) {
+      const preserveTaskRecovery = Boolean(
+        preparedTaskRecovery || pendingTaskControlRecoveryRef.current
+      );
+      if (pendingTaskControlRecoveryRef.current) {
+        cancelPendingTaskRecoveryPreparation();
+      }
+      if (dragTransition.resetTaskBubble && !preserveTaskRecovery) {
         setTask((current) => preserveActiveTaskControlView(current, createTaskStatusView("idle")));
       }
-      if (dragTransition.clearReplayRecords) setReplayRecords([]);
+      if (dragTransition.clearReplayRecords && !preserveTaskRecovery) setReplayRecords([]);
       transitionPanelState(dragTransition.panelAction);
     }
 
@@ -1656,10 +1873,16 @@ export default function App() {
 
     suppressNextPetClickRef.current = transition.nextSuppressNextClick;
 
-    if (transition.resetTaskBubble) {
+    const preserveTaskRecovery = Boolean(
+      preparedTaskRecovery || pendingTaskControlRecoveryRef.current
+    );
+    if (transition.panelAction && pendingTaskControlRecoveryRef.current) {
+      cancelPendingTaskRecoveryPreparation();
+    }
+    if (transition.resetTaskBubble && !preserveTaskRecovery) {
       setTask((current) => preserveActiveTaskControlView(current, createTaskStatusView("idle")));
     }
-    if (transition.clearReplayRecords) setReplayRecords([]);
+    if (transition.clearReplayRecords && !preserveTaskRecovery) setReplayRecords([]);
     if (transition.panelAction) transitionPanelState(transition.panelAction);
   }
 
@@ -1725,10 +1948,12 @@ export default function App() {
     task.taskControl?.executionId,
     task.taskControl?.phase,
     task.taskControl?.recoveryActions,
+    task.taskControl?.recoveryDescriptors,
     task.taskControl?.replayAvailable,
     task.taskControl?.status,
     taskControlDecisionPending,
     taskControlFocusRevision,
+    taskRecoveryPreparationPending,
     taskStopPending
   ]);
 
@@ -1847,6 +2072,22 @@ export default function App() {
     petWindowLayoutInvalidation
   ]);
 
+  const visibleTaskRecoveryFeedback = taskRecoveryFeedback
+    && taskRecoveryFeedbackDescriptorRef.current
+    && isTaskControlRecoveryDescriptorCurrent(
+      task.taskControl,
+      taskRecoveryFeedbackDescriptorRef.current
+    )
+    ? taskRecoveryFeedback
+    : "";
+  const visibleTaskRecoveryPreparationPending = Boolean(
+    taskRecoveryPreparationPending
+    && pendingTaskControlRecoveryRef.current
+    && isTaskControlRecoveryDescriptorCurrent(
+      task.taskControl,
+      pendingTaskControlRecoveryRef.current.descriptor
+    )
+  );
   const taskControlCard = task.taskControl ? (
     <TaskControlCard
       actionError={taskControlActionError}
@@ -1855,8 +2096,10 @@ export default function App() {
       onApprove={(input) => void approveTask(input)}
       onDeny={(input) => void denyTask(input)}
       onOpenReplay={openTaskControlReplay}
-      onRecover={recoverTaskControl}
+      onRecover={(descriptor) => void recoverTaskControl(descriptor)}
       onStop={() => void stopCurrentTurn()}
+      recoveryFeedback={visibleTaskRecoveryFeedback}
+      recoveryPreparationPending={visibleTaskRecoveryPreparationPending}
       snapshot={task.taskControl}
       stopPending={taskStopPending}
     />
@@ -2139,7 +2382,10 @@ export default function App() {
                 busy={browserContextSourceBusy
                   || browserContextSource.state === "discovering"
                   || browserContextSource.state === "selecting"}
-                disabled={assistantInputSubmitting || conversationRetrying || activeTaskControl}
+                disabled={assistantInputSubmitting
+                  || conversationRetrying
+                  || activeTaskControl
+                  || Boolean(preparedTaskRecovery)}
                 expanded={browserContextSourceExpanded}
                 onClear={() => void runBrowserContextSourceAction(
                   () => api.clearBrowserContextSource()
@@ -2208,9 +2454,39 @@ export default function App() {
               >
                 {conversationFeedback}
               </p>
+              {preparedTaskRecovery ? (
+                <section
+                  className="prepared-task-recovery"
+                  aria-label="Prepared Task Control recovery"
+                  data-recovery-action={preparedTaskRecovery.descriptor.action}
+                >
+                  <strong>Prepared recovery · not executed</strong>
+                  <p id="skfiy-prepared-task-recovery-note">
+                    This draft is bound to the failed {preparedTaskRecovery.descriptor.route} task.
+                    Edits are notes only; no Computer Use action has run.
+                  </p>
+                  <div role="group" aria-label="Prepared recovery controls">
+                    <button
+                      type="button"
+                      onClick={() => releasePreparedTaskRecoveryBinding("use_as_new_request")}
+                    >
+                      Use as new request
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => releasePreparedTaskRecoveryBinding("clear_prepared_recovery")}
+                    >
+                      Clear prepared recovery
+                    </button>
+                  </div>
+                </section>
+              ) : null}
               <textarea
                 ref={assistantInputRef}
                 aria-label="Ask skfiy"
+                aria-describedby={preparedTaskRecovery
+                  ? "skfiy-prepared-task-recovery-note"
+                  : undefined}
                 value={assistantInput}
                 placeholder="Ask skfiy..."
                 rows={3}
@@ -2237,7 +2513,9 @@ export default function App() {
                 <button
                   type="button"
                   aria-label="发送给 skfiy"
-                  disabled={assistantInputPanel.submitDisabled || activeTaskControl}
+                  disabled={assistantInputPanel.submitDisabled
+                    || activeTaskControl
+                    || Boolean(preparedTaskRecovery)}
                   onClick={() => void submitAssistantInput()}
                 >
                   <Play size={13} aria-hidden="true" />
@@ -2293,6 +2571,34 @@ export default function App() {
       />
     </main>
   );
+}
+
+function withNoComputerUseActionRan(message: string): string {
+  if (/no\s+(?:computer use\s+)?action\s+(?:has\s+)?(?:run|ran)/iu.test(message)) {
+    return message;
+  }
+  return `${message} No Computer Use action has run.`;
+}
+
+function haveTaskControlTerminalFocusTargetsChanged(
+  previous: TaskControlSnapshot,
+  next: TaskControlSnapshot
+): boolean {
+  if (
+    previous.executionId !== next.executionId
+    || previous.replayAvailable !== next.replayAvailable
+  ) {
+    return true;
+  }
+
+  const previousRecoveryIds = previous.recoveryDescriptors?.map(
+    (descriptor) => descriptor.recoveryId
+  ) ?? [];
+  const nextRecoveryIds = next.recoveryDescriptors?.map(
+    (descriptor) => descriptor.recoveryId
+  ) ?? [];
+  return previousRecoveryIds.length !== nextRecoveryIds.length
+    || previousRecoveryIds.some((recoveryId, index) => recoveryId !== nextRecoveryIds[index]);
 }
 
 function createConversationRetryRequestId(): string {

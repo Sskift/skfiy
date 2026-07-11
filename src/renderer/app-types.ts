@@ -9,7 +9,11 @@ import type {
   ConversationHistorySnapshot,
   ConversationRetryResult
 } from "../shared/conversation-history.js";
-import type { TaskControlSnapshot } from "../shared/task-control.js";
+import type {
+  TaskControlRecoveryPreparationResult,
+  TaskControlRecoveryRequest,
+  TaskControlSnapshot
+} from "../shared/task-control.js";
 import type { PetAttentionRequest } from "../shared/pet-attention.js";
 import type { BrowserContextSourceSnapshot } from "../shared/browser-context-source.js";
 import type { PetWindowLayout } from "./app-pet-window-layout";
@@ -24,6 +28,8 @@ export type {
   RouteOutcome,
   RouteOutcomeKind,
   RouteOutcomeTone,
+  TaskControlRecoveryPreparationResult,
+  TaskControlRecoveryRequest,
   TaskControlSnapshot
 };
 
@@ -461,6 +467,9 @@ export interface DesktopApi {
   runCommand: (command: string, options: { mode: ManualMode }) => Promise<void>;
   approveTask: (input: TaskApprovalDecisionInput) => Promise<void>;
   denyTask: (input: TaskApprovalDecisionInput) => Promise<void>;
+  prepareTaskRecovery: (
+    input: TaskControlRecoveryRequest
+  ) => Promise<TaskControlRecoveryPreparationResult>;
   takeScreenshot: () => Promise<void>;
   stopTask: () => Promise<void>;
   getPermissions: () => Promise<PermissionSummary>;

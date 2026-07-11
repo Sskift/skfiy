@@ -174,10 +174,19 @@ describe("CLI product smoke script", () => {
     expect(contractSource).toContain('"dist/main/task-control-store.js"');
     expect(contractSource).toContain('"dist/main/main-task-control.js"');
     expect(contractSource).toContain('"dist/main/computer-use/turn-replay-store.js"');
+    expect(contractSource).toContain('"dist/main/task-recovery-registry.js"');
     expect(contractSource).toContain("createTaskControlStore");
     expect(contractSource).toContain("createTurnReplayStore");
     expect(contractSource).toContain("isTaskControlSnapshot");
     expect(contractSource).toContain("createTaskControlStopMessage");
+    expect(contractSource).toContain("failureStage: snapshot.failureStage ?? null");
+    expect(contractSource).toContain("snapshot.recoveryDescriptors ?? []");
+    expect(contractSource).toContain("descriptorsAuthoritative");
+    expect(contractSource).toContain("bindingsExact");
+    expect(contractSource).toContain("createTaskRecoveryRegistry");
+    expect(contractSource).toContain("recoveryPreparation");
+    expect(contractSource).toContain('recoveryRegistry.prepare({ ...retryRequest, planId: "mismatched-plan" }');
+    expect(contractSource).toContain('stalePreparation.code === "recovery-stale-execution"');
     expect(contractSource).not.toContain("spawn(");
     expect(contractSource).not.toContain("writeFile(");
   });
@@ -1090,11 +1099,12 @@ function createPassingRepeatedConversationLearningContract() {
 
 function createPassingTaskControlContract() {
   return {
-    productPath: "dist Task Control modules -> no-window lifecycle and replay contract",
+    productPath: "dist Task Control modules -> no-window lifecycle, recovery preparation, and replay contract",
     modules: [
       "dist/shared/task-control.js",
       "dist/main/task-control-store.js",
       "dist/main/main-task-control.js",
+      "dist/main/task-recovery-registry.js",
       "dist/main/computer-use/turn-replay-store.js"
     ],
     result: "passed",
@@ -1122,49 +1132,88 @@ function createPassingTaskControlContract() {
       {
         outcome: "app_policy_denied",
         status: "app_policy_denied",
-        recoveryActions: ["revise_plan", "open_readiness"]
+        failureStage: "preflight",
+        recoveryActions: ["revise_plan", "open_readiness"],
+        recoveryModes: ["draft_only", "navigation"],
+        descriptorsAuthoritative: true,
+        bindingsExact: true
       },
       {
         outcome: "user_denied",
         status: "user_denied",
-        recoveryActions: ["revise_plan"]
+        failureStage: "approval",
+        recoveryActions: ["revise_plan"],
+        recoveryModes: ["draft_only"],
+        descriptorsAuthoritative: true,
+        bindingsExact: true
       },
       {
         outcome: "blocked",
         status: "blocked",
-        recoveryActions: ["revise_plan", "open_readiness"]
+        failureStage: "preflight",
+        recoveryActions: ["revise_plan", "open_readiness"],
+        recoveryModes: ["draft_only", "navigation"],
+        descriptorsAuthoritative: true,
+        bindingsExact: true
       },
       {
         outcome: "confirmation_required",
         status: "confirmation_required",
+        failureStage: "verification",
         recoveryActions: [
           "retry_observation",
           "retry_verification",
-          "revise_plan",
-          "open_readiness"
-        ]
+          "revise_plan"
+        ],
+        recoveryModes: ["prepare_only", "prepare_only", "draft_only"],
+        descriptorsAuthoritative: true,
+        bindingsExact: true
       },
       {
         outcome: "failed",
         status: "failed",
+        failureStage: "observation",
         recoveryActions: [
           "retry_observation",
-          "retry_verification",
           "revise_plan",
           "open_readiness"
-        ]
+        ],
+        recoveryModes: ["prepare_only", "draft_only", "navigation"],
+        descriptorsAuthoritative: true,
+        bindingsExact: true
       },
       {
         outcome: "cancelled",
         status: "cancelled",
-        recoveryActions: ["revise_plan"]
+        failureStage: "execution",
+        recoveryActions: ["revise_plan"],
+        recoveryModes: ["draft_only"],
+        descriptorsAuthoritative: true,
+        bindingsExact: true
       },
       {
         outcome: "completed",
         status: "completed",
-        recoveryActions: []
+        failureStage: null,
+        recoveryActions: [],
+        recoveryModes: [],
+        descriptorsAuthoritative: true,
+        bindingsExact: true
       }
     ],
+    recoveryPreparation: {
+      registrySurfaceExact: true,
+      exactPrepared: true,
+      exactBindingEchoed: true,
+      prepareOnlyDraftAbsent: true,
+      idempotent: true,
+      mismatchedRejected: true,
+      revisionPrepared: true,
+      revisionDraftBounded: true,
+      revisionDraftRawInputAbsent: true,
+      staleRejected: true,
+      noDispatchSurface: true
+    },
     blockedPlan: {
       phase: "terminal",
       status: "blocked",

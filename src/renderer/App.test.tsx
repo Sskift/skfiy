@@ -18,7 +18,11 @@ import type {
   TaskEvent
 } from "./app-types";
 import type { PetAtlasManifest } from "./pet-atlas";
-import type { TaskControlSnapshot } from "../shared/task-control";
+import type {
+  TaskControlRecoveryDescriptor,
+  TaskControlRecoveryPreparationResult,
+  TaskControlSnapshot
+} from "../shared/task-control";
 import {
   BROWSER_CONTEXT_SOURCE_FRESHNESS_MS,
   type BrowserContextSourceSnapshot
@@ -266,6 +270,52 @@ function createTaskControlApprovalFixture({
   };
 }
 
+function createTaskControlRecoveryDescriptor(
+  action: TaskControlRecoveryDescriptor["action"],
+  overrides: Partial<TaskControlRecoveryDescriptor> = {}
+): TaskControlRecoveryDescriptor {
+  return {
+    recoveryId: `task-recovery-${action}`,
+    action,
+    mode: action === "open_readiness"
+      ? "navigation"
+      : action === "revise_plan"
+        ? "draft_only"
+        : "prepare_only",
+    executionId: "execution-1",
+    planId: "plan-1",
+    route: "ghostty",
+    outcome: "failed",
+    failureStage: "verification",
+    ...overrides
+  };
+}
+
+function createTaskControlRecoveryFixture(
+  descriptors: TaskControlRecoveryDescriptor[],
+  overrides: Partial<TaskControlSnapshot> = {}
+): TaskControlSnapshot {
+  const descriptor = descriptors[0];
+  if (!descriptor) throw new Error("A recovery fixture requires at least one descriptor.");
+  const base = createTaskControlFixture();
+  return createTaskControlFixture({
+    executionId: descriptor.executionId,
+    phase: "terminal",
+    status: descriptor.outcome,
+    outcome: descriptor.outcome,
+    plan: {
+      ...base.plan,
+      planId: descriptor.planId,
+      route: descriptor.route
+    },
+    executionPlanId: descriptor.planId,
+    failureStage: descriptor.failureStage,
+    recoveryActions: descriptors.map((candidate) => candidate.action),
+    recoveryDescriptors: descriptors,
+    ...overrides
+  });
+}
+
 beforeEach(() => {
   emitTaskEvent = () => undefined;
   emitStopTurnHotkey = () => undefined;
@@ -290,6 +340,11 @@ beforeEach(() => {
     runCommand: vi.fn<DesktopApi["runCommand"]>().mockResolvedValue(undefined),
     approveTask: vi.fn<DesktopApi["approveTask"]>().mockResolvedValue(undefined),
     denyTask: vi.fn<DesktopApi["denyTask"]>().mockResolvedValue(undefined),
+    prepareTaskRecovery: vi.fn<DesktopApi["prepareTaskRecovery"]>().mockResolvedValue({
+      state: "rejected",
+      code: "recovery-unknown",
+      message: "No recovery was prepared."
+    }),
     takeScreenshot: vi.fn<DesktopApi["takeScreenshot"]>().mockResolvedValue(undefined),
     stopTask: vi.fn<DesktopApi["stopTask"]>().mockResolvedValue(undefined),
     getPermissions: vi.fn<DesktopApi["getPermissions"]>().mockResolvedValue({
@@ -632,7 +687,13 @@ describe("App", () => {
         phase: "terminal",
         status: "failed",
         outcome: "failed",
-        recoveryActions: ["retry_verification", "revise_plan"]
+        executionPlanId: "plan-1",
+        failureStage: "verification",
+        recoveryActions: ["retry_verification", "revise_plan"],
+        recoveryDescriptors: [
+          createTaskControlRecoveryDescriptor("retry_verification"),
+          createTaskControlRecoveryDescriptor("revise_plan")
+        ]
       }),
       target: "Prepare verification retry"
     },
@@ -890,7 +951,204 @@ describe("App", () => {
     expect(screen.getByLabelText("Computer Use task control")).toHaveTextContent("new-target");
   });
 
-  it("opens recovery as a safe draft without replaying the mutation", () => {
+  it("rejects a stale recovery click before calling the preparation IPC", () => {
+    const api = window.skfiy as DesktopApi;
+    const firstDescriptor = createTaskControlRecoveryDescriptor("revise_plan");
+    const secondDescriptor = createTaskControlRecoveryDescriptor("revise_plan", {
+      recoveryId: "task-recovery-revise-next",
+      executionId: "execution-2",
+      planId: "plan-2"
+    });
+    const secondSnapshot = createTaskControlRecoveryFixture([secondDescriptor]);
+    render(<App />);
+
+    act(() => emitTaskEvent({
+      status: "failed",
+      taskControl: createTaskControlRecoveryFixture([firstDescriptor])
+    } as TaskEvent));
+    const staleRecovery = screen.getByRole("button", { name: "Prepare plan revision" });
+
+    act(() => {
+      emitTaskEvent({
+        status: "failed",
+        taskControl: {
+          ...secondSnapshot,
+          plan: { ...secondSnapshot.plan, target: "new-target" }
+        }
+      } as TaskEvent);
+      staleRecovery.click();
+    });
+
+    expect(api.prepareTaskRecovery).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("recovery option is stale");
+    expect(screen.getByLabelText("Computer Use task control")).toHaveTextContent("new-target");
+  });
+
+  it("keeps rejected recovery on the card with focus and no draft", async () => {
+    const descriptor = createTaskControlRecoveryDescriptor("revise_plan");
+    const api = window.skfiy as DesktopApi;
+    vi.mocked(api.prepareTaskRecovery).mockResolvedValue({
+      state: "rejected",
+      code: "recovery-stale-execution",
+      message: "The recovery request is stale."
+    });
+    render(<App />);
+
+    act(() => emitTaskEvent({
+      status: "failed",
+      taskControl: createTaskControlRecoveryFixture([descriptor])
+    } as TaskEvent));
+    const recovery = screen.getByRole("button", { name: "Prepare plan revision" });
+    await waitFor(() => expect(recovery).toHaveFocus());
+    fireEvent.click(recovery);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("recovery request is stale");
+    expect(recovery).toHaveFocus();
+    expect(screen.queryByRole("textbox", { name: /ask skfiy/i })).not.toBeInTheDocument();
+    expect(api.runCommand).not.toHaveBeenCalled();
+  });
+
+  it("ignores a late recovery response after a newer execution without stealing focus", async () => {
+    const firstDescriptor = createTaskControlRecoveryDescriptor("revise_plan");
+    const secondDescriptor = createTaskControlRecoveryDescriptor("revise_plan", {
+      recoveryId: "task-recovery-revise-next",
+      executionId: "execution-2",
+      planId: "plan-2"
+    });
+    const secondSnapshot = createTaskControlRecoveryFixture([secondDescriptor]);
+    const api = window.skfiy as DesktopApi;
+    let resolvePreparation: (result: TaskControlRecoveryPreparationResult) => void = () => undefined;
+    api.prepareTaskRecovery = vi.fn<DesktopApi["prepareTaskRecovery"]>(() =>
+      new Promise<TaskControlRecoveryPreparationResult>((resolve) => {
+      resolvePreparation = resolve;
+      }));
+    render(<App />);
+
+    act(() => emitTaskEvent({
+      status: "failed",
+      taskControl: createTaskControlRecoveryFixture([firstDescriptor])
+    } as TaskEvent));
+    fireEvent.click(screen.getByRole("button", { name: "Prepare plan revision" }));
+
+    act(() => emitTaskEvent({
+      status: "failed",
+      taskControl: {
+        ...secondSnapshot,
+        plan: { ...secondSnapshot.plan, target: "new-target" }
+      }
+    } as TaskEvent));
+    const pet = screen.getByLabelText(/skfiy desktop pet/i);
+    pet.focus();
+
+    await act(async () => resolvePreparation({
+      state: "prepared",
+      code: "recovery-prepared",
+      message: "Prepared old recovery. No Computer Use action has run.",
+      descriptor: firstDescriptor,
+      draft: "This stale draft must never appear."
+    }));
+
+    expect(screen.getByLabelText("Computer Use task control")).toHaveTextContent("new-target");
+    expect(screen.queryByLabelText("Prepared Task Control recovery")).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: /ask skfiy/i })).not.toBeInTheDocument();
+    expect(pet).toHaveFocus();
+    expect(api.runCommand).not.toHaveBeenCalled();
+  });
+
+  it("moves recovery focus to a newer terminal execution when the old control is replaced", async () => {
+    const firstDescriptor = createTaskControlRecoveryDescriptor("revise_plan");
+    const secondDescriptor = createTaskControlRecoveryDescriptor("revise_plan", {
+      recoveryId: "task-recovery-revise-next",
+      executionId: "execution-2",
+      planId: "plan-2"
+    });
+    const api = window.skfiy as DesktopApi;
+    let resolvePreparation: (result: TaskControlRecoveryPreparationResult) => void = () => undefined;
+    api.prepareTaskRecovery = vi.fn<DesktopApi["prepareTaskRecovery"]>(() =>
+      new Promise<TaskControlRecoveryPreparationResult>((resolve) => {
+        resolvePreparation = resolve;
+      }));
+    render(<App />);
+
+    act(() => emitTaskEvent({
+      status: "failed",
+      taskControl: createTaskControlRecoveryFixture([firstDescriptor])
+    } as TaskEvent));
+    const oldRecovery = screen.getByRole("button", { name: "Prepare plan revision" });
+    oldRecovery.focus();
+    fireEvent.click(oldRecovery);
+
+    act(() => emitTaskEvent({
+      status: "failed",
+      taskControl: createTaskControlRecoveryFixture([secondDescriptor])
+    } as TaskEvent));
+
+    const currentRecovery = screen.getByRole("button", { name: "Prepare plan revision" });
+    expect(currentRecovery).not.toBe(oldRecovery);
+    await waitFor(() => expect(currentRecovery).toHaveFocus());
+    expect(api.prepareTaskRecovery).toHaveBeenCalledTimes(1);
+
+    await act(async () => resolvePreparation({
+      state: "prepared",
+      code: "recovery-prepared",
+      message: "Prepared old recovery. No Computer Use action has run.",
+      descriptor: firstDescriptor,
+      draft: "This stale draft must never appear."
+    }));
+    expect(currentRecovery).toHaveFocus();
+    expect(screen.queryByLabelText("Prepared Task Control recovery")).not.toBeInTheDocument();
+  });
+
+  it("keeps draft-only preparation visible when focus moved away from Task Control", async () => {
+    const descriptor = createTaskControlRecoveryDescriptor("revise_plan");
+    const api = window.skfiy as DesktopApi;
+    let resolvePreparation: (result: TaskControlRecoveryPreparationResult) => void = () => undefined;
+    api.prepareTaskRecovery = vi.fn<DesktopApi["prepareTaskRecovery"]>(() =>
+      new Promise<TaskControlRecoveryPreparationResult>((resolve) => {
+        resolvePreparation = resolve;
+      }));
+    render(<App />);
+
+    act(() => emitTaskEvent({
+      status: "failed",
+      taskControl: createTaskControlRecoveryFixture([descriptor])
+    } as TaskEvent));
+    fireEvent.click(screen.getByRole("button", { name: "Prepare plan revision" }));
+    const pet = screen.getByLabelText(/skfiy desktop pet/i);
+    pet.focus();
+
+    await act(async () => resolvePreparation({
+      state: "prepared",
+      code: "recovery-prepared",
+      message: "Prepared a bounded plan revision draft. No Computer Use action has run.",
+      descriptor,
+      draft: "Review this bounded recovery draft before sending it."
+    }));
+
+    expect(pet).toHaveFocus();
+    expect(screen.getByLabelText("Computer Use task control")).toHaveTextContent(
+      "No Computer Use action has run"
+    );
+    expect(screen.queryByLabelText("Prepared Task Control recovery")).not.toBeInTheDocument();
+
+    fireEvent.click(pet);
+    expect(await screen.findByLabelText("Prepared Task Control recovery")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /ask skfiy/i })).toHaveValue(
+      "Review this bounded recovery draft before sending it."
+    );
+    expect(api.runCommand).not.toHaveBeenCalled();
+  });
+
+  it("uses the main-prepared recovery draft without replaying the mutation", async () => {
+    const descriptor = createTaskControlRecoveryDescriptor("revise_plan");
+    const api = window.skfiy as DesktopApi;
+    vi.mocked(api.prepareTaskRecovery).mockResolvedValue({
+      state: "prepared",
+      code: "recovery-prepared",
+      message: "Prepared a bounded plan revision draft. No Computer Use action has run.",
+      descriptor,
+      draft: "Revise the exact failed Ghostty plan before taking any action."
+    });
     render(<App />);
 
     act(() => emitTaskEvent({
@@ -902,20 +1160,125 @@ describe("App", () => {
         outcome: "failed",
         message: "Verification did not pass.",
         replayAvailable: true,
-        recoveryActions: ["retry_verification", "revise_plan", "open_readiness"]
+        executionPlanId: descriptor.planId,
+        failureStage: descriptor.failureStage,
+        recoveryActions: [descriptor.action],
+        recoveryDescriptors: [descriptor]
       })
     } as TaskEvent));
 
-    fireEvent.click(screen.getByRole("button", { name: "Prepare verification retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Prepare plan revision" }));
 
-    expect(screen.getByRole("textbox", { name: /ask skfiy/i })).toHaveValue(
-      "Retry verification only for Ghostty (skfiy-shell). Do not repeat any mutation."
+    const composer = await screen.findByRole("textbox", { name: /ask skfiy/i });
+    expect(composer).toHaveValue(
+      "Revise the exact failed Ghostty plan before taking any action."
     );
-    expect(screen.getByRole("textbox", { name: /ask skfiy/i })).toHaveFocus();
-    expect((window.skfiy as DesktopApi).runCommand).not.toHaveBeenCalled();
+    await waitFor(() => expect(composer).toHaveFocus());
+    expect(api.prepareTaskRecovery).toHaveBeenCalledWith({
+      recoveryId: descriptor.recoveryId,
+      action: descriptor.action,
+      executionId: descriptor.executionId,
+      planId: descriptor.planId,
+      route: descriptor.route,
+      outcome: descriptor.outcome,
+      failureStage: descriptor.failureStage
+    });
+    expect(screen.getByLabelText("Prepared Task Control recovery")).toHaveTextContent(
+      "no Computer Use action has run"
+    );
+    expect(composer).toHaveAttribute("aria-describedby", "skfiy-prepared-task-recovery-note");
+    expect(screen.getByRole("button", { name: "发送给 skfiy" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "展开 Browser Context 来源" })).toBeDisabled();
+
+    fireEvent.keyDown(composer, { key: "Enter", shiftKey: false });
+    expect(api.runCommand).not.toHaveBeenCalled();
+
+    fireEvent.change(composer, {
+      target: { value: "Use these edited notes as a separate request." }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Use as new request" }));
+
+    expect(screen.queryByLabelText("Prepared Task Control recovery")).not.toBeInTheDocument();
+    expect(composer).toHaveValue("Use these edited notes as a separate request.");
+    expect(screen.getByRole("button", { name: "发送给 skfiy" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "展开 Browser Context 来源" })).toBeEnabled();
+    expect(api.runCommand).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "发送给 skfiy" }));
+    expect(api.runCommand).toHaveBeenCalledWith(
+      "Use these edited notes as a separate request.",
+      { mode: "active" }
+    );
+  });
+
+  it("keeps prepare-only recovery on the card and serializes duplicate activation", async () => {
+    const descriptor = createTaskControlRecoveryDescriptor("retry_verification");
+    const api = window.skfiy as DesktopApi;
+    let resolvePreparation: (result: TaskControlRecoveryPreparationResult) => void = () => undefined;
+    api.prepareTaskRecovery = vi.fn<DesktopApi["prepareTaskRecovery"]>(() =>
+      new Promise<TaskControlRecoveryPreparationResult>((resolve) => {
+      resolvePreparation = resolve;
+      }));
+    render(<App />);
+
+    act(() => emitTaskEvent({
+      status: "failed",
+      taskControl: createTaskControlRecoveryFixture([descriptor], { replayAvailable: true })
+    } as TaskEvent));
+
+    const recovery = screen.getByRole("button", { name: "Prepare verification retry" });
+    recovery.focus();
+    expect(recovery).toHaveFocus();
+    fireEvent.click(recovery);
+    fireEvent.click(recovery);
+
+    expect(api.prepareTaskRecovery).toHaveBeenCalledTimes(1);
+    expect(api.prepareTaskRecovery).toHaveBeenCalledWith({
+      recoveryId: descriptor.recoveryId,
+      action: descriptor.action,
+      executionId: descriptor.executionId,
+      planId: descriptor.planId,
+      route: descriptor.route,
+      outcome: descriptor.outcome,
+      failureStage: descriptor.failureStage
+    });
+    expect(recovery).toHaveAttribute("aria-disabled", "true");
+    expect(recovery).toHaveFocus();
+
+    await act(async () => resolvePreparation({
+      state: "prepared",
+      code: "recovery-prepared",
+      message: "Verification recovery is ready.",
+      descriptor
+    }));
+
+    expect(screen.getByLabelText("Computer Use task control")).toHaveTextContent(
+      "No Computer Use action has run"
+    );
+    expect(recovery).toHaveFocus();
+    expect(screen.queryByRole("textbox", { name: /ask skfiy/i })).not.toBeInTheDocument();
+    expect(api.runCommand).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open task replay" }));
+    expect(await screen.findByRole("region", { name: "本地回放" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Computer Use task control")).toHaveTextContent(
+      "Verification recovery is ready"
+    );
+
+    const nextDescriptor = createTaskControlRecoveryDescriptor("retry_verification", {
+      recoveryId: "task-recovery-verification-next",
+      executionId: "execution-2",
+      planId: "plan-2"
+    });
+    act(() => emitTaskEvent({
+      status: "failed",
+      taskControl: createTaskControlRecoveryFixture([nextDescriptor])
+    } as TaskEvent));
+    expect(screen.queryByText(/Verification recovery is ready/)).not.toBeInTheDocument();
   });
 
   it("preserves an existing composer draft when preparing Task Control recovery", async () => {
+    const descriptor = createTaskControlRecoveryDescriptor("retry_verification");
     render(<App />);
 
     fireEvent.click(screen.getByLabelText(/skfiy desktop pet/i));
@@ -930,7 +1293,10 @@ describe("App", () => {
         status: "failed",
         outcome: "failed",
         message: "Verification did not pass.",
-        recoveryActions: ["retry_verification"]
+        executionPlanId: descriptor.planId,
+        failureStage: descriptor.failureStage,
+        recoveryActions: [descriptor.action],
+        recoveryDescriptors: [descriptor]
       })
     } as TaskEvent));
 
@@ -940,10 +1306,147 @@ describe("App", () => {
     expect(preservedComposer).toHaveValue("Keep this unfinished thought.");
     await waitFor(() => expect(preservedComposer).toHaveFocus());
     expect(screen.getByText(/已有草稿，未覆盖/)).toBeInTheDocument();
+    expect((window.skfiy as DesktopApi).prepareTaskRecovery).not.toHaveBeenCalled();
     expect((window.skfiy as DesktopApi).runCommand).not.toHaveBeenCalled();
   });
 
+  it("preserves a composer draft entered while recovery preparation is pending", async () => {
+    const descriptor = createTaskControlRecoveryDescriptor("revise_plan");
+    const api = window.skfiy as DesktopApi;
+    let resolvePreparation: (result: TaskControlRecoveryPreparationResult) => void = () => undefined;
+    api.prepareTaskRecovery = vi.fn<DesktopApi["prepareTaskRecovery"]>(() =>
+      new Promise<TaskControlRecoveryPreparationResult>((resolve) => {
+        resolvePreparation = resolve;
+      }));
+    render(<App />);
+
+    fireEvent.click(screen.getByLabelText(/skfiy desktop pet/i));
+    act(() => emitTaskEvent({
+      status: "idle",
+      message: "Execution did not finish.",
+      taskControl: createTaskControlRecoveryFixture([descriptor])
+    } as TaskEvent));
+
+    const composer = screen.getByRole("textbox", { name: /ask skfiy/i });
+    fireEvent.click(screen.getByRole("button", { name: "Prepare plan revision" }));
+    fireEvent.change(composer, {
+      target: { value: "Keep the draft I wrote while recovery was loading." }
+    });
+    composer.focus();
+
+    await act(async () => resolvePreparation({
+      state: "prepared",
+      code: "recovery-prepared",
+      message: "Prepared a bounded plan revision draft. No Computer Use action has run.",
+      descriptor,
+      draft: "This generated recovery draft must not overwrite user text."
+    }));
+
+    const currentComposer = screen.getByRole("textbox", { name: /ask skfiy/i });
+    expect(currentComposer).toHaveValue("Keep the draft I wrote while recovery was loading.");
+    expect(currentComposer).toHaveFocus();
+    expect(screen.queryByLabelText("Prepared Task Control recovery")).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Composer changed while recovery was being prepared"
+    );
+    expect(api.runCommand).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      label: "clears an unedited generated draft",
+      editedDraft: undefined,
+      expectedDraft: ""
+    },
+    {
+      label: "preserves edited notes",
+      editedDraft: "Keep these notes after clearing the recovery binding.",
+      expectedDraft: "Keep these notes after clearing the recovery binding."
+    }
+  ])("$label when explicitly clearing prepared recovery", async ({ editedDraft, expectedDraft }) => {
+    const descriptor = createTaskControlRecoveryDescriptor("revise_plan");
+    const api = window.skfiy as DesktopApi;
+    vi.mocked(api.prepareTaskRecovery).mockResolvedValue({
+      state: "prepared",
+      code: "recovery-prepared",
+      message: "Prepared a plan revision. No Computer Use action has run.",
+      descriptor,
+      draft: "Generated recovery draft."
+    });
+    render(<App />);
+
+    act(() => emitTaskEvent({
+      status: "failed",
+      taskControl: createTaskControlRecoveryFixture([descriptor])
+    } as TaskEvent));
+    fireEvent.click(screen.getByRole("button", { name: "Prepare plan revision" }));
+
+    const composer = await screen.findByRole("textbox", { name: /ask skfiy/i });
+    if (editedDraft) {
+      fireEvent.change(composer, { target: { value: editedDraft } });
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Clear prepared recovery" }));
+
+    expect(screen.queryByLabelText("Prepared Task Control recovery")).not.toBeInTheDocument();
+    expect(composer).toHaveValue(expectedDraft);
+    expect(api.runCommand).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      label: "clears generated text",
+      editedDraft: undefined,
+      expectedDraft: ""
+    },
+    {
+      label: "preserves edited text",
+      editedDraft: "Keep my notes when the execution binding changes.",
+      expectedDraft: "Keep my notes when the execution binding changes."
+    }
+  ])("invalidates prepared recovery on a new execution and $label", async ({
+    editedDraft,
+    expectedDraft
+  }) => {
+    const firstDescriptor = createTaskControlRecoveryDescriptor("revise_plan");
+    const secondDescriptor = createTaskControlRecoveryDescriptor("revise_plan", {
+      recoveryId: "task-recovery-revise-next",
+      executionId: "execution-2",
+      planId: "plan-2"
+    });
+    const api = window.skfiy as DesktopApi;
+    vi.mocked(api.prepareTaskRecovery).mockResolvedValue({
+      state: "prepared",
+      code: "recovery-prepared",
+      message: "Prepared a plan revision. No Computer Use action has run.",
+      descriptor: firstDescriptor,
+      draft: "Generated recovery draft."
+    });
+    render(<App />);
+
+    act(() => emitTaskEvent({
+      status: "failed",
+      taskControl: createTaskControlRecoveryFixture([firstDescriptor])
+    } as TaskEvent));
+    fireEvent.click(screen.getByRole("button", { name: "Prepare plan revision" }));
+    const composer = await screen.findByRole("textbox", { name: /ask skfiy/i });
+    if (editedDraft) fireEvent.change(composer, { target: { value: editedDraft } });
+
+    act(() => emitTaskEvent({
+      status: "failed",
+      taskControl: createTaskControlRecoveryFixture([secondDescriptor])
+    } as TaskEvent));
+    fireEvent.click(screen.getByLabelText(/skfiy desktop pet/i));
+
+    expect(screen.queryByLabelText("Prepared Task Control recovery")).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /ask skfiy/i })).toHaveValue(expectedDraft);
+    expect(api.runCommand).not.toHaveBeenCalled();
+  });
+
   it("focuses readiness details from the Task Control recovery action", async () => {
+    const descriptor = createTaskControlRecoveryDescriptor("open_readiness", {
+      outcome: "blocked",
+      failureStage: "preflight"
+    });
     render(<App />);
 
     act(() => emitTaskEvent({
@@ -952,7 +1455,10 @@ describe("App", () => {
         phase: "terminal",
         status: "blocked",
         outcome: "blocked",
-        recoveryActions: ["open_readiness"]
+        executionPlanId: descriptor.planId,
+        failureStage: descriptor.failureStage,
+        recoveryActions: [descriptor.action],
+        recoveryDescriptors: [descriptor]
       })
     } as TaskEvent));
 
@@ -961,10 +1467,15 @@ describe("App", () => {
     const readiness = await screen.findByLabelText("首次运行就绪检查");
     await waitFor(() => expect(readiness).toHaveFocus());
     expect(readiness).toHaveAttribute("tabindex", "-1");
+    expect((window.skfiy as DesktopApi).prepareTaskRecovery).not.toHaveBeenCalled();
   });
 
   it("does not apply a delayed readiness focus after the user moves elsewhere", async () => {
     const api = window.skfiy as DesktopApi;
+    const descriptor = createTaskControlRecoveryDescriptor("open_readiness", {
+      outcome: "blocked",
+      failureStage: "preflight"
+    });
     let resolveReadiness: (
       snapshot: ReturnType<typeof createFirstRunReadinessSnapshot>
     ) => void = () => undefined;
@@ -981,7 +1492,10 @@ describe("App", () => {
         phase: "terminal",
         status: "blocked",
         outcome: "blocked",
-        recoveryActions: ["open_readiness"]
+        executionPlanId: descriptor.planId,
+        failureStage: descriptor.failureStage,
+        recoveryActions: [descriptor.action],
+        recoveryDescriptors: [descriptor]
       })
     } as TaskEvent));
     fireEvent.click(screen.getByRole("button", { name: "Open readiness details" }));
@@ -1018,6 +1532,72 @@ describe("App", () => {
     await waitFor(() => expect(replay).toHaveFocus());
     expect(replay).toHaveAttribute("tabindex", "-1");
     expect((window.skfiy as DesktopApi).getTurnReplay).toHaveBeenCalled();
+  });
+
+  it("preserves prepared recovery source and draft through navigation, pet clicks, and drag", async () => {
+    const revise = createTaskControlRecoveryDescriptor("revise_plan", {
+      failureStage: "observation"
+    });
+    const readiness = createTaskControlRecoveryDescriptor("open_readiness", {
+      failureStage: "observation"
+    });
+    const snapshot = createTaskControlRecoveryFixture([revise, readiness], {
+      replayAvailable: true,
+      message: "Observation failed for preserved-target."
+    });
+    snapshot.plan = { ...snapshot.plan, target: "preserved-target" };
+    const api = window.skfiy as DesktopApi;
+    vi.mocked(api.prepareTaskRecovery).mockResolvedValue({
+      state: "prepared",
+      code: "recovery-prepared",
+      message: "Prepared a plan revision. No Computer Use action has run.",
+      descriptor: revise,
+      draft: "Prepared draft that must survive panel navigation."
+    });
+    render(<App />);
+
+    act(() => emitTaskEvent({ status: "failed", taskControl: snapshot } as TaskEvent));
+    fireEvent.click(screen.getByRole("button", { name: "Prepare plan revision" }));
+    expect(await screen.findByRole("textbox", { name: /ask skfiy/i })).toHaveValue(
+      "Prepared draft that must survive panel navigation."
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Open readiness details" }));
+    expect(await screen.findByLabelText("首次运行就绪检查")).toBeInTheDocument();
+    expect(screen.getByLabelText("Computer Use task control")).toHaveTextContent(
+      "preserved-target"
+    );
+
+    const pet = screen.getByLabelText(/skfiy desktop pet/i);
+    fireEvent.click(pet);
+    expect(await screen.findByLabelText("Prepared Task Control recovery")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /ask skfiy/i })).toHaveValue(
+      "Prepared draft that must survive panel navigation."
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Open task replay" }));
+    expect(await screen.findByRole("region", { name: "本地回放" })).toBeInTheDocument();
+    fireEvent.click(pet);
+    expect(await screen.findByLabelText("Prepared Task Control recovery")).toBeInTheDocument();
+
+    fireEvent.pointerDown(pet, { button: 0, pointerId: 44, screenX: 100, screenY: 100 });
+    fireEvent.pointerMove(pet, { pointerId: 44, screenX: 112, screenY: 112 });
+    fireEvent.pointerUp(pet, { pointerId: 44, screenX: 112, screenY: 112 });
+    expect(screen.queryByLabelText("Prepared Task Control recovery")).not.toBeInTheDocument();
+
+    fireEvent.click(pet);
+    expect(screen.queryByLabelText("Prepared Task Control recovery")).not.toBeInTheDocument();
+    fireEvent.click(pet);
+
+    expect(await screen.findByLabelText("Prepared Task Control recovery")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /ask skfiy/i })).toHaveValue(
+      "Prepared draft that must survive panel navigation."
+    );
+    expect(screen.getByLabelText("Computer Use task control")).toHaveTextContent(
+      "preserved-target"
+    );
+    expect(screen.getByRole("button", { name: "Open task replay" })).toBeInTheDocument();
+    expect(api.runCommand).not.toHaveBeenCalled();
   });
 
   it("starts as a provider-neutral pet overlay with controls tucked away", () => {

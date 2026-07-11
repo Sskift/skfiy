@@ -507,24 +507,6 @@ function readTaskControlTerminalSummary(snapshot: TaskControlSnapshot): string {
   return "No external mutation was recorded before this task ended.";
 }
 
-export function createTaskControlRecoveryDraft(
-  snapshot: TaskControlSnapshot,
-  action: Exclude<TaskControlRecoveryAction, "open_readiness">
-): string {
-  const target = sanitizeTaskControlText(snapshot.plan.target);
-  const app = sanitizeTaskControlText(snapshot.plan.appName);
-
-  if (action === "retry_observation") {
-    return `Retry observation only for ${app} (${target}). Do not repeat any mutation.`;
-  }
-
-  if (action === "retry_verification") {
-    return `Retry verification only for ${app} (${target}). Do not repeat any mutation.`;
-  }
-
-  return `Revise the Computer Use plan for ${app} (${target}) before taking any action.`;
-}
-
 function sanitizeTaskControlText(value: string): string {
   return value
     .replace(/\b(token|password|secret|api[_-]?key)=([^\s&]+)/giu, "$1=[redacted]")

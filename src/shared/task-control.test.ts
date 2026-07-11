@@ -2,9 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import {
   TASK_CONTROL_SCHEMA_VERSION,
+  cloneTaskControlSnapshot,
+  createTaskControlRecoveryRequest,
   isComputerUsePlanPreview,
+  isTaskControlRecoveryDescriptor,
+  isTaskControlRecoveryPreparationResult,
+  isTaskControlRecoveryRequest,
   isTaskControlSnapshot,
   type ComputerUsePlanPreview,
+  type TaskControlRecoveryDescriptor,
   type TaskControlSnapshot
 } from "./task-control.js";
 
@@ -185,7 +191,113 @@ describe("task control contract", () => {
       extra: true
     })).toBe(false);
   });
+
+  it("accepts execution-bound recovery descriptors while retaining legacy action projection", () => {
+    const descriptor = createRecoveryDescriptor();
+    const snapshot = createSnapshot({
+      plan: { ...createPlan(), route: "finder" },
+      phase: "terminal",
+      status: "failed",
+      outcome: "failed",
+      executionPlanId: descriptor.planId,
+      failureStage: "verification",
+      replayAvailable: true,
+      recoveryActions: [descriptor.action],
+      recoveryDescriptors: [descriptor]
+    });
+
+    expect(isTaskControlRecoveryDescriptor(descriptor)).toBe(true);
+    expect(isTaskControlSnapshot(snapshot)).toBe(true);
+    const cloned = cloneTaskControlSnapshot(snapshot);
+    expect(cloned).toEqual(snapshot);
+    cloned.recoveryDescriptors![0]!.planId = "mutated";
+    expect(snapshot.recoveryDescriptors![0]!.planId).toBe("plan-1:finder-derived");
+  });
+
+  it.each([
+    ["executionId", "other-execution"],
+    ["planId", "other-plan"],
+    ["route", "chrome"],
+    ["outcome", "blocked"],
+    ["failureStage", "observation"]
+  ] as const)("rejects recovery descriptor with mismatched %s", (key, value) => {
+    const descriptor = { ...createRecoveryDescriptor(), [key]: value };
+
+    expect(isTaskControlSnapshot(createSnapshot({
+      plan: { ...createPlan(), route: "finder" },
+      phase: "terminal",
+      status: "failed",
+      outcome: "failed",
+      executionPlanId: "plan-1:finder-derived",
+      failureStage: "verification",
+      replayAvailable: true,
+      recoveryActions: ["retry_verification"],
+      recoveryDescriptors: [descriptor as TaskControlRecoveryDescriptor]
+    }))).toBe(false);
+  });
+
+  it("rejects action/mode mismatches and descriptor/action projection drift", () => {
+    expect(isTaskControlRecoveryDescriptor({
+      ...createRecoveryDescriptor(),
+      mode: "navigation"
+    })).toBe(false);
+    expect(isTaskControlSnapshot(createSnapshot({
+      plan: { ...createPlan(), route: "finder" },
+      phase: "terminal",
+      status: "failed",
+      outcome: "failed",
+      executionPlanId: "plan-1:finder-derived",
+      failureStage: "verification",
+      replayAvailable: true,
+      recoveryActions: ["revise_plan"],
+      recoveryDescriptors: [createRecoveryDescriptor()]
+    }))).toBe(false);
+  });
+
+  it("validates strict bound requests and typed prepare-only results", () => {
+    const descriptor = createRecoveryDescriptor();
+    const request = createTaskControlRecoveryRequest(descriptor);
+    const result = {
+      state: "prepared",
+      code: "recovery-prepared",
+      message: "Prepared a read-only verification recovery. No Computer Use action has run.",
+      descriptor
+    } as const;
+
+    expect(isTaskControlRecoveryRequest(request)).toBe(true);
+    expect(isTaskControlRecoveryRequest({ ...request, planId: "stale-plan" })).toBe(true);
+    expect(isTaskControlRecoveryRequest({ ...request, extra: true })).toBe(false);
+    expect(isTaskControlRecoveryPreparationResult(result)).toBe(true);
+    expect(isTaskControlRecoveryPreparationResult({
+      ...result,
+      state: "rejected",
+      code: "recovery-stale-execution"
+    })).toBe(false);
+    expect(isTaskControlRecoveryPreparationResult({
+      state: "rejected",
+      code: "recovery-stale-execution",
+      message: "The recovery request is stale."
+    })).toBe(true);
+    expect(isTaskControlRecoveryPreparationResult({
+      state: "rejected",
+      code: "recovery-invalid-response",
+      message: "The recovery response was invalid."
+    })).toBe(true);
+  });
 });
+
+function createRecoveryDescriptor(): TaskControlRecoveryDescriptor {
+  return {
+    recoveryId: "task-recovery-verification-1",
+    action: "retry_verification",
+    mode: "prepare_only",
+    executionId: "execution-1",
+    planId: "plan-1:finder-derived",
+    route: "finder",
+    outcome: "failed",
+    failureStage: "verification"
+  };
+}
 
 function createPlan(): ComputerUsePlanPreview {
   return {

@@ -226,11 +226,13 @@ import {
   createTaskControlExecutionId,
   createTaskControlStopMessage,
   decorateTaskEventWithTaskControl,
+  readComputerUseTaskFailureStage,
   readComputerUseTaskSideEffectState,
   startComputerUseTaskControl
 } from "./main-task-control.js";
 import { runClaimedTaskApprovalContinuation } from "./main-task-approval-resolution.js";
 import { createTaskControlStore } from "./task-control-store.js";
+import { createTaskRecoveryRegistry } from "./task-recovery-registry.js";
 import { createStopTaskEventDecision } from "./main-stop-task.js";
 import { createSmokeAssistantAgentTaskTurn } from "./main-smoke-assistant-turn.js";
 import {
@@ -242,6 +244,7 @@ import {
 } from "./task-event-view.js";
 import type {
   TaskControlApproval,
+  TaskControlFailureStage,
   TaskControlSideEffectState,
   TaskControlSnapshot
 } from "../shared/task-control.js";
@@ -335,7 +338,10 @@ const turnReplayStore = createTurnReplayStore({
     persistRuntimeSnapshot(replay);
   }
 });
-const taskControlStore = createTaskControlStore();
+const taskRecoveryRegistry = createTaskRecoveryRegistry();
+const taskControlStore = createTaskControlStore({
+  onChanged: (snapshot) => taskRecoveryRegistry.sync(snapshot)
+});
 const automationMonitorManager = createAutomationMonitorManager({
   store: createAutomationMonitorStore({
     filePath: createAutomationMonitorStatePath(os.homedir()),
@@ -598,11 +604,13 @@ function emitTaskControlTurnReplayTaskEvent(
   {
     executionId,
     sideEffectState,
-    approval
+    approval,
+    failureStage
   }: {
     executionId: string;
     sideEffectState?: TaskControlSideEffectState;
     approval?: TaskControlApproval;
+    failureStage?: TaskControlFailureStage;
   }
 ): TaskControlSnapshot {
   const snapshot = advanceComputerUseTaskControl({
@@ -610,7 +618,8 @@ function emitTaskControlTurnReplayTaskEvent(
     executionId,
     event,
     sideEffectState,
-    approval
+    approval,
+    failureStage
   });
   emitTurnReplayTaskEvent(window, decorateTaskEventWithTaskControl(event, snapshot));
   return snapshot;
@@ -621,12 +630,14 @@ function emitTaskControlEventForTool(
   event: TaskEvent,
   toolIdentity: AssistantComputerUseToolIdentity,
   sideEffectState?: TaskControlSideEffectState,
-  approval?: TaskControlApproval
+  approval?: TaskControlApproval,
+  failureStage?: TaskControlFailureStage
 ): TaskControlSnapshot {
   return emitTaskControlTurnReplayTaskEvent(window, event, {
     executionId: createTaskControlExecutionId(toolIdentity),
     ...(sideEffectState ? { sideEffectState } : {}),
-    ...(approval ? { approval } : {})
+    ...(approval ? { approval } : {}),
+    ...(failureStage ? { failureStage } : {})
   });
 }
 
@@ -1014,6 +1025,7 @@ function dispatchComputerUseTaskEvent({
       } : {})
     }
   );
+  const failureStage = readComputerUseTaskFailureStage(taskEvent);
 
   if (dispatch.toolResult) {
     completeComputerUseToolCall(toolIdentity, dispatch.toolResult);
@@ -1022,7 +1034,8 @@ function dispatchComputerUseTaskEvent({
       dispatch.taskStatus,
       toolIdentity,
       sideEffectState,
-      approvalContext
+      approvalContext,
+      failureStage
     );
     return;
   }
@@ -1032,7 +1045,8 @@ function dispatchComputerUseTaskEvent({
     dispatch.taskStatus,
     toolIdentity,
     sideEffectState,
-    approvalContext
+    approvalContext,
+    failureStage
   );
 }
 
@@ -1236,7 +1250,7 @@ function finishClaimedApprovalFailure({
     command: approval.command,
     message,
     route: approval.route
-  }), { executionId });
+  }), { executionId, failureStage: "preflight" });
 }
 
 async function readComputerUseExecutionReadiness({
@@ -1577,7 +1591,14 @@ async function continueComputerUseTask({
     if (chromeHostPolicyPreflight.kind === "blocked" || chromeHostPolicyPreflight.kind === "failed") {
       clearPendingComputerUseTask();
       completeComputerUseToolCall(toolIdentity, chromeHostPolicyPreflight.toolResult);
-      emitTaskControlEventForTool(window, chromeHostPolicyPreflight.taskEvent, toolIdentity);
+      emitTaskControlEventForTool(
+        window,
+        chromeHostPolicyPreflight.taskEvent,
+        toolIdentity,
+        undefined,
+        undefined,
+        "preflight"
+      );
       return;
     }
 
@@ -2172,6 +2193,10 @@ ipcMain.handle("skfiy:deny-task", async (event, value: unknown) => {
   emitTaskControlTurnReplayTaskEvent(window, denialEvent, {
     executionId: taskControl.executionId
   });
+});
+
+ipcMain.handle("skfiy:prepare-task-recovery", (_event, value: unknown) => {
+  return taskRecoveryRegistry.prepare(value, taskControlStore.read());
 });
 
 ipcMain.handle("skfiy:take-screenshot", async (event) => {

@@ -1,6 +1,7 @@
 import {
   TASK_CONTROL_SCHEMA_VERSION,
   cloneTaskControlApproval,
+  cloneTaskControlRecoveryDescriptor,
   cloneTaskControlSnapshot,
   isComputerUsePlanPreview,
   isTaskControlSnapshot,
@@ -9,7 +10,9 @@ import {
   type TaskControlApproval,
   type TaskControlOutcome,
   type TaskControlPhase,
+  type TaskControlFailureStage,
   type TaskControlRecoveryAction,
+  type TaskControlRecoveryDescriptor,
   type TaskControlSideEffectState,
   type TaskControlSnapshot
 } from "../shared/task-control.js";
@@ -67,6 +70,9 @@ export interface FinishTaskControlInput {
   message: string;
   sideEffectState?: TaskControlSideEffectState;
   replayAvailable?: boolean;
+  failureStage?: TaskControlFailureStage;
+  recoveryDescriptors?: TaskControlRecoveryDescriptor[];
+  /** Compatibility-only input for legacy terminal snapshots. */
   recoveryActions?: TaskControlRecoveryAction[];
 }
 
@@ -123,13 +129,15 @@ export function createTaskControlStore(options: TaskControlStoreOptions = {}) {
       return requireCommittedSnapshot(commit({
         schemaVersion: TASK_CONTROL_SCHEMA_VERSION,
         executionId: input.executionId,
+        executionPlanId: input.plan.planId,
         phase: "waiting",
         status: "waiting",
         message: input.message,
         plan: input.plan,
         sideEffectState: "none",
         replayAvailable: false,
-        recoveryActions: []
+        recoveryActions: [],
+        recoveryDescriptors: []
       }));
     },
 
@@ -155,7 +163,9 @@ export function createTaskControlStore(options: TaskControlStoreOptions = {}) {
       return requireCommittedSnapshot(commit({
         ...current,
         message: input.message,
-        plan: input.plan
+        plan: input.plan,
+        executionPlanId: input.plan.planId,
+        recoveryDescriptors: []
       }));
     },
 
@@ -200,12 +210,16 @@ export function createTaskControlStore(options: TaskControlStoreOptions = {}) {
 
       return requireCommittedSnapshot(commit({
         ...current,
+        executionPlanId: input.approval?.planId
+          ?? current.executionPlanId
+          ?? current.plan.planId,
         phase: input.phase,
         status: readTaskControlStatusForPhase(input.phase),
         message: input.message,
         sideEffectState,
         replayAvailable,
         recoveryActions: [],
+        recoveryDescriptors: [],
         approval: input.approval ? cloneTaskControlApproval(input.approval) : undefined
       }));
     },
@@ -223,15 +237,24 @@ export function createTaskControlStore(options: TaskControlStoreOptions = {}) {
       assertSideEffectMonotonic(current.sideEffectState, sideEffectState);
       const replayAvailable = input.replayAvailable ?? current.replayAvailable;
       assertReplayMonotonic(current.replayAvailable, replayAvailable);
+      const recoveryDescriptors = input.recoveryDescriptors?.map(
+        cloneTaskControlRecoveryDescriptor
+      );
+      const recoveryActions = recoveryDescriptors
+        ? recoveryDescriptors.map((descriptor) => descriptor.action)
+        : [...(input.recoveryActions ?? [])];
 
       return requireCommittedSnapshot(commit({
         ...current,
+        executionPlanId: current.executionPlanId ?? current.plan.planId,
         phase: "terminal",
         status: input.outcome,
         message: input.message,
         sideEffectState,
         replayAvailable,
-        recoveryActions: [...(input.recoveryActions ?? [])],
+        recoveryActions,
+        recoveryDescriptors,
+        failureStage: input.failureStage,
         approval: undefined,
         outcome: input.outcome
       }));

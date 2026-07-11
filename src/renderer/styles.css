@@ -483,6 +483,12 @@ textarea:focus-visible,
   background: rgba(142, 232, 255, 0.08);
 }
 
+.browser-context-source-summary button:disabled {
+  color: rgba(238, 247, 255, 0.32);
+  background: transparent;
+  cursor: default;
+}
+
 .browser-context-source[data-ready="true"] .browser-context-source-summary span {
   color: #8de6b0;
 }
@@ -913,6 +919,45 @@ textarea:focus-visible,
   color: rgba(238, 247, 255, 0.68);
   font-size: 9px;
   font-weight: 650;
+}
+
+.prepared-task-recovery {
+  display: grid;
+  gap: 5px;
+  padding: 7px;
+  border: 1px solid rgba(255, 194, 120, 0.3);
+  border-radius: 7px;
+  background: rgba(69, 45, 18, 0.42);
+}
+
+.prepared-task-recovery > strong {
+  color: #ffd79b;
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.prepared-task-recovery > p {
+  color: rgba(255, 239, 215, 0.72);
+  font-size: 9px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.prepared-task-recovery > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.prepared-task-recovery button {
+  min-height: 26px;
+  padding: 0 7px;
+  border: 1px solid rgba(255, 215, 155, 0.26);
+  border-radius: 6px;
+  color: #fff1d9;
+  background: rgba(80, 52, 20, 0.72);
+  font-size: 9px;
+  font-weight: 750;
 }
 
 .assistant-input-panel textarea {
@@ -1399,6 +1444,21 @@ textarea:focus-visible,
   font-weight: 650 !important;
 }
 
+.task-control-recovery-feedback,
+.task-control-recovery-unavailable {
+  padding: 5px 6px;
+  border-radius: 6px;
+  color: rgba(238, 247, 255, 0.72) !important;
+  background: rgba(238, 247, 255, 0.05);
+  font-size: 9px !important;
+  font-weight: 650 !important;
+  line-height: 1.35 !important;
+}
+
+.task-control-recovery-unavailable {
+  color: rgba(255, 215, 155, 0.72) !important;
+}
+
 .task-control-actions,
 .task-control-recovery > div {
   display: flex;
@@ -1423,6 +1483,11 @@ textarea:focus-visible,
 }
 
 .task-control-actions button:disabled {
+  color: rgba(238, 247, 255, 0.48);
+  cursor: wait;
+}
+
+.task-control-recovery button[aria-disabled="true"] {
   color: rgba(238, 247, 255, 0.48);
   cursor: wait;
 }

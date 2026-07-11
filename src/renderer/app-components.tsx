@@ -54,9 +54,10 @@ import type {
 } from "./app-types";
 import type { FirstRunReadinessStepId } from "../shared/first-run-readiness";
 import type {
-  TaskControlRecoveryAction,
+  TaskControlRecoveryDescriptor,
   TaskControlSnapshot
 } from "../shared/task-control";
+import { readAuthoritativeTaskControlRecoveryDescriptors } from "./app-task-control-recovery";
 
 const FIRST_RUN_STEP_COPY: Record<FirstRunReadinessStepId, string> = {
   "background-agent": "Background Agent",
@@ -225,6 +226,7 @@ export function BrowserContextSourceControl({
           type="button"
           aria-expanded={expanded}
           aria-label={expanded ? "收起 Browser Context 来源" : "展开 Browser Context 来源"}
+          disabled={interactionDisabled}
           onClick={onToggleExpanded}
         >
           {expanded
@@ -604,6 +606,8 @@ export function TaskControlCard({
   onOpenReplay,
   onRecover,
   onStop,
+  recoveryFeedback,
+  recoveryPreparationPending = false,
   snapshot,
   stopPending
 }: {
@@ -613,13 +617,16 @@ export function TaskControlCard({
   onApprove: (input: TaskApprovalDecisionInput) => void;
   onDeny: (input: TaskApprovalDecisionInput) => void;
   onOpenReplay: () => void;
-  onRecover: (action: TaskControlRecoveryAction) => void;
+  onRecover: (descriptor: TaskControlRecoveryDescriptor) => void;
   onStop: () => void;
+  recoveryFeedback?: string;
+  recoveryPreparationPending?: boolean;
   snapshot: TaskControlSnapshot;
   stopPending: boolean;
 }) {
   const headingId = useId();
   const view = getTaskControlCardViewModel(snapshot);
+  const recoveryDescriptors = readAuthoritativeTaskControlRecoveryDescriptors(snapshot);
   const approvalInput = snapshot.approval ? {
     executionId: snapshot.executionId,
     planId: snapshot.approval.planId
@@ -693,6 +700,11 @@ export function TaskControlCard({
       ) : null}
 
       {actionError ? <p className="task-control-error" role="alert">{actionError}</p> : null}
+      {recoveryFeedback ? (
+        <p className="task-control-recovery-feedback" role="status" aria-live="polite">
+          {recoveryFeedback}
+        </p>
+      ) : null}
 
       <div
         className="task-control-actions"
@@ -750,27 +762,48 @@ export function TaskControlCard({
         ) : null}
       </div>
 
-      {snapshot.recoveryActions.length > 0 ? (
+      {recoveryDescriptors.length > 0 ? (
         <div
           className="task-control-recovery"
+          aria-busy={recoveryPreparationPending ? "true" : undefined}
           aria-label="Task recovery actions"
           role="group"
         >
           <strong>Recovery</strong>
           <div>
-            {snapshot.recoveryActions.map((action, index) => (
+            {recoveryDescriptors.map((descriptor, index) => (
               <button
                 type="button"
-                aria-label={TASK_CONTROL_RECOVERY_LABELS[action]}
+                aria-disabled={recoveryPreparationPending ? "true" : undefined}
+                aria-label={TASK_CONTROL_RECOVERY_LABELS[descriptor.action]}
                 data-task-control-primary-recovery={index === 0 ? "true" : undefined}
-                key={action}
-                onClick={() => onRecover(action)}
+                key={descriptor.recoveryId}
+                onClick={() => {
+                  if (!recoveryPreparationPending) onRecover(descriptor);
+                }}
+                onKeyDown={(event) => {
+                  if (
+                    recoveryPreparationPending
+                    && (event.key === "Enter" || event.key === " ")
+                  ) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                  }
+                }}
               >
-                {TASK_CONTROL_RECOVERY_LABELS[action]}
+                {TASK_CONTROL_RECOVERY_LABELS[descriptor.action]}
               </button>
             ))}
           </div>
         </div>
+      ) : snapshot.recoveryActions.length > 0 ? (
+        <p
+          className="task-control-recovery-unavailable"
+          aria-label="Task recovery unavailable"
+          role="note"
+        >
+          Task recovery is unavailable because authoritative recovery details are missing.
+        </p>
       ) : null}
     </section>
   );

@@ -489,11 +489,12 @@ async function collectTaskControlContract() {
     "dist/shared/task-control.js",
     "dist/main/task-control-store.js",
     "dist/main/main-task-control.js",
+    "dist/main/task-recovery-registry.js",
     "dist/main/computer-use/turn-replay-store.js"
   ];
-  const productPath = "dist Task Control modules -> no-window lifecycle and replay contract";
+  const productPath = "dist Task Control modules -> no-window lifecycle, recovery preparation, and replay contract";
   const [
-    { isTaskControlSnapshot },
+    { createTaskControlRecoveryRequest, isTaskControlSnapshot },
     { createTaskControlStore },
     {
       advanceComputerUseTaskControl,
@@ -502,6 +503,7 @@ async function collectTaskControlContract() {
       decorateTaskEventWithTaskControl,
       startComputerUseTaskControl
     },
+    { createTaskRecoveryRegistry },
     { createTurnReplayStore }
   ] = await Promise.all(modules.map((modulePath) =>
     import(pathToFileURL(path.join(ROOT_DIR, modulePath)).href)
@@ -608,6 +610,7 @@ async function collectTaskControlContract() {
   const terminalOutcomeCases = [
     {
       expected: "app_policy_denied",
+      failureStage: "preflight",
       event: {
         status: "blocked",
         message: "App policy denied this route.",
@@ -616,6 +619,7 @@ async function collectTaskControlContract() {
     },
     {
       expected: "user_denied",
+      failureStage: "approval",
       event: {
         status: "denied",
         message: "The user denied this plan.",
@@ -624,18 +628,22 @@ async function collectTaskControlContract() {
     },
     {
       expected: "blocked",
+      failureStage: "preflight",
       event: { status: "blocked", message: "The route is blocked." }
     },
     {
       expected: "confirmation_required",
+      failureStage: "verification",
       event: { status: "needs_confirmation", message: "Verification needs confirmation." }
     },
     {
       expected: "failed",
-      event: { status: "failed", message: "Verification failed." }
+      failureStage: "observation",
+      event: { status: "failed", message: "Observation failed." }
     },
     {
       expected: "cancelled",
+      failureStage: "execution",
       event: { status: "cancelled", message: "Task cancelled before dispatch." }
     },
     {
@@ -643,7 +651,11 @@ async function collectTaskControlContract() {
       event: { status: "completed", message: "Task completed." }
     }
   ];
-  const terminalOutcomes = terminalOutcomeCases.map(({ event, expected }, index) => {
+  const terminalOutcomes = terminalOutcomeCases.map(({
+    event,
+    expected,
+    failureStage
+  }, index) => {
     const identity = {
       turnId: `cli-task-control-outcome-${index}`,
       toolCallId: `tool-outcome-${index}`
@@ -658,14 +670,116 @@ async function collectTaskControlContract() {
     const snapshot = requireStrictSnapshot(advanceComputerUseTaskControl({
       store,
       executionId: createTaskControlExecutionId(identity),
-      event
+      event,
+      ...(failureStage ? { failureStage } : {})
     }));
+    const recoveryDescriptors = snapshot.recoveryDescriptors ?? [];
     return {
       outcome: snapshot.outcome ?? expected,
       status: snapshot.status,
-      recoveryActions: [...snapshot.recoveryActions]
+      failureStage: snapshot.failureStage ?? null,
+      recoveryActions: [...snapshot.recoveryActions],
+      recoveryModes: recoveryDescriptors.map((descriptor) => descriptor.mode),
+      descriptorsAuthoritative: snapshot.recoveryDescriptors !== undefined,
+      bindingsExact: recoveryDescriptors.every((descriptor) =>
+        descriptor.executionId === snapshot.executionId
+        && descriptor.planId === snapshot.executionPlanId
+        && descriptor.route === snapshot.plan.route
+        && descriptor.outcome === snapshot.outcome
+        && descriptor.failureStage === snapshot.failureStage
+      )
     };
   });
+
+  const recoveryRegistry = createTaskRecoveryRegistry();
+  const recoveryIdentity = {
+    turnId: "cli-task-control-recovery",
+    toolCallId: "tool-recovery"
+  };
+  const recoveryStore = createTaskControlStore({
+    onChanged: (snapshot) => recoveryRegistry.sync(snapshot)
+  });
+  const recoveryPlan = createPlan({
+    planId: "cli-task-control-recovery-plan",
+    target: rawTarget
+  });
+  requireStrictSnapshot(startComputerUseTaskControl({
+    store: recoveryStore,
+    identity: recoveryIdentity,
+    message: "Plan ready for recovery preparation validation.",
+    plan: recoveryPlan
+  }));
+  const recoveryTerminal = requireStrictSnapshot(advanceComputerUseTaskControl({
+    store: recoveryStore,
+    executionId: createTaskControlExecutionId(recoveryIdentity),
+    event: { status: "failed", message: "Bounded observation failed." },
+    failureStage: "observation"
+  }));
+  const retryDescriptor = recoveryTerminal.recoveryDescriptors?.find(
+    (descriptor) => descriptor.action === "retry_observation"
+  );
+  const revisionDescriptor = recoveryTerminal.recoveryDescriptors?.find(
+    (descriptor) => descriptor.action === "revise_plan"
+  );
+  const retryRequest = retryDescriptor
+    ? createTaskControlRecoveryRequest(retryDescriptor)
+    : null;
+  const firstRetryPreparation = retryRequest
+    ? recoveryRegistry.prepare(retryRequest, recoveryStore.read())
+    : null;
+  const secondRetryPreparation = retryRequest
+    ? recoveryRegistry.prepare(retryRequest, recoveryStore.read())
+    : null;
+  const mismatchedPreparation = retryRequest
+    ? recoveryRegistry.prepare({ ...retryRequest, planId: "mismatched-plan" }, recoveryStore.read())
+    : null;
+  const revisionPreparation = revisionDescriptor
+    ? recoveryRegistry.prepare(
+      createTaskControlRecoveryRequest(revisionDescriptor),
+      recoveryStore.read()
+    )
+    : null;
+  const revisionDraft = revisionPreparation?.state === "prepared"
+    ? revisionPreparation.draft
+    : undefined;
+  const registrySurface = Object.keys(recoveryRegistry).sort();
+
+  requireStrictSnapshot(startComputerUseTaskControl({
+    store: recoveryStore,
+    identity: {
+      turnId: "cli-task-control-recovery-next",
+      toolCallId: "tool-recovery-next"
+    },
+    message: "New execution invalidates old recovery preparation.",
+    plan: createPlan({ planId: "cli-task-control-recovery-next-plan" })
+  }));
+  const stalePreparation = retryRequest
+    ? recoveryRegistry.prepare(retryRequest, recoveryStore.read())
+    : null;
+  const recoveryPreparation = {
+    registrySurfaceExact: JSON.stringify(registrySurface) === JSON.stringify(["prepare", "sync"]),
+    exactPrepared: firstRetryPreparation?.state === "prepared"
+      && firstRetryPreparation.code === "recovery-prepared",
+    exactBindingEchoed: firstRetryPreparation?.state === "prepared"
+      && retryDescriptor !== undefined
+      && JSON.stringify(firstRetryPreparation.descriptor) === JSON.stringify(retryDescriptor),
+    prepareOnlyDraftAbsent: firstRetryPreparation?.state === "prepared"
+      && !("draft" in firstRetryPreparation),
+    idempotent: JSON.stringify(firstRetryPreparation) === JSON.stringify(secondRetryPreparation),
+    mismatchedRejected: mismatchedPreparation?.state === "rejected"
+      && mismatchedPreparation.code === "recovery-mismatched",
+    revisionPrepared: revisionPreparation?.state === "prepared"
+      && revisionPreparation.descriptor.action === "revise_plan",
+    revisionDraftBounded: typeof revisionDraft === "string"
+      && revisionDraft.length > 0
+      && revisionDraft.length <= 2_000,
+    revisionDraftRawInputAbsent: typeof revisionDraft === "string"
+      && ![rawPrivatePath, rawToken, rawCommand, rawTarget]
+        .some((value) => revisionDraft.includes(value)),
+    staleRejected: stalePreparation?.state === "rejected"
+      && stalePreparation.code === "recovery-stale-execution",
+    noDispatchSurface: JSON.stringify(registrySurface) === JSON.stringify(["prepare", "sync"])
+  };
 
   const blockedIdentity = {
     turnId: "cli-task-control-blocked-plan",
@@ -771,7 +885,7 @@ async function collectTaskControlContract() {
     result: "passed",
     tokenLeakDetected: false,
     rawInputLeakDetected: false,
-    executesSystemMutation: false,
+    executesSystemMutation: !recoveryPreparation.noDispatchSurface,
     windowOpened: false,
     artifactWritten: false,
     allSnapshotsStrict: strictSnapshotChecks.length > 0 && strictSnapshotChecks.every(Boolean),
@@ -790,6 +904,7 @@ async function collectTaskControlContract() {
       replayAvailable: snapshot.replayAvailable
     })),
     terminalOutcomes,
+    recoveryPreparation,
     blockedPlan: {
       phase: blocked.phase,
       status: blocked.status,

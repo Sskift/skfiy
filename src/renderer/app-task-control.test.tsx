@@ -1,7 +1,10 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { TaskControlSnapshot } from "../shared/task-control";
+import type {
+  TaskControlRecoveryDescriptor,
+  TaskControlSnapshot
+} from "../shared/task-control";
 import { TaskControlCard } from "./app-components";
 
 function createTaskControlSnapshot(
@@ -52,6 +55,27 @@ function createApprovalSnapshot({
       planId: gate === "finder-plan" ? `${snapshot.plan.planId}:finder-1` : snapshot.plan.planId,
       ...(finderPlanPreview ? { finderPlanPreview } : {})
     }
+  };
+}
+
+function createRecoveryDescriptor(
+  action: TaskControlRecoveryDescriptor["action"],
+  overrides: Partial<TaskControlRecoveryDescriptor> = {}
+): TaskControlRecoveryDescriptor {
+  return {
+    recoveryId: `task-recovery-${action}`,
+    action,
+    mode: action === "open_readiness"
+      ? "navigation"
+      : action === "revise_plan"
+        ? "draft_only"
+        : "prepare_only",
+    executionId: "execution-1",
+    planId: "plan-1",
+    route: "chrome",
+    outcome: "failed",
+    failureStage: "verification",
+    ...overrides
   };
 }
 
@@ -265,8 +289,14 @@ describe("TaskControlCard", () => {
           recoveryActions: [
             "retry_observation",
             "retry_verification",
-            "revise_plan",
-            "open_readiness"
+            "revise_plan"
+          ],
+          executionPlanId: "plan-1",
+          failureStage: "verification",
+          recoveryDescriptors: [
+            createRecoveryDescriptor("retry_observation"),
+            createRecoveryDescriptor("retry_verification"),
+            createRecoveryDescriptor("revise_plan")
           ]
         })}
         onApprove={vi.fn()}
@@ -292,14 +322,12 @@ describe("TaskControlCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Prepare observation retry" }));
     fireEvent.click(screen.getByRole("button", { name: "Prepare verification retry" }));
     fireEvent.click(screen.getByRole("button", { name: "Prepare plan revision" }));
-    fireEvent.click(screen.getByRole("button", { name: "Open readiness details" }));
     expect(screen.getByRole("group", { name: "Task recovery actions" })).toBeInTheDocument();
     expect(onOpenReplay).toHaveBeenCalledTimes(1);
-    expect(onRecover.mock.calls.map(([action]) => action)).toEqual([
-      "retry_observation",
-      "retry_verification",
-      "revise_plan",
-      "open_readiness"
+    expect(onRecover.mock.calls.map(([descriptor]) => descriptor)).toEqual([
+      createRecoveryDescriptor("retry_observation"),
+      createRecoveryDescriptor("retry_verification"),
+      createRecoveryDescriptor("revise_plan")
     ]);
 
     for (const outcome of [
@@ -332,6 +360,125 @@ describe("TaskControlCard", () => {
       expect(card).toHaveTextContent(outcome);
       expect(liveStatus).toHaveTextContent(`Task status ${outcome}.`);
     }
+  });
+
+  it("exposes schema-valid readiness navigation from an observation failure", () => {
+    const descriptor = createRecoveryDescriptor("open_readiness", {
+      failureStage: "observation"
+    });
+    const onRecover = vi.fn();
+    render(
+      <TaskControlCard
+        snapshot={createTaskControlSnapshot({
+          phase: "terminal",
+          status: "failed",
+          outcome: "failed",
+          executionPlanId: descriptor.planId,
+          failureStage: descriptor.failureStage,
+          recoveryActions: [descriptor.action],
+          recoveryDescriptors: [descriptor]
+        })}
+        onApprove={vi.fn()}
+        onDeny={vi.fn()}
+        onOpenReplay={vi.fn()}
+        onRecover={onRecover}
+        onStop={vi.fn()}
+        approvalDecisionPending={false}
+        stopPending={false}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Open readiness details" }));
+    expect(onRecover).toHaveBeenCalledWith(descriptor);
+  });
+
+  it("never promotes legacy recovery action projection to clickable controls", () => {
+    const onRecover = vi.fn();
+    render(
+      <TaskControlCard
+        snapshot={createTaskControlSnapshot({
+          phase: "terminal",
+          status: "failed",
+          outcome: "failed",
+          recoveryActions: ["retry_verification", "revise_plan"]
+        })}
+        onApprove={vi.fn()}
+        onDeny={vi.fn()}
+        onOpenReplay={vi.fn()}
+        onRecover={onRecover}
+        onStop={vi.fn()}
+        approvalDecisionPending={false}
+        stopPending={false}
+      />
+    );
+
+    expect(screen.queryByRole("button", { name: "Prepare verification retry" }))
+      .not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Prepare plan revision" }))
+      .not.toBeInTheDocument();
+    expect(screen.getByRole("note", { name: "Task recovery unavailable" }))
+      .toHaveTextContent("authoritative recovery details");
+    expect(onRecover).not.toHaveBeenCalled();
+  });
+
+  it("keeps authoritative recovery pending focusable and prevents repeated activation", () => {
+    const descriptor = createRecoveryDescriptor("retry_verification");
+    const onRecover = vi.fn();
+    const { rerender } = render(
+      <TaskControlCard
+        snapshot={createTaskControlSnapshot({
+          phase: "terminal",
+          status: "failed",
+          outcome: "failed",
+          executionPlanId: descriptor.planId,
+          failureStage: descriptor.failureStage,
+          recoveryActions: [descriptor.action],
+          recoveryDescriptors: [descriptor]
+        })}
+        onApprove={vi.fn()}
+        onDeny={vi.fn()}
+        onOpenReplay={vi.fn()}
+        onRecover={onRecover}
+        onStop={vi.fn()}
+        approvalDecisionPending={false}
+        stopPending={false}
+      />
+    );
+
+    const button = screen.getByRole("button", { name: "Prepare verification retry" });
+    button.focus();
+    fireEvent.click(button);
+    expect(onRecover).toHaveBeenCalledWith(descriptor);
+
+    rerender(
+      <TaskControlCard
+        snapshot={createTaskControlSnapshot({
+          phase: "terminal",
+          status: "failed",
+          outcome: "failed",
+          executionPlanId: descriptor.planId,
+          failureStage: descriptor.failureStage,
+          recoveryActions: [descriptor.action],
+          recoveryDescriptors: [descriptor]
+        })}
+        onApprove={vi.fn()}
+        onDeny={vi.fn()}
+        onOpenReplay={vi.fn()}
+        onRecover={onRecover}
+        onStop={vi.fn()}
+        approvalDecisionPending={false}
+        recoveryPreparationPending
+        stopPending={false}
+      />
+    );
+    expect(button).toHaveFocus();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("group", { name: "Task recovery actions" }))
+      .toHaveAttribute("aria-busy", "true");
+    expect(fireEvent.keyDown(button, { key: "Enter" })).toBe(false);
+    expect(fireEvent.keyDown(button, { key: " " })).toBe(false);
+    fireEvent.click(button);
+    expect(onRecover).toHaveBeenCalledTimes(1);
   });
 
   it("uses outcome-specific completion copy instead of describing every terminal as cancellation", () => {

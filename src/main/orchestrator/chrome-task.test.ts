@@ -359,7 +359,7 @@ describe("runChromePageTask", () => {
     ]);
     expect(events.at(-1)).toMatchObject({
       type: "verification_failed",
-      stage: "sensitive",
+      stage: "extraction",
       reason: "Sensitive UI text is visible."
     });
   });
@@ -463,7 +463,7 @@ describe("runChromePageTask", () => {
     ]);
     expect(events.at(-1)).toMatchObject({
       type: "verification_failed",
-      stage: "sensitive",
+      stage: "input",
       reason: "Sensitive form input is not allowed for Chrome Computer Use."
     });
     expect(client.sendCdpCommand).not.toHaveBeenCalled();

@@ -9,6 +9,7 @@ const TASK_CONTROL_CONTRACT_MODULES = [
   "dist/shared/task-control.js",
   "dist/main/task-control-store.js",
   "dist/main/main-task-control.js",
+  "dist/main/task-recovery-registry.js",
   "dist/main/computer-use/turn-replay-store.js"
 ];
 const TASK_CONTROL_ACTIVE_PHASES = [
@@ -21,47 +22,73 @@ const TASK_CONTROL_TERMINAL_OUTCOMES = [
   {
     outcome: "app_policy_denied",
     status: "app_policy_denied",
-    recoveryActions: ["revise_plan", "open_readiness"]
+    failureStage: "preflight",
+    recoveryActions: ["revise_plan", "open_readiness"],
+    recoveryModes: ["draft_only", "navigation"],
+    descriptorsAuthoritative: true,
+    bindingsExact: true
   },
   {
     outcome: "user_denied",
     status: "user_denied",
-    recoveryActions: ["revise_plan"]
+    failureStage: "approval",
+    recoveryActions: ["revise_plan"],
+    recoveryModes: ["draft_only"],
+    descriptorsAuthoritative: true,
+    bindingsExact: true
   },
   {
     outcome: "blocked",
     status: "blocked",
-    recoveryActions: ["revise_plan", "open_readiness"]
+    failureStage: "preflight",
+    recoveryActions: ["revise_plan", "open_readiness"],
+    recoveryModes: ["draft_only", "navigation"],
+    descriptorsAuthoritative: true,
+    bindingsExact: true
   },
   {
     outcome: "confirmation_required",
     status: "confirmation_required",
+    failureStage: "verification",
     recoveryActions: [
       "retry_observation",
       "retry_verification",
-      "revise_plan",
-      "open_readiness"
-    ]
+      "revise_plan"
+    ],
+    recoveryModes: ["prepare_only", "prepare_only", "draft_only"],
+    descriptorsAuthoritative: true,
+    bindingsExact: true
   },
   {
     outcome: "failed",
     status: "failed",
+    failureStage: "observation",
     recoveryActions: [
       "retry_observation",
-      "retry_verification",
       "revise_plan",
       "open_readiness"
-    ]
+    ],
+    recoveryModes: ["prepare_only", "draft_only", "navigation"],
+    descriptorsAuthoritative: true,
+    bindingsExact: true
   },
   {
     outcome: "cancelled",
     status: "cancelled",
-    recoveryActions: ["revise_plan"]
+    failureStage: "execution",
+    recoveryActions: ["revise_plan"],
+    recoveryModes: ["draft_only"],
+    descriptorsAuthoritative: true,
+    bindingsExact: true
   },
   {
     outcome: "completed",
     status: "completed",
-    recoveryActions: []
+    failureStage: null,
+    recoveryActions: [],
+    recoveryModes: [],
+    descriptorsAuthoritative: true,
+    bindingsExact: true
   }
 ];
 
@@ -703,12 +730,13 @@ export function hasTaskControlContractEvidence(contract) {
     "approval",
     "activePhases",
     "terminalOutcomes",
+    "recoveryPreparation",
     "blockedPlan",
     "cancelled",
     "completed",
     "replayRetention"
   ])
-    && contract.productPath === "dist Task Control modules -> no-window lifecycle and replay contract"
+    && contract.productPath === "dist Task Control modules -> no-window lifecycle, recovery preparation, and replay contract"
     && contract.result === "passed"
     && contract.tokenLeakDetected === false
     && contract.rawInputLeakDetected === false
@@ -727,6 +755,19 @@ export function hasTaskControlContractEvidence(contract) {
     })
     && hasExactJsonValue(contract.activePhases, TASK_CONTROL_ACTIVE_PHASES)
     && hasExactJsonValue(contract.terminalOutcomes, TASK_CONTROL_TERMINAL_OUTCOMES)
+    && hasExactJsonValue(contract.recoveryPreparation, {
+      registrySurfaceExact: true,
+      exactPrepared: true,
+      exactBindingEchoed: true,
+      prepareOnlyDraftAbsent: true,
+      idempotent: true,
+      mismatchedRejected: true,
+      revisionPrepared: true,
+      revisionDraftBounded: true,
+      revisionDraftRawInputAbsent: true,
+      staleRejected: true,
+      noDispatchSurface: true
+    })
     && hasExactJsonValue(contract.blockedPlan, {
       phase: "terminal",
       status: "blocked",

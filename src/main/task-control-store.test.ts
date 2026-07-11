@@ -112,8 +112,88 @@ describe("task control store", () => {
       phase: "terminal",
       status: "completed",
       outcome: "completed",
+      executionPlanId: "plan-1",
       recoveryActions: []
     });
+  });
+
+  it("retains the exact derived Finder plan through execution, verification, and terminal", () => {
+    const store = createTaskControlStore();
+    store.start({
+      executionId: "execution-finder",
+      message: "Finder plan ready.",
+      plan: createPlan({ planId: "finder-plan", route: "finder" })
+    });
+    const approval = store.transition({
+      executionId: "execution-finder",
+      phase: "approval",
+      message: "Approve the exact Finder operations.",
+      approval: {
+        gate: "finder-plan",
+        planId: "finder-plan:derived-123",
+        finderPlanPreview: {
+          rootPath: "/tmp/fixture",
+          operationCount: 1,
+          destructiveOperationCount: 0,
+          createFolders: ["/tmp/fixture/Images"],
+          moveFiles: []
+        }
+      }
+    });
+    expect(approval.executionPlanId).toBe("finder-plan:derived-123");
+    expect(store.transition({
+      executionId: "execution-finder",
+      phase: "executing",
+      message: "Executing.",
+      sideEffectState: "possible"
+    }).executionPlanId).toBe("finder-plan:derived-123");
+    expect(store.transition({
+      executionId: "execution-finder",
+      phase: "verifying",
+      message: "Verifying."
+    }).executionPlanId).toBe("finder-plan:derived-123");
+    expect(store.finish({
+      executionId: "execution-finder",
+      outcome: "failed",
+      message: "Verification failed.",
+      failureStage: "verification",
+      recoveryDescriptors: [{
+        recoveryId: "task-recovery-finder-verify",
+        action: "retry_verification",
+        mode: "prepare_only",
+        executionId: "execution-finder",
+        planId: "finder-plan:derived-123",
+        route: "finder",
+        outcome: "failed",
+        failureStage: "verification"
+      }]
+    })).toMatchObject({
+      executionPlanId: "finder-plan:derived-123",
+      failureStage: "verification",
+      recoveryActions: ["retry_verification"]
+    });
+  });
+
+  it("rejects recovery descriptors that drift from terminal execution binding", () => {
+    const store = createTaskControlStore();
+    store.start({ executionId: "execution-1", message: "Waiting.", plan: createPlan() });
+
+    expect(() => store.finish({
+      executionId: "execution-1",
+      outcome: "failed",
+      message: "Failed.",
+      failureStage: "observation",
+      recoveryDescriptors: [{
+        recoveryId: "task-recovery-stale",
+        action: "retry_observation",
+        mode: "prepare_only",
+        executionId: "different-execution",
+        planId: "plan-1",
+        route: "ghostty",
+        outcome: "failed",
+        failureStage: "observation"
+      }]
+    })).toThrowError(expect.objectContaining({ code: "invalid-snapshot" }));
   });
 
   it("allows terminal recovery actions but never puts them on active snapshots", () => {

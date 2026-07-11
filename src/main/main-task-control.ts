@@ -1,9 +1,16 @@
+import { createHash } from "node:crypto";
+
 import {
+  TASK_CONTROL_RECOVERY_ACTIONS,
   cloneTaskControlSnapshot,
+  isTaskControlRecoveryActionAllowed,
   type ComputerUsePlanPreview,
   type TaskControlApproval,
+  type TaskControlFailureStage,
   type TaskControlOutcome,
   type TaskControlRecoveryAction,
+  type TaskControlRecoveryDescriptor,
+  type TaskControlRecoveryMode,
   type TaskControlSideEffectState,
   type TaskControlSnapshot
 } from "../shared/task-control.js";
@@ -28,6 +35,7 @@ export interface AdvanceComputerUseTaskControlInput {
   event: TaskEvent;
   sideEffectState?: TaskControlSideEffectState;
   approval?: TaskControlApproval;
+  failureStage?: TaskControlFailureStage;
 }
 
 export function createTaskControlExecutionId(
@@ -54,18 +62,30 @@ export function advanceComputerUseTaskControl({
   store,
   executionId,
   event,
+  failureStage,
   sideEffectState
 }: AdvanceComputerUseTaskControlInput): TaskControlSnapshot {
   const current = requireTaskControlSnapshot(store, executionId);
   const outcome = readTaskControlOutcome(event);
   if (outcome) {
+    const terminalSideEffectState = sideEffectState ?? current.sideEffectState;
+    const terminalFailureStage = readTerminalFailureStage(current, outcome, failureStage);
+    const recoveryDescriptors = terminalFailureStage
+      ? createTaskControlRecoveryDescriptors({
+          current,
+          failureStage: terminalFailureStage,
+          outcome,
+          sideEffectState: terminalSideEffectState
+        })
+      : [];
     return store.finish({
       executionId,
       outcome,
       message: readTaskControlEventMessage(event, current),
-      sideEffectState: sideEffectState ?? current.sideEffectState,
+      sideEffectState: terminalSideEffectState,
       replayAvailable: true,
-      recoveryActions: readRecoveryActions(outcome)
+      ...(terminalFailureStage ? { failureStage: terminalFailureStage } : {}),
+      recoveryDescriptors
     });
   }
 
@@ -211,26 +231,125 @@ function preserveForwardPhase(
   return current.phase;
 }
 
-function readRecoveryActions(
-  outcome: TaskControlOutcome
-): TaskControlRecoveryAction[] {
-  switch (outcome) {
-    case "app_policy_denied":
-    case "blocked":
-      return ["revise_plan", "open_readiness"];
-    case "user_denied":
-    case "cancelled":
-      return ["revise_plan"];
-    case "confirmation_required":
-    case "failed":
-      return [
-        "retry_observation",
-        "retry_verification",
-        "revise_plan",
-        "open_readiness"
-      ];
-    case "completed":
-      return [];
+function createTaskControlRecoveryDescriptors({
+  current,
+  failureStage,
+  outcome,
+  sideEffectState
+}: {
+  current: TaskControlSnapshot;
+  failureStage: TaskControlFailureStage;
+  outcome: TaskControlOutcome;
+  sideEffectState: TaskControlSideEffectState;
+}): TaskControlRecoveryDescriptor[] {
+  if (outcome === "completed") return [];
+  const planId = current.executionPlanId ?? current.plan.planId;
+  return TASK_CONTROL_RECOVERY_ACTIONS
+    .filter((action) => isTaskControlRecoveryActionAllowed({
+      action,
+      failureStage,
+      outcome,
+      sideEffectState
+    }))
+    .map((action) => ({
+      recoveryId: createTaskControlRecoveryId({
+        action,
+        executionId: current.executionId,
+        failureStage,
+        outcome,
+        planId,
+        route: current.plan.route
+      }),
+      action,
+      mode: readTaskControlRecoveryMode(action),
+      executionId: current.executionId,
+      planId,
+      route: current.plan.route,
+      outcome,
+      failureStage
+    }));
+}
+
+function createTaskControlRecoveryId(value: {
+  action: TaskControlRecoveryAction;
+  executionId: string;
+  planId: string;
+  route: string;
+  outcome: TaskControlOutcome;
+  failureStage: TaskControlFailureStage;
+}): string {
+  return `task-recovery-${createHash("sha256")
+    .update(JSON.stringify(value))
+    .digest("hex")
+    .slice(0, 24)}`;
+}
+
+function readTaskControlRecoveryMode(
+  action: TaskControlRecoveryAction
+): TaskControlRecoveryMode {
+  if (action === "open_readiness") return "navigation";
+  if (action === "revise_plan") return "draft_only";
+  return "prepare_only";
+}
+
+function readTerminalFailureStage(
+  current: TaskControlSnapshot,
+  outcome: TaskControlOutcome,
+  failureStage: TaskControlFailureStage | undefined
+): TaskControlFailureStage | undefined {
+  if (outcome === "completed") return undefined;
+  if (outcome === "app_policy_denied" || outcome === "blocked") return "preflight";
+  if (outcome === "user_denied") return "approval";
+  if (outcome === "confirmation_required") return "verification";
+  if (failureStage) return failureStage;
+
+  switch (current.phase) {
+    case "waiting":
+      return "preflight";
+    case "approval":
+      return "approval";
+    case "executing":
+      return "execution";
+    case "verifying":
+      return "verification";
+    case "terminal":
+      throw new Error(`Task Control execution ${current.executionId} is already terminal.`);
+  }
+}
+
+export function readComputerUseTaskFailureStage(
+  event: ComputerUseTaskEvent
+): TaskControlFailureStage | undefined {
+  if (event.type === "action_verified") {
+    return event.status === "passed" ? undefined : "verification";
+  }
+  if (event.type !== "verification_failed") return undefined;
+
+  switch (event.stage) {
+    case "permissions":
+    case "desktop_session":
+    case "input":
+      return "preflight";
+    case "activate":
+    case "before":
+    case "connection":
+    case "observe":
+    case "selection":
+    case "tmux":
+      return "observation";
+    case "initialize":
+    case "navigation":
+    case "interaction":
+    case "file_operation":
+    case "layout":
+    case "drag":
+      return "execution";
+    case "after":
+    case "extraction":
+    case "sensitive":
+      return "verification";
+    default:
+      return undefined;
   }
 }
 
