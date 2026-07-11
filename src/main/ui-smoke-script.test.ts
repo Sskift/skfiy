@@ -157,6 +157,16 @@ describe("packaged UI product smoke script", () => {
     expect(smokeSource).toContain("taskEvents: summarizeTaskEvents(events)");
   });
 
+  it("cleans only Ghostty sessions created by the packaged UI smoke", () => {
+    const smokeSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-product.mjs"), "utf8");
+
+    expect(smokeSource).toContain("baselineGhosttyProcessLines = await readSkfiyGhosttyProcesses()");
+    expect(smokeSource).toContain("cleanupOwnedProcesses({");
+    expect(smokeSource).toContain("baselineProcessLines: baselineGhosttyProcessLines");
+    expect(smokeSource).toContain("skfiyGhosttyOwnedProcessIdsAfterCleanup");
+    expect(smokeSource).toContain("ghostty-cleanup-failed");
+  });
+
   it("captures packaged Task Control plan, stop, replay, and blocked-route DOM evidence", () => {
     const smokeSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-product.mjs"), "utf8");
     const planSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-plan.mjs"), "utf8");

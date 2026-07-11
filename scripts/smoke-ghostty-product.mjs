@@ -24,6 +24,7 @@ import {
   isDesktopSessionPreflightBlocked
 } from "./smoke-desktop-preflight.mjs";
 import { acquireSmokeLock } from "./smoke-lock.mjs";
+import { cleanupOwnedProcesses } from "./smoke-owned-processes.mjs";
 import {
   filterSkfiyGhosttySessionProcessLines,
   parseProcessIds,
@@ -66,11 +67,17 @@ async function main() {
     appPolicySettings: undefined,
     replayRecords: [],
     screenshots: [],
+    skfiyGhosttyCleanup: "not-run",
+    skfiyGhosttyBaselineProcessIds: [],
+    skfiyGhosttyOwnedProcessIds: [],
+    skfiyGhosttyTargetedProcessIds: [],
+    skfiyGhosttyOwnedProcessIdsAfterCleanup: [],
     result: "not-run"
   };
   let smokeLock;
   let launchedSkfiy = false;
-  let shouldCleanupGhosttySessions = false;
+  let baselineGhosttyProcessLines = [];
+  let ghosttyBaselineCaptured = false;
 
   try {
     const focusStealBlocker = readGhosttyFocusStealBlocker(options);
@@ -98,16 +105,17 @@ async function main() {
       return;
     }
 
+    baselineGhosttyProcessLines = await readSkfiyGhosttyProcesses();
+    ghosttyBaselineCaptured = true;
+    evidence.skfiyGhosttyBaselineProcessIds = parseProcessIds(baselineGhosttyProcessLines);
+
     if (!options.keepExisting) {
       await quitSkfiy();
-      shouldCleanupGhosttySessions = true;
-      await quitSkfiyGhosttySessions();
       await sleep(700);
     }
 
     await launchSkfiy(options);
     launchedSkfiy = true;
-    shouldCleanupGhosttySessions = true;
     evidence.processesAfterLaunch = await readSkfiyProcesses();
 
     const page = await waitForRendererPage(options.port, options.timeoutMs);
@@ -193,14 +201,39 @@ async function main() {
   } finally {
     if (!options.keepOpen && launchedSkfiy) {
       await quitSkfiy();
-    }
-    if (!options.keepOpen && shouldCleanupGhosttySessions) {
-      await quitSkfiyGhosttySessions();
-    }
-    if (!options.keepOpen && (launchedSkfiy || shouldCleanupGhosttySessions)) {
       await sleep(700);
+      if (ghosttyBaselineCaptured) {
+        try {
+          const cleanup = await cleanupOwnedProcesses({
+            baselineProcessLines: baselineGhosttyProcessLines,
+            readCurrentProcessLines: readSkfiyGhosttyProcesses
+          });
+          const remainingOwnedProcessLines = cleanup.remainingOwnedProcessLines;
+          evidence.skfiyGhosttyOwnedProcessIds = parseProcessIds(cleanup.ownedProcessLines);
+          evidence.skfiyGhosttyTargetedProcessIds = cleanup.targetedProcessIds;
+          evidence.skfiyGhosttyOwnedProcessIdsAfterCleanup = parseProcessIds(
+            remainingOwnedProcessLines
+          );
+          evidence.skfiyGhosttyCleanup = remainingOwnedProcessLines.length === 0
+            ? "passed"
+            : "failed";
+
+          if (remainingOwnedProcessLines.length > 0) {
+            evidence.result = "ghostty-cleanup-failed";
+            evidence.ghosttyCleanupReason =
+              "Ghostty product smoke could not close every Ghostty session it created.";
+            process.exitCode = process.exitCode ?? 1;
+          }
+        } catch (error) {
+          evidence.skfiyGhosttyCleanup = "failed";
+          evidence.ghosttyCleanupReason = error instanceof Error ? error.message : String(error);
+          evidence.result = "ghostty-cleanup-failed";
+          process.exitCode = process.exitCode ?? 1;
+        }
+      }
       evidence.processesAfterCleanup = await readSkfiyProcesses();
-      evidence.skfiyGhosttyProcessesAfterCleanup = await readSkfiyGhosttyProcesses();
+    } else if (options.keepOpen && ghosttyBaselineCaptured) {
+      evidence.skfiyGhosttyCleanup = "kept-open";
     }
     await smokeLock?.release();
 
@@ -410,20 +443,6 @@ async function quitSkfiy() {
   ]).catch(() => undefined);
 }
 
-async function quitSkfiyGhosttySessions() {
-  const remaining = parseProcessIds(await readSkfiyGhosttyProcesses());
-  if (remaining.length > 0) {
-    await terminateProcesses(remaining, "SIGTERM");
-    await waitForSkfiyGhosttySessionsExit(2_000);
-  }
-
-  const stubborn = parseProcessIds(await readSkfiyGhosttyProcesses());
-  if (stubborn.length > 0) {
-    await terminateProcesses(stubborn, "SIGKILL");
-    await waitForSkfiyGhosttySessionsExit(1_000);
-  }
-}
-
 async function readSkfiyProcesses() {
   return readProcessLines(SKFIY_APP_PROCESS_PATTERN);
 }
@@ -440,28 +459,6 @@ async function readProcessLines(pattern) {
     return stdout.trim().split("\n").filter(Boolean);
   } catch {
     return [];
-  }
-}
-
-async function waitForSkfiyGhosttySessionsExit(timeoutMs) {
-  const deadline = Date.now() + timeoutMs;
-
-  while (Date.now() < deadline) {
-    if ((await readSkfiyGhosttyProcesses()).length === 0) {
-      return;
-    }
-
-    await sleep(100);
-  }
-}
-
-async function terminateProcesses(pids, signal) {
-  for (const pid of pids) {
-    try {
-      process.kill(pid, signal);
-    } catch {
-      // Process already exited.
-    }
   }
 }
 

@@ -24,7 +24,13 @@ import {
   writeUiSmokeEvidence
 } from "./smoke-ui-plan.mjs";
 import { acquireSmokeLock } from "./smoke-lock.mjs";
-import { SKFIY_APP_PROCESS_PATTERN } from "./skfiy-process-matching.mjs";
+import { cleanupOwnedProcesses } from "./smoke-owned-processes.mjs";
+import {
+  filterSkfiyGhosttySessionProcessLines,
+  parseProcessIds,
+  SKFIY_APP_PROCESS_PATTERN,
+  SKFIY_GHOSTTY_SESSION_PROCESS_PATTERN
+} from "./skfiy-process-matching.mjs";
 
 const execFileAsync = promisify(execFile);
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -72,10 +78,17 @@ async function main() {
     firstRunSummary: undefined,
     firstRunSteps: [],
     firstRunActions: [],
+    skfiyGhosttyCleanup: "not-run",
+    skfiyGhosttyBaselineProcessIds: [],
+    skfiyGhosttyOwnedProcessIds: [],
+    skfiyGhosttyTargetedProcessIds: [],
+    skfiyGhosttyOwnedProcessIdsAfterCleanup: [],
     result: "not-run"
   };
   let smokeLock;
   let smokeHomeDir;
+  let baselineGhosttyProcessLines = [];
+  let ghosttyBaselineCaptured = false;
 
   try {
     assertUiSmokeReady(options);
@@ -83,6 +96,9 @@ async function main() {
       rootDir: ROOT_DIR,
       scriptName: "smoke:ui"
     });
+    baselineGhosttyProcessLines = await readSkfiyGhosttyProcesses();
+    ghosttyBaselineCaptured = true;
+    evidence.skfiyGhosttyBaselineProcessIds = parseProcessIds(baselineGhosttyProcessLines);
     smokeHomeDir = await fs.mkdtemp(path.join(os.tmpdir(), "skfiy-ui-smoke-home-"));
     options.smokeHomeDir = smokeHomeDir;
     options.smokeAppSupportDir = path.join(
@@ -159,12 +175,43 @@ async function main() {
     if (!options.keepOpen) {
       await quitSkfiy();
       await sleep(700);
+      if (ghosttyBaselineCaptured) {
+        try {
+          const cleanup = await cleanupOwnedProcesses({
+            baselineProcessLines: baselineGhosttyProcessLines,
+            readCurrentProcessLines: readSkfiyGhosttyProcesses
+          });
+          const remainingOwnedProcessLines = cleanup.remainingOwnedProcessLines;
+          evidence.skfiyGhosttyOwnedProcessIds = parseProcessIds(cleanup.ownedProcessLines);
+          evidence.skfiyGhosttyTargetedProcessIds = cleanup.targetedProcessIds;
+          evidence.skfiyGhosttyOwnedProcessIdsAfterCleanup = parseProcessIds(
+            remainingOwnedProcessLines
+          );
+          evidence.skfiyGhosttyCleanup = remainingOwnedProcessLines.length === 0
+            ? "passed"
+            : "failed";
+
+          if (remainingOwnedProcessLines.length > 0) {
+            evidence.result = "ghostty-cleanup-failed";
+            evidence.ghosttyCleanupReason =
+              "Packaged UI smoke could not close every Ghostty session it created.";
+            process.exitCode = process.exitCode ?? 1;
+          }
+        } catch (error) {
+          evidence.skfiyGhosttyCleanup = "failed";
+          evidence.ghosttyCleanupReason = error instanceof Error ? error.message : String(error);
+          evidence.result = "ghostty-cleanup-failed";
+          process.exitCode = process.exitCode ?? 1;
+        }
+      }
       evidence.processesAfterCleanup = await readSkfiyProcesses();
       if (smokeHomeDir) {
         await fs.rm(smokeHomeDir, { force: true, recursive: true });
         evidence.isolatedAppSupportCleaned = true;
         evidence.isolatedHomeCleaned = true;
       }
+    } else if (ghosttyBaselineCaptured) {
+      evidence.skfiyGhosttyCleanup = "kept-open";
     }
     await smokeLock?.release();
 
@@ -463,6 +510,12 @@ async function quitSkfiy() {
 
 async function readSkfiyProcesses() {
   return readProcessLines(SKFIY_APP_PROCESS_PATTERN);
+}
+
+async function readSkfiyGhosttyProcesses() {
+  return filterSkfiyGhosttySessionProcessLines(
+    await readProcessLines(SKFIY_GHOSTTY_SESSION_PROCESS_PATTERN)
+  );
 }
 
 async function readProcessLines(pattern) {

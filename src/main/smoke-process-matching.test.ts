@@ -32,6 +32,7 @@ describe("smoke process matching", () => {
     };
     const lines = [
       "24984 /Applications/Ghostty.app/Contents/MacOS/ghostty --title=skfiy-shell --shell-integration-features=no-title",
+      "24985 /Users/tester/Applications/Ghostty.app/Contents/MacOS/ghostty --title=skfiy-shell --shell-integration-features=no-title",
       "25020 /Applications/Ghostty.app/Contents/MacOS/ghostty --title=user-terminal",
       "25021 node scripts/smoke-ghostty-product.mjs --pattern /Applications/Ghostty.app/Contents/MacOS/ghostty --title=skfiy-shell",
       "25022 /Applications/Ghostty.app/Contents/MacOS/ghostty --shell-integration-features=no-title --title=skfiy-shell"
@@ -41,23 +42,102 @@ describe("smoke process matching", () => {
 
     expect(matches).toEqual([
       lines[0],
-      lines[3]
+      lines[1],
+      lines[4]
     ]);
-    expect(parseProcessIds(matches)).toEqual([24984, 25022]);
+    expect(parseProcessIds(matches)).toEqual([24984, 24985, 25022]);
   });
 
-  it("terminates skfiy-owned Ghostty sessions during product smoke cleanup", () => {
+  it("identifies only post-baseline processes and keeps the frozen command identity", async () => {
+    const {
+      filterTrackedProcessLines,
+      findNewProcessLines
+    } = await import(pathToFileURL(modulePath).href) as {
+      filterTrackedProcessLines: (trackedLines: string[], currentLines: string[]) => string[];
+      findNewProcessLines: (baselineLines: string[], currentLines: string[]) => string[];
+    };
+    const baseline = [
+      "24984 /Applications/Ghostty.app/Contents/MacOS/ghostty --title=skfiy-shell --shell-integration-features=no-title"
+    ];
+    const current = [
+      ...baseline,
+      "25022 /Applications/Ghostty.app/Contents/MacOS/ghostty --title=skfiy-shell --shell-integration-features=no-title",
+      "25023 /Users/tester/Applications/Ghostty.app/Contents/MacOS/ghostty --shell-integration-features=no-title --title=skfiy-shell"
+    ];
+
+    const owned = findNewProcessLines(baseline, current);
+
+    expect(owned).toEqual(current.slice(1));
+    expect(findNewProcessLines(baseline, [
+      "24984 /tmp/reused/Ghostty.app/Contents/MacOS/ghostty --title=skfiy-shell"
+    ])).toEqual([]);
+    expect(filterTrackedProcessLines(owned, [
+      baseline[0],
+      owned[0],
+      "25023 /tmp/reused/Ghostty.app/Contents/MacOS/ghostty --title=skfiy-shell"
+    ])).toEqual([owned[0]]);
+  });
+
+  it("gracefully terminates only smoke-owned processes and force-kills stubborn owned ones", async () => {
+    const lifecyclePath = path.join(process.cwd(), "scripts", "smoke-owned-processes.mjs");
+    const { cleanupOwnedProcesses } = await import(pathToFileURL(lifecyclePath).href) as {
+      cleanupOwnedProcesses: (options: Record<string, unknown>) => Promise<{
+        ownedProcessLines: string[];
+        remainingOwnedProcessLines: string[];
+        currentProcessLines: string[];
+      }>;
+    };
+    const baseline = [
+      "24984 /Applications/Ghostty.app/Contents/MacOS/ghostty --title=skfiy-shell"
+    ];
+    const ownedGraceful =
+      "25022 /Applications/Ghostty.app/Contents/MacOS/ghostty --title=skfiy-shell";
+    const ownedStubborn =
+      "25023 /Users/tester/Applications/Ghostty.app/Contents/MacOS/ghostty --title=skfiy-shell";
+    let current = [...baseline, ownedGraceful, ownedStubborn];
+    const signals: Array<{ pid: number; signal: string }> = [];
+
+    const result = await cleanupOwnedProcesses({
+      baselineProcessLines: baseline,
+      readCurrentProcessLines: async () => [...current],
+      terminateProcess: (pid: number, signal: string) => {
+        signals.push({ pid, signal });
+        if (pid === 25022 || signal === "SIGKILL") {
+          current = current.filter((line) => !line.startsWith(`${pid} `));
+        }
+      },
+      sleep: async () => undefined,
+      gracefulTimeoutMs: 100,
+      forceTimeoutMs: 100,
+      pollIntervalMs: 100
+    });
+
+    expect(signals).toEqual([
+      { pid: 25022, signal: "SIGTERM" },
+      { pid: 25023, signal: "SIGTERM" },
+      { pid: 25023, signal: "SIGKILL" }
+    ]);
+    expect(result).toEqual({
+      ownedProcessLines: [ownedGraceful, ownedStubborn],
+      targetedProcessIds: [25022, 25023],
+      remainingOwnedProcessLines: [],
+      currentProcessLines: baseline
+    });
+  });
+
+  it("uses ownership-aware Ghostty cleanup in both product smokes", () => {
     const sources = [
+      "smoke-ui-product.mjs",
       "smoke-ghostty-product.mjs"
     ].map((scriptName) =>
       readFileSync(path.join(process.cwd(), "scripts", scriptName), "utf8")
     );
 
     for (const source of sources) {
-      expect(source).toContain("quitSkfiyGhosttySessions");
-      expect(source).toContain("terminateProcesses");
-      expect(source).toContain("SIGTERM");
-      expect(source).toContain("SIGKILL");
+      expect(source).toContain("cleanupOwnedProcesses");
+      expect(source).toContain("baselineGhosttyProcessLines");
+      expect(source).toContain("remainingOwnedProcessLines");
+      expect(source).not.toContain("quitSkfiyGhosttySessions");
     }
   });
 
