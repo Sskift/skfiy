@@ -260,7 +260,10 @@ and persistent Stop action together instead of splitting them across chat
 messages. Mutating approval is bound to the exact execution and plan; a stale or
 mismatched approval cannot resume a different plan. Known permission, desktop
 session, host-policy, app-policy, and route-readiness blockers become a typed
-blocked result before an approval control is shown.
+blocked result before an approval control is shown. Finder mutations additionally
+run a no-prompt live Automation check and prepare the exact read-only operation
+preview before approval; the approved preview is prepared and compared again
+immediately before execution.
 
 Waiting, approval, executing, verifying, completed, failed, cancelled, blocked,
 confirmation-required, app-policy-denied, and user-denied states remain
@@ -270,7 +273,7 @@ occurred. Stop prevents later dispatch and records `Task stopped`; it never
 claims to undo an action that was already dispatched or completed. Recovery
 controls either open readiness details or prepare a bounded follow-up draft for
 observation, verification, or plan revision. They do not automatically replay a
-mutation.
+mutation, and preparing one never overwrites an existing composer draft.
 
 ## Safety Model
 

@@ -207,6 +207,10 @@ Acceptance:
 
 ### 1.3 Clear Task Control
 
+Status: in progress. Exact plan-bound approval and readiness, terminal evidence,
+and no-window keyboard/focus contracts are implemented. Typed execution-bound
+recovery and packaged UI acceptance remain.
+
 Features:
 
 - One compact plan preview before a mutating Computer Use workflow.
@@ -215,8 +219,9 @@ Features:
 - Distinct waiting, approval, executing, verifying, completed, failed,
   cancelled, and blocked states.
 - A concise completion summary with an entry into replay.
-- Recovery actions such as retry observation, retry verification, revise plan,
-  or open readiness details.
+- Recovery entry points that prepare bounded observation, verification, or plan
+  revision drafts, or open readiness details, without replaying a mutation or
+  overwriting an existing composer draft.
 
 Acceptance:
 
@@ -225,6 +230,10 @@ Acceptance:
 - `stopTurnBehavior` produces visible `Task stopped` state and replay evidence.
 - Stop never claims to undo an external side effect that already occurred.
 - No approval control appears for a route that cannot execute.
+- Keyboard focus follows approval, stop, and terminal recovery without stealing
+  focus from an unrelated live control.
+- Any recovery that can dispatch work is typed and bound to the failed
+  execution, plan, route, and failure stage.
 
 ### 1.4 Pet Experience
 
@@ -296,6 +305,11 @@ Acceptance:
   click.
 
 ### 2.3 Finder Workflows
+
+Status: in progress. No-prompt live Automation readiness, exact read-only plan
+preparation, exact approval preview, and the pre-execution plan recheck are
+implemented. Collision choices, partial-result reporting, drag safety, and
+packaged Finder acceptance remain.
 
 Features:
 
@@ -610,8 +624,10 @@ Unless a product blocker changes priority, execute feature cuts in this order:
 3. **Implementation complete; packaged UI and Chrome acceptance smoke
    pending:** Browser Context source, freshness, pause, and explicit tab
    targeting.
-4. Compact Computer Use plan preview with unified approval, stop, completion,
-   and replay states.
+4. **In progress; exact approval/readiness and no-window keyboard contracts
+   complete, typed recovery and packaged UI acceptance pending:** Compact
+   Computer Use plan preview with unified approval, stop, completion, and replay
+   states.
 5. Finder preview, collision policy, partial-result reporting, and verification.
 6. Browser multi-step action recovery and sensitive-submit confirmation.
 7. Memory control center for inspect, approve, edit, forget, export, and reset.
