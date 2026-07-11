@@ -79,6 +79,30 @@ describe("smoke process matching", () => {
     ])).toEqual([owned[0]]);
   });
 
+  it("adds a stable process-start fingerprint so identical argv cannot match a reused pid", async () => {
+    const {
+      createStartedProcessIdentityLines,
+      filterTrackedProcessLines
+    } = await import(pathToFileURL(modulePath).href) as {
+      createStartedProcessIdentityLines: (lines: string[]) => string[];
+      filterTrackedProcessLines: (trackedLines: string[], currentLines: string[]) => string[];
+    };
+    const command =
+      "/Applications/Ghostty.app/Contents/MacOS/ghostty --title=skfiy-shell --shell-integration-features=no-title";
+    const first = createStartedProcessIdentityLines([
+      `25022 Sun Jul 12 02:12:34 2026 ${command}`
+    ]);
+    const reused = createStartedProcessIdentityLines([
+      `25022 Sun Jul 12 02:13:55 2026 ${command}`
+    ]);
+
+    expect(first).toEqual([
+      `25022 ${command} __skfiy-process-start=Sun_Jul_12_02:12:34_2026`
+    ]);
+    expect(filterTrackedProcessLines(first, first)).toEqual(first);
+    expect(filterTrackedProcessLines(first, reused)).toEqual([]);
+  });
+
   it("narrows a post-baseline skfiy launch to the smoke CDP root and its descendants", async () => {
     const {
       filterSkfiyLaunchRootProcessLines,
@@ -208,6 +232,81 @@ describe("smoke process matching", () => {
     expect(result.currentProcessLines).toEqual([baseline, laterUserLaunch, reusedPid]);
   });
 
+  it("freezes only replay-proven Ghostty identities and ignores concurrent same-title sessions", async () => {
+    const lifecyclePath = path.join(process.cwd(), "scripts", "smoke-owned-processes.mjs");
+    const {
+      freezeProvenProcessIdentities,
+      markProvenProcessIdentities,
+      readSmokeProcessOwnershipProof
+    } = await import(pathToFileURL(lifecyclePath).href) as {
+      freezeProvenProcessIdentities: (options: Record<string, unknown>) => Promise<{
+        newlyTrackedProcessLines: string[];
+        trackedProcessLines: string[];
+      }>;
+      markProvenProcessIdentities: (options: Record<string, unknown>) => string[];
+      readSmokeProcessOwnershipProof: (
+        value: unknown,
+        expectedMarker: string
+      ) => { marker: string; processIds: number[] } | undefined;
+    };
+    const marker = "ghostty-smoke-run-1";
+    const baseline = [
+      "24984 /Applications/Ghostty.app/Contents/MacOS/ghostty --title=skfiy-shell"
+    ];
+    const smokeOwned =
+      "25022 /Applications/Ghostty.app/Contents/MacOS/ghostty --title=skfiy-shell --shell-integration-features=no-title";
+    const concurrentSameTitle =
+      "25023 /Applications/Ghostty.app/Contents/MacOS/ghostty --title=skfiy-shell --shell-integration-features=no-title";
+    const laterSameTitle =
+      "25024 /Applications/Ghostty.app/Contents/MacOS/ghostty --title=skfiy-shell --shell-integration-features=no-title";
+    let current = [...baseline, smokeOwned, concurrentSameTitle];
+
+    expect(readSmokeProcessOwnershipProof({
+      marker,
+      processIds: [25022, 25022, 25023.5, -1]
+    }, marker)).toEqual({
+      marker,
+      processIds: [25022]
+    });
+    expect(readSmokeProcessOwnershipProof({ marker: "another-run", processIds: [25022] }, marker))
+      .toBeUndefined();
+
+    const frozen = await freezeProvenProcessIdentities({
+      baselineProcessLines: baseline,
+      ownershipMarker: marker,
+      previouslyTrackedProcessLines: [],
+      provenProcessIds: [24984, 25022],
+      readCurrentProcessLines: async () => [...current]
+    });
+
+    const frozenOwned = `${smokeOwned} __skfiy-smoke-owner=${marker}`;
+    expect(frozen.newlyTrackedProcessLines).toEqual([frozenOwned]);
+    expect(frozen.trackedProcessLines).toEqual([frozenOwned]);
+
+    current = [...current, laterSameTitle];
+    const signals: Array<{ pid: number; signal: string }> = [];
+    const cleanup = await cleanupTrackedProcessesForTest({
+      trackedProcessLines: frozen.trackedProcessLines,
+      readCurrentProcessLines: async () => markProvenProcessIdentities({
+        ownershipMarker: marker,
+        processLines: current,
+        provenProcessIds: [25022]
+      }),
+      terminateProcess: (pid, signal) => {
+        signals.push({ pid, signal });
+        current = current.filter((line) => !line.startsWith(`${pid} `));
+      }
+    });
+
+    expect(signals).toEqual([{ pid: 25022, signal: "SIGTERM" }]);
+    expect(cleanup.remainingOwnedProcessLines).toEqual([]);
+    expect(current).toEqual([
+      ...baseline,
+      concurrentSameTitle,
+      laterSameTitle
+    ]);
+  });
+
   it("runs owned-process cleanup once before exiting on smoke termination signals", async () => {
     const lifecyclePath = path.join(process.cwd(), "scripts", "smoke-owned-processes.mjs");
     const { installSmokeSignalCleanup } = await import(pathToFileURL(lifecyclePath).href) as {
@@ -292,11 +391,15 @@ describe("smoke process matching", () => {
     );
 
     for (const source of sources) {
-      expect(source).toContain("cleanupOwnedProcesses");
+      expect(source).toContain("freezeProvenProcessIdentities");
+      expect(source).toContain("cleanupTrackedProcesses");
+      expect(source).toContain("createGhosttyOwnershipBindingExpression");
+      expect(source).toContain("ownedGhosttyProcessLines");
       expect(source).toContain("baselineGhosttyProcessLines");
       expect(source).toContain("remainingOwnedProcessLines");
       expect(source).toContain("installSmokeSignalCleanup");
       expect(source).toContain("signalCleanup.dispose()");
+      expect(source).not.toContain("cleanupOwnedProcesses");
       expect(source).not.toContain('evidence.skfiyGhosttyCleanup = "kept-open"');
       expect(source).not.toContain("quitSkfiyGhosttySessions");
     }
@@ -336,3 +439,30 @@ describe("smoke process matching", () => {
     }
   });
 });
+
+async function cleanupTrackedProcessesForTest({
+  trackedProcessLines,
+  readCurrentProcessLines,
+  terminateProcess
+}: {
+  trackedProcessLines: string[];
+  readCurrentProcessLines: () => Promise<string[]>;
+  terminateProcess: (pid: number, signal: string) => void;
+}) {
+  const lifecyclePath = path.join(process.cwd(), "scripts", "smoke-owned-processes.mjs");
+  const { cleanupTrackedProcesses } = await import(pathToFileURL(lifecyclePath).href) as {
+    cleanupTrackedProcesses: (options: Record<string, unknown>) => Promise<{
+      remainingOwnedProcessLines: string[];
+    }>;
+  };
+
+  return cleanupTrackedProcesses({
+    trackedProcessLines,
+    readCurrentProcessLines,
+    terminateProcess,
+    sleep: async () => undefined,
+    gracefulTimeoutMs: 100,
+    forceTimeoutMs: 100,
+    pollIntervalMs: 100
+  });
+}

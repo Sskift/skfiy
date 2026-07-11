@@ -8,6 +8,8 @@ const SKFIY_APP_MAIN_PROCESS_REGEX =
 const GHOSTTY_EXECUTABLE_PROCESS_REGEX =
   /^\d+\s+\/(?:\S+\/)*Ghostty\.app\/Contents\/MacOS\/ghostty(?:\s|$)/;
 const SKFIY_GHOSTTY_SESSION_TITLE_REGEX = /(?:^|\s)--title=skfiy-shell(?:\s|$)/;
+const STARTED_PROCESS_LINE_REGEX =
+  /^(\d+)\s+(\S+\s+\S+\s+\d{1,2}\s+\d{2}:\d{2}:\d{2}\s+\d{4})\s+(.+)$/u;
 
 export function isSkfiyAppProcessLine(line) {
   return SKFIY_APP_PROCESS_REGEX.test(String(line));
@@ -63,6 +65,18 @@ export function isSkfiyGhosttySessionProcessLine(line) {
 
 export function filterSkfiyGhosttySessionProcessLines(lines) {
   return lines.filter((line) => isSkfiyGhosttySessionProcessLine(line));
+}
+
+export function createStartedProcessIdentityLines(lines) {
+  return lines.flatMap((line) => {
+    const match = STARTED_PROCESS_LINE_REGEX.exec(String(line).trim());
+    if (!match) {
+      return [];
+    }
+    const [, pid, startedAt, command] = match;
+    const startFingerprint = startedAt.replace(/\s+/gu, "_");
+    return [`${pid} ${command} __skfiy-process-start=${startFingerprint}`];
+  });
 }
 
 export function parseProcessIds(lines) {

@@ -10,6 +10,138 @@ const SIGNAL_EXIT_CODES = {
   SIGTERM: 143
 };
 
+export const GHOSTTY_OWNERSHIP_BINDING_NAME = "skfiySmokeGhosttyOwnership";
+const GHOSTTY_OWNERSHIP_STATE_KEY = "__skfiySmokeGhosttyOwnership";
+const MAX_PROVEN_PROCESS_IDS = 64;
+
+export function readSmokeProcessOwnershipProof(value, expectedMarker) {
+  if (
+    !value
+    || typeof value !== "object"
+    || Array.isArray(value)
+    || typeof expectedMarker !== "string"
+    || value.marker !== expectedMarker
+    || !Array.isArray(value.processIds)
+    || value.processIds.length > MAX_PROVEN_PROCESS_IDS
+  ) {
+    return undefined;
+  }
+
+  const processIds = [...new Set(value.processIds.filter(isProcessId))];
+  return {
+    marker: expectedMarker,
+    processIds
+  };
+}
+
+export async function freezeProvenProcessIdentities({
+  baselineProcessLines = [],
+  ownershipMarker,
+  previouslyTrackedProcessLines = [],
+  provenProcessIds,
+  readCurrentProcessLines
+}) {
+  const baselineProcessIds = new Set(parseProcessIds(baselineProcessLines));
+  const allowedProcessIds = new Set(
+    [...new Set((provenProcessIds ?? []).filter(isProcessId))]
+      .filter((pid) => !baselineProcessIds.has(pid))
+  );
+  const currentProcessLines = await readCurrentProcessLines();
+  const newlyTrackedProcessLines = markProvenProcessIdentities({
+    ownershipMarker,
+    processLines: currentProcessLines,
+    provenProcessIds: [...allowedProcessIds]
+  });
+
+  return {
+    currentProcessLines,
+    newlyTrackedProcessLines,
+    trackedProcessLines: [
+      ...new Set([
+        ...previouslyTrackedProcessLines,
+        ...newlyTrackedProcessLines
+      ])
+    ]
+  };
+}
+
+export function markProvenProcessIdentities({
+  ownershipMarker,
+  processLines,
+  provenProcessIds
+}) {
+  const allowedProcessIds = new Set((provenProcessIds ?? []).filter(isProcessId));
+  const markerSuffix = ownershipMarker === undefined
+    ? ""
+    : ` __skfiy-smoke-owner=${encodeOwnershipMarker(ownershipMarker)}`;
+
+  return (processLines ?? []).flatMap((line) => {
+    const [pid] = parseProcessIds([line]);
+    return pid !== undefined && allowedProcessIds.has(pid)
+      ? [`${line}${markerSuffix}`]
+      : [];
+  });
+}
+
+export function createGhosttyOwnershipBindingExpression({
+  marker,
+  bindingName = GHOSTTY_OWNERSHIP_BINDING_NAME
+}) {
+  if (typeof marker !== "string" || marker.length === 0 || marker.length > 160) {
+    throw new Error("Ghostty smoke ownership marker must be bounded text.");
+  }
+  if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/u.test(bindingName)) {
+    throw new Error("Ghostty smoke ownership binding name is invalid.");
+  }
+
+  return `(() => {
+    const marker = ${JSON.stringify(marker)};
+    const bindingName = ${JSON.stringify(bindingName)};
+    const stateKey = ${JSON.stringify(GHOSTTY_OWNERSHIP_STATE_KEY)};
+    if (!window.skfiy || typeof window.skfiy.getTurnReplay !== "function" || typeof window.skfiy.onTaskEvent !== "function") {
+      throw new Error("Ghostty smoke ownership requires replay and task-event APIs.");
+    }
+    const existing = globalThis[stateKey];
+    if (existing?.marker === marker && typeof existing.publish === "function") {
+      void existing.publish();
+      return true;
+    }
+    existing?.unsubscribe?.();
+    const publish = async () => {
+      const replay = await window.skfiy.getTurnReplay();
+      const actions = Array.isArray(replay?.transcript?.actions) ? replay.transcript.actions : [];
+      const processIds = [...new Set(actions
+        .filter((action) => action?.type === "open_session" && action?.appName === "Ghostty")
+        .map((action) => action.pid)
+        .filter((pid) => Number.isSafeInteger(pid) && pid > 0))];
+      const binding = globalThis[bindingName];
+      if (typeof binding !== "function") {
+        throw new Error("Ghostty smoke ownership binding is unavailable.");
+      }
+      binding(JSON.stringify({ marker, processIds }));
+    };
+    const unsubscribe = window.skfiy.onTaskEvent(() => {
+      void publish().catch(() => undefined);
+    });
+    globalThis[stateKey] = { marker, publish, unsubscribe };
+    void publish().catch(() => undefined);
+    return true;
+  })()`;
+}
+
+export function createGhosttyOwnershipRefreshExpression(marker) {
+  if (typeof marker !== "string" || marker.length === 0 || marker.length > 160) {
+    throw new Error("Ghostty smoke ownership marker must be bounded text.");
+  }
+
+  return `(() => {
+    const state = globalThis[${JSON.stringify(GHOSTTY_OWNERSHIP_STATE_KEY)}];
+    return state?.marker === ${JSON.stringify(marker)} && typeof state.publish === "function"
+      ? state.publish()
+      : Promise.resolve();
+  })()`;
+}
+
 export function installSmokeSignalCleanup({
   cleanup,
   processLike = process,
@@ -208,4 +340,15 @@ function defaultSleep(ms) {
   return new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
+}
+
+function isProcessId(value) {
+  return Number.isSafeInteger(value) && value > 0;
+}
+
+function encodeOwnershipMarker(value) {
+  if (typeof value !== "string" || value.length === 0 || value.length > 160) {
+    throw new Error("Smoke process ownership marker must be bounded text.");
+  }
+  return encodeURIComponent(value);
 }

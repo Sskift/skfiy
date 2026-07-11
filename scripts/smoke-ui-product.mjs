@@ -2,6 +2,7 @@
 import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,18 +27,23 @@ import {
 } from "./smoke-ui-plan.mjs";
 import { acquireSmokeLock } from "./smoke-lock.mjs";
 import {
-  cleanupOwnedProcesses,
   cleanupTrackedProcesses,
+  createGhosttyOwnershipBindingExpression,
+  createGhosttyOwnershipRefreshExpression,
+  freezeProvenProcessIdentities,
+  GHOSTTY_OWNERSHIP_BINDING_NAME,
+  markProvenProcessIdentities,
+  readSmokeProcessOwnershipProof,
   installSmokeSignalCleanup
 } from "./smoke-owned-processes.mjs";
 import {
   filterSkfiyGhosttySessionProcessLines,
   filterSkfiyLaunchRootProcessLines,
+  createStartedProcessIdentityLines,
   findNewProcessLines,
   findProcessTreeLines,
   parseProcessIds,
-  SKFIY_APP_PROCESS_PATTERN,
-  SKFIY_GHOSTTY_SESSION_PROCESS_PATTERN
+  SKFIY_APP_PROCESS_PATTERN
 } from "./skfiy-process-matching.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -52,6 +58,8 @@ async function main() {
     process.stdout.write(createUiHelpText(defaults));
     return;
   }
+
+  const ghosttyOwnershipMarker = `skfiy-ui-smoke-${randomUUID()}`;
 
   const evidence = {
     timestamp: new Date().toISOString(),
@@ -95,7 +103,9 @@ async function main() {
     skfiyAppTargetedProcessIds: [],
     skfiyAppOwnedProcessIdsAfterCleanup: [],
     skfiyGhosttyCleanup: "not-run",
+    skfiyGhosttyOwnershipMarker: ghosttyOwnershipMarker,
     skfiyGhosttyBaselineProcessIds: [],
+    skfiyGhosttyProvenProcessIds: [],
     skfiyGhosttyOwnedProcessIds: [],
     skfiyGhosttyTargetedProcessIds: [],
     skfiyGhosttyOwnedProcessIdsAfterCleanup: [],
@@ -109,8 +119,76 @@ async function main() {
   const targetedSkfiyProcessIds = new Set();
   let skfiyBaselineCaptured = false;
   let baselineGhosttyProcessLines = [];
+  let ownedGhosttyProcessLines = [];
+  const provenGhosttyProcessIds = new Set();
+  const attemptedGhosttyProcessIds = new Set();
+  let ghosttyOwnershipFreezePromise = Promise.resolve();
+  let ghosttyOwnershipFailureReason;
+  let activeGhosttyOwnershipCdp;
   let ghosttyBaselineCaptured = false;
   let cleanupPromise;
+
+  async function readProvenGhosttyProcesses() {
+    return markProvenProcessIdentities({
+      ownershipMarker: ghosttyOwnershipMarker,
+      processLines: await readSkfiyGhosttyProcesses(),
+      provenProcessIds: [...attemptedGhosttyProcessIds]
+    });
+  }
+
+  function recordGhosttyOwnershipProof(value) {
+    const proof = readSmokeProcessOwnershipProof(value, ghosttyOwnershipMarker);
+    if (!proof) {
+      return;
+    }
+    proof.processIds.forEach((pid) => provenGhosttyProcessIds.add(pid));
+    evidence.skfiyGhosttyProvenProcessIds = [...provenGhosttyProcessIds];
+    const newlyProvenProcessIds = proof.processIds.filter(
+      (pid) => !attemptedGhosttyProcessIds.has(pid)
+    );
+    newlyProvenProcessIds.forEach((pid) => attemptedGhosttyProcessIds.add(pid));
+    if (newlyProvenProcessIds.length === 0) {
+      return;
+    }
+    ghosttyOwnershipFreezePromise = ghosttyOwnershipFreezePromise
+      .then(async () => {
+        const frozen = await freezeProvenProcessIdentities({
+          baselineProcessLines: baselineGhosttyProcessLines,
+          ownershipMarker: ghosttyOwnershipMarker,
+          previouslyTrackedProcessLines: ownedGhosttyProcessLines,
+          provenProcessIds: newlyProvenProcessIds,
+          readCurrentProcessLines: readSkfiyGhosttyProcesses
+        });
+        ownedGhosttyProcessLines = frozen.trackedProcessLines;
+        evidence.skfiyGhosttyOwnedProcessIds = parseProcessIds(ownedGhosttyProcessLines);
+      })
+      .catch((error) => {
+        ghosttyOwnershipFailureReason = error instanceof Error ? error.message : String(error);
+      });
+  }
+
+  async function installGhosttyOwnershipProof(cdp) {
+    activeGhosttyOwnershipCdp = cdp;
+    await cdp.send("Runtime.addBinding", { name: GHOSTTY_OWNERSHIP_BINDING_NAME });
+    await evaluateValue(cdp, createGhosttyOwnershipBindingExpression({
+      marker: ghosttyOwnershipMarker
+    }));
+  }
+
+  async function flushGhosttyOwnershipProof(cdp = activeGhosttyOwnershipCdp) {
+    if (cdp) {
+      try {
+        await evaluateValue(cdp, createGhosttyOwnershipRefreshExpression(
+          ghosttyOwnershipMarker
+        ));
+      } catch (error) {
+        ghosttyOwnershipFailureReason = error instanceof Error ? error.message : String(error);
+        evidence.skfiyGhosttyOwnershipRefresh = "failed";
+        evidence.skfiyGhosttyOwnershipRefreshReason = ghosttyOwnershipFailureReason;
+      }
+    }
+    await ghosttyOwnershipFreezePromise;
+  }
 
   async function freezeSkfiyOwnership() {
     const snapshot = await freezeOwnedSkfiyProcesses(
@@ -150,6 +228,7 @@ async function main() {
 
     cleanupPromise = (async () => {
       try {
+        await flushGhosttyOwnershipProof();
         if (forceCleanup || !options.keepOpen) {
           if (skfiyBaselineCaptured) {
             try {
@@ -190,26 +269,28 @@ async function main() {
 
         if (ghosttyBaselineCaptured) {
           try {
-            const cleanup = await cleanupOwnedProcesses({
-              baselineProcessLines: baselineGhosttyProcessLines,
-              readCurrentProcessLines: readSkfiyGhosttyProcesses
+            const cleanup = await cleanupTrackedProcesses({
+              trackedProcessLines: ownedGhosttyProcessLines,
+              readCurrentProcessLines: readProvenGhosttyProcesses
             });
             const remainingOwnedProcessLines = cleanup.remainingOwnedProcessLines;
-            evidence.skfiyGhosttyOwnedProcessIds = parseProcessIds(cleanup.ownedProcessLines);
+            evidence.skfiyGhosttyOwnedProcessIds = parseProcessIds(ownedGhosttyProcessLines);
             evidence.skfiyGhosttyTargetedProcessIds = cleanup.targetedProcessIds;
             evidence.skfiyGhosttyOwnedProcessIdsAfterCleanup = parseProcessIds(
               remainingOwnedProcessLines
             );
             evidence.skfiyGhosttyCleanup = remainingOwnedProcessLines.length === 0
+              && !ghosttyOwnershipFailureReason
               ? "passed"
               : "failed";
 
-            if (remainingOwnedProcessLines.length > 0) {
+            if (remainingOwnedProcessLines.length > 0 || ghosttyOwnershipFailureReason) {
               if (evidence.result !== "skfiy-app-cleanup-failed") {
                 evidence.result = "ghostty-cleanup-failed";
               }
-              evidence.ghosttyCleanupReason =
-                "Packaged UI smoke could not close every Ghostty session it created.";
+              evidence.ghosttyCleanupReason = ghosttyOwnershipFailureReason
+                ? `Packaged UI smoke could not prove Ghostty cleanup ownership: ${ghosttyOwnershipFailureReason}`
+                : "Packaged UI smoke could not close every Ghostty session it created.";
               process.exitCode = process.exitCode ?? 1;
             }
           } catch (error) {
@@ -291,10 +372,13 @@ async function main() {
 
     const page = await waitForRendererPage(options.port, options.timeoutMs);
     evidence.processesAfterLaunch = (await freezeSkfiyOwnership()).currentProcessLines;
-    const cdp = await createCdpClient(page.webSocketDebuggerUrl);
+    const cdp = await createCdpClient(page.webSocketDebuggerUrl, {
+      onGhosttyOwnershipProof: recordGhosttyOwnershipProof
+    });
 
     try {
       await cdp.send("Runtime.enable");
+      await installGhosttyOwnershipProof(cdp);
       await cdp.send("Page.enable");
 
       evidence.permissions = await evaluateValue(cdp, "window.skfiy.getPermissions()");
@@ -325,6 +409,10 @@ async function main() {
       );
       evidence.rendererScreenshot = await captureRendererScreenshot(cdp, options);
     } finally {
+      await flushGhosttyOwnershipProof(cdp);
+      if (activeGhosttyOwnershipCdp === cdp) {
+        activeGhosttyOwnershipCdp = undefined;
+      }
       cdp.close();
     }
 
@@ -333,7 +421,7 @@ async function main() {
       options,
       expectedSessionId,
       {
-        cleanupOwnedProcesses: cleanupSkfiyOwnership,
+        cleanupSkfiyProcesses: cleanupSkfiyOwnership,
         freezeOwnedProcesses: freezeSkfiyOwnership
       }
     );
@@ -440,7 +528,7 @@ async function verifyConversationRestart(options, expectedSessionId, processOwne
     };
   }
 
-  const cleanup = await processOwnership.cleanupOwnedProcesses();
+  const cleanup = await processOwnership.cleanupSkfiyProcesses();
   if (cleanup.remainingOwnedProcessLines.length > 0) {
     const error = new Error(
       "Packaged UI smoke could not close its first skfiy app process before restart."
@@ -543,7 +631,9 @@ async function waitForOwnedSkfiyLaunch(freezeOwnedProcesses, timeoutMs) {
   );
 }
 
-async function createCdpClient(webSocketDebuggerUrl) {
+async function createCdpClient(webSocketDebuggerUrl, {
+  onGhosttyOwnershipProof = () => undefined
+} = {}) {
   const ws = new WebSocket(webSocketDebuggerUrl);
   const pending = new Map();
   let nextId = 1;
@@ -559,6 +649,18 @@ async function createCdpClient(webSocketDebuggerUrl) {
         reject(new Error(message.error.message));
       } else {
         resolve(message.result);
+      }
+      return;
+    }
+
+    if (
+      message.method === "Runtime.bindingCalled"
+      && message.params?.name === GHOSTTY_OWNERSHIP_BINDING_NAME
+    ) {
+      try {
+        onGhosttyOwnershipProof(JSON.parse(message.params.payload));
+      } catch {
+        // Invalid ownership proof is ignored and never broadens cleanup scope.
       }
     }
   });
@@ -730,7 +832,7 @@ async function readSkfiyProcesses() {
 
 async function readSkfiyGhosttyProcesses() {
   return filterSkfiyGhosttySessionProcessLines(
-    await readProcessLines(SKFIY_GHOSTTY_SESSION_PROCESS_PATTERN)
+    createStartedProcessIdentityLines(await readStartedProcessLines())
   );
 }
 
@@ -746,6 +848,14 @@ async function readProcessLines(pattern) {
 async function readParentedProcessLines(pattern) {
   const script = `ps -axo pid=,ppid=,command= | grep -E ${JSON.stringify(pattern)} | grep -v grep || true`;
   const { stdout } = await execFileAsync("sh", ["-c", script]);
+  return stdout
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+async function readStartedProcessLines() {
+  const { stdout } = await execFileAsync("ps", ["-axo", "pid=,lstart=,command="]);
   return stdout
     .split("\n")
     .map((line) => line.trim())

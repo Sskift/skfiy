@@ -183,13 +183,16 @@ describe("packaged UI product smoke script", () => {
     const smokeSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-product.mjs"), "utf8");
 
     expect(smokeSource).toContain("baselineGhosttyProcessLines = await readSkfiyGhosttyProcesses()");
-    expect(smokeSource).toContain("cleanupOwnedProcesses({");
-    expect(smokeSource).toContain("baselineProcessLines: baselineGhosttyProcessLines");
+    expect(smokeSource).toContain("freezeProvenProcessIdentities({");
+    expect(smokeSource).toContain("cleanupTrackedProcesses({");
+    expect(smokeSource).toContain("trackedProcessLines: ownedGhosttyProcessLines");
+    expect(smokeSource).toContain("createGhosttyOwnershipBindingExpression({");
     expect(smokeSource).toContain("skfiyGhosttyOwnedProcessIdsAfterCleanup");
     expect(smokeSource).toContain("ghostty-cleanup-failed");
     expect(smokeSource).toContain("installSmokeSignalCleanup");
     expect(smokeSource).toContain("forceCleanup: true");
     expect(smokeSource).toContain("signalCleanup.dispose()");
+    expect(smokeSource).not.toContain("cleanupOwnedProcesses({");
     expect(smokeSource).not.toContain('evidence.skfiyGhosttyCleanup = "kept-open"');
   });
 
