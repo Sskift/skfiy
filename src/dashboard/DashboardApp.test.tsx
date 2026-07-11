@@ -1214,12 +1214,18 @@ describe("DashboardApp", () => {
     expect(within(currentTurnDetails).getByText("type_text: 3 chars")).toBeInTheDocument();
     expect(within(currentTurnDetails).getByText("press_key: passed - enter accepted")).toBeInTheDocument();
     expect(within(currentTurnDetails).getByText("after (structured_first 2 sources)")).toBeInTheDocument();
+    expect(within(currentTurnDetails).getByText("task control phase")).toBeInTheDocument();
+    expect(within(currentTurnDetails).getAllByText("verifying")).toHaveLength(2);
+    expect(within(currentTurnDetails).getByText("task control outcome")).toBeInTheDocument();
+    expect(within(currentTurnDetails).getByText("retry observation, open readiness")).toBeInTheDocument();
 
     const replayDetails = within(activity).getByRole("list", {
       name: "Replay snapshot details"
     });
     expect(within(replayDetails).getByText("executing: Typing command. | completed: pwd")).toBeInTheDocument();
     expect(within(replayDetails).getByText("2")).toBeInTheDocument();
+    expect(within(replayDetails).getByText("completed")).toBeInTheDocument();
+    expect(within(replayDetails).getByText("occurred")).toBeInTheDocument();
     expect(within(activity).queryByText("/tmp/after.png")).not.toBeInTheDocument();
   });
 
@@ -2789,6 +2795,21 @@ function createRuntimeSnapshotDashboardSnapshot(): DashboardSnapshot {
         recommendation: "structured_first",
         sourceCount: 2
       },
+      taskControl: {
+        schemaVersion: 1,
+        executionId: "execution-dashboard-task-control",
+        phase: "verifying",
+        status: "verifying",
+        route: "ghostty",
+        appName: "Ghostty",
+        target: "skfiy-shell",
+        risk: "low",
+        approvalRequired: false,
+        expectedVerification: "Confirm the command completion marker.",
+        sideEffectState: "possible",
+        replayAvailable: true,
+        recoveryActions: ["retry_observation", "open_readiness"]
+      },
       latestMessage: "Typing command."
     },
     replay: {
@@ -2822,7 +2843,23 @@ function createRuntimeSnapshotDashboardSnapshot(): DashboardSnapshot {
       timelineTail: [
         { status: "executing", message: "Typing command." },
         { status: "completed", command: "pwd" }
-      ]
+      ],
+      latestTaskControl: {
+        schemaVersion: 1,
+        executionId: "execution-dashboard-task-control",
+        phase: "terminal",
+        status: "completed",
+        outcome: "completed",
+        route: "ghostty",
+        appName: "Ghostty",
+        target: "skfiy-shell",
+        risk: "low",
+        approvalRequired: false,
+        expectedVerification: "Confirm the command completion marker.",
+        sideEffectState: "occurred",
+        replayAvailable: true,
+        recoveryActions: []
+      }
     }
   };
 }

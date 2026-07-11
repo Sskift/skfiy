@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createRuntimeSnapshotCurrentTurnFromTaskEvent } from "./main-runtime-snapshot-payload";
+import type { TaskControlSnapshot } from "../shared/task-control";
 
 describe("main runtime snapshot payload helpers", () => {
   it("adapts task events to runtime current-turn payloads", () => {
@@ -62,4 +63,48 @@ describe("main runtime snapshot payload helpers", () => {
       state: "completed"
     });
   });
+
+  it("carries a defensive Task Control snapshot into the runtime boundary", () => {
+    const taskControl = createTaskControlSnapshot();
+    const payload = createRuntimeSnapshotCurrentTurnFromTaskEvent({
+      status: "approval_required",
+      taskControl
+    });
+
+    expect(payload.taskControl).toEqual(taskControl);
+    expect(payload.taskControl).not.toBe(taskControl);
+    payload.taskControl!.plan.target = "mutated";
+    expect(taskControl.plan.target).toBe("Folder /Users/tester/Private token=secret");
+  });
 });
+
+function createTaskControlSnapshot(): TaskControlSnapshot {
+  return {
+    schemaVersion: 1,
+    executionId: "execution-runtime-summary",
+    phase: "approval",
+    status: "approval_required",
+    message: "Review the bounded Finder plan.",
+    plan: {
+      planId: "plan-runtime-summary",
+      route: "finder",
+      appName: "Finder",
+      target: "Folder /Users/tester/Private token=secret",
+      risk: {
+        level: "medium",
+        reason: "This operation moves files.",
+        requiresApproval: true
+      },
+      approvalRequired: true,
+      expectedVerification: "Confirm /tmp/private/output.txt token=secret",
+      mutating: true
+    },
+    sideEffectState: "none",
+    replayAvailable: false,
+    recoveryActions: [],
+    approval: {
+      gate: "action-plan",
+      planId: "plan-runtime-summary"
+    }
+  };
+}

@@ -156,6 +156,32 @@ describe("CLI product smoke script", () => {
     expect(providerContractSource).toContain('host: "example.test"');
   });
 
+  it("collects the no-window Task Control lifecycle from strict built modules", () => {
+    const productSource = readFileSync(
+      path.join(process.cwd(), "scripts/smoke-cli-product.mjs"),
+      "utf8"
+    );
+    const contractStart = productSource.indexOf("async function collectTaskControlContract() {");
+    const contractEnd = productSource.indexOf(
+      "async function collectRepeatedConversationLearningContract() {",
+      contractStart
+    );
+    const contractSource = productSource.slice(contractStart, contractEnd);
+
+    expect(contractStart).toBeGreaterThanOrEqual(0);
+    expect(contractEnd).toBeGreaterThan(contractStart);
+    expect(contractSource).toContain('"dist/shared/task-control.js"');
+    expect(contractSource).toContain('"dist/main/task-control-store.js"');
+    expect(contractSource).toContain('"dist/main/main-task-control.js"');
+    expect(contractSource).toContain('"dist/main/computer-use/turn-replay-store.js"');
+    expect(contractSource).toContain("createTaskControlStore");
+    expect(contractSource).toContain("createTurnReplayStore");
+    expect(contractSource).toContain("isTaskControlSnapshot");
+    expect(contractSource).toContain("createTaskControlStopMessage");
+    expect(contractSource).not.toContain("spawn(");
+    expect(contractSource).not.toContain("writeFile(");
+  });
+
   it("classifies CLI smoke evidence only when built binary commands are stable and isolated", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-cli-plan.mjs");
     const {
@@ -178,6 +204,7 @@ describe("CLI product smoke script", () => {
       providerPromptContract: createPassingProviderPromptContract(),
       realTurnIdentityContract: createPassingRealTurnIdentityContract(),
       realBrowserContextContract: createPassingRealBrowserContextContract(),
+      taskControlContract: createPassingTaskControlContract(),
       repeatedConversationLearningContract: createPassingRepeatedConversationLearningContract(),
       personalMemoryFallbackContract: createPassingPersonalMemoryFallbackContract(),
       personalMemoryPromptSanitizationContract: createPassingPersonalMemoryPromptSanitizationContract(),
@@ -296,6 +323,100 @@ describe("CLI product smoke script", () => {
         contextAgeSeconds: 301
       }
     })).toBe("failed");
+    expect(classifyCliSmokeEvidence({
+      ...passedEvidence,
+      taskControlContract: undefined
+    })).toBe("failed");
+    for (const key of Object.keys(createPassingTaskControlContract())) {
+      const missingFieldContract = { ...createPassingTaskControlContract() } as Record<string, unknown>;
+      delete missingFieldContract[key];
+      expect(classifyCliSmokeEvidence({
+        ...passedEvidence,
+        taskControlContract: missingFieldContract
+      })).toBe("failed");
+    }
+    for (const taskControlContract of [
+      {
+        ...createPassingTaskControlContract(),
+        modules: createPassingTaskControlContract().modules.slice(0, -1)
+      },
+      {
+        ...createPassingTaskControlContract(),
+        approval: {
+          ...createPassingTaskControlContract().approval,
+          planIdBound: false
+        }
+      },
+      {
+        ...createPassingTaskControlContract(),
+        activePhases: createPassingTaskControlContract().activePhases.slice(0, -1)
+      },
+      {
+        ...createPassingTaskControlContract(),
+        terminalOutcomes: createPassingTaskControlContract().terminalOutcomes.map((entry) => (
+          entry.outcome === "confirmation_required"
+            ? { ...entry, status: "failed" }
+            : entry
+        ))
+      },
+      {
+        ...createPassingTaskControlContract(),
+        blockedPlan: {
+          ...createPassingTaskControlContract().blockedPlan,
+          approvalAbsent: false
+        }
+      },
+      {
+        ...createPassingTaskControlContract(),
+        cancelled: {
+          ...createPassingTaskControlContract().cancelled,
+          message: "Task stopped."
+        }
+      },
+      {
+        ...createPassingTaskControlContract(),
+        replayRetention: {
+          ...createPassingTaskControlContract().replayRetention,
+          cancelledTaskControlStatus: "missing"
+        }
+      },
+      {
+        ...createPassingTaskControlContract(),
+        rawInputLeakDetected: true
+      },
+      {
+        ...createPassingTaskControlContract(),
+        tokenLeakDetected: true
+      },
+      {
+        ...createPassingTaskControlContract(),
+        allSnapshotsStrict: false
+      },
+      {
+        ...createPassingTaskControlContract(),
+        executesSystemMutation: true
+      },
+      {
+        ...createPassingTaskControlContract(),
+        windowOpened: true
+      },
+      {
+        ...createPassingTaskControlContract(),
+        completed: {
+          ...createPassingTaskControlContract().completed,
+          sideEffectState: "none"
+        }
+      },
+      {
+        ...createPassingTaskControlContract(),
+        artifactWritten: true
+      }
+    ]) {
+      expect(classifyCliSmokeEvidence({
+        ...passedEvidence,
+        taskControlContract
+      })).toBe("failed");
+    }
     expect(classifyCliSmokeEvidence({
       ...passedEvidence,
       repeatedConversationLearningContract: undefined
@@ -963,6 +1084,117 @@ function createPassingRepeatedConversationLearningContract() {
       personalSkillBeforeWorkingProfile: true,
       workingProfileBeforeUser: true,
       personalSkillBeforeUser: true
+    }
+  };
+}
+
+function createPassingTaskControlContract() {
+  return {
+    productPath: "dist Task Control modules -> no-window lifecycle and replay contract",
+    modules: [
+      "dist/shared/task-control.js",
+      "dist/main/task-control-store.js",
+      "dist/main/main-task-control.js",
+      "dist/main/computer-use/turn-replay-store.js"
+    ],
+    result: "passed",
+    tokenLeakDetected: false,
+    rawInputLeakDetected: false,
+    executesSystemMutation: false,
+    windowOpened: false,
+    artifactWritten: false,
+    allSnapshotsStrict: true,
+    approval: {
+      phase: "approval",
+      status: "approval_required",
+      gate: "action-plan",
+      executionIdBound: true,
+      planIdBound: true,
+      wrongPlanIdRejected: true
+    },
+    activePhases: [
+      { phase: "waiting", status: "waiting", sideEffectState: "none", replayAvailable: false },
+      { phase: "approval", status: "approval_required", sideEffectState: "none", replayAvailable: false },
+      { phase: "executing", status: "executing", sideEffectState: "possible", replayAvailable: true },
+      { phase: "verifying", status: "verifying", sideEffectState: "occurred", replayAvailable: true }
+    ],
+    terminalOutcomes: [
+      {
+        outcome: "app_policy_denied",
+        status: "app_policy_denied",
+        recoveryActions: ["revise_plan", "open_readiness"]
+      },
+      {
+        outcome: "user_denied",
+        status: "user_denied",
+        recoveryActions: ["revise_plan"]
+      },
+      {
+        outcome: "blocked",
+        status: "blocked",
+        recoveryActions: ["revise_plan", "open_readiness"]
+      },
+      {
+        outcome: "confirmation_required",
+        status: "confirmation_required",
+        recoveryActions: [
+          "retry_observation",
+          "retry_verification",
+          "revise_plan",
+          "open_readiness"
+        ]
+      },
+      {
+        outcome: "failed",
+        status: "failed",
+        recoveryActions: [
+          "retry_observation",
+          "retry_verification",
+          "revise_plan",
+          "open_readiness"
+        ]
+      },
+      {
+        outcome: "cancelled",
+        status: "cancelled",
+        recoveryActions: ["revise_plan"]
+      },
+      {
+        outcome: "completed",
+        status: "completed",
+        recoveryActions: []
+      }
+    ],
+    blockedPlan: {
+      phase: "terminal",
+      status: "blocked",
+      outcome: "blocked",
+      approvalRequired: false,
+      approvalAbsent: true,
+      approvalTransitionRejected: true,
+      replayAvailable: true
+    },
+    cancelled: {
+      phase: "terminal",
+      status: "cancelled",
+      outcome: "cancelled",
+      sideEffectState: "possible",
+      message: "Task stopped. Dispatched or completed actions, if any, were not undone.",
+      replayAvailable: true
+    },
+    completed: {
+      phase: "terminal",
+      status: "completed",
+      outcome: "completed",
+      sideEffectState: "occurred",
+      replayAvailable: true
+    },
+    replayRetention: {
+      cancelledOutcome: "cancelled",
+      cancelledTaskControlStatus: "cancelled",
+      completedOutcome: "completed",
+      completedTaskControlStatus: "completed",
+      defensiveClone: true
     }
   };
 }

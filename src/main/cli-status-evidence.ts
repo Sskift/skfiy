@@ -25,6 +25,16 @@ import {
   readExplicitRouteOutcome,
   readRouteOutcome
 } from "../shared/route-outcome.js";
+import {
+  TASK_CONTROL_SCHEMA_VERSION,
+  isComputerUsePlanRoute,
+  isTaskControlOutcome,
+  isTaskControlPhase,
+  isTaskControlRecoveryAction,
+  isTaskControlRiskLevel,
+  isTaskControlSideEffectState,
+  isTaskControlStatus
+} from "../shared/task-control.js";
 
 const RUNTIME_EVIDENCE_RECENT_SECONDS = 300;
 const RUNTIME_EVIDENCE_SKEW_SECONDS = 5;
@@ -401,6 +411,7 @@ function summarizeRuntimeCurrentTurn(currentTurn: Record<string, unknown>): Reco
     updateSource: readString(currentTurn.updateSource),
     latestToolStatus: readString(currentTurn.latestToolStatus),
     latestMessage: sanitizeStatusEvidenceString(readString(currentTurn.latestMessage)),
+    taskControl: summarizeRuntimeTaskControl(readRecord(currentTurn.taskControl)),
     latestAction: summarizeRuntimeAction(readRecord(currentTurn.latestAction)),
     latestVerification: summarizeNamedStatusRecord(readRecord(currentTurn.latestVerification), ["actionType", "status", "message", "reason"]),
     latestScreenshot: summarizeNamedStatusRecord(readRecord(currentTurn.latestScreenshot), ["stage", "bundleId", "recommendation", "sourceCount"])
@@ -431,6 +442,7 @@ function summarizeRuntimeReplay(replay: Record<string, unknown>): Record<string,
     verificationCount: readNumber(replay.verificationCount),
     timelineCount: readNumber(replay.timelineCount),
     latestMessage: sanitizeStatusEvidenceString(readString(replay.latestMessage)),
+    latestTaskControl: summarizeRuntimeTaskControl(readRecord(replay.latestTaskControl)),
     latestAction: summarizeRuntimeAction(readRecordArray(replay.actions).at(-1)),
     latestToolCall: summarizeNamedStatusRecord(
       readRecord(replay.latestToolCall),
@@ -446,6 +458,80 @@ function summarizeRuntimeReplay(replay: Record<string, unknown>): Record<string,
       ]
     )
   });
+}
+
+function summarizeRuntimeTaskControl(
+  taskControl: Record<string, unknown> | undefined
+): Record<string, unknown> | undefined {
+  if (!taskControl || taskControl.schemaVersion !== TASK_CONTROL_SCHEMA_VERSION) {
+    return undefined;
+  }
+
+  const executionId = readString(taskControl.executionId);
+  const phase = readString(taskControl.phase);
+  const status = readString(taskControl.status);
+  const outcome = readString(taskControl.outcome);
+  const route = readString(taskControl.route);
+  const appName = readString(taskControl.appName);
+  const target = readString(taskControl.target);
+  const risk = readString(taskControl.risk);
+  const approvalRequired = readBoolean(taskControl.approvalRequired);
+  const expectedVerification = readString(taskControl.expectedVerification);
+  const sideEffectState = readString(taskControl.sideEffectState);
+  const replayAvailable = readBoolean(taskControl.replayAvailable);
+  const recoveryActions = readTaskControlRecoveryActions(taskControl.recoveryActions);
+
+  if (
+    !executionId
+    || !isTaskControlPhase(phase)
+    || !isTaskControlStatus(status)
+    || !isComputerUsePlanRoute(route)
+    || !appName
+    || !target
+    || !isTaskControlRiskLevel(risk)
+    || approvalRequired === undefined
+    || !expectedVerification
+    || !isTaskControlSideEffectState(sideEffectState)
+    || replayAvailable === undefined
+    || !recoveryActions
+  ) {
+    return undefined;
+  }
+
+  if (
+    (phase === "terminal" && (!isTaskControlOutcome(outcome) || status !== outcome))
+    || (phase !== "terminal" && outcome !== undefined)
+  ) {
+    return undefined;
+  }
+
+  return {
+    schemaVersion: TASK_CONTROL_SCHEMA_VERSION,
+    executionId: sanitizeStatusEvidenceString(executionId),
+    phase,
+    status,
+    ...(outcome ? { outcome } : {}),
+    route,
+    appName: sanitizeStatusEvidenceString(appName),
+    target: sanitizeStatusEvidenceString(target),
+    risk,
+    approvalRequired,
+    expectedVerification: sanitizeStatusEvidenceString(expectedVerification),
+    sideEffectState,
+    replayAvailable,
+    recoveryActions
+  };
+}
+
+function readTaskControlRecoveryActions(value: unknown): string[] | undefined {
+  if (!Array.isArray(value) || value.length > 4) {
+    return undefined;
+  }
+
+  const actions = value.filter((action): action is string => isTaskControlRecoveryAction(action));
+  return actions.length === value.length && new Set(actions).size === actions.length
+    ? actions
+    : undefined;
 }
 
 function summarizeRouteOutcome(

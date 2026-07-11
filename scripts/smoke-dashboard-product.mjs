@@ -1433,6 +1433,7 @@ function createRuntimeSnapshotFixture(observedAt) {
         recommendation: "structured_first",
         sourceCount: 2
       },
+      taskControl: createRuntimeTaskControlFixture(),
       source: "runtime-snapshot"
     },
     replay: {
@@ -1488,8 +1489,27 @@ function createRuntimeSnapshotFixture(observedAt) {
           message: "Dashboard smoke runtime snapshot fixture is visible."
         }
       ],
+      latestTaskControl: createRuntimeTaskControlFixture(),
       source: "runtime-snapshot"
     }
+  };
+}
+
+function createRuntimeTaskControlFixture() {
+  return {
+    schemaVersion: 1,
+    executionId: "dashboard-smoke-task-control",
+    phase: "approval",
+    status: "approval_required",
+    route: "ghostty",
+    appName: "Ghostty",
+    target: "skfiy-shell",
+    risk: "low",
+    approvalRequired: true,
+    expectedVerification: "Confirm the owned Ghostty session remains active.",
+    sideEffectState: "none",
+    replayAvailable: false,
+    recoveryActions: []
   };
 }
 

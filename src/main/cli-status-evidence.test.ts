@@ -175,6 +175,91 @@ describe("CLI status evidence", () => {
     }
   });
 
+  it("exposes the same bounded canonical Task Control summary in CLI current-turn and replay evidence", () => {
+    const rootDir = mkdtempSync(path.join(tmpdir(), "skfiy-status-root-"));
+    const homeDir = mkdtempSync(path.join(tmpdir(), "skfiy-status-home-"));
+
+    try {
+      const runtimeSnapshotPath = createRuntimeSnapshotStatePath(homeDir);
+      const taskControl = {
+        schemaVersion: 1,
+        executionId: "execution-cli-task-control",
+        phase: "terminal",
+        status: "confirmation_required",
+        outcome: "confirmation_required",
+        route: "chrome",
+        appName: "Chrome",
+        target: "Tab /Users/tester/Private token=secret-token",
+        risk: "high",
+        approvalRequired: true,
+        expectedVerification: "Confirm /tmp/private/result token=secret-token",
+        sideEffectState: "possible",
+        replayAvailable: true,
+        recoveryActions: ["retry_observation", "revise_plan", "open_readiness"],
+        ignored: "must not cross the CLI boundary"
+      };
+      mkdirSync(path.dirname(runtimeSnapshotPath), { recursive: true });
+      writeFileSync(runtimeSnapshotPath, `${JSON.stringify({
+        schemaVersion: 1,
+        observedAt: "2026-07-12T02:00:00.000Z",
+        currentTurn: {
+          state: "needs_confirmation",
+          source: "runtime-snapshot",
+          taskControl
+        },
+        replay: {
+          state: "available",
+          source: "runtime-snapshot",
+          outcome: "needs_confirmation",
+          latestTaskControl: taskControl
+        }
+      }, null, 2)}\n`);
+
+      const evidence = createCliStatusEvidence({
+        app: { state: "installed", path: "/repo/dist/skfiy.app" },
+        cli: { state: "installed", path: "/repo/dist/skfiy" },
+        helper: { state: "installed", path: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper" },
+        extension: { state: "unknown" }
+      }, {
+        rootDir,
+        homeDir,
+        appPath: "/repo/dist/skfiy.app",
+        helperPath: "/repo/dist/skfiy.app/Contents/MacOS/skfiy-helper",
+        cliShimPath: "/repo/dist/skfiy",
+        extensionIds: [],
+        generatedAt: "2026-07-12T02:00:00.000Z"
+      });
+
+      const expected = {
+        schemaVersion: 1,
+        executionId: "execution-cli-task-control",
+        phase: "terminal",
+        status: "confirmation_required",
+        outcome: "confirmation_required",
+        route: "chrome",
+        appName: "Chrome",
+        target: "Tab [path] redacted=[redacted]",
+        risk: "high",
+        approvalRequired: true,
+        expectedVerification: "Confirm [path] redacted=[redacted]",
+        sideEffectState: "possible",
+        replayAvailable: true,
+        recoveryActions: ["retry_observation", "revise_plan", "open_readiness"]
+      };
+      expect(evidence.runtimeSnapshot).toMatchObject({
+        currentTurn: { taskControl: expected },
+        replay: { latestTaskControl: expected }
+      });
+      expect(JSON.stringify(evidence)).not.toContain("ignored");
+      expect(JSON.stringify(evidence)).not.toContain("secret-token");
+      expect(JSON.stringify(evidence)).not.toContain("/Users/tester");
+      expect(JSON.stringify(evidence)).not.toContain("/tmp/private");
+    } finally {
+      rmSync(rootDir, { recursive: true, force: true });
+      rmSync(homeDir, { recursive: true, force: true });
+    }
+  });
+
   it("preserves latest tool call route denial metadata from runtime snapshots", () => {
     const rootDir = mkdtempSync(path.join(tmpdir(), "skfiy-status-root-"));
     const homeDir = mkdtempSync(path.join(tmpdir(), "skfiy-status-home-"));

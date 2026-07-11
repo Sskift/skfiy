@@ -40,6 +40,7 @@ export function createRuntimeSnapshotCurrentTurnFromTaskEvent(
     ...(event.denialKind ? { denialKind: event.denialKind } : {}),
     ...(event.policyKind ? { policyKind: event.policyKind } : {}),
     ...(event.routeOutcome ? { routeOutcome: event.routeOutcome } : {}),
-    ...(event.stopTurnBehavior ? { stopTurnBehavior: event.stopTurnBehavior } : {})
+    ...(event.stopTurnBehavior ? { stopTurnBehavior: event.stopTurnBehavior } : {}),
+    ...(event.taskControl ? { taskControl: cloneTaskControlSnapshot(event.taskControl) } : {})
   };
 }

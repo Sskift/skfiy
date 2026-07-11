@@ -12,6 +12,10 @@ import {
   readRouteOutcome,
   type RouteOutcome
 } from "../shared/route-outcome.js";
+import {
+  isTaskControlSnapshot,
+  type TaskControlSnapshot
+} from "../shared/task-control.js";
 
 export const RUNTIME_SNAPSHOT_SCHEMA_VERSION = 1;
 export const RUNTIME_TURN_MARKER_SCHEMA_VERSION = 1;
@@ -80,6 +84,7 @@ export interface RuntimeSnapshotCurrentTurnInput {
   policyKind?: string;
   routeOutcome?: RouteOutcome;
   stopTurnBehavior?: RuntimeSnapshotStopTurnBehaviorInput;
+  taskControl?: TaskControlSnapshot;
 }
 
 export interface RuntimeSnapshotStopTurnBehaviorInput {
@@ -163,7 +168,8 @@ export function createRuntimeSnapshotFromReplay({
       ...(event.routeReason ? { routeReason: sanitizeRuntimeSnapshotText(event.routeReason) } : {}),
       ...(event.denialKind ? { denialKind: sanitizeRuntimeSnapshotText(event.denialKind) } : {}),
       ...(event.policyKind ? { policyKind: sanitizeRuntimeSnapshotText(event.policyKind) } : {}),
-      ...readRuntimeStopTurnBehaviorField(event.stopTurnBehavior)
+      ...readRuntimeStopTurnBehaviorField(event.stopTurnBehavior),
+      ...readRuntimeTaskControlField(event.taskControl)
     }));
   const verificationCount = replay.transcript.actions
     .filter((action) => action.type === "verify")
@@ -177,6 +183,9 @@ export function createRuntimeSnapshotFromReplay({
   const latestScreenshot = screenshotSummaries.at(-1);
   const latestToolCall = toolCallSummaries.at(-1);
   const latestApprovalDecision = readLatestApprovalDecision(replay.transcript);
+  const latestTaskControl = summarizeRuntimeTaskControl(
+    currentTurn?.taskControl ?? readLatestReplayTaskControl(replay)
+  );
   const approvalRequired = isApprovalPendingState(state);
   const approvalWasRequired = replay.transcript.approvalRequired
     || approvalRequired
@@ -208,6 +217,7 @@ export function createRuntimeSnapshotFromReplay({
       ...(latestVerification ? { latestVerification } : {}),
       ...(latestScreenshot ? { latestScreenshot } : {}),
       ...(latestToolCall ? createLatestToolCurrentTurnFields(latestToolCall) : {}),
+      ...(latestTaskControl ? { taskControl: latestTaskControl } : {}),
       source: "runtime-snapshot"
     },
     currentTurn
@@ -225,6 +235,7 @@ export function createRuntimeSnapshotFromReplay({
     actions: actionSummaries,
     verifications: verificationSummaries,
     timelineTail,
+    ...(latestTaskControl ? { latestTaskControl } : {}),
     source: "runtime-snapshot"
   };
 
@@ -457,6 +468,7 @@ function createRuntimeCurrentTurnPanel(
     ...(command ? { command } : {}),
     ...readRuntimeCurrentTurnRouteMetadata(currentTurn),
     ...readRuntimeStopTurnBehaviorField(currentTurn?.stopTurnBehavior),
+    ...readRuntimeTaskControlField(currentTurn?.taskControl),
     approvalRequired,
     approvalWasRequired: approvalRequired,
     approvalState: approvalRequired ? "required" : "not-required",
@@ -492,6 +504,7 @@ function mergeRuntimeCurrentTurnPanel(
     ...(command ? { command } : {}),
     ...readRuntimeCurrentTurnRouteMetadata(currentTurn),
     ...readRuntimeStopTurnBehaviorField(currentTurn.stopTurnBehavior),
+    ...readRuntimeTaskControlField(currentTurn.taskControl),
     ...(message ? { latestMessage: message } : {}),
     approvalRequired,
     approvalWasRequired,
@@ -555,6 +568,54 @@ function readRuntimeStopTurnBehaviorField(
   return Object.keys(behavior).length > 0
     ? { stopTurnBehavior: behavior }
     : {};
+}
+
+function readLatestReplayTaskControl(replay: TurnReplay): TaskControlSnapshot | undefined {
+  for (let index = replay.timeline.length - 1; index >= 0; index -= 1) {
+    const taskControl = replay.timeline[index]?.taskControl;
+    if (taskControl) {
+      return taskControl;
+    }
+  }
+
+  return undefined;
+}
+
+function readRuntimeTaskControlField(
+  taskControl: TaskControlSnapshot | undefined
+): Record<string, Record<string, unknown>> {
+  const summary = summarizeRuntimeTaskControl(taskControl);
+  return summary ? { taskControl: summary } : {};
+}
+
+function summarizeRuntimeTaskControl(
+  taskControl: TaskControlSnapshot | undefined
+): Record<string, unknown> | undefined {
+  if (!taskControl || !isTaskControlSnapshot(taskControl)) {
+    return undefined;
+  }
+
+  return {
+    schemaVersion: taskControl.schemaVersion,
+    executionId: sanitizeRuntimeSnapshotText(taskControl.executionId),
+    phase: taskControl.phase,
+    status: taskControl.status,
+    ...(taskControl.outcome ? { outcome: taskControl.outcome } : {}),
+    route: taskControl.plan.route,
+    appName: sanitizeRuntimeTaskControlText(taskControl.plan.appName),
+    target: sanitizeRuntimeTaskControlText(taskControl.plan.target),
+    risk: taskControl.plan.risk.level,
+    approvalRequired: taskControl.plan.approvalRequired,
+    expectedVerification: sanitizeRuntimeTaskControlText(taskControl.plan.expectedVerification),
+    sideEffectState: taskControl.sideEffectState,
+    replayAvailable: taskControl.replayAvailable,
+    recoveryActions: [...taskControl.recoveryActions]
+  };
+}
+
+function sanitizeRuntimeTaskControlText(value: string): string {
+  return sanitizeRuntimeSnapshotText(value)
+    .replace(/(?:file:\/\/)?(?:\/Users\/|\/tmp\/|\/private\/tmp\/|\/var\/|\/repo\/)[^\s"')]+/gu, "[path]");
 }
 
 function summarizeScreenshot(screenshot: TurnTranscriptScreenshot): Record<string, unknown> {

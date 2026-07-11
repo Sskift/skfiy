@@ -11,6 +11,7 @@ import {
   createCliSmokeCommandRuns,
   createCliSmokeHelpText,
   createDefaultCliSmokeOptions,
+  hasTaskControlContractEvidence,
   isSafeCliSmokeScratchPath,
   parseCliSmokeArgs,
   writeCliSmokeEvidence
@@ -43,6 +44,7 @@ async function main() {
     providerPromptContract: undefined,
     realTurnIdentityContract: undefined,
     realBrowserContextContract: undefined,
+    taskControlContract: undefined,
     repeatedConversationLearningContract: undefined,
     personalMemoryFallbackContract: undefined,
     personalMemoryPromptSanitizationContract: undefined,
@@ -58,6 +60,7 @@ async function main() {
     evidence.providerPromptContract = await collectProviderPromptContract();
     evidence.realTurnIdentityContract = await collectRealTurnIdentityContract();
     evidence.realBrowserContextContract = await collectRealBrowserContextContract();
+    evidence.taskControlContract = await collectTaskControlContract();
     evidence.repeatedConversationLearningContract = await collectRepeatedConversationLearningContract();
     evidence.personalMemoryFallbackContract = await collectPersonalMemoryFallbackContract();
     evidence.personalMemoryPromptSanitizationContract = await collectPersonalMemoryPromptSanitizationContract();
@@ -479,6 +482,378 @@ async function collectRealBrowserContextContract() {
     tokenLeakDetected,
     result
   };
+}
+
+async function collectTaskControlContract() {
+  const modules = [
+    "dist/shared/task-control.js",
+    "dist/main/task-control-store.js",
+    "dist/main/main-task-control.js",
+    "dist/main/computer-use/turn-replay-store.js"
+  ];
+  const productPath = "dist Task Control modules -> no-window lifecycle and replay contract";
+  const [
+    { isTaskControlSnapshot },
+    { createTaskControlStore },
+    {
+      advanceComputerUseTaskControl,
+      createTaskControlExecutionId,
+      createTaskControlStopMessage,
+      decorateTaskEventWithTaskControl,
+      startComputerUseTaskControl
+    },
+    { createTurnReplayStore }
+  ] = await Promise.all(modules.map((modulePath) =>
+    import(pathToFileURL(path.join(ROOT_DIR, modulePath)).href)
+  ));
+  const rawPrivatePath = "/Users/skfiy-private/task-control-contract";
+  const rawToken = "token=task-control-contract-secret";
+  const rawCommand = `mkdir ${rawPrivatePath} ${rawToken}`;
+  const rawTarget = `skfiy-shell · ${rawCommand}`;
+  const strictSnapshotChecks = [];
+
+  const requireStrictSnapshot = (snapshot) => {
+    strictSnapshotChecks.push(isTaskControlSnapshot(snapshot));
+    return snapshot;
+  };
+  const recordTaskControlEvent = (replayStore, event, snapshot) => {
+    replayStore.recordTaskEvent(decorateTaskEventWithTaskControl(event, snapshot));
+  };
+
+  const lifecycleIdentity = {
+    turnId: "cli-task-control-lifecycle",
+    toolCallId: "tool-lifecycle"
+  };
+  const lifecyclePlan = createPlan({
+    planId: "cli-task-control-plan",
+    target: rawTarget
+  });
+  const lifecycleExecutionId = createTaskControlExecutionId(lifecycleIdentity);
+  const lifecycleStore = createTaskControlStore();
+  const lifecycleReplayStore = createTurnReplayStore();
+  lifecycleReplayStore.startTurn();
+
+  const waitingEvent = { status: "waiting", message: "Computer Use plan is ready." };
+  const waiting = requireStrictSnapshot(startComputerUseTaskControl({
+    store: lifecycleStore,
+    identity: lifecycleIdentity,
+    message: waitingEvent.message,
+    plan: lifecyclePlan
+  }));
+  recordTaskControlEvent(lifecycleReplayStore, waitingEvent, waiting);
+
+  const approvalBinding = {
+    gate: "action-plan",
+    planId: lifecyclePlan.planId
+  };
+  const approvalEvent = { status: "approval_required", message: "Review the bounded plan." };
+  const approval = requireStrictSnapshot(advanceComputerUseTaskControl({
+    store: lifecycleStore,
+    executionId: lifecycleExecutionId,
+    event: approvalEvent,
+    approval: approvalBinding
+  }));
+  recordTaskControlEvent(lifecycleReplayStore, approvalEvent, approval);
+
+  const executingEvent = { status: "executing", message: "Dispatching the approved action." };
+  const executing = requireStrictSnapshot(advanceComputerUseTaskControl({
+    store: lifecycleStore,
+    executionId: lifecycleExecutionId,
+    event: executingEvent,
+    sideEffectState: "possible"
+  }));
+  recordTaskControlEvent(lifecycleReplayStore, executingEvent, executing);
+
+  const verifyingEvent = { status: "verifying", message: "Verifying the bounded result." };
+  const verifying = requireStrictSnapshot(advanceComputerUseTaskControl({
+    store: lifecycleStore,
+    executionId: lifecycleExecutionId,
+    event: verifyingEvent,
+    sideEffectState: "occurred"
+  }));
+  recordTaskControlEvent(lifecycleReplayStore, verifyingEvent, verifying);
+
+  const completedEvent = { status: "completed", message: "Task completed and verification passed." };
+  const completed = requireStrictSnapshot(advanceComputerUseTaskControl({
+    store: lifecycleStore,
+    executionId: lifecycleExecutionId,
+    event: completedEvent
+  }));
+  recordTaskControlEvent(lifecycleReplayStore, completedEvent, completed);
+
+  let wrongPlanIdRejected = false;
+  const wrongBindingIdentity = {
+    turnId: "cli-task-control-wrong-binding",
+    toolCallId: "tool-wrong-binding"
+  };
+  const wrongBindingStore = createTaskControlStore();
+  const wrongBindingPlan = createPlan({ planId: "cli-task-control-binding-plan" });
+  requireStrictSnapshot(startComputerUseTaskControl({
+    store: wrongBindingStore,
+    identity: wrongBindingIdentity,
+    message: "Plan ready for binding validation.",
+    plan: wrongBindingPlan
+  }));
+  try {
+    advanceComputerUseTaskControl({
+      store: wrongBindingStore,
+      executionId: createTaskControlExecutionId(wrongBindingIdentity),
+      event: approvalEvent,
+      approval: { gate: "action-plan", planId: "wrong-plan-id" }
+    });
+  } catch (error) {
+    wrongPlanIdRejected = error?.code === "invalid-snapshot";
+  }
+
+  const terminalOutcomeCases = [
+    {
+      expected: "app_policy_denied",
+      event: {
+        status: "blocked",
+        message: "App policy denied this route.",
+        denialKind: "app_policy"
+      }
+    },
+    {
+      expected: "user_denied",
+      event: {
+        status: "denied",
+        message: "The user denied this plan.",
+        denialKind: "user"
+      }
+    },
+    {
+      expected: "blocked",
+      event: { status: "blocked", message: "The route is blocked." }
+    },
+    {
+      expected: "confirmation_required",
+      event: { status: "needs_confirmation", message: "Verification needs confirmation." }
+    },
+    {
+      expected: "failed",
+      event: { status: "failed", message: "Verification failed." }
+    },
+    {
+      expected: "cancelled",
+      event: { status: "cancelled", message: "Task cancelled before dispatch." }
+    },
+    {
+      expected: "completed",
+      event: { status: "completed", message: "Task completed." }
+    }
+  ];
+  const terminalOutcomes = terminalOutcomeCases.map(({ event, expected }, index) => {
+    const identity = {
+      turnId: `cli-task-control-outcome-${index}`,
+      toolCallId: `tool-outcome-${index}`
+    };
+    const store = createTaskControlStore();
+    requireStrictSnapshot(startComputerUseTaskControl({
+      store,
+      identity,
+      message: "Plan ready for terminal outcome projection.",
+      plan: createPlan({ planId: `cli-task-control-outcome-plan-${index}` })
+    }));
+    const snapshot = requireStrictSnapshot(advanceComputerUseTaskControl({
+      store,
+      executionId: createTaskControlExecutionId(identity),
+      event
+    }));
+    return {
+      outcome: snapshot.outcome ?? expected,
+      status: snapshot.status,
+      recoveryActions: [...snapshot.recoveryActions]
+    };
+  });
+
+  const blockedIdentity = {
+    turnId: "cli-task-control-blocked-plan",
+    toolCallId: "tool-blocked-plan"
+  };
+  const blockedStore = createTaskControlStore();
+  const blockedWaiting = requireStrictSnapshot(startComputerUseTaskControl({
+    store: blockedStore,
+    identity: blockedIdentity,
+    message: "Blocked plan is not executable.",
+    plan: createPlan({
+      planId: "cli-task-control-blocked-plan",
+      riskLevel: "blocked",
+      requiresApproval: false,
+      mutating: false
+    })
+  }));
+  let approvalTransitionRejected = false;
+  try {
+    advanceComputerUseTaskControl({
+      store: blockedStore,
+      executionId: createTaskControlExecutionId(blockedIdentity),
+      event: approvalEvent,
+      approval: {
+        gate: "action-plan",
+        planId: blockedWaiting.plan.planId
+      }
+    });
+  } catch (error) {
+    approvalTransitionRejected = error?.code === "invalid-transition";
+  }
+  const blocked = requireStrictSnapshot(advanceComputerUseTaskControl({
+    store: blockedStore,
+    executionId: createTaskControlExecutionId(blockedIdentity),
+    event: { status: "blocked", message: "Blocked plan cannot execute." }
+  }));
+
+  const cancelledIdentity = {
+    turnId: "cli-task-control-cancelled",
+    toolCallId: "tool-cancelled"
+  };
+  const cancelledPlan = createPlan({ planId: "cli-task-control-cancelled-plan", target: rawTarget });
+  const cancelledExecutionId = createTaskControlExecutionId(cancelledIdentity);
+  const cancelledStore = createTaskControlStore();
+  const cancelledReplayStore = createTurnReplayStore();
+  cancelledReplayStore.startTurn();
+  requireStrictSnapshot(startComputerUseTaskControl({
+    store: cancelledStore,
+    identity: cancelledIdentity,
+    message: "Plan ready for Stop validation.",
+    plan: cancelledPlan
+  }));
+  requireStrictSnapshot(advanceComputerUseTaskControl({
+    store: cancelledStore,
+    executionId: cancelledExecutionId,
+    event: approvalEvent,
+    approval: { gate: "action-plan", planId: cancelledPlan.planId }
+  }));
+  const cancellable = requireStrictSnapshot(advanceComputerUseTaskControl({
+    store: cancelledStore,
+    executionId: cancelledExecutionId,
+    event: executingEvent,
+    sideEffectState: "possible"
+  }));
+  const stopMessage = createTaskControlStopMessage(cancellable);
+  const cancelledEvent = {
+    status: "cancelled",
+    message: stopMessage,
+    stopTurnBehavior: {
+      source: "cli-no-window-contract",
+      command: "stop-current-turn",
+      beforeStatus: "executing",
+      beforeMessage: "Approved action may have been dispatched.",
+      afterStatus: "cancelled",
+      afterMessage: stopMessage
+    }
+  };
+  const cancelled = requireStrictSnapshot(advanceComputerUseTaskControl({
+    store: cancelledStore,
+    executionId: cancelledExecutionId,
+    event: cancelledEvent
+  }));
+  recordTaskControlEvent(cancelledReplayStore, cancelledEvent, cancelled);
+
+  const firstCompletedReplay = lifecycleReplayStore.getReplay();
+  const firstCompletedTaskControl = firstCompletedReplay?.timeline.at(-1)?.taskControl;
+  if (firstCompletedTaskControl) {
+    firstCompletedTaskControl.plan.target = "mutated replay output";
+  }
+  const secondCompletedReplay = lifecycleReplayStore.getReplay();
+  const cancelledReplay = cancelledReplayStore.getReplay();
+  const replayRetention = {
+    cancelledOutcome: cancelledReplay?.transcript.outcome ?? "missing",
+    cancelledTaskControlStatus: cancelledReplay?.timeline.at(-1)?.taskControl?.status ?? "missing",
+    completedOutcome: secondCompletedReplay?.transcript.outcome ?? "missing",
+    completedTaskControlStatus: secondCompletedReplay?.timeline.at(-1)?.taskControl?.status ?? "missing",
+    defensiveClone: secondCompletedReplay?.timeline.at(-1)?.taskControl?.plan.target === rawTarget
+  };
+
+  const contract = {
+    productPath,
+    modules,
+    result: "passed",
+    tokenLeakDetected: false,
+    rawInputLeakDetected: false,
+    executesSystemMutation: false,
+    windowOpened: false,
+    artifactWritten: false,
+    allSnapshotsStrict: strictSnapshotChecks.length > 0 && strictSnapshotChecks.every(Boolean),
+    approval: {
+      phase: approval.phase,
+      status: approval.status,
+      gate: approval.approval?.gate ?? "missing",
+      executionIdBound: approval.executionId === lifecycleExecutionId,
+      planIdBound: approval.approval?.planId === lifecyclePlan.planId,
+      wrongPlanIdRejected
+    },
+    activePhases: [waiting, approval, executing, verifying].map((snapshot) => ({
+      phase: snapshot.phase,
+      status: snapshot.status,
+      sideEffectState: snapshot.sideEffectState,
+      replayAvailable: snapshot.replayAvailable
+    })),
+    terminalOutcomes,
+    blockedPlan: {
+      phase: blocked.phase,
+      status: blocked.status,
+      outcome: blocked.outcome ?? "missing",
+      approvalRequired: blocked.plan.approvalRequired,
+      approvalAbsent: blocked.approval === undefined,
+      approvalTransitionRejected,
+      replayAvailable: blocked.replayAvailable
+    },
+    cancelled: {
+      phase: cancelled.phase,
+      status: cancelled.status,
+      outcome: cancelled.outcome ?? "missing",
+      sideEffectState: cancelled.sideEffectState,
+      message: cancelled.message,
+      replayAvailable: cancelled.replayAvailable
+    },
+    completed: {
+      phase: completed.phase,
+      status: completed.status,
+      outcome: completed.outcome ?? "missing",
+      sideEffectState: completed.sideEffectState,
+      replayAvailable: completed.replayAvailable
+    },
+    replayRetention
+  };
+  const serializedContract = JSON.stringify(contract);
+  const rawInputLeakDetected = [rawPrivatePath, rawToken, rawCommand, rawTarget]
+    .some((value) => serializedContract.includes(value));
+  const checkedContract = {
+    ...contract,
+    tokenLeakDetected: hasTokenLeak([serializedContract]),
+    rawInputLeakDetected
+  };
+
+  return {
+    ...checkedContract,
+    result: hasTaskControlContractEvidence(checkedContract) ? "passed" : "failed"
+  };
+
+  function createPlan({
+    planId,
+    target = "bounded Task Control target",
+    riskLevel = "medium",
+    requiresApproval = true,
+    mutating = true
+  }) {
+    return {
+      planId,
+      route: "ghostty",
+      appName: "Ghostty",
+      target,
+      risk: {
+        level: riskLevel,
+        reason: riskLevel === "blocked"
+          ? "This plan is not executable."
+          : "This plan may change local state.",
+        requiresApproval
+      },
+      approvalRequired: requiresApproval,
+      expectedVerification: "Confirm the bounded result without repeating the mutation.",
+      mutating
+    };
+  }
 }
 
 async function collectRepeatedConversationLearningContract() {

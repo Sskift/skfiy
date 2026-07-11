@@ -14,6 +14,7 @@ import { CHROME_BUNDLE_ID } from "./task-routing";
 import type { TurnReplay } from "./computer-use/turn-replay-store";
 import { createTurnReplayStore } from "./computer-use/turn-replay-store";
 import { createConversationRetryResultTaskEvent } from "./main-route-task-events";
+import type { TaskControlSnapshot } from "../shared/task-control";
 
 function createReplay(): TurnReplay {
   return {
@@ -207,6 +208,80 @@ describe("runtime snapshot", () => {
         source: "runtime-snapshot"
       }
     });
+  });
+
+  it("persists one bounded canonical Task Control summary across current turn and replay", () => {
+    const taskControl: TaskControlSnapshot = {
+      schemaVersion: 1,
+      executionId: "execution-runtime-summary",
+      phase: "terminal",
+      status: "failed",
+      outcome: "failed",
+      message: "Verification failed.",
+      plan: {
+        planId: "plan-runtime-summary",
+        route: "finder",
+        appName: "Finder",
+        target: "Folder /Users/tester/Private token=secret",
+        risk: {
+          level: "medium",
+          reason: "This operation moves files.",
+          requiresApproval: true
+        },
+        approvalRequired: true,
+        expectedVerification: "Confirm /tmp/private/output.txt token=secret",
+        mutating: true
+      },
+      sideEffectState: "possible",
+      replayAvailable: true,
+      recoveryActions: ["revise_plan", "open_readiness"]
+    };
+    const replay: TurnReplay = {
+      transcript: {
+        approvalRequired: true,
+        apps: [],
+        screenshots: [],
+        actions: [],
+        outcome: "failed"
+      },
+      timeline: [{
+        status: "failed",
+        message: "Verification failed.",
+        taskControl
+      }]
+    };
+
+    const expectedSummary = {
+      schemaVersion: 1,
+      executionId: "execution-runtime-summary",
+      phase: "terminal",
+      status: "failed",
+      outcome: "failed",
+      route: "finder",
+      appName: "Finder",
+      target: "Folder [path] token=[redacted]",
+      risk: "medium",
+      approvalRequired: true,
+      expectedVerification: "Confirm [path] token=[redacted]",
+      sideEffectState: "possible",
+      replayAvailable: true,
+      recoveryActions: ["revise_plan", "open_readiness"]
+    };
+    const snapshot = createRuntimeSnapshotFromReplay({
+      replay,
+      currentTurn: { state: "failed", taskControl },
+      observedAt: "2026-07-12T02:00:00.000Z"
+    });
+
+    expect(snapshot.currentTurn.taskControl).toEqual(expectedSummary);
+    expect(snapshot.replay.latestTaskControl).toEqual(expectedSummary);
+    expect(snapshot.replay.timelineTail).toEqual([
+      expect.objectContaining({ taskControl: expectedSummary })
+    ]);
+    expect(JSON.stringify(snapshot)).not.toContain("/Users/tester/Private");
+    expect(JSON.stringify(snapshot)).not.toContain("/tmp/private");
+    expect(JSON.stringify(snapshot)).not.toContain("token=secret");
+    expect(JSON.stringify(snapshot)).not.toContain("plan-runtime-summary");
   });
 
   it("records live task event state even before a replay exists", () => {

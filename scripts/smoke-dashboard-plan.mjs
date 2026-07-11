@@ -1192,12 +1192,14 @@ function hasRuntimeSnapshotCoverageEvidence(coverage, expectedCoverage) {
     && coverage.currentTurnFields.includes("latestAction")
     && coverage.currentTurnFields.includes("latestVerification")
     && coverage.currentTurnFields.includes("latestScreenshot")
+    && coverage.currentTurnFields.includes("taskControl")
     && coverage.replayFields.includes("screenshotCount")
     && coverage.replayFields.includes("verificationCount")
     && coverage.replayFields.includes("screenshots")
     && coverage.replayFields.includes("actions")
     && coverage.replayFields.includes("verifications")
-    && coverage.replayFields.includes("timelineTail");
+    && coverage.replayFields.includes("timelineTail")
+    && coverage.replayFields.includes("latestTaskControl");
 }
 
 function hasFreshInstallRuntimeSnapshotEvidence(freshInstall) {
@@ -1295,13 +1297,36 @@ function hasAvailableRuntimePanelEvidence(currentTurn, replay) {
     && typeof currentTurn?.plannerProvider === "string"
     && typeof currentTurn?.approvalRequired === "boolean"
     && typeof currentTurn?.latestMessage === "string"
+    && hasRuntimeTaskControlSummary(currentTurn?.taskControl)
     && replay?.state === "available"
     && typeof replay?.outcome === "string"
     && Number.isInteger(replay?.screenshotCount)
     && Number.isInteger(replay?.actionCount)
     && Number.isInteger(replay?.verificationCount)
     && Number.isInteger(replay?.timelineCount)
-    && typeof replay?.latestMessage === "string";
+    && typeof replay?.latestMessage === "string"
+    && hasRuntimeTaskControlSummary(replay?.latestTaskControl)
+    && replay.latestTaskControl.executionId === currentTurn.taskControl.executionId;
+}
+
+function hasRuntimeTaskControlSummary(taskControl) {
+  return taskControl?.schemaVersion === 1
+    && typeof taskControl.executionId === "string"
+    && taskControl.executionId.length > 0
+    && taskControl.phase === "approval"
+    && taskControl.status === "approval_required"
+    && taskControl.route === "ghostty"
+    && taskControl.appName === "Ghostty"
+    && taskControl.target === "skfiy-shell"
+    && taskControl.risk === "low"
+    && taskControl.approvalRequired === true
+    && typeof taskControl.expectedVerification === "string"
+    && taskControl.expectedVerification.length > 0
+    && taskControl.sideEffectState === "none"
+    && taskControl.replayAvailable === false
+    && Array.isArray(taskControl.recoveryActions)
+    && taskControl.recoveryActions.length === 0
+    && taskControl.outcome === undefined;
 }
 
 function readRuntimeSnapshotFixture(value) {

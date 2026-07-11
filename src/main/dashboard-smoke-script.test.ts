@@ -90,6 +90,21 @@ describe("dashboard product smoke script", () => {
       ...evidence,
       runtimeSnapshotCoverage: createRuntimeSnapshotCoverage(evidence)
     });
+    const runtimeTaskControl = {
+      schemaVersion: 1,
+      executionId: "dashboard-smoke-task-control",
+      phase: "approval",
+      status: "approval_required",
+      route: "ghostty",
+      appName: "Ghostty",
+      target: "skfiy-shell",
+      risk: "low",
+      approvalRequired: true,
+      expectedVerification: "Confirm the owned Ghostty session remains active.",
+      sideEffectState: "none",
+      replayAvailable: false,
+      recoveryActions: []
+    };
     const runtimeSnapshotFixture = {
       productPath: "smoke:dashboard -> isolated HOME -> runtime-snapshot.json",
       path: "/Users/tester/Library/Application Support/skfiy/runtime-snapshot.json",
@@ -126,6 +141,7 @@ describe("dashboard product smoke script", () => {
             recommendation: "structured_first",
             sourceCount: 2
           },
+          taskControl: runtimeTaskControl,
           source: "runtime-snapshot"
         },
         replay: {
@@ -181,6 +197,7 @@ describe("dashboard product smoke script", () => {
               message: "Dashboard smoke runtime snapshot fixture is visible."
             }
           ],
+          latestTaskControl: runtimeTaskControl,
           source: "runtime-snapshot"
         }
       }
@@ -2083,6 +2100,7 @@ describe("dashboard product smoke script", () => {
         "latestAction",
         "latestVerification",
         "latestScreenshot",
+        "taskControl",
         "source"
       ]),
       replayFields: expect.arrayContaining([
@@ -2092,6 +2110,7 @@ describe("dashboard product smoke script", () => {
         "actions",
         "verifications",
         "timelineTail",
+        "latestTaskControl",
         "source"
       ])
     });

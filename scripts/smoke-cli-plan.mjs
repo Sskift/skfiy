@@ -5,6 +5,65 @@ export const PRODUCT_PATH = "dist/skfiy -> skfiy CLI command matrix";
 export const DEFAULT_TIMEOUT_MS = 30_000;
 export const FIXTURE_EXTENSION_ID = "abcdefghijklmnopabcdefghijklmnop";
 export const CLI_SMOKE_PROFILE_NAMES = ["full", "basic"];
+const TASK_CONTROL_CONTRACT_MODULES = [
+  "dist/shared/task-control.js",
+  "dist/main/task-control-store.js",
+  "dist/main/main-task-control.js",
+  "dist/main/computer-use/turn-replay-store.js"
+];
+const TASK_CONTROL_ACTIVE_PHASES = [
+  { phase: "waiting", status: "waiting", sideEffectState: "none", replayAvailable: false },
+  { phase: "approval", status: "approval_required", sideEffectState: "none", replayAvailable: false },
+  { phase: "executing", status: "executing", sideEffectState: "possible", replayAvailable: true },
+  { phase: "verifying", status: "verifying", sideEffectState: "occurred", replayAvailable: true }
+];
+const TASK_CONTROL_TERMINAL_OUTCOMES = [
+  {
+    outcome: "app_policy_denied",
+    status: "app_policy_denied",
+    recoveryActions: ["revise_plan", "open_readiness"]
+  },
+  {
+    outcome: "user_denied",
+    status: "user_denied",
+    recoveryActions: ["revise_plan"]
+  },
+  {
+    outcome: "blocked",
+    status: "blocked",
+    recoveryActions: ["revise_plan", "open_readiness"]
+  },
+  {
+    outcome: "confirmation_required",
+    status: "confirmation_required",
+    recoveryActions: [
+      "retry_observation",
+      "retry_verification",
+      "revise_plan",
+      "open_readiness"
+    ]
+  },
+  {
+    outcome: "failed",
+    status: "failed",
+    recoveryActions: [
+      "retry_observation",
+      "retry_verification",
+      "revise_plan",
+      "open_readiness"
+    ]
+  },
+  {
+    outcome: "cancelled",
+    status: "cancelled",
+    recoveryActions: ["revise_plan"]
+  },
+  {
+    outcome: "completed",
+    status: "completed",
+    recoveryActions: []
+  }
+];
 
 export const CLI_COMMAND_MATRIX = [
   {
@@ -156,6 +215,7 @@ export function classifyCliSmokeEvidence(evidence) {
     || !hasProviderPromptContractEvidence(evidence.providerPromptContract)
     || !hasRealTurnIdentityContractEvidence(evidence.realTurnIdentityContract)
     || !hasRealBrowserContextContractEvidence(evidence.realBrowserContextContract)
+    || !hasTaskControlContractEvidence(evidence.taskControlContract)
     || !hasRepeatedConversationLearningContractEvidence(evidence.repeatedConversationLearningContract)
     || !hasPersonalMemoryFallbackContractEvidence(evidence.personalMemoryFallbackContract)
     || !hasPersonalMemoryPromptSanitizationContractEvidence(evidence.personalMemoryPromptSanitizationContract)
@@ -629,6 +689,77 @@ function hasRealBrowserContextContractEvidence(contract) {
     && contract?.runnerSawSkfiyIdentity === true;
 }
 
+export function hasTaskControlContractEvidence(contract) {
+  return hasExactKeys(contract, [
+    "productPath",
+    "modules",
+    "result",
+    "tokenLeakDetected",
+    "rawInputLeakDetected",
+    "executesSystemMutation",
+    "windowOpened",
+    "artifactWritten",
+    "allSnapshotsStrict",
+    "approval",
+    "activePhases",
+    "terminalOutcomes",
+    "blockedPlan",
+    "cancelled",
+    "completed",
+    "replayRetention"
+  ])
+    && contract.productPath === "dist Task Control modules -> no-window lifecycle and replay contract"
+    && contract.result === "passed"
+    && contract.tokenLeakDetected === false
+    && contract.rawInputLeakDetected === false
+    && contract.executesSystemMutation === false
+    && contract.windowOpened === false
+    && contract.artifactWritten === false
+    && contract.allSnapshotsStrict === true
+    && hasExactJsonValue(contract.modules, TASK_CONTROL_CONTRACT_MODULES)
+    && hasExactJsonValue(contract.approval, {
+      phase: "approval",
+      status: "approval_required",
+      gate: "action-plan",
+      executionIdBound: true,
+      planIdBound: true,
+      wrongPlanIdRejected: true
+    })
+    && hasExactJsonValue(contract.activePhases, TASK_CONTROL_ACTIVE_PHASES)
+    && hasExactJsonValue(contract.terminalOutcomes, TASK_CONTROL_TERMINAL_OUTCOMES)
+    && hasExactJsonValue(contract.blockedPlan, {
+      phase: "terminal",
+      status: "blocked",
+      outcome: "blocked",
+      approvalRequired: false,
+      approvalAbsent: true,
+      approvalTransitionRejected: true,
+      replayAvailable: true
+    })
+    && hasExactJsonValue(contract.cancelled, {
+      phase: "terminal",
+      status: "cancelled",
+      outcome: "cancelled",
+      sideEffectState: "possible",
+      message: "Task stopped. Dispatched or completed actions, if any, were not undone.",
+      replayAvailable: true
+    })
+    && hasExactJsonValue(contract.completed, {
+      phase: "terminal",
+      status: "completed",
+      outcome: "completed",
+      sideEffectState: "occurred",
+      replayAvailable: true
+    })
+    && hasExactJsonValue(contract.replayRetention, {
+      cancelledOutcome: "cancelled",
+      cancelledTaskControlStatus: "cancelled",
+      completedOutcome: "completed",
+      completedTaskControlStatus: "completed",
+      defensiveClone: true
+    });
+}
+
 function hasRepeatedConversationLearningContractEvidence(contract) {
   return contract?.productPath === "dist/main/assistant-agent.js + dist/main/personalization-learning-loop.js -> repeated conversation learning contract"
     && contract?.result === "passed"
@@ -764,4 +895,15 @@ function hasTokenLeak(parts) {
       || /"tokenPrinted"\s*:\s*true/i.test(part)
       || /"token"\s*:\s*"[^"]+"/i.test(part)
     );
+}
+
+function hasExactKeys(value, expectedKeys) {
+  return value !== null
+    && typeof value === "object"
+    && !Array.isArray(value)
+    && hasExactJsonValue(Object.keys(value).sort(), [...expectedKeys].sort());
+}
+
+function hasExactJsonValue(actual, expected) {
+  return JSON.stringify(actual) === JSON.stringify(expected);
 }

@@ -3621,6 +3621,12 @@ export function readRuntimeSnapshotDetails(snapshot: DashboardSnapshot): Dashboa
   const currentTurnFreshness = readRuntimeSnapshotFreshness(snapshot, snapshot.currentTurn);
   const replayFreshness = readRuntimeSnapshotFreshness(snapshot, snapshot.replay);
   const routeOutcome = readRouteOutcome(snapshot);
+  const currentTaskControlItems = readRuntimeTaskControlItems(
+    readRecord(snapshot.currentTurn.taskControl)
+  );
+  const replayTaskControlItems = readRuntimeTaskControlItems(
+    readRecord(snapshot.replay.latestTaskControl)
+  );
 
   return [
     {
@@ -3630,6 +3636,7 @@ export function readRuntimeSnapshotDetails(snapshot: DashboardSnapshot): Dashboa
       tone: readRuntimePanelTone(snapshot.currentTurn, currentTurnFreshness, "current-turn"),
       items: [
         createStatusItem("state", readString(snapshot.currentTurn.state) ?? "idle"),
+        ...currentTaskControlItems,
         createStatusItem("route outcome", routeOutcome.value, routeOutcome.tone),
         createStatusItem("route detail", routeOutcome.detail),
         ...(routeOutcome.denialKind ? [createStatusItem("denial kind", routeOutcome.denialKind)] : []),
@@ -3680,6 +3687,7 @@ export function readRuntimeSnapshotDetails(snapshot: DashboardSnapshot): Dashboa
       tone: readRuntimePanelTone(snapshot.replay, replayFreshness, "replay"),
       items: [
         createStatusItem("state", readString(snapshot.replay.state) ?? "empty"),
+        ...replayTaskControlItems,
         createStatusItem(
           "snapshot freshness",
           replayFreshness.state,
@@ -3707,6 +3715,45 @@ export function readRuntimeSnapshotDetails(snapshot: DashboardSnapshot): Dashboa
         createStatusItem("snapshot reason", replayFreshness.reason ?? "none")
       ]
     }
+  ];
+}
+
+function readRuntimeTaskControlItems(
+  taskControl: Record<string, unknown> | undefined
+): DashboardStatusItem[] {
+  if (!taskControl) {
+    return [];
+  }
+
+  const recoveryActions = readStringArray(taskControl.recoveryActions)
+    .map((action) => action.replaceAll("_", " "));
+  return [
+    createStatusItem("task control phase", readString(taskControl.phase) ?? "unknown"),
+    createStatusItem(
+      "task control outcome",
+      readString(taskControl.outcome) ?? readString(taskControl.status) ?? "unknown"
+    ),
+    createStatusItem("task control route", readString(taskControl.route) ?? "unknown"),
+    createStatusItem("task control app", readString(taskControl.appName) ?? "unknown"),
+    createStatusItem("task control target", readString(taskControl.target) ?? "unknown"),
+    createStatusItem("task control risk", readString(taskControl.risk) ?? "unknown"),
+    createStatusItem(
+      "task control approval",
+      readBoolean(taskControl.approvalRequired) === true ? "required" : "not required"
+    ),
+    createStatusItem("task control side effect", readString(taskControl.sideEffectState) ?? "unknown"),
+    createStatusItem(
+      "task control replay",
+      readBoolean(taskControl.replayAvailable) === true ? "available" : "not available"
+    ),
+    createStatusItem(
+      "task control recovery",
+      recoveryActions.length > 0 ? recoveryActions.join(", ") : "none"
+    ),
+    createStatusItem(
+      "task control verification",
+      readString(taskControl.expectedVerification) ?? "unknown"
+    )
   ];
 }
 
