@@ -936,7 +936,10 @@ describe("CLI command surface", () => {
     const homeDir = createTempRoot();
     const rootDir = createTempRoot();
     const sourcePath = path.join(rootDir, "luoxiaohei official.png");
-    writeFileSync(sourcePath, "fake image");
+    writeFileSync(
+      sourcePath,
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    );
     const stdout = { write: vi.fn() };
     const stderr = { write: vi.fn() };
 
@@ -1003,7 +1006,7 @@ describe("CLI command surface", () => {
     const homeDir = createTempRoot();
     const rootDir = createTempRoot();
     const sourcePath = path.join(rootDir, "luoxiaohei-local.webp");
-    writeFileSync(sourcePath, "fake animated webp");
+    writeFileSync(sourcePath, Buffer.from("RIFF\u0004\u0000\u0000\u0000WEBP", "binary"));
     const stdout = { write: vi.fn() };
     const stderr = { write: vi.fn() };
 
