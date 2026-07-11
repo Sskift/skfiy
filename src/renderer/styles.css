@@ -52,6 +52,8 @@ textarea:focus-visible {
   -webkit-app-region: no-drag;
   --pet-hitbox-width: 88px;
   --pet-hitbox-height: 88px;
+  --pet-offset-x: 1px;
+  --pet-offset-y: 1px;
   position: relative;
   width: 100vw;
   height: 100vh;
@@ -94,8 +96,8 @@ textarea:focus-visible {
   -webkit-app-region: no-drag;
   appearance: none;
   position: absolute;
-  left: 1px;
-  top: 1px;
+  left: var(--pet-offset-x);
+  top: var(--pet-offset-y);
   z-index: 2;
   width: var(--pet-hitbox-width);
   height: var(--pet-hitbox-height);
@@ -194,10 +196,10 @@ textarea:focus-visible {
 .assistant-bubble {
   -webkit-app-region: no-drag;
   position: absolute;
-  left: 8px;
-  top: calc(var(--pet-hitbox-height) + 10px);
+  left: 6px;
+  top: calc(var(--pet-offset-y) + var(--pet-hitbox-height) + 10px);
   z-index: 5;
-  width: min(calc(100% - 20px), 268px);
+  width: min(calc(100% - 12px), 268px);
   padding: 8px 10px;
   border: 1px solid rgba(238, 247, 255, 0.2);
   border-radius: 8px;
@@ -208,12 +210,31 @@ textarea:focus-visible {
     0 14px 32px rgba(0, 0, 0, 0.24),
     inset 0 1px 0 rgba(255, 255, 255, 0.08);
   backdrop-filter: blur(18px);
+  max-height: calc(100vh - var(--pet-offset-y) - var(--pet-hitbox-height) - 12px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pet-stage[data-pet-panel-placement^="above-"] .assistant-bubble {
+  top: auto;
+  bottom: calc(100vh - var(--pet-offset-y) + 10px);
+  max-height: calc(var(--pet-offset-y) - 12px);
+}
+
+.pet-stage[data-pet-panel-placement$="-left"] .assistant-bubble {
+  right: 6px;
+  left: auto;
+}
+
+.pet-stage[data-pet-panel-placement$="-left"] .assistant-bubble.settings-bubble {
+  right: 6px;
+  left: auto;
 }
 
 .assistant-bubble.settings-bubble {
   left: 6px;
   width: min(calc(100% - 12px), 306px);
-  max-height: calc(100vh - var(--pet-hitbox-height) - 18px);
+  max-height: calc(100vh - var(--pet-offset-y) - var(--pet-hitbox-height) - 12px);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;

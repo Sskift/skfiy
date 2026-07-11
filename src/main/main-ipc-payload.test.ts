@@ -8,6 +8,8 @@ import {
   readConversationSessionId,
   readMode,
   readPermissionSettingsTarget,
+  readMeasuredPanelSize,
+  readPetPanelPlacement,
   readPetWindowMode,
   readRunCommandRequest,
   readTaskApprovalDecisionRequest,
@@ -25,6 +27,12 @@ describe("main IPC payload helpers", () => {
     expect(readPetWindowMode("compact")).toBe("compact");
     expect(readPetWindowMode("expanded")).toBe("expanded");
     expect(readPetWindowMode("wide")).toBeUndefined();
+
+    expect(readPetPanelPlacement("above-left")).toBe("above-left");
+    expect(readPetPanelPlacement("above-right")).toBe("above-right");
+    expect(readPetPanelPlacement("below-left")).toBe("below-left");
+    expect(readPetPanelPlacement("below-right")).toBe("below-right");
+    expect(readPetPanelPlacement("center")).toBeUndefined();
 
     expect(readPermissionSettingsTarget("screen-recording")).toBe("screen-recording");
     expect(readPermissionSettingsTarget("accessibility")).toBe("accessibility");
@@ -166,5 +174,14 @@ describe("main IPC payload helpers", () => {
     expect(readVisiblePetRect({ x: 10, y: 20, width: 0, height: 64 })).toBeUndefined();
     expect(readVisiblePetRect({ x: 10, y: 20, width: 64 })).toBeUndefined();
     expect(readVisiblePetRect(null)).toBeUndefined();
+
+    expect(readMeasuredPanelSize({ width: 268.5, height: 310.25 })).toEqual({
+      width: 268.5,
+      height: 310.25
+    });
+    expect(readMeasuredPanelSize({ width: 0, height: 300 })).toBeUndefined();
+    expect(readMeasuredPanelSize({ width: 300, height: Number.POSITIVE_INFINITY })).toBeUndefined();
+    expect(readMeasuredPanelSize({ width: 5000, height: 300 })).toBeUndefined();
+    expect(readMeasuredPanelSize(null)).toBeUndefined();
   });
 });

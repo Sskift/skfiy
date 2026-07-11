@@ -10,5 +10,6 @@ describe("pet display topology wiring", () => {
     expect(mainSource).toContain('screen.on("display-added", rehomePetWindow)');
     expect(mainSource).toContain('screen.on("display-removed", rehomePetWindow)');
     expect(mainSource).toContain('screen.on("display-metrics-changed", rehomePetWindow)');
+    expect(mainSource).toContain('mainWindow.webContents.send("skfiy:pet-window-layout-invalidated")');
   });
 });

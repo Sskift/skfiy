@@ -2,6 +2,7 @@ import type {
   PermissionSettingsTarget
 } from "./computer-use/types.js";
 import type { ManualMode } from "./task-event-view.js";
+import type { PetPanelPlacement, Size } from "./window-position.js";
 
 export type PetWindowMode = "compact" | "expanded";
 
@@ -38,6 +39,7 @@ export interface TaskApprovalDecisionRequest {
 const MAX_CONVERSATION_ID_LENGTH = 200;
 const MAX_CONVERSATION_TITLE_LENGTH = 120;
 const MAX_TASK_CONTROL_ID_LENGTH = 160;
+const MAX_MEASURED_PANEL_DIMENSION = 4_096;
 
 export type RunCommandRequest =
   | {
@@ -184,6 +186,15 @@ export function readPetWindowMode(value: unknown): PetWindowMode | undefined {
   return value === "compact" || value === "expanded" ? value : undefined;
 }
 
+export function readPetPanelPlacement(value: unknown): PetPanelPlacement | undefined {
+  return value === "above-left"
+    || value === "above-right"
+    || value === "below-left"
+    || value === "below-right"
+    ? value
+    : undefined;
+}
+
 export function readPermissionSettingsTarget(value: unknown): PermissionSettingsTarget | undefined {
   return value === "screen-recording"
     || value === "accessibility"
@@ -216,4 +227,26 @@ export function readVisiblePetRect(value: unknown): VisiblePetRect | undefined {
   }
 
   return { x, y, width, height };
+}
+
+export function readMeasuredPanelSize(value: unknown): Size | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+
+  const size = value as Partial<Size>;
+  const width = readFiniteNumber(size.width);
+  const height = readFiniteNumber(size.height);
+  if (
+    width === undefined
+    || height === undefined
+    || width <= 0
+    || height <= 0
+    || width > MAX_MEASURED_PANEL_DIMENSION
+    || height > MAX_MEASURED_PANEL_DIMENSION
+  ) {
+    return undefined;
+  }
+
+  return { width, height };
 }

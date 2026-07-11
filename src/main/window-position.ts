@@ -27,6 +27,28 @@ export interface PetWindowBounds extends Point, Size {}
 
 export interface VisiblePetRect extends Point, Size {}
 
+export type PetPanelPlacement =
+  | "above-left"
+  | "above-right"
+  | "below-left"
+  | "below-right";
+
+export interface CalculatePetPanelWindowLayoutOptions {
+  anchor: Point;
+  desiredWindowSize: Size;
+  displays: readonly DisplayLike[];
+  margin?: number;
+  petSize: Size;
+}
+
+export interface PetPanelWindowLayout {
+  bounds: PetWindowBounds;
+  petAnchor: Point;
+  petOffset: Point;
+  placement: PetPanelPlacement;
+  windowSize: Size;
+}
+
 export interface PetAnchorMoveOptions {
   anchor: Point;
   delta: Point;
@@ -125,6 +147,139 @@ export function calculatePetWindowBounds({
   };
 }
 
+export function calculatePetPanelWindowLayout({
+  anchor,
+  desiredWindowSize,
+  displays,
+  margin = 0,
+  petSize
+}: CalculatePetPanelWindowLayoutOptions): PetPanelWindowLayout {
+  const safePetSize = {
+    width: Math.max(1, petSize.width),
+    height: Math.max(1, petSize.height)
+  };
+  const petCenter = {
+    x: anchor.x + safePetSize.width / 2,
+    y: anchor.y + safePetSize.height / 2
+  };
+  const display = findDisplayContainingPoint(displays, petCenter)
+    ?? findNearestDisplay(displays, petCenter);
+  const area = readDisplayBounds(display);
+
+  if (!area) {
+    const windowSize = {
+      width: Math.max(1, Math.ceil(desiredWindowSize.width)),
+      height: Math.max(1, Math.ceil(desiredWindowSize.height))
+    };
+    const petOffset = { x: margin, y: margin };
+    const bounds = {
+      x: Math.round(anchor.x - petOffset.x),
+      y: Math.round(anchor.y - petOffset.y),
+      ...windowSize
+    };
+
+    return {
+      bounds,
+      petAnchor: {
+        x: bounds.x + petOffset.x,
+        y: bounds.y + petOffset.y
+      },
+      petOffset,
+      placement: "below-right",
+      windowSize
+    };
+  }
+
+  const requestedLayout = createPetPanelLayoutForAnchor({
+    anchor,
+    area,
+    desiredWindowSize,
+    margin,
+    petSize: safePetSize
+  });
+  if (
+    isRectangleCoveredByDisplays(requestedLayout.bounds, displays)
+    && isRectangleCoveredByDisplays({ ...anchor, ...safePetSize }, displays)
+  ) {
+    return requestedLayout;
+  }
+
+  const containedPetAnchor = {
+    x: clamp(anchor.x, area.x, area.x + area.width - safePetSize.width),
+    y: clamp(anchor.y, area.y, area.y + area.height - safePetSize.height)
+  };
+
+  return createPetPanelLayoutForAnchor({
+    anchor: containedPetAnchor,
+    area,
+    desiredWindowSize,
+    margin,
+    petSize: safePetSize
+  });
+}
+
+function createPetPanelLayoutForAnchor({
+  anchor,
+  area,
+  desiredWindowSize,
+  margin,
+  petSize
+}: {
+  anchor: Point;
+  area: WorkArea;
+  desiredWindowSize: Size;
+  margin: number;
+  petSize: Size;
+}): PetPanelWindowLayout {
+  const horizontal = choosePanelAxis({
+    anchor: anchor.x,
+    areaStart: area.x,
+    areaSize: area.width,
+    desiredSize: desiredWindowSize.width,
+    margin,
+    petSize: petSize.width
+  });
+  const vertical = choosePanelAxis({
+    anchor: anchor.y,
+    areaStart: area.y,
+    areaSize: area.height,
+    desiredSize: desiredWindowSize.height,
+    margin,
+    petSize: petSize.height
+  });
+  const petOffset = {
+    x: horizontal.direction === "after"
+      ? margin
+      : Math.max(0, horizontal.size - petSize.width - margin),
+    y: vertical.direction === "after"
+      ? margin
+      : Math.max(0, vertical.size - petSize.height - margin)
+  };
+  const bounds = {
+    x: Math.round(anchor.x - petOffset.x),
+    y: Math.round(anchor.y - petOffset.y),
+    width: horizontal.size,
+    height: vertical.size
+  };
+  const placement = `${vertical.direction === "before" ? "above" : "below"}-${
+    horizontal.direction === "before" ? "left" : "right"
+  }` as PetPanelPlacement;
+
+  return {
+    bounds,
+    petAnchor: {
+      x: bounds.x + petOffset.x,
+      y: bounds.y + petOffset.y
+    },
+    petOffset,
+    placement,
+    windowSize: {
+      width: bounds.width,
+      height: bounds.height
+    }
+  };
+}
+
 export function movePetAnchorByDelta({
   anchor,
   delta,
@@ -135,8 +290,32 @@ export function movePetAnchorByDelta({
     x: anchor.x + delta.x,
     y: anchor.y + delta.y
   };
-  const display = findDisplayContainingPoint(displays, requestedAnchor)
-    ?? findNearestDisplay(displays, requestedAnchor);
+  if (isRectangleCoveredByDisplays({
+    ...requestedAnchor,
+    width: petSize.width,
+    height: petSize.height
+  }, displays)) {
+    return requestedAnchor;
+  }
+  const movementProbe = {
+    x: delta.x > 0
+      ? requestedAnchor.x + petSize.width - 1
+      : delta.x < 0
+        ? requestedAnchor.x
+        : requestedAnchor.x + petSize.width / 2,
+    y: delta.y > 0
+      ? requestedAnchor.y + petSize.height - 1
+      : delta.y < 0
+        ? requestedAnchor.y
+        : requestedAnchor.y + petSize.height / 2
+  };
+  const requestedCenter = {
+    x: requestedAnchor.x + petSize.width / 2,
+    y: requestedAnchor.y + petSize.height / 2
+  };
+  const display = findDisplayContainingPoint(displays, movementProbe)
+    ?? findDisplayContainingPoint(displays, requestedCenter)
+    ?? findNearestDisplay(displays, movementProbe);
   const area = readDisplayBounds(display) ?? {
     x: 0,
     y: 0,
@@ -252,6 +431,108 @@ function findNearestDisplay(
 
 function readDisplayBounds(display: DisplayLike | undefined): WorkArea | undefined {
   return display?.workArea ?? display?.bounds;
+}
+
+function isRectangleCoveredByDisplays(
+  rectangle: WorkArea,
+  displays: readonly DisplayLike[]
+): boolean {
+  if (rectangle.width <= 0 || rectangle.height <= 0) {
+    return false;
+  }
+
+  const rectangleEndX = rectangle.x + rectangle.width;
+  const rectangleEndY = rectangle.y + rectangle.height;
+  const areas = displays
+    .map((display) => readDisplayBounds(display))
+    .filter((area): area is WorkArea => Boolean(area))
+    .filter((area) => (
+      area.x < rectangleEndX
+      && area.x + area.width > rectangle.x
+      && area.y < rectangleEndY
+      && area.y + area.height > rectangle.y
+    ));
+  const xBoundaries = Array.from(new Set([
+    rectangle.x,
+    rectangleEndX,
+    ...areas.flatMap((area) => [
+      clamp(area.x, rectangle.x, rectangleEndX),
+      clamp(area.x + area.width, rectangle.x, rectangleEndX)
+    ])
+  ])).sort((left, right) => left - right);
+
+  for (let index = 0; index < xBoundaries.length - 1; index += 1) {
+    const startX = xBoundaries[index];
+    const endX = xBoundaries[index + 1];
+    if (endX <= startX) continue;
+
+    const probeX = startX + (endX - startX) / 2;
+    const yIntervals = areas
+      .filter((area) => probeX >= area.x && probeX < area.x + area.width)
+      .map((area) => ({
+        start: Math.max(rectangle.y, area.y),
+        end: Math.min(rectangleEndY, area.y + area.height)
+      }))
+      .filter((interval) => interval.end > interval.start)
+      .sort((left, right) => left.start - right.start);
+    let coveredThrough = rectangle.y;
+
+    for (const interval of yIntervals) {
+      if (interval.start > coveredThrough) break;
+      coveredThrough = Math.max(coveredThrough, interval.end);
+      if (coveredThrough >= rectangleEndY) break;
+    }
+
+    if (coveredThrough < rectangleEndY) {
+      return false;
+    }
+  }
+
+  return xBoundaries.length > 1;
+}
+
+function choosePanelAxis({
+  anchor,
+  areaSize,
+  areaStart,
+  desiredSize,
+  margin,
+  petSize
+}: {
+  anchor: number;
+  areaSize: number;
+  areaStart: number;
+  desiredSize: number;
+  margin: number;
+  petSize: number;
+}): {
+  direction: "before" | "after";
+  size: number;
+} {
+  const safeAreaSize = Math.max(1, Math.floor(areaSize));
+  const minimumSize = Math.min(safeAreaSize, Math.ceil(petSize + margin * 2));
+  const requestedSize = Math.min(
+    safeAreaSize,
+    Math.max(minimumSize, Math.ceil(desiredSize))
+  );
+  const areaEnd = areaStart + safeAreaSize;
+  const afterCapacity = Math.max(1, Math.floor(areaEnd - (anchor - margin)));
+  const beforeCapacity = Math.max(
+    1,
+    Math.floor(anchor + petSize + margin - areaStart)
+  );
+
+  if (requestedSize <= afterCapacity) {
+    return { direction: "after", size: requestedSize };
+  }
+
+  if (requestedSize <= beforeCapacity) {
+    return { direction: "before", size: requestedSize };
+  }
+
+  return afterCapacity >= beforeCapacity
+    ? { direction: "after", size: Math.min(requestedSize, afterCapacity) }
+    : { direction: "before", size: Math.min(requestedSize, beforeCapacity) };
 }
 
 function clampWindowBoundsToNearestDisplay(

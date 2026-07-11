@@ -208,7 +208,6 @@ describe("app pet drag state", () => {
       panelTransition: {
         resetTaskBubble: true,
         clearReplayRecords: true,
-        compactWindow: true,
         panelAction: { type: "close-for-drag" }
       }
     });

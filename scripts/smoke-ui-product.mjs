@@ -369,6 +369,7 @@ function createInspectFirstRunReadinessExpression(settleMs, smokeAssistantRetryP
     exercisePetKeyboard.toString(),
     exercisePetDrag.toString(),
     exerciseVisiblePetEdgeChecks.toString(),
+    exercisePetPanelLayoutAtAnchor.toString(),
     exerciseAssistantConversation.toString(),
     exerciseConversationContinuity.toString(),
     dragPetByDelta.toString(),
@@ -377,6 +378,8 @@ function createInspectFirstRunReadinessExpression(settleMs, smokeAssistantRetryP
     inferDisplayOrigin.toString(),
     readFiniteMetric.toString(),
     isLocalRectContainedInWindow.toString(),
+    isLocalRectContainedInWorkArea.toString(),
+    isPetAnchorStable.toString(),
     isVisibleEdgeAligned.toString(),
     hasVisiblePetEdgeChecks.toString(),
     exerciseStopTurnBehavior.toString(),
@@ -804,9 +807,13 @@ async function exerciseVisiblePetEdgeChecks(pet, skfiy) {
     await dragPetByDelta(pet, move.deltaX, move.deltaY);
 
     const snapshot = await readVisiblePetDragSnapshot(pet, skfiy);
+    const panelLayout = snapshot
+      ? await exercisePetPanelLayoutAtAnchor(pet, skfiy, snapshot)
+      : null;
     const passed = Boolean(snapshot)
       && snapshot.petContainedInWindow
       && snapshot.visualContainedInWindow
+      && panelLayout?.passed === true
       && isVisibleEdgeAligned(move.edge, snapshot);
 
     checks.push({
@@ -819,6 +826,7 @@ async function exerciseVisiblePetEdgeChecks(pet, skfiy) {
       visualRect: snapshot?.visualRect ?? null,
       petContainedInWindow: snapshot?.petContainedInWindow ?? false,
       visualContainedInWindow: snapshot?.visualContainedInWindow ?? false,
+      panelLayout,
       visiblePet: snapshot?.visiblePet ?? null,
       displayBounds: snapshot?.screenBounds?.displayBounds ?? null,
       usableBounds: snapshot?.screenBounds?.usableBounds ?? null
@@ -826,6 +834,88 @@ async function exerciseVisiblePetEdgeChecks(pet, skfiy) {
   }
 
   return checks;
+}
+
+async function exercisePetPanelLayoutAtAnchor(pet, skfiy, beforeSnapshot) {
+  const assistantPanelSelector = '.assistant-bubble[aria-label="skfiy assistant panel"]';
+  const interactivePanelSelector = [
+    assistantPanelSelector,
+    '.assistant-bubble[aria-label="skfiy settings"]'
+  ].join(", ");
+  const dispatchClick = () => pet.dispatchEvent(new MouseEvent("click", {
+    bubbles: true,
+    cancelable: true,
+    view: window
+  }));
+  const dispatchContextMenu = () => pet.dispatchEvent(new MouseEvent("contextmenu", {
+    bubbles: true,
+    cancelable: true,
+    view: window
+  }));
+
+  dispatchClick();
+  await new Promise((resolve) => window.setTimeout(resolve, 40));
+  if (!document.querySelector(assistantPanelSelector)) {
+    dispatchClick();
+  }
+
+  const opened = await waitForDomCondition(
+    () => document.querySelector(assistantPanelSelector),
+    2_000
+  );
+  await new Promise((resolve) => window.setTimeout(resolve, 250));
+
+  const expandedSnapshot = opened
+    ? await readVisiblePetDragSnapshot(pet, skfiy)
+    : null;
+  const panel = document.querySelector(assistantPanelSelector);
+  const panelRect = panel
+    ? rectToPlainObject(panel.getBoundingClientRect())
+    : null;
+  const placement = document.querySelector(".pet-stage")
+    ?.getAttribute("data-pet-panel-placement") ?? null;
+  const openAnchorStable = Boolean(expandedSnapshot)
+    && isPetAnchorStable(beforeSnapshot.visiblePet, expandedSnapshot.visiblePet);
+  const panelContainedInWorkArea = Boolean(expandedSnapshot && panelRect)
+    && isLocalRectContainedInWorkArea(
+      panelRect,
+      expandedSnapshot.windowBounds,
+      expandedSnapshot.screenBounds.usableBounds
+    );
+
+  if (opened) {
+    dispatchContextMenu();
+    await new Promise((resolve) => window.setTimeout(resolve, 40));
+    dispatchContextMenu();
+  }
+  const closed = await waitForDomCondition(
+    () => !document.querySelector(interactivePanelSelector),
+    2_000
+  );
+  await new Promise((resolve) => window.setTimeout(resolve, 250));
+  const closedSnapshot = closed
+    ? await readVisiblePetDragSnapshot(pet, skfiy)
+    : null;
+  const closeAnchorStable = Boolean(closedSnapshot)
+    && isPetAnchorStable(beforeSnapshot.visiblePet, closedSnapshot.visiblePet);
+
+  return {
+    passed: Boolean(
+      opened
+      && closed
+      && openAnchorStable
+      && closeAnchorStable
+      && panelContainedInWorkArea
+    ),
+    placement,
+    openAnchorStable,
+    closeAnchorStable,
+    panelContainedInWorkArea,
+    panelRect,
+    expandedWindowBounds: expandedSnapshot?.windowBounds ?? null,
+    expandedVisiblePet: expandedSnapshot?.visiblePet ?? null,
+    closedVisiblePet: closedSnapshot?.visiblePet ?? null
+  };
 }
 
 async function dragPetByDelta(pet, deltaX, deltaY) {
@@ -981,6 +1071,36 @@ export function isLocalRectContainedInWindow(rect, windowBounds) {
     && rect.bottom <= windowBounds.height + tolerance;
 }
 
+export function isPetAnchorStable(before, after) {
+  const tolerance = 2;
+
+  return Boolean(before && after)
+    && Number.isFinite(before.left)
+    && Number.isFinite(before.top)
+    && Number.isFinite(after.left)
+    && Number.isFinite(after.top)
+    && Math.abs(after.left - before.left) <= tolerance
+    && Math.abs(after.top - before.top) <= tolerance;
+}
+
+export function isLocalRectContainedInWorkArea(rect, windowBounds, workArea) {
+  const tolerance = 2;
+
+  if (!rect || !hasWindowBounds(windowBounds) || !hasWindowBounds(workArea)) {
+    return false;
+  }
+
+  const globalLeft = windowBounds.x + rect.left;
+  const globalTop = windowBounds.y + rect.top;
+  const globalRight = windowBounds.x + rect.right;
+  const globalBottom = windowBounds.y + rect.bottom;
+
+  return globalLeft >= workArea.x - tolerance
+    && globalTop >= workArea.y - tolerance
+    && globalRight <= workArea.x + workArea.width + tolerance
+    && globalBottom <= workArea.y + workArea.height + tolerance;
+}
+
 function hasVisiblePetEdgeChecks(edgeChecks) {
   const requiredEdges = ["top", "bottom", "left", "right"];
 
@@ -991,6 +1111,7 @@ function hasVisiblePetEdgeChecks(edgeChecks) {
         && check.passed === true
         && check.petContainedInWindow === true
         && check.visualContainedInWindow === true
+        && check.panelLayout?.passed === true
         && hasWindowBounds(check.visiblePet)
         && hasWindowBounds(check.displayBounds)
         && hasWindowBounds(check.usableBounds)

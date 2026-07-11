@@ -1784,6 +1784,14 @@ function rehomePetWindow() {
   });
   currentPetAnchor = nextAnchorState.currentPetAnchor;
   currentPetSize = nextAnchorState.currentPetSize;
+
+  if (
+    mainWindow
+    && !mainWindow.isDestroyed()
+    && !mainWindow.webContents.isDestroyed()
+  ) {
+    mainWindow.webContents.send("skfiy:pet-window-layout-invalidated");
+  }
 }
 
 ipcMain.on("skfiy:move-window-by", (event, deltaX: unknown, deltaY: unknown, visibleRectValue: unknown) => {
@@ -1801,19 +1809,28 @@ ipcMain.on("skfiy:move-window-by", (event, deltaX: unknown, deltaY: unknown, vis
   currentPetSize = nextAnchorState.currentPetSize;
 });
 
-ipcMain.on("skfiy:set-window-mode", (event, mode: unknown) => {
+ipcMain.handle("skfiy:set-window-mode", (event, mode: unknown, visibleRectValue: unknown, panelSizeValue: unknown) => {
   const window = BrowserWindow.fromWebContents(event.sender);
   const nextAnchorState = applyPetWindowMode({
     currentPetAnchor,
     currentPetSize,
     displays: screen.getAllDisplays(),
     mode,
+    panelSizeValue,
+    visibleRectValue,
     window
   });
   if (nextAnchorState) {
     currentPetAnchor = nextAnchorState.currentPetAnchor;
     currentPetSize = nextAnchorState.currentPetSize;
   }
+  return nextAnchorState
+    ? {
+        placement: nextAnchorState.placement ?? "below-right",
+        petOffset: nextAnchorState.petOffset,
+        windowSize: nextAnchorState.windowSize
+      }
+    : null;
 });
 
 ipcMain.handle("skfiy:get-window-bounds", (event) => {

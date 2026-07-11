@@ -99,7 +99,8 @@ export const fallbackDesktopApi: DesktopApi = {
   getPetSkin: async () => null,
   getWindowBounds: async () => null,
   moveWindowBy: () => undefined,
-  setWindowMode: () => undefined,
+  setWindowMode: async () => null,
+  onPetWindowLayoutInvalidated: () => () => undefined,
   onStopTurnHotkey: () => () => undefined,
   onTaskEvent: () => () => undefined,
   onConversationHistoryChanged: () => () => undefined

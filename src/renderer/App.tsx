@@ -8,6 +8,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   type FormEvent,
   useMemo,
   type MouseEvent as ReactMouseEvent,
@@ -22,6 +23,11 @@ import {
   resolvePetAtlas,
   type PetAtlas
 } from "./pet-atlas";
+import {
+  createPetWindowLayoutStyle,
+  readPetWindowModeMeasurement,
+  type PetWindowLayout
+} from "./app-pet-window-layout";
 import {
   createTaskControlRecoveryDraft,
   getAppShellViewModel,
@@ -209,7 +215,10 @@ export default function App() {
   const [taskStopPending, setTaskStopPending] = useState(false);
   const [replayRecords, setReplayRecords] = useState<ObserveAppReplayRecord[]>([]);
   const assistantInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const assistantPanelRef = useRef<HTMLElement | null>(null);
+  const petButtonRef = useRef<HTMLButtonElement | null>(null);
   const petDragRef = useRef<PetDragState | null>(null);
+  const petWindowLayoutRevisionRef = useRef(0);
   const pendingAssistantPromptRef = useRef<string | null>(null);
   const conversationHistoryAvailableRef = useRef(false);
   const conversationHistoryEventReceivedRef = useRef(false);
@@ -219,6 +228,12 @@ export default function App() {
   const pendingTaskControlDecisionRef = useRef<TaskApprovalDecisionInput | null>(null);
   const taskStopPendingRef = useRef(false);
   const suppressNextPetClickRef = useRef(false);
+  const [petWindowLayout, setPetWindowLayout] = useState<PetWindowLayout>({
+    placement: "below-right",
+    petOffset: { x: 1, y: 1 },
+    windowSize: { width: 90, height: 90 }
+  });
+  const [petWindowLayoutInvalidation, setPetWindowLayoutInvalidation] = useState(0);
   const { assistantPanelOpen, detailsOpen, permissionOnboardingOpen } = panelState;
   const activeConversationSession = useMemo(
     () => readActiveConversationSession(conversationHistory),
@@ -349,6 +364,10 @@ export default function App() {
       }
     });
   }, [api, transitionPanelState]);
+
+  useEffect(() => api.onPetWindowLayoutInvalidated(() => {
+    setPetWindowLayoutInvalidation((revision) => revision + 1);
+  }), [api]);
 
   const publishPetAttention = useCallback((request: PetAttentionRequest) => {
     setPetAttentionNotice(createPetAttentionNotice(request));
@@ -1127,9 +1146,6 @@ export default function App() {
     }
 
     api.moveWindowBy(move.deltaX, move.deltaY, move.nextDrag.visibleRect);
-    if (dragTransition?.compactWindow) {
-      api.setWindowMode("compact");
-    }
   }
 
   function stopPetDrag(event: ReactPointerEvent<HTMLButtonElement>) {
@@ -1144,6 +1160,9 @@ export default function App() {
 
     if (shouldSuppressPetClickAfterDrag(drag)) {
       suppressNextPetClickRef.current = true;
+      if (panelVisibility.showPanel) {
+        setPetWindowLayoutInvalidation((revision) => revision + 1);
+      }
     }
   }
 
@@ -1156,6 +1175,9 @@ export default function App() {
 
     event.currentTarget.releasePointerCapture?.(event.pointerId);
     petDragRef.current = null;
+    if (drag.moved && panelVisibility.showPanel) {
+      setPetWindowLayoutInvalidation((revision) => revision + 1);
+    }
   }
 
   function openAssistantPanelFromPet() {
@@ -1207,9 +1229,95 @@ export default function App() {
     taskStatus: task.status
   });
 
-  useEffect(() => {
-    api.setWindowMode(panelVisibility.showPanel ? "expanded" : "compact");
-  }, [api, panelVisibility.showPanel]);
+  useLayoutEffect(() => {
+    let disposed = false;
+    let requestPending = false;
+    let rerunRequested = false;
+    let resizeObserver: ResizeObserver | null = null;
+    let mutationObserver: MutationObserver | null = null;
+    const mode = panelVisibility.showPanel ? "expanded" : "compact";
+    const panel = panelVisibility.showPanel ? assistantPanelRef.current : null;
+
+    const waitForLayoutPaint = () => new Promise<void>((resolve) => {
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(() => resolve());
+      } else {
+        window.setTimeout(resolve, 0);
+      }
+    });
+
+    const requestLayout = async (): Promise<void> => {
+      if (requestPending) {
+        rerunRequested = true;
+        return;
+      }
+
+      requestPending = true;
+      const revision = ++petWindowLayoutRevisionRef.current;
+      const measurement = readPetWindowModeMeasurement(
+        petButtonRef.current,
+        panel
+      );
+      const layoutRequest = measurement.visiblePetRect
+        ? api.setWindowMode(
+            mode,
+            measurement.visiblePetRect,
+            measurement.panelSize
+          )
+        : api.setWindowMode(mode);
+
+      try {
+        const layout = await layoutRequest;
+        if (
+          !disposed
+          && revision === petWindowLayoutRevisionRef.current
+          && layout
+        ) {
+          setPetWindowLayout(layout);
+          await waitForLayoutPaint();
+        }
+      } catch {
+        // Keep the last stable layout when the window IPC is unavailable.
+      } finally {
+        requestPending = false;
+        if (!disposed && rerunRequested) {
+          rerunRequested = false;
+          void requestLayout();
+        }
+      }
+    };
+
+    void (async () => {
+      await requestLayout();
+      if (disposed || !panel) return;
+
+      if (typeof ResizeObserver === "function") {
+        resizeObserver = new ResizeObserver(() => void requestLayout());
+        resizeObserver.observe(panel);
+      }
+      if (typeof MutationObserver === "function") {
+        mutationObserver = new MutationObserver(() => void requestLayout());
+        mutationObserver.observe(panel, {
+          childList: true,
+          characterData: true,
+          subtree: true
+        });
+      }
+      await requestLayout();
+    })();
+
+    return () => {
+      disposed = true;
+      resizeObserver?.disconnect();
+      mutationObserver?.disconnect();
+    };
+  }, [
+    api,
+    panelVisibility.settingsBubble,
+    panelVisibility.showPanel,
+    petAtlas.slug,
+    petWindowLayoutInvalidation
+  ]);
 
   const taskControlCard = task.taskControl ? (
     <TaskControlCard
@@ -1229,6 +1337,8 @@ export default function App() {
     <main
       className={`pet-stage status-${task.status}${panelVisibility.showPanel ? " panel-open" : ""}`}
       aria-label="skfiy desktop stage"
+      data-pet-panel-placement={petWindowLayout.placement}
+      style={createPetWindowLayoutStyle(petWindowLayout)}
     >
       <div className="status-orb" role="status" aria-label="Task status">
         <strong>{status.label}</strong>
@@ -1250,7 +1360,9 @@ export default function App() {
 
       {panelVisibility.showPanel ? (
         <section
+          ref={assistantPanelRef}
           className={`assistant-bubble${panelVisibility.settingsBubble ? " settings-bubble" : ""}`}
+          data-panel-preferred-width={panelVisibility.settingsBubble ? 306 : 268}
           aria-label={panelVisibility.bubbleAriaLabel}
         >
           {detailsOpen ? (
@@ -1593,6 +1705,7 @@ export default function App() {
       ) : null}
 
       <DesktopPet
+        buttonRef={petButtonRef}
         state={petState}
         statusLabel={status.label}
         atlas={petAtlas}

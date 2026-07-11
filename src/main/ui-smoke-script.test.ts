@@ -662,4 +662,41 @@ describe("packaged UI product smoke script", () => {
     expect(smokeSource).toContain("petContainedInWindow");
     expect(smokeSource).toContain("visualContainedInWindow");
   });
+
+  it("checks panel open and close without moving the screen-space pet anchor", async () => {
+    const modulePath = path.join(process.cwd(), "scripts/smoke-ui-product.mjs");
+    const {
+      isLocalRectContainedInWorkArea,
+      isPetAnchorStable
+    } = await import(pathToFileURL(modulePath).href) as {
+      isLocalRectContainedInWorkArea: (
+        rect: Record<string, number>,
+        windowBounds: Record<string, number>,
+        workArea: Record<string, number>
+      ) => boolean;
+      isPetAnchorStable: (
+        before: Record<string, number>,
+        after: Record<string, number>
+      ) => boolean;
+    };
+
+    expect(isPetAnchorStable(
+      { left: 1200, top: 700 },
+      { left: 1201.5, top: 698.5 }
+    )).toBe(true);
+    expect(isPetAnchorStable(
+      { left: 1200, top: 700 },
+      { left: 1203, top: 700 }
+    )).toBe(false);
+    expect(isLocalRectContainedInWorkArea(
+      { left: 6, top: 10, right: 274, bottom: 410 },
+      { x: 680, y: 320, width: 320, height: 500 },
+      { x: 0, y: 20, width: 1000, height: 800 }
+    )).toBe(true);
+    expect(isLocalRectContainedInWorkArea(
+      { left: 6, top: 10, right: 326, bottom: 410 },
+      { x: 680, y: 320, width: 320, height: 500 },
+      { x: 0, y: 20, width: 1000, height: 800 }
+    )).toBe(false);
+  });
 });

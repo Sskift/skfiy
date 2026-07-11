@@ -87,7 +87,6 @@ export interface PetClickPanelTransition {
 export interface PetDragPanelTransition {
   resetTaskBubble: boolean;
   clearReplayRecords: boolean;
-  compactWindow: boolean;
   panelAction: PanelStateAction;
 }
 
@@ -133,7 +132,6 @@ export function createPetDragPanelTransition({
   return {
     resetTaskBubble: dismissTaskBubble,
     clearReplayRecords: dismissTaskBubble,
-    compactWindow: true,
     panelAction: { type: "close-for-drag" }
   };
 }

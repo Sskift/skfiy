@@ -11,12 +11,14 @@ import type {
 } from "../shared/conversation-history.js";
 import type { TaskControlSnapshot } from "../shared/task-control.js";
 import type { PetAttentionRequest } from "../shared/pet-attention.js";
+import type { PetWindowLayout } from "./app-pet-window-layout";
 
 export type {
   ConversationHistorySnapshot,
   ConversationRetryResult,
   FirstRunReadinessSnapshot,
   PetAttentionRequest,
+  PetWindowLayout,
   RouteOutcome,
   RouteOutcomeKind,
   RouteOutcomeTone,
@@ -459,7 +461,12 @@ export interface DesktopApi {
   getPetSkin: () => Promise<PetAtlasManifest | null>;
   getWindowBounds: () => Promise<WindowBounds | null>;
   moveWindowBy: (deltaX: number, deltaY: number, visibleRect?: VisiblePetRect) => void;
-  setWindowMode: (mode: PetWindowMode) => void;
+  setWindowMode: (
+    mode: PetWindowMode,
+    visiblePetRect?: VisiblePetRect,
+    panelSize?: { width: number; height: number }
+  ) => Promise<PetWindowLayout | null>;
+  onPetWindowLayoutInvalidated: (callback: () => void) => () => void;
   onStopTurnHotkey: (callback: () => void) => () => void;
   onTaskEvent: (callback: (event: TaskEvent) => void) => () => void;
   onConversationHistoryChanged: (

@@ -133,7 +133,6 @@ describe("app panel state", () => {
     })).toEqual({
       resetTaskBubble: true,
       clearReplayRecords: true,
-      compactWindow: true,
       panelAction: { type: "close-for-drag" }
     });
 
@@ -142,7 +141,6 @@ describe("app panel state", () => {
     })).toEqual({
       resetTaskBubble: false,
       clearReplayRecords: false,
-      compactWindow: true,
       panelAction: { type: "close-for-drag" }
     });
   });

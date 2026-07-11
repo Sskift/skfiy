@@ -23,6 +23,7 @@ import type { TaskControlSnapshot } from "../shared/task-control";
 let emitTaskEvent: (event: TaskEvent) => void;
 let emitStopTurnHotkey: () => void;
 let emitConversationHistoryChanged: (snapshot: ConversationHistorySnapshot) => void;
+let emitPetWindowLayoutInvalidated: () => void;
 
 const LOCAL_LUOXIAOHEI_SKIN = {
   displayName: "Luo Xiaohei local",
@@ -218,6 +219,7 @@ beforeEach(() => {
   emitTaskEvent = () => undefined;
   emitStopTurnHotkey = () => undefined;
   emitConversationHistoryChanged = () => undefined;
+  emitPetWindowLayoutInvalidated = () => undefined;
   const appPolicySettings: AppPolicySettings = {
     apps: [
       { name: "Ghostty", bundleId: "com.mitchellh.ghostty", policy: "allow" },
@@ -419,7 +421,11 @@ beforeEach(() => {
       height: 66
     }),
     moveWindowBy: vi.fn<DesktopApi["moveWindowBy"]>(),
-    setWindowMode: vi.fn<DesktopApi["setWindowMode"]>(),
+    setWindowMode: vi.fn<DesktopApi["setWindowMode"]>().mockResolvedValue(null),
+    onPetWindowLayoutInvalidated: vi.fn((callback: () => void) => {
+      emitPetWindowLayoutInvalidated = callback;
+      return vi.fn();
+    }),
     onStopTurnHotkey: vi.fn((callback: () => void) => {
       emitStopTurnHotkey = callback;
       return vi.fn();
@@ -2200,6 +2206,39 @@ describe("App", () => {
     expect(screen.getByLabelText("skfiy assistant panel")).toBeInTheDocument();
   });
 
+  it("applies the main-owned panel placement and pet offset", async () => {
+    const api = window.skfiy as DesktopApi;
+    api.setWindowMode = vi.fn<DesktopApi["setWindowMode"]>(async (mode) => mode === "expanded"
+      ? {
+          placement: "above-left",
+          petOffset: { x: 231, y: 411 },
+          windowSize: { width: 320, height: 500 }
+        }
+      : {
+          placement: "below-right",
+          petOffset: { x: 1, y: 1 },
+          windowSize: { width: 90, height: 90 }
+        });
+    render(<App />);
+
+    fireEvent.click(screen.getByLabelText(/skfiy desktop pet/i));
+
+    const stage = screen.getByLabelText("skfiy desktop stage");
+    await waitFor(() => expect(stage).toHaveAttribute(
+      "data-pet-panel-placement",
+      "above-left"
+    ));
+    expect(stage).toHaveStyle({
+      "--pet-offset-x": "231px",
+      "--pet-offset-y": "411px"
+    });
+
+    await waitFor(() => expect(api.setWindowMode).toHaveBeenCalledTimes(3));
+    vi.mocked(api.setWindowMode).mockClear();
+    act(() => emitPetWindowLayoutInvalidated());
+    await waitFor(() => expect(api.setWindowMode).toHaveBeenCalledWith("expanded"));
+  });
+
   it("keeps the next intentional click after a cancelled drag", () => {
     render(<App />);
 
@@ -2319,6 +2358,30 @@ describe("App", () => {
     expect(screen.getByRole("status", { name: /task status/i })).toHaveTextContent("Idle");
     expect(screen.queryByText("Task stopped.")).not.toBeInTheDocument();
   });
+
+  it.each(["waiting", "approval_required", "executing"] as const)(
+    "remeasures an expanded %s task panel after dragging stops",
+    async (status) => {
+      render(<App />);
+
+      const api = window.skfiy as DesktopApi;
+      const pet = screen.getByLabelText(/skfiy desktop pet/i);
+      act(() => emitTaskEvent({ status, message: "Task remains active." }));
+
+      await waitFor(() => expect(api.setWindowMode).toHaveBeenCalledTimes(3));
+      vi.mocked(api.setWindowMode).mockClear();
+
+      fireEvent.pointerDown(pet, { button: 0, pointerId: 31, screenX: 100, screenY: 100 });
+      fireEvent.pointerMove(pet, { pointerId: 31, screenX: 112, screenY: 110 });
+
+      expect(api.moveWindowBy).toHaveBeenCalled();
+      expect(api.setWindowMode).not.toHaveBeenCalled();
+      fireEvent.pointerUp(pet, { pointerId: 31, screenX: 112, screenY: 110 });
+
+      await waitFor(() => expect(api.setWindowMode).toHaveBeenCalledWith("expanded"));
+      expect(screen.getByRole("status", { name: /task status/i })).toBeInTheDocument();
+    }
+  );
 
   it("uses a compact transparent window until an input, task, or settings bubble is visible", async () => {
     render(<App />);

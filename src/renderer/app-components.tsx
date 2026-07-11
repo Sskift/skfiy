@@ -14,7 +14,8 @@ import type {
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
-  ReactNode
+  ReactNode,
+  Ref
 } from "react";
 import {
   getPetSpriteStyle,
@@ -585,6 +586,7 @@ export function UserDashboardPanel({
 }
 
 export function DesktopPet({
+  buttonRef,
   state,
   statusLabel,
   atlas,
@@ -596,6 +598,7 @@ export function DesktopPet({
   onPointerMove,
   onPointerUp
 }: {
+  buttonRef: Ref<HTMLButtonElement>;
   state: PetAtlasState;
   statusLabel: string;
   atlas: PetAtlas;
@@ -624,6 +627,7 @@ export function DesktopPet({
 
   return (
     <button
+      ref={buttonRef}
       type="button"
       aria-keyshortcuts="Enter Space Shift+F10"
       aria-label={`skfiy desktop pet, ${statusLabel}. Enter opens chat; Shift+F10 opens settings.`}

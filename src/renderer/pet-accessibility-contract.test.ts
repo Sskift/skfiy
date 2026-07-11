@@ -19,8 +19,10 @@ describe("pet accessibility styling", () => {
 
     expect(stageRule).toContain("--pet-hitbox-width: 88px");
     expect(stageRule).toContain("--pet-hitbox-height: 88px");
-    expect(petRule).toContain("left: 1px");
-    expect(petRule).toContain("top: 1px");
+    expect(stageRule).toContain("--pet-offset-x: 1px");
+    expect(stageRule).toContain("--pet-offset-y: 1px");
+    expect(petRule).toContain("left: var(--pet-offset-x)");
+    expect(petRule).toContain("top: var(--pet-offset-y)");
     expect(petRule).toContain("width: var(--pet-hitbox-width)");
     expect(petRule).toContain("height: var(--pet-hitbox-height)");
     expect(petRule).not.toContain("animation-");
@@ -40,13 +42,15 @@ describe("pet accessibility styling", () => {
     expect(styles).toContain("animation-iteration-count: 3");
   });
 
-  it("keeps panels below the stage hitbox", () => {
+  it("places bounded panels above or below the main-owned pet offset", () => {
     expect(readRule(".assistant-bubble")).toContain(
-      "top: calc(var(--pet-hitbox-height) + 10px)"
+      "top: calc(var(--pet-offset-y) + var(--pet-hitbox-height) + 10px)"
     );
-    expect(readRule(".assistant-bubble.settings-bubble")).toContain(
-      "max-height: calc(100vh - var(--pet-hitbox-height) - 18px)"
+    expect(readRule(".assistant-bubble")).toContain(
+      "max-height: calc(100vh - var(--pet-offset-y) - var(--pet-hitbox-height) - 12px)"
     );
+    expect(styles).toContain('.pet-stage[data-pet-panel-placement^="above-"] .assistant-bubble');
+    expect(styles).toContain("max-height: calc(var(--pet-offset-y) - 12px)");
   });
 
   it("keeps a visible keyboard focus ring and disables visual motion for reduced motion", () => {

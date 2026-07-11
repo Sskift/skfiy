@@ -10,6 +10,7 @@ import type { TaskControlSnapshot } from "../shared/task-control.js";
 
 type ManualMode = "active" | "quiet";
 type PetWindowMode = "compact" | "expanded";
+type PetPanelPlacement = "above-left" | "above-right" | "below-left" | "below-right";
 type PetAttentionKind = "approval" | "completed" | "failure" | "long-running";
 interface PetAttentionRequest {
   kind: PetAttentionKind;
@@ -572,6 +573,12 @@ interface VisiblePetRect {
   height: number;
 }
 
+interface PetWindowLayout {
+  placement: PetPanelPlacement;
+  petOffset: { x: number; y: number };
+  windowSize: { width: number; height: number };
+}
+
 interface DesktopApi {
   runCommand: (command: string, options: { mode: ManualMode }) => Promise<void>;
   approveTask: (input: TaskApprovalDecisionInput) => Promise<void>;
@@ -620,7 +627,12 @@ interface DesktopApi {
   getPetSkin: () => Promise<PetSkinManifest | null>;
   getWindowBounds: () => Promise<WindowBounds | null>;
   moveWindowBy: (deltaX: number, deltaY: number, visibleRect?: VisiblePetRect) => void;
-  setWindowMode: (mode: PetWindowMode) => void;
+  setWindowMode: (
+    mode: PetWindowMode,
+    visiblePetRect?: VisiblePetRect,
+    panelSize?: { width: number; height: number }
+  ) => Promise<PetWindowLayout | null>;
+  onPetWindowLayoutInvalidated: (callback: () => void) => () => void;
   onStopTurnHotkey: (callback: () => void) => () => void;
   onTaskEvent: (callback: (event: TaskEvent) => void) => () => void;
   onConversationHistoryChanged: (
@@ -1094,8 +1106,20 @@ const api: DesktopApi = {
   moveWindowBy(deltaX, deltaY, visibleRect) {
     ipcRenderer.send("skfiy:move-window-by", deltaX, deltaY, readVisiblePetRect(visibleRect));
   },
-  setWindowMode(mode) {
-    ipcRenderer.send("skfiy:set-window-mode", mode);
+  async setWindowMode(mode, visiblePetRect, panelSize) {
+    const payload = await ipcRenderer.invoke(
+      "skfiy:set-window-mode",
+      mode,
+      readVisiblePetRect(visiblePetRect),
+      readMeasuredPanelSize(panelSize)
+    );
+    return readPetWindowLayout(payload);
+  },
+  onPetWindowLayoutInvalidated(callback) {
+    const listener = () => callback();
+
+    ipcRenderer.on("skfiy:pet-window-layout-invalidated", listener);
+    return () => ipcRenderer.removeListener("skfiy:pet-window-layout-invalidated", listener);
   },
   onStopTurnHotkey(callback) {
     const listener = () => callback();
@@ -1179,6 +1203,63 @@ function readVisiblePetRect(value: unknown): VisiblePetRect | undefined {
     width: rect.width,
     height: rect.height
   };
+}
+
+function readMeasuredPanelSize(value: unknown): { width: number; height: number } | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const size = value as { width?: unknown; height?: unknown };
+
+  return typeof size.width === "number"
+    && Number.isFinite(size.width)
+    && size.width > 0
+    && size.width <= 4_096
+    && typeof size.height === "number"
+    && Number.isFinite(size.height)
+    && size.height > 0
+    && size.height <= 4_096
+    ? { width: size.width, height: size.height }
+    : undefined;
+}
+
+function readPetWindowLayout(value: unknown): PetWindowLayout | null {
+  if (!value || typeof value !== "object") return null;
+  const layout = value as {
+    placement?: unknown;
+    petOffset?: { x?: unknown; y?: unknown };
+    windowSize?: { width?: unknown; height?: unknown };
+  };
+  const placement = readPetPanelPlacement(layout.placement);
+  const offsetX = readFiniteLayoutNumber(layout.petOffset?.x);
+  const offsetY = readFiniteLayoutNumber(layout.petOffset?.y);
+  const width = readPositiveLayoutNumber(layout.windowSize?.width);
+  const height = readPositiveLayoutNumber(layout.windowSize?.height);
+
+  return placement && offsetX !== undefined && offsetY !== undefined && width && height
+    ? {
+        placement,
+        petOffset: { x: offsetX, y: offsetY },
+        windowSize: { width, height }
+      }
+    : null;
+}
+
+function readPetPanelPlacement(value: unknown): PetPanelPlacement | undefined {
+  return value === "above-left"
+    || value === "above-right"
+    || value === "below-left"
+    || value === "below-right"
+    ? value
+    : undefined;
+}
+
+function readFiniteLayoutNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function readPositiveLayoutNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 && value <= 4_096
+    ? value
+    : undefined;
 }
 
 function isAppPolicySettings(value: unknown): value is AppPolicySettings {
