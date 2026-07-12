@@ -5,11 +5,20 @@ import {
 } from "./grounding-evaluation.js";
 import { extractObservedElementsFromAppState } from "./observed-elements.js";
 import type { DesktopAppState, FinderSelectionResult } from "./types.js";
+import {
+  cloneFinderExecutionReport,
+  type FinderExecutionReport
+} from "../../shared/finder-execution-report.js";
 
 export interface FinderPlanPreviewTranscriptPayload {
   rootPath: string;
   operationCount: number;
   destructiveOperationCount: number;
+  itemCount?: number;
+  collisionPolicy?: "cancel" | "skip" | "rename" | "replace";
+  collisionCount?: number;
+  skippedItemCount?: number;
+  replacementCount?: number;
   createFolders: string[];
   moveFiles: Array<{ from: string; to: string }>;
 }
@@ -46,6 +55,7 @@ export type ComputerUseTurnEvent =
       summary: string;
       artifacts?: string[];
     };
+    finderExecutionReport?: FinderExecutionReport;
   }
   | {
     type: "planner_resolved";
@@ -136,6 +146,7 @@ export type TurnTranscriptAction =
     summary?: string;
     evidenceSummary?: string;
     artifactCount: number;
+    finderExecutionReport?: FinderExecutionReport;
   }
   | { type: "plan"; providerLabel: string; command: string; rationale?: string }
   | { type: "open_session"; appName: string; pid: number }
@@ -156,6 +167,11 @@ export type TurnTranscriptAction =
     destructiveOperationCount: number;
     createFolderCount: number;
     moveFileCount: number;
+    itemCount?: number;
+    collisionPolicy?: "cancel" | "skip" | "rename" | "replace";
+    collisionCount?: number;
+    skippedItemCount?: number;
+    replacementCount?: number;
   }
   | {
     type: "confirm_finder_plan";
@@ -212,17 +228,17 @@ export function createTurnTranscript(
   for (const event of events) {
     switch (event.type) {
       case "started":
-        command = event.command;
+        command = sanitizeTurnTranscriptReplayText(event.command);
         risk = event.risk;
         break;
       case "approval_required":
-        command = event.command;
+        command = sanitizeTurnTranscriptReplayText(event.command);
         risk = event.risk;
         approvalRequired = true;
         outcome = "approval_required";
         break;
       case "tool_call":
-        command = event.command;
+        command = sanitizeTurnTranscriptReplayText(event.command);
         if (event.status === "approval_required") {
           approvalRequired = true;
           outcome = "approval_required";
@@ -237,11 +253,11 @@ export function createTurnTranscript(
           toolCallId: event.toolCallId,
           route: event.route,
           status: event.status,
-          command: event.command
+          command: sanitizeTurnTranscriptReplayText(event.command)
         });
         break;
       case "approval_decision":
-        command = event.command;
+        command = sanitizeTurnTranscriptReplayText(event.command);
         approvalRequired = true;
         actions.push({
           type: "approval_decision",
@@ -253,7 +269,7 @@ export function createTurnTranscript(
         });
         break;
       case "tool_result":
-        command = event.command;
+        command = sanitizeTurnTranscriptReplayText(event.command);
         outcome = event.status;
         actions.push({
           type: "tool_result",
@@ -261,23 +277,34 @@ export function createTurnTranscript(
           toolCallId: event.toolCallId,
           route: event.route,
           status: event.status,
-          summary: event.summary,
-          evidenceSummary: event.evidence?.summary,
-          artifactCount: event.evidence?.artifacts?.length ?? 0
+          summary: event.summary
+            ? sanitizeTurnTranscriptReplayText(event.summary)
+            : undefined,
+          evidenceSummary: event.evidence?.summary
+            ? sanitizeTurnTranscriptReplayText(event.evidence.summary)
+            : undefined,
+          artifactCount: event.evidence?.artifacts?.length ?? 0,
+          ...(event.finderExecutionReport ? {
+            finderExecutionReport: cloneFinderExecutionReport(event.finderExecutionReport)
+          } : {})
         });
         break;
       case "planner_resolved":
         planner = {
           providerLabel: event.providerLabel,
-          input: event.input,
-          command: event.command,
+          input: sanitizeTurnTranscriptReplayText(event.input),
+          command: sanitizeTurnTranscriptReplayText(event.command),
           rationale: event.rationale
+            ? sanitizeTurnTranscriptReplayText(event.rationale)
+            : undefined
         };
         actions.push({
           type: "plan",
           providerLabel: event.providerLabel,
-          command: event.command,
+          command: sanitizeTurnTranscriptReplayText(event.command),
           rationale: event.rationale
+            ? sanitizeTurnTranscriptReplayText(event.rationale)
+            : undefined
         });
         break;
       case "session_opened":
@@ -323,7 +350,9 @@ export function createTurnTranscript(
           type: "observe_finder_selection",
           source: event.context.source,
           frontmostBundleId: event.context.frontmostBundleId,
-          targetPath: event.context.targetPath,
+          targetPath: event.context.targetPath
+            ? sanitizeTurnTranscriptReplayText(event.context.targetPath)
+            : undefined,
           selectedCount: event.context.selection.length
         });
         mergeApp(apps, {
@@ -334,11 +363,24 @@ export function createTurnTranscript(
       case "plan_preview":
         actions.push({
           type: "preview_finder_plan",
-          rootPath: event.preview.rootPath,
+          rootPath: sanitizeTurnTranscriptReplayText(event.preview.rootPath),
           operationCount: event.preview.operationCount,
           destructiveOperationCount: event.preview.destructiveOperationCount,
           createFolderCount: event.preview.createFolders.length,
-          moveFileCount: event.preview.moveFiles.length
+          moveFileCount: event.preview.moveFiles.length,
+          ...(event.preview.itemCount !== undefined ? { itemCount: event.preview.itemCount } : {}),
+          ...(event.preview.collisionPolicy ? {
+            collisionPolicy: event.preview.collisionPolicy
+          } : {}),
+          ...(event.preview.collisionCount !== undefined ? {
+            collisionCount: event.preview.collisionCount
+          } : {}),
+          ...(event.preview.skippedItemCount !== undefined ? {
+            skippedItemCount: event.preview.skippedItemCount
+          } : {}),
+          ...(event.preview.replacementCount !== undefined ? {
+            replacementCount: event.preview.replacementCount
+          } : {})
         });
         mergeApp(apps, {
           name: "Finder",
@@ -346,12 +388,12 @@ export function createTurnTranscript(
         });
         break;
       case "plan_confirmation_required":
-        command = event.command;
+        command = sanitizeTurnTranscriptReplayText(event.command);
         approvalRequired = true;
         outcome = "needs_confirmation";
         actions.push({
           type: "confirm_finder_plan",
-          rootPath: event.preview.rootPath,
+          rootPath: sanitizeTurnTranscriptReplayText(event.preview.rootPath),
           operationCount: event.preview.operationCount,
           destructiveOperationCount: event.preview.destructiveOperationCount,
           reason: event.reason
@@ -372,8 +414,8 @@ export function createTurnTranscript(
           type: "verify",
           actionType: event.actionType,
           status: event.status,
-          message: event.message,
-          reason: event.reason
+          message: event.message ? sanitizeTurnTranscriptReplayText(event.message) : undefined,
+          reason: event.reason ? sanitizeTurnTranscriptReplayText(event.reason) : undefined
         });
 
         if (event.status === "needs_user_confirmation") {
@@ -386,7 +428,7 @@ export function createTurnTranscript(
         outcome = "failed";
         break;
       case "completed":
-        command = event.command;
+        command = sanitizeTurnTranscriptReplayText(event.command);
         outcome = "completed";
         break;
     }
@@ -402,6 +444,13 @@ export function createTurnTranscript(
     actions,
     outcome
   };
+}
+
+function sanitizeTurnTranscriptReplayText(value: string): string {
+  return value
+    .replace(/\b(token|password|secret|api[_-]?key)=([^\s&]+)/gi, "$1=[redacted]")
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/g, "Bearer [redacted]")
+    .replace(/(?:file:\/\/)?\/(?:Users|tmp|private\/tmp|var|repo)(?:\/[^\s"'`<>)]*)?/gu, "[path]");
 }
 
 function mergeApp(apps: Map<string, TurnTranscriptApp>, next: TurnTranscriptApp): void {

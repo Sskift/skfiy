@@ -19,6 +19,7 @@ import type {
   TaskControlRecoveryRequest,
   TaskControlSnapshot
 } from "../shared/task-control.js";
+import type { FinderExecutionReport } from "../shared/finder-execution-report.js";
 
 type ManualMode = "active" | "quiet";
 type PetWindowMode = "compact" | "expanded";
@@ -31,6 +32,9 @@ interface PetAttentionRequest {
 interface TaskApprovalDecisionInput {
   executionId: string;
   planId: string;
+}
+interface FinderCollisionPolicySelectionInput extends TaskApprovalDecisionInput {
+  policy: "skip" | "rename" | "replace";
 }
 type TaskStatus =
   | "idle"
@@ -180,11 +184,65 @@ const taskControlFinderPreviewKeys = new Set([
   "rootPath",
   "operationCount",
   "destructiveOperationCount",
+  "itemCount",
+  "collisionPolicy",
+  "collisionCount",
+  "skippedItemCount",
+  "replacementCount",
+  "createFolders",
+  "moveFiles",
+  "collisions"
+]);
+const taskControlFinderPreviewRequiredKeys = new Set([
+  "rootPath",
+  "operationCount",
+  "destructiveOperationCount",
   "createFolders",
   "moveFiles"
 ]);
-const taskControlFinderMoveKeys = new Set(["from", "to"]);
+const taskControlFinderMoveKeys = new Set([
+  "from",
+  "to",
+  "operationId",
+  "requestedTo",
+  "resolution"
+]);
+const taskControlFinderCollisionKeys = new Set([
+  "operationId",
+  "from",
+  "requestedTo",
+  "resolution",
+  "resolvedTo",
+  "replaceEligible"
+]);
 const taskApprovalDecisionKeys = new Set(["executionId", "planId"]);
+const finderCollisionPolicySelectionKeys = new Set(["executionId", "planId", "policy"]);
+const finderExecutionReportKeys = new Set([
+  "schemaVersion",
+  "outcome",
+  "counts",
+  "completedItems",
+  "failedItems",
+  "omittedItems"
+]);
+const finderExecutionReportCountKeys = new Set([
+  "planned",
+  "completed",
+  "failed",
+  "skipped",
+  "notRun"
+]);
+const finderExecutionReportOmittedKeys = new Set(["completed", "failed"]);
+const finderExecutionReportItemKeys = new Set([
+  "operationId",
+  "kind",
+  "sourceRelativePath",
+  "destinationRelativePath"
+]);
+const finderExecutionReportFailedItemKeys = new Set([
+  ...finderExecutionReportItemKeys,
+  "failureCode"
+]);
 const taskControlRecoveryDescriptorKeys = new Set([
   "recoveryId",
   "action",
@@ -292,6 +350,7 @@ interface TaskEvent {
   replayRecord?: ObserveAppReplayRecord;
   finderSelection?: FinderSelectionResult;
   finderPlanPreview?: FinderPlanPreview;
+  finderExecutionReport?: FinderExecutionReport;
   tmuxSupervisionReport?: unknown;
 }
 
@@ -309,10 +368,26 @@ interface FinderPlanPreview {
   rootPath: string;
   operationCount: number;
   destructiveOperationCount: number;
+  itemCount?: number;
+  collisionPolicy?: "cancel" | "skip" | "rename" | "replace";
+  collisionCount?: number;
+  skippedItemCount?: number;
+  replacementCount?: number;
   createFolders: string[];
   moveFiles: Array<{
     from: string;
     to: string;
+    operationId?: string;
+    requestedTo?: string;
+    resolution?: "move" | "unresolved" | "skip" | "rename" | "replace";
+  }>;
+  collisions?: Array<{
+    operationId: string;
+    from: string;
+    requestedTo: string;
+    resolution: "unresolved" | "skip" | "rename" | "replace";
+    resolvedTo?: string;
+    replaceEligible: boolean;
   }>;
 }
 
@@ -492,6 +567,12 @@ interface TurnTranscript {
     destructiveOperationCount?: number;
     createFolderCount?: number;
     moveFileCount?: number;
+    itemCount?: number;
+    collisionPolicy?: "cancel" | "skip" | "rename" | "replace";
+    collisionCount?: number;
+    skippedItemCount?: number;
+    replacementCount?: number;
+    finderExecutionReport?: FinderExecutionReport;
   }>;
   outcome: TurnTranscriptOutcome;
 }
@@ -510,6 +591,7 @@ interface TurnReplay {
     routeOutcome?: RouteOutcome;
     taskControl?: TaskControlSnapshot;
     stopTurnBehavior?: TaskEventStopTurnBehavior;
+    finderExecutionReport?: FinderExecutionReport;
   }>;
 }
 
@@ -724,6 +806,7 @@ interface DesktopApi {
   runCommand: (command: string, options: { mode: ManualMode }) => Promise<void>;
   approveTask: (input: TaskApprovalDecisionInput) => Promise<void>;
   denyTask: (input: TaskApprovalDecisionInput) => Promise<void>;
+  selectFinderCollisionPolicy: (input: FinderCollisionPolicySelectionInput) => Promise<void>;
   prepareTaskRecovery: (
     input: TaskControlRecoveryRequest
   ) => Promise<TaskControlRecoveryPreparationResult>;
@@ -835,6 +918,10 @@ function isTaskEvent(value: unknown): value is TaskEvent {
     && (candidate.policyKind === undefined || typeof candidate.policyKind === "string")
     && (candidate.backgroundAgentFailure === undefined || candidate.backgroundAgentFailure === true)
     && (candidate.routeOutcome === undefined || isRouteOutcome(candidate.routeOutcome))
+    && (
+      candidate.finderExecutionReport === undefined
+      || isFinderExecutionReportPayload(candidate.finderExecutionReport)
+    )
     && (
       candidate.taskControl === undefined
       || isTaskControlSnapshot(candidate.taskControl)
@@ -1257,6 +1344,10 @@ const api: DesktopApi = {
   async denyTask(input) {
     const decision = requireTaskApprovalDecisionInput(input);
     await ipcRenderer.invoke("skfiy:deny-task", decision);
+  },
+  async selectFinderCollisionPolicy(input) {
+    const selection = requireFinderCollisionPolicySelectionInput(input);
+    await ipcRenderer.invoke("skfiy:select-finder-collision-policy", selection);
   },
   async prepareTaskRecovery(input) {
     const request = requireTaskControlRecoveryRequest(input);
@@ -2106,6 +2197,15 @@ function isTurnTranscriptAction(value: unknown): value is TurnTranscript["action
     && (action.destructiveOperationCount === undefined || typeof action.destructiveOperationCount === "number")
     && (action.createFolderCount === undefined || typeof action.createFolderCount === "number")
     && (action.moveFileCount === undefined || typeof action.moveFileCount === "number")
+    && (action.itemCount === undefined || typeof action.itemCount === "number")
+    && (action.collisionPolicy === undefined || isFinderCollisionPolicy(action.collisionPolicy))
+    && (action.collisionCount === undefined || typeof action.collisionCount === "number")
+    && (action.skippedItemCount === undefined || typeof action.skippedItemCount === "number")
+    && (action.replacementCount === undefined || typeof action.replacementCount === "number")
+    && (
+      action.finderExecutionReport === undefined
+      || isFinderExecutionReportPayload(action.finderExecutionReport)
+    )
   );
 }
 
@@ -2185,6 +2285,10 @@ function isTurnReplayTimelineEvent(
     && (event.routeReason === undefined || typeof event.routeReason === "string")
     && (event.denialKind === undefined || typeof event.denialKind === "string")
     && (event.policyKind === undefined || typeof event.policyKind === "string")
+    && (
+      event.finderExecutionReport === undefined
+      || isFinderExecutionReportPayload(event.finderExecutionReport)
+    )
     && (event.routeOutcome === undefined || isRouteOutcome(event.routeOutcome))
     && (
       event.taskControl === undefined
@@ -2349,7 +2453,7 @@ function isTaskControlFinderPlanPreview(value: unknown): boolean {
   if (!preview || !hasStrictTaskControlKeys(
     preview,
     taskControlFinderPreviewKeys,
-    [...taskControlFinderPreviewKeys]
+    [...taskControlFinderPreviewRequiredKeys]
   )) {
     return false;
   }
@@ -2358,10 +2462,94 @@ function isTaskControlFinderPlanPreview(value: unknown): boolean {
     && isTaskControlBoundedCount(preview.operationCount)
     && isTaskControlBoundedCount(preview.destructiveOperationCount)
     && (preview.destructiveOperationCount as number) <= (preview.operationCount as number)
+    && (preview.itemCount === undefined || isTaskControlBoundedCount(preview.itemCount))
+    && (preview.collisionPolicy === undefined || isFinderCollisionPolicy(preview.collisionPolicy))
+    && (preview.collisionCount === undefined || isTaskControlBoundedCount(preview.collisionCount))
+    && (preview.skippedItemCount === undefined || isTaskControlBoundedCount(preview.skippedItemCount))
+    && (preview.replacementCount === undefined || isTaskControlBoundedCount(preview.replacementCount))
     && isTaskControlTextList(preview.createFolders)
     && Array.isArray(preview.moveFiles)
     && preview.moveFiles.length <= 2_000
-    && preview.moveFiles.every(isTaskControlFinderMove);
+    && preview.moveFiles.every(isTaskControlFinderMove)
+    && (preview.collisions === undefined || (
+      Array.isArray(preview.collisions)
+      && preview.collisions.length <= 2_000
+      && preview.collisions.every(isTaskControlFinderCollision)
+    ))
+    && isSemanticallyBoundFinderPlanPreviewPayload(preview);
+}
+
+function isSemanticallyBoundFinderPlanPreviewPayload(
+  preview: Record<string, unknown>
+): boolean {
+  const hasBoundFields = preview.itemCount !== undefined
+    || preview.collisionPolicy !== undefined
+    || preview.collisionCount !== undefined
+    || preview.skippedItemCount !== undefined
+    || preview.replacementCount !== undefined
+    || preview.collisions !== undefined;
+  if (!hasBoundFields) return true;
+  if (
+    !isTaskControlBoundedCount(preview.itemCount)
+    || !isFinderCollisionPolicy(preview.collisionPolicy)
+    || !isTaskControlBoundedCount(preview.collisionCount)
+    || !isTaskControlBoundedCount(preview.skippedItemCount)
+    || !isTaskControlBoundedCount(preview.replacementCount)
+    || !Array.isArray(preview.createFolders)
+    || !Array.isArray(preview.moveFiles)
+    || !Array.isArray(preview.collisions)
+  ) {
+    return false;
+  }
+  const moves = preview.moveFiles.map(readTaskControlRecord);
+  const collisions = preview.collisions.map(readTaskControlRecord);
+  if (moves.some((move) => !move) || collisions.some((collision) => !collision)) return false;
+  const boundMoves = moves as Array<Record<string, unknown>>;
+  const boundCollisions = collisions as Array<Record<string, unknown>>;
+  if (!boundMoves.every((move) => (
+    isTaskControlIdentifier(move.operationId)
+    && isTaskControlText(move.requestedTo, 2_000)
+    && isFinderMoveResolution(move.resolution)
+  ))) {
+    return false;
+  }
+  const operationIds = boundMoves.map((move) => move.operationId as string);
+  if (new Set(operationIds).size !== operationIds.length) return false;
+  const collidingMoves = boundMoves.filter((move) => move.resolution !== "move");
+  const skippedCount = boundMoves.filter((move) => move.resolution === "skip").length;
+  const replacementCount = boundMoves.filter((move) => move.resolution === "replace").length;
+  if (
+    preview.operationCount !== preview.createFolders.length + boundMoves.length
+    || preview.itemCount !== boundMoves.length
+    || preview.collisionCount !== boundCollisions.length
+    || preview.collisionCount !== collidingMoves.length
+    || preview.skippedItemCount !== skippedCount
+    || preview.replacementCount !== replacementCount
+    || preview.destructiveOperationCount !== replacementCount
+  ) {
+    return false;
+  }
+  const expectedResolution = preview.collisionPolicy === "cancel"
+    ? "unresolved"
+    : preview.collisionPolicy;
+  const moveById = new Map(boundMoves.map((move) => [move.operationId as string, move]));
+  const collisionIds = boundCollisions.map((collision) => collision.operationId as string);
+  if (new Set(collisionIds).size !== collisionIds.length) return false;
+  return boundCollisions.every((collision) => {
+    const move = moveById.get(collision.operationId as string);
+    if (
+      !move
+      || collision.resolution !== expectedResolution
+      || move.resolution !== collision.resolution
+      || move.from !== collision.from
+      || move.requestedTo !== collision.requestedTo
+    ) {
+      return false;
+    }
+    if (collision.resolution === "rename") return collision.resolvedTo === move.to;
+    if (collision.resolvedTo !== undefined) return false;
+    return collision.resolution !== "replace" || collision.replaceEligible === true;
+  });
 }
 
 function isTaskControlFinderMove(value: unknown): boolean {
@@ -2370,10 +2558,135 @@ function isTaskControlFinderMove(value: unknown): boolean {
     && hasStrictTaskControlKeys(
       move!,
       taskControlFinderMoveKeys,
-      [...taskControlFinderMoveKeys]
+      ["from", "to"]
     )
     && isTaskControlText(move!.from, 2_000)
-    && isTaskControlText(move!.to, 2_000);
+    && isTaskControlText(move!.to, 2_000)
+    && (move!.operationId === undefined || isTaskControlIdentifier(move!.operationId))
+    && (move!.requestedTo === undefined || isTaskControlText(move!.requestedTo, 2_000))
+    && (move!.resolution === undefined || isFinderMoveResolution(move!.resolution));
+}
+
+function isTaskControlFinderCollision(value: unknown): boolean {
+  const collision = readTaskControlRecord(value);
+  return Boolean(collision)
+    && hasStrictTaskControlKeys(
+      collision!,
+      taskControlFinderCollisionKeys,
+      ["operationId", "from", "requestedTo", "resolution", "replaceEligible"]
+    )
+    && isTaskControlIdentifier(collision!.operationId)
+    && isTaskControlText(collision!.from, 2_000)
+    && isTaskControlText(collision!.requestedTo, 2_000)
+    && (
+      collision!.resolution === "unresolved"
+      || collision!.resolution === "skip"
+      || collision!.resolution === "rename"
+      || collision!.resolution === "replace"
+    )
+    && (collision!.resolvedTo === undefined || isTaskControlText(collision!.resolvedTo, 2_000))
+    && typeof collision!.replaceEligible === "boolean";
+}
+
+function isFinderCollisionPolicy(value: unknown): boolean {
+  return value === "cancel" || value === "skip" || value === "rename" || value === "replace";
+}
+
+function isFinderMoveResolution(value: unknown): boolean {
+  return value === "move"
+    || value === "unresolved"
+    || value === "skip"
+    || value === "rename"
+    || value === "replace";
+}
+
+function isFinderExecutionReportPayload(value: unknown): value is FinderExecutionReport {
+  const report = readTaskControlRecord(value);
+  if (!report || !hasStrictTaskControlKeys(
+    report,
+    finderExecutionReportKeys,
+    [...finderExecutionReportKeys]
+  )) {
+    return false;
+  }
+  const counts = readTaskControlRecord(report.counts);
+  const omitted = readTaskControlRecord(report.omittedItems);
+  if (
+    report.schemaVersion !== 1
+    || (report.outcome !== "completed" && report.outcome !== "partial" && report.outcome !== "failed")
+    || !counts
+    || !hasStrictTaskControlKeys(counts, finderExecutionReportCountKeys, [...finderExecutionReportCountKeys])
+    || !omitted
+    || !hasStrictTaskControlKeys(omitted, finderExecutionReportOmittedKeys, [...finderExecutionReportOmittedKeys])
+    || !Object.values(counts).every(isTaskControlBoundedCount)
+    || !Object.values(omitted).every(isTaskControlBoundedCount)
+    || !Array.isArray(report.completedItems)
+    || report.completedItems.length > 8
+    || !report.completedItems.every((item) => isFinderExecutionReportItemPayload(item, false))
+    || !Array.isArray(report.failedItems)
+    || report.failedItems.length > 8
+    || !report.failedItems.every((item) => isFinderExecutionReportItemPayload(item, true))
+  ) {
+    return false;
+  }
+  const planned = counts.planned as number;
+  const completed = counts.completed as number;
+  const failed = counts.failed as number;
+  const skipped = counts.skipped as number;
+  const notRun = counts.notRun as number;
+  const operationIds = [
+    ...report.completedItems.map((item) => (item as { operationId: string }).operationId),
+    ...report.failedItems.map((item) => (item as { operationId: string }).operationId)
+  ];
+  return planned === completed + failed + skipped + notRun
+    && completed === report.completedItems.length + (omitted.completed as number)
+    && failed === report.failedItems.length + (omitted.failed as number)
+    && new Set(operationIds).size === operationIds.length
+    && (
+      (report.outcome === "completed" && failed === 0 && notRun === 0)
+      || (report.outcome === "partial" && completed > 0 && failed + notRun > 0)
+      || (report.outcome === "failed" && completed === 0 && failed + notRun > 0)
+    );
+}
+
+function isFinderExecutionReportItemPayload(value: unknown, failed: boolean): boolean {
+  const item = readTaskControlRecord(value);
+  if (!item || !hasStrictTaskControlKeys(
+    item,
+    failed ? finderExecutionReportFailedItemKeys : finderExecutionReportItemKeys,
+    failed
+      ? ["operationId", "kind", "destinationRelativePath", "failureCode"]
+      : ["operationId", "kind", "destinationRelativePath"]
+  )) {
+    return false;
+  }
+  const failureCode = item.failureCode;
+  return isTaskControlIdentifier(item.operationId)
+    && (item.kind === "create_folder" || item.kind === "move_file")
+    && (item.sourceRelativePath === undefined || isFinderExecutionRelativePath(item.sourceRelativePath))
+    && isFinderExecutionRelativePath(item.destinationRelativePath)
+    && (item.kind === "move_file" ? item.sourceRelativePath !== undefined : item.sourceRelativePath === undefined)
+    && (!failed || (
+      failureCode === "collision"
+      || failureCode === "source_missing"
+      || failureCode === "destination_unavailable"
+      || failureCode === "permission_denied"
+      || failureCode === "target_changed"
+      || failureCode === "verification_failed"
+      || failureCode === "cleanup_incomplete"
+      || failureCode === "cancelled"
+      || failureCode === "unexpected"
+    ));
+}
+
+function isFinderExecutionRelativePath(value: unknown): value is string {
+  return typeof value === "string"
+    && value.length > 0
+    && value.length <= 512
+    && !value.startsWith("/")
+    && !value.includes("\\")
+    && !/[\u0000-\u001f\u007f]/u.test(value)
+    && value.split("/").every((segment) => segment.length > 0 && segment !== "." && segment !== "..");
 }
 
 function isTaskControlTextList(value: unknown): boolean {
@@ -2579,6 +2892,28 @@ function requireTaskApprovalDecisionInput(value: unknown): TaskApprovalDecisionI
   };
 }
 
+function requireFinderCollisionPolicySelectionInput(
+  value: unknown
+): FinderCollisionPolicySelectionInput {
+  const input = readTaskControlRecord(value);
+  if (!input || !hasStrictTaskControlKeys(
+    input,
+    finderCollisionPolicySelectionKeys,
+    [...finderCollisionPolicySelectionKeys]
+  ) || !isTaskControlIdentifier(input.executionId) || !isTaskControlIdentifier(input.planId)) {
+    throw new Error("Finder collision policy must be bound to a valid execution and plan.");
+  }
+  const policy = input.policy;
+  if (policy !== "skip" && policy !== "rename" && policy !== "replace") {
+    throw new Error("Finder collision policy must be skip, rename, or replace.");
+  }
+  return {
+    executionId: input.executionId,
+    planId: input.planId,
+    policy
+  };
+}
+
 function requireTaskControlRecoveryRequest(value: unknown): TaskControlRecoveryRequest {
   const request = readTaskControlRecord(value);
   if (!request || !hasStrictTaskControlKeys(
@@ -2725,24 +3060,54 @@ function cloneTaskControlApproval(
       finderPlanPreview: {
         ...approval.finderPlanPreview,
         createFolders: [...approval.finderPlanPreview.createFolders],
-        moveFiles: approval.finderPlanPreview.moveFiles.map((move) => ({ ...move }))
+        moveFiles: approval.finderPlanPreview.moveFiles.map((move) => ({ ...move })),
+        ...(approval.finderPlanPreview.collisions ? {
+          collisions: approval.finderPlanPreview.collisions.map((collision) => ({ ...collision }))
+        } : {})
       }
     } : {})
   };
 }
 
 function cloneTaskEventTaskControl(event: TaskEvent): TaskEvent {
-  return event.taskControl
-    ? { ...event, taskControl: cloneTaskControlSnapshot(event.taskControl) }
-    : { ...event };
+  return {
+    ...event,
+    ...(event.taskControl ? { taskControl: cloneTaskControlSnapshot(event.taskControl) } : {}),
+    ...(event.finderExecutionReport ? {
+      finderExecutionReport: cloneFinderExecutionReportPayload(event.finderExecutionReport)
+    } : {})
+  };
 }
 
 function cloneTurnReplayTaskControls(replay: TurnReplay): TurnReplay {
   return {
     ...replay,
-    timeline: replay.timeline.map((event) => event.taskControl
-      ? { ...event, taskControl: cloneTaskControlSnapshot(event.taskControl) }
-      : { ...event })
+    transcript: {
+      ...replay.transcript,
+      actions: replay.transcript.actions.map((action) => ({
+        ...action,
+        ...(action.finderExecutionReport ? {
+          finderExecutionReport: cloneFinderExecutionReportPayload(action.finderExecutionReport)
+        } : {})
+      }))
+    },
+    timeline: replay.timeline.map((event) => ({
+      ...event,
+      ...(event.taskControl ? { taskControl: cloneTaskControlSnapshot(event.taskControl) } : {}),
+      ...(event.finderExecutionReport ? {
+        finderExecutionReport: cloneFinderExecutionReportPayload(event.finderExecutionReport)
+      } : {})
+    }))
+  };
+}
+
+function cloneFinderExecutionReportPayload(report: FinderExecutionReport): FinderExecutionReport {
+  return {
+    ...report,
+    counts: { ...report.counts },
+    completedItems: report.completedItems.map((item) => ({ ...item })),
+    failedItems: report.failedItems.map((item) => ({ ...item })),
+    omittedItems: { ...report.omittedItems }
   };
 }
 

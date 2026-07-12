@@ -587,6 +587,71 @@ describe("TaskControlCard", () => {
     expect(screen.getByLabelText("Finder plan preview")).not.toHaveTextContent("/Users/tester/Private");
   });
 
+  it("requires a separately prepared collision policy before Finder approval", () => {
+    const onSelectFinderCollisionPolicy = vi.fn();
+    const onDeny = vi.fn();
+    const preview = {
+      rootPath: "/Users/tester/Private/Downloads",
+      operationCount: 1,
+      destructiveOperationCount: 0,
+      itemCount: 1,
+      collisionPolicy: "cancel" as const,
+      collisionCount: 1,
+      skippedItemCount: 0,
+      replacementCount: 0,
+      createFolders: [],
+      moveFiles: [{
+        operationId: "finder-op-0001",
+        from: "/Users/tester/Private/Downloads/photo.png",
+        requestedTo: "/Users/tester/Private/Downloads/Images/photo.png",
+        to: "/Users/tester/Private/Downloads/Images/photo.png",
+        resolution: "unresolved" as const
+      }],
+      collisions: [{
+        operationId: "finder-op-0001",
+        from: "/Users/tester/Private/Downloads/photo.png",
+        requestedTo: "/Users/tester/Private/Downloads/Images/photo.png",
+        resolution: "unresolved" as const,
+        replaceEligible: false
+      }]
+    };
+    const snapshot = createApprovalSnapshot({ gate: "finder-plan", finderPlanPreview: preview });
+    render(
+      <TaskControlCard
+        snapshot={{
+          ...snapshot,
+          plan: { ...snapshot.plan, route: "finder", appName: "Finder" }
+        }}
+        onApprove={vi.fn()}
+        onDeny={onDeny}
+        onOpenReplay={vi.fn()}
+        onRecover={vi.fn()}
+        onSelectFinderCollisionPolicy={onSelectFinderCollisionPolicy}
+        onStop={vi.fn()}
+        approvalDecisionPending={false}
+        stopPending={false}
+      />
+    );
+
+    expect(screen.getByRole("group", { name: "Collision policy" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Approve task plan" })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: "Replace approved files" })).toBeDisabled();
+    expect(screen.getByText(/Replace is unavailable/)).toHaveTextContent(
+      "one or more destinations are not direct regular files"
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Cancel task" }));
+    expect(onDeny).toHaveBeenCalledWith({
+      executionId: snapshot.executionId,
+      planId: snapshot.approval?.planId
+    });
+    fireEvent.click(screen.getByRole("radio", { name: "Keep both (rename)" }));
+    expect(onSelectFinderCollisionPolicy).toHaveBeenCalledWith({
+      executionId: snapshot.executionId,
+      planId: snapshot.approval?.planId,
+      policy: "rename"
+    });
+  });
+
   it("submits the exact displayed approval binding and disables both decisions together", () => {
     const onApprove = vi.fn();
     const onDeny = vi.fn();

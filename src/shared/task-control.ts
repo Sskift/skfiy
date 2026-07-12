@@ -105,8 +105,27 @@ export interface TaskControlFinderPlanPreview {
   rootPath: string;
   operationCount: number;
   destructiveOperationCount: number;
+  itemCount?: number;
+  collisionPolicy?: "cancel" | "skip" | "rename" | "replace";
+  collisionCount?: number;
+  skippedItemCount?: number;
+  replacementCount?: number;
   createFolders: string[];
-  moveFiles: Array<{ from: string; to: string }>;
+  moveFiles: Array<{
+    from: string;
+    to: string;
+    operationId?: string;
+    requestedTo?: string;
+    resolution?: "move" | "unresolved" | "skip" | "rename" | "replace";
+  }>;
+  collisions?: Array<{
+    operationId: string;
+    from: string;
+    requestedTo: string;
+    resolution: "unresolved" | "skip" | "rename" | "replace";
+    resolvedTo?: string;
+    replaceEligible: boolean;
+  }>;
 }
 
 export interface TaskControlApproval {
@@ -220,12 +239,45 @@ const FINDER_PREVIEW_KEYS = new Set([
   "rootPath",
   "operationCount",
   "destructiveOperationCount",
+  "itemCount",
+  "collisionPolicy",
+  "collisionCount",
+  "skippedItemCount",
+  "replacementCount",
+  "createFolders",
+  "moveFiles",
+  "collisions"
+]);
+const FINDER_PREVIEW_REQUIRED_KEYS = [
+  "rootPath",
+  "operationCount",
+  "destructiveOperationCount",
   "createFolders",
   "moveFiles"
+];
+const FINDER_MOVE_KEYS = new Set([
+  "from",
+  "to",
+  "operationId",
+  "requestedTo",
+  "resolution"
 ]);
-const FINDER_PREVIEW_REQUIRED_KEYS = [...FINDER_PREVIEW_KEYS];
-const FINDER_MOVE_KEYS = new Set(["from", "to"]);
-const FINDER_MOVE_REQUIRED_KEYS = [...FINDER_MOVE_KEYS];
+const FINDER_MOVE_REQUIRED_KEYS = ["from", "to"];
+const FINDER_COLLISION_KEYS = new Set([
+  "operationId",
+  "from",
+  "requestedTo",
+  "resolution",
+  "resolvedTo",
+  "replaceEligible"
+]);
+const FINDER_COLLISION_REQUIRED_KEYS = [
+  "operationId",
+  "from",
+  "requestedTo",
+  "resolution",
+  "replaceEligible"
+];
 const RECOVERY_DESCRIPTOR_KEYS = new Set([
   "recoveryId",
   "action",
@@ -432,10 +484,99 @@ export function isTaskControlFinderPlanPreview(
     && isBoundedCount(preview.operationCount)
     && isBoundedCount(preview.destructiveOperationCount)
     && preview.destructiveOperationCount <= preview.operationCount
+    && (preview.itemCount === undefined || isBoundedCount(preview.itemCount))
+    && (preview.collisionPolicy === undefined || isFinderCollisionPolicy(preview.collisionPolicy))
+    && (preview.collisionCount === undefined || isBoundedCount(preview.collisionCount))
+    && (preview.skippedItemCount === undefined || isBoundedCount(preview.skippedItemCount))
+    && (preview.replacementCount === undefined || isBoundedCount(preview.replacementCount))
     && isBoundedTextList(preview.createFolders)
     && Array.isArray(preview.moveFiles)
     && preview.moveFiles.length <= MAX_FINDER_OPERATIONS
-    && preview.moveFiles.every(isTaskControlFinderMove);
+    && preview.moveFiles.every(isTaskControlFinderMove)
+    && (preview.collisions === undefined || (
+      Array.isArray(preview.collisions)
+      && preview.collisions.length <= MAX_FINDER_OPERATIONS
+      && preview.collisions.every(isTaskControlFinderCollision)
+    ))
+    && isSemanticallyBoundFinderPlanPreview(preview);
+}
+
+function isSemanticallyBoundFinderPlanPreview(
+  preview: Record<string, unknown>
+): boolean {
+  const hasBoundFields = preview.itemCount !== undefined
+    || preview.collisionPolicy !== undefined
+    || preview.collisionCount !== undefined
+    || preview.skippedItemCount !== undefined
+    || preview.replacementCount !== undefined
+    || preview.collisions !== undefined;
+  if (!hasBoundFields) return true;
+  if (
+    !isBoundedCount(preview.itemCount)
+    || !isFinderCollisionPolicy(preview.collisionPolicy)
+    || !isBoundedCount(preview.collisionCount)
+    || !isBoundedCount(preview.skippedItemCount)
+    || !isBoundedCount(preview.replacementCount)
+    || !Array.isArray(preview.createFolders)
+    || !Array.isArray(preview.moveFiles)
+    || !Array.isArray(preview.collisions)
+  ) {
+    return false;
+  }
+
+  const moves = preview.moveFiles.map(readRecord);
+  const collisions = preview.collisions.map(readRecord);
+  if (moves.some((move) => !move) || collisions.some((collision) => !collision)) return false;
+  const boundMoves = moves as Array<Record<string, unknown>>;
+  const boundCollisions = collisions as Array<Record<string, unknown>>;
+  if (!boundMoves.every((move) => (
+    isBoundedIdentifier(move.operationId)
+    && isBoundedText(move.requestedTo, MAX_TEXT_LENGTH)
+    && isFinderMoveResolution(move.resolution)
+  ))) {
+    return false;
+  }
+  const operationIds = boundMoves.map((move) => move.operationId as string);
+  if (new Set(operationIds).size !== operationIds.length) return false;
+
+  const collidingMoves = boundMoves.filter((move) => move.resolution !== "move");
+  const skippedCount = boundMoves.filter((move) => move.resolution === "skip").length;
+  const replacementCount = boundMoves.filter((move) => move.resolution === "replace").length;
+  if (
+    preview.operationCount !== preview.createFolders.length + boundMoves.length
+    || preview.itemCount !== boundMoves.length
+    || preview.collisionCount !== boundCollisions.length
+    || preview.collisionCount !== collidingMoves.length
+    || preview.skippedItemCount !== skippedCount
+    || preview.replacementCount !== replacementCount
+    || preview.destructiveOperationCount !== replacementCount
+  ) {
+    return false;
+  }
+
+  const expectedResolution = preview.collisionPolicy === "cancel"
+    ? "unresolved"
+    : preview.collisionPolicy;
+  const moveById = new Map(boundMoves.map((move) => [move.operationId as string, move]));
+  const collisionIds = boundCollisions.map((collision) => collision.operationId as string);
+  if (new Set(collisionIds).size !== collisionIds.length) return false;
+  return boundCollisions.every((collision) => {
+    const move = moveById.get(collision.operationId as string);
+    if (
+      !move
+      || collision.resolution !== expectedResolution
+      || move.resolution !== collision.resolution
+      || move.from !== collision.from
+      || move.requestedTo !== collision.requestedTo
+    ) {
+      return false;
+    }
+    if (collision.resolution === "rename") {
+      return collision.resolvedTo === move.to;
+    }
+    if (collision.resolvedTo !== undefined) return false;
+    return collision.resolution !== "replace" || collision.replaceEligible === true;
+  });
 }
 
 export function isComputerUsePlanRoute(value: unknown): value is ComputerUsePlanRoute {
@@ -632,7 +773,10 @@ export function cloneTaskControlApproval(
       finderPlanPreview: {
         ...approval.finderPlanPreview,
         createFolders: [...approval.finderPlanPreview.createFolders],
-        moveFiles: approval.finderPlanPreview.moveFiles.map((move) => ({ ...move }))
+        moveFiles: approval.finderPlanPreview.moveFiles.map((move) => ({ ...move })),
+        ...(approval.finderPlanPreview.collisions ? {
+          collisions: approval.finderPlanPreview.collisions.map((collision) => ({ ...collision }))
+        } : {})
       }
     } : {})
   };
@@ -774,7 +918,39 @@ function isTaskControlFinderMove(value: unknown): boolean {
   return Boolean(move)
     && hasStrictKeys(move!, FINDER_MOVE_KEYS, FINDER_MOVE_REQUIRED_KEYS)
     && isBoundedText(move!.from, MAX_TEXT_LENGTH)
-    && isBoundedText(move!.to, MAX_TEXT_LENGTH);
+    && isBoundedText(move!.to, MAX_TEXT_LENGTH)
+    && (move!.operationId === undefined || isBoundedIdentifier(move!.operationId))
+    && (move!.requestedTo === undefined || isBoundedText(move!.requestedTo, MAX_TEXT_LENGTH))
+    && (move!.resolution === undefined || isFinderMoveResolution(move!.resolution));
+}
+
+function isTaskControlFinderCollision(value: unknown): boolean {
+  const collision = readRecord(value);
+  return Boolean(collision)
+    && hasStrictKeys(collision!, FINDER_COLLISION_KEYS, FINDER_COLLISION_REQUIRED_KEYS)
+    && isBoundedIdentifier(collision!.operationId)
+    && isBoundedText(collision!.from, MAX_TEXT_LENGTH)
+    && isBoundedText(collision!.requestedTo, MAX_TEXT_LENGTH)
+    && (
+      collision!.resolution === "unresolved"
+      || collision!.resolution === "skip"
+      || collision!.resolution === "rename"
+      || collision!.resolution === "replace"
+    )
+    && (collision!.resolvedTo === undefined || isBoundedText(collision!.resolvedTo, MAX_TEXT_LENGTH))
+    && typeof collision!.replaceEligible === "boolean";
+}
+
+function isFinderCollisionPolicy(value: unknown): boolean {
+  return value === "cancel" || value === "skip" || value === "rename" || value === "replace";
+}
+
+function isFinderMoveResolution(value: unknown): boolean {
+  return value === "move"
+    || value === "unresolved"
+    || value === "skip"
+    || value === "rename"
+    || value === "replace";
 }
 
 function readRecord(value: unknown): Record<string, unknown> | null {

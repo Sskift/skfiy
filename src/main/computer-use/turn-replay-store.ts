@@ -15,6 +15,10 @@ import {
   cloneTaskControlSnapshot,
   type TaskControlSnapshot
 } from "../../shared/task-control.js";
+import {
+  cloneFinderExecutionReport,
+  type FinderExecutionReport
+} from "../../shared/finder-execution-report.js";
 
 export type TurnReplayTaskStatus =
   | "idle"
@@ -46,6 +50,7 @@ export interface TurnReplayTaskEvent {
   routeOutcome?: RouteOutcome;
   taskControl?: TaskControlSnapshot;
   stopTurnBehavior?: TurnReplayStopTurnBehavior;
+  finderExecutionReport?: FinderExecutionReport;
 }
 
 export interface TurnReplayStopTurnBehavior {
@@ -205,13 +210,30 @@ function createReplayRouteOutcome(
 }
 
 function sanitizeTurnReplayTaskEvent(event: TurnReplayTaskEvent): TurnReplayTaskEvent {
-  const { routeOutcome, taskControl, ...eventWithoutStructuredPayloads } = event;
+  const {
+    finderExecutionReport,
+    routeOutcome,
+    taskControl,
+    ...eventWithoutStructuredPayloads
+  } = event;
   const sanitizedRouteOutcome = sanitizeTurnReplayRouteOutcome(routeOutcome);
 
   return {
     ...eventWithoutStructuredPayloads,
+    ...(eventWithoutStructuredPayloads.message ? {
+      message: sanitizeTurnReplayRouteOutcomeString(eventWithoutStructuredPayloads.message)
+    } : {}),
+    ...(eventWithoutStructuredPayloads.command ? {
+      command: sanitizeTurnReplayRouteOutcomeString(eventWithoutStructuredPayloads.command)
+    } : {}),
+    ...(eventWithoutStructuredPayloads.routeReason ? {
+      routeReason: sanitizeTurnReplayRouteOutcomeString(eventWithoutStructuredPayloads.routeReason)
+    } : {}),
     ...(sanitizedRouteOutcome ? { routeOutcome: sanitizedRouteOutcome } : {}),
-    ...(taskControl ? { taskControl: cloneTaskControlSnapshot(taskControl) } : {})
+    ...(taskControl ? { taskControl: cloneTaskControlSnapshot(taskControl) } : {}),
+    ...(finderExecutionReport ? {
+      finderExecutionReport: cloneFinderExecutionReport(finderExecutionReport)
+    } : {})
   };
 }
 
@@ -288,5 +310,6 @@ function summarizeRouteToolAction(
 function sanitizeTurnReplayRouteOutcomeString(value: string): string {
   return value
     .replace(/\b(token|password|secret|api[_-]?key)=([^\s&]+)/gi, "$1=[redacted]")
-    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/g, "Bearer [redacted]");
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/g, "Bearer [redacted]")
+    .replace(/(?:file:\/\/)?\/(?:Users|tmp|private\/tmp|var|repo)(?:\/[^\s"'`<>)]*)?/gu, "[path]");
 }

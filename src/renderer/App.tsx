@@ -40,6 +40,7 @@ import {
   BrowserContextSourceControl,
   DesktopPet,
   FirstRunReadinessPanel,
+  FinderExecutionReportSummary,
   FinderPlanPreviewSummary,
   LocalReplayViewer,
   PetSkinSettingsPanel,
@@ -122,6 +123,7 @@ import type {
   BrowserContextSourceSnapshot,
   ConversationHistorySnapshot,
   DesktopSessionDiagnostics,
+  FinderCollisionPolicySelectionInput,
   ObserveAppReplayRecord,
   PermissionSettingsTarget,
   PermissionSummary,
@@ -194,6 +196,7 @@ export type {
 type TaskControlFocusTarget =
   | "approve"
   | "composer"
+  | "finder-policy"
   | "readiness"
   | "replay"
   | "stop"
@@ -343,7 +346,7 @@ export default function App() {
     );
     const focusIsDecision = activeElement instanceof Element
       && activeElement.matches(
-        '[data-task-control-action="approve"], [data-task-control-action="deny"]'
+        '[data-task-control-action="approve"], [data-task-control-action="deny"], [data-finder-collision-cancel], [data-finder-collision-policy]'
       );
     const newExecution = previous?.executionId !== next.executionId;
     const newApproval = next.phase === "approval"
@@ -365,7 +368,10 @@ export default function App() {
         || (focusIsTaskControl && (newExecution || previous?.phase === "terminal"))
       )
     ) {
-      requestTaskControlFocus("approve");
+      const finderPreview = next.approval?.finderPlanPreview;
+      const needsFinderPolicy = (finderPreview?.collisionCount ?? 0) > 0
+        && (finderPreview?.collisionPolicy ?? "cancel") === "cancel";
+      requestTaskControlFocus(needsFinderPolicy ? "finder-policy" : "approve");
       return;
     }
 
@@ -1092,6 +1098,38 @@ export default function App() {
 
   async function denyTask(input: TaskApprovalDecisionInput) {
     await submitTaskControlDecision("denied", input);
+  }
+
+  async function selectFinderCollisionPolicy(input: FinderCollisionPolicySelectionInput) {
+    const snapshot = taskControlSnapshotRef.current;
+    if (
+      !snapshot
+      || snapshot.phase !== "approval"
+      || snapshot.executionId !== input.executionId
+      || snapshot.approval?.planId !== input.planId
+      || (snapshot.approval.finderPlanPreview?.collisionCount ?? 0) < 1
+    ) {
+      setTaskControlActionError("This collision policy is stale and was not sent. Review the current plan.");
+      return;
+    }
+    if (pendingTaskControlDecisionRef.current) return;
+
+    pendingTaskControlDecisionRef.current = {
+      executionId: input.executionId,
+      planId: input.planId
+    };
+    setTaskControlDecisionPending(true);
+    setTaskControlActionError("");
+    try {
+      await api.selectFinderCollisionPolicy(input);
+    } catch {
+      const pending = pendingTaskControlDecisionRef.current;
+      if (pending?.executionId === input.executionId && pending.planId === input.planId) {
+        pendingTaskControlDecisionRef.current = null;
+        setTaskControlDecisionPending(false);
+        setTaskControlActionError("Collision policy preparation failed. The current plan was not changed.");
+      }
+    }
   }
 
   async function submitTaskControlDecision(
@@ -1908,6 +1946,10 @@ export default function App() {
           return card?.querySelector<HTMLElement>('[data-task-control-action="approve"]') ?? null;
         case "composer":
           return assistantInputRef.current;
+        case "finder-policy":
+          return card?.querySelector<HTMLElement>('[data-finder-collision-policy]:not(:disabled)')
+            ?? card?.querySelector<HTMLElement>('[data-finder-collision-cancel]')
+            ?? null;
         case "readiness":
           return firstRunReadinessFocusRef.current;
         case "replay":
@@ -2097,6 +2139,7 @@ export default function App() {
       onDeny={(input) => void denyTask(input)}
       onOpenReplay={openTaskControlReplay}
       onRecover={(descriptor) => void recoverTaskControl(descriptor)}
+      onSelectFinderCollisionPolicy={(input) => void selectFinderCollisionPolicy(input)}
       onStop={() => void stopCurrentTurn()}
       recoveryFeedback={visibleTaskRecoveryFeedback}
       recoveryPreparationPending={visibleTaskRecoveryPreparationPending}
@@ -2524,7 +2567,12 @@ export default function App() {
               </div>
             </div>
           ) : task.taskControl ? (
-            taskControlCard
+            <>
+              {taskControlCard}
+              {task.finderExecutionReport ? (
+                <FinderExecutionReportSummary report={task.finderExecutionReport} />
+              ) : null}
+            </>
           ) : task.status === "approval_required" ? (
             <>
               <p>{task.message}</p>
@@ -2550,6 +2598,9 @@ export default function App() {
           ) : (
             <>
               <p>{task.message}</p>
+              {task.finderExecutionReport ? (
+                <FinderExecutionReportSummary report={task.finderExecutionReport} />
+              ) : null}
               <TaskReplay records={replayRecords} />
             </>
           )}

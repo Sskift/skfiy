@@ -17,12 +17,14 @@ import type {
 import type { PetAttentionRequest } from "../shared/pet-attention.js";
 import type { BrowserContextSourceSnapshot } from "../shared/browser-context-source.js";
 import type { PetWindowLayout } from "./app-pet-window-layout";
+import type { FinderExecutionReport } from "../shared/finder-execution-report.js";
 
 export type {
   ConversationHistorySnapshot,
   ConversationRetryResult,
   BrowserContextSourceSnapshot,
   FirstRunReadinessSnapshot,
+  FinderExecutionReport,
   PetAttentionRequest,
   PetWindowLayout,
   RouteOutcome,
@@ -243,6 +245,12 @@ export interface TurnTranscript {
     destructiveOperationCount?: number;
     createFolderCount?: number;
     moveFileCount?: number;
+    itemCount?: number;
+    collisionPolicy?: "cancel" | "skip" | "rename" | "replace";
+    collisionCount?: number;
+    skippedItemCount?: number;
+    replacementCount?: number;
+    finderExecutionReport?: FinderExecutionReport;
   }>;
   outcome: TurnTranscriptOutcome;
 }
@@ -261,6 +269,7 @@ export interface TurnReplay {
     routeOutcome?: RouteOutcome;
     taskControl?: TaskControlSnapshot;
     stopTurnBehavior?: TaskEventStopTurnBehavior;
+    finderExecutionReport?: FinderExecutionReport;
   }>;
 }
 
@@ -398,6 +407,7 @@ export interface TaskEvent {
   replayRecord?: ObserveAppReplayRecord;
   finderSelection?: FinderSelectionResult;
   finderPlanPreview?: FinderPlanPreview;
+  finderExecutionReport?: FinderExecutionReport;
   tmuxSupervisionReport?: unknown;
 }
 
@@ -415,10 +425,26 @@ export interface FinderPlanPreview {
   rootPath: string;
   operationCount: number;
   destructiveOperationCount: number;
+  itemCount?: number;
+  collisionPolicy?: "cancel" | "skip" | "rename" | "replace";
+  collisionCount?: number;
+  skippedItemCount?: number;
+  replacementCount?: number;
   createFolders: string[];
   moveFiles: Array<{
     from: string;
     to: string;
+    operationId?: string;
+    requestedTo?: string;
+    resolution?: "move" | "unresolved" | "skip" | "rename" | "replace";
+  }>;
+  collisions?: Array<{
+    operationId: string;
+    from: string;
+    requestedTo: string;
+    resolution: "unresolved" | "skip" | "rename" | "replace";
+    resolvedTo?: string;
+    replaceEligible: boolean;
   }>;
 }
 
@@ -467,6 +493,7 @@ export interface DesktopApi {
   runCommand: (command: string, options: { mode: ManualMode }) => Promise<void>;
   approveTask: (input: TaskApprovalDecisionInput) => Promise<void>;
   denyTask: (input: TaskApprovalDecisionInput) => Promise<void>;
+  selectFinderCollisionPolicy: (input: FinderCollisionPolicySelectionInput) => Promise<void>;
   prepareTaskRecovery: (
     input: TaskControlRecoveryRequest
   ) => Promise<TaskControlRecoveryPreparationResult>;
@@ -546,4 +573,8 @@ export interface DesktopApi {
 export interface TaskApprovalDecisionInput {
   executionId: string;
   planId: string;
+}
+
+export interface FinderCollisionPolicySelectionInput extends TaskApprovalDecisionInput {
+  policy: "skip" | "rename" | "replace";
 }

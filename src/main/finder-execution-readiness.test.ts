@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { FinderSelectionResult } from "./computer-use/types";
 import {
   areFinderExecutionPreparationsEquivalent,
+  areFinderExecutionPlanIntentsEquivalent,
   prepareFinderExecutionReadiness,
   type FinderExecutionReadinessDirectoryEntry,
   type FinderExecutionReadinessIo,
@@ -150,6 +151,26 @@ describe("Finder execution readiness preparation", () => {
     });
   });
 
+  it("blocks an execution plan that exceeds the bounded report capacity", async () => {
+    const harness = createHarness({
+      entries: Array.from({ length: 2_001 }, (_, index) => fileEntry(`file-${index}.txt`))
+    });
+
+    await expect(prepareAbsolute(harness)).resolves.toMatchObject({
+      kind: "blocked",
+      blocker: { code: "finder_plan_too_large" }
+    });
+  });
+
+  it("blocks file names that cannot be represented safely in a result report", async () => {
+    const harness = createHarness({ entries: [fileEntry("private\nname.txt")] });
+
+    await expect(prepareAbsolute(harness)).resolves.toMatchObject({
+      kind: "blocked",
+      blocker: { code: "finder_plan_unavailable" }
+    });
+  });
+
   it("finds existing file and folder destination collisions read-only", async () => {
     const existingFolderAsFile = createHarness({
       entries: [fileEntry("photo.png")],
@@ -163,15 +184,93 @@ describe("Finder execution readiness preparation", () => {
     });
 
     const existingMoveDestination = createHarness({
-      entries: [fileEntry("photo.png")],
+      entries: [directoryEntry("Images"), fileEntry("photo.png")],
       pathStatuses: new Map([
         [path.join(ROOT, "Images"), directoryStatus()],
-        [path.join(ROOT, "Images", "photo.png"), fileStatus()]
+        [path.join(ROOT, "Images", "photo.png"), fileStatus({ device: 7, inode: 11 })]
       ])
     });
     await expect(prepareAbsolute(existingMoveDestination)).resolves.toMatchObject({
+      kind: "ready",
+      preview: {
+        collisionPolicy: "cancel",
+        collisionCount: 1,
+        replacementCount: 0,
+        collisions: [{
+          resolution: "unresolved",
+          replaceEligible: true
+        }]
+      },
+      executionPlan: {
+        collisionPolicy: "cancel",
+        operations: [{ resolution: "unresolved" }]
+      }
+    });
+  });
+
+  it.each([
+    { policy: "skip" as const, resolution: "skip", finalName: "photo.png" },
+    { policy: "rename" as const, resolution: "rename", finalName: "photo (2).png" },
+    { policy: "replace" as const, resolution: "replace", finalName: "photo.png" }
+  ])("binds the $policy collision policy into an exact execution plan", async ({
+    finalName,
+    policy,
+    resolution
+  }) => {
+    const requestedTo = path.join(ROOT, "Images", "photo.png");
+    const harness = createHarness({
+      entries: [directoryEntry("Images"), fileEntry("photo.png")],
+      pathStatuses: new Map([
+        [requestedTo, fileStatus({ device: 7, inode: 11 })],
+        [path.join(ROOT, "Images", "photo (1).png"), fileStatus({ device: 7, inode: 12 })]
+      ])
+    });
+
+    const result = await prepareAbsolute(harness, policy);
+
+    expect(result).toMatchObject({
+      kind: "ready",
+      preview: {
+        collisionPolicy: policy,
+        collisionCount: 1,
+        skippedItemCount: policy === "skip" ? 1 : 0,
+        replacementCount: policy === "replace" ? 1 : 0,
+        destructiveOperationCount: policy === "replace" ? 1 : 0,
+        moveFiles: [{
+          requestedTo,
+          to: path.join(ROOT, "Images", finalName),
+          resolution
+        }]
+      },
+      executionPlan: {
+        collisionPolicy: policy,
+        operations: [{
+          requestedTo,
+          to: path.join(ROOT, "Images", finalName),
+          resolution,
+          ...(policy === "replace" ? {
+            expectedDestinationIdentity: { device: 7, inode: 11 }
+          } : {})
+        }]
+      }
+    });
+  });
+
+  it("rejects replace when a collision is not a direct regular file", async () => {
+    const requestedTo = path.join(ROOT, "Images", "photo.png");
+    const harness = createHarness({
+      entries: [directoryEntry("Images"), fileEntry("photo.png")],
+      pathStatuses: new Map([
+        [requestedTo, symbolicLinkStatus()]
+      ])
+    });
+
+    await expect(prepareAbsolute(harness, "replace")).resolves.toMatchObject({
       kind: "blocked",
-      blocker: { code: "finder_destination_collision" }
+      blocker: {
+        code: "finder_destination_collision",
+        reason: expect.stringContaining("cannot be replaced safely")
+      }
     });
   });
 
@@ -286,7 +385,8 @@ describe("Finder execution readiness preparation", () => {
       kind: "ready",
       targetKind: "absolute_path",
       resolvedRoot: ROOT,
-      preview: expectedFixturePreview(ROOT)
+      preview: expectedFixturePreview(ROOT),
+      executionPlan: expectedFixtureExecutionPlan(ROOT, "absolute_path")
     });
     expect(harness.getFinderSelection).not.toHaveBeenCalled();
     expectMutationSpiesUnused(mutationCalls);
@@ -329,7 +429,8 @@ describe("Finder execution readiness preparation", () => {
       kind: "ready",
       targetKind,
       resolvedRoot: ROOT,
-      preview: expectedFixturePreview(ROOT)
+      preview: expectedFixturePreview(ROOT),
+      executionPlan: expectedFixtureExecutionPlan(ROOT, targetKind)
     });
     expect(harness.getFinderSelection).toHaveBeenCalledTimes(1);
   });
@@ -360,6 +461,30 @@ describe("Finder execution readiness preparation", () => {
     });
   });
 
+  it.each(["cancel", "skip", "rename", "replace"] as const)(
+    "blocks non-executable item drag/drop collisions for the %s policy",
+    async (collisionPolicy) => {
+      const destination = path.join(ROOT, "Images", "photo.png");
+      const harness = createHarness({
+        entries: [directoryEntry("Images"), fileEntry("photo.png")],
+        pathStatuses: new Map([
+          [destination, fileStatus({ device: 7, inode: 11 })]
+        ])
+      });
+
+      await expect(prepareFinderExecutionReadiness({
+        command: `拖放 Finder 测试文件夹 ${ROOT}`,
+        automationStatus: readyAutomationStatus(),
+        collisionPolicy,
+        io: harness.io,
+        getFinderSelection: harness.getFinderSelection
+      })).resolves.toMatchObject({
+        kind: "blocked",
+        blocker: { code: "finder_destination_collision" }
+      });
+    }
+  );
+
   it("supports approval-time TOCTOU comparison using repeated read-only preparation", async () => {
     const first = await prepareAbsolute(createHarness({ entries: fixtureEntries() }));
     const same = await prepareAbsolute(createHarness({ entries: fixtureEntries() }));
@@ -376,6 +501,103 @@ describe("Finder execution readiness preparation", () => {
 
     expect(areFinderExecutionPreparationsEquivalent(first, same)).toBe(true);
     expect(areFinderExecutionPreparationsEquivalent(first, changed)).toBe(false);
+  });
+
+  it("treats a replacement destination identity change as a different approved plan", async () => {
+    const destination = path.join(ROOT, "Images", "photo.png");
+    const createReplacementHarness = (inode: number) => createHarness({
+      entries: [directoryEntry("Images"), fileEntry("photo.png")],
+      pathStatuses: new Map([
+        [destination, fileStatus({ device: 7, inode })]
+      ])
+    });
+    const first = await prepareAbsolute(createReplacementHarness(11), "replace");
+    const changed = await prepareAbsolute(createReplacementHarness(12), "replace");
+
+    expect(first.kind).toBe("ready");
+    expect(changed.kind).toBe("ready");
+    if (first.kind !== "ready" || changed.kind !== "ready") {
+      throw new Error("Expected ready Finder replacement preparations.");
+    }
+    expect(areFinderExecutionPreparationsEquivalent(first, changed)).toBe(false);
+  });
+
+  it("treats a source identity change as a different approved plan", async () => {
+    const source = path.join(ROOT, "photo.png");
+    const createSourceHarness = (inode: number) => createHarness({
+      entries: [fileEntry("photo.png")],
+      pathStatuses: new Map([
+        [source, fileStatus({ device: 5, inode })]
+      ])
+    });
+    const first = await prepareAbsolute(createSourceHarness(21));
+    const changed = await prepareAbsolute(createSourceHarness(22));
+
+    expect(first.kind).toBe("ready");
+    expect(changed.kind).toBe("ready");
+    if (first.kind !== "ready" || changed.kind !== "ready") {
+      throw new Error("Expected ready Finder source preparations.");
+    }
+    expect(areFinderExecutionPreparationsEquivalent(first, changed)).toBe(false);
+  });
+
+  it("allows only policy resolution fields to change during collision reprepare", async () => {
+    const destination = path.join(ROOT, "Images", "photo.png");
+    const createCollisionHarness = () => createHarness({
+      entries: [directoryEntry("Images"), fileEntry("photo.png")],
+      pathStatuses: new Map([
+        [destination, fileStatus({ device: 7, inode: 11 })]
+      ])
+    });
+    const cancel = await prepareAbsolute(createCollisionHarness(), "cancel");
+    const rename = await prepareAbsolute(createCollisionHarness(), "rename");
+
+    expect(cancel.kind).toBe("ready");
+    expect(rename.kind).toBe("ready");
+    if (cancel.kind !== "ready" || rename.kind !== "ready") {
+      throw new Error("Expected ready Finder collision preparations.");
+    }
+    expect(areFinderExecutionPlanIntentsEquivalent(
+      cancel.executionPlan,
+      rename.executionPlan
+    )).toBe(true);
+  });
+
+  it("rejects a collision reprepare when the immutable operation or collision set changes", async () => {
+    const photoDestination = path.join(ROOT, "Images", "photo.png");
+    const notesDestination = path.join(ROOT, "Documents", "notes.pdf");
+    const entries = [
+      directoryEntry("Documents"),
+      directoryEntry("Images"),
+      fileEntry("notes.pdf"),
+      fileEntry("photo.png")
+    ];
+    const first = await prepareAbsolute(createHarness({
+      entries,
+      pathStatuses: new Map([
+        [path.join(ROOT, "Documents"), directoryStatus()],
+        [path.join(ROOT, "Images"), directoryStatus()],
+        [photoDestination, fileStatus({ device: 7, inode: 11 })]
+      ])
+    }), "cancel");
+    const changed = await prepareAbsolute(createHarness({
+      entries,
+      pathStatuses: new Map([
+        [path.join(ROOT, "Documents"), directoryStatus()],
+        [path.join(ROOT, "Images"), directoryStatus()],
+        [notesDestination, fileStatus({ device: 7, inode: 12 })]
+      ])
+    }), "skip");
+
+    expect(first.kind).toBe("ready");
+    expect(changed.kind).toBe("ready");
+    if (first.kind !== "ready" || changed.kind !== "ready") {
+      throw new Error("Expected ready Finder collision preparations.");
+    }
+    expect(areFinderExecutionPlanIntentsEquivalent(
+      first.executionPlan,
+      changed.executionPlan
+    )).toBe(false);
   });
 });
 
@@ -412,6 +634,11 @@ function createHarness({
       if (error) throw error;
       const status = pathStatuses.get(candidatePath);
       if (status) return status;
+      const sourceEntry = entries.find((entry) => (
+        !entry.isDirectory()
+        && path.join(rootPath, entry.name) === candidatePath
+      ));
+      if (sourceEntry) return fileStatus(sourceIdentityForName(sourceEntry.name));
       throw errorWithCode("ENOENT", "not found");
     }),
     readDirectoryEntries: vi.fn(async () => entries),
@@ -425,10 +652,14 @@ function createHarness({
   };
 }
 
-async function prepareAbsolute(harness: ReturnType<typeof createHarness>) {
+async function prepareAbsolute(
+  harness: ReturnType<typeof createHarness>,
+  collisionPolicy: "cancel" | "skip" | "rename" | "replace" = "cancel"
+) {
   return prepareFinderExecutionReadiness({
     command: `整理 Finder 测试文件夹 ${ROOT}`,
     automationStatus: readyAutomationStatus(),
+    collisionPolicy,
     io: harness.io,
     getFinderSelection: harness.getFinderSelection
   });
@@ -447,6 +678,11 @@ function expectedFixturePreview(rootPath: string) {
     rootPath,
     operationCount: 6,
     destructiveOperationCount: 0,
+    itemCount: 3,
+    collisionPolicy: "cancel",
+    collisionCount: 0,
+    skippedItemCount: 0,
+    replacementCount: 0,
     createFolders: [
       path.join(rootPath, "Documents"),
       path.join(rootPath, "Images"),
@@ -454,16 +690,85 @@ function expectedFixturePreview(rootPath: string) {
     ],
     moveFiles: [
       {
+        operationId: "finder-op-0002",
         from: path.join(rootPath, "notes.pdf"),
-        to: path.join(rootPath, "Documents", "notes.pdf")
+        requestedTo: path.join(rootPath, "Documents", "notes.pdf"),
+        to: path.join(rootPath, "Documents", "notes.pdf"),
+        resolution: "move"
       },
       {
+        operationId: "finder-op-0004",
         from: path.join(rootPath, "photo.png"),
-        to: path.join(rootPath, "Images", "photo.png")
+        requestedTo: path.join(rootPath, "Images", "photo.png"),
+        to: path.join(rootPath, "Images", "photo.png"),
+        resolution: "move"
       },
       {
+        operationId: "finder-op-0006",
         from: path.join(rootPath, "script.ts"),
-        to: path.join(rootPath, "Code", "script.ts")
+        requestedTo: path.join(rootPath, "Code", "script.ts"),
+        to: path.join(rootPath, "Code", "script.ts"),
+        resolution: "move"
+      }
+    ],
+    collisions: []
+  };
+}
+
+function expectedFixtureExecutionPlan(
+  rootPath: string,
+  targetKind: "absolute_path" | "current_finder_folder" | "selected_finder_folder"
+) {
+  return {
+    schemaVersion: 1,
+    targetKind,
+    rootPath,
+    collisionPolicy: "cancel",
+    operations: [
+      {
+        operationId: "finder-op-0001",
+        type: "create_folder",
+        path: path.join(rootPath, "Documents")
+      },
+      {
+        operationId: "finder-op-0002",
+        type: "move_file",
+        from: path.join(rootPath, "notes.pdf"),
+        requestedTo: path.join(rootPath, "Documents", "notes.pdf"),
+        to: path.join(rootPath, "Documents", "notes.pdf"),
+        resolution: "move",
+        replaceEligible: false,
+        expectedSourceIdentity: sourceIdentityForName("notes.pdf")
+      },
+      {
+        operationId: "finder-op-0003",
+        type: "create_folder",
+        path: path.join(rootPath, "Images")
+      },
+      {
+        operationId: "finder-op-0004",
+        type: "move_file",
+        from: path.join(rootPath, "photo.png"),
+        requestedTo: path.join(rootPath, "Images", "photo.png"),
+        to: path.join(rootPath, "Images", "photo.png"),
+        resolution: "move",
+        replaceEligible: false,
+        expectedSourceIdentity: sourceIdentityForName("photo.png")
+      },
+      {
+        operationId: "finder-op-0005",
+        type: "create_folder",
+        path: path.join(rootPath, "Code")
+      },
+      {
+        operationId: "finder-op-0006",
+        type: "move_file",
+        from: path.join(rootPath, "script.ts"),
+        requestedTo: path.join(rootPath, "Code", "script.ts"),
+        to: path.join(rootPath, "Code", "script.ts"),
+        resolution: "move",
+        replaceEligible: false,
+        expectedSourceIdentity: sourceIdentityForName("script.ts")
       }
     ]
   };
@@ -487,8 +792,54 @@ function directoryStatus(): FinderExecutionReadinessPathStatus {
   return { isDirectory: () => true };
 }
 
-function fileStatus(): FinderExecutionReadinessPathStatus {
-  return { isDirectory: () => false };
+function fileStatus(identity?: {
+  device: number;
+  inode: number;
+  size?: number;
+  modifiedAtMs?: number;
+  changedAtMs?: number;
+}): FinderExecutionReadinessPathStatus {
+  return {
+    isDirectory: () => false,
+    isFile: () => true,
+    isSymbolicLink: () => false,
+    ...(identity ? {
+      dev: identity.device,
+      ino: identity.inode,
+      size: identity.size ?? 64,
+      mtimeMs: identity.modifiedAtMs ?? 100,
+      ctimeMs: identity.changedAtMs ?? 200
+    } : {})
+  };
+}
+
+function sourceIdentityForName(name: string): {
+  device: number;
+  inode: number;
+  size: number;
+  modifiedAtMs: number;
+  changedAtMs: number;
+} {
+  return {
+    device: 5,
+    inode: 1_000 + [...name].reduce((total, character) => total + character.codePointAt(0)!, 0),
+    size: 64,
+    modifiedAtMs: 100,
+    changedAtMs: 200
+  };
+}
+
+function symbolicLinkStatus(): FinderExecutionReadinessPathStatus {
+  return {
+    isDirectory: () => false,
+    isFile: () => false,
+    isSymbolicLink: () => true,
+    dev: 7,
+    ino: 99,
+    size: 64,
+    mtimeMs: 100,
+    ctimeMs: 200
+  };
 }
 
 function selectionItem(candidatePath: string) {

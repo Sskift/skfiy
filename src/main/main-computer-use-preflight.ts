@@ -19,15 +19,21 @@ import type {
   FinderExecutionReadinessResult,
   ReadyFinderExecutionPreparation
 } from "./finder-execution-readiness.js";
+import { areFinderExecutionPlanBindingsEquivalent } from "./finder-execution-readiness.js";
 import {
   areFinderPlanPreviewsEquivalent,
+  type FinderExecutionPlanBinding,
   type FinderPlanPreview
 } from "./orchestrator/finder-task.js";
 
 export type AppPolicyCommandRoute = Exclude<ExecutableCommandRoute, { kind: "tmux_supervision" }>;
 
 export type ComputerUseExecutionReadinessPreflightDecision =
-  | { kind: "continue"; finderPlanPreview?: FinderPlanPreview }
+  | {
+      kind: "continue";
+      finderPlanPreview?: FinderPlanPreview;
+      finderExecutionPlan?: FinderExecutionPlanBinding;
+    }
   | {
       kind: "blocked";
       taskEvent: TaskEvent;
@@ -35,11 +41,13 @@ export type ComputerUseExecutionReadinessPreflightDecision =
     };
 
 export function createFinderExecutionReadinessPreflightDecision({
+  approvedExecutionPlan,
   approvedPlanPreview,
   command,
   preparation,
   route
 }: {
+  approvedExecutionPlan?: FinderExecutionPlanBinding;
   approvedPlanPreview?: FinderPlanPreview;
   command: string;
   preparation: FinderExecutionReadinessResult;
@@ -55,8 +63,9 @@ export function createFinderExecutionReadinessPreflightDecision({
   }
 
   if (
-    approvedPlanPreview
-    && !areFinderPlanPreviewsEquivalent(preparation.preview, approvedPlanPreview)
+    (approvedPlanPreview && !areFinderPlanPreviewsEquivalent(preparation.preview, approvedPlanPreview))
+    || (approvedExecutionPlan
+      && !areFinderExecutionPlanBindingsEquivalent(preparation.executionPlan, approvedExecutionPlan))
   ) {
     return createFinderBlockedReadinessDecision({
       code: "finder-plan-changed-after-approval",
@@ -68,7 +77,8 @@ export function createFinderExecutionReadinessPreflightDecision({
 
   return {
     kind: "continue",
-    finderPlanPreview: cloneFinderPlanPreview(preparation)
+    finderPlanPreview: cloneFinderPlanPreview(preparation),
+    finderExecutionPlan: cloneFinderExecutionPlan(preparation.executionPlan)
   };
 }
 
@@ -103,7 +113,27 @@ function cloneFinderPlanPreview(
   return {
     ...preparation.preview,
     createFolders: [...preparation.preview.createFolders],
-    moveFiles: preparation.preview.moveFiles.map((move) => ({ ...move }))
+    moveFiles: preparation.preview.moveFiles.map((move) => ({ ...move })),
+    ...(preparation.preview.collisions ? {
+      collisions: preparation.preview.collisions.map((collision) => ({ ...collision }))
+    } : {})
+  };
+}
+
+function cloneFinderExecutionPlan(
+  executionPlan: FinderExecutionPlanBinding
+): FinderExecutionPlanBinding {
+  return {
+    ...executionPlan,
+    operations: executionPlan.operations.map((operation) => ({
+      ...operation,
+      ...(operation.type === "move_file" && operation.expectedSourceIdentity ? {
+        expectedSourceIdentity: { ...operation.expectedSourceIdentity }
+      } : {}),
+      ...(operation.type === "move_file" && operation.expectedDestinationIdentity ? {
+        expectedDestinationIdentity: { ...operation.expectedDestinationIdentity }
+      } : {})
+    }))
   };
 }
 

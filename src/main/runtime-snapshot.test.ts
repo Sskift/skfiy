@@ -77,6 +77,83 @@ function createReplay(): TurnReplay {
 }
 
 describe("runtime snapshot", () => {
+  it("projects the latest bounded Finder report into current turn and replay", () => {
+    const replay = createReplay();
+    const finderExecutionReport = {
+      schemaVersion: 1 as const,
+      outcome: "partial" as const,
+      counts: { planned: 3, completed: 1, failed: 1, skipped: 0, notRun: 1 },
+      completedItems: [{
+        operationId: "finder-op-0001",
+        kind: "create_folder" as const,
+        destinationRelativePath: "Images"
+      }],
+      failedItems: [{
+        operationId: "finder-op-0002",
+        kind: "move_file" as const,
+        sourceRelativePath: "photo.png",
+        destinationRelativePath: "Images/photo.png",
+        failureCode: "collision" as const
+      }],
+      omittedItems: { completed: 0, failed: 0 }
+    };
+    replay.transcript.actions.push({
+      type: "tool_result",
+      turnId: "turn-finder",
+      toolCallId: "tool-finder",
+      route: "finder",
+      status: "failed",
+      artifactCount: 0,
+      finderExecutionReport
+    });
+    replay.transcript.outcome = "failed";
+    replay.timeline.push({ status: "failed", route: "finder", finderExecutionReport });
+
+    const snapshot = createRuntimeSnapshotFromReplay({
+      replay,
+      currentTurn: { state: "failed", route: "finder", finderExecutionReport },
+      observedAt: "2026-06-20T10:00:00.000Z"
+    });
+
+    expect(snapshot).toMatchObject({
+      currentTurn: { finderExecutionReport },
+      replay: {
+        latestFinderExecutionReport: finderExecutionReport,
+        latestToolCall: { finderExecutionReport }
+      }
+    });
+    expect(JSON.stringify(snapshot)).not.toContain("/Users/");
+  });
+
+  it("redacts secret-like Finder item names before runtime snapshot serialization", () => {
+    const replay = createReplay();
+    const finderExecutionReport = {
+      schemaVersion: 1 as const,
+      outcome: "failed" as const,
+      counts: { planned: 1, completed: 0, failed: 1, skipped: 0, notRun: 0 },
+      completedItems: [],
+      failedItems: [{
+        operationId: "finder-op-0001",
+        kind: "move_file" as const,
+        sourceRelativePath: "token=runtime-secret.txt",
+        destinationRelativePath: "Images/token=runtime-secret.txt",
+        failureCode: "collision" as const
+      }],
+      omittedItems: { completed: 0, failed: 0 }
+    };
+    replay.timeline.push({ status: "failed", route: "finder", finderExecutionReport });
+
+    const snapshot = createRuntimeSnapshotFromReplay({
+      replay,
+      currentTurn: { state: "failed", route: "finder", finderExecutionReport },
+      observedAt: "2026-06-20T10:00:00.000Z"
+    });
+    const serialized = JSON.stringify(snapshot);
+
+    expect(serialized).not.toContain("runtime-secret");
+    expect(serialized).toContain("token=[redacted]");
+  });
+
   it.each([
     ["completed", "completed"],
     ["provider-failed", "failed"]
@@ -148,7 +225,7 @@ describe("runtime snapshot", () => {
         },
         latestScreenshot: {
           stage: "before",
-          path: "/tmp/before.png",
+          path: "[path]",
           recommendation: "structured_first",
           sourceCount: 0
         },
@@ -174,7 +251,7 @@ describe("runtime snapshot", () => {
         screenshots: [
           {
             stage: "before",
-            path: "/tmp/before.png"
+            path: "[path]"
           }
         ],
         actions: [
@@ -282,6 +359,47 @@ describe("runtime snapshot", () => {
     expect(JSON.stringify(snapshot)).not.toContain("/tmp/private");
     expect(JSON.stringify(snapshot)).not.toContain("token=secret");
     expect(JSON.stringify(snapshot)).not.toContain("plan-runtime-summary");
+  });
+
+  it("redacts Finder paths from replay actions and live task messages", () => {
+    const privateRoot = "/Users/tester/Private/finder-fixture";
+    const replay: TurnReplay = {
+      transcript: {
+        approvalRequired: true,
+        apps: [],
+        screenshots: [],
+        actions: [{
+          type: "preview_finder_plan",
+          rootPath: privateRoot,
+          operationCount: 1,
+          destructiveOperationCount: 0,
+          createFolderCount: 0,
+          moveFileCount: 1
+        }, {
+          type: "verify",
+          actionType: "move_file",
+          status: "passed",
+          message: `Moved file: ${privateRoot}/photo.png -> ${privateRoot}/Images/photo.png`
+        }],
+        outcome: "completed"
+      },
+      timeline: [{
+        status: "completed",
+        message: `Finder completed at ${privateRoot}.`
+      }]
+    };
+
+    const snapshot = createRuntimeSnapshotFromReplay({
+      replay,
+      currentTurn: {
+        state: "completed",
+        message: `Finder completed at ${privateRoot}.`
+      },
+      observedAt: "2026-07-12T02:00:00.000Z"
+    });
+
+    expect(JSON.stringify(snapshot)).not.toContain(privateRoot);
+    expect(JSON.stringify(snapshot)).toContain("[path]");
   });
 
   it("records live task event state even before a replay exists", () => {
@@ -842,7 +960,7 @@ describe("runtime snapshot", () => {
       currentTurn: {
         state: "completed",
         command: "pwd",
-        latestMessage: "Screenshot saved: /tmp/manual.png",
+        latestMessage: "Screenshot saved: [path]",
         approvalRequired: false,
         approvalWasRequired: true,
         approvalState: "resolved",

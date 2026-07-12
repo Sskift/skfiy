@@ -1,5 +1,6 @@
 import type {
   ConversationRetryResult,
+  FinderExecutionReport,
   FinderPlanPreview,
   ObserveAppReplayRecord,
   RouteOutcome,
@@ -21,6 +22,7 @@ export interface TaskView {
   routeOutcome?: RouteOutcome;
   stopTurnBehavior?: TaskEventStopTurnBehavior;
   finderPlanPreview?: FinderPlanPreview;
+  finderExecutionReport?: FinderExecutionReport;
   taskControl?: TaskControlSnapshot;
 }
 
@@ -122,7 +124,10 @@ export function createTaskViewFromEvent(event: TaskEvent): TaskView {
     ...(event.routeOutcome ? { routeOutcome: event.routeOutcome } : {}),
     ...(event.stopTurnBehavior ? { stopTurnBehavior: event.stopTurnBehavior } : {}),
     ...(event.taskControl ? { taskControl: event.taskControl } : {}),
-    finderPlanPreview: event.finderPlanPreview
+    finderPlanPreview: event.finderPlanPreview,
+    ...(event.finderExecutionReport ? {
+      finderExecutionReport: event.finderExecutionReport
+    } : {})
   };
 }
 

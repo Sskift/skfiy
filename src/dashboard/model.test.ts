@@ -697,6 +697,60 @@ describe("readOperatorReadinessChecks", () => {
 });
 
 describe("readRuntimeSnapshotDetails", () => {
+  it("shows bounded Finder completed and failed items in current and replay details", () => {
+    const finderExecutionReport = createFinderExecutionReportFixture();
+    const fixture = createRuntimeSnapshotDetailFixture();
+    const details = readRuntimeSnapshotDetails({
+      ...fixture,
+      currentTurn: { ...fixture.currentTurn, finderExecutionReport },
+      replay: { ...fixture.replay, latestFinderExecutionReport: finderExecutionReport }
+    });
+
+    for (const detail of details) {
+      expect(detail.items).toEqual(expect.arrayContaining([
+        {
+          label: "Finder result",
+          value: "partial: 1 completed, 1 failed, 0 skipped, 1 not run",
+          tone: "warning"
+        },
+        { label: "Finder completed items", value: "Images", tone: "neutral" },
+        {
+          label: "Finder failed items",
+          value: "Images/photo.png (collision)",
+          tone: "warning"
+        }
+      ]));
+    }
+    expect(JSON.stringify(details)).not.toContain("/Users/");
+  });
+
+  it("counts both locally hidden and schema-omitted Finder result items", () => {
+    const finderExecutionReport = {
+      schemaVersion: 1 as const,
+      outcome: "completed" as const,
+      counts: { planned: 10, completed: 10, failed: 0, skipped: 0, notRun: 0 },
+      completedItems: Array.from({ length: 8 }, (_, index) => ({
+        operationId: `finder-op-${String(index + 1).padStart(4, "0")}`,
+        kind: "create_folder" as const,
+        destinationRelativePath: `Folder-${index + 1}`
+      })),
+      failedItems: [],
+      omittedItems: { completed: 2, failed: 0 }
+    };
+    const fixture = createRuntimeSnapshotDetailFixture();
+    const details = readRuntimeSnapshotDetails({
+      ...fixture,
+      currentTurn: { ...fixture.currentTurn, finderExecutionReport }
+    });
+    const currentTurn = details.find((detail) => detail.id === "current-turn");
+
+    expect(currentTurn?.items).toContainEqual({
+      label: "Finder completed items",
+      value: "Folder-1, Folder-2, Folder-3 (+7 more)",
+      tone: "neutral"
+    });
+  });
+
   it("summarizes current-turn and replay snapshot freshness without leaking screenshot paths", () => {
     const details = readRuntimeSnapshotDetails(createRuntimeSnapshotDetailFixture());
     const currentTurn = details.find((detail) => detail.id === "current-turn");
@@ -1199,6 +1253,22 @@ describe("readAlertGroupSummary", () => {
 });
 
 describe("readActivityFeedSummary", () => {
+  it("adds the latest Finder result counts to activity", () => {
+    const fixture = createActivityFeedSnapshotFixture();
+    const summary = readActivityFeedSummary({
+      ...fixture,
+      currentTurn: {
+        ...fixture.currentTurn,
+        finderExecutionReport: createFinderExecutionReportFixture()
+      }
+    });
+    expect(summary.items).toContainEqual({
+      label: "Finder result",
+      value: "partial: 1 completed, 1 failed, 0 skipped, 1 not run",
+      tone: "warning"
+    });
+  });
+
   it("summarizes replay activity without leaking Chrome commands or screenshot paths", () => {
     const summary = readActivityFeedSummary(createActivityFeedSnapshotFixture());
 
@@ -2310,6 +2380,27 @@ function createSmokeDetailSnapshot(): DashboardSnapshot {
         }
       ]
     }
+  };
+}
+
+function createFinderExecutionReportFixture() {
+  return {
+    schemaVersion: 1 as const,
+    outcome: "partial" as const,
+    counts: { planned: 3, completed: 1, failed: 1, skipped: 0, notRun: 1 },
+    completedItems: [{
+      operationId: "finder-op-0001",
+      kind: "create_folder" as const,
+      destinationRelativePath: "Images"
+    }],
+    failedItems: [{
+      operationId: "finder-op-0002",
+      kind: "move_file" as const,
+      sourceRelativePath: "photo.png",
+      destinationRelativePath: "Images/photo.png",
+      failureCode: "collision" as const
+    }],
+    omittedItems: { completed: 0, failed: 0 }
   };
 }
 

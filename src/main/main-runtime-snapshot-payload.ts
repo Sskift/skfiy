@@ -4,6 +4,7 @@ import {
   cloneTaskControlSnapshot,
   type TaskControlSnapshot
 } from "../shared/task-control.js";
+import { cloneFinderExecutionReport } from "../shared/finder-execution-report.js";
 
 export function preserveActiveTaskControlRuntimeEvent(
   event: TaskEvent,
@@ -41,6 +42,9 @@ export function createRuntimeSnapshotCurrentTurnFromTaskEvent(
     ...(event.policyKind ? { policyKind: event.policyKind } : {}),
     ...(event.routeOutcome ? { routeOutcome: event.routeOutcome } : {}),
     ...(event.stopTurnBehavior ? { stopTurnBehavior: event.stopTurnBehavior } : {}),
-    ...(event.taskControl ? { taskControl: cloneTaskControlSnapshot(event.taskControl) } : {})
+    ...(event.taskControl ? { taskControl: cloneTaskControlSnapshot(event.taskControl) } : {}),
+    ...(event.finderExecutionReport ? {
+      finderExecutionReport: cloneFinderExecutionReport(event.finderExecutionReport)
+    } : {})
   };
 }

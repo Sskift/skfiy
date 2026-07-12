@@ -15,6 +15,7 @@ import type {
   TaskControlSnapshot,
   TaskControlStatus
 } from "../shared/task-control";
+import type { FinderExecutionReport } from "../shared/finder-execution-report";
 
 export type PermissionKey = "screenRecording" | "accessibility";
 export type PermissionState = "granted" | "denied" | "not-determined" | "unknown";
@@ -290,21 +291,53 @@ export function getFinderPlanPreviewSummaryViewModel(preview: {
   rootPath: string;
   operationCount: number;
   destructiveOperationCount: number;
+  itemCount?: number;
+  collisionPolicy?: "cancel" | "skip" | "rename" | "replace";
+  collisionCount?: number;
+  skippedItemCount?: number;
+  replacementCount?: number;
   moveFiles: Array<{ from: string; to: string }>;
+  collisions?: Array<{
+    operationId: string;
+    requestedTo: string;
+    resolution: "unresolved" | "skip" | "rename" | "replace";
+    resolvedTo?: string;
+  }>;
 }): {
+  collisionCount: number;
+  collisionItems: Array<{ key: string; label: string }>;
+  collisionPolicy: "cancel" | "skip" | "rename" | "replace";
   destructiveOperationCount: number;
+  itemCount: number;
   moveCount: number;
   moveItems: Array<{ key: string; label: string }>;
   operationCount: number;
+  replacementCount: number;
+  requiresCollisionPolicy: boolean;
+  skippedItemCount: number;
 } {
+  const collisionPolicy = preview.collisionPolicy ?? "cancel";
+  const collisionCount = preview.collisionCount ?? preview.collisions?.length ?? 0;
   return {
+    collisionCount,
+    collisionItems: (preview.collisions ?? []).slice(0, 3).map((collision) => ({
+      key: collision.operationId,
+      label: collision.resolution === "rename" && collision.resolvedTo
+        ? `${readPathPreview(collision.requestedTo, preview.rootPath)} -> ${readPathPreview(collision.resolvedTo, preview.rootPath)}`
+        : `${readPathPreview(collision.requestedTo, preview.rootPath)} · ${collision.resolution}`
+    })),
+    collisionPolicy,
     destructiveOperationCount: preview.destructiveOperationCount,
+    itemCount: preview.itemCount ?? preview.moveFiles.length,
     moveCount: preview.moveFiles.length,
     moveItems: preview.moveFiles.slice(0, 3).map((move) => ({
       key: `${move.from}->${move.to}`,
       label: formatFinderPreviewMove(move, preview.rootPath)
     })),
-    operationCount: preview.operationCount
+    operationCount: preview.operationCount,
+    replacementCount: preview.replacementCount ?? 0,
+    requiresCollisionPolicy: collisionCount > 0 && collisionPolicy === "cancel",
+    skippedItemCount: preview.skippedItemCount ?? 0
   };
 }
 
@@ -313,6 +346,31 @@ export function readPathPreview(filePath: string, rootPath: string): string {
   return filePath.startsWith(normalizedRoot)
     ? filePath.slice(normalizedRoot.length)
     : filePath.split("/").filter(Boolean).at(-1) ?? filePath;
+}
+
+export function getFinderExecutionReportViewModel(report: FinderExecutionReport): {
+  completedItems: Array<{ key: string; label: string }>;
+  failedItems: Array<{ key: string; label: string }>;
+  summary: string;
+} {
+  const { completed, failed, notRun, planned, skipped } = report.counts;
+  return {
+    completedItems: report.completedItems.map((item) => ({
+      key: item.operationId,
+      label: item.destinationRelativePath
+    })).concat(report.omittedItems.completed > 0 ? [{
+      key: "finder-completed-omitted",
+      label: `+${report.omittedItems.completed} more completed items`
+    }] : []),
+    failedItems: report.failedItems.map((item) => ({
+      key: item.operationId,
+      label: `${item.destinationRelativePath} · ${item.failureCode.replaceAll("_", " ")}`
+    })).concat(report.omittedItems.failed > 0 ? [{
+      key: "finder-failed-omitted",
+      label: `+${report.omittedItems.failed} more failed items`
+    }] : []),
+    summary: `${report.outcome}: ${completed} completed, ${failed} failed, ${skipped} skipped, ${notRun} not run (${planned} planned)`
+  };
 }
 
 export function readMissingPermissionRows(
@@ -1152,6 +1210,12 @@ export function getLocalReplayViewModel(replay: {
       destructiveOperationCount?: number;
       createFolderCount?: number;
       moveFileCount?: number;
+      itemCount?: number;
+      collisionPolicy?: "cancel" | "skip" | "rename" | "replace";
+      collisionCount?: number;
+      skippedItemCount?: number;
+      replacementCount?: number;
+      finderExecutionReport?: FinderExecutionReport;
     }>;
     screenshots: Array<{
       stage: string;
@@ -1167,6 +1231,7 @@ export function getLocalReplayViewModel(replay: {
 } | null): {
   actionItems: string[];
   command: string;
+  finderExecutionReport?: FinderExecutionReport;
   hasTranscript: boolean;
   headingOutcome: string;
   plannerItems: string[];
@@ -1189,9 +1254,12 @@ export function getLocalReplayViewModel(replay: {
     };
   }
 
+  const finderExecutionReport = [...transcript.actions].reverse()
+    .find((action) => action.finderExecutionReport)?.finderExecutionReport;
   return {
     actionItems: transcript.actions.map(formatReplayAction),
     command: transcript.command ?? "未记录",
+    ...(finderExecutionReport ? { finderExecutionReport } : {}),
     hasTranscript: true,
     headingOutcome: transcript.outcome,
     plannerItems: transcript.planner ? [formatReplayPlanner(transcript.planner)] : [],
@@ -1332,6 +1400,12 @@ export function formatReplayAction(action: {
   destructiveOperationCount?: number;
   createFolderCount?: number;
   moveFileCount?: number;
+  itemCount?: number;
+  collisionPolicy?: "cancel" | "skip" | "rename" | "replace";
+  collisionCount?: number;
+  skippedItemCount?: number;
+  replacementCount?: number;
+  finderExecutionReport?: FinderExecutionReport;
 }): string {
   if (action.type === "plan") {
     return `${action.type}: ${action.providerLabel ?? ""} ${action.command ?? ""}`.trim();
@@ -1357,11 +1431,15 @@ export function formatReplayAction(action: {
 
   if (action.type === "tool_result") {
     const detail = sanitizePetRouteOutcomeString(action.summary ?? action.evidenceSummary ?? "");
+    const finderSummary = action.finderExecutionReport
+      ? getFinderExecutionReportViewModel(action.finderExecutionReport).summary
+      : "";
     return joinReplayActionParts([
       "tool_result:",
       action.route ?? "unknown",
       action.status ?? "unknown",
       detail,
+      finderSummary,
       typeof action.artifactCount === "number" && action.artifactCount > 0
         ? `${action.artifactCount} artifacts`
         : ""
@@ -1411,6 +1489,14 @@ export function formatReplayAction(action: {
       typeof action.destructiveOperationCount === "number" ? `${action.destructiveOperationCount} destructive` : "",
       typeof action.createFolderCount === "number" ? `${action.createFolderCount} folders` : "",
       typeof action.moveFileCount === "number" ? `${action.moveFileCount} moves` : "",
+      action.collisionPolicy ? `${action.collisionPolicy} policy` : "",
+      typeof action.collisionCount === "number" ? `${action.collisionCount} collisions` : "",
+      typeof action.skippedItemCount === "number" && action.skippedItemCount > 0
+        ? `${action.skippedItemCount} skipped`
+        : "",
+      typeof action.replacementCount === "number" && action.replacementCount > 0
+        ? `${action.replacementCount} replacements`
+        : "",
       sanitizePetRouteOutcomeString(action.rootPath ?? "")
     ]);
   }

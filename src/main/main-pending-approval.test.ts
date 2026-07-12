@@ -19,7 +19,10 @@ import type {
   PendingApproval
 } from "./main-pending-approval";
 import type { AssistantComputerUseToolIdentity } from "./assistant-computer-use-executor";
-import type { FinderPlanPreview } from "./orchestrator/finder-task";
+import {
+  createFinderExecutionPlanBinding,
+  type FinderPlanPreview
+} from "./orchestrator/finder-task";
 import type { ManualMode } from "./task-event-view";
 import { CHROME_BUNDLE_ID, FINDER_BUNDLE_ID } from "./task-routing";
 
@@ -70,6 +73,67 @@ describe("main pending approval helpers", () => {
       actionApproved: true,
       finderPlanApproved: true
     });
+  });
+
+  it("defensively owns the approved Finder execution binding and base plan", () => {
+    const executionPlan = createFinderExecutionPlanBinding(
+      "/tmp/Downloads",
+      "absolute_path",
+      [{
+        type: "move_file",
+        from: "/tmp/Downloads/photo.png",
+        to: "/tmp/Downloads/Images/photo.png"
+      }]
+    );
+    const preview = {
+      rootPath: "/tmp/Downloads",
+      operationCount: 1,
+      destructiveOperationCount: 0,
+      createFolders: [],
+      moveFiles: [{
+        from: "/tmp/Downloads/photo.png",
+        to: "/tmp/Downloads/Images/photo.png"
+      }]
+    };
+    const basePlan = {
+      planId: "finder-base-plan",
+      route: "finder" as const,
+      appName: "Finder",
+      target: "Selected Finder folder",
+      risk: {
+        level: "medium" as const,
+        reason: "Moves files.",
+        requiresApproval: true
+      },
+      approvalRequired: true,
+      expectedVerification: "Verify each operation.",
+      mutating: true
+    };
+    const approval = createBoundPendingApproval({
+      command: "整理 Finder 测试文件夹 /tmp/Downloads",
+      mode: "active",
+      identity: { turnId: "turn-binding", toolCallId: "tool-binding" },
+      route: { kind: "finder", bundleId: FINDER_BUNDLE_ID },
+      gate: "finder-plan",
+      planId: "finder-base-plan:derived",
+      actionApproved: false,
+      finderPlanApproved: false,
+      approvedPlanPreview: preview,
+      approvedExecutionPlan: executionPlan,
+      basePlan
+    });
+
+    preview.moveFiles[0].to = "/tmp/mutated";
+    if (executionPlan.operations[0].type === "move_file") {
+      executionPlan.operations[0].to = "/tmp/mutated";
+    }
+    basePlan.risk.reason = "mutated";
+    expect(approval.approvedPlanPreview?.moveFiles[0].to)
+      .toBe("/tmp/Downloads/Images/photo.png");
+    expect(approval.approvedExecutionPlan?.operations[0]).toMatchObject({
+      to: "/tmp/Downloads/Images/photo.png"
+    });
+    expect(approval.basePlan?.risk.reason).toBe("Moves files.");
   });
 
   it("preserves assistant tool identity and route state for approval resumption", () => {

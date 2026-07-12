@@ -83,4 +83,42 @@ describe("main Computer Use tool result helpers", () => {
       }
     });
   });
+
+  it("projects Finder partial results without copying absolute paths or raw errors into summary", () => {
+    const finderExecutionReport = {
+      schemaVersion: 1 as const,
+      outcome: "partial" as const,
+      counts: { planned: 5, completed: 2, failed: 1, skipped: 0, notRun: 2 },
+      completedItems: [{
+        operationId: "finder-op-0001",
+        kind: "create_folder" as const,
+        destinationRelativePath: "Documents"
+      }],
+      failedItems: [{
+        operationId: "finder-op-0003",
+        kind: "move_file" as const,
+        sourceRelativePath: "photo.png",
+        destinationRelativePath: "Images/photo.png",
+        failureCode: "collision" as const
+      }],
+      omittedItems: { completed: 1, failed: 0 }
+    };
+    const result = createToolResultFromTaskEvent({
+      type: "verification_failed",
+      stage: "file_operation",
+      reason: "private failure at /Users/tester/token=secret",
+      finderExecutionReport
+    } as ComputerUseTaskEvent);
+
+    expect(result).toMatchObject({
+      status: "failed",
+      summary: "Finder plan partially completed: 2 completed, 1 failed, 0 skipped, 2 not run (5 planned).",
+      finderExecutionReport
+    });
+    expect(JSON.stringify(result)).not.toContain("/Users/tester");
+    expect(JSON.stringify(result)).not.toContain("token=secret");
+    finderExecutionReport.failedItems[0].destinationRelativePath = "mutated";
+    expect(result?.finderExecutionReport?.failedItems[0].destinationRelativePath)
+      .toBe("Images/photo.png");
+  });
 });

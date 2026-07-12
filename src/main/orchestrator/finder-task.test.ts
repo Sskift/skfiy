@@ -1,8 +1,15 @@
-import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { runFinderOrganizationTask, type FinderPlanPreview } from "./finder-task";
+import {
+  createFinderExecutionPlanBinding,
+  createFinderPlanPreviewFromExecutionPlan,
+  restoreFinderReplacementBackupNoClobber,
+  runFinderOrganizationTask,
+  type FinderExecutionPlanBinding,
+  type FinderPlanPreview
+} from "./finder-task";
 import type {
   DesktopActionResult,
   DesktopExecutableAction,
@@ -27,6 +34,55 @@ async function createFixture() {
   await writeFile(path.join(rootPath, "script.ts"), "code");
 
   return rootPath;
+}
+
+async function createPhotoCollisionFixture() {
+  const rootPath = await mkdtemp(path.join(os.tmpdir(), "skfiy-finder-collision-"));
+  await mkdir(path.join(rootPath, "Images"));
+  await writeFile(path.join(rootPath, "photo.png"), "image");
+  await writeFile(path.join(rootPath, "Images", "photo.png"), "existing");
+  return rootPath;
+}
+
+async function createPhotoCollisionExecutionPlan(
+  rootPath: string,
+  policy: "cancel" | "skip" | "rename" | "replace"
+): Promise<FinderExecutionPlanBinding> {
+  const requestedTo = path.join(rootPath, "Images", "photo.png");
+  const binding = createFinderExecutionPlanBinding(rootPath, "absolute_path", [{
+    type: "move_file",
+    from: path.join(rootPath, "photo.png"),
+    to: requestedTo
+  }]);
+  binding.collisionPolicy = policy;
+  const move = binding.operations[0];
+  if (move.type !== "move_file") throw new Error("Expected Finder move operation.");
+  const destination = await lstat(requestedTo);
+  const source = await lstat(path.join(rootPath, "photo.png"));
+  Object.assign(move, {
+    expectedSourceIdentity: {
+      device: source.dev,
+      inode: source.ino,
+      size: source.size,
+      modifiedAtMs: source.mtimeMs,
+      changedAtMs: source.ctimeMs
+    }
+  });
+  move.replaceEligible = true;
+  move.resolution = policy === "cancel" ? "unresolved" : policy;
+  if (policy === "rename") {
+    move.to = path.join(rootPath, "Images", "photo (1).png");
+  }
+  if (policy === "replace") {
+    move.expectedDestinationIdentity = {
+      device: destination.dev,
+      inode: destination.ino,
+      size: destination.size,
+      modifiedAtMs: destination.mtimeMs,
+      changedAtMs: destination.ctimeMs
+    };
+  }
+  return binding;
 }
 
 function createFinderItemLayout(
@@ -149,18 +205,18 @@ describe("runFinderOrganizationTask", () => {
               path.join(rootPath, "Code")
             ]),
             moveFiles: expect.arrayContaining([
-              {
+              expect.objectContaining({
                 from: path.join(rootPath, "photo.png"),
                 to: path.join(rootPath, "Images", "photo.png")
-              },
-              {
+              }),
+              expect.objectContaining({
                 from: path.join(rootPath, "notes.pdf"),
                 to: path.join(rootPath, "Documents", "notes.pdf")
-              },
-              {
+              }),
+              expect.objectContaining({
                 from: path.join(rootPath, "script.ts"),
                 to: path.join(rootPath, "Code", "script.ts")
-              }
+              })
             ])
           }
         },
@@ -261,6 +317,14 @@ describe("runFinderOrganizationTask", () => {
         "action_verified",
         "completed"
       ]);
+      const publicEvents = events.filter((event) => (
+        event.type === "action_verified" || event.type === "completed"
+      ));
+      expect(JSON.stringify(publicEvents)).not.toContain(rootPath);
+      expect(publicEvents).toContainEqual(expect.objectContaining({
+        type: "action_verified",
+        message: "Moved file: photo.png -> Images/photo.png"
+      }));
       await expect(readFile(path.join(rootPath, "Images", "photo.png"), "utf8"))
         .resolves.toBe("image");
       await expect(readFile(path.join(rootPath, "Documents", "notes.pdf"), "utf8"))
@@ -1031,7 +1095,7 @@ describe("runFinderOrganizationTask", () => {
         type: "action_verified",
         actionType: "item_drag_drop",
         status: "passed",
-        message: `Dragged Finder item: ${path.join(rootPath, "photo.png")} -> ${path.join(rootPath, "Images", "photo.png")}`
+        message: "Dragged Finder item: photo.png -> Images/photo.png"
       });
       await expect(readFile(path.join(rootPath, "Images", "photo.png"), "utf8"))
         .resolves.toBe("image");
@@ -1040,6 +1104,72 @@ describe("runFinderOrganizationTask", () => {
       await expect(readFile(path.join(rootPath, "Code", "script.ts"), "utf8"))
         .resolves.toBe("code");
       await expect(stat(path.join(rootPath, "photo.png"))).rejects.toThrow();
+    } finally {
+      await rm(rootPath, { recursive: true, force: true });
+    }
+  });
+
+  it("fails item drag/drop verification when the approved file changes in place during drag", async () => {
+    const rootPath = await createFixture();
+    const desktopClient = {
+      async executeAction(action: DesktopExecutableAction): Promise<DesktopActionResult> {
+        if (action.type === "observe_app") {
+          return {
+            bundleId: "com.apple.finder",
+            isRunning: true,
+            isActive: true,
+            screenshotPath: action.screenshotOutputPath,
+            frontmostBundleId: "com.apple.finder",
+            accessibilityTrusted: true,
+            windows: [{
+              title: path.basename(rootPath),
+              layer: 0,
+              bounds: { x: 100, y: 120, width: 640, height: 480 }
+            }]
+          };
+        }
+        if (action.type === "drag") {
+          const destination = path.join(rootPath, "Images", "photo.png");
+          await rename(path.join(rootPath, "photo.png"), destination);
+          await writeFile(destination, "tampered during drag");
+        }
+        return { ok: true };
+      },
+      async getFinderSelection() {
+        return {
+          source: "finder-applescript" as const,
+          frontmostBundleId: "com.apple.finder",
+          targetPath: rootPath,
+          selection: []
+        };
+      },
+      async getFinderItemLayout(_folderPath: string, itemNames: readonly string[]) {
+        return createFinderItemLayout(rootPath, itemNames.length > 1);
+      }
+    };
+
+    try {
+      const events = await collectEvents(
+        runFinderOrganizationTask(`拖放 Finder 测试文件夹 ${rootPath}`, {
+          approved: true,
+          desktopClient,
+          createScreenshotPath: () => "/tmp/skfiy-finder-before.png"
+        })
+      );
+
+      const terminal = events.at(-1);
+      expect(terminal).toMatchObject({
+        type: "verification_failed",
+        stage: "after"
+      });
+      expect((terminal?.finderExecutionReport as {
+        failedItems: Array<{ failureCode: string }>;
+      }).failedItems).toEqual(expect.arrayContaining([
+        expect.objectContaining({ failureCode: "verification_failed" }),
+        expect.objectContaining({ failureCode: "cleanup_incomplete" })
+      ]));
+      await expect(readFile(path.join(rootPath, "Images", "photo.png"), "utf8"))
+        .resolves.toBe("tampered during drag");
     } finally {
       await rm(rootPath, { recursive: true, force: true });
     }
@@ -1092,11 +1222,11 @@ describe("runFinderOrganizationTask", () => {
         })
       );
 
-      expect(events).toContainEqual({
+      expect(events).toContainEqual(expect.objectContaining({
         type: "verification_failed",
         stage: "layout",
         reason: "Automation permission is required to read Finder item layout."
-      });
+      }));
       expect(events.map((event) => event.type)).not.toContain("completed");
       expect(events).not.toContainEqual(expect.objectContaining({
         type: "action_verified",
@@ -1154,11 +1284,11 @@ describe("runFinderOrganizationTask", () => {
         })
       );
 
-      expect(events).toContainEqual({
+      expect(events).toContainEqual(expect.objectContaining({
         type: "verification_failed",
         stage: "drag",
         reason: "Accessibility permission is required for skfiy."
-      });
+      }));
       expect(events.at(-1)).toMatchObject({
         type: "verification_failed",
         stage: "drag"
@@ -1282,7 +1412,7 @@ describe("runFinderOrganizationTask", () => {
         })
       );
 
-      expect(events.at(-1)).toEqual({
+      expect(events.at(-1)).toMatchObject({
         type: "verification_failed",
         stage: "selection",
         reason: "Finder selection became unavailable."
@@ -1597,6 +1727,244 @@ describe("runFinderOrganizationTask", () => {
     }
   });
 
+  it("refuses to execute an unresolved Finder collision plan", async () => {
+    const rootPath = await createPhotoCollisionFixture();
+    const executionPlan = await createPhotoCollisionExecutionPlan(rootPath, "cancel");
+
+    try {
+      const events = await collectEvents(
+        runFinderOrganizationTask(`整理 Finder 测试文件夹 ${rootPath}`, {
+          approved: true,
+          executionPlan,
+          approvedPlanPreview: createFinderPlanPreviewFromExecutionPlan(executionPlan)
+        })
+      );
+
+      expect(events.at(-1)).toMatchObject({
+        type: "verification_failed",
+        stage: "file_operation",
+        reason: expect.stringContaining("require skip, rename, replace, or cancel")
+      });
+      await expect(readFile(path.join(rootPath, "photo.png"), "utf8")).resolves.toBe("image");
+      await expect(readFile(path.join(rootPath, "Images", "photo.png"), "utf8"))
+        .resolves.toBe("existing");
+    } finally {
+      await rm(rootPath, { recursive: true, force: true });
+    }
+  });
+
+  it("executes an approved skip collision policy without mutating either file", async () => {
+    const rootPath = await createPhotoCollisionFixture();
+    const executionPlan = await createPhotoCollisionExecutionPlan(rootPath, "skip");
+
+    try {
+      const events = await collectEvents(
+        runFinderOrganizationTask(`整理 Finder 测试文件夹 ${rootPath}`, {
+          approved: true,
+          executionPlan,
+          approvedPlanPreview: createFinderPlanPreviewFromExecutionPlan(executionPlan)
+        })
+      );
+
+      expect(events.at(-1)).toMatchObject({ type: "completed" });
+      expect(events.at(-1)).toMatchObject({
+        finderExecutionReport: {
+          outcome: "completed",
+          counts: { planned: 1, completed: 0, failed: 0, skipped: 1, notRun: 0 }
+        }
+      });
+      await expect(readFile(path.join(rootPath, "photo.png"), "utf8")).resolves.toBe("image");
+      await expect(readFile(path.join(rootPath, "Images", "photo.png"), "utf8"))
+        .resolves.toBe("existing");
+    } finally {
+      await rm(rootPath, { recursive: true, force: true });
+    }
+  });
+
+  it("executes only the deterministic approved rename collision target", async () => {
+    const rootPath = await createPhotoCollisionFixture();
+    const executionPlan = await createPhotoCollisionExecutionPlan(rootPath, "rename");
+
+    try {
+      const events = await collectEvents(
+        runFinderOrganizationTask(`整理 Finder 测试文件夹 ${rootPath}`, {
+          approved: true,
+          executionPlan,
+          approvedPlanPreview: createFinderPlanPreviewFromExecutionPlan(executionPlan)
+        })
+      );
+
+      expect(events.at(-1)).toMatchObject({ type: "completed" });
+      await expect(readFile(path.join(rootPath, "Images", "photo.png"), "utf8"))
+        .resolves.toBe("existing");
+      await expect(readFile(path.join(rootPath, "Images", "photo (1).png"), "utf8"))
+        .resolves.toBe("image");
+      await expect(stat(path.join(rootPath, "photo.png"))).rejects.toThrow();
+    } finally {
+      await rm(rootPath, { recursive: true, force: true });
+    }
+  });
+
+  it("replaces only the exact approved destination identity and removes its backup", async () => {
+    const rootPath = await createPhotoCollisionFixture();
+    const executionPlan = await createPhotoCollisionExecutionPlan(rootPath, "replace");
+
+    try {
+      const events = await collectEvents(
+        runFinderOrganizationTask(`整理 Finder 测试文件夹 ${rootPath}`, {
+          approved: true,
+          executionPlan,
+          approvedPlanPreview: createFinderPlanPreviewFromExecutionPlan(executionPlan)
+        })
+      );
+
+      expect(events.at(-1)).toMatchObject({ type: "completed" });
+      await expect(readFile(path.join(rootPath, "Images", "photo.png"), "utf8"))
+        .resolves.toBe("image");
+      expect(await readdir(path.join(rootPath, "Images"))).toEqual(["photo.png"]);
+      await expect(stat(path.join(rootPath, "photo.png"))).rejects.toThrow();
+    } finally {
+      await rm(rootPath, { recursive: true, force: true });
+    }
+  });
+
+  it("fails closed when a replacement destination identity changes after approval", async () => {
+    const rootPath = await createPhotoCollisionFixture();
+    const executionPlan = await createPhotoCollisionExecutionPlan(rootPath, "replace");
+    await rm(path.join(rootPath, "Images", "photo.png"));
+    await writeFile(path.join(rootPath, "Images", "photo.png"), "changed");
+
+    try {
+      const events = await collectEvents(
+        runFinderOrganizationTask(`整理 Finder 测试文件夹 ${rootPath}`, {
+          approved: true,
+          executionPlan,
+          approvedPlanPreview: createFinderPlanPreviewFromExecutionPlan(executionPlan)
+        })
+      );
+
+      expect(events.at(-1)).toMatchObject({
+        type: "verification_failed",
+        stage: "file_operation",
+        reason: "Finder replacement destination changed after approval."
+      });
+      await expect(readFile(path.join(rootPath, "photo.png"), "utf8")).resolves.toBe("image");
+      await expect(readFile(path.join(rootPath, "Images", "photo.png"), "utf8"))
+        .resolves.toBe("changed");
+    } finally {
+      await rm(rootPath, { recursive: true, force: true });
+    }
+  });
+
+  it("fails before touching a replacement destination when the approved source identity changes", async () => {
+    const rootPath = await createPhotoCollisionFixture();
+    const executionPlan = await createPhotoCollisionExecutionPlan(rootPath, "replace");
+    await rm(path.join(rootPath, "photo.png"));
+    await writeFile(path.join(rootPath, "photo.png"), "changed source");
+
+    try {
+      const events = await collectEvents(
+        runFinderOrganizationTask(`整理 Finder 测试文件夹 ${rootPath}`, {
+          approved: true,
+          executionPlan,
+          approvedPlanPreview: createFinderPlanPreviewFromExecutionPlan(executionPlan)
+        })
+      );
+
+      expect(events.at(-1)).toMatchObject({
+        type: "verification_failed",
+        stage: "file_operation",
+        reason: "Finder source changed after approval."
+      });
+      await expect(readFile(path.join(rootPath, "photo.png"), "utf8"))
+        .resolves.toBe("changed source");
+      await expect(readFile(path.join(rootPath, "Images", "photo.png"), "utf8"))
+        .resolves.toBe("existing");
+    } finally {
+      await rm(rootPath, { recursive: true, force: true });
+    }
+  });
+
+  it("detects an in-place replacement destination edit after approval", async () => {
+    const rootPath = await createPhotoCollisionFixture();
+    const executionPlan = await createPhotoCollisionExecutionPlan(rootPath, "replace");
+    await writeFile(path.join(rootPath, "Images", "photo.png"), "edited in place");
+
+    try {
+      const events = await collectEvents(
+        runFinderOrganizationTask(`整理 Finder 测试文件夹 ${rootPath}`, {
+          approved: true,
+          executionPlan,
+          approvedPlanPreview: createFinderPlanPreviewFromExecutionPlan(executionPlan)
+        })
+      );
+
+      expect(events.at(-1)).toMatchObject({
+        type: "verification_failed",
+        stage: "file_operation",
+        reason: "Finder replacement destination changed after approval."
+      });
+      await expect(readFile(path.join(rootPath, "photo.png"), "utf8")).resolves.toBe("image");
+      await expect(readFile(path.join(rootPath, "Images", "photo.png"), "utf8"))
+        .resolves.toBe("edited in place");
+    } finally {
+      await rm(rootPath, { recursive: true, force: true });
+    }
+  });
+
+  it("restores a replacement backup without overwriting a concurrently created destination", async () => {
+    const rootPath = await mkdtemp(path.join(os.tmpdir(), "skfiy-finder-restore-"));
+    const backupPath = path.join(rootPath, ".photo.png.skfiy-backup");
+    const destinationPath = path.join(rootPath, "photo.png");
+    await writeFile(backupPath, "approved original");
+    const backup = await lstat(backupPath);
+    await writeFile(destinationPath, "concurrent destination");
+
+    try {
+      await expect(restoreFinderReplacementBackupNoClobber(
+        backupPath,
+        destinationPath,
+        {
+          device: backup.dev,
+          inode: backup.ino,
+          size: backup.size,
+          modifiedAtMs: backup.mtimeMs,
+          changedAtMs: backup.ctimeMs
+        }
+      )).resolves.toBe(false);
+      await expect(readFile(destinationPath, "utf8")).resolves.toBe("concurrent destination");
+      await expect(readFile(backupPath, "utf8")).resolves.toBe("approved original");
+    } finally {
+      await rm(rootPath, { recursive: true, force: true });
+    }
+  });
+
+  it("restores the exact replacement backup into a missing destination", async () => {
+    const rootPath = await mkdtemp(path.join(os.tmpdir(), "skfiy-finder-restore-"));
+    const backupPath = path.join(rootPath, ".photo.png.skfiy-backup");
+    const destinationPath = path.join(rootPath, "photo.png");
+    await writeFile(backupPath, "approved original");
+    const backup = await lstat(backupPath);
+
+    try {
+      await expect(restoreFinderReplacementBackupNoClobber(
+        backupPath,
+        destinationPath,
+        {
+          device: backup.dev,
+          inode: backup.ino,
+          size: backup.size,
+          modifiedAtMs: backup.mtimeMs,
+          changedAtMs: backup.ctimeMs
+        }
+      )).resolves.toBe(true);
+      await expect(readFile(destinationPath, "utf8")).resolves.toBe("approved original");
+      await expect(lstat(backupPath)).rejects.toMatchObject({ code: "ENOENT" });
+    } finally {
+      await rm(rootPath, { recursive: true, force: true });
+    }
+  });
+
   it("fails closed instead of overwriting an existing destination file", async () => {
     const rootPath = await createFixture();
 
@@ -1611,7 +1979,28 @@ describe("runFinderOrganizationTask", () => {
       expect(events.at(-1)).toMatchObject({
         type: "verification_failed",
         stage: "file_operation",
-        reason: expect.stringContaining("Destination already exists")
+        reason: expect.stringContaining("Destination already exists"),
+        finderExecutionReport: {
+          outcome: "partial",
+          counts: { planned: 5, completed: 2, failed: 1, skipped: 0, notRun: 2 },
+          completedItems: [
+            {
+              kind: "create_folder",
+              destinationRelativePath: "Documents"
+            },
+            {
+              kind: "move_file",
+              sourceRelativePath: "notes.pdf",
+              destinationRelativePath: "Documents/notes.pdf"
+            }
+          ],
+          failedItems: [{
+            kind: "move_file",
+            sourceRelativePath: "photo.png",
+            destinationRelativePath: "Images/photo.png",
+            failureCode: "collision"
+          }]
+        }
       });
       await expect(readFile(path.join(rootPath, "Images", "photo.png"), "utf8"))
         .resolves.toBe("existing");

@@ -1529,7 +1529,8 @@ textarea:focus-visible,
 }
 
 .finder-plan-stats span,
-.finder-plan-moves em {
+.finder-plan-moves em,
+.finder-plan-collisions em {
   min-width: 0;
   overflow: hidden;
   color: rgba(238, 247, 255, 0.82);
@@ -1541,9 +1542,92 @@ textarea:focus-visible,
   white-space: nowrap;
 }
 
-.finder-plan-moves {
+.finder-plan-moves,
+.finder-plan-collisions {
   display: grid;
   gap: 3px;
+}
+
+.finder-plan-collisions {
+  padding-top: 4px;
+  border-top: 1px solid rgba(238, 247, 255, 0.08);
+}
+
+.finder-plan-collisions em {
+  color: #ffcf8a;
+}
+
+.finder-collision-policy {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  margin: 7px 0 0;
+  padding: 7px;
+  border: 1px solid rgba(247, 213, 106, 0.24);
+  border-radius: 7px;
+}
+
+.finder-collision-policy legend {
+  padding: 0 4px;
+  color: #f7d56a;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.finder-collision-policy label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: rgba(238, 247, 255, 0.82);
+  font-size: 9px;
+}
+
+.finder-collision-cancel {
+  min-height: 24px;
+  padding: 3px 6px;
+  border: 1px solid rgba(255, 207, 138, 0.24);
+  border-radius: 5px;
+  background: rgba(255, 207, 138, 0.08);
+  color: #ffcf8a;
+  font-size: 9px;
+}
+
+.finder-collision-policy p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #ffcf8a;
+  font-size: 9px;
+  line-height: 1.25;
+}
+
+.finder-execution-report {
+  display: grid;
+  gap: 4px;
+  margin-top: 7px;
+  padding: 7px;
+  border: 1px solid rgba(238, 247, 255, 0.12);
+  border-radius: 7px;
+  background: rgba(13, 22, 36, 0.58);
+  color: rgba(238, 247, 255, 0.82);
+  font-size: 9px;
+}
+
+.finder-execution-report > strong {
+  color: #f7d56a;
+  font-size: 10px;
+}
+
+.finder-execution-report div {
+  display: grid;
+  gap: 2px;
+}
+
+.finder-execution-report em {
+  overflow: hidden;
+  font-style: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .app-policy-heading {

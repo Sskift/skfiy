@@ -51,6 +51,7 @@ export const fallbackDesktopApi: DesktopApi = {
   runCommand: async () => undefined,
   approveTask: async () => undefined,
   denyTask: async () => undefined,
+  selectFinderCollisionPolicy: async () => undefined,
   prepareTaskRecovery: async () => ({
     state: "rejected",
     code: "recovery-unknown",

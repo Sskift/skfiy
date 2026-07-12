@@ -18,6 +18,7 @@ describe("assistant-owned Computer Use executor", () => {
     route,
     createdAt: "2026-06-22T10:00:00.000Z"
   };
+  const replayCommand = "打开 Chrome 测试页面 [path] 并提取正文";
 
   it("preserves the same turn/tool continuation through approval denial", () => {
     const replayStore = createTurnReplayStore();
@@ -71,7 +72,7 @@ describe("assistant-owned Computer Use executor", () => {
       .toBeUndefined();
     expect(replayStore.getReplay()).toMatchObject({
       transcript: {
-        command: baseToolCall.command,
+        command: replayCommand,
         approvalRequired: true,
         outcome: "denied",
         actions: expect.arrayContaining([
@@ -98,17 +99,17 @@ describe("assistant-owned Computer Use executor", () => {
       timeline: [
         {
           status: "planned",
-          command: baseToolCall.command,
+          command: replayCommand,
           toolCallId: "turn-agent-1-tool-1"
         },
         {
           status: "approval_required",
-          command: baseToolCall.command,
+          command: replayCommand,
           toolCallId: "turn-agent-1-tool-1"
         },
         {
           status: "denied",
-          command: baseToolCall.command,
+          command: replayCommand,
           toolCallId: "turn-agent-1-tool-1"
         }
       ]
@@ -331,7 +332,7 @@ describe("assistant-owned Computer Use executor", () => {
     })).toMatchObject({
       currentTurn: {
         state: "approval_required",
-        command: baseToolCall.command,
+        command: replayCommand,
         turnId: "turn-agent-1",
         toolCallId: "turn-agent-1-tool-1",
         route: "chrome",
@@ -349,15 +350,67 @@ describe("assistant-owned Computer Use executor", () => {
           route: "chrome"
         },
         timelineTail: expect.arrayContaining([
-          {
+          expect.objectContaining({
             status: "approval_required",
-            command: baseToolCall.command,
+            command: replayCommand,
             turnId: "turn-agent-1",
             toolCallId: "turn-agent-1-tool-1",
             route: "chrome"
-          }
+          })
         ])
       }
     });
+  });
+
+  it("defensively carries a Finder report through tool state and replay", () => {
+    const replayStore = createTurnReplayStore();
+    const executor = createAssistantComputerUseExecutor({ replayStore });
+    const finderCall = {
+      ...baseToolCall,
+      route: { kind: "finder" as const, bundleId: "com.apple.finder" as const },
+      command: "organize Finder"
+    };
+    const finderExecutionReport = {
+      schemaVersion: 1 as const,
+      outcome: "failed" as const,
+      counts: { planned: 1, completed: 0, failed: 1, skipped: 0, notRun: 0 },
+      completedItems: [],
+      failedItems: [{
+        operationId: "finder-op-0001",
+        kind: "move_file" as const,
+        sourceRelativePath: "photo.png",
+        destinationRelativePath: "Images/photo.png",
+        failureCode: "collision" as const
+      }],
+      omittedItems: { completed: 0, failed: 0 }
+    };
+
+    executor.planToolCall(finderCall);
+    executor.bypassApproval({
+      turnId: finderCall.turnId,
+      toolCallId: finderCall.toolCallId,
+      reason: "test"
+    });
+    const completed = executor.completeToolCall({
+      turnId: finderCall.turnId,
+      toolCallId: finderCall.toolCallId,
+      result: {
+        status: "failed",
+        summary: "Finder plan failed.",
+        finderExecutionReport
+      }
+    });
+    finderExecutionReport.failedItems[0].destinationRelativePath = "mutated";
+
+    expect(completed.result?.finderExecutionReport?.failedItems[0].destinationRelativePath)
+      .toBe("Images/photo.png");
+    const replay = replayStore.getReplay();
+    expect(replay).not.toBeNull();
+    const transcriptResult = replay!.transcript.actions.find((action) => action.type === "tool_result");
+    const timelineResult = replay!.timeline.find((entry) => entry.status === "failed");
+    expect(transcriptResult?.finderExecutionReport?.failedItems[0].destinationRelativePath)
+      .toBe("Images/photo.png");
+    expect(timelineResult?.finderExecutionReport?.failedItems[0].destinationRelativePath)
+      .toBe("Images/photo.png");
   });
 });

@@ -2,6 +2,8 @@ import type { AssistantComputerUseToolIdentity } from "./assistant-computer-use-
 import { isSameComputerUseToolIdentity } from "./main-computer-use-tool-result.js";
 import type { ExecutableCommandRoute } from "./task-routing.js";
 import type { FinderPlanPreview } from "./orchestrator/finder-task.js";
+import type { FinderExecutionPlanBinding } from "./orchestrator/finder-task.js";
+import type { ComputerUsePlanPreview } from "../shared/task-control.js";
 import {
   withRouteTaskEventMetadata,
   type ManualMode,
@@ -20,6 +22,8 @@ export interface PendingApproval extends AssistantComputerUseToolIdentity {
   actionApproved: boolean;
   finderPlanApproved: boolean;
   approvedPlanPreview?: FinderPlanPreview;
+  approvedExecutionPlan?: FinderExecutionPlanBinding;
+  basePlan?: ComputerUsePlanPreview;
 }
 
 export interface CreatePendingApprovalInput {
@@ -32,6 +36,8 @@ export interface CreatePendingApprovalInput {
   actionApproved: boolean;
   finderPlanApproved: boolean;
   approvedPlanPreview?: FinderPlanPreview;
+  approvedExecutionPlan?: FinderExecutionPlanBinding;
+  basePlan?: ComputerUsePlanPreview;
 }
 
 export interface ApprovedPendingApprovalContinuation {
@@ -81,7 +87,11 @@ export function createPendingApproval(
     planId,
     actionApproved: input.actionApproved,
     finderPlanApproved: input.finderPlanApproved,
-    ...(input.approvedPlanPreview ? { approvedPlanPreview: cloneFinderPlanPreview(input.approvedPlanPreview) } : {})
+    ...(input.approvedPlanPreview ? { approvedPlanPreview: cloneFinderPlanPreview(input.approvedPlanPreview) } : {}),
+    ...(input.approvedExecutionPlan ? {
+      approvedExecutionPlan: cloneFinderExecutionPlan(input.approvedExecutionPlan)
+    } : {}),
+    ...(input.basePlan ? { basePlan: cloneComputerUsePlan(input.basePlan) } : {})
   };
 }
 
@@ -100,7 +110,32 @@ function cloneFinderPlanPreview(preview: FinderPlanPreview): FinderPlanPreview {
   return {
     ...preview,
     createFolders: [...preview.createFolders],
-    moveFiles: preview.moveFiles.map((move) => ({ ...move }))
+    moveFiles: preview.moveFiles.map((move) => ({ ...move })),
+    ...(preview.collisions ? {
+      collisions: preview.collisions.map((collision) => ({ ...collision }))
+    } : {})
+  };
+}
+
+function cloneFinderExecutionPlan(executionPlan: FinderExecutionPlanBinding): FinderExecutionPlanBinding {
+  return {
+    ...executionPlan,
+    operations: executionPlan.operations.map((operation) => ({
+      ...operation,
+      ...(operation.type === "move_file" && operation.expectedSourceIdentity ? {
+        expectedSourceIdentity: { ...operation.expectedSourceIdentity }
+      } : {}),
+      ...(operation.type === "move_file" && operation.expectedDestinationIdentity ? {
+        expectedDestinationIdentity: { ...operation.expectedDestinationIdentity }
+      } : {})
+    }))
+  };
+}
+
+function cloneComputerUsePlan(plan: ComputerUsePlanPreview): ComputerUsePlanPreview {
+  return {
+    ...plan,
+    risk: { ...plan.risk }
   };
 }
 

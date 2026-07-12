@@ -7,14 +7,23 @@ import type {
 } from "./computer-use/types.js";
 import {
   createFinderOrganizationPlan,
+  type FinderOrganizationOperation,
   type FinderEntry
 } from "./computer-use/finder-organizer.js";
 import {
+  FINDER_EXECUTION_REPORT_MAX_OPERATIONS,
+  isFinderExecutionReportRelativePath
+} from "../shared/finder-execution-report.js";
+import {
   areFinderPlanPreviewsEquivalent,
-  createFinderPlanPreview,
+  createFinderExecutionPlanBinding,
+  createFinderPlanPreviewFromExecutionPlan,
   findFinderItemDragDropMove,
   parseFinderOrganizationIntent,
   resolveSemanticFinderFolder,
+  type FinderCollisionPolicy,
+  type FinderExecutionPlanBinding,
+  type FinderExecutionPlanOperation,
   type FinderOrganizationTarget,
   type FinderPlanPreview
 } from "./orchestrator/finder-task.js";
@@ -31,6 +40,7 @@ export type FinderExecutionReadinessBlockerCode =
   | "finder_drag_fixture_missing"
   | "finder_not_running"
   | "finder_plan_noop"
+  | "finder_plan_too_large"
   | "finder_plan_unavailable"
   | "finder_root_not_directory"
   | "finder_root_unavailable"
@@ -47,6 +57,13 @@ export interface FinderExecutionReadinessBlocker {
 
 export interface FinderExecutionReadinessPathStatus {
   isDirectory(): boolean;
+  isFile?(): boolean;
+  isSymbolicLink?(): boolean;
+  dev?: number;
+  ino?: number;
+  size?: number;
+  mtimeMs?: number;
+  ctimeMs?: number;
 }
 
 export interface FinderExecutionReadinessDirectoryEntry {
@@ -65,6 +82,7 @@ export interface PrepareFinderExecutionReadinessInput {
   automationStatus: FinderAutomationStatus;
   io: FinderExecutionReadinessIo;
   getFinderSelection?: () => Promise<FinderSelectionResult>;
+  collisionPolicy?: FinderCollisionPolicy;
 }
 
 export interface ReadyFinderExecutionPreparation {
@@ -72,6 +90,7 @@ export interface ReadyFinderExecutionPreparation {
   targetKind: FinderOrganizationTarget["kind"];
   resolvedRoot: string;
   preview: FinderPlanPreview;
+  executionPlan: FinderExecutionPlanBinding;
 }
 
 export type FinderExecutionReadinessResult =
@@ -83,6 +102,7 @@ export type FinderExecutionReadinessResult =
 
 export async function prepareFinderExecutionReadiness({
   automationStatus,
+  collisionPolicy = "cancel",
   command,
   getFinderSelection,
   io
@@ -146,6 +166,7 @@ export async function prepareFinderExecutionReadiness({
 
   let entries: FinderEntry[];
   let preview: FinderPlanPreview;
+  let executionPlan: FinderExecutionPlanBinding;
   try {
     entries = [...directoryEntries]
       .sort((left, right) => left.name.localeCompare(right.name))
@@ -157,7 +178,37 @@ export async function prepareFinderExecutionReadiness({
       rootPath: root.resolvedRoot,
       entries
     });
-    preview = createFinderPlanPreview(root.resolvedRoot, plan.operations);
+    if (plan.operations.length > FINDER_EXECUTION_REPORT_MAX_OPERATIONS) {
+      return blocked(
+        "finder_plan_too_large",
+        "The Finder plan exceeds the bounded operation and result-report limit.",
+        "Select a smaller folder or split the organization into multiple approved plans."
+      );
+    }
+    if (!plan.operations.every((operation) => (
+      isFinderOrganizationOperationReportable(root.resolvedRoot, operation)
+    ))) {
+      return blocked(
+        "finder_plan_unavailable",
+        "The Finder plan contains a file name that cannot be represented safely in a bounded result report.",
+        "Rename the unsupported item, then prepare the Finder plan again."
+      );
+    }
+    const baseExecutionPlan = createFinderExecutionPlanBinding(
+      root.resolvedRoot,
+      parsed.target.kind,
+      plan.operations
+    );
+    const resolvedExecutionPlan = await resolveFinderExecutionPlanCollisions(
+      baseExecutionPlan,
+      collisionPolicy,
+      io
+    );
+    if (resolvedExecutionPlan.kind === "blocked") {
+      return resolvedExecutionPlan;
+    }
+    executionPlan = resolvedExecutionPlan.executionPlan;
+    preview = createFinderPlanPreviewFromExecutionPlan(executionPlan);
 
     if (preview.operationCount === 0) {
       return blocked(
@@ -185,17 +236,26 @@ export async function prepareFinderExecutionReadiness({
     );
   }
 
-  const destinationReadiness = await inspectPlanDestinations(preview, io);
-  if (destinationReadiness.kind === "blocked") {
-    return destinationReadiness;
-  }
-
   return {
     kind: "ready",
     targetKind: parsed.target.kind,
     resolvedRoot: root.resolvedRoot,
-    preview
+    preview,
+    executionPlan
   };
+}
+
+function isFinderOrganizationOperationReportable(
+  rootPath: string,
+  operation: FinderOrganizationOperation
+): boolean {
+  const candidates = operation.type === "create_folder"
+    ? [operation.path]
+    : [operation.from, operation.to];
+  return candidates.every((candidate) => {
+    const relative = path.relative(path.resolve(rootPath), path.resolve(candidate));
+    return isFinderExecutionReportRelativePath(relative.split(path.sep).join("/"));
+  });
 }
 
 export function areFinderExecutionPreparationsEquivalent(
@@ -204,7 +264,8 @@ export function areFinderExecutionPreparationsEquivalent(
 ): boolean {
   return left.targetKind === right.targetKind
     && path.resolve(left.resolvedRoot) === path.resolve(right.resolvedRoot)
-    && areFinderPlanPreviewsEquivalent(left.preview, right.preview);
+    && areFinderPlanPreviewsEquivalent(left.preview, right.preview)
+    && areFinderExecutionPlanBindingsEquivalent(left.executionPlan, right.executionPlan);
 }
 
 async function resolveFinderExecutionRoot(
@@ -312,24 +373,27 @@ async function inspectRootAccess(
   return { kind: "ready" };
 }
 
-async function inspectPlanDestinations(
-  preview: FinderPlanPreview,
+async function resolveFinderExecutionPlanCollisions(
+  base: FinderExecutionPlanBinding,
+  collisionPolicy: FinderCollisionPolicy,
   io: FinderExecutionReadinessIo
 ): Promise<
-  | { kind: "ready" }
+  | { kind: "ready"; executionPlan: FinderExecutionPlanBinding }
   | Extract<FinderExecutionReadinessResult, { kind: "blocked" }>
 > {
-  for (const folderPath of preview.createFolders) {
-    const folderStatus = await inspectOptionalPath(folderPath, io);
-    if (folderStatus.kind === "blocked") {
-      return folderStatus;
-    }
-    if (folderStatus.kind === "present") {
-      if (!folderStatus.status.isDirectory()) {
-        return collisionBlocker();
+  const operations: FinderExecutionPlanOperation[] = [];
+
+  for (const operation of base.operations) {
+    if (operation.type === "create_folder") {
+      const folderStatus = await inspectOptionalPath(operation.path, io);
+      if (folderStatus.kind === "blocked") return folderStatus;
+      if (folderStatus.kind === "missing") {
+        operations.push({ ...operation });
+        continue;
       }
+      if (!folderStatus.status.isDirectory()) return collisionBlocker();
       try {
-        await io.checkAccess(folderPath, fsConstants.W_OK | fsConstants.X_OK);
+        await io.checkAccess(operation.path, fsConstants.W_OK | fsConstants.X_OK);
       } catch {
         return blocked(
           "finder_destination_unwritable",
@@ -337,20 +401,197 @@ async function inspectPlanDestinations(
           "Choose another target or revise the plan before approval."
         );
       }
+      continue;
     }
+
+    const destinationStatus = await inspectOptionalPath(operation.requestedTo, io);
+    const sourceStatus = await inspectOptionalPath(operation.from, io);
+    if (sourceStatus.kind === "blocked") return sourceStatus;
+    if (sourceStatus.kind === "missing") {
+      return blocked(
+        "finder_plan_unavailable",
+        "A Finder source disappeared while the exact plan was being prepared.",
+        "Refresh the Finder target and prepare a new plan before approval."
+      );
+    }
+    const expectedSourceIdentity = readDirectFileIdentity(sourceStatus.status);
+    if (!expectedSourceIdentity) {
+      return blocked(
+        "finder_plan_unavailable",
+        "A Finder source is no longer a direct regular file.",
+        "Refresh the Finder target and prepare a new plan before approval."
+      );
+    }
+    if (destinationStatus.kind === "blocked") return destinationStatus;
+    if (destinationStatus.kind === "missing") {
+      operations.push({
+        ...operation,
+        expectedSourceIdentity,
+        to: operation.requestedTo,
+        resolution: "move",
+        replaceEligible: false
+      });
+      continue;
+    }
+
+    if (base.targetKind === "item_drag_drop") {
+      return blocked(
+        "finder_destination_collision",
+        "Finder item drag/drop cannot safely execute a destination collision.",
+        "Choose cancel, clear the destination, or use the bounded Finder organization workflow."
+      );
+    }
+
+    const replaceIdentity = readDirectFileIdentity(destinationStatus.status);
+    const replaceEligible = replaceIdentity !== undefined;
+    if (collisionPolicy === "cancel") {
+      operations.push({
+        ...operation,
+        expectedSourceIdentity,
+        resolution: "unresolved",
+        replaceEligible
+      });
+      continue;
+    }
+    if (collisionPolicy === "skip") {
+      operations.push({
+        ...operation,
+        expectedSourceIdentity,
+        resolution: "skip",
+        replaceEligible
+      });
+      continue;
+    }
+    if (collisionPolicy === "replace") {
+      if (!replaceIdentity) {
+        return blocked(
+          "finder_destination_collision",
+          "A Finder collision is not a direct regular file and cannot be replaced safely.",
+          "Choose skip, rename, or cancel for this collision."
+        );
+      }
+      operations.push({
+        ...operation,
+        expectedSourceIdentity,
+        resolution: "replace",
+        replaceEligible: true,
+        expectedDestinationIdentity: replaceIdentity
+      });
+      continue;
+    }
+
+    const renamedDestination = await findAvailableFinderRenameDestination(
+      operation.requestedTo,
+      io
+    );
+    if (renamedDestination.kind === "blocked") return renamedDestination;
+    operations.push({
+      ...operation,
+      expectedSourceIdentity,
+      to: renamedDestination.path,
+      resolution: "rename",
+      replaceEligible
+    });
   }
 
-  for (const move of preview.moveFiles) {
-    const destinationStatus = await inspectOptionalPath(move.to, io);
-    if (destinationStatus.kind === "blocked") {
-      return destinationStatus;
+  return {
+    kind: "ready",
+    executionPlan: {
+      ...base,
+      collisionPolicy,
+      operations
     }
-    if (destinationStatus.kind === "present") {
-      return collisionBlocker();
-    }
-  }
+  };
+}
 
-  return { kind: "ready" };
+async function findAvailableFinderRenameDestination(
+  requestedTo: string,
+  io: FinderExecutionReadinessIo
+): Promise<
+  | { kind: "ready"; path: string }
+  | Extract<FinderExecutionReadinessResult, { kind: "blocked" }>
+> {
+  const extension = path.extname(requestedTo);
+  const stem = path.basename(requestedTo, extension);
+  const parent = path.dirname(requestedTo);
+  for (let suffix = 1; suffix <= 2_000; suffix += 1) {
+    const candidate = path.join(parent, `${stem} (${suffix})${extension}`);
+    const status = await inspectOptionalPath(candidate, io);
+    if (status.kind === "blocked") return status;
+    if (status.kind === "missing") return { kind: "ready", path: candidate };
+  }
+  return blocked(
+    "finder_destination_collision",
+    "Finder could not reserve a bounded collision-free rename target.",
+    "Choose skip or cancel, or clear existing rename candidates before retrying."
+  );
+}
+
+function readDirectFileIdentity(
+  status: FinderExecutionReadinessPathStatus
+): {
+  device: number;
+  inode: number;
+  size: number;
+  modifiedAtMs: number;
+  changedAtMs: number;
+} | undefined {
+  return status.isFile?.() === true
+    && status.isSymbolicLink?.() === false
+    && Number.isSafeInteger(status.dev)
+    && Number.isSafeInteger(status.ino)
+    && Number.isSafeInteger(status.size)
+    && status.size! >= 0
+    && Number.isFinite(status.mtimeMs)
+    && Number.isFinite(status.ctimeMs)
+    ? {
+        device: status.dev!,
+        inode: status.ino!,
+        size: status.size!,
+        modifiedAtMs: status.mtimeMs!,
+        changedAtMs: status.ctimeMs!
+      }
+    : undefined;
+}
+
+export function areFinderExecutionPlanBindingsEquivalent(
+  left: FinderExecutionPlanBinding,
+  right: FinderExecutionPlanBinding
+): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+export function areFinderExecutionPlanIntentsEquivalent(
+  left: FinderExecutionPlanBinding,
+  right: FinderExecutionPlanBinding
+): boolean {
+  if (
+    left.schemaVersion !== right.schemaVersion
+    || left.targetKind !== right.targetKind
+    || path.resolve(left.rootPath) !== path.resolve(right.rootPath)
+    || left.operations.length !== right.operations.length
+  ) {
+    return false;
+  }
+  return left.operations.every((operation, index) => {
+    const candidate = right.operations[index];
+    if (
+      !candidate
+      || operation.operationId !== candidate.operationId
+      || operation.type !== candidate.type
+    ) {
+      return false;
+    }
+    if (operation.type === "create_folder" && candidate.type === "create_folder") {
+      return path.resolve(operation.path) === path.resolve(candidate.path);
+    }
+    if (operation.type !== "move_file" || candidate.type !== "move_file") return false;
+    return path.resolve(operation.from) === path.resolve(candidate.from)
+      && path.resolve(operation.requestedTo) === path.resolve(candidate.requestedTo)
+      && (operation.resolution !== "move") === (candidate.resolution !== "move")
+      && JSON.stringify(operation.expectedSourceIdentity)
+        === JSON.stringify(candidate.expectedSourceIdentity);
+  });
 }
 
 async function inspectOptionalPath(

@@ -19,6 +19,7 @@ import {
 } from "./task-control-store.js";
 import type { AssistantComputerUseToolIdentity } from "./assistant-computer-use-executor.js";
 import type { ComputerUseTaskEvent, TaskEvent } from "./task-event-view.js";
+import type { FinderExecutionPlanBinding } from "./orchestrator/finder-task.js";
 
 export type MainTaskControlStore = ReturnType<typeof createTaskControlStore>;
 
@@ -134,23 +135,43 @@ export function readComputerUseTaskSideEffectState(
 
   switch (event.type) {
     case "started":
-      return options.actionApproved
-        && (
-          plan.route !== "finder"
-          || options.finderPlanApproved
-          || options.finderPlanConfirmationRequired === false
-        )
-        ? "possible"
-        : undefined;
+      if (plan.route === "finder") return undefined;
+      return options.actionApproved ? "possible" : undefined;
     case "typing":
     case "submitted":
       return "possible";
     case "action_verified":
+      return "occurred";
+    case "verification_failed":
+      if ("finderExecutionReport" in event && event.finderExecutionReport) {
+        if (event.finderExecutionReport.counts.completed > 0) return "occurred";
+        if (event.finderExecutionReport.failedItems.some(
+          (item) => item.failureCode === "cleanup_incomplete"
+        )) {
+          return "occurred";
+        }
+        return event.finderExecutionReport.failedItems.some(
+          (item) => item.failureCode === "verification_failed"
+        ) ? "possible" : undefined;
+      }
+      return undefined;
     case "completed":
+      if ("finderExecutionReport" in event && event.finderExecutionReport) {
+        return event.finderExecutionReport.counts.completed > 0 ? "occurred" : "none";
+      }
       return "occurred";
     default:
       return undefined;
   }
+}
+
+export function readFinderExecutionPlanPreMutationSideEffectState(
+  executionPlan: FinderExecutionPlanBinding
+): "none" | "possible" {
+  return executionPlan.operations.some((operation) => (
+    operation.type === "create_folder"
+    || operation.resolution !== "skip"
+  )) ? "possible" : "none";
 }
 
 function requireTaskControlSnapshot(

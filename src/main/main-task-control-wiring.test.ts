@@ -175,13 +175,42 @@ describe("Task Control main-process wiring", () => {
     expect(readiness).toContain("getFinderSelection: () => helper.getFinderSelection()");
     expect(readiness).toContain("fs.promises.access(candidatePath, mode)");
     expect(readiness).toContain("fs.promises.readdir(rootPath, { withFileTypes: true })");
+    expect(readiness).toContain("fs.promises.lstat(candidatePath)");
     expect(readiness).toContain("createFinderExecutionReadinessPreflightDecision({");
+    expect(continuation).toContain("approvedExecutionPlan,");
     expect(continuation).toContain("approvedPlanPreview,");
     expect(continuation).toContain('const approvalGate = preparedFinderPlanPreview ? "finder-plan" : "action-plan";');
-    expect(continuation).toContain("createDerivedComputerUsePlanId(taskControl.plan.planId, preparedFinderPlanPreview)");
+    expect(continuation).toContain("preparedFinderExecutionPlan ?? preparedFinderPlanPreview");
+    expect(continuation).toContain("approvedExecutionPlan: preparedFinderExecutionPlan");
     expect(continuation).toContain("approvedPlanPreview: preparedFinderPlanPreview");
     expect(continuation.indexOf("readComputerUseExecutionReadiness({"))
       .toBeLessThan(continuation.indexOf("requireComputerUseApproval({"));
+  });
+
+  it("reprepares Finder collision policy without resuming or executing the approval", () => {
+    const source = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
+    const selection = sliceSource(
+      source,
+      "async function selectPendingFinderCollisionPolicy(",
+      "function finishClaimedApprovalFailure("
+    );
+    const handler = sliceSource(
+      source,
+      'ipcMain.handle("skfiy:select-finder-collision-policy"',
+      'ipcMain.handle("skfiy:deny-task"'
+    );
+
+    expect(handler).toContain("readFinderCollisionPolicySelectionRequest(value)");
+    expect(selection).toContain("readComputerUseExecutionReadiness({");
+    expect(selection).toContain("areFinderExecutionPlanIntentsEquivalent(");
+    expect(selection).toContain("currentApproval !== expectedApproval");
+    expect(selection).toContain("taskControlStore.replaceApproval({");
+    expect(selection).toContain("createDerivedComputerUsePlanId(");
+    expect(selection).toContain("turnReplayStore.recordComputerUseEvent({");
+    expect(selection).toContain('type: "plan_preview"');
+    expect(selection).not.toContain("resumeApproval");
+    expect(selection).not.toContain("runFinderOrganizationTask");
+    expect(selection).not.toContain("executeAction");
   });
 
   it("stops every task adapter consumer after dispatching its first terminal result", () => {
@@ -216,6 +245,18 @@ describe("Task Control main-process wiring", () => {
     expect(tmux.match(/const terminal = dispatchComputerUseTaskEvent\(\{/g)).toHaveLength(1);
     expect(tmux.match(/if \(terminal\) \{\s+return;\s+\}/g)).toHaveLength(1);
     expect(finder).toContain("signal: controller.signal");
+  });
+
+  it("marks a mutating Finder execution possible before starting its runner", () => {
+    const source = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
+    const continuation = sliceSource(
+      source,
+      "async function continueComputerUseTask(",
+      "async function runTmuxSupervisionCommandTask("
+    );
+    expect(continuation).toContain("readFinderExecutionPlanPreMutationSideEffectState(");
+    expect(continuation.indexOf("readFinderExecutionPlanPreMutationSideEffectState("))
+      .toBeLessThan(continuation.indexOf("runFinderOrganizationTask(command"));
   });
 });
 

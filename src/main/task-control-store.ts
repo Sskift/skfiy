@@ -64,6 +64,14 @@ export interface BindTaskControlPlanInput {
   plan: ComputerUsePlanPreview;
 }
 
+export interface ReplaceTaskControlApprovalInput {
+  executionId: string;
+  currentApprovalPlanId: string;
+  message: string;
+  plan: ComputerUsePlanPreview;
+  approval: TaskControlApproval;
+}
+
 export interface FinishTaskControlInput {
   executionId: string;
   outcome: TaskControlOutcome;
@@ -165,6 +173,37 @@ export function createTaskControlStore(options: TaskControlStoreOptions = {}) {
         message: input.message,
         plan: input.plan,
         executionPlanId: input.plan.planId,
+        recoveryDescriptors: []
+      }));
+    },
+
+    replaceApproval(input: ReplaceTaskControlApprovalInput): TaskControlSnapshot {
+      const current = requireMutableExecution(state, input.executionId);
+      if (
+        current.phase !== "approval"
+        || current.sideEffectState !== "none"
+        || current.replayAvailable
+        || current.approval?.planId !== input.currentApprovalPlanId
+      ) {
+        throw new TaskControlStoreError(
+          "invalid-transition",
+          `Task Control execution ${input.executionId} cannot replace a stale or side-effecting approval.`
+        );
+      }
+      if (!isComputerUsePlanPreview(input.plan) || !input.plan.approvalRequired) {
+        throw new TaskControlStoreError(
+          "invalid-snapshot",
+          "Replacement Computer Use plan must be a valid approval-required plan."
+        );
+      }
+
+      return requireCommittedSnapshot(commit({
+        ...current,
+        message: input.message,
+        plan: input.plan,
+        executionPlanId: input.approval.planId,
+        approval: cloneTaskControlApproval(input.approval),
+        recoveryActions: [],
         recoveryDescriptors: []
       }));
     },

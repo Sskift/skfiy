@@ -13,6 +13,7 @@ import {
   readPetPanelPlacement,
   readPetWindowMode,
   readRunCommandRequest,
+  readFinderCollisionPolicySelectionRequest,
   readTaskApprovalDecisionRequest,
   readTmuxMonitorInput,
   readVisiblePetRect
@@ -133,6 +134,29 @@ describe("main IPC payload helpers", () => {
     expect(readTaskApprovalDecisionRequest({
       executionId: "turn/unsafe",
       planId: "task-plan-abc"
+    })).toBeUndefined();
+  });
+
+  it("accepts only a narrow plan-bound Finder collision policy selection", () => {
+    expect(readFinderCollisionPolicySelectionRequest({
+      executionId: "turn-1:tool-1",
+      planId: "task-plan-abc:derived",
+      policy: "rename"
+    })).toEqual({
+      executionId: "turn-1:tool-1",
+      planId: "task-plan-abc:derived",
+      policy: "rename"
+    });
+    expect(readFinderCollisionPolicySelectionRequest({
+      executionId: "turn-1:tool-1",
+      planId: "task-plan-abc:derived",
+      policy: "cancel"
+    })).toBeUndefined();
+    expect(readFinderCollisionPolicySelectionRequest({
+      executionId: "turn-1:tool-1",
+      planId: "task-plan-abc:derived",
+      policy: "replace",
+      destination: "/tmp/unsafe"
     })).toBeUndefined();
   });
 

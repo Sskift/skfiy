@@ -340,6 +340,8 @@ beforeEach(() => {
     runCommand: vi.fn<DesktopApi["runCommand"]>().mockResolvedValue(undefined),
     approveTask: vi.fn<DesktopApi["approveTask"]>().mockResolvedValue(undefined),
     denyTask: vi.fn<DesktopApi["denyTask"]>().mockResolvedValue(undefined),
+    selectFinderCollisionPolicy: vi.fn<DesktopApi["selectFinderCollisionPolicy"]>()
+      .mockResolvedValue(undefined),
     prepareTaskRecovery: vi.fn<DesktopApi["prepareTaskRecovery"]>().mockResolvedValue({
       state: "rejected",
       code: "recovery-unknown",
@@ -795,6 +797,123 @@ describe("App", () => {
       executionId: snapshot.executionId,
       planId: snapshot.approval?.planId
     });
+  });
+
+  it("reprepares Finder collisions separately and approves only the new plan id", async () => {
+    const unresolvedPreview = {
+      rootPath: "/Users/tester/Private/Downloads",
+      operationCount: 1,
+      destructiveOperationCount: 0,
+      itemCount: 1,
+      collisionPolicy: "cancel" as const,
+      collisionCount: 1,
+      skippedItemCount: 0,
+      replacementCount: 0,
+      createFolders: [],
+      moveFiles: [{
+        operationId: "finder-op-0001",
+        from: "/Users/tester/Private/Downloads/photo.png",
+        requestedTo: "/Users/tester/Private/Downloads/Images/photo.png",
+        to: "/Users/tester/Private/Downloads/Images/photo.png",
+        resolution: "unresolved" as const
+      }],
+      collisions: [{
+        operationId: "finder-op-0001",
+        from: "/Users/tester/Private/Downloads/photo.png",
+        requestedTo: "/Users/tester/Private/Downloads/Images/photo.png",
+        resolution: "unresolved" as const,
+        replaceEligible: true
+      }]
+    };
+    const snapshot = createTaskControlApprovalFixture({
+      gate: "finder-plan",
+      finderPlanPreview: unresolvedPreview
+    });
+    snapshot.plan = { ...snapshot.plan, route: "finder", appName: "Finder" };
+    const api = window.skfiy as DesktopApi;
+    api.getTaskControl = vi.fn().mockResolvedValue(snapshot);
+
+    render(<App />);
+
+    expect(await screen.findByRole("button", { name: "Approve task plan" })).toBeDisabled();
+    const renamePolicy = screen.getByRole("radio", { name: "Keep both (rename)" });
+    await waitFor(() => expect(screen.getByRole("radio", { name: "Skip existing" })).toHaveFocus());
+    fireEvent.click(renamePolicy);
+    expect(api.selectFinderCollisionPolicy).toHaveBeenCalledWith({
+      executionId: snapshot.executionId,
+      planId: snapshot.approval?.planId,
+      policy: "rename"
+    });
+    fireEvent.click(screen.getByRole("radio", { name: "Skip existing" }));
+    expect(api.selectFinderCollisionPolicy).toHaveBeenCalledTimes(1);
+
+    const renamedSnapshot = structuredClone(snapshot);
+    renamedSnapshot.executionPlanId = `${snapshot.plan.planId}:rename`;
+    renamedSnapshot.approval!.planId = `${snapshot.plan.planId}:rename`;
+    renamedSnapshot.approval!.finderPlanPreview = {
+      ...unresolvedPreview,
+      collisionPolicy: "rename",
+      collisions: [{
+        ...unresolvedPreview.collisions[0],
+        resolution: "rename",
+        resolvedTo: "/Users/tester/Private/Downloads/Images/photo (1).png"
+      }],
+      moveFiles: [{
+        ...unresolvedPreview.moveFiles[0],
+        resolution: "rename",
+        to: "/Users/tester/Private/Downloads/Images/photo (1).png"
+      }]
+    };
+    act(() => emitTaskEvent({ status: "approval_required", taskControl: renamedSnapshot } as TaskEvent));
+
+    expect(screen.getByRole("button", { name: "Approve task plan" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Approve task plan" }));
+    expect(api.approveTask).toHaveBeenCalledWith({
+      executionId: renamedSnapshot.executionId,
+      planId: renamedSnapshot.approval?.planId
+    });
+  });
+
+  it("shows completed and failed Finder items beside a terminal Task Control card", async () => {
+    render(<App />);
+    const finderExecutionReport = {
+      schemaVersion: 1 as const,
+      outcome: "partial" as const,
+      counts: { planned: 3, completed: 1, failed: 1, skipped: 0, notRun: 1 },
+      completedItems: [{
+        operationId: "finder-op-0001",
+        kind: "create_folder" as const,
+        destinationRelativePath: "Images"
+      }],
+      failedItems: [{
+        operationId: "finder-op-0002",
+        kind: "move_file" as const,
+        sourceRelativePath: "photo.png",
+        destinationRelativePath: "Images/photo.png",
+        failureCode: "collision" as const
+      }],
+      omittedItems: { completed: 0, failed: 0 }
+    };
+    const taskControl = createTaskControlFixture({
+      phase: "terminal",
+      status: "failed",
+      outcome: "failed",
+      replayAvailable: true
+    });
+    taskControl.plan = { ...taskControl.plan, route: "finder", appName: "Finder" };
+
+    act(() => emitTaskEvent({
+      status: "failed",
+      taskControl,
+      finderExecutionReport
+    }));
+
+    const report = await screen.findByLabelText("Finder execution report");
+    expect(report).toHaveTextContent("partial: 1 completed, 1 failed");
+    expect(screen.getByLabelText("Finder completed items")).toHaveTextContent("Images");
+    expect(screen.getByLabelText("Finder failed items"))
+      .toHaveTextContent("Images/photo.png · collision");
+    expect(report).not.toHaveTextContent("/Users/");
   });
 
   it("does not let a late hydration response replace a newer task event", async () => {

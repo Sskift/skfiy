@@ -1,6 +1,10 @@
 import type { CommandRoute } from "./task-routing.js";
 import type { TurnReplayTaskStatus } from "./computer-use/turn-replay-store.js";
 import type { createTurnReplayStore } from "./computer-use/turn-replay-store.js";
+import {
+  cloneFinderExecutionReport,
+  type FinderExecutionReport
+} from "../shared/finder-execution-report.js";
 
 export type AssistantComputerUseToolStatus =
   | "planned"
@@ -33,6 +37,7 @@ export interface AssistantComputerUseToolResult {
   status: AssistantComputerUseTerminalStatus;
   summary: string;
   evidence?: AssistantComputerUseEvidenceSummary;
+  finderExecutionReport?: FinderExecutionReport;
 }
 
 export interface AssistantComputerUseApproval {
@@ -314,7 +319,10 @@ function recordToolResult(
     route: toolCall.route.kind,
     status: readTerminalStatus(toolCall),
     summary: toolCall.result?.summary,
-    evidence: toolCall.result?.evidence
+    evidence: toolCall.result?.evidence,
+    ...(toolCall.result?.finderExecutionReport ? {
+      finderExecutionReport: cloneFinderExecutionReport(toolCall.result.finderExecutionReport)
+    } : {})
   });
   replayStore?.recordTaskEvent(createTaskEvent(toolCall, toolCall.status));
 }
@@ -347,7 +355,10 @@ function createTaskEvent(
     turnId: toolCall.turnId,
     toolCallId: toolCall.toolCallId,
     route: toolCall.route.kind,
-    ...(toolCall.result?.summary ? { message: toolCall.result.summary } : {})
+    ...(toolCall.result?.summary ? { message: toolCall.result.summary } : {}),
+    ...(toolCall.result?.finderExecutionReport ? {
+      finderExecutionReport: cloneFinderExecutionReport(toolCall.result.finderExecutionReport)
+    } : {})
   };
 }
 
@@ -364,6 +375,9 @@ function cloneToolCall(toolCall: AssistantComputerUseToolCall): AssistantCompute
       ? {
         result: {
           ...toolCall.result,
+          ...(toolCall.result.finderExecutionReport ? {
+            finderExecutionReport: cloneFinderExecutionReport(toolCall.result.finderExecutionReport)
+          } : {}),
           ...(toolCall.result.evidence
             ? {
               evidence: {

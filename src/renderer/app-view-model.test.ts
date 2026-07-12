@@ -7,6 +7,7 @@ import {
   getAppRootViewModel,
   getAppShellViewModel,
   getFinderPlanPreviewSummaryViewModel,
+  getFinderExecutionReportViewModel,
   getLocalReplayViewModel,
   getPanelVisibilityState,
   getPetRouteOutcomeSignal,
@@ -199,15 +200,71 @@ describe("app view model", () => {
         { from: "/Users/me/Desktop/d.txt", to: "/Users/me/Desktop/folder/d.txt" }
       ]
     })).toEqual({
+      collisionCount: 0,
+      collisionItems: [],
+      collisionPolicy: "cancel",
       destructiveOperationCount: 1,
+      itemCount: 4,
       moveCount: 4,
       moveItems: [
         { key: "/Users/me/Desktop/a.txt->/Users/me/Desktop/folder/a.txt", label: "a.txt -> folder/a.txt" },
         { key: "/Users/me/Desktop/b.txt->/Users/me/Desktop/folder/b.txt", label: "b.txt -> folder/b.txt" },
         { key: "/Users/me/Desktop/c.txt->/Users/me/Desktop/folder/c.txt", label: "c.txt -> folder/c.txt" }
       ],
-      operationCount: 4
+      operationCount: 4,
+      replacementCount: 0,
+      requiresCollisionPolicy: false,
+      skippedItemCount: 0
     });
+  });
+
+  it("derives bounded completed and failed Finder result rows", () => {
+    expect(getFinderExecutionReportViewModel({
+      schemaVersion: 1,
+      outcome: "partial",
+      counts: { planned: 3, completed: 1, failed: 1, skipped: 0, notRun: 1 },
+      completedItems: [{
+        operationId: "finder-op-0001",
+        kind: "create_folder",
+        destinationRelativePath: "Images"
+      }],
+      failedItems: [{
+        operationId: "finder-op-0002",
+        kind: "move_file",
+        sourceRelativePath: "photo.png",
+        destinationRelativePath: "Images/photo.png",
+        failureCode: "collision"
+      }],
+      omittedItems: { completed: 0, failed: 0 }
+    })).toEqual({
+      completedItems: [{ key: "finder-op-0001", label: "Images" }],
+      failedItems: [{ key: "finder-op-0002", label: "Images/photo.png · collision" }],
+      summary: "partial: 1 completed, 1 failed, 0 skipped, 1 not run (3 planned)"
+    });
+  });
+
+  it("keeps omitted Finder result counts visible", () => {
+    const view = getFinderExecutionReportViewModel({
+      schemaVersion: 1,
+      outcome: "partial",
+      counts: { planned: 5, completed: 3, failed: 2, skipped: 0, notRun: 0 },
+      completedItems: [{
+        operationId: "finder-op-0001",
+        kind: "create_folder",
+        destinationRelativePath: "Images"
+      }],
+      failedItems: [{
+        operationId: "finder-op-0004",
+        kind: "move_file",
+        sourceRelativePath: "photo.png",
+        destinationRelativePath: "Images/photo.png",
+        failureCode: "collision"
+      }],
+      omittedItems: { completed: 2, failed: 1 }
+    });
+
+    expect(view.completedItems.at(-1)?.label).toBe("+2 more completed items");
+    expect(view.failedItems.at(-1)?.label).toBe("+1 more failed items");
   });
 
   it("selects the assistant agent provider by selected flag, mode, then fallback", () => {
@@ -1231,6 +1288,31 @@ describe("app view model", () => {
         "executing: click Downloads"
       ]
     });
+  });
+
+  it("projects the latest Finder report into the detailed local replay model", () => {
+    const report = {
+      schemaVersion: 1 as const,
+      outcome: "failed" as const,
+      counts: { planned: 1, completed: 0, failed: 1, skipped: 0, notRun: 0 },
+      completedItems: [],
+      failedItems: [{
+        operationId: "finder-op-0001",
+        kind: "move_file" as const,
+        sourceRelativePath: "photo.png",
+        destinationRelativePath: "Images/photo.png",
+        failureCode: "collision" as const
+      }],
+      omittedItems: { completed: 0, failed: 0 }
+    };
+    expect(getLocalReplayViewModel({
+      transcript: {
+        outcome: "failed",
+        actions: [{ type: "tool_result", finderExecutionReport: report }],
+        screenshots: []
+      },
+      timeline: []
+    }).finderExecutionReport).toBe(report);
   });
 
   it("formats replay planner and action summaries", () => {

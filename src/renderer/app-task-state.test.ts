@@ -201,6 +201,25 @@ describe("app task state", () => {
       message: "Needs a human check",
       finderPlanPreview
     });
+
+    const finderExecutionReport = {
+      schemaVersion: 1 as const,
+      outcome: "failed" as const,
+      counts: { planned: 1, completed: 0, failed: 1, skipped: 0, notRun: 0 },
+      completedItems: [],
+      failedItems: [{
+        operationId: "finder-op-0001",
+        kind: "move_file" as const,
+        sourceRelativePath: "a.txt",
+        destinationRelativePath: "Documents/a.txt",
+        failureCode: "collision" as const
+      }],
+      omittedItems: { completed: 0, failed: 0 }
+    };
+    expect(createTaskViewFromEvent({
+      status: "failed",
+      finderExecutionReport
+    })).toMatchObject({ finderExecutionReport });
   });
 
   it("creates direct task status views for transient UI updates", () => {

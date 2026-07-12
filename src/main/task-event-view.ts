@@ -23,6 +23,10 @@ import {
   type RouteOutcome
 } from "../shared/route-outcome.js";
 import type { TaskControlSnapshot } from "../shared/task-control.js";
+import {
+  cloneFinderExecutionReport,
+  type FinderExecutionReport
+} from "../shared/finder-execution-report.js";
 
 export type ManualMode = "active" | "quiet";
 export type TaskStatus =
@@ -67,6 +71,7 @@ export interface TaskEvent {
   replayRecord?: ObserveAppReplayRecord;
   finderSelection?: FinderSelectionResult;
   finderPlanPreview?: FinderPlanPreview;
+  finderExecutionReport?: FinderExecutionReport;
   tmuxSupervisionReport?: TmuxSupervisionReport;
 }
 
@@ -138,25 +143,28 @@ export function createTaskEvent(event: ComputerUseTaskEvent, mode: ManualMode): 
       if (event.status === "needs_user_confirmation") {
         return {
           status: "needs_confirmation",
-          message: `${prefix}Verification needs confirmation for ${event.actionType}: ${event.reason}`
+          message: `${prefix}Verification needs confirmation for ${event.actionType}: ${sanitizeTaskEventPublicText(event.reason ?? "confirmation required.")}`
         };
       }
       if (event.status === "failed") {
         return {
           status: "failed",
-          message: `${prefix}Verification failed for ${event.actionType}: ${event.reason}`
+          message: `${prefix}Verification failed for ${event.actionType}: ${sanitizeTaskEventPublicText(event.reason ?? "verification failed.")}`
         };
       }
       return {
         status: "verifying",
-        message: `${prefix}Verified ${event.actionType}: ${event.message ?? "passed."}`
+        message: `${prefix}Verified ${event.actionType}: ${sanitizeTaskEventPublicText(event.message ?? "passed.")}`
       };
     case "verification_failed":
       return {
         status: "failed",
         message: event.stage === "permissions"
-          ? `${prefix}${event.reason}`
-          : `${prefix}Verification failed (${event.stage}): ${event.reason}`
+          ? `${prefix}${sanitizeTaskEventPublicText(event.reason)}`
+          : `${prefix}Verification failed (${event.stage}): ${sanitizeTaskEventPublicText(event.reason)}`,
+        ...("finderExecutionReport" in event && event.finderExecutionReport
+          ? { finderExecutionReport: event.finderExecutionReport }
+          : {})
       };
     case "recovery_attempted":
       return {
@@ -208,6 +216,9 @@ export function createTaskEvent(event: ComputerUseTaskEvent, mode: ManualMode): 
       return {
         status: "completed",
         message: event.summary,
+        ...("finderExecutionReport" in event && event.finderExecutionReport
+          ? { finderExecutionReport: event.finderExecutionReport }
+          : {}),
         ...("report" in event ? { tmuxSupervisionReport: event.report } : {})
       };
   }
@@ -229,7 +240,10 @@ export function readTurnReplayTaskEvent(event: TaskEvent): TurnReplayTaskEvent {
     ...(event.policyKind ? { policyKind: event.policyKind } : {}),
     ...(event.routeOutcome ? { routeOutcome: event.routeOutcome } : {}),
     ...(event.taskControl ? { taskControl: event.taskControl } : {}),
-    ...(event.stopTurnBehavior ? { stopTurnBehavior: event.stopTurnBehavior } : {})
+    ...(event.stopTurnBehavior ? { stopTurnBehavior: event.stopTurnBehavior } : {}),
+    ...(event.finderExecutionReport ? {
+      finderExecutionReport: cloneFinderExecutionReport(event.finderExecutionReport)
+    } : {})
   };
 }
 
@@ -275,9 +289,15 @@ function sanitizeTaskEventRouteOutcomeString(value: string): string {
 }
 
 function formatFinderSelectionSummary(context: FinderSelectionResult): string {
-  const target = context.targetPath ?? "unknown folder";
   const count = context.selection.length;
-  return `${count} selected item${count === 1 ? "" : "s"} in ${target}.`;
+  return `${count} selected item${count === 1 ? "" : "s"} in the current Finder target.`;
+}
+
+function sanitizeTaskEventPublicText(value: string): string {
+  return value
+    .replace(/\b(token|password|secret|api[_-]?key)=([^\s&]+)/gi, "$1=[redacted]")
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/g, "Bearer [redacted]")
+    .replace(/(?:file:\/\/)?\/(?:Users|tmp|private\/tmp|var|repo)(?:\/[^\s"'`<>)]*)?/gu, "[path]");
 }
 
 function formatControlChannel(channel: string): string {

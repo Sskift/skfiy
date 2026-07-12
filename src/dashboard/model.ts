@@ -21,6 +21,10 @@ import {
   DASHBOARD_RUNTIME_SNAPSHOT_STALE_SECONDS,
   type DashboardRuntimeSnapshotFreshnessState
 } from "../shared/dashboard-runtime.js";
+import {
+  isFinderExecutionReport,
+  type FinderExecutionReport
+} from "../shared/finder-execution-report.js";
 
 export type Tone = "success" | "warning" | "danger" | "neutral";
 
@@ -3437,8 +3441,15 @@ export function readActivityFeedSummary(snapshot: DashboardSnapshot): DashboardA
   const latestAction = readRecord(snapshot.currentTurn.latestAction)
     ?? readRecordArray(snapshot.replay.actions).at(-1);
   const active = Boolean(turnState && turnState !== "idle");
+  const finderExecutionReport = readFinderExecutionReport(snapshot.currentTurn.finderExecutionReport)
+    ?? readFinderExecutionReport(snapshot.replay.latestFinderExecutionReport);
   const items = [
     ...readChromeControlActivityItems(snapshot),
+    ...(finderExecutionReport ? [createStatusItem(
+      "Finder result",
+      formatFinderExecutionReport(finderExecutionReport),
+      finderExecutionReport.outcome === "completed" ? "success" : "warning"
+    )] : []),
     createStatusItem("latest action", formatRuntimeAction(latestAction)),
     createStatusItem("verification", formatRuntimeVerification(readRecord(snapshot.currentTurn.latestVerification))),
     createStatusItem("screenshot", readRuntimeActivityScreenshot(snapshot)),
@@ -3627,6 +3638,12 @@ export function readRuntimeSnapshotDetails(snapshot: DashboardSnapshot): Dashboa
   const replayTaskControlItems = readRuntimeTaskControlItems(
     readRecord(snapshot.replay.latestTaskControl)
   );
+  const currentFinderExecutionItems = readFinderExecutionReportItems(
+    readFinderExecutionReport(snapshot.currentTurn.finderExecutionReport)
+  );
+  const replayFinderExecutionItems = readFinderExecutionReportItems(
+    readFinderExecutionReport(snapshot.replay.latestFinderExecutionReport)
+  );
 
   return [
     {
@@ -3637,6 +3654,7 @@ export function readRuntimeSnapshotDetails(snapshot: DashboardSnapshot): Dashboa
       items: [
         createStatusItem("state", readString(snapshot.currentTurn.state) ?? "idle"),
         ...currentTaskControlItems,
+        ...currentFinderExecutionItems,
         createStatusItem("route outcome", routeOutcome.value, routeOutcome.tone),
         createStatusItem("route detail", routeOutcome.detail),
         ...(routeOutcome.denialKind ? [createStatusItem("denial kind", routeOutcome.denialKind)] : []),
@@ -3688,6 +3706,7 @@ export function readRuntimeSnapshotDetails(snapshot: DashboardSnapshot): Dashboa
       items: [
         createStatusItem("state", readString(snapshot.replay.state) ?? "empty"),
         ...replayTaskControlItems,
+        ...replayFinderExecutionItems,
         createStatusItem(
           "snapshot freshness",
           replayFreshness.state,
@@ -4088,6 +4107,54 @@ function formatRuntimeTimelineTail(timelineTail: Array<Record<string, unknown>>)
   return items
     .map((event) => `${readString(event.status) ?? "event"}: ${readString(event.message) ?? readString(event.command) ?? ""}`.trim())
     .join(" | ");
+}
+
+function readFinderExecutionReportItems(
+  report: FinderExecutionReport | undefined
+): DashboardStatusItem[] {
+  if (!report) return [];
+  const completedItems = report.completedItems;
+  const failedItems = report.failedItems;
+  return [
+    createStatusItem(
+      "Finder result",
+      formatFinderExecutionReport(report),
+      report.outcome === "completed" ? "success" : "warning"
+    ),
+    ...(completedItems.length > 0 ? [createStatusItem(
+      "Finder completed items",
+      completedItems.slice(0, 3).map((item) => (
+        sanitizeDashboardActivityText(item.destinationRelativePath)
+      )).join(", ") + formatFinderOmittedItems(
+        report.omittedItems.completed + Math.max(0, completedItems.length - 3)
+      )
+    )] : []),
+    ...(failedItems.length > 0 ? [createStatusItem(
+      "Finder failed items",
+      failedItems.slice(0, 3).map((item) => {
+        const destination = sanitizeDashboardActivityText(
+          item.destinationRelativePath
+        );
+        return `${destination} (${item.failureCode})`;
+      }).join(", ") + formatFinderOmittedItems(
+        report.omittedItems.failed + Math.max(0, failedItems.length - 3)
+      ),
+      "warning"
+    )] : [])
+  ];
+}
+
+function formatFinderExecutionReport(report: FinderExecutionReport): string {
+  const { completed, failed, notRun, skipped } = report.counts;
+  return `${report.outcome}: ${completed} completed, ${failed} failed, ${skipped} skipped, ${notRun} not run`;
+}
+
+function readFinderExecutionReport(value: unknown): FinderExecutionReport | undefined {
+  return isFinderExecutionReport(value) ? value : undefined;
+}
+
+function formatFinderOmittedItems(count: number): string {
+  return count > 0 ? ` (+${count} more)` : "";
 }
 
 function readCurrentTurnDetail(snapshot: DashboardSnapshot): string {

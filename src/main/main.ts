@@ -93,11 +93,15 @@ import { runChromePageTask } from "./orchestrator/chrome-task.js";
 import {
   requiresFinderPlanConfirmation,
   runFinderOrganizationTask,
+  type FinderCollisionPolicy,
+  type FinderExecutionPlanBinding,
   type FinderPlanPreview
 } from "./orchestrator/finder-task.js";
 import {
+  areFinderExecutionPlanIntentsEquivalent,
   prepareFinderExecutionReadiness
 } from "./finder-execution-readiness.js";
+import { createFinderCollisionPolicyBasePlan } from "./finder-collision-policy-plan.js";
 import { runGhosttyCommandTask } from "./orchestrator/ghostty-task.js";
 import {
   assertDesktopActionResult,
@@ -149,6 +153,7 @@ import {
   readConversationSessionId,
   readBrowserContextTabId,
   readPermissionSettingsTarget,
+  readFinderCollisionPolicySelectionRequest,
   readRunCommandRequest,
   readTaskApprovalDecisionRequest,
   readTmuxMonitorInput
@@ -228,6 +233,7 @@ import {
   decorateTaskEventWithTaskControl,
   readComputerUseTaskFailureStage,
   readComputerUseTaskSideEffectState,
+  readFinderExecutionPlanPreMutationSideEffectState,
   startComputerUseTaskControl
 } from "./main-task-control.js";
 import { runClaimedTaskApprovalContinuation } from "./main-task-approval-resolution.js";
@@ -243,6 +249,7 @@ import {
   type TaskEvent
 } from "./task-event-view.js";
 import type {
+  ComputerUsePlanPreview,
   TaskControlApproval,
   TaskControlFailureStage,
   TaskControlSideEffectState,
@@ -651,7 +658,10 @@ function createTaskControlApproval(
       finderPlanPreview: {
         ...approval.approvedPlanPreview,
         createFolders: [...approval.approvedPlanPreview.createFolders],
-        moveFiles: approval.approvedPlanPreview.moveFiles.map((move) => ({ ...move }))
+        moveFiles: approval.approvedPlanPreview.moveFiles.map((move) => ({ ...move })),
+        ...(approval.approvedPlanPreview.collisions ? {
+          collisions: approval.approvedPlanPreview.collisions.map((collision) => ({ ...collision }))
+        } : {})
       }
     } : {})
   };
@@ -1061,7 +1071,9 @@ function requireComputerUseApproval({
   route,
   toolIdentity,
   reason,
-  approvedPlanPreview
+  approvedPlanPreview,
+  approvedExecutionPlan,
+  basePlan
 }: {
   actionApproved: boolean;
   command: string;
@@ -1073,6 +1085,8 @@ function requireComputerUseApproval({
   toolIdentity: AssistantComputerUseToolIdentity;
   reason: string;
   approvedPlanPreview?: import("./orchestrator/finder-task.js").FinderPlanPreview;
+  approvedExecutionPlan?: FinderExecutionPlanBinding;
+  basePlan?: ComputerUsePlanPreview;
 }): PendingApproval {
   const taskControl = readTaskControlForTool(toolIdentity);
   if (taskControl.phase === "terminal" || taskControl.plan.risk.level === "blocked") {
@@ -1087,7 +1101,7 @@ function requireComputerUseApproval({
     || !approvedPlanPreview
     || planId !== createDerivedComputerUsePlanId(
       taskControl.plan.planId,
-      approvedPlanPreview
+      approvedExecutionPlan ?? approvedPlanPreview
     )
   ) {
     throw new Error("Finder approval is not bound to the active Finder plan preview.");
@@ -1106,7 +1120,9 @@ function requireComputerUseApproval({
     planId,
     actionApproved,
     finderPlanApproved,
-    ...(approvedPlanPreview ? { approvedPlanPreview } : {})
+    ...(approvedPlanPreview ? { approvedPlanPreview } : {}),
+    ...(approvedExecutionPlan ? { approvedExecutionPlan } : {}),
+    ...(basePlan ? { basePlan } : {})
   });
   activeComputerUseToolIdentity = toolIdentity;
   activeComputerUseRoute = route;
@@ -1167,7 +1183,7 @@ async function resumePendingApprovalTask(
       && Boolean(approval.approvedPlanPreview)
       && approval.planId === createDerivedComputerUsePlanId(
         taskControl.plan.planId,
-        approval.approvedPlanPreview
+        approval.approvedExecutionPlan ?? approval.approvedPlanPreview
       );
   if (!approvalMatchesPlan || taskControl.phase !== "approval") {
     throw new Error("Pending Computer Use approval no longer matches the active plan.");
@@ -1211,6 +1227,7 @@ async function resumePendingApprovalTask(
       actionApproved: continuation.actionApproved,
       finderPlanApproved: continuation.finderPlanApproved,
       approvedPlanPreview: approval.approvedPlanPreview,
+      approvedExecutionPlan: approval.approvedExecutionPlan,
       route: approval.route,
       toolIdentity: {
         turnId: approval.turnId,
@@ -1219,6 +1236,110 @@ async function resumePendingApprovalTask(
     }),
     finishFailure: (error) => finishClaimedApprovalFailure({ approval, error, window })
   });
+}
+
+async function selectPendingFinderCollisionPolicy(
+  window: BrowserWindow | null,
+  request: {
+    executionId: string;
+    planId: string;
+    policy: "skip" | "rename" | "replace";
+  }
+): Promise<void> {
+  const expectedApproval = pendingApproval;
+  const expectedTaskControl = taskControlStore.read();
+  if (
+    !expectedApproval
+    || !expectedTaskControl
+    || expectedApproval.route.kind !== "finder"
+    || expectedApproval.gate !== "finder-plan"
+    || expectedTaskControl.phase !== "approval"
+    || expectedTaskControl.executionId !== request.executionId
+    || expectedApproval.planId !== request.planId
+    || expectedTaskControl.approval?.planId !== request.planId
+    || (expectedApproval.approvedPlanPreview?.collisionCount ?? 0) < 1
+  ) {
+    throw new Error("Finder collision policy no longer matches the displayed plan.");
+  }
+
+  const readiness = await readComputerUseExecutionReadiness({
+    collisionPolicy: request.policy,
+    command: expectedApproval.command,
+    route: expectedApproval.route
+  });
+  if (
+    readiness.kind === "blocked"
+    || !readiness.finderPlanPreview
+    || !readiness.finderExecutionPlan
+    || readiness.finderPlanPreview.collisionPolicy !== request.policy
+    || (readiness.finderPlanPreview.collisionCount ?? 0) < 1
+    || !expectedApproval.approvedExecutionPlan
+    || !areFinderExecutionPlanIntentsEquivalent(
+      expectedApproval.approvedExecutionPlan,
+      readiness.finderExecutionPlan
+    )
+  ) {
+    throw new Error("Finder collision policy could not be prepared safely. Review readiness and retry.");
+  }
+
+  const currentApproval = pendingApproval;
+  const currentTaskControl = taskControlStore.read();
+  if (
+    currentApproval !== expectedApproval
+    || !currentTaskControl
+    || currentTaskControl.phase !== "approval"
+    || currentTaskControl.executionId !== request.executionId
+    || currentTaskControl.approval?.planId !== request.planId
+  ) {
+    throw new Error("Finder collision policy became stale while it was being prepared.");
+  }
+
+  const basePlan = expectedApproval.basePlan ?? currentTaskControl.plan;
+  const nextBasePlan = createFinderCollisionPolicyBasePlan(
+    basePlan,
+    readiness.finderPlanPreview
+  );
+  const nextPlanId = createDerivedComputerUsePlanId(
+    nextBasePlan.planId,
+    readiness.finderExecutionPlan
+  );
+  const nextApproval = createPendingApproval({
+    command: expectedApproval.command,
+    mode: expectedApproval.mode,
+    identity: expectedApproval,
+    route: expectedApproval.route,
+    gate: "finder-plan",
+    planId: nextPlanId,
+    actionApproved: expectedApproval.actionApproved,
+    finderPlanApproved: false,
+    approvedPlanPreview: readiness.finderPlanPreview,
+    approvedExecutionPlan: readiness.finderExecutionPlan,
+    basePlan
+  });
+  const approvalContext = createTaskControlApproval(nextApproval);
+  const snapshot = taskControlStore.replaceApproval({
+    executionId: request.executionId,
+    currentApprovalPlanId: request.planId,
+    message: `Finder ${request.policy} collision plan is ready for approval.`,
+    plan: nextBasePlan,
+    approval: approvalContext
+  });
+  pendingApproval = nextApproval;
+
+  turnReplayStore.recordComputerUseEvent({
+    type: "plan_preview",
+    preview: readiness.finderPlanPreview
+  });
+
+  const event = {
+    ...createComputerUsePlanApprovalRequiredTaskEvent({
+      command: nextApproval.command,
+      reason: `Finder ${request.policy} collision policy needs approval for the newly bound plan.`,
+      route: nextApproval.route
+    }),
+    finderPlanPreview: readiness.finderPlanPreview
+  };
+  emitTurnReplayTaskEvent(window, decorateTaskEventWithTaskControl(event, snapshot));
 }
 
 function finishClaimedApprovalFailure({
@@ -1255,11 +1376,15 @@ function finishClaimedApprovalFailure({
 }
 
 async function readComputerUseExecutionReadiness({
+  approvedExecutionPlan,
   approvedPlanPreview,
+  collisionPolicy,
   command,
   route
 }: {
+  approvedExecutionPlan?: FinderExecutionPlanBinding;
   approvedPlanPreview?: FinderPlanPreview;
+  collisionPolicy?: FinderCollisionPolicy;
   command: string;
   route: ComputerUseCommandRoute;
 }): Promise<ComputerUseExecutionReadinessPreflightDecision> {
@@ -1302,12 +1427,15 @@ async function readComputerUseExecutionReadiness({
     const automationStatus = await helper.getFinderAutomationStatus();
     preparation = await prepareFinderExecutionReadiness({
       automationStatus,
+      ...((collisionPolicy ?? approvedExecutionPlan?.collisionPolicy)
+        ? { collisionPolicy: collisionPolicy ?? approvedExecutionPlan!.collisionPolicy }
+        : {}),
       command,
       getFinderSelection: () => helper.getFinderSelection(),
       io: {
         checkAccess: (candidatePath, mode) => fs.promises.access(candidatePath, mode),
         readDirectoryEntries: (rootPath) => fs.promises.readdir(rootPath, { withFileTypes: true }),
-        statPath: (candidatePath) => fs.promises.stat(candidatePath)
+        statPath: (candidatePath) => fs.promises.lstat(candidatePath)
       }
     });
   } catch {
@@ -1322,6 +1450,7 @@ async function readComputerUseExecutionReadiness({
   }
 
   return createFinderExecutionReadinessPreflightDecision({
+    approvedExecutionPlan,
     approvedPlanPreview,
     command,
     preparation,
@@ -1336,6 +1465,7 @@ async function continueComputerUseTask({
   actionApproved,
   finderPlanApproved,
   approvedPlanPreview,
+  approvedExecutionPlan,
   approvalReason,
   route,
   toolIdentity
@@ -1346,6 +1476,7 @@ async function continueComputerUseTask({
   actionApproved: boolean;
   finderPlanApproved: boolean;
   approvedPlanPreview?: import("./orchestrator/finder-task.js").FinderPlanPreview;
+  approvedExecutionPlan?: FinderExecutionPlanBinding;
   approvalReason?: string;
   route: ComputerUseCommandRoute;
   toolIdentity: AssistantComputerUseToolIdentity;
@@ -1442,6 +1573,7 @@ async function continueComputerUseTask({
   let executionReadiness: ComputerUseExecutionReadinessPreflightDecision;
   try {
     executionReadiness = await readComputerUseExecutionReadiness({
+      approvedExecutionPlan,
       approvedPlanPreview,
       command,
       route
@@ -1463,7 +1595,10 @@ async function continueComputerUseTask({
   const preparedFinderPlanPreview = route.kind === "finder"
     ? executionReadiness.finderPlanPreview
     : undefined;
-  if (route.kind === "finder" && !preparedFinderPlanPreview) {
+  const preparedFinderExecutionPlan = route.kind === "finder"
+    ? executionReadiness.finderExecutionPlan
+    : undefined;
+  if (route.kind === "finder" && (!preparedFinderPlanPreview || !preparedFinderExecutionPlan)) {
     const reason = "Finder readiness did not produce an exact plan preview. Open readiness details and retry.";
     clearPendingComputerUseTask();
     completeComputerUseToolCall(toolIdentity, createToolResult("blocked", reason));
@@ -1514,7 +1649,10 @@ async function continueComputerUseTask({
       : approvalReason ?? taskControl.plan.risk.reason;
     const approvalGate = preparedFinderPlanPreview ? "finder-plan" : "action-plan";
     const approvalPlanId = preparedFinderPlanPreview
-      ? createDerivedComputerUsePlanId(taskControl.plan.planId, preparedFinderPlanPreview)
+      ? createDerivedComputerUsePlanId(
+        taskControl.plan.planId,
+        preparedFinderExecutionPlan ?? preparedFinderPlanPreview
+      )
       : taskControl.plan.planId;
     clearPendingComputerUseTask();
     const approval = requireComputerUseApproval({
@@ -1527,7 +1665,9 @@ async function continueComputerUseTask({
       route,
       toolIdentity,
       reason,
-      ...(preparedFinderPlanPreview ? { approvedPlanPreview: preparedFinderPlanPreview } : {})
+      ...(preparedFinderPlanPreview ? { approvedPlanPreview: preparedFinderPlanPreview } : {}),
+      ...(preparedFinderExecutionPlan ? { approvedExecutionPlan: preparedFinderExecutionPlan } : {}),
+      ...(preparedFinderPlanPreview ? { basePlan: taskControl.plan } : {})
     });
     emitTaskControlEventForTool(
       window,
@@ -1545,11 +1685,16 @@ async function continueComputerUseTask({
     ? true
     : finderPlanApproved;
 
+  const preMutationSideEffectState = route.kind === "finder"
+    && preparedFinderExecutionPlan
+    && readFinderExecutionPlanPreMutationSideEffectState(preparedFinderExecutionPlan) === "possible"
+    ? "possible"
+    : taskControl.sideEffectState;
   emitTaskControlEventForTool(window, withRouteTaskEventMetadata({
     status: "executing",
     message: `Executing ${taskControl.plan.appName} plan for ${taskControl.plan.target}.`,
     command
-  }, route), toolIdentity, taskControl.sideEffectState);
+  }, route), toolIdentity, preMutationSideEffectState);
 
   if (route.kind === "tmux_supervision") {
     markConversationDispatching();
@@ -1620,6 +1765,7 @@ async function continueComputerUseTask({
         approved: actionApproved,
         planApproved: effectiveFinderPlanApproved,
         approvedPlanPreview: preparedFinderPlanPreview,
+        executionPlan: preparedFinderExecutionPlan,
         desktopClient,
         createScreenshotPath: () => createScreenshotPath("finder-before"),
         signal: controller.signal
@@ -2154,11 +2300,24 @@ ipcMain.handle("skfiy:approve-task", async (event, value: unknown) => {
     || approval.planId !== request.planId
     || taskControl.approval?.planId !== request.planId
     || taskControl.approval.gate !== approval.gate
+    || (
+      (approval.approvedPlanPreview?.collisionCount ?? 0) > 0
+      && approval.approvedPlanPreview?.collisionPolicy === "cancel"
+    )
   ) {
     throw new Error("Task approval no longer matches the displayed Task Control plan.");
   }
 
   await resumePendingApprovalTask(window, approval);
+});
+
+ipcMain.handle("skfiy:select-finder-collision-policy", async (event, value: unknown) => {
+  const window = BrowserWindow.fromWebContents(event.sender);
+  const request = readFinderCollisionPolicySelectionRequest(value);
+  if (!request) {
+    throw new Error("Finder collision policy selection requires an exact execution, plan, and policy.");
+  }
+  await selectPendingFinderCollisionPolicy(window, request);
 });
 
 ipcMain.handle("skfiy:deny-task", async (event, value: unknown) => {

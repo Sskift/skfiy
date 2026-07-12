@@ -7,6 +7,7 @@ import {
   createFinderExecutionReadinessPreflightDecision,
   createTmuxSupervisionExecutionReadinessPreflightDecision
 } from "./main-computer-use-preflight";
+import { createFinderExecutionPlanBinding } from "./orchestrator/finder-task";
 import {
   CHROME_BUNDLE_ID,
   FINDER_BUNDLE_ID,
@@ -75,7 +76,19 @@ describe("main Computer Use preflight", () => {
       kind: "ready" as const,
       targetKind: "absolute_path" as const,
       resolvedRoot: "/tmp/finder-ready",
-      preview
+      preview,
+      executionPlan: createFinderExecutionPlanBinding(
+        "/tmp/finder-ready",
+        "absolute_path",
+        [
+          { type: "create_folder", path: "/tmp/finder-ready/Images" },
+          {
+            type: "move_file",
+            from: "/tmp/finder-ready/photo.png",
+            to: "/tmp/finder-ready/Images/photo.png"
+          }
+        ]
+      )
     };
     const decision = createFinderExecutionReadinessPreflightDecision({
       command: "整理 Finder 测试文件夹 /tmp/finder-ready",
@@ -83,7 +96,11 @@ describe("main Computer Use preflight", () => {
       route: finderRoute
     });
 
-    expect(decision).toEqual({ kind: "continue", finderPlanPreview: preview });
+    expect(decision).toEqual({
+      kind: "continue",
+      finderPlanPreview: preview,
+      finderExecutionPlan: preparation.executionPlan
+    });
     expect(decision.kind).toBe("continue");
     if (decision.kind === "continue" && decision.finderPlanPreview) {
       expect(decision.finderPlanPreview).not.toBe(preview);
@@ -109,6 +126,23 @@ describe("main Computer Use preflight", () => {
         kind: "ready",
         targetKind: "absolute_path",
         resolvedRoot: "/tmp/finder-ready",
+        executionPlan: createFinderExecutionPlanBinding(
+          "/tmp/finder-ready",
+          "absolute_path",
+          [
+            { type: "create_folder", path: "/tmp/finder-ready/Images" },
+            {
+              type: "move_file",
+              from: "/tmp/finder-ready/photo.png",
+              to: "/tmp/finder-ready/Images/photo.png"
+            },
+            {
+              type: "move_file",
+              from: "/tmp/finder-ready/archive.zip",
+              to: "/tmp/finder-ready/Archives/archive.zip"
+            }
+          ]
+        ),
         preview: {
           ...approvedPlanPreview,
           operationCount: 4,
@@ -131,6 +165,61 @@ describe("main Computer Use preflight", () => {
         policyKind: "finder-plan-changed-after-approval",
         message: expect.stringContaining("changed after approval")
       }
+    });
+  });
+
+  it("blocks a replacement identity change even when the public preview is unchanged", () => {
+    const createReplacementBinding = (inode: number) => {
+      const binding = createFinderExecutionPlanBinding(
+        "/tmp/finder-ready",
+        "absolute_path",
+        [{
+          type: "move_file" as const,
+          from: "/tmp/finder-ready/photo.png",
+          to: "/tmp/finder-ready/Images/photo.png"
+        }]
+      );
+      binding.collisionPolicy = "replace";
+      const move = binding.operations[0];
+      if (move.type !== "move_file") throw new Error("Expected Finder move.");
+      move.resolution = "replace";
+      move.replaceEligible = true;
+      move.expectedDestinationIdentity = {
+        device: 7,
+        inode,
+        size: 64,
+        modifiedAtMs: 100,
+        changedAtMs: 200
+      };
+      return binding;
+    };
+    const approvedExecutionPlan = createReplacementBinding(11);
+    const preparation = {
+      kind: "ready" as const,
+      targetKind: "absolute_path" as const,
+      resolvedRoot: "/tmp/finder-ready",
+      preview: {
+        rootPath: "/tmp/finder-ready",
+        operationCount: 1,
+        destructiveOperationCount: 1,
+        createFolders: [],
+        moveFiles: [{
+          from: "/tmp/finder-ready/photo.png",
+          to: "/tmp/finder-ready/Images/photo.png"
+        }]
+      },
+      executionPlan: createReplacementBinding(12)
+    };
+
+    expect(createFinderExecutionReadinessPreflightDecision({
+      approvedExecutionPlan,
+      approvedPlanPreview: preparation.preview,
+      command: "整理 Finder 测试文件夹 /tmp/finder-ready",
+      preparation,
+      route: finderRoute
+    })).toMatchObject({
+      kind: "blocked",
+      taskEvent: { policyKind: "finder-plan-changed-after-approval" }
     });
   });
 

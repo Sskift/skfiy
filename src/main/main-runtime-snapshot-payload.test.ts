@@ -76,6 +76,30 @@ describe("main runtime snapshot payload helpers", () => {
     payload.taskControl!.plan.target = "mutated";
     expect(taskControl.plan.target).toBe("Folder /Users/tester/Private token=secret");
   });
+
+  it("carries a defensive Finder execution report into the runtime boundary", () => {
+    const finderExecutionReport = {
+      schemaVersion: 1 as const,
+      outcome: "failed" as const,
+      counts: { planned: 1, completed: 0, failed: 1, skipped: 0, notRun: 0 },
+      completedItems: [],
+      failedItems: [{
+        operationId: "finder-op-0001",
+        kind: "move_file" as const,
+        sourceRelativePath: "photo.png",
+        destinationRelativePath: "Images/photo.png",
+        failureCode: "collision" as const
+      }],
+      omittedItems: { completed: 0, failed: 0 }
+    };
+    const payload = createRuntimeSnapshotCurrentTurnFromTaskEvent({
+      status: "failed",
+      finderExecutionReport
+    });
+    finderExecutionReport.failedItems[0].destinationRelativePath = "mutated";
+    expect(payload.finderExecutionReport?.failedItems[0].destinationRelativePath)
+      .toBe("Images/photo.png");
+  });
 });
 
 function createTaskControlSnapshot(): TaskControlSnapshot {

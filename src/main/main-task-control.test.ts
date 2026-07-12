@@ -9,6 +9,7 @@ import {
   decorateTaskEventWithTaskControl,
   readComputerUseTaskFailureStage,
   readComputerUseTaskSideEffectState,
+  readFinderExecutionPlanPreMutationSideEffectState,
   startComputerUseTaskControl
 } from "./main-task-control";
 import { withRouteTaskEventMetadata, type TaskEvent } from "./task-event-view";
@@ -19,6 +20,50 @@ const executionId = "turn-control-1:tool-control-1";
 const route = { kind: "ghostty", bundleId: GHOSTTY_BUNDLE_ID } as const;
 
 describe("main Task Control projection", () => {
+  it("marks a prepared Finder execution possible before any non-skip mutation starts", () => {
+    expect(readFinderExecutionPlanPreMutationSideEffectState({
+      schemaVersion: 1,
+      targetKind: "absolute_path",
+      rootPath: "/tmp/finder",
+      collisionPolicy: "skip",
+      operations: [{
+        operationId: "finder-op-0001",
+        type: "move_file",
+        from: "/tmp/finder/photo.png",
+        requestedTo: "/tmp/finder/Images/photo.png",
+        to: "/tmp/finder/Images/photo.png",
+        resolution: "skip",
+        replaceEligible: true
+      }]
+    })).toBe("none");
+    expect(readFinderExecutionPlanPreMutationSideEffectState({
+      schemaVersion: 1,
+      targetKind: "absolute_path",
+      rootPath: "/tmp/finder",
+      collisionPolicy: "rename",
+      operations: [{
+        operationId: "finder-op-0001",
+        type: "move_file",
+        from: "/tmp/finder/photo.png",
+        requestedTo: "/tmp/finder/Images/photo.png",
+        to: "/tmp/finder/Images/photo (1).png",
+        resolution: "rename",
+        replaceEligible: true
+      }]
+    })).toBe("possible");
+    expect(readFinderExecutionPlanPreMutationSideEffectState({
+      schemaVersion: 1,
+      targetKind: "absolute_path",
+      rootPath: "/tmp/finder",
+      collisionPolicy: "cancel",
+      operations: [{
+        operationId: "finder-op-0001",
+        type: "create_folder",
+        path: "/tmp/finder/Images"
+      }]
+    })).toBe("possible");
+  });
+
   it("uses the stable tool identity as the execution id", () => {
     expect(createTaskControlExecutionId(identity)).toBe(executionId);
   });
@@ -334,7 +379,7 @@ describe("main Task Control projection", () => {
       actionApproved: true,
       finderPlanApproved: true,
       finderPlanConfirmationRequired: true
-    })).toBe("possible");
+    })).toBeUndefined();
     expect(readComputerUseTaskSideEffectState({
       type: "started",
       command: "Finder absolute folder plan",
@@ -347,7 +392,7 @@ describe("main Task Control projection", () => {
       actionApproved: true,
       finderPlanApproved: false,
       finderPlanConfirmationRequired: false
-    })).toBe("possible");
+    })).toBeUndefined();
     expect(readComputerUseTaskSideEffectState({
       type: "submitted",
       key: "enter"
@@ -368,6 +413,19 @@ describe("main Task Control projection", () => {
       summary: "pwd completed."
     }, readOnlyPlan)).toBe("none");
     expect(readComputerUseTaskSideEffectState({
+      type: "completed",
+      command: "Finder organization plan",
+      summary: "Finder completed.",
+      finderExecutionReport: {
+        schemaVersion: 1,
+        outcome: "completed",
+        counts: { planned: 1, completed: 0, failed: 0, skipped: 1, notRun: 0 },
+        completedItems: [],
+        failedItems: [],
+        omittedItems: { completed: 0, failed: 0 }
+      }
+    }, createPlan({ route: "finder" }))).toBe("none");
+    expect(readComputerUseTaskSideEffectState({
       type: "screenshot_after",
       path: "/tmp/private/after.png",
       observation: {
@@ -377,6 +435,49 @@ describe("main Task Control projection", () => {
         screenshotPath: "/tmp/private/after.png"
       }
     }, mutatingPlan)).toBeUndefined();
+  });
+
+  it("never downgrades a prepared Finder mutation when execution fails before a completion", () => {
+    const finderPlan = createPlan({ route: "finder" });
+    const failure = {
+      type: "verification_failed" as const,
+      stage: "file_operation" as const,
+      reason: "Finder source changed after approval.",
+      finderExecutionReport: {
+        schemaVersion: 1 as const,
+        outcome: "failed" as const,
+        counts: { planned: 1, completed: 0, failed: 1, skipped: 0, notRun: 0 },
+        completedItems: [],
+        failedItems: [{
+          operationId: "finder-op-0001",
+          kind: "move_file" as const,
+          sourceRelativePath: "photo.png",
+          destinationRelativePath: "Images/photo.png",
+          failureCode: "target_changed" as const
+        }],
+        omittedItems: { completed: 0, failed: 0 }
+      }
+    };
+
+    expect(readComputerUseTaskSideEffectState(failure, finderPlan)).toBeUndefined();
+
+    const store = createTaskControlStore();
+    startComputerUseTaskControl({ store, identity, plan: finderPlan, message: "Finder plan ready." });
+    advance(store, routed({ status: "executing", message: "Finder plan dispatched." }), "possible");
+    expect(advanceComputerUseTaskControl({
+      store,
+      executionId,
+      event: routed({
+        status: "failed",
+        message: "Finder source changed after approval.",
+        finderExecutionReport: failure.finderExecutionReport
+      }),
+      sideEffectState: readComputerUseTaskSideEffectState(failure, finderPlan)
+    })).toMatchObject({
+      phase: "terminal",
+      outcome: "failed",
+      sideEffectState: "possible"
+    });
   });
 
   it("maps native adapter failures to stable recovery stages", () => {

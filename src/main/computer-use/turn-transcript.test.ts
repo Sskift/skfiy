@@ -285,6 +285,77 @@ describe("createTurnTranscript", () => {
     });
   });
 
+  it("preserves the bounded Finder ledger on the terminal tool result action", () => {
+    const finderExecutionReport = {
+      schemaVersion: 1 as const,
+      outcome: "failed" as const,
+      counts: { planned: 1, completed: 0, failed: 1, skipped: 0, notRun: 0 },
+      completedItems: [],
+      failedItems: [{
+        operationId: "finder-op-0001",
+        kind: "move_file" as const,
+        sourceRelativePath: "photo.png",
+        destinationRelativePath: "Images/photo.png",
+        failureCode: "collision" as const
+      }],
+      omittedItems: { completed: 0, failed: 0 }
+    };
+    const transcript = createTurnTranscript([{
+      type: "tool_result",
+      turnId: "turn-finder",
+      toolCallId: "tool-finder",
+      command: "organize Finder",
+      route: "finder",
+      status: "failed",
+      finderExecutionReport
+    }]);
+
+    expect(transcript.actions[0]).toMatchObject({
+      type: "tool_result",
+      finderExecutionReport
+    });
+    finderExecutionReport.failedItems[0].destinationRelativePath = "mutated";
+    expect(transcript.actions[0]).toMatchObject({
+      finderExecutionReport: {
+        failedItems: [{ destinationRelativePath: "Images/photo.png" }]
+      }
+    });
+  });
+
+  it("redacts local paths and secrets from persisted planner and tool result text", () => {
+    const transcript = createTurnTranscript([
+      {
+        type: "planner_resolved",
+        providerLabel: "Computer Use Planner",
+        input: "organize /Users/example/Desktop/private",
+        command: "organize /Users/example/Desktop/private",
+        rationale: "inspect /tmp/finder-plan with token=planner-secret"
+      },
+      {
+        type: "tool_result",
+        turnId: "turn-finder-private",
+        toolCallId: "tool-finder-private",
+        command: "organize /Users/example/Desktop/private",
+        route: "finder",
+        status: "failed",
+        summary: "Finder source /Users/example/Desktop/private/report.txt disappeared.",
+        evidence: {
+          summary: "Read /private/tmp/finder-evidence with password=evidence-secret."
+        }
+      }
+    ]);
+
+    const serialized = JSON.stringify(transcript);
+    expect(serialized).not.toContain("/Users/example");
+    expect(serialized).not.toContain("/tmp/finder-plan");
+    expect(serialized).not.toContain("/private/tmp/finder-evidence");
+    expect(serialized).not.toContain("planner-secret");
+    expect(serialized).not.toContain("evidence-secret");
+    expect(serialized).toContain("[path]");
+    expect(serialized).toContain("token=[redacted]");
+    expect(serialized).toContain("password=[redacted]");
+  });
+
   it("records action verification decisions as replay actions", () => {
     expect(createTurnTranscript([
       {
@@ -363,7 +434,7 @@ describe("createTurnTranscript", () => {
           type: "observe_finder_selection",
           source: "finder-applescript",
           frontmostBundleId: "com.apple.finder",
-          targetPath: "/tmp/skfiy-finder-smoke",
+          targetPath: "[path]",
           selectedCount: 1
         }
       ]
@@ -378,6 +449,11 @@ describe("createTurnTranscript", () => {
           rootPath: "/tmp/skfiy-finder-smoke",
           operationCount: 6,
           destructiveOperationCount: 0,
+          itemCount: 3,
+          collisionPolicy: "rename",
+          collisionCount: 1,
+          skippedItemCount: 0,
+          replacementCount: 0,
           createFolders: ["Images", "Documents", "Code"],
           moveFiles: [
             {
@@ -405,11 +481,16 @@ describe("createTurnTranscript", () => {
       actions: [
         {
           type: "preview_finder_plan",
-          rootPath: "/tmp/skfiy-finder-smoke",
+          rootPath: "[path]",
           operationCount: 6,
           destructiveOperationCount: 0,
           createFolderCount: 3,
-          moveFileCount: 3
+          moveFileCount: 3,
+          itemCount: 3,
+          collisionPolicy: "rename",
+          collisionCount: 1,
+          skippedItemCount: 0,
+          replacementCount: 0
         }
       ]
     });
@@ -441,7 +522,7 @@ describe("createTurnTranscript", () => {
       actions: [
         {
           type: "confirm_finder_plan",
-          rootPath: "/tmp/skfiy-finder-smoke",
+          rootPath: "[path]",
           operationCount: 6,
           destructiveOperationCount: 0,
           reason: "Finder current-folder organization needs confirmation after plan preview."

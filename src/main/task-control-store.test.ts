@@ -174,6 +174,66 @@ describe("task control store", () => {
     });
   });
 
+  it("atomically replaces only the current pre-side-effect Finder approval", () => {
+    const store = createTaskControlStore();
+    store.start({
+      executionId: "execution-finder-policy",
+      message: "Finder collision review.",
+      plan: createPlan({ planId: "finder-plan", route: "finder" })
+    });
+    store.transition({
+      executionId: "execution-finder-policy",
+      phase: "approval",
+      message: "Choose a collision policy.",
+      approval: {
+        gate: "finder-plan",
+        planId: "finder-plan:cancel",
+        finderPlanPreview: {
+          rootPath: "/tmp/fixture",
+          operationCount: 1,
+          destructiveOperationCount: 0,
+          createFolders: [],
+          moveFiles: []
+        }
+      }
+    });
+
+    const replaced = store.replaceApproval({
+      executionId: "execution-finder-policy",
+      currentApprovalPlanId: "finder-plan:cancel",
+      message: "Finder rename policy ready.",
+      plan: createPlan({ planId: "finder-plan", route: "finder" }),
+      approval: {
+        gate: "finder-plan",
+        planId: "finder-plan:rename",
+        finderPlanPreview: {
+          rootPath: "/tmp/fixture",
+          operationCount: 1,
+          destructiveOperationCount: 0,
+          createFolders: [],
+          moveFiles: [{
+            from: "/tmp/fixture/photo.png",
+            to: "/tmp/fixture/Images/photo (1).png"
+          }]
+        }
+      }
+    });
+
+    expect(replaced).toMatchObject({
+      phase: "approval",
+      executionPlanId: "finder-plan:rename",
+      sideEffectState: "none",
+      approval: { planId: "finder-plan:rename" }
+    });
+    expect(() => store.replaceApproval({
+      executionId: "execution-finder-policy",
+      currentApprovalPlanId: "finder-plan:cancel",
+      message: "Stale.",
+      plan: createPlan({ planId: "finder-plan", route: "finder" }),
+      approval: replaced.approval!
+    })).toThrow(/stale or side-effecting approval/u);
+  });
+
   it("rejects recovery descriptors that drift from terminal execution binding", () => {
     const store = createTaskControlStore();
     store.start({ executionId: "execution-1", message: "Waiting.", plan: createPlan() });

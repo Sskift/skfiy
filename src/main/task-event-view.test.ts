@@ -84,6 +84,33 @@ describe("task event route metadata", () => {
     });
   });
 
+  it("preserves a bounded Finder execution report on terminal task events", () => {
+    const finderExecutionReport = {
+      schemaVersion: 1 as const,
+      outcome: "failed" as const,
+      counts: { planned: 1, completed: 0, failed: 1, skipped: 0, notRun: 0 },
+      completedItems: [],
+      failedItems: [{
+        operationId: "finder-op-0001",
+        kind: "move_file" as const,
+        sourceRelativePath: "photo.png",
+        destinationRelativePath: "Images/photo.png",
+        failureCode: "collision" as const
+      }],
+      omittedItems: { completed: 0, failed: 0 }
+    };
+
+    expect(createTaskEvent({
+      type: "verification_failed",
+      stage: "file_operation",
+      reason: "Destination already exists.",
+      finderExecutionReport
+    }, "active")).toMatchObject({
+      status: "failed",
+      finderExecutionReport
+    });
+  });
+
   it("adds route-policy metadata for confirmation-gated routes", () => {
     expect(withRouteTaskEventMetadata({
       status: "needs_confirmation",

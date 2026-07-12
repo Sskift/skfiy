@@ -106,14 +106,55 @@ describe("task control contract", () => {
           rootPath: "/tmp/fixture",
           operationCount: 1,
           destructiveOperationCount: 0,
-          createFolders: ["/tmp/fixture/Images"],
+          itemCount: 1,
+          collisionPolicy: "rename",
+          collisionCount: 1,
+          skippedItemCount: 0,
+          replacementCount: 0,
+          createFolders: [],
           moveFiles: [{
+            operationId: "finder-op-0001",
             from: "/tmp/fixture/photo.png",
-            to: "/tmp/fixture/Images/photo.png"
+            requestedTo: "/tmp/fixture/Images/photo.png",
+            to: "/tmp/fixture/Images/photo (1).png",
+            resolution: "rename"
+          }],
+          collisions: [{
+            operationId: "finder-op-0001",
+            from: "/tmp/fixture/photo.png",
+            requestedTo: "/tmp/fixture/Images/photo.png",
+            resolution: "rename",
+            resolvedTo: "/tmp/fixture/Images/photo (1).png",
+            replaceEligible: true
           }]
         }
       }
     }))).toBe(true);
+  });
+
+  it("rejects inconsistent collision counts, policies, and operation bindings", () => {
+    const snapshot = createFinderApprovalSnapshot();
+    expect(isTaskControlSnapshot(snapshot)).toBe(true);
+
+    const wrongCount = structuredClone(snapshot);
+    wrongCount.approval!.finderPlanPreview!.collisionCount = 2;
+    expect(isTaskControlSnapshot(wrongCount)).toBe(false);
+
+    const wrongPolicy = structuredClone(snapshot);
+    wrongPolicy.approval!.finderPlanPreview!.collisionPolicy = "skip";
+    expect(isTaskControlSnapshot(wrongPolicy)).toBe(false);
+
+    const wrongRenameTarget = structuredClone(snapshot);
+    wrongRenameTarget.approval!.finderPlanPreview!.collisions![0].resolvedTo = "/tmp/fixture/Other/photo.png";
+    expect(isTaskControlSnapshot(wrongRenameTarget)).toBe(false);
+
+    const duplicateOperation = structuredClone(snapshot);
+    duplicateOperation.approval!.finderPlanPreview!.operationCount = 2;
+    duplicateOperation.approval!.finderPlanPreview!.itemCount = 2;
+    duplicateOperation.approval!.finderPlanPreview!.moveFiles.push({
+      ...duplicateOperation.approval!.finderPlanPreview!.moveFiles[0]
+    });
+    expect(isTaskControlSnapshot(duplicateOperation)).toBe(false);
   });
 
   it("accepts each canonical terminal outcome", () => {
@@ -297,6 +338,44 @@ function createRecoveryDescriptor(): TaskControlRecoveryDescriptor {
     outcome: "failed",
     failureStage: "verification"
   };
+}
+
+function createFinderApprovalSnapshot(): TaskControlSnapshot {
+  return createSnapshot({
+    plan: { ...createPlan(), route: "finder", appName: "Finder" },
+    phase: "approval",
+    status: "approval_required",
+    approval: {
+      gate: "finder-plan",
+      planId: "plan-1:derived",
+      finderPlanPreview: {
+        rootPath: "/tmp/fixture",
+        operationCount: 1,
+        destructiveOperationCount: 0,
+        itemCount: 1,
+        collisionPolicy: "rename",
+        collisionCount: 1,
+        skippedItemCount: 0,
+        replacementCount: 0,
+        createFolders: [],
+        moveFiles: [{
+          operationId: "finder-op-0001",
+          from: "/tmp/fixture/photo.png",
+          requestedTo: "/tmp/fixture/Images/photo.png",
+          to: "/tmp/fixture/Images/photo (1).png",
+          resolution: "rename"
+        }],
+        collisions: [{
+          operationId: "finder-op-0001",
+          from: "/tmp/fixture/photo.png",
+          requestedTo: "/tmp/fixture/Images/photo.png",
+          resolution: "rename",
+          resolvedTo: "/tmp/fixture/Images/photo (1).png",
+          replaceEligible: true
+        }]
+      }
+    }
+  });
 }
 
 function createPlan(): ComputerUsePlanPreview {

@@ -30,6 +30,7 @@ import {
 } from "./pet-atlas";
 import {
   getFinderPlanPreviewSummaryViewModel,
+  getFinderExecutionReportViewModel,
   getLocalReplayViewModel,
   getPlannerProviderDisplayViewModel,
   getPolicySummary,
@@ -44,6 +45,8 @@ import type {
   BrowserContextSourceSnapshot,
   DesktopSessionDiagnostics,
   FirstRunReadinessSnapshot,
+  FinderCollisionPolicySelectionInput,
+  FinderExecutionReport,
   FinderPlanPreview,
   ObserveAppReplayRecord,
   PermissionSettingsTarget,
@@ -587,13 +590,44 @@ export function FinderPlanPreviewSummary({ preview }: { preview: FinderPlanPrevi
       <strong>Finder plan preview</strong>
       <div className="finder-plan-stats">
         <span>{previewViewModel.operationCount} operations</span>
+        <span>{previewViewModel.itemCount} items</span>
         <span>{previewViewModel.destructiveOperationCount} destructive</span>
         <span>{previewViewModel.moveCount} moves</span>
+        <span>{previewViewModel.collisionCount} collisions</span>
+        <span>{previewViewModel.skippedItemCount} skipped</span>
+        <span>{previewViewModel.replacementCount} replacements</span>
       </div>
       <div className="finder-plan-moves">
         {previewViewModel.moveItems.map((move) => <em key={move.key}>{move.label}</em>)}
       </div>
+      {previewViewModel.collisionItems.length > 0 ? (
+        <div className="finder-plan-collisions" aria-label="Finder collision resolutions">
+          {previewViewModel.collisionItems.map((collision) => (
+            <em key={collision.key}>{collision.label}</em>
+          ))}
+        </div>
+      ) : null}
     </div>
+  );
+}
+
+export function FinderExecutionReportSummary({ report }: { report: FinderExecutionReport }) {
+  const view = getFinderExecutionReportViewModel(report);
+  return (
+    <section className="finder-execution-report" aria-label="Finder execution report">
+      <strong>Finder result</strong>
+      <span>{view.summary}</span>
+      {view.completedItems.length > 0 ? (
+        <div aria-label="Finder completed items">
+          {view.completedItems.map((item) => <em key={item.key}>{item.label}</em>)}
+        </div>
+      ) : null}
+      {view.failedItems.length > 0 ? (
+        <div aria-label="Finder failed items">
+          {view.failedItems.map((item) => <em key={item.key}>{item.label}</em>)}
+        </div>
+      ) : null}
+    </section>
   );
 }
 
@@ -605,6 +639,7 @@ export function TaskControlCard({
   onDeny,
   onOpenReplay,
   onRecover,
+  onSelectFinderCollisionPolicy = () => undefined,
   onStop,
   recoveryFeedback,
   recoveryPreparationPending = false,
@@ -618,6 +653,7 @@ export function TaskControlCard({
   onDeny: (input: TaskApprovalDecisionInput) => void;
   onOpenReplay: () => void;
   onRecover: (descriptor: TaskControlRecoveryDescriptor) => void;
+  onSelectFinderCollisionPolicy?: (input: FinderCollisionPolicySelectionInput) => void;
   onStop: () => void;
   recoveryFeedback?: string;
   recoveryPreparationPending?: boolean;
@@ -631,6 +667,12 @@ export function TaskControlCard({
     executionId: snapshot.executionId,
     planId: snapshot.approval.planId
   } : null;
+  const finderPreviewView = snapshot.approval?.finderPlanPreview
+    ? getFinderPlanPreviewSummaryViewModel(snapshot.approval.finderPlanPreview)
+    : null;
+  const replaceAvailable = snapshot.approval?.finderPlanPreview?.collisions?.every(
+    (collision) => collision.replaceEligible
+  ) ?? false;
 
   return (
     <section
@@ -692,6 +734,43 @@ export function TaskControlCard({
         <FinderPlanPreviewSummary preview={snapshot.approval.finderPlanPreview} />
       ) : null}
 
+      {view.canApprove && approvalInput && finderPreviewView && finderPreviewView.collisionCount > 0 ? (
+        <fieldset
+          className="finder-collision-policy"
+          aria-busy={approvalDecisionPending ? "true" : undefined}
+          disabled={approvalDecisionPending}
+        >
+          <legend>Collision policy</legend>
+          <button
+            type="button"
+            className="finder-collision-cancel"
+            data-finder-collision-cancel="true"
+            onClick={() => onDeny(approvalInput)}
+          >
+            Cancel task
+          </button>
+          {(["skip", "rename", "replace"] as const).map((policy) => (
+            <label key={policy}>
+              <input
+                type="radio"
+                name={`finder-collision-policy-${snapshot.executionId}`}
+                data-finder-collision-policy={policy}
+                checked={finderPreviewView.collisionPolicy === policy}
+                disabled={policy === "replace" && !replaceAvailable}
+                onChange={() => onSelectFinderCollisionPolicy({ ...approvalInput, policy })}
+              />
+              {policy === "skip" ? "Skip existing" : policy === "rename" ? "Keep both (rename)" : "Replace approved files"}
+            </label>
+          ))}
+          {!replaceAvailable ? (
+            <p>Replace is unavailable because one or more destinations are not direct regular files.</p>
+          ) : null}
+          {finderPreviewView.requiresCollisionPolicy ? (
+            <p role="status">Choose skip, rename, replace, or cancel before approval.</p>
+          ) : null}
+        </fieldset>
+      ) : null}
+
       {snapshot.phase === "terminal" ? (
         <div className="task-control-result" aria-label="Task Control completion summary">
           <strong>{view.statusLabel}</strong>
@@ -731,22 +810,24 @@ export function TaskControlCard({
               type="button"
               aria-label="Approve task plan"
               data-task-control-action="approve"
-              disabled={approvalDecisionPending}
+              disabled={approvalDecisionPending || finderPreviewView?.requiresCollisionPolicy}
               onClick={() => onApprove(approvalInput)}
             >
               <Play size={13} aria-hidden="true" />
               <span>Approve</span>
             </button>
-            <button
-              type="button"
-              aria-label="Deny task plan"
-              data-task-control-action="deny"
-              disabled={approvalDecisionPending}
-              onClick={() => onDeny(approvalInput)}
-            >
-              <CirclePause size={13} aria-hidden="true" />
-              <span>Deny</span>
-            </button>
+            {finderPreviewView?.collisionCount ? null : (
+              <button
+                type="button"
+                aria-label="Deny task plan"
+                data-task-control-action="deny"
+                disabled={approvalDecisionPending}
+                onClick={() => onDeny(approvalInput)}
+              >
+                <CirclePause size={13} aria-hidden="true" />
+                <span>Deny</span>
+              </button>
+            )}
           </>
         ) : null}
         {snapshot.replayAvailable ? (
@@ -839,6 +920,9 @@ export function LocalReplayViewer({
           </div>
           <ReplayList title="规划" items={replayViewModel.plannerItems} />
           <ReplayList title="动作" items={replayViewModel.actionItems} />
+          {replayViewModel.finderExecutionReport ? (
+            <FinderExecutionReportSummary report={replayViewModel.finderExecutionReport} />
+          ) : null}
           <ReplayList title="截图" items={replayViewModel.screenshotItems} />
           <ReplayList title="时间线" items={replayViewModel.timelineItems} />
         </>

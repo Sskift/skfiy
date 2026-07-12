@@ -16,6 +16,11 @@ import {
   isTaskControlSnapshot,
   type TaskControlSnapshot
 } from "../shared/task-control.js";
+import {
+  cloneFinderExecutionReport,
+  isFinderExecutionReport,
+  type FinderExecutionReport
+} from "../shared/finder-execution-report.js";
 
 export const RUNTIME_SNAPSHOT_SCHEMA_VERSION = 1;
 export const RUNTIME_TURN_MARKER_SCHEMA_VERSION = 1;
@@ -85,6 +90,7 @@ export interface RuntimeSnapshotCurrentTurnInput {
   routeOutcome?: RouteOutcome;
   stopTurnBehavior?: RuntimeSnapshotStopTurnBehaviorInput;
   taskControl?: TaskControlSnapshot;
+  finderExecutionReport?: FinderExecutionReport;
 }
 
 export interface RuntimeSnapshotStopTurnBehaviorInput {
@@ -168,6 +174,9 @@ export function createRuntimeSnapshotFromReplay({
       ...(event.routeReason ? { routeReason: sanitizeRuntimeSnapshotText(event.routeReason) } : {}),
       ...(event.denialKind ? { denialKind: sanitizeRuntimeSnapshotText(event.denialKind) } : {}),
       ...(event.policyKind ? { policyKind: sanitizeRuntimeSnapshotText(event.policyKind) } : {}),
+      ...(event.finderExecutionReport ? {
+        finderExecutionReport: cloneFinderExecutionReport(event.finderExecutionReport)
+      } : {}),
       ...readRuntimeStopTurnBehaviorField(event.stopTurnBehavior),
       ...readRuntimeTaskControlField(event.taskControl)
     }));
@@ -186,6 +195,8 @@ export function createRuntimeSnapshotFromReplay({
   const latestTaskControl = summarizeRuntimeTaskControl(
     currentTurn?.taskControl ?? readLatestReplayTaskControl(replay)
   );
+  const latestFinderExecutionReport = currentTurn?.finderExecutionReport
+    ?? readLatestFinderExecutionReport(replay);
   const approvalRequired = isApprovalPendingState(state);
   const approvalWasRequired = replay.transcript.approvalRequired
     || approvalRequired
@@ -218,6 +229,9 @@ export function createRuntimeSnapshotFromReplay({
       ...(latestScreenshot ? { latestScreenshot } : {}),
       ...(latestToolCall ? createLatestToolCurrentTurnFields(latestToolCall) : {}),
       ...(latestTaskControl ? { taskControl: latestTaskControl } : {}),
+      ...(latestFinderExecutionReport ? {
+        finderExecutionReport: cloneFinderExecutionReport(latestFinderExecutionReport)
+      } : {}),
       source: "runtime-snapshot"
     },
     currentTurn
@@ -236,6 +250,9 @@ export function createRuntimeSnapshotFromReplay({
     verifications: verificationSummaries,
     timelineTail,
     ...(latestTaskControl ? { latestTaskControl } : {}),
+    ...(latestFinderExecutionReport ? {
+      latestFinderExecutionReport: cloneFinderExecutionReport(latestFinderExecutionReport)
+    } : {}),
     source: "runtime-snapshot"
   };
 
@@ -335,10 +352,28 @@ export function readRuntimeSnapshotPanels({
       return createMissingRuntimePanels("Runtime snapshot is not a valid skfiy snapshot.", snapshotPath);
     }
 
+    const {
+      finderExecutionReport: currentFinderExecutionReport,
+      ...currentTurnWithoutFinderReport
+    } = currentTurn;
+    const {
+      latestFinderExecutionReport,
+      ...replayWithoutFinderReport
+    } = replay;
     return {
-      currentTurn: { ...currentTurn },
+      currentTurn: {
+        ...currentTurnWithoutFinderReport,
+        ...(isFinderExecutionReport(currentFinderExecutionReport) ? {
+          finderExecutionReport: cloneFinderExecutionReport(currentFinderExecutionReport)
+        } : {})
+      },
       ...(routeOutcome ? { routeOutcome } : {}),
-      replay: { ...replay }
+      replay: {
+        ...replayWithoutFinderReport,
+        ...(isFinderExecutionReport(latestFinderExecutionReport) ? {
+          latestFinderExecutionReport: cloneFinderExecutionReport(latestFinderExecutionReport)
+        } : {})
+      }
     };
   } catch (error) {
     return createMissingRuntimePanels(
@@ -469,6 +504,9 @@ function createRuntimeCurrentTurnPanel(
     ...readRuntimeCurrentTurnRouteMetadata(currentTurn),
     ...readRuntimeStopTurnBehaviorField(currentTurn?.stopTurnBehavior),
     ...readRuntimeTaskControlField(currentTurn?.taskControl),
+    ...(currentTurn?.finderExecutionReport ? {
+      finderExecutionReport: cloneFinderExecutionReport(currentTurn.finderExecutionReport)
+    } : {}),
     approvalRequired,
     approvalWasRequired: approvalRequired,
     approvalState: approvalRequired ? "required" : "not-required",
@@ -505,6 +543,9 @@ function mergeRuntimeCurrentTurnPanel(
     ...readRuntimeCurrentTurnRouteMetadata(currentTurn),
     ...readRuntimeStopTurnBehaviorField(currentTurn.stopTurnBehavior),
     ...readRuntimeTaskControlField(currentTurn.taskControl),
+    ...(currentTurn.finderExecutionReport ? {
+      finderExecutionReport: cloneFinderExecutionReport(currentTurn.finderExecutionReport)
+    } : {}),
     ...(message ? { latestMessage: message } : {}),
     approvalRequired,
     approvalWasRequired,
@@ -581,6 +622,20 @@ function readLatestReplayTaskControl(replay: TurnReplay): TaskControlSnapshot | 
   return undefined;
 }
 
+function readLatestFinderExecutionReport(replay: TurnReplay): FinderExecutionReport | undefined {
+  for (let index = replay.transcript.actions.length - 1; index >= 0; index -= 1) {
+    const action = replay.transcript.actions[index];
+    if (action?.type === "tool_result" && action.finderExecutionReport) {
+      return action.finderExecutionReport;
+    }
+  }
+  for (let index = replay.timeline.length - 1; index >= 0; index -= 1) {
+    const report = replay.timeline[index]?.finderExecutionReport;
+    if (report) return report;
+  }
+  return undefined;
+}
+
 function readRuntimeTaskControlField(
   taskControl: TaskControlSnapshot | undefined
 ): Record<string, Record<string, unknown>> {
@@ -614,8 +669,7 @@ function summarizeRuntimeTaskControl(
 }
 
 function sanitizeRuntimeTaskControlText(value: string): string {
-  return sanitizeRuntimeSnapshotText(value)
-    .replace(/(?:file:\/\/)?(?:\/Users\/|\/tmp\/|\/private\/tmp\/|\/var\/|\/repo\/)[^\s"')]+/gu, "[path]");
+  return sanitizeRuntimeSnapshotText(value);
 }
 
 function summarizeScreenshot(screenshot: TurnTranscriptScreenshot): Record<string, unknown> {
@@ -663,7 +717,10 @@ function summarizeAction(action: TurnTranscriptAction): Record<string, unknown> 
         ...(action.evidenceSummary
           ? { evidenceSummary: sanitizeRuntimeSnapshotText(action.evidenceSummary) }
           : {}),
-        artifactCount: action.artifactCount
+        artifactCount: action.artifactCount,
+        ...(action.finderExecutionReport ? {
+          finderExecutionReport: cloneFinderExecutionReport(action.finderExecutionReport)
+        } : {})
       };
     case "plan":
       return {
@@ -703,7 +760,16 @@ function summarizeAction(action: TurnTranscriptAction): Record<string, unknown> 
         operationCount: action.operationCount,
         destructiveOperationCount: action.destructiveOperationCount,
         createFolderCount: action.createFolderCount,
-        moveFileCount: action.moveFileCount
+        moveFileCount: action.moveFileCount,
+        ...(action.itemCount !== undefined ? { itemCount: action.itemCount } : {}),
+        ...(action.collisionPolicy ? { collisionPolicy: action.collisionPolicy } : {}),
+        ...(action.collisionCount !== undefined ? { collisionCount: action.collisionCount } : {}),
+        ...(action.skippedItemCount !== undefined ? {
+          skippedItemCount: action.skippedItemCount
+        } : {}),
+        ...(action.replacementCount !== undefined ? {
+          replacementCount: action.replacementCount
+        } : {})
       };
     case "confirm_finder_plan":
       return {
@@ -827,7 +893,8 @@ function readLatestTimelineCurrentTurnFields(
 function sanitizeRuntimeSnapshotText(value: string): string {
   const redacted = value
     .replace(/\b(token|password|secret|api[_-]?key)=([^\s&]+)/gi, "$1=[redacted]")
-    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/g, "Bearer [redacted]");
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/g, "Bearer [redacted]")
+    .replace(/(?:file:\/\/)?\/(?:Users|tmp|private\/tmp|var|repo)(?:\/[^\s"'`<>)]*)?/gu, "[path]");
 
   return redacted.length > MAX_RUNTIME_SNAPSHOT_TEXT_LENGTH
     ? `${redacted.slice(0, MAX_RUNTIME_SNAPSHOT_TEXT_LENGTH - 1)}...`

@@ -4,6 +4,10 @@ import type {
   AssistantComputerUseToolResult
 } from "./assistant-computer-use-executor.js";
 import type { ComputerUseTaskEvent } from "./task-event-view.js";
+import {
+  cloneFinderExecutionReport,
+  type FinderExecutionReport
+} from "../shared/finder-execution-report.js";
 
 export function isSameComputerUseToolIdentity(
   left: AssistantComputerUseToolIdentity | null,
@@ -24,22 +28,38 @@ export function createToolResultFromTaskEvent(event: ComputerUseTaskEvent): Assi
   }
 
   if (event.type === "completed") {
+    const finderExecutionReport = "finderExecutionReport" in event
+      ? event.finderExecutionReport
+      : undefined;
     return {
       status: "completed",
-      summary: event.summary,
+      summary: finderExecutionReport
+        ? formatFinderExecutionReportSummary(finderExecutionReport)
+        : event.summary,
       evidence: {
         summary: "Computer Use route completed with replayed orchestration events."
-      }
+      },
+      ...(finderExecutionReport ? {
+        finderExecutionReport: cloneFinderExecutionReport(finderExecutionReport)
+      } : {})
     };
   }
 
   if (event.type === "verification_failed") {
+    const finderExecutionReport = "finderExecutionReport" in event
+      ? event.finderExecutionReport
+      : undefined;
     return {
       status: "failed",
-      summary: event.reason ?? "Computer Use action verification needs review.",
+      summary: finderExecutionReport
+        ? formatFinderExecutionReportSummary(finderExecutionReport)
+        : event.reason ?? "Computer Use action verification needs review.",
       evidence: {
         summary: `Computer Use route stopped during ${event.stage} verification.`
-      }
+      },
+      ...(finderExecutionReport ? {
+        finderExecutionReport: cloneFinderExecutionReport(finderExecutionReport)
+      } : {})
     };
   }
 
@@ -56,6 +76,16 @@ export function createToolResultFromTaskEvent(event: ComputerUseTaskEvent): Assi
   }
 
   return undefined;
+}
+
+export function formatFinderExecutionReportSummary(report: FinderExecutionReport): string {
+  const { completed, failed, notRun, planned, skipped } = report.counts;
+  const label = report.outcome === "completed"
+    ? "Finder plan completed"
+    : report.outcome === "partial"
+      ? "Finder plan partially completed"
+      : "Finder plan failed";
+  return `${label}: ${completed} completed, ${failed} failed, ${skipped} skipped, ${notRun} not run (${planned} planned).`;
 }
 
 export function createToolResult(
