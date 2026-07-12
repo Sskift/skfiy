@@ -314,9 +314,11 @@ Acceptance:
 ### 2.3 Finder Workflows
 
 Status: in progress. No-prompt live Automation readiness, exact read-only plan
-preparation, exact approval preview, and the pre-execution plan recheck are
-implemented. Collision choices, partial-result reporting, drag safety, and
-packaged Finder acceptance remain.
+preparation, exact approval preview and recheck, approval-bound collision
+choices, full source/destination identity checks, drag safety, bounded partial
+result reporting, and post-operation verification are implemented. Broader
+file-operation coverage, cleanup- and cancellation-result finalization, an
+atomic no-replace move primitive, and packaged Finder acceptance remain.
 
 Features:
 
@@ -635,7 +637,10 @@ Unless a product blocker changes priority, execute feature cuts in this order:
    typed recovery preparation complete; stage-only recovery dispatch and
    packaged UI acceptance pending:** Compact Computer Use plan preview with
    unified approval, stop, completion, and replay states.
-5. Finder preview, collision policy, partial-result reporting, and verification.
+5. **In progress; exact preview/recheck, approval-bound collision policy,
+   identity verification, drag safety, and bounded partial-result reporting
+   complete; broader operations, cleanup/cancellation finalization, atomic
+   no-replace move, and packaged acceptance pending:** Finder workflow completion.
 6. Browser multi-step action recovery and sensitive-submit confirmation.
 7. Memory control center for inspect, approve, edit, forget, export, and reset.
 8. Automation definition and monitor lifecycle controls in pet and Dashboard.
