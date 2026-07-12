@@ -46,6 +46,24 @@ describe("createFinderOrganizationPlan", () => {
     expect(plan.operations.map((operation) => operation.type)).not.toContain("delete");
   });
 
+  it("does not claim it will create an existing destination folder", () => {
+    const plan = createFinderOrganizationPlan({
+      rootPath: "/tmp/skfiy-demo",
+      entries: [
+        { name: "Images", kind: "directory" },
+        { name: "photo.png", kind: "file" }
+      ]
+    });
+
+    expect(plan.operations).toEqual([
+      {
+        type: "move_file",
+        from: "/tmp/skfiy-demo/photo.png",
+        to: "/tmp/skfiy-demo/Images/photo.png"
+      }
+    ]);
+  });
+
   it("rejects entries that escape the test folder", () => {
     expect(() => createFinderOrganizationPlan({
       rootPath: "/tmp/skfiy-demo",

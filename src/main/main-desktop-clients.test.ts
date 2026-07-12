@@ -61,8 +61,15 @@ describe("main desktop client adapters", () => {
   });
 
   it("adapts the desktop helper to Finder and Chrome task clients", async () => {
+    const desktopSessionStatus = {
+      consoleUser: "tester",
+      sessionOnConsole: true,
+      screenLocked: false,
+      displayAsleep: false
+    };
     const helper = {
       executeAction: vi.fn(async () => ({ ok: true })),
+      getDesktopSessionStatus: vi.fn(async () => desktopSessionStatus),
       getFinderSelection: vi.fn(async () => ({
         source: "finder-applescript" as const,
         selection: []
@@ -79,6 +86,8 @@ describe("main desktop client adapters", () => {
 
     expect(finderClient.getFinderSelection).toBeDefined();
     expect(finderClient.getFinderItemLayout).toBeDefined();
+    expect(finderClient.getDesktopSessionStatus).toBeDefined();
+    await expect(finderClient.getDesktopSessionStatus!()).resolves.toBe(desktopSessionStatus);
     await expect(finderClient.getFinderSelection!()).resolves.toEqual({
       source: "finder-applescript",
       selection: []

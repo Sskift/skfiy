@@ -6,7 +6,8 @@ import { runFinderOrganizationTask, type FinderPlanPreview } from "./finder-task
 import type {
   DesktopActionResult,
   DesktopExecutableAction,
-  DesktopSessionStatus
+  DesktopSessionStatus,
+  FinderItemLayoutResult
 } from "../computer-use/types";
 
 async function collectEvents(task: AsyncGenerator<{ type: string }>) {
@@ -26,6 +27,35 @@ async function createFixture() {
   await writeFile(path.join(rootPath, "script.ts"), "code");
 
   return rootPath;
+}
+
+function createFinderItemLayout(
+  rootPath: string,
+  includeTarget: boolean
+): FinderItemLayoutResult {
+  return {
+    source: "finder-applescript-layout",
+    frontmostBundleId: "com.apple.finder",
+    folderPath: rootPath,
+    items: [
+      {
+        path: path.join(rootPath, "photo.png"),
+        name: "photo.png",
+        kind: "file",
+        center: { x: 160, y: 220 },
+        bounds: { x: 128, y: 188, width: 64, height: 64 }
+      },
+      ...(includeTarget
+        ? [{
+            path: path.join(rootPath, "Images"),
+            name: "Images",
+            kind: "directory" as const,
+            center: { x: 360, y: 220 },
+            bounds: { x: 328, y: 188, width: 64, height: 64 }
+          }]
+        : [])
+    ]
+  };
 }
 
 describe("runFinderOrganizationTask", () => {
@@ -932,6 +962,24 @@ describe("runFinderOrganizationTask", () => {
       },
       async getFinderItemLayout(folderPath: string, itemNames: readonly string[]) {
         layoutRequests.push({ folderPath, itemNames: [...itemNames] });
+        if (itemNames.length === 1) {
+          await expect(stat(path.join(rootPath, "Images"))).rejects.toThrow();
+          return {
+            source: "finder-applescript-layout" as const,
+            frontmostBundleId: "com.apple.finder",
+            folderPath,
+            items: [
+              {
+                path: path.join(rootPath, "photo.png"),
+                name: "photo.png",
+                kind: "file" as const,
+                center: { x: 160, y: 220 },
+                bounds: { x: 128, y: 188, width: 64, height: 64 }
+              }
+            ]
+          };
+        }
+
         await expect(stat(path.join(rootPath, "Images"))).resolves.toMatchObject({
           isDirectory: expect.any(Function)
         });
@@ -970,6 +1018,7 @@ describe("runFinderOrganizationTask", () => {
       );
 
       expect(layoutRequests).toEqual([
+        { folderPath: rootPath, itemNames: ["photo.png"] },
         { folderPath: rootPath, itemNames: ["photo.png", "Images"] }
       ]);
       expect(actions).toContainEqual({
@@ -1029,6 +1078,7 @@ describe("runFinderOrganizationTask", () => {
         };
       },
       async getFinderItemLayout() {
+        await expect(stat(path.join(rootPath, "Images"))).rejects.toThrow();
         throw new Error("Automation permission is required to read Finder item layout.");
       }
     };
@@ -1058,7 +1108,7 @@ describe("runFinderOrganizationTask", () => {
     }
   });
 
-  it("records a permission-blocked Finder drag probe without skipping safe organization", async () => {
+  it("stops a permission-blocked Finder drag probe without mutating the fixture", async () => {
     const rootPath = await createFixture();
     const desktopClient = {
       async executeAction(action: DesktopExecutableAction): Promise<DesktopActionResult> {
@@ -1110,11 +1160,370 @@ describe("runFinderOrganizationTask", () => {
         reason: "Accessibility permission is required for skfiy."
       });
       expect(events.at(-1)).toMatchObject({
-        type: "completed",
-        summary: "Finder test folder organized."
+        type: "verification_failed",
+        stage: "drag"
       });
-      await expect(readFile(path.join(rootPath, "Images", "photo.png"), "utf8"))
+      expect(events.map((event) => event.type)).not.toContain("completed");
+      await expect(readFile(path.join(rootPath, "photo.png"), "utf8"))
         .resolves.toBe("image");
+      expect(await readdir(rootPath)).toEqual(["notes.pdf", "photo.png", "script.ts"]);
+    } finally {
+      await rm(rootPath, { recursive: true, force: true });
+    }
+  });
+
+  it("never removes a pre-existing item drag/drop target folder after layout failure", async () => {
+    const rootPath = await createFixture();
+    await mkdir(path.join(rootPath, "Images"));
+    const desktopClient = {
+      async executeAction(action: DesktopExecutableAction): Promise<DesktopActionResult> {
+        if (action.type === "observe_app") {
+          return {
+            bundleId: "com.apple.finder",
+            isRunning: true,
+            isActive: true,
+            screenshotPath: action.screenshotOutputPath,
+            frontmostBundleId: "com.apple.finder",
+            accessibilityTrusted: true,
+            windows: [
+              {
+                title: path.basename(rootPath),
+                layer: 0,
+                bounds: { x: 100, y: 120, width: 640, height: 480 }
+              }
+            ]
+          };
+        }
+        return { ok: true };
+      },
+      async getFinderSelection() {
+        return {
+          source: "finder-applescript" as const,
+          frontmostBundleId: "com.apple.finder",
+          targetPath: rootPath,
+          selection: []
+        };
+      },
+      async getFinderItemLayout(folderPath: string, itemNames: readonly string[]) {
+        if (itemNames.length === 1) {
+          return {
+            source: "finder-applescript-layout" as const,
+            frontmostBundleId: "com.apple.finder",
+            folderPath,
+            items: [
+              {
+                path: path.join(rootPath, "photo.png"),
+                name: "photo.png",
+                kind: "file" as const,
+                center: { x: 160, y: 220 },
+                bounds: { x: 128, y: 188, width: 64, height: 64 }
+              }
+            ]
+          };
+        }
+        throw new Error("Finder target layout changed before drag.");
+      }
+    };
+
+    try {
+      const events = await collectEvents(
+        runFinderOrganizationTask(`拖放 Finder 测试文件夹 ${rootPath}`, {
+          approved: true,
+          desktopClient
+        })
+      );
+
+      expect(events.at(-1)).toMatchObject({
+        type: "verification_failed",
+        stage: "layout",
+        reason: "Finder target layout changed before drag."
+      });
+      await expect(stat(path.join(rootPath, "Images"))).resolves.toMatchObject({
+        isDirectory: expect.any(Function)
+      });
+      await expect(readFile(path.join(rootPath, "photo.png"), "utf8")).resolves.toBe("image");
+    } finally {
+      await rm(rootPath, { recursive: true, force: true });
+    }
+  });
+
+  it("fails closed when Finder selection observation throws", async () => {
+    const rootPath = await createFixture();
+    let dragCalls = 0;
+    const desktopClient = {
+      async executeAction(action: DesktopExecutableAction): Promise<DesktopActionResult> {
+        if (action.type === "observe_app") {
+          return {
+            bundleId: "com.apple.finder",
+            isRunning: true,
+            isActive: true,
+            screenshotPath: action.screenshotOutputPath,
+            frontmostBundleId: "com.apple.finder",
+            accessibilityTrusted: true,
+            windows: []
+          };
+        }
+        if (action.type === "drag") dragCalls += 1;
+        return { ok: true };
+      },
+      async getFinderSelection(): Promise<never> {
+        throw new Error("Finder selection became unavailable.");
+      },
+      async getFinderItemLayout() {
+        return createFinderItemLayout(rootPath, true);
+      }
+    };
+
+    try {
+      const events = await collectEvents(
+        runFinderOrganizationTask(`拖放 Finder 测试文件夹 ${rootPath}`, {
+          approved: true,
+          desktopClient
+        })
+      );
+
+      expect(events.at(-1)).toEqual({
+        type: "verification_failed",
+        stage: "selection",
+        reason: "Finder selection became unavailable."
+      });
+      expect(dragCalls).toBe(0);
+      expect(events.map((event) => event.type)).not.toContain("completed");
+      expect(await readdir(rootPath)).toEqual(["notes.pdf", "photo.png", "script.ts"]);
+    } finally {
+      await rm(rootPath, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["folder", "bundle", "source_path", "target_path"] as const)(
+    "rejects an item layout with a mismatched %s binding before dragging",
+    async (mismatch) => {
+      const rootPath = await createFixture();
+      let dragCalls = 0;
+      const desktopClient = {
+        async executeAction(action: DesktopExecutableAction): Promise<DesktopActionResult> {
+          if (action.type === "observe_app") {
+            return {
+              bundleId: "com.apple.finder",
+              isRunning: true,
+              isActive: true,
+              screenshotPath: action.screenshotOutputPath,
+              frontmostBundleId: "com.apple.finder",
+              accessibilityTrusted: true,
+              windows: []
+            };
+          }
+          if (action.type === "drag") dragCalls += 1;
+          return { ok: true };
+        },
+        async getFinderSelection() {
+          return {
+            source: "finder-applescript" as const,
+            frontmostBundleId: "com.apple.finder",
+            targetPath: rootPath,
+            selection: []
+          };
+        },
+        async getFinderItemLayout(_folderPath: string, itemNames: readonly string[]) {
+          const layout = createFinderItemLayout(rootPath, itemNames.length > 1);
+          if (itemNames.length === 1) return layout;
+
+          if (mismatch === "folder") layout.folderPath = path.join(rootPath, "Other");
+          if (mismatch === "bundle") layout.frontmostBundleId = "com.google.Chrome";
+          if (mismatch === "source_path") {
+            layout.items[0] = { ...layout.items[0], path: path.join(rootPath, "notes.pdf") };
+          }
+          if (mismatch === "target_path") {
+            layout.items[1] = { ...layout.items[1], path: path.join(rootPath, "Documents") };
+          }
+          return layout;
+        }
+      };
+
+      try {
+        const events = await collectEvents(
+          runFinderOrganizationTask(`拖放 Finder 测试文件夹 ${rootPath}`, {
+            approved: true,
+            desktopClient
+          })
+        );
+
+        expect(events.at(-1)).toMatchObject({
+          type: "verification_failed",
+          stage: "layout"
+        });
+        expect(dragCalls).toBe(0);
+        expect(events.map((event) => event.type)).not.toContain("completed");
+        await expect(stat(path.join(rootPath, "Images"))).rejects.toThrow();
+        await expect(readFile(path.join(rootPath, "photo.png"), "utf8")).resolves.toBe("image");
+      } finally {
+        await rm(rootPath, { recursive: true, force: true });
+      }
+    }
+  );
+
+  it("does not create a target folder after cancellation during source layout", async () => {
+    const rootPath = await createFixture();
+    const controller = new AbortController();
+    let dragCalls = 0;
+    const desktopClient = {
+      async executeAction(action: DesktopExecutableAction): Promise<DesktopActionResult> {
+        if (action.type === "observe_app") {
+          return {
+            bundleId: "com.apple.finder",
+            isRunning: true,
+            isActive: true,
+            screenshotPath: action.screenshotOutputPath,
+            frontmostBundleId: "com.apple.finder",
+            accessibilityTrusted: true,
+            windows: []
+          };
+        }
+        if (action.type === "drag") dragCalls += 1;
+        return { ok: true };
+      },
+      async getFinderSelection() {
+        return {
+          source: "finder-applescript" as const,
+          frontmostBundleId: "com.apple.finder",
+          targetPath: rootPath,
+          selection: []
+        };
+      },
+      async getFinderItemLayout() {
+        controller.abort();
+        return createFinderItemLayout(rootPath, false);
+      }
+    };
+
+    try {
+      const events = await collectEvents(
+        runFinderOrganizationTask(`拖放 Finder 测试文件夹 ${rootPath}`, {
+          approved: true,
+          desktopClient,
+          signal: controller.signal
+        })
+      );
+
+      expect(dragCalls).toBe(0);
+      expect(events.map((event) => event.type)).not.toContain("completed");
+      await expect(stat(path.join(rootPath, "Images"))).rejects.toThrow();
+      await expect(readFile(path.join(rootPath, "photo.png"), "utf8")).resolves.toBe("image");
+    } finally {
+      await rm(rootPath, { recursive: true, force: true });
+    }
+  });
+
+  it("cleans up its target folder after cancellation during target layout", async () => {
+    const rootPath = await createFixture();
+    const controller = new AbortController();
+    let dragCalls = 0;
+    const desktopClient = {
+      async executeAction(action: DesktopExecutableAction): Promise<DesktopActionResult> {
+        if (action.type === "observe_app") {
+          return {
+            bundleId: "com.apple.finder",
+            isRunning: true,
+            isActive: true,
+            screenshotPath: action.screenshotOutputPath,
+            frontmostBundleId: "com.apple.finder",
+            accessibilityTrusted: true,
+            windows: []
+          };
+        }
+        if (action.type === "drag") dragCalls += 1;
+        return { ok: true };
+      },
+      async getFinderSelection() {
+        return {
+          source: "finder-applescript" as const,
+          frontmostBundleId: "com.apple.finder",
+          targetPath: rootPath,
+          selection: []
+        };
+      },
+      async getFinderItemLayout(_folderPath: string, itemNames: readonly string[]) {
+        if (itemNames.length > 1) {
+          await expect(stat(path.join(rootPath, "Images"))).resolves.toMatchObject({
+            isDirectory: expect.any(Function)
+          });
+          controller.abort();
+        }
+        return createFinderItemLayout(rootPath, itemNames.length > 1);
+      }
+    };
+
+    try {
+      const events = await collectEvents(
+        runFinderOrganizationTask(`拖放 Finder 测试文件夹 ${rootPath}`, {
+          approved: true,
+          desktopClient,
+          signal: controller.signal
+        })
+      );
+
+      expect(dragCalls).toBe(0);
+      expect(events.map((event) => event.type)).not.toContain("completed");
+      await expect(stat(path.join(rootPath, "Images"))).rejects.toThrow();
+      await expect(readFile(path.join(rootPath, "photo.png"), "utf8")).resolves.toBe("image");
+    } finally {
+      await rm(rootPath, { recursive: true, force: true });
+    }
+  });
+
+  it("reports partial state when drag creates the wrong destination file", async () => {
+    const rootPath = await createFixture();
+    const desktopClient = {
+      async executeAction(action: DesktopExecutableAction): Promise<DesktopActionResult> {
+        if (action.type === "observe_app") {
+          return {
+            bundleId: "com.apple.finder",
+            isRunning: true,
+            isActive: true,
+            screenshotPath: action.screenshotOutputPath,
+            frontmostBundleId: "com.apple.finder",
+            accessibilityTrusted: true,
+            windows: []
+          };
+        }
+        if (action.type === "drag") {
+          await writeFile(path.join(rootPath, "Images", "photo.png"), "replacement");
+          await rm(path.join(rootPath, "photo.png"));
+        }
+        return { ok: true };
+      },
+      async getFinderSelection() {
+        return {
+          source: "finder-applescript" as const,
+          frontmostBundleId: "com.apple.finder",
+          targetPath: rootPath,
+          selection: []
+        };
+      },
+      async getFinderItemLayout(_folderPath: string, itemNames: readonly string[]) {
+        return createFinderItemLayout(rootPath, itemNames.length > 1);
+      }
+    };
+
+    try {
+      const events = await collectEvents(
+        runFinderOrganizationTask(`拖放 Finder 测试文件夹 ${rootPath}`, {
+          approved: true,
+          desktopClient
+        })
+      );
+
+      expect(events.at(-1)).toMatchObject({
+        type: "verification_failed",
+        stage: "after",
+        reason: expect.stringContaining("destination is not the approved source file")
+      });
+      expect(events.at(-1)).toMatchObject({
+        reason: expect.stringContaining("review partial state")
+      });
+      expect(events.map((event) => event.type)).not.toContain("completed");
+      await expect(readFile(path.join(rootPath, "Images", "photo.png"), "utf8"))
+        .resolves.toBe("replacement");
     } finally {
       await rm(rootPath, { recursive: true, force: true });
     }

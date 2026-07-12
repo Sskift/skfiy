@@ -183,6 +183,40 @@ describe("Task Control main-process wiring", () => {
     expect(continuation.indexOf("readComputerUseExecutionReadiness({"))
       .toBeLessThan(continuation.indexOf("requireComputerUseApproval({"));
   });
+
+  it("stops every task adapter consumer after dispatching its first terminal result", () => {
+    const source = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
+    const dispatch = sliceSource(
+      source,
+      "function dispatchComputerUseTaskEvent({",
+      "function requireComputerUseApproval({"
+    );
+    const continuation = sliceSource(
+      source,
+      "async function continueComputerUseTask({",
+      "async function runTmuxSupervisionCommandTask("
+    );
+    const finder = sliceSource(
+      continuation,
+      'if (route.kind === "finder") {',
+      'if (route.kind === "chrome") {'
+    );
+    const tmux = sliceSource(
+      source,
+      "async function runTmuxSupervisionCommandTask(",
+      "async function runCommandTask("
+    );
+
+    expect(dispatch).toContain("}): boolean {");
+    expect(dispatch).toContain("if (dispatch.toolResult) {");
+    expect(dispatch).toContain("return true;");
+    expect(dispatch.trimEnd().endsWith("return false;\n}")).toBe(true);
+    expect(continuation.match(/const terminal = dispatchComputerUseTaskEvent\(\{/g)).toHaveLength(3);
+    expect(continuation.match(/if \(terminal\) \{\s+return;\s+\}/g)).toHaveLength(3);
+    expect(tmux.match(/const terminal = dispatchComputerUseTaskEvent\(\{/g)).toHaveLength(1);
+    expect(tmux.match(/if \(terminal\) \{\s+return;\s+\}/g)).toHaveLength(1);
+    expect(finder).toContain("signal: controller.signal");
+  });
 });
 
 function sliceSource(source: string, startNeedle: string, endNeedle: string): string {

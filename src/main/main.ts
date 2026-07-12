@@ -980,7 +980,7 @@ function dispatchComputerUseTaskEvent({
   taskEvent: ComputerUseTaskEvent;
   toolIdentity: AssistantComputerUseToolIdentity;
   window: BrowserWindow | null;
-}): void {
+}): boolean {
   const taskControl = readTaskControlForTool(toolIdentity);
   const dispatch = createComputerUseTaskEventDispatch({
     actionApproved,
@@ -1037,7 +1037,7 @@ function dispatchComputerUseTaskEvent({
       approvalContext,
       failureStage
     );
-    return;
+    return true;
   }
 
   emitTaskControlEventForTool(
@@ -1048,6 +1048,7 @@ function dispatchComputerUseTaskEvent({
     approvalContext,
     failureStage
   );
+  return false;
 }
 
 function requireComputerUseApproval({
@@ -1620,14 +1621,15 @@ async function continueComputerUseTask({
         planApproved: effectiveFinderPlanApproved,
         approvedPlanPreview: preparedFinderPlanPreview,
         desktopClient,
-        createScreenshotPath: () => createScreenshotPath("finder-before")
+        createScreenshotPath: () => createScreenshotPath("finder-before"),
+        signal: controller.signal
       })) {
         if (controller.signal.aborted || taskId !== currentTaskId) {
           return;
         }
 
         turnReplayStore.recordComputerUseEvent(taskEvent);
-        dispatchComputerUseTaskEvent({
+        const terminal = dispatchComputerUseTaskEvent({
           actionApproved,
           command,
           finderPlanApproved: effectiveFinderPlanApproved,
@@ -1637,6 +1639,9 @@ async function continueComputerUseTask({
           toolIdentity,
           window
         });
+        if (terminal) {
+          return;
+        }
       }
       return;
     }
@@ -1658,7 +1663,7 @@ async function continueComputerUseTask({
         }
 
         turnReplayStore.recordComputerUseEvent(taskEvent);
-        dispatchComputerUseTaskEvent({
+        const terminal = dispatchComputerUseTaskEvent({
           actionApproved,
           command,
           finderPlanApproved,
@@ -1668,6 +1673,9 @@ async function continueComputerUseTask({
           toolIdentity,
           window
         });
+        if (terminal) {
+          return;
+        }
       }
       return;
     }
@@ -1685,7 +1693,7 @@ async function continueComputerUseTask({
       }
 
       turnReplayStore.recordComputerUseEvent(taskEvent);
-      dispatchComputerUseTaskEvent({
+      const terminal = dispatchComputerUseTaskEvent({
         actionApproved,
         command,
         finderPlanApproved,
@@ -1695,6 +1703,9 @@ async function continueComputerUseTask({
         toolIdentity,
         window
       });
+      if (terminal) {
+        return;
+      }
     }
   } catch (error) {
     if (controller.signal.aborted || taskId !== currentTaskId) {
@@ -1747,7 +1758,7 @@ async function runTmuxSupervisionCommandTask(
       if (replayEvent) {
         turnReplayStore.recordComputerUseEvent(replayEvent);
       }
-      dispatchComputerUseTaskEvent({
+      const terminal = dispatchComputerUseTaskEvent({
         actionApproved,
         command,
         finderPlanApproved: false,
@@ -1757,6 +1768,9 @@ async function runTmuxSupervisionCommandTask(
         toolIdentity,
         window
       });
+      if (terminal) {
+        return;
+      }
     }
   } catch (error) {
     if (controller.signal.aborted || taskId !== currentTaskId) {

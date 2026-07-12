@@ -22,6 +22,7 @@ export function createGhosttyDesktopClient(helper: DesktopHelperClient): Desktop
 export function createFinderDesktopClient(helper: DesktopHelperClient): FinderDesktopClient {
   return {
     executeAction: async (action) => helper.executeAction(action),
+    getDesktopSessionStatus: async () => helper.getDesktopSessionStatus(),
     getFinderSelection: async () => helper.getFinderSelection(),
     getFinderItemLayout: async (folderPath, itemNames) =>
       helper.getFinderItemLayout(folderPath, itemNames)

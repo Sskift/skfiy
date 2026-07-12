@@ -49,7 +49,14 @@ export function createFinderOrganizationPlan(
 ): FinderOrganizationPlan {
   const rootPath = path.resolve(request.rootPath);
   const operations: FinderOrganizationOperation[] = [];
-  const createdFolders = new Set<string>();
+  const createdFolders = new Set(
+    request.entries
+      .filter((entry) => entry.kind === "directory")
+      .map((entry) => {
+        assertSafeEntryName(entry.name);
+        return path.join(rootPath, entry.name);
+      })
+  );
 
   for (const entry of request.entries) {
     if (entry.kind !== "file") {
