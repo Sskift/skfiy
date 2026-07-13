@@ -71,7 +71,7 @@ describe("preload Browser Context source contract", () => {
       },
       preview: {
         categories: ["title", "visible_text"],
-        counts: {},
+        counts: { interactiveElements: 4 },
         visibleTextChars: 120
       }
     };

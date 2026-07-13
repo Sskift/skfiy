@@ -182,7 +182,7 @@ function isBrowserContextSourcePreview(value: unknown): value is BrowserContextS
     ))
     || !counts
     || !hasStrictKeys(counts, browserContextSourcePreviewCountKeys, [])
-    || !Object.values(counts).every(isBrowserContextPreviewCount)
+    || !Object.values(counts).every((count) => isBrowserContextPreviewCount(count))
     || !isBrowserContextPreviewCount(
       preview.visibleTextChars,
       MAX_BROWSER_CONTEXT_PREVIEW_VISIBLE_TEXT_CHARS
