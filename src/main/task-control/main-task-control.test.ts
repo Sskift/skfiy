@@ -354,6 +354,31 @@ describe("main Task Control projection", () => {
         requiresApproval: true
       }
     }, mutatingPlan, { actionApproved: true })).toBe("possible");
+    const chromeFormPlan = createPlan({ route: "chrome" });
+    expect(readComputerUseTaskSideEffectState({
+      type: "started",
+      command: "https://example.test/form",
+      risk: {
+        level: "medium",
+        reason: "Chrome form action.",
+        requiresApproval: true
+      }
+    }, chromeFormPlan, {
+      actionApproved: true,
+      chromeSubmitApproved: false,
+      chromeSubmitConfirmationRequired: true
+    })).toBeUndefined();
+    expect(readComputerUseTaskSideEffectState({
+      type: "submit_confirmation_required",
+      command: "https://example.test/form",
+      binding: {
+        schemaVersion: 1,
+        url: "https://example.test/form",
+        fieldSelectors: ["#name"],
+        submitSelector: "#submit"
+      },
+      reason: "Confirm submission."
+    }, chromeFormPlan)).toBeUndefined();
     expect(readComputerUseTaskSideEffectState({
       type: "started",
       command: "Finder organization plan",

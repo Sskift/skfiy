@@ -2,6 +2,7 @@ import type { AssistantComputerUseToolResult } from "../assistant-computer-use-e
 import { createToolResultFromTaskEvent } from "../main-computer-use-tool-result.js";
 import type { ExecutableCommandRoute } from "../task-routing.js";
 import type { FinderPlanPreview } from "../orchestrator/finder-task.js";
+import type { ChromeSubmitConfirmationBinding } from "../orchestrator/chrome-task.js";
 import {
   createTaskEvent,
   withRouteTaskEventMetadata,
@@ -12,8 +13,9 @@ import {
 
 export interface ComputerUseTaskEventApprovalRequest {
   command: string;
-  gate: "action-plan" | "finder-plan";
+  gate: "action-plan" | "finder-plan" | "chrome-submit";
   approvedPlanPreview?: FinderPlanPreview;
+  approvedChromeSubmitBinding?: ChromeSubmitConfirmationBinding;
   reason: string;
 }
 
@@ -25,6 +27,7 @@ export interface ComputerUseTaskEventDispatch {
 
 export function createComputerUseTaskEventDispatch({
   actionApproved,
+  chromeSubmitApproved = false,
   command,
   event,
   finderPlanApproved,
@@ -32,6 +35,7 @@ export function createComputerUseTaskEventDispatch({
   route
 }: {
   actionApproved: boolean;
+  chromeSubmitApproved?: boolean;
   command: string;
   event: ComputerUseTaskEvent;
   finderPlanApproved: boolean;
@@ -45,7 +49,13 @@ export function createComputerUseTaskEventDispatch({
     : createSafeTaskEvent(event, mode, route);
 
   return {
-    ...readComputerUseTaskEventApprovalRequest({ actionApproved, command, event, finderPlanApproved }),
+    ...readComputerUseTaskEventApprovalRequest({
+      actionApproved,
+      chromeSubmitApproved,
+      command,
+      event,
+      finderPlanApproved
+    }),
     taskStatus: withRouteTaskEventMetadata(taskStatus, route),
     toolResult: createToolResultFromTaskEvent(event)
   };
@@ -80,11 +90,13 @@ function createSatisfiedApprovalTaskEvent(
 
 function readComputerUseTaskEventApprovalRequest({
   actionApproved,
+  chromeSubmitApproved,
   command,
   event,
   finderPlanApproved
 }: {
   actionApproved: boolean;
+  chromeSubmitApproved: boolean;
   command: string;
   event: ComputerUseTaskEvent;
   finderPlanApproved: boolean;
@@ -105,6 +117,17 @@ function readComputerUseTaskEventApprovalRequest({
         command,
         gate: "finder-plan",
         approvedPlanPreview: event.preview,
+        reason: event.reason
+      }
+    };
+  }
+
+  if (event.type === "submit_confirmation_required" && !chromeSubmitApproved) {
+    return {
+      approvalRequest: {
+        command,
+        gate: "chrome-submit",
+        approvedChromeSubmitBinding: event.binding,
         reason: event.reason
       }
     };

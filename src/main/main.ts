@@ -91,7 +91,10 @@ import { resolvePlannerCommand } from "./planner-command.js";
 import { createExternalCuaTerminalPlannerFromEnv } from "./external-cua-planner.js";
 import { readDesktopSessionDiagnosticsForRenderer } from "./desktop-session-diagnostics.js";
 import { resolveHelperPath as resolveDesktopHelperPath } from "./helper-path.js";
-import { runChromePageTask } from "./orchestrator/chrome-task.js";
+import {
+  requiresChromeSubmitConfirmation,
+  runChromePageTask
+} from "./orchestrator/chrome-task.js";
 import {
   requiresFinderPlanConfirmation,
   runFinderOrganizationTask,
@@ -681,6 +684,12 @@ function createTaskControlApproval(
           collisions: approval.approvedPlanPreview.collisions.map((collision) => ({ ...collision }))
         } : {})
       }
+    } : {}),
+    ...(approval.approvedChromeSubmitBinding ? {
+      chromeSubmitBinding: {
+        ...approval.approvedChromeSubmitBinding,
+        fieldSelectors: [...approval.approvedChromeSubmitBinding.fieldSelectors]
+      }
     } : {})
   };
 }
@@ -1039,6 +1048,7 @@ async function bindGhosttyPlannerCommand({
 
 function dispatchComputerUseTaskEvent({
   actionApproved,
+  chromeSubmitApproved = false,
   command,
   finderPlanApproved,
   mode,
@@ -1048,6 +1058,7 @@ function dispatchComputerUseTaskEvent({
   window
 }: {
   actionApproved: boolean;
+  chromeSubmitApproved?: boolean;
   command: string;
   finderPlanApproved: boolean;
   mode: ManualMode;
@@ -1059,6 +1070,7 @@ function dispatchComputerUseTaskEvent({
   const taskControl = readTaskControlForTool(toolIdentity);
   const dispatch = createComputerUseTaskEventDispatch({
     actionApproved,
+    chromeSubmitApproved,
     command,
     event: taskEvent,
     finderPlanApproved,
@@ -1068,12 +1080,14 @@ function dispatchComputerUseTaskEvent({
   let approvalContext: TaskControlApproval | undefined;
 
   if (dispatch.approvalRequest) {
-    const approvalPlanId = dispatch.approvalRequest.gate === "finder-plan"
-      ? createDerivedComputerUsePlanId(
+    const approvalPlanId = dispatch.approvalRequest.gate === "action-plan"
+      ? taskControl.plan.planId
+      : createDerivedComputerUsePlanId(
         taskControl.plan.planId,
-        dispatch.approvalRequest.approvedPlanPreview
-      )
-      : taskControl.plan.planId;
+        dispatch.approvalRequest.gate === "finder-plan"
+          ? dispatch.approvalRequest.approvedPlanPreview
+          : dispatch.approvalRequest.approvedChromeSubmitBinding
+      );
     const approval = requireComputerUseApproval({
       command: dispatch.approvalRequest.command,
       gate: dispatch.approvalRequest.gate,
@@ -1083,8 +1097,10 @@ function dispatchComputerUseTaskEvent({
       toolIdentity,
       reason: dispatch.approvalRequest.reason,
       actionApproved,
+      chromeSubmitApproved,
       finderPlanApproved,
-      approvedPlanPreview: dispatch.approvalRequest.approvedPlanPreview
+      approvedPlanPreview: dispatch.approvalRequest.approvedPlanPreview,
+      approvedChromeSubmitBinding: dispatch.approvalRequest.approvedChromeSubmitBinding
     });
     approvalContext = createTaskControlApproval(approval);
   }
@@ -1094,7 +1110,10 @@ function dispatchComputerUseTaskEvent({
     taskControl.plan,
     {
       actionApproved,
+      chromeSubmitApproved,
       finderPlanApproved,
+      chromeSubmitConfirmationRequired: route.kind === "chrome"
+        && requiresChromeSubmitConfirmation(command),
       ...(route.kind === "finder" ? {
         finderPlanConfirmationRequired: requiresFinderPlanConfirmation(command)
       } : {})
@@ -1128,6 +1147,7 @@ function dispatchComputerUseTaskEvent({
 
 function requireComputerUseApproval({
   actionApproved,
+  chromeSubmitApproved,
   command,
   finderPlanApproved,
   gate,
@@ -1138,9 +1158,11 @@ function requireComputerUseApproval({
   reason,
   approvedPlanPreview,
   approvedExecutionPlan,
+  approvedChromeSubmitBinding,
   basePlan
 }: {
   actionApproved: boolean;
+  chromeSubmitApproved: boolean;
   command: string;
   finderPlanApproved: boolean;
   gate: ComputerUseApprovalGate;
@@ -1151,6 +1173,7 @@ function requireComputerUseApproval({
   reason: string;
   approvedPlanPreview?: import("./orchestrator/finder-task.js").FinderPlanPreview;
   approvedExecutionPlan?: FinderExecutionPlanBinding;
+  approvedChromeSubmitBinding?: import("./orchestrator/chrome-task.js").ChromeSubmitConfirmationBinding;
   basePlan?: ComputerUsePlanPreview;
 }): PendingApproval {
   const taskControl = readTaskControlForTool(toolIdentity);
@@ -1161,15 +1184,26 @@ function requireComputerUseApproval({
     if (!taskControl.plan.approvalRequired || planId !== taskControl.plan.planId) {
       throw new Error("Computer Use action approval is not bound to the active plan.");
     }
+  } else if (gate === "finder-plan") {
+    if (
+      route.kind !== "finder"
+      || !approvedPlanPreview
+      || planId !== createDerivedComputerUsePlanId(
+        taskControl.plan.planId,
+        approvedExecutionPlan ?? approvedPlanPreview
+      )
+    ) {
+      throw new Error("Finder approval is not bound to the active Finder plan preview.");
+    }
   } else if (
-    route.kind !== "finder"
-    || !approvedPlanPreview
+    route.kind !== "chrome"
+    || !approvedChromeSubmitBinding
     || planId !== createDerivedComputerUsePlanId(
       taskControl.plan.planId,
-      approvedExecutionPlan ?? approvedPlanPreview
+      approvedChromeSubmitBinding
     )
   ) {
-    throw new Error("Finder approval is not bound to the active Finder plan preview.");
+    throw new Error("Chrome submit approval is not bound to the active form submission.");
   }
 
   assistantComputerUseExecutor.requireApproval({
@@ -1184,10 +1218,12 @@ function requireComputerUseApproval({
     gate,
     planId,
     actionApproved,
+    chromeSubmitApproved,
     finderPlanApproved,
     ...(approvedPlanPreview ? { approvedPlanPreview } : {}),
     ...(approvedExecutionPlan ? { approvedExecutionPlan } : {}),
-    ...(basePlan ? { basePlan } : {})
+    ...(basePlan ? { basePlan } : {}),
+    ...(approvedChromeSubmitBinding ? { approvedChromeSubmitBinding } : {})
   });
   activeComputerUseToolIdentity = toolIdentity;
   activeComputerUseRoute = route;
@@ -1244,12 +1280,19 @@ async function resumePendingApprovalTask(
   const taskControl = readTaskControlForTool(approval);
   const approvalMatchesPlan = approval.gate === "action-plan"
     ? approval.planId === taskControl.plan.planId
-    : approval.route.kind === "finder"
-      && Boolean(approval.approvedPlanPreview)
-      && approval.planId === createDerivedComputerUsePlanId(
-        taskControl.plan.planId,
-        approval.approvedExecutionPlan ?? approval.approvedPlanPreview
-      );
+    : approval.gate === "finder-plan"
+      ? approval.route.kind === "finder"
+        && Boolean(approval.approvedPlanPreview)
+        && approval.planId === createDerivedComputerUsePlanId(
+          taskControl.plan.planId,
+          approval.approvedExecutionPlan ?? approval.approvedPlanPreview
+        )
+      : approval.route.kind === "chrome"
+        && Boolean(approval.approvedChromeSubmitBinding)
+        && approval.planId === createDerivedComputerUsePlanId(
+          taskControl.plan.planId,
+          approval.approvedChromeSubmitBinding
+        );
   if (!approvalMatchesPlan || taskControl.phase !== "approval") {
     throw new Error("Pending Computer Use approval no longer matches the active plan.");
   }
@@ -1290,6 +1333,7 @@ async function resumePendingApprovalTask(
       command: approval.command,
       mode: approval.mode,
       actionApproved: continuation.actionApproved,
+      chromeSubmitApproved: continuation.chromeSubmitApproved,
       finderPlanApproved: continuation.finderPlanApproved,
       approvedPlanPreview: approval.approvedPlanPreview,
       approvedExecutionPlan: approval.approvedExecutionPlan,
@@ -1528,6 +1572,7 @@ async function continueComputerUseTask({
   command,
   mode,
   actionApproved,
+  chromeSubmitApproved,
   finderPlanApproved,
   approvedPlanPreview,
   approvedExecutionPlan,
@@ -1539,6 +1584,7 @@ async function continueComputerUseTask({
   command: string;
   mode: ManualMode;
   actionApproved: boolean;
+  chromeSubmitApproved: boolean;
   finderPlanApproved: boolean;
   approvedPlanPreview?: import("./orchestrator/finder-task.js").FinderPlanPreview;
   approvedExecutionPlan?: FinderExecutionPlanBinding;
@@ -1738,6 +1784,7 @@ async function continueComputerUseTask({
     clearPendingComputerUseTask();
     const approval = requireComputerUseApproval({
       actionApproved,
+      chromeSubmitApproved,
       command,
       finderPlanApproved,
       gate: approvalGate,
@@ -1884,6 +1931,7 @@ async function continueComputerUseTask({
         turnReplayStore.recordComputerUseEvent(taskEvent);
         const terminal = dispatchComputerUseTaskEvent({
           actionApproved,
+          chromeSubmitApproved,
           command,
           finderPlanApproved: effectiveFinderPlanApproved,
           mode,
@@ -1920,6 +1968,7 @@ async function continueComputerUseTask({
 
       for await (const taskEvent of runChromePageTask(command, chromeClient, {
         approved: actionApproved,
+        submitApproved: chromeSubmitApproved,
         desktopClient,
         createScreenshotPath: () => createScreenshotPath("chrome-fallback")
       })) {
@@ -1930,6 +1979,7 @@ async function continueComputerUseTask({
         turnReplayStore.recordComputerUseEvent(taskEvent);
         const terminal = dispatchComputerUseTaskEvent({
           actionApproved,
+          chromeSubmitApproved,
           command,
           finderPlanApproved,
           mode,
@@ -2279,6 +2329,7 @@ async function runCommandTask(
     command: boundCommand,
     mode,
     actionApproved,
+    chromeSubmitApproved: false,
     finderPlanApproved: false,
     ...(routeDecision.kind === "needs_confirmation"
       ? { approvalReason: routeDecision.route.reason }

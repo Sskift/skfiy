@@ -46,6 +46,62 @@ describe("createChromeCdpClient", () => {
       })
     ]);
   });
+
+  it("rejects Runtime.evaluate exception details instead of treating them as success", async () => {
+    const fetchImpl: typeof fetch = async () => ({
+      ok: true,
+      status: 200,
+      async json() {
+        return [{
+          type: "page",
+          webSocketDebuggerUrl: "ws://127.0.0.1/devtools/page/1"
+        }];
+      }
+    } as Response);
+    const WebSocketImpl = class extends EventTarget {
+      constructor(readonly url: string) {
+        super();
+        queueMicrotask(() => this.dispatchEvent(new Event("open")));
+      }
+
+      send(): void {
+        queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", {
+          data: JSON.stringify({
+            id: 1,
+            result: {
+              result: {
+                type: "object",
+                subtype: "error",
+                description: "Error: Selector not found: #submit"
+              },
+              exceptionDetails: {
+                text: "Uncaught",
+                exception: {
+                  description: "Error: Selector not found: #submit"
+                }
+              }
+            }
+          })
+        })));
+      }
+
+      close(): void {}
+
+      addEventListener(...args: Parameters<EventTarget["addEventListener"]>): void {
+        super.addEventListener(...args);
+      }
+    };
+    const client = createChromeCdpClient({
+      endpoint: "http://127.0.0.1:9444",
+      fetchImpl,
+      WebSocketImpl: WebSocketImpl as unknown as typeof WebSocket
+    });
+
+    await expect(client.sendCdpCommand({
+      method: "Runtime.evaluate",
+      params: { expression: "document.querySelector('#submit').click()" }
+    })).rejects.toThrow("Selector not found: #submit");
+  });
 });
 
 class FakeWebSocket extends EventTarget {

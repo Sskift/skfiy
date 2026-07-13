@@ -196,6 +196,12 @@ export function createTaskEvent(event: ComputerUseTaskEvent, mode: ManualMode): 
         command: event.command,
         finderPlanPreview: event.preview
       };
+    case "submit_confirmation_required":
+      return {
+        status: "approval_required",
+        message: `${prefix}Chrome form submission confirmation required: ${event.reason}`,
+        command: event.command
+      };
     case "typing":
       return {
         status: "executing",

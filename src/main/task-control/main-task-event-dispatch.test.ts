@@ -200,6 +200,42 @@ describe("createComputerUseTaskEventDispatch", () => {
     expect(dispatch.toolResult).toBeUndefined();
   });
 
+  it("turns Chrome form submission into a distinct value-free approval request", () => {
+    const binding = {
+      schemaVersion: 1 as const,
+      url: "https://example.test/form",
+      fieldSelectors: ["#name", "#role"],
+      submitSelector: "#submit"
+    };
+    const dispatch = createComputerUseTaskEventDispatch({
+      actionApproved: true,
+      chromeSubmitApproved: false,
+      command: "fill Chrome test form",
+      event: {
+        type: "submit_confirmation_required",
+        command: "https://example.test/form",
+        binding,
+        reason: "Confirm submitting 2 non-sensitive fields with #submit."
+      },
+      mode: "active",
+      finderPlanApproved: false,
+      route: chromeRoute
+    });
+
+    expect(dispatch.approvalRequest).toEqual({
+      command: "fill Chrome test form",
+      gate: "chrome-submit",
+      approvedChromeSubmitBinding: binding,
+      reason: "Confirm submitting 2 non-sensitive fields with #submit."
+    });
+    expect(dispatch.taskStatus).toMatchObject({
+      status: "approval_required",
+      message: "Chrome form submission confirmation required: Confirm submitting 2 non-sensitive fields with #submit.",
+      route: "chrome"
+    });
+    expect(JSON.stringify(dispatch)).not.toContain("private-value");
+  });
+
   it("turns blocked-risk approval events into one blocked terminal result without pending approval", () => {
     const dispatch = createComputerUseTaskEventDispatch({
       actionApproved: false,

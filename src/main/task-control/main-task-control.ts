@@ -125,6 +125,8 @@ export function readComputerUseTaskSideEffectState(
   plan: ComputerUsePlanPreview,
   options: {
     actionApproved?: boolean;
+    chromeSubmitApproved?: boolean;
+    chromeSubmitConfirmationRequired?: boolean;
     finderPlanApproved?: boolean;
     finderPlanConfirmationRequired?: boolean;
   } = {}
@@ -136,7 +138,16 @@ export function readComputerUseTaskSideEffectState(
   switch (event.type) {
     case "started":
       if (plan.route === "finder") return undefined;
+      if (
+        plan.route === "chrome"
+        && options.chromeSubmitConfirmationRequired
+        && !options.chromeSubmitApproved
+      ) {
+        return undefined;
+      }
       return options.actionApproved ? "possible" : undefined;
+    case "submit_confirmation_required":
+      return undefined;
     case "typing":
     case "submitted":
       return "possible";

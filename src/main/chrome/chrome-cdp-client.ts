@@ -72,6 +72,8 @@ function sendCdpCommand(
       cleanup();
       if (message.error) {
         reject(new Error(message.error.message));
+      } else if (message.result?.exceptionDetails) {
+        reject(new Error(readCdpRuntimeExceptionMessage(message.result.exceptionDetails)));
       } else {
         resolve(message.result);
       }
@@ -82,6 +84,33 @@ function sendCdpCommand(
       reject(new Error("Chrome CDP WebSocket failed."));
     }, { once: true });
   });
+}
+
+function readCdpRuntimeExceptionMessage(exceptionDetails: unknown): string {
+  if (!exceptionDetails || typeof exceptionDetails !== "object") {
+    return "Chrome Runtime.evaluate failed.";
+  }
+
+  if (
+    "exception" in exceptionDetails
+    && exceptionDetails.exception
+    && typeof exceptionDetails.exception === "object"
+    && "description" in exceptionDetails.exception
+    && typeof exceptionDetails.exception.description === "string"
+    && exceptionDetails.exception.description.trim()
+  ) {
+    return exceptionDetails.exception.description;
+  }
+
+  if (
+    "text" in exceptionDetails
+    && typeof exceptionDetails.text === "string"
+    && exceptionDetails.text.trim()
+  ) {
+    return exceptionDetails.text;
+  }
+
+  return "Chrome Runtime.evaluate failed.";
 }
 
 function createWaitForPageReadyCommand(): CdpCommand {
