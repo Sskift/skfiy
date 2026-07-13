@@ -23,17 +23,17 @@ import {
   createRuntimeSnapshotFromReplay,
   createRuntimeSnapshotStatePath,
   createRuntimeTurnMarkerStatePath
-} from "./runtime-snapshot";
+} from "../runtime-snapshot";
 import {
   createDashboardServerState,
   createDashboardServerStatePath
-} from "./dashboard/dashboard-server-state";
-import { createDashboardBuildIdentity } from "./dashboard/dashboard-runtime-identity";
-import type { ChromeExtensionReloadInput } from "./chrome-extension-reloader";
+} from "../dashboard/dashboard-server-state";
+import { createDashboardBuildIdentity } from "../dashboard/dashboard-runtime-identity";
+import type { ChromeExtensionReloadInput } from "../chrome-extension-reloader";
 import type {
   ChromeExtensionPageControlInput,
   ChromeExtensionTabDiscoveryInput
-} from "./chrome-extension-page-control";
+} from "../chrome-extension-page-control";
 
 function expectJsonSafe(value: unknown): void {
   expect(JSON.parse(JSON.stringify(value))).toEqual(value);
@@ -1477,10 +1477,10 @@ describe("CLI command surface", () => {
     const source = readFileSync(scriptPath, "utf8");
     const binSource = readFileSync(binPath, "utf8");
 
-    expect(source).toContain("dist/main/cli-command-surface.js");
+    expect(source).toContain("dist/main/cli/cli-command-surface.js");
     expect(source).toContain("requires built main artifacts");
     expect(source).toContain("runSkfiyCli");
-    expect(binSource).toContain("dist/main/cli-command-surface.js");
+    expect(binSource).toContain("dist/main/cli/cli-command-surface.js");
     expect(binSource).toContain("Run `npm run build` from the skfiy repository");
     expect(binSource).toContain("runSkfiyCli");
     expect(binSource).toContain("runChromeNativeMessagingHost");

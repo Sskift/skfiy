@@ -1,6 +1,6 @@
 import type { CliCommandInvocation } from "./cli-command-normalization.js";
 import { readErrorMessage } from "./cli-record-utils.js";
-import { importPetSkin } from "./pet-skin.js";
+import { importPetSkin } from "../pet-skin.js";
 
 export interface SkinCommandIo {
   write: (chunk: string) => unknown;

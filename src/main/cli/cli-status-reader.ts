@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { DesktopHelperClient } from "./computer-use/desktop-helper.js";
+import { DesktopHelperClient } from "../computer-use/desktop-helper.js";
 import {
   createChromeExtensionConnectionStatePath,
   readChromeExtensionConnectionStatus,
@@ -7,12 +7,12 @@ import {
   type ChromeExtensionConnectionStatus,
   type ChromeNativeHostIo,
   type ChromeNativeHostStatus
-} from "./chrome-native-host.js";
+} from "../chrome-native-host.js";
 import {
   createChromeHostPolicyStatePath,
   readChromeHostPolicyState,
   type ChromeHostPolicyState
-} from "./chrome-host-policy.js";
+} from "../chrome-host-policy.js";
 import { createChromeExtensionAdapterStatus } from "./cli-chrome-capabilities.js";
 import { readDashboardStatus } from "./cli-dashboard-status-reader.js";
 import {
@@ -26,14 +26,14 @@ import {
   createStatusReaderInputWithInferredChromeExtensionIds,
   type StatusReaderInput
 } from "./cli-status-reader-input.js";
-import { readInitialAssistantAgentSettings } from "./assistant-agent.js";
-import { createAssistantAgentSettingsStore } from "./assistant-agent-settings.js";
+import { readInitialAssistantAgentSettings } from "../assistant-agent.js";
+import { createAssistantAgentSettingsStore } from "../assistant-agent-settings.js";
 import {
   createEmptyFirstRunReadinessProgress,
   createFirstRunReadinessProgressStore
-} from "./first-run-readiness-progress.js";
-import { createFirstRunPersistedStatusEvidence } from "./first-run-readiness-status.js";
-import { createSkfiyApplicationSupportPath } from "./personal-memory.js";
+} from "../first-run-readiness-progress.js";
+import { createFirstRunPersistedStatusEvidence } from "../first-run-readiness-status.js";
+import { createSkfiyApplicationSupportPath } from "../personal-memory.js";
 
 export type CliStatusCommandRunner = (
   command: string,

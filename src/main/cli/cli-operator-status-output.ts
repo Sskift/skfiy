@@ -10,12 +10,12 @@ import {
 } from "./cli-output-sanitize.js";
 import type { CliCommandInvocation } from "./cli-command-normalization.js";
 import type { StatusReadinessContext } from "./cli-status-readiness.js";
-import { SKFIY_MCP_TOOL_NAMES } from "./skfiy-mcp-server.js";
+import { SKFIY_MCP_TOOL_NAMES } from "../skfiy-mcp-server.js";
 import {
   readExplicitRouteOutcome,
   readRouteOutcome,
   type RouteOutcome
-} from "../shared/route-outcome.js";
+} from "../../shared/route-outcome.js";
 
 export type OperatorStatusReadinessFactory = (
   status: Record<string, unknown>,

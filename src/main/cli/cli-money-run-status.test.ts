@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createTmuxSupervisionReport } from "./computer-use/tmux-supervisor";
+import { createTmuxSupervisionReport } from "../computer-use/tmux-supervisor";
 import {
   createMoneyRunProbeFailure,
   createMoneyRunSnapshot,

@@ -4,11 +4,11 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const builtSurfacePath = path.join(rootDir, "dist/main/cli-command-surface.js");
+const builtSurfacePath = path.join(rootDir, "dist/main/cli/cli-command-surface.js");
 
 if (!existsSync(builtSurfacePath)) {
   console.error(
-    "skfiy-cli requires built main artifacts at dist/main/cli-command-surface.js. Run npm run build before using this source-tree shim."
+    "skfiy-cli requires built main artifacts at dist/main/cli/cli-command-surface.js. Run npm run build before using this source-tree shim."
   );
   process.exitCode = 1;
 } else {

@@ -161,7 +161,7 @@ describe("task status boundary contract", () => {
       dashboardModel: readFileSync(path.join(process.cwd(), "src/dashboard/model.ts"), "utf8"),
       runtimeSnapshot: readFileSync(path.join(process.cwd(), "src/main/runtime-snapshot.ts"), "utf8"),
       operatorEvidence: readFileSync(path.join(process.cwd(), "src/main/dashboard/dashboard-operator-evidence.ts"), "utf8"),
-      cliStatusEvidence: readFileSync(path.join(process.cwd(), "src/main/cli-status-evidence.ts"), "utf8")
+      cliStatusEvidence: readFileSync(path.join(process.cwd(), "src/main/cli/cli-status-evidence.ts"), "utf8")
     };
 
     expect(sources.rendererTypes).toContain("../shared/route-outcome.js");

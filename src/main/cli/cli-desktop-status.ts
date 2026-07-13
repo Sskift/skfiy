@@ -1,7 +1,7 @@
 import type {
   DesktopSessionStatus,
   PermissionSummary
-} from "./computer-use/types.js";
+} from "../computer-use/types.js";
 import { readErrorMessage } from "./cli-record-utils.js";
 
 export interface PermissionStatusReader {

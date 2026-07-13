@@ -1,5 +1,5 @@
-import { createDashboardDescriptor } from "./dashboard/dashboard-status.js";
-import { CHROME_EXTENSION_RELOAD_PRODUCT_PATH } from "./chrome-extension-reloader.js";
+import { createDashboardDescriptor } from "../dashboard/dashboard-status.js";
+import { CHROME_EXTENSION_RELOAD_PRODUCT_PATH } from "../chrome-extension-reloader.js";
 import {
   createChromeExtensionStatusWithPageCapabilities
 } from "./cli-chrome-capabilities.js";
@@ -24,7 +24,7 @@ import {
   createCliStatusReadinessSummary,
   withStatusReadiness
 } from "./cli-status-capabilities.js";
-import { SKFIY_MCP_TOOL_NAMES } from "./skfiy-mcp-server.js";
+import { SKFIY_MCP_TOOL_NAMES } from "../skfiy-mcp-server.js";
 
 export type CliChromeExtensionInfoOutputFactory = (input: {
   invocation: Extract<CliCommandInvocation, { kind: "chrome" }>;

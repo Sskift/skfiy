@@ -9,7 +9,7 @@ import {
   readExplicitRouteOutcome,
   readRouteOutcome,
   type RouteOutcome
-} from "../shared/route-outcome.js";
+} from "../../shared/route-outcome.js";
 
 export function createDashboardProbeNotRunOutput({
   invocation,

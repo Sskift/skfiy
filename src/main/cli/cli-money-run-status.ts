@@ -3,7 +3,7 @@ import {
   parseTmuxPaneList,
   type TmuxPaneSummary,
   type TmuxSupervisionReport
-} from "./computer-use/tmux-supervisor.js";
+} from "../computer-use/tmux-supervisor.js";
 import { MONEY_RUN_SESSION_NAME } from "./cli-status-readiness.js";
 import { readErrorMessage } from "./cli-record-utils.js";
 

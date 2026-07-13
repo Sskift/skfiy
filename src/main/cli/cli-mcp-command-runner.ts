@@ -4,7 +4,7 @@ import {
   runSkfiyMcpStdioServer,
   type SkfiyMcpProviders,
   type SkfiyMcpToolCallInput
-} from "./skfiy-mcp-server.js";
+} from "../skfiy-mcp-server.js";
 import { createDoctorOutput, type CliDoctorSignatureStatus } from "./cli-doctor-output.js";
 import {
   createStatusReaderInput,

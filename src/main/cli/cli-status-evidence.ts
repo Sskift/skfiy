@@ -9,7 +9,7 @@ import {
   RUNTIME_TURN_MARKER_SCHEMA_VERSION,
   createRuntimeSnapshotStatePath,
   createRuntimeTurnMarkerStatePath
-} from "./runtime-snapshot.js";
+} from "../runtime-snapshot.js";
 import {
   compactRecord,
   readBoolean,
@@ -24,7 +24,7 @@ import { createBinaryReadinessEvidence } from "./cli-status-readiness.js";
 import {
   readExplicitRouteOutcome,
   readRouteOutcome
-} from "../shared/route-outcome.js";
+} from "../../shared/route-outcome.js";
 import {
   TASK_CONTROL_SCHEMA_VERSION,
   isComputerUsePlanRoute,
@@ -34,7 +34,7 @@ import {
   isTaskControlRiskLevel,
   isTaskControlSideEffectState,
   isTaskControlStatus
-} from "../shared/task-control.js";
+} from "../../shared/task-control.js";
 
 const RUNTIME_EVIDENCE_RECENT_SECONDS = 300;
 const RUNTIME_EVIDENCE_SKEW_SECONDS = 5;

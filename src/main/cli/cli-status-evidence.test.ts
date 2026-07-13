@@ -8,7 +8,7 @@ import {
   createRuntimeSnapshotStatePath,
   createRuntimeTurnMarker,
   createRuntimeTurnMarkerStatePath
-} from "./runtime-snapshot";
+} from "../runtime-snapshot";
 
 describe("CLI status evidence", () => {
   it("adds binary readiness, runtime snapshot, current turn, dashboard smoke, and page-control evidence", () => {

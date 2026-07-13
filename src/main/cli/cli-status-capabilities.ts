@@ -1,7 +1,7 @@
 import {
   decideChromeHostPolicy,
   type ChromeHostPolicyState
-} from "./chrome-host-policy.js";
+} from "../chrome-host-policy.js";
 import {
   createChromeExtensionStatusWithPageCapabilities,
   createChromePageControlCapability
@@ -20,7 +20,7 @@ import {
   createStatusReadinessSummary,
   type StatusReadinessContext
 } from "./cli-status-readiness.js";
-import { createFirstRunReadinessFromStatus } from "./first-run-readiness-status.js";
+import { createFirstRunReadinessFromStatus } from "../first-run-readiness-status.js";
 
 export function withStatusReadiness<TStatus extends Record<string, unknown>>(
   status: TStatus,

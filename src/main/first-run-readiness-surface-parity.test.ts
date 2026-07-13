@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createDashboardSnapshot } from "./dashboard/dashboard-data";
 import { createDashboardDescriptor } from "./dashboard/dashboard-status";
-import { withStatusReadiness } from "./cli-status-capabilities";
+import { withStatusReadiness } from "./cli/cli-status-capabilities";
 
 describe("first-run readiness surface parity", () => {
   it("exposes the same canonical snapshot through Dashboard and CLI status", () => {

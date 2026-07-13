@@ -6,4 +6,4 @@ export {
   readRecord,
   readString,
   readStringArray
-} from "./record-utils.js";
+} from "../record-utils.js";
