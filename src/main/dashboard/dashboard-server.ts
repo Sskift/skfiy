@@ -920,7 +920,7 @@ export async function createDashboardPersonalMemoryResponse(
         source: "memory-control-center",
         stage: "durable",
         turnId: `dashboard-reset-${generatedAt}`,
-        userInput: "Confirmed durable Memory Control Center reset."
+        reason: "The user confirmed a durable Memory Control Center reset."
       });
     }
     const snapshot = store.read();
@@ -954,9 +954,33 @@ export async function createDashboardPersonalMemoryResponse(
       });
     }
 
+    const pendingWrite = pendingStore.read().find((write) => write.id === pendingId);
     const actionResult = action === "approve-pending"
       ? pendingStore.approve(pendingId, store)
       : pendingStore.reject(pendingId);
+    if (pendingWrite && actionResult.result !== "not-found") {
+      const pendingOperation: PersonalMemoryOperation = action === "reject-pending"
+        ? {
+          action: "remove",
+          target: pendingWrite.target,
+          content: pendingWrite.content
+        }
+        : {
+          action: pendingWrite.action,
+          target: pendingWrite.target,
+          content: pendingWrite.content,
+          ...(pendingWrite.previousContent ? { previousContent: pendingWrite.previousContent } : {})
+        };
+      journalStore.appendOperations([sanitizeDashboardMemoryOperationForJournal(pendingOperation)], {
+        providerLabel: "Local user",
+        source: "memory-control-center",
+        stage: action === "approve-pending" ? "durable" : "pending",
+        turnId: pendingId,
+        reason: action === "approve-pending"
+          ? "The user approved a pending memory proposal."
+          : "The user rejected a pending memory proposal."
+      });
+    }
     const snapshot = store.read();
     const pendingWriteCount = pendingStore.read().length;
 
@@ -1032,7 +1056,7 @@ export async function createDashboardPersonalMemoryResponse(
       source: "memory-control-center",
       stage: "durable",
       turnId: `dashboard-${generatedAt}`,
-      userInput: "Manual Memory Control Center change."
+      reason: "The user made an explicit Memory Control Center change."
     });
   }
   const snapshot = store.read();

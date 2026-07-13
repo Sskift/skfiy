@@ -66,18 +66,43 @@ describe("Dashboard personal memory projection", () => {
         "User prefers verification evidence."
       ].join("\n"),
       [`${baseDir}/memory/AGENT.md`]: "Keep completion summaries short.\n",
-      [`${baseDir}/memory/memory-journal.jsonl`]: `${JSON.stringify({
-        id: "pmj-1",
-        createdAt: "2026-07-13T07:00:00.000Z",
-        source: "post-turn-review",
-        stage: "durable",
-        turnId: "turn-7",
-        providerLabel: "Codex",
-        userInput: "以后给我验证证据",
-        action: "add",
-        target: "user",
-        content: "User prefers verification evidence."
-      })}\n`
+      [`${baseDir}/memory/pending-memory-writes.json`]: JSON.stringify({
+        schemaVersion: 1,
+        writes: [{
+          id: "pmw-1",
+          createdAt: "2026-07-13T07:05:00.000Z",
+          source: "post-turn-review",
+          action: "add",
+          target: "agent",
+          content: "Verify completion before reporting success."
+        }]
+      }),
+      [`${baseDir}/memory/memory-journal.jsonl`]: [
+        JSON.stringify({
+          id: "pmj-1",
+          createdAt: "2026-07-13T07:00:00.000Z",
+          source: "post-turn-review",
+          stage: "durable",
+          turnId: "turn-7",
+          providerLabel: "Codex",
+          reason: "Post-turn review identified a durable preference.",
+          action: "add",
+          target: "user",
+          content: "User prefers verification evidence."
+        }),
+        JSON.stringify({
+          id: "pmj-2",
+          createdAt: "2026-07-13T07:05:00.000Z",
+          source: "post-turn-review",
+          stage: "pending",
+          turnId: "turn-8",
+          providerLabel: "Hermes",
+          reason: "Post-turn review proposed a durable operating fact.",
+          action: "add",
+          target: "agent",
+          content: "Verify completion before reporting success."
+        })
+      ].join("\n")
     };
 
     const result = readDashboardPersonalMemory({
@@ -113,6 +138,16 @@ describe("Dashboard personal memory projection", () => {
       ]
     });
     expect((result?.durableEntries as unknown[])).toHaveLength(3);
+    expect(result).toMatchObject({
+      pendingWrites: [{
+        id: "pmw-1",
+        provenance: {
+          turnId: "turn-8",
+          providerLabel: "Hermes",
+          reason: "Post-turn review proposed a durable operating fact."
+        }
+      }]
+    });
   });
 
   it("returns no projection when the home directory is unavailable", () => {

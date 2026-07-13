@@ -181,6 +181,13 @@ export interface DashboardPendingPersonalMemoryWrite {
   target: DashboardPersonalMemoryTarget;
   content: string;
   previousContent?: string;
+  provenance?: {
+    learnedAt: string;
+    source: string;
+    turnId: string;
+    providerLabel: string;
+    reason: string;
+  };
 }
 
 export interface DashboardPersonalMemoryJournalEntry {
@@ -190,7 +197,8 @@ export interface DashboardPersonalMemoryJournalEntry {
   stage: "durable" | "pending" | string;
   turnId: string;
   providerLabel: string;
-  userInput: string;
+  reason?: string;
+  userInput?: string;
   action: "add" | "replace" | "remove" | string;
   target: DashboardPersonalMemoryTarget;
   content: string;

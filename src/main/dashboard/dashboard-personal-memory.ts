@@ -93,7 +93,9 @@ export function readDashboardPersonalMemory(io: DashboardPersonalMemoryIo): Reco
     ...(pendingMemoryWrites.length > 0
       ? {
         pendingWriteCount: pendingMemoryWrites.length,
-        pendingWrites: pendingMemoryWrites.slice(-5).reverse().map(createDashboardPendingMemoryWriteSummary)
+        pendingWrites: pendingMemoryWrites.slice(-5).reverse().map((write) => (
+          createDashboardPendingMemoryWriteSummary(write, memoryJournal)
+        ))
       }
       : {}),
     ...(personalSkills.length > 0
@@ -247,7 +249,11 @@ function createDashboardSessionRecallQuery({
     .join(" ");
 }
 
-function createDashboardPendingMemoryWriteSummary(write: PendingPersonalMemoryWrite): Record<string, unknown> {
+function createDashboardPendingMemoryWriteSummary(
+  write: PendingPersonalMemoryWrite,
+  journal: PersonalMemoryJournalEntry[]
+): Record<string, unknown> {
+  const provenance = findPendingMemoryProvenance(write, journal);
   return {
     id: write.id,
     createdAt: write.createdAt,
@@ -255,10 +261,36 @@ function createDashboardPendingMemoryWriteSummary(write: PendingPersonalMemoryWr
     action: write.action,
     target: write.target,
     content: sanitizeDashboardMemoryEntry(write.content),
+    ...(provenance ? { provenance } : {}),
     ...(write.previousContent
       ? { previousContent: sanitizeDashboardMemoryEntry(write.previousContent) }
       : {})
   };
+}
+
+function findPendingMemoryProvenance(
+  write: PendingPersonalMemoryWrite,
+  journal: PersonalMemoryJournalEntry[]
+): Record<string, unknown> | undefined {
+  for (let index = journal.length - 1; index >= 0; index -= 1) {
+    const entry = journal[index];
+    if (
+      entry.stage === "pending"
+      && entry.action === write.action
+      && entry.target === write.target
+      && entry.content === write.content
+      && (entry.previousContent ?? "") === (write.previousContent ?? "")
+    ) {
+      return {
+        learnedAt: entry.createdAt,
+        source: sanitizeDashboardMemoryEntry(entry.source),
+        turnId: sanitizeDashboardMemoryEntry(entry.turnId),
+        providerLabel: sanitizeDashboardMemoryEntry(entry.providerLabel),
+        reason: sanitizeDashboardMemoryEntry(entry.reason)
+      };
+    }
+  }
+  return undefined;
 }
 
 function createDashboardMemoryJournalSummary(entry: PersonalMemoryJournalEntry): Record<string, unknown> {
@@ -269,7 +301,7 @@ function createDashboardMemoryJournalSummary(entry: PersonalMemoryJournalEntry):
     stage: entry.stage,
     turnId: sanitizeDashboardMemoryEntry(entry.turnId),
     providerLabel: sanitizeDashboardMemoryEntry(entry.providerLabel),
-    userInput: sanitizeDashboardMemoryEntry(entry.userInput),
+    reason: sanitizeDashboardMemoryEntry(entry.reason),
     action: entry.action,
     target: entry.target,
     content: sanitizeDashboardMemoryEntry(entry.content),

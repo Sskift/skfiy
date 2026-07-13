@@ -407,6 +407,34 @@ a:focus-visible {
   background: #f0f9ff;
 }
 
+.skfiy-dashboard-memory-layers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.skfiy-dashboard-memory-layers > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid rgba(63, 63, 70, 0.12);
+  border-radius: 9px;
+  background: #fafafa;
+}
+
+.skfiy-dashboard-memory-layers span {
+  color: #27272a;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.skfiy-dashboard-memory-layers small {
+  color: #71717a;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
 .skfiy-dashboard-memory-lifecycle-controls > div:first-child {
   display: grid;
   gap: 3px;
@@ -541,6 +569,11 @@ a:focus-visible {
 .skfiy-dashboard-pending-memory-list li small {
   color: #71717a;
   font-size: 12px;
+}
+
+.skfiy-dashboard-pending-memory-list li .skfiy-dashboard-pending-memory-provenance {
+  grid-column: 1 / -2;
+  color: #52525b;
 }
 
 .skfiy-dashboard-pending-memory-list li strong {
@@ -3217,6 +3250,12 @@ body {
   .skfiy-dashboard-pending-memory-list li {
     grid-template-columns: minmax(0, 1fr);
     gap: 5px;
+  }
+
+  .skfiy-dashboard-memory-add-form,
+  .skfiy-dashboard-memory-lifecycle-controls,
+  .skfiy-dashboard-memory-layers {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .skfiy-dashboard-pending-memory-actions {

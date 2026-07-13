@@ -116,9 +116,12 @@ describe("personalization learning loop", () => {
         source: "post-turn-review",
         stage: "durable",
         turnId: "turn-1",
-        userInput: "以后 dashboard 要有 Obsidian 那种视觉冲击。"
+        reason: "Post-turn review identified a durable preference or operating fact."
       })
     ]);
+    expect(files.get("/tmp/skfiy/memory/memory-journal.jsonl")).not.toContain(
+      "以后 dashboard 要有 Obsidian 那种视觉冲击。"
+    );
   });
 
   it("uses the local fallback when provider review returns no durable operation", async () => {

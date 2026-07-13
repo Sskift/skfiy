@@ -399,6 +399,8 @@ Acceptance:
 
 ### 3.2 Memory Control Center
 
+Status: implementation complete; packaged Dashboard acceptance smoke pending.
+
 Features:
 
 - Inspect durable user preferences, local agent facts, and pending memory
@@ -663,7 +665,10 @@ Unless a product blocker changes priority, execute feature cuts in this order:
    completion.
 6. **Implementation complete; packaged Chrome acceptance pending:** Browser
    multi-step action recovery and sensitive-submit confirmation.
-7. Memory control center for inspect, approve, edit, forget, export, and reset.
+7. **Implementation complete; packaged Dashboard acceptance smoke pending:**
+   Memory control center for full durable-memory inspection, provenance,
+   approve/reject, add/edit/forget, safe local export, confirmed durable reset,
+   memory-layer separation, and post-turn learning control.
 8. Automation definition and monitor lifecycle controls in pet and Dashboard.
 9. Provider discovery and independent planner management polish.
 10. Adapter contract extraction after the first three adapters meet their

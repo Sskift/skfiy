@@ -535,7 +535,7 @@ describe("dashboard snapshot data", () => {
           stage: "pending",
           turnId: "turn-2",
           providerLabel: "Hermes",
-          userInput: "[redacted sensitive memory]",
+          reason: "Legacy learning receipt recorded after a user-visible turn.",
           action: "replace",
           target: "user",
           previousContent: "User prefers concise Chinese updates.",
@@ -548,7 +548,7 @@ describe("dashboard snapshot data", () => {
           stage: "durable",
           turnId: "turn-1",
           providerLabel: "Codex",
-          userInput: "[redacted sensitive memory]",
+          reason: "Legacy learning receipt recorded after a user-visible turn.",
           action: "add",
           target: "user",
           content: "User prefers dense Obsidian-like knowledge surfaces for dashboard work."

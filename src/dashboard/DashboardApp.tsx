@@ -1818,6 +1818,10 @@ function PersonalMemoryPanel({
           ) : null}
           <StatusChip tone="neutral">updated {formatGeneratedAt(memory?.latestUpdatedAt ?? "")}</StatusChip>
         </div>
+        <MemoryLayerSummary
+          durableCount={(memory?.userEntryCount ?? 0) + (memory?.agentEntryCount ?? 0)}
+          sessionCount={memory?.sessionCount ?? 0}
+        />
         <MemoryLifecycleControls
           isSaving={isSaving}
           learningEnabled={memory?.learning?.postTurnLearningEnabled ?? true}
@@ -1873,6 +1877,34 @@ function PersonalMemoryPanel({
         </p>
       </Card.Content>
     </Card.Root>
+  );
+}
+
+function MemoryLayerSummary({
+  durableCount,
+  sessionCount
+}: {
+  durableCount: number;
+  sessionCount: number;
+}) {
+  return (
+    <div aria-label="Memory layers" className="skfiy-dashboard-memory-layers" role="list">
+      <div role="listitem">
+        <strong>Durable profile</strong>
+        <span>{durableCount} locally stored entries</span>
+        <small>Included in future Background Agent prompts until edited, forgotten, or reset.</small>
+      </div>
+      <div role="listitem">
+        <strong>Session recall</strong>
+        <span>{sessionCount} locally indexed sessions</span>
+        <small>Bounded historical context; managed separately from durable profile memory.</small>
+      </div>
+      <div role="listitem">
+        <strong>Current-turn context</strong>
+        <span>Not persisted as durable memory</span>
+        <small>Browser Context and working evidence are assembled only for the active request.</small>
+      </div>
+    </div>
   );
 }
 
@@ -2048,7 +2080,7 @@ function MemoryEvolutionTrail({
               <strong>{formatMemoryEvolutionAction(entry)}</strong>
               {entry.previousContent ? <em>from {entry.previousContent}</em> : null}
               <em>to {entry.content}</em>
-              <small>learned after: {entry.userInput}</small>
+              <small>reason: {readMemoryJournalReason(entry)}</small>
             </li>
           ))}
         </ol>
@@ -2086,7 +2118,7 @@ function MemoryJournalList({
               <small>{formatGeneratedAt(entry.createdAt)} · {entry.source}</small>
               <strong>{entry.content}</strong>
               {entry.previousContent ? <em>previous: {entry.previousContent}</em> : null}
-              <small>learned from: {entry.userInput}</small>
+              <small>reason: {readMemoryJournalReason(entry)}</small>
             </li>
           ))}
         </ul>
@@ -2106,6 +2138,12 @@ function formatMemoryJournalAction(
       ? "remove"
       : "add";
   return `${action} ${entry.target}`;
+}
+
+function readMemoryJournalReason(
+  entry: NonNullable<DashboardPersonalMemorySummary["memoryJournal"]>[number]
+): string {
+  return entry.reason ?? "Legacy learning receipt recorded after a user-visible turn.";
 }
 
 function PersonalSkillCardList({
@@ -2216,6 +2254,11 @@ function PendingMemoryWriteList({
                 <strong>{formatPendingMemoryActionLabel(write)}</strong>
               </span>
               <small>{formatGeneratedAt(write.createdAt)}</small>
+              {write.provenance ? (
+                <small className="skfiy-dashboard-pending-memory-provenance">
+                  {write.provenance.providerLabel} · turn {write.provenance.turnId} · {write.provenance.reason}
+                </small>
+              ) : null}
               {write.previousContent ? (
                 <div className="skfiy-dashboard-memory-revision">
                   <span>Previous</span>

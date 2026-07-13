@@ -2802,7 +2802,7 @@ describe("dashboard loopback HTTP response helper", () => {
 
       const journalPath = "/Users/tester/Library/Application Support/skfiy/memory/memory-journal.jsonl";
       expect(files[journalPath]).toContain("memory-control-center");
-      expect(files[journalPath]).toContain("Manual Memory Control Center change.");
+      expect(files[journalPath]).toContain("The user made an explicit Memory Control Center change.");
 
       const blocked = await requestUrl(`${dashboard.url}api/personal-memory`, {
         method: "POST",
@@ -2981,6 +2981,9 @@ describe("dashboard loopback HTTP response helper", () => {
       });
       expect(files[userMemoryPath]).not.toContain("User no longer wants this candidate.");
       expect(files[pendingMemoryPath]).not.toContain("pmw-reject");
+      const journalPath = "/Users/tester/Library/Application Support/skfiy/memory/memory-journal.jsonl";
+      expect(files[journalPath]).toContain("The user approved a pending memory proposal.");
+      expect(files[journalPath]).toContain("The user rejected a pending memory proposal.");
       expect(approved.body).not.toContain("token=");
       expect(rejected.body).not.toContain("token=");
     } finally {

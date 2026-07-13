@@ -16,7 +16,7 @@ export interface PersonalMemoryJournalEntry {
   stage: PersonalMemoryJournalStage;
   turnId: string;
   providerLabel: string;
-  userInput: string;
+  reason: string;
   action: PersonalMemoryAction;
   target: PersonalMemoryTarget;
   content: string;
@@ -28,7 +28,7 @@ export interface PersonalMemoryJournalContext {
   source: PersonalMemoryJournalEntry["source"];
   stage: PersonalMemoryJournalStage;
   turnId: string;
-  userInput: string;
+  reason: string;
 }
 
 export interface PersonalMemoryJournalReadIo {
@@ -48,6 +48,7 @@ export interface PersonalMemoryJournalStoreOptions {
 }
 
 const MAX_JOURNAL_OPERATION_LENGTH = 500;
+const LEGACY_JOURNAL_REASON = "Legacy learning receipt recorded after a user-visible turn.";
 
 export function createPersonalMemoryJournalPath(baseDir: string): string {
   return path.join(createPersonalMemoryRootPath(baseDir), "memory-journal.jsonl");
@@ -75,6 +76,7 @@ export function createPersonalMemoryJournalStore({
   io = createDefaultPersonalMemoryJournalIo(),
   now = () => new Date()
 }: PersonalMemoryJournalStoreOptions) {
+  migrateLegacyPersonalMemoryJournal(baseDir, io);
   return {
     read(): PersonalMemoryJournalEntry[] {
       return readPersonalMemoryJournalEntries({ baseDir, io });
@@ -114,10 +116,10 @@ function createJournalEntry(
   const previousContent = normalizeJournalText(operation.previousContent);
   const providerLabel = normalizeJournalText(context.providerLabel);
   const turnId = normalizeJournalText(context.turnId);
-  const userInput = normalizeJournalText(context.userInput);
+  const reason = normalizeJournalText(context.reason);
   const source = normalizeJournalText(context.source);
 
-  if (!content || !providerLabel || !turnId || !source || !userInput) {
+  if (!content || !providerLabel || !turnId || !source || !reason) {
     return [];
   }
 
@@ -132,7 +134,7 @@ function createJournalEntry(
     stage: context.stage,
     turnId,
     providerLabel,
-    userInput,
+    reason,
     action: operation.action,
     target: operation.target,
     content,
@@ -157,7 +159,8 @@ function readPersonalMemoryJournalEntry(line: string): PersonalMemoryJournalEntr
     const source = normalizeJournalText(parsed.source);
     const turnId = normalizeJournalText(parsed.turnId);
     const providerLabel = normalizeJournalText(parsed.providerLabel);
-    const userInput = normalizeJournalText(parsed.userInput);
+    const reason = normalizeJournalText(parsed.reason)
+      ?? (normalizeJournalText(parsed.userInput) ? LEGACY_JOURNAL_REASON : undefined);
     const content = normalizeJournalText(parsed.content);
     const previousContent = normalizeJournalText(parsed.previousContent);
     if (
@@ -166,7 +169,7 @@ function readPersonalMemoryJournalEntry(line: string): PersonalMemoryJournalEntr
       || !source
       || !turnId
       || !providerLabel
-      || !userInput
+      || !reason
       || !content
       || !isJournalStage(parsed.stage)
       || !isMemoryAction(parsed.action)
@@ -182,7 +185,7 @@ function readPersonalMemoryJournalEntry(line: string): PersonalMemoryJournalEntr
       stage: parsed.stage,
       turnId,
       providerLabel,
-      userInput,
+      reason,
       action: parsed.action,
       target: parsed.target,
       content,
@@ -191,6 +194,25 @@ function readPersonalMemoryJournalEntry(line: string): PersonalMemoryJournalEntr
   } catch {
     return [];
   }
+}
+
+function migrateLegacyPersonalMemoryJournal(
+  baseDir: string,
+  io: PersonalMemoryJournalIo
+): void {
+  const filePath = createPersonalMemoryJournalPath(baseDir);
+  if (!io.exists(filePath)) {
+    return;
+  }
+  const raw = io.readFile(filePath);
+  if (!/"userInput"\s*:/u.test(raw)) {
+    return;
+  }
+  const migrated = raw
+    .split(/\r?\n/u)
+    .flatMap((line) => readPersonalMemoryJournalEntry(line));
+  io.mkdir(path.dirname(filePath));
+  io.writeFile(filePath, serializeJournalEntries(migrated));
 }
 
 function createPersonalMemoryJournalId(createdAt: string, index: number): string {

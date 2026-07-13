@@ -474,6 +474,11 @@ describe("DashboardApp", () => {
     expect(within(memory).getByText("agent budget 3% - 66/2,200 chars")).toBeInTheDocument();
     expect(within(memory).getByText("sessions 2")).toBeInTheDocument();
     expect(within(memory).getByText("pending writes 2")).toBeInTheDocument();
+    const memoryLayers = within(memory).getByRole("list", { name: "Memory layers" });
+    expect(within(memoryLayers).getByText("Durable profile")).toBeInTheDocument();
+    expect(within(memoryLayers).getByText("Session recall")).toBeInTheDocument();
+    expect(within(memoryLayers).getByText("Current-turn context")).toBeInTheDocument();
+    expect(within(memoryLayers).getByText("Not persisted as durable memory")).toBeInTheDocument();
     expect(within(memory).getByRole("heading", { name: "Pending memory writes" })).toBeInTheDocument();
     expect(within(memory).getByText("User wants memory writes reviewed before becoming durable.")).toBeInTheDocument();
     expect(within(memory).getByRole("heading", { name: "Personal skill cards" })).toBeInTheDocument();
@@ -502,7 +507,9 @@ describe("DashboardApp", () => {
     expect(within(memoryEvolution).getByText(
       "to User prefers concise Chinese-first progress updates with verification evidence."
     )).toBeInTheDocument();
-    expect(within(memoryEvolution).getByText("learned after: 以后带验证证据")).toBeInTheDocument();
+    expect(within(memoryEvolution).getAllByText(
+      "reason: Legacy learning receipt recorded after a user-visible turn."
+    )).toHaveLength(2);
     expect(within(memory).getByRole("heading", { name: "Recent session recall" })).toBeInTheDocument();
     expect(within(memory).getByText("Codex · skfiy Dashboard")).toBeInTheDocument();
     expect(within(memory).getByText("Summarize current dashboard state.")).toBeInTheDocument();
@@ -2520,7 +2527,9 @@ describe("DashboardApp", () => {
     expect(within(journal).getByText("Codex · durable · add user")).toBeInTheDocument();
     expect(within(journal).getByText("Hermes · pending · replace user")).toBeInTheDocument();
     expect(within(journal).getByText("User prefers concise Chinese-first progress updates with verification evidence.")).toBeInTheDocument();
-    expect(within(journal).getByText("learned from: 以后带验证证据")).toBeInTheDocument();
+    expect(within(journal).getAllByText(
+      "reason: Legacy learning receipt recorded after a user-visible turn."
+    )).toHaveLength(2);
   });
 
   it("mutes a personal skill card from dashboard controls and refreshes the snapshot", async () => {

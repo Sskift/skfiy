@@ -108,7 +108,9 @@ export async function recordCompletedAssistantTurnForPersonalization({
         source,
         stage: result.stage,
         turnId: turn.id,
-        userInput
+        reason: source === "local-fallback"
+          ? "A bounded local fallback identified an explicit durable preference."
+          : "Post-turn review identified a durable preference or operating fact."
       });
     }
   };

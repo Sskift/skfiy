@@ -22,10 +22,10 @@ describe("personal memory journal", () => {
       }
     ], {
       providerLabel: "Hermes",
+      reason: "Post-turn review identified a durable communication preference.",
       source: "post-turn-review",
       stage: "durable",
-      turnId: "turn-1",
-      userInput: "以后进度短一点"
+      turnId: "turn-1"
     });
     store.appendOperations([
       {
@@ -36,10 +36,10 @@ describe("personal memory journal", () => {
       }
     ], {
       providerLabel: "Claude Code",
+      reason: "Post-turn review identified a stronger verification preference.",
       source: "post-turn-review",
       stage: "pending",
-      turnId: "turn-2",
-      userInput: "以后带验证证据"
+      turnId: "turn-2"
     });
 
     expect(store.read()).toEqual([
@@ -52,7 +52,7 @@ describe("personal memory journal", () => {
         source: "post-turn-review",
         stage: "durable",
         turnId: "turn-1",
-        userInput: "以后进度短一点"
+        reason: "Post-turn review identified a durable communication preference."
       }),
       expect.objectContaining({
         id: "pmj-20260624T100000000Z-2",
@@ -69,6 +69,39 @@ describe("personal memory journal", () => {
       baseDir: "/tmp/skfiy",
       io: createJournalIo(files)
     })).toHaveLength(2);
+    expect(files.get("/tmp/skfiy/memory/memory-journal.jsonl")).not.toContain("以后进度短一点");
+  });
+
+  it("migrates legacy raw user prompts to a bounded reason when the writable store starts", () => {
+    const files = new Map<string, string>([[
+      "/tmp/skfiy/memory/memory-journal.jsonl",
+      `${JSON.stringify({
+        id: "pmj-legacy",
+        createdAt: "2026-06-24T09:00:00.000Z",
+        source: "post-turn-review",
+        stage: "durable",
+        turnId: "turn-legacy",
+        providerLabel: "Codex",
+        userInput: "raw private prompt that should be removed",
+        action: "add",
+        target: "user",
+        content: "User prefers concise updates."
+      })}\n`
+    ]]);
+
+    const store = createPersonalMemoryJournalStore({
+      baseDir: "/tmp/skfiy",
+      io: createJournalIo(files)
+    });
+
+    expect(store.read()).toEqual([
+      expect.objectContaining({
+        id: "pmj-legacy",
+        reason: "Legacy learning receipt recorded after a user-visible turn."
+      })
+    ]);
+    expect(files.get("/tmp/skfiy/memory/memory-journal.jsonl")).not.toContain("raw private prompt");
+    expect(files.get("/tmp/skfiy/memory/memory-journal.jsonl")).not.toContain("userInput");
   });
 });
 
