@@ -16,6 +16,7 @@ import {
   MonitorCog,
   MousePointer2,
   MousePointerClick,
+  Pencil,
   RefreshCw,
   RotateCcw,
   Save,
@@ -54,6 +55,7 @@ import type {
   DashboardChromeHostPolicyActionRequest,
   DashboardChromeHostPolicyResponse,
   DashboardEvidenceSummary,
+  DashboardDurablePersonalMemoryEntry,
   DashboardOperatorEvidencePayload,
   DashboardPersonalMemoryActionRequest,
   DashboardPersonalMemoryActionResponse,
@@ -488,6 +490,15 @@ export function DashboardApp({
 }
 
 function readPersonalMemoryNotice(result: DashboardPersonalMemoryActionResponse["result"]): string {
+  if (result === "added") {
+    return "Memory added";
+  }
+  if (result === "edited") {
+    return "Memory edited";
+  }
+  if (result === "unchanged") {
+    return "Memory was already present";
+  }
   if (result === "approved") {
     return "Pending memory approved";
   }
@@ -1746,6 +1757,19 @@ function PersonalMemoryPanel({
   const personalSkills = memory?.personalSkills ?? [];
   const mutedSkillIds = memory?.mutedPersonalSkillIds ?? [];
   const memoryJournal = memory?.memoryJournal ?? [];
+  const hasStableDurableEntries = Array.isArray(memory?.durableEntries);
+  const durableEntries = memory?.durableEntries ?? [
+    ...userEntries.map((content, index) => ({
+      id: `legacy-user-${index}`,
+      target: "user" as const,
+      content
+    })),
+    ...agentEntries.map((content, index) => ({
+      id: `legacy-agent-${index}`,
+      target: "agent" as const,
+      content
+    }))
+  ];
 
   return (
     <Card.Root
@@ -1785,17 +1809,23 @@ function PersonalMemoryPanel({
           ) : null}
           <StatusChip tone="neutral">updated {formatGeneratedAt(memory?.latestUpdatedAt ?? "")}</StatusChip>
         </div>
+        <AddMemoryEntryForm
+          isSaving={isSaving}
+          onAdd={onForget}
+        />
         <div className="skfiy-dashboard-grid skfiy-dashboard-grid--two">
           <MemoryEntryList
-            entries={userEntries}
+            entries={durableEntries.filter((entry) => entry.target === "user")}
+            hasStableIds={hasStableDurableEntries}
             isSaving={isSaving}
-            onForget={(entry) => onForget({ action: "forget", target: "user", content: entry })}
+            onAction={onForget}
             title="User preferences"
           />
           <MemoryEntryList
-            entries={agentEntries}
+            entries={durableEntries.filter((entry) => entry.target === "agent")}
+            hasStableIds={hasStableDurableEntries}
             isSaving={isSaving}
-            onForget={(entry) => onForget({ action: "forget", target: "agent", content: entry })}
+            onAction={onForget}
             title="Agent operating notes"
           />
         </div>
@@ -2200,33 +2230,121 @@ function formatInteger(value: number): string {
 
 function MemoryEntryList({
   entries,
+  hasStableIds,
   isSaving,
-  onForget,
+  onAction,
   title
 }: {
-  entries: string[];
+  entries: DashboardDurablePersonalMemoryEntry[];
+  hasStableIds: boolean;
   isSaving: boolean;
-  onForget: (entry: string) => Promise<void>;
+  onAction: (request: DashboardPersonalMemoryActionRequest) => Promise<void>;
   title: string;
 }) {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingContent, setEditingContent] = useState("");
+
+  const startEditing = (entry: DashboardDurablePersonalMemoryEntry) => {
+    setEditingId(entry.id);
+    setEditingContent(entry.content);
+  };
+  const cancelEditing = () => {
+    setEditingId(null);
+    setEditingContent("");
+  };
+  const saveEditing = async (entry: DashboardDurablePersonalMemoryEntry) => {
+    const content = editingContent.trim();
+    if (!content) {
+      return;
+    }
+    await onAction(hasStableIds
+      ? { action: "edit", memoryId: entry.id, content }
+      : {
+        action: "edit",
+        target: entry.target,
+        previousContent: entry.content,
+        content
+      });
+    cancelEditing();
+  };
+  const forgetEntry = (entry: DashboardDurablePersonalMemoryEntry) => onAction(hasStableIds
+    ? { action: "forget", memoryId: entry.id }
+    : { action: "forget", target: entry.target, content: entry.content });
+
   return (
     <div className="skfiy-dashboard-key-value-list skfiy-dashboard-memory-list">
       <h3>{title}</h3>
       {entries.length > 0 ? (
         <ul aria-label={title}>
           {entries.map((entry) => (
-            <li key={entry}>
-              <span>{entry}</span>
-              <button
-                aria-label={`Forget memory: ${entry}`}
-                className="skfiy-dashboard-icon-button"
-                disabled={isSaving}
-                onClick={() => void onForget(entry)}
-                title="Forget memory"
-                type="button"
-              >
-                <Trash2 size={14} aria-hidden="true" />
-              </button>
+            <li key={entry.id}>
+              {editingId === entry.id ? (
+                <input
+                  aria-label={`Edit memory content: ${entry.content}`}
+                  disabled={isSaving}
+                  maxLength={500}
+                  onChange={(event) => setEditingContent(event.target.value)}
+                  value={editingContent}
+                />
+              ) : (
+                <span>{entry.content}</span>
+              )}
+              {entry.provenance ? (
+                <small>
+                  {entry.provenance.providerLabel} · turn {entry.provenance.turnId} · {entry.provenance.source}
+                </small>
+              ) : (
+                <small>Local durable memory · provenance unavailable</small>
+              )}
+              <div className="skfiy-dashboard-memory-entry-actions">
+                {editingId === entry.id ? (
+                  <>
+                    <button
+                      aria-label={`Save memory: ${entry.content}`}
+                      className="skfiy-dashboard-icon-button"
+                      disabled={isSaving || !editingContent.trim()}
+                      onClick={() => void saveEditing(entry)}
+                      title="Save memory"
+                      type="button"
+                    >
+                      <Save size={14} aria-hidden="true" />
+                    </button>
+                    <button
+                      aria-label={`Cancel editing memory: ${entry.content}`}
+                      className="skfiy-dashboard-icon-button"
+                      disabled={isSaving}
+                      onClick={cancelEditing}
+                      title="Cancel editing memory"
+                      type="button"
+                    >
+                      <RotateCcw size={14} aria-hidden="true" />
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      aria-label={`Edit memory: ${entry.content}`}
+                      className="skfiy-dashboard-icon-button"
+                      disabled={isSaving}
+                      onClick={() => startEditing(entry)}
+                      title="Edit memory"
+                      type="button"
+                    >
+                      <Pencil size={14} aria-hidden="true" />
+                    </button>
+                    <button
+                      aria-label={`Forget memory: ${entry.content}`}
+                      className="skfiy-dashboard-icon-button"
+                      disabled={isSaving}
+                      onClick={() => void forgetEntry(entry)}
+                      title="Forget memory"
+                      type="button"
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                    </button>
+                  </>
+                )}
+              </div>
             </li>
           ))}
         </ul>
@@ -2234,6 +2352,65 @@ function MemoryEntryList({
         <p className="skfiy-dashboard-empty">No durable memory has been recorded yet.</p>
       )}
     </div>
+  );
+}
+
+function AddMemoryEntryForm({
+  isSaving,
+  onAdd
+}: {
+  isSaving: boolean;
+  onAdd: (request: DashboardPersonalMemoryActionRequest) => Promise<void>;
+}) {
+  const [target, setTarget] = useState<"user" | "agent">("user");
+  const [content, setContent] = useState("");
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const normalizedContent = content.trim();
+    if (!normalizedContent) {
+      return;
+    }
+    await onAdd({ action: "add", target, content: normalizedContent });
+    setContent("");
+  };
+
+  return (
+    <form
+      aria-label="Add durable memory"
+      className="skfiy-dashboard-memory-add-form"
+      onSubmit={(event) => void submit(event)}
+    >
+      <div>
+        <strong>Add durable memory</strong>
+        <small>Stored locally and included in future Background Agent prompts.</small>
+      </div>
+      <label>
+        <span>Target</span>
+        <select
+          aria-label="Memory target"
+          disabled={isSaving}
+          onChange={(event) => setTarget(event.target.value as "user" | "agent")}
+          value={target}
+        >
+          <option value="user">User preference</option>
+          <option value="agent">Agent operating note</option>
+        </select>
+      </label>
+      <label>
+        <span>Content</span>
+        <input
+          aria-label="Memory content"
+          disabled={isSaving}
+          maxLength={500}
+          onChange={(event) => setContent(event.target.value)}
+          placeholder="A durable preference or operating fact"
+          value={content}
+        />
+      </label>
+      <Button isDisabled={isSaving || !content.trim()} type="submit" variant="primary">
+        Add memory
+      </Button>
+    </form>
   );
 }
 

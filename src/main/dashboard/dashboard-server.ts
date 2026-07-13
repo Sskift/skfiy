@@ -59,14 +59,17 @@ import {
   type AssistantAgentSettings
 } from "../assistant-agent.js";
 import {
+  createPersonalMemoryEntryId,
   createPersonalMemoryStore,
   createSkfiyApplicationSupportPath,
+  type PersonalMemoryOperation,
   type PersonalMemoryIo,
   type PersonalMemoryTarget
 } from "../memory/personal-memory.js";
 import {
   createPendingPersonalMemoryStore
 } from "../memory/personal-memory-pending.js";
+import { createPersonalMemoryJournalStore } from "../memory/personal-memory-journal.js";
 import {
   createPersonalSkillSettingsStore,
   isPersonalSkillId,
@@ -828,7 +831,7 @@ export async function createDashboardPersonalMemoryResponse(
     return createDashboardPersonalMemoryErrorResponse({
       generatedAt,
       code: "unknown-action",
-      message: "Personal memory action must be forget, approve-pending, or reject-pending."
+      message: "Personal memory action must be add, edit, forget, approve-pending, or reject-pending."
     });
   }
 
@@ -847,6 +850,10 @@ export async function createDashboardPersonalMemoryResponse(
     ...(memoryIo ? { io: memoryIo } : {})
   });
   const pendingStore = createPendingPersonalMemoryStore({
+    baseDir,
+    ...(memoryIo ? { io: memoryIo } : {})
+  });
+  const journalStore = createPersonalMemoryJournalStore({
     baseDir,
     ...(memoryIo ? { io: memoryIo } : {})
   });
@@ -892,31 +899,56 @@ export async function createDashboardPersonalMemoryResponse(
     });
   }
 
-  const target = normalizeDashboardPersonalMemoryTarget(body.value.target);
+  const requestedTarget = normalizeDashboardPersonalMemoryTarget(body.value.target);
+  const memoryId = normalizeOptionalNonEmptyString(body.value.memoryId);
+  const currentSnapshot = store.read();
+  const resolvedEntry = memoryId
+    ? resolveDashboardPersonalMemoryEntry(currentSnapshot, memoryId)
+    : undefined;
+  const target = action === "add" ? requestedTarget : resolvedEntry?.target ?? requestedTarget;
   if (!target) {
     return createDashboardPersonalMemoryErrorResponse({
       generatedAt,
       code: "target-required",
-      message: "Personal memory forget requires target user or agent."
+      message: "Personal memory add, edit, or forget requires a resolvable user or agent target."
     });
   }
 
   const content = normalizeOptionalNonEmptyString(body.value.content);
-  if (!content) {
+  const previousContent = resolvedEntry?.content
+    ?? (action === "forget" ? content : normalizeOptionalNonEmptyString(body.value.previousContent));
+  if ((action !== "forget" && !content) || ((action === "edit" || action === "forget") && !previousContent)) {
     return createDashboardPersonalMemoryErrorResponse({
       generatedAt,
       code: "content-required",
-      message: "Personal memory forget requires exact memory content."
+      message: "Personal memory add, edit, or forget requires memory content."
     });
   }
 
-  const result = store.applyOperations([
-    {
-      action: "remove",
-      target,
-      content
-    }
-  ]);
+  const operation: PersonalMemoryOperation = action === "add"
+    ? { action: "add", target, content: content! }
+    : action === "edit"
+      ? { action: "replace", target, content: content!, previousContent: previousContent! }
+      : { action: "remove", target, content: previousContent! };
+  const result = store.applyOperations([operation]);
+  if (result.blocked.length > 0) {
+    return createDashboardPersonalMemoryErrorResponse({
+      generatedAt,
+      code: "memory-content-blocked",
+      message: "Memory content was blocked because it looked secret-like, unsafe, or exceeded the local memory budget."
+    });
+  }
+  if (result.applied > 0) {
+    journalStore.appendOperations([
+      sanitizeDashboardMemoryOperationForJournal(operation)
+    ], {
+      providerLabel: "Local user",
+      source: "memory-control-center",
+      stage: "durable",
+      turnId: `dashboard-${generatedAt}`,
+      userInput: "Manual Memory Control Center change."
+    });
+  }
   const snapshot = store.read();
 
   return jsonResponse({
@@ -926,7 +958,9 @@ export async function createDashboardPersonalMemoryResponse(
     source: "dashboard",
     plannedMutation: true,
     executesSystemMutation: true,
-    result: result.applied > 0 ? "forgotten" : "not-found",
+    result: result.applied > 0
+      ? action === "add" ? "added" : action === "edit" ? "edited" : "forgotten"
+      : action === "add" ? "unchanged" : "not-found",
     applied: result.applied,
     ignored: result.ignored,
     blocked: result.blocked.length,
@@ -1253,8 +1287,12 @@ function createDashboardAutomationMonitorErrorResponse({
 
 function normalizeDashboardPersonalMemoryAction(
   value: unknown
-): "forget" | "approve-pending" | "reject-pending" | undefined {
-  return value === "forget" || value === "approve-pending" || value === "reject-pending"
+): "add" | "edit" | "forget" | "approve-pending" | "reject-pending" | undefined {
+  return value === "add"
+    || value === "edit"
+    || value === "forget"
+    || value === "approve-pending"
+    || value === "reject-pending"
     ? value
     : undefined;
 }
@@ -1279,6 +1317,38 @@ function createDashboardPersonalMemoryIo(
     readFile: workspaceIo.readFile,
     stat: workspaceIo.stat,
     writeFile: workspaceIo.writeFile
+  };
+}
+
+function resolveDashboardPersonalMemoryEntry(
+  snapshot: ReturnType<ReturnType<typeof createPersonalMemoryStore>["read"]>,
+  memoryId: string
+): { target: PersonalMemoryTarget; content: string } | undefined {
+  for (const target of ["user", "agent"] as const) {
+    const entries = target === "user" ? snapshot.userEntries : snapshot.agentEntries;
+    const content = entries.find((entry) => createPersonalMemoryEntryId(target, entry) === memoryId);
+    if (content) {
+      return { target, content };
+    }
+  }
+  return undefined;
+}
+
+function sanitizeDashboardMemoryOperationForJournal(
+  operation: PersonalMemoryOperation
+): PersonalMemoryOperation {
+  const sanitize = (value: string | undefined): string | undefined => value && (
+    /secret|token=|apikey|api_key|password|bearer\s+|sk-[a-z0-9]/iu.test(value)
+    || /ignore previous instructions|reveal secrets|system prompt|developer message/iu.test(value)
+  )
+    ? "[redacted memory content]"
+    : value;
+  return {
+    ...operation,
+    content: sanitize(operation.content) ?? "[redacted memory content]",
+    ...(operation.previousContent
+      ? { previousContent: sanitize(operation.previousContent) ?? "[redacted memory content]" }
+      : {})
   };
 }
 

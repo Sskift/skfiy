@@ -52,6 +52,65 @@ describe("Dashboard personal memory projection", () => {
     expect(JSON.stringify(result)).not.toContain("token=secret");
   });
 
+  it("projects every durable entry with stable identity and its latest learning provenance", () => {
+    const homeDir = "/Users/tester";
+    const baseDir = `${homeDir}/Library/Application Support/skfiy`;
+    const files: Record<string, string> = {
+      [`${baseDir}/memory/USER.md`]: [
+        "User prefers concise Chinese updates.",
+        "---",
+        "User prefers verification evidence."
+      ].join("\n"),
+      [`${baseDir}/memory/AGENT.md`]: "Keep completion summaries short.\n",
+      [`${baseDir}/memory/memory-journal.jsonl`]: `${JSON.stringify({
+        id: "pmj-1",
+        createdAt: "2026-07-13T07:00:00.000Z",
+        source: "post-turn-review",
+        stage: "durable",
+        turnId: "turn-7",
+        providerLabel: "Codex",
+        userInput: "以后给我验证证据",
+        action: "add",
+        target: "user",
+        content: "User prefers verification evidence."
+      })}\n`
+    };
+
+    const result = readDashboardPersonalMemory({
+      homeDir: () => homeDir,
+      exists: (targetPath) => Object.hasOwn(files, targetPath),
+      readFile: (targetPath) => files[targetPath],
+      stat: () => ({ mtimeMs: Date.parse("2026-07-13T07:00:00.000Z") })
+    });
+
+    expect(result).toMatchObject({
+      durableEntries: [
+        {
+          id: expect.stringMatching(/^pm-user-/u),
+          target: "user",
+          content: "User prefers concise Chinese updates."
+        },
+        {
+          id: expect.stringMatching(/^pm-user-/u),
+          target: "user",
+          content: "User prefers verification evidence.",
+          provenance: {
+            learnedAt: "2026-07-13T07:00:00.000Z",
+            source: "post-turn-review",
+            turnId: "turn-7",
+            providerLabel: "Codex"
+          }
+        },
+        {
+          id: expect.stringMatching(/^pm-agent-/u),
+          target: "agent",
+          content: "Keep completion summaries short."
+        }
+      ]
+    });
+    expect((result?.durableEntries as unknown[])).toHaveLength(3);
+  });
+
   it("returns no projection when the home directory is unavailable", () => {
     expect(readDashboardPersonalMemory({
       exists: () => false,

@@ -6,6 +6,8 @@ import { createFirstRunReadinessSnapshot } from "../shared/first-run-readiness";
 import type {
   DashboardEvidenceSummary,
   DashboardOperatorEvidencePayload,
+  DashboardPersonalMemoryActionRequest,
+  DashboardPersonalMemoryActionResponse,
   DashboardPersonalSkillActionResponse,
   DashboardProviderSettingsResponse,
   DashboardSnapshot
@@ -2167,6 +2169,116 @@ describe("DashboardApp", () => {
     expect(within(receipt).getByText("blocked 0")).toBeInTheDocument();
     expect(within(receipt).queryByText("User prefers concise Chinese updates.")).not.toBeInTheDocument();
     expect(loadSnapshot).toHaveBeenCalledTimes(2);
+  });
+
+  it("adds and edits durable memory from the control center with provenance visible", async () => {
+    let currentSnapshot: DashboardSnapshot = {
+      ...snapshot,
+      personalMemory: {
+        ...snapshot.personalMemory!,
+        durableEntries: [{
+          id: "pm-user-existing",
+          target: "user",
+          content: "User prefers concise Chinese updates.",
+          provenance: {
+            learnedAt: "2026-07-07T10:00:00.000Z",
+            source: "post-turn-review",
+            turnId: "turn-1",
+            providerLabel: "Codex"
+          }
+        }]
+      }
+    };
+    const loadSnapshot = vi.fn(async () => currentSnapshot);
+    const runPersonalMemoryAction = vi.fn(async (
+      request: DashboardPersonalMemoryActionRequest
+    ): Promise<DashboardPersonalMemoryActionResponse> => {
+      if (request.action === "add") {
+        expect(request).toEqual({
+          action: "add",
+          target: "agent",
+          content: "Keep completion summaries outcome-first."
+        });
+        currentSnapshot = {
+          ...currentSnapshot,
+          personalMemory: {
+            ...currentSnapshot.personalMemory!,
+            agentEntryCount: 2,
+            durableEntries: [
+              ...currentSnapshot.personalMemory!.durableEntries!,
+              {
+                id: "pm-agent-added",
+                target: "agent",
+                content: "Keep completion summaries outcome-first."
+              }
+            ]
+          }
+        };
+        return { result: "added", applied: 1 };
+      }
+
+      expect(request).toEqual({
+        action: "edit",
+        memoryId: "pm-user-existing",
+        content: "User prefers concise Chinese updates with verification."
+      });
+      currentSnapshot = {
+        ...currentSnapshot,
+        personalMemory: {
+          ...currentSnapshot.personalMemory!,
+          durableEntries: currentSnapshot.personalMemory!.durableEntries!.map((entry) => (
+            entry.id === "pm-user-existing"
+              ? { ...entry, content: "User prefers concise Chinese updates with verification." }
+              : entry
+          ))
+        }
+      };
+      return { result: "edited", applied: 1 };
+    });
+
+    render(<DashboardApp
+      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload({
+        mode: "external-cua",
+        externalProviderLabel: "OpenAI CUA",
+        externalEndpoint: "https://cua.example.test/plan",
+        externalApiKeyConfigured: true
+      }))}
+      loadSnapshot={loadSnapshot}
+      runPersonalMemoryAction={runPersonalMemoryAction}
+    />);
+
+    const memory = await screen.findByRole("region", { name: "Memory" });
+    expect(within(memory).getByText("Codex · turn turn-1 · post-turn-review")).toBeInTheDocument();
+
+    fireEvent.change(within(memory).getByRole("combobox", { name: "Memory target" }), {
+      target: { value: "agent" }
+    });
+    fireEvent.change(within(memory).getByRole("textbox", { name: "Memory content" }), {
+      target: { value: "Keep completion summaries outcome-first." }
+    });
+    fireEvent.click(within(memory).getByRole("button", { name: "Add memory" }));
+
+    await waitFor(() => {
+      expect(within(memory).getByText("Keep completion summaries outcome-first.")).toBeInTheDocument();
+    });
+    expect(within(memory).getByText("Memory added")).toBeInTheDocument();
+
+    fireEvent.click(within(memory).getByRole("button", {
+      name: "Edit memory: User prefers concise Chinese updates."
+    }));
+    fireEvent.change(within(memory).getByRole("textbox", {
+      name: "Edit memory content: User prefers concise Chinese updates."
+    }), {
+      target: { value: "User prefers concise Chinese updates with verification." }
+    });
+    fireEvent.click(within(memory).getByRole("button", {
+      name: "Save memory: User prefers concise Chinese updates."
+    }));
+
+    await waitFor(() => {
+      expect(within(memory).getByText("User prefers concise Chinese updates with verification.")).toBeInTheDocument();
+    });
+    expect(within(memory).getByText("Memory edited")).toBeInTheDocument();
   });
 
   it("approves and rejects staged personal memory writes from dashboard controls", async () => {

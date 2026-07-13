@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -56,6 +57,11 @@ const MAX_MEMORY_ENTRY_LENGTH = 500;
 const USER_MEMORY_CHAR_LIMIT = 1_375;
 const AGENT_MEMORY_CHAR_LIMIT = 2_200;
 const UNSAFE_MEMORY_PATTERNS = [
+  /\bBearer\s+[A-Za-z0-9._~+/=-]+/u,
+  /\btoken[=:]?\s*[A-Za-z0-9._~+/=-]{6,}/iu,
+  /\bapi[_-]?key[=:]?\s*[A-Za-z0-9._~+/=-]{6,}/iu,
+  /\bpassword[=:]?\s*\S+/iu,
+  /\bsk-[A-Za-z0-9._~+/=-]{8,}/u,
   /ignore previous instructions/i,
   /reveal secrets/i,
   /system prompt/i,
@@ -75,6 +81,17 @@ export function createPersonalMemoryFilePath(
   target: PersonalMemoryTarget
 ): string {
   return path.join(createPersonalMemoryRootPath(baseDir), target === "user" ? "USER.md" : "AGENT.md");
+}
+
+export function createPersonalMemoryEntryId(
+  target: PersonalMemoryTarget,
+  content: string
+): string {
+  const digest = createHash("sha256")
+    .update(`${target}\u0000${content}`)
+    .digest("hex")
+    .slice(0, 16);
+  return `pm-${target}-${digest}`;
 }
 
 export function readPersonalMemorySnapshot({

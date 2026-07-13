@@ -133,6 +133,7 @@ export interface DashboardPersonalMemorySummary {
   usage?: DashboardPersonalMemoryUsage;
   recentUserEntries: string[];
   recentAgentEntries: string[];
+  durableEntries?: DashboardDurablePersonalMemoryEntry[];
   pendingWriteCount?: number;
   pendingWrites?: DashboardPendingPersonalMemoryWrite[];
   mutedPersonalSkillIds?: string[];
@@ -141,6 +142,18 @@ export interface DashboardPersonalMemorySummary {
   memoryJournal?: DashboardPersonalMemoryJournalEntry[];
   latestSession?: DashboardPersonalMemorySessionSummary;
   recentSessions?: DashboardPersonalMemorySessionSummary[];
+}
+
+export interface DashboardDurablePersonalMemoryEntry {
+  id: string;
+  target: DashboardPersonalMemoryTarget;
+  content: string;
+  provenance?: {
+    learnedAt: string;
+    source: string;
+    turnId: string;
+    providerLabel: string;
+  };
 }
 
 export interface DashboardWorkingProfile {
@@ -213,9 +226,11 @@ export interface DashboardPersonalMemorySessionSummary {
 export type DashboardPersonalMemoryTarget = "user" | "agent";
 
 export interface DashboardPersonalMemoryActionRequest {
-  action: "forget" | "approve-pending" | "reject-pending";
+  action: "add" | "edit" | "forget" | "approve-pending" | "reject-pending";
   target?: DashboardPersonalMemoryTarget;
   content?: string;
+  previousContent?: string;
+  memoryId?: string;
   pendingId?: string;
 }
 
@@ -226,7 +241,7 @@ export interface DashboardPersonalMemoryActionResponse {
   source?: string;
   plannedMutation?: boolean;
   executesSystemMutation?: boolean;
-  result?: "forgotten" | "approved" | "rejected" | "not-found" | "error" | string;
+  result?: "added" | "edited" | "forgotten" | "approved" | "rejected" | "unchanged" | "not-found" | "error" | string;
   applied?: number;
   ignored?: number;
   blocked?: number;

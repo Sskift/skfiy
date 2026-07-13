@@ -1,6 +1,8 @@
 import {
+  createPersonalMemoryEntryId,
   createSkfiyApplicationSupportPath,
-  readPersonalMemorySnapshot
+  readPersonalMemorySnapshot,
+  type PersonalMemoryTarget
 } from "../memory/personal-memory.js";
 import {
   readPersonalMemoryJournalEntries,
@@ -84,6 +86,7 @@ export function readDashboardPersonalMemory(io: DashboardPersonalMemoryIo): Reco
       : {}),
     recentUserEntries: personalMemory.userEntries.slice(-5).map(sanitizeDashboardMemoryEntry),
     recentAgentEntries: personalMemory.agentEntries.slice(-5).map(sanitizeDashboardMemoryEntry),
+    durableEntries: createDashboardDurableMemoryEntries(personalMemory, memoryJournal),
     ...(pendingMemoryWrites.length > 0
       ? {
         pendingWriteCount: pendingMemoryWrites.length,
@@ -101,6 +104,54 @@ export function readDashboardPersonalMemory(io: DashboardPersonalMemoryIo): Reco
     ...(recentSessions.length > 0
       ? { recentSessions: recentSessions.map(createDashboardSessionSummary) }
       : {})
+  };
+}
+
+function createDashboardDurableMemoryEntries(
+  memory: ReturnType<typeof readPersonalMemorySnapshot>,
+  journal: PersonalMemoryJournalEntry[]
+): Array<Record<string, unknown>> {
+  return ([
+    ...memory.userEntries.map((content) => ({ target: "user" as const, content })),
+    ...memory.agentEntries.map((content) => ({ target: "agent" as const, content }))
+  ]).map(({ target, content }) => {
+    const provenance = findLatestDurableMemoryProvenance(journal, target, content);
+    return {
+      id: createPersonalMemoryEntryId(target, content),
+      target,
+      content: sanitizeDashboardMemoryEntry(content),
+      ...(provenance ? { provenance } : {})
+    };
+  });
+}
+
+function findLatestDurableMemoryProvenance(
+  journal: PersonalMemoryJournalEntry[],
+  target: PersonalMemoryTarget,
+  content: string
+): Record<string, unknown> | undefined {
+  let entry: PersonalMemoryJournalEntry | undefined;
+  for (let index = journal.length - 1; index >= 0; index -= 1) {
+    const candidate = journal[index];
+    if (
+      candidate.stage === "durable"
+      && candidate.target === target
+      && candidate.content === content
+      && candidate.action !== "remove"
+    ) {
+      entry = candidate;
+      break;
+    }
+  }
+  if (!entry) {
+    return undefined;
+  }
+
+  return {
+    learnedAt: entry.createdAt,
+    source: sanitizeDashboardMemoryEntry(entry.source),
+    turnId: sanitizeDashboardMemoryEntry(entry.turnId),
+    providerLabel: sanitizeDashboardMemoryEntry(entry.providerLabel)
   };
 }
 
@@ -250,4 +301,3 @@ function createDashboardWorkingProfileSummary(profile: NonNullable<ReturnType<ty
     skillCount: profile.skillCount
   };
 }
-
