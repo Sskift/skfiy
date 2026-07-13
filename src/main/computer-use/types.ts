@@ -98,6 +98,34 @@ export interface FinderItemLayoutResult {
   items: FinderItemLayoutItem[];
 }
 
+export interface AtomicFileIdentity {
+  device: number;
+  inode: number;
+  size: number;
+  modifiedAtMs: number;
+  changedAtMs: number;
+}
+
+export interface AtomicMoveFileNoReplaceRequest {
+  sourcePath: string;
+  destinationPath: string;
+  expectedSourceIdentity: AtomicFileIdentity;
+}
+
+export type AtomicMoveFileNoReplaceState =
+  | "moved"
+  | "destination-exists"
+  | "source-missing"
+  | "source-changed"
+  | "cross-device"
+  | "permission-denied"
+  | "rollback-incomplete"
+  | "filesystem-error";
+
+export interface AtomicMoveFileNoReplaceResult {
+  state: AtomicMoveFileNoReplaceState;
+}
+
 export interface DesktopHelperActionResult {
   ok: boolean;
   message?: string;

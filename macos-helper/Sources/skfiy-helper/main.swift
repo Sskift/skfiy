@@ -3,6 +3,7 @@ import ApplicationServices
 import Carbon
 import CoreGraphics
 import Dispatch
+import Darwin
 import Foundation
 import IOKit
 import Vision
@@ -139,6 +140,8 @@ import Vision
      state: "granted" | "denied" | "not-determined" | "unknown",
      finderRunning: Boolean
    }
+ - atomic-move-no-replace --source <path> --destination <path> --expected-* <identity>:
+   data = { state: "moved" | "destination-exists" | "source-missing" | "source-changed" | "cross-device" | "permission-denied" | "rollback-incomplete" | "filesystem-error" }
  - open-permission-settings --permission screen-recording|accessibility|automation-finder:
    data = { permission: String, url: String, opened: Boolean }
 
@@ -173,6 +176,7 @@ let supportedCommands = [
     "get-app-state",
     "permissions-status",
     "finder-automation-status",
+    "atomic-move-no-replace",
     "open-permission-settings"
 ]
 
@@ -409,6 +413,41 @@ struct FinderAutomationStatusPayload: Encodable {
     let finderRunning: Bool
 }
 
+struct AtomicMoveNoReplacePayload: Encodable {
+    let state: String
+}
+
+struct DirectRegularFileIdentity {
+    let device: Int64
+    let inode: Int64
+    let size: Int64
+    let modifiedAtMs: Double
+    let changedAtMs: Double
+
+    func exactlyMatches(_ other: DirectRegularFileIdentity) -> Bool {
+        return device == other.device
+            && inode == other.inode
+            && size == other.size
+            && modifiedAtMs == other.modifiedAtMs
+            && changedAtMs == other.changedAtMs
+    }
+
+    func hasSameObjectAndContent(as other: DirectRegularFileIdentity) -> Bool {
+        return device == other.device
+            && inode == other.inode
+            && size == other.size
+            && modifiedAtMs == other.modifiedAtMs
+    }
+}
+
+enum DirectRegularFileIdentityRead {
+    case found(DirectRegularFileIdentity)
+    case missing
+    case permissionDenied
+    case notRegular
+    case unavailable
+}
+
 struct OpenPermissionSettingsPayload: Encodable {
     let permission: String
     let url: String
@@ -507,6 +546,18 @@ func requiredDoubleOption(_ name: String, in options: [String: String]) throws -
         throw HelperFailure(
             "invalid_number",
             "Expected a finite numeric option value.",
+            details: ["option": .string(name), "value": .string(rawValue)]
+        )
+    }
+    return value
+}
+
+func requiredInt64Option(_ name: String, in options: [String: String]) throws -> Int64 {
+    let rawValue = try requiredOption(name, in: options)
+    guard let value = Int64(rawValue), value >= 0 else {
+        throw HelperFailure(
+            "invalid_integer",
+            "Expected a non-negative integer option value.",
             details: ["option": .string(name), "value": .string(rawValue)]
         )
     }
@@ -1873,6 +1924,142 @@ func handleFinderAutomationStatus(
     return readFinderAutomationStatus()
 }
 
+func handleAtomicMoveNoReplace(
+    _ arguments: ArraySlice<String>
+) throws -> AtomicMoveNoReplacePayload {
+    let optionNames: Set<String> = [
+        "--source",
+        "--destination",
+        "--expected-device",
+        "--expected-inode",
+        "--expected-size",
+        "--expected-modified-at-ms",
+        "--expected-changed-at-ms"
+    ]
+    let options = try parseOptions(arguments, allowed: optionNames)
+    let sourcePath = absolutePath(try requiredOption("--source", in: options))
+    let destinationPath = absolutePath(try requiredOption("--destination", in: options))
+    guard sourcePath != destinationPath else {
+        throw HelperFailure(
+            "invalid_move_paths",
+            "Atomic move source and destination must be different paths."
+        )
+    }
+    let expectedIdentity = DirectRegularFileIdentity(
+        device: try requiredInt64Option("--expected-device", in: options),
+        inode: try requiredInt64Option("--expected-inode", in: options),
+        size: try requiredInt64Option("--expected-size", in: options),
+        modifiedAtMs: try requiredDoubleOption("--expected-modified-at-ms", in: options),
+        changedAtMs: try requiredDoubleOption("--expected-changed-at-ms", in: options)
+    )
+
+    let approvedSource: DirectRegularFileIdentity
+    switch readDirectRegularFileIdentity(sourcePath) {
+    case .found(let identity):
+        approvedSource = identity
+    case .missing:
+        return AtomicMoveNoReplacePayload(state: "source-missing")
+    case .permissionDenied:
+        return AtomicMoveNoReplacePayload(state: "permission-denied")
+    case .notRegular:
+        return AtomicMoveNoReplacePayload(state: "source-changed")
+    case .unavailable:
+        return AtomicMoveNoReplacePayload(state: "filesystem-error")
+    }
+    guard approvedSource.exactlyMatches(expectedIdentity) else {
+        return AtomicMoveNoReplacePayload(state: "source-changed")
+    }
+
+    var moveErrno: Int32 = 0
+    let moved = sourcePath.withCString { source in
+        destinationPath.withCString { destination in
+            if renamex_np(source, destination, UInt32(RENAME_EXCL)) == 0 {
+                return true
+            }
+            moveErrno = errno
+            return false
+        }
+    }
+    guard moved else {
+        switch moveErrno {
+        case EEXIST:
+            return AtomicMoveNoReplacePayload(state: "destination-exists")
+        case ENOENT:
+            return AtomicMoveNoReplacePayload(state: "source-changed")
+        case EXDEV:
+            return AtomicMoveNoReplacePayload(state: "cross-device")
+        case EACCES, EPERM:
+            return AtomicMoveNoReplacePayload(state: "permission-denied")
+        default:
+            return AtomicMoveNoReplacePayload(state: "filesystem-error")
+        }
+    }
+
+    guard case .found(let destinationIdentity) = readDirectRegularFileIdentity(destinationPath),
+          destinationIdentity.hasSameObjectAndContent(as: expectedIdentity) else {
+        return AtomicMoveNoReplacePayload(state: "rollback-incomplete")
+    }
+    switch readDirectRegularFileIdentity(sourcePath) {
+    case .missing:
+        return AtomicMoveNoReplacePayload(state: "moved")
+    default:
+        let rolledBack = performExclusiveRename(
+            from: destinationPath,
+            to: sourcePath,
+            expectedIdentity: expectedIdentity
+        )
+        return AtomicMoveNoReplacePayload(
+            state: rolledBack ? "source-changed" : "rollback-incomplete"
+        )
+    }
+}
+
+func readDirectRegularFileIdentity(_ path: String) -> DirectRegularFileIdentityRead {
+    var fileStatus = stat()
+    let result = path.withCString { lstat($0, &fileStatus) }
+    guard result == 0 else {
+        switch errno {
+        case ENOENT:
+            return .missing
+        case EACCES, EPERM:
+            return .permissionDenied
+        default:
+            return .unavailable
+        }
+    }
+    guard (fileStatus.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG) else {
+        return .notRegular
+    }
+    return .found(DirectRegularFileIdentity(
+        device: Int64(fileStatus.st_dev),
+        inode: Int64(fileStatus.st_ino),
+        size: Int64(fileStatus.st_size),
+        modifiedAtMs: Double(fileStatus.st_mtimespec.tv_sec) * 1_000
+            + Double(fileStatus.st_mtimespec.tv_nsec) / 1_000_000,
+        changedAtMs: Double(fileStatus.st_ctimespec.tv_sec) * 1_000
+            + Double(fileStatus.st_ctimespec.tv_nsec) / 1_000_000
+    ))
+}
+
+func performExclusiveRename(
+    from sourcePath: String,
+    to destinationPath: String,
+    expectedIdentity: DirectRegularFileIdentity
+) -> Bool {
+    let renamed = sourcePath.withCString { source in
+        destinationPath.withCString { destination in
+            renamex_np(source, destination, UInt32(RENAME_EXCL)) == 0
+        }
+    }
+    guard renamed,
+          case .found(let restoredIdentity) = readDirectRegularFileIdentity(destinationPath),
+          restoredIdentity.hasSameObjectAndContent(as: expectedIdentity),
+          case .missing = readDirectRegularFileIdentity(sourcePath) else {
+        return false
+    }
+    return true
+}
+
 func handleOpenPermissionSettings(_ arguments: ArraySlice<String>) throws -> OpenPermissionSettingsPayload {
     let options = try parseOptions(arguments, allowed: ["--permission"])
     let permission = try permissionKind(for: requiredOption("--permission", in: options))
@@ -1942,6 +2129,8 @@ do {
         succeed(command: commandName, data: try handlePermissionsStatus(arguments))
     case "finder-automation-status":
         succeed(command: commandName, data: try handleFinderAutomationStatus(arguments))
+    case "atomic-move-no-replace":
+        succeed(command: commandName, data: try handleAtomicMoveNoReplace(arguments))
     case "open-permission-settings":
         succeed(command: commandName, data: try handleOpenPermissionSettings(arguments))
     default:

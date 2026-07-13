@@ -3,7 +3,7 @@ import type {
   DesktopActionResult
 } from "./computer-use/types.js";
 import type { ChromeDesktopClient } from "./orchestrator/chrome-task.js";
-import type { FinderDesktopClient } from "./orchestrator/finder-task.js";
+import type { FinderDesktopClient, FinderFileClient } from "./orchestrator/finder-task.js";
 import type { DesktopClient } from "./orchestrator/ghostty-task.js";
 
 export function createGhosttyDesktopClient(helper: DesktopHelperClient): DesktopClient {
@@ -26,6 +26,12 @@ export function createFinderDesktopClient(helper: DesktopHelperClient): FinderDe
     getFinderSelection: async () => helper.getFinderSelection(),
     getFinderItemLayout: async (folderPath, itemNames) =>
       helper.getFinderItemLayout(folderPath, itemNames)
+  };
+}
+
+export function createFinderFileClient(helper: DesktopHelperClient): FinderFileClient {
+  return {
+    atomicMoveFileNoReplace: async (request) => helper.atomicMoveFileNoReplace(request)
   };
 }
 

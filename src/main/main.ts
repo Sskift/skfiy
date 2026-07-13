@@ -107,6 +107,7 @@ import {
   assertDesktopActionResult,
   createChromeDesktopClient,
   createFinderDesktopClient,
+  createFinderFileClient,
   createGhosttyDesktopClient
 } from "./main-desktop-clients.js";
 import { runTmuxSupervisionTask } from "./orchestrator/tmux-supervision-task.js";
@@ -1760,6 +1761,7 @@ async function continueComputerUseTask({
     if (route.kind === "finder") {
       const helper = createDesktopHelper();
       const desktopClient = createFinderDesktopClient(helper);
+      const fileClient = createFinderFileClient(helper);
 
       for await (const taskEvent of runFinderOrganizationTask(command, {
         approved: actionApproved,
@@ -1767,6 +1769,7 @@ async function continueComputerUseTask({
         approvedPlanPreview: preparedFinderPlanPreview,
         executionPlan: preparedFinderExecutionPlan,
         desktopClient,
+        fileClient,
         createScreenshotPath: () => createScreenshotPath("finder-before"),
         signal: controller.signal
       })) {

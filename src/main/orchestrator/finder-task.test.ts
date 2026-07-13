@@ -1,13 +1,14 @@
-import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { link, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   createFinderExecutionPlanBinding,
   createFinderPlanPreviewFromExecutionPlan,
-  restoreFinderReplacementBackupNoClobber,
-  runFinderOrganizationTask,
+  restoreFinderReplacementBackupNoClobber as restoreFinderReplacementBackupNoClobberInternal,
+  runFinderOrganizationTask as runFinderOrganizationTaskInternal,
   type FinderExecutionPlanBinding,
+  type FinderFileClient,
   type FinderPlanPreview
 } from "./finder-task";
 import type {
@@ -25,6 +26,70 @@ async function collectEvents(task: AsyncGenerator<{ type: string }>) {
   }
 
   return events;
+}
+
+const testFinderFileClient: FinderFileClient = {
+  atomicMoveFileNoReplace: async (request) => {
+    let source;
+    try {
+      source = await lstat(request.sourcePath);
+    } catch (error) {
+      return { state: readTestErrorCode(error) === "ENOENT" ? "source-missing" : "filesystem-error" };
+    }
+    const expected = request.expectedSourceIdentity;
+    if (
+      !source.isFile()
+      || source.isSymbolicLink()
+      || source.dev !== expected.device
+      || source.ino !== expected.inode
+      || source.size !== expected.size
+      || source.mtimeMs !== expected.modifiedAtMs
+      || source.ctimeMs !== expected.changedAtMs
+    ) {
+      return { state: "source-changed" };
+    }
+    try {
+      await link(request.sourcePath, request.destinationPath);
+      await unlink(request.sourcePath);
+      return { state: "moved" };
+    } catch (error) {
+      const code = readTestErrorCode(error);
+      if (code === "EEXIST") return { state: "destination-exists" };
+      if (code === "EXDEV") return { state: "cross-device" };
+      if (code === "EACCES" || code === "EPERM") return { state: "permission-denied" };
+      return { state: "filesystem-error" };
+    }
+  }
+};
+
+function readTestErrorCode(error: unknown): string | undefined {
+  return typeof error === "object" && error !== null && "code" in error
+    && typeof error.code === "string"
+    ? error.code
+    : undefined;
+}
+
+function runFinderOrganizationTask(
+  input: string,
+  options: Parameters<typeof runFinderOrganizationTaskInternal>[1] = {}
+) {
+  return runFinderOrganizationTaskInternal(input, {
+    fileClient: testFinderFileClient,
+    ...options
+  });
+}
+
+function restoreFinderReplacementBackupNoClobber(
+  backupPath: string,
+  destinationPath: string,
+  expectedIdentity: Parameters<typeof restoreFinderReplacementBackupNoClobberInternal>[2]
+) {
+  return restoreFinderReplacementBackupNoClobberInternal(
+    backupPath,
+    destinationPath,
+    expectedIdentity,
+    testFinderFileClient
+  );
 }
 
 async function createFixture() {
@@ -334,6 +399,32 @@ describe("runFinderOrganizationTask", () => {
       await expect(stat(path.join(rootPath, "photo.png"))).rejects.toThrow();
       await expect(stat(path.join(rootPath, "notes.pdf"))).rejects.toThrow();
       await expect(stat(path.join(rootPath, "script.ts"))).rejects.toThrow();
+    } finally {
+      await rm(rootPath, { recursive: true, force: true });
+    }
+  });
+
+  it("fails before any filesystem mutation when the atomic file helper is unavailable", async () => {
+    const rootPath = await createFixture();
+
+    try {
+      const events = await collectEvents(
+        runFinderOrganizationTaskInternal(`整理 Finder 测试文件夹 ${rootPath}`, {
+          approved: true
+        })
+      );
+
+      expect(events.map((event) => event.type)).toEqual([
+        "started",
+        "plan_preview",
+        "verification_failed"
+      ]);
+      expect(events.at(-1)).toMatchObject({
+        type: "verification_failed",
+        stage: "file_operation",
+        reason: "Finder file operations are unavailable because the atomic file helper is not configured."
+      });
+      expect(await readdir(rootPath)).toEqual(["notes.pdf", "photo.png", "script.ts"]);
     } finally {
       await rm(rootPath, { recursive: true, force: true });
     }

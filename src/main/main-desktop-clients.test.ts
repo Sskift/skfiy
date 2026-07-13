@@ -8,6 +8,7 @@ import {
   assertDesktopActionResult,
   createChromeDesktopClient,
   createFinderDesktopClient,
+  createFinderFileClient,
   createGhosttyDesktopClient
 } from "./main-desktop-clients.js";
 
@@ -78,10 +79,12 @@ describe("main desktop client adapters", () => {
         source: "finder-applescript-layout" as const,
         folderPath,
         items: []
-      }))
+      })),
+      atomicMoveFileNoReplace: vi.fn(async () => ({ state: "moved" as const }))
     } as unknown as DesktopHelperClient;
 
     const finderClient = createFinderDesktopClient(helper);
+    const finderFileClient = createFinderFileClient(helper);
     const chromeClient = createChromeDesktopClient(helper);
 
     expect(finderClient.getFinderSelection).toBeDefined();
@@ -98,8 +101,22 @@ describe("main desktop client adapters", () => {
       items: []
     });
     await expect(finderClient.executeAction(clickAction)).resolves.toEqual({ ok: true });
+    const atomicMoveRequest = {
+      sourcePath: "/tmp/source.txt",
+      destinationPath: "/tmp/destination.txt",
+      expectedSourceIdentity: {
+        device: 1,
+        inode: 2,
+        size: 3,
+        modifiedAtMs: 4,
+        changedAtMs: 5
+      }
+    };
+    await expect(finderFileClient.atomicMoveFileNoReplace(atomicMoveRequest))
+      .resolves.toEqual({ state: "moved" });
     await expect(chromeClient.executeAction(clickAction)).resolves.toEqual({ ok: true });
     expect(helper.getFinderItemLayout).toHaveBeenCalledWith("/tmp/folder", ["photo.png"]);
+    expect(helper.atomicMoveFileNoReplace).toHaveBeenCalledWith(atomicMoveRequest);
     expect(helper.executeAction).toHaveBeenCalledTimes(2);
   });
 });

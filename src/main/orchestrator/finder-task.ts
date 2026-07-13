@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { link, lstat, mkdir, readdir, rename, rmdir, stat, unlink } from "node:fs/promises";
+import { lstat, mkdir, readdir, rmdir, stat, unlink } from "node:fs/promises";
 import path from "node:path";
 import {
   createFinderOrganizationPlan,
@@ -7,6 +7,8 @@ import {
 } from "../computer-use/finder-organizer.js";
 import { createDesktopSessionDiagnostics } from "../desktop-session-diagnostics.js";
 import type {
+  AtomicMoveFileNoReplaceRequest,
+  AtomicMoveFileNoReplaceResult,
   DesktopActionResult,
   DesktopExecutableAction,
   DesktopAppState,
@@ -132,6 +134,7 @@ export interface FinderTaskOptions {
   approvedPlanPreview?: FinderPlanPreview;
   executionPlan?: FinderExecutionPlanBinding;
   desktopClient?: FinderDesktopClient;
+  fileClient?: FinderFileClient;
   createScreenshotPath?: (stage: "before") => string;
   signal?: AbortSignal;
 }
@@ -209,6 +212,12 @@ export interface FinderDesktopClient {
   getDesktopSessionStatus?(): Promise<DesktopSessionStatus>;
   getFinderSelection?(): Promise<FinderSelectionResult>;
   getFinderItemLayout?(folderPath: string, itemNames: readonly string[]): Promise<FinderItemLayoutResult>;
+}
+
+export interface FinderFileClient {
+  atomicMoveFileNoReplace(
+    request: AtomicMoveFileNoReplaceRequest
+  ): Promise<AtomicMoveFileNoReplaceResult>;
 }
 
 export async function* runFinderOrganizationTask(
@@ -380,6 +389,20 @@ export async function* runFinderOrganizationTask(
     return;
   }
 
+  const firstExecutableMove = executionPlan.operations.find((operation) => (
+    operation.type === "move_file" && operation.resolution !== "skip"
+  ));
+  if (firstExecutableMove && !options.fileClient) {
+    executionLedger.fail(firstExecutableMove.operationId, "unexpected");
+    yield {
+      type: "verification_failed",
+      stage: "file_operation",
+      reason: "Finder file operations are unavailable because the atomic file helper is not configured.",
+      finderExecutionReport: executionLedger.read()
+    };
+    return;
+  }
+
   if (
     parsed.target.kind === "absolute_path"
     || parsed.target.kind === "drag_probe"
@@ -491,12 +514,14 @@ export async function* runFinderOrganizationTask(
     const moved = operation.resolution === "replace"
       ? await replaceFinderFileWithApprovedDestination(
         operation,
-        operation.expectedDestinationIdentity
+        operation.expectedDestinationIdentity,
+        options.fileClient
       )
       : await moveFinderFileNoClobber(
         operation.from,
         operation.to,
-        operation.expectedSourceIdentity
+        operation.expectedSourceIdentity,
+        options.fileClient
       );
     if (!moved.ok) {
       executionLedger.fail(operation.operationId, readFinderMoveFailureCode(moved.reason));
@@ -1929,8 +1954,15 @@ async function readDirectoryStatus(rootPath: string): Promise<
 async function moveFinderFileNoClobber(
   from: string,
   to: string,
-  expectedSourceIdentity: FinderFileIdentityBinding | undefined
+  expectedSourceIdentity: FinderFileIdentityBinding | undefined,
+  fileClient: FinderFileClient | undefined
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
+  if (!fileClient) {
+    return {
+      ok: false,
+      reason: "Finder file move is unavailable because the atomic file helper is not configured."
+    };
+  }
   const source = await readFinderFileIdentity(from);
   if (!source.ok) return source;
   if (
@@ -1940,61 +1972,29 @@ async function moveFinderFileNoClobber(
     return { ok: false, reason: "Finder source changed after approval." };
   }
 
+  let result: AtomicMoveFileNoReplaceResult;
   try {
-    await link(from, to);
+    result = await fileClient.atomicMoveFileNoReplace({
+      sourcePath: from,
+      destinationPath: to,
+      expectedSourceIdentity: source.identity
+    });
   } catch (error) {
     return {
       ok: false,
-      reason: readErrorCode(error) === "EEXIST"
-        ? `Destination already exists: ${to}`
-        : `Finder file move could not reserve its destination: ${readErrorMessage(error)}`
+      reason: `Finder atomic file move failed: ${readErrorMessage(error)}`
     };
   }
-
-  const reservedDestination = await readFinderFileIdentity(to);
-  if (
-    !reservedDestination.ok
-    || !areFinderFileObjectAndContentEquivalent(reservedDestination.identity, source.identity)
-  ) {
-    if (
-      reservedDestination.ok
-      && areFinderFileObjectAndContentEquivalent(reservedDestination.identity, source.identity)
-    ) {
-      await unlink(to).catch(() => undefined);
-    }
-    return {
-      ok: false,
-      reason: "Finder file move destination changed while it was being reserved; review partial state."
-    };
-  }
-
-  try {
-    await unlink(from);
-  } catch (error) {
-    let destinationRetained = false;
-    const rollbackDestination = await readFinderFileIdentity(to);
-    if (
-      !rollbackDestination.ok
-      || !areFinderFileObjectAndContentEquivalent(rollbackDestination.identity, source.identity)
-    ) {
-      destinationRetained = true;
-    } else {
-      try {
-        await unlink(to);
-      } catch {
-        destinationRetained = true;
-      }
-    }
-    return {
-      ok: false,
-      reason: `Finder file move could not remove its source: ${readErrorMessage(error)}${destinationRetained ? " The reserved destination could not be rolled back; review partial state." : ""}`
-    };
+  if (result.state !== "moved") {
+    return { ok: false, reason: readAtomicMoveFailureReason(result.state, to) };
   }
 
   const finalDestination = await readFinderFileIdentity(to);
+  const finalSource = await inspectFinderPath(from);
   if (
     !finalDestination.ok
     || !areFinderFileObjectAndContentEquivalent(finalDestination.identity, source.identity)
+    || finalSource.kind !== "missing"
   ) {
     return {
       ok: false,
@@ -2007,8 +2007,15 @@ async function moveFinderFileNoClobber(
 
 async function replaceFinderFileWithApprovedDestination(
   operation: Extract<FinderExecutionPlanOperation, { type: "move_file" }>,
-  expectedIdentity: FinderFileIdentityBinding | undefined
+  expectedIdentity: FinderFileIdentityBinding | undefined,
+  fileClient: FinderFileClient | undefined
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
+  if (!fileClient) {
+    return {
+      ok: false,
+      reason: "Finder replacement is unavailable because the atomic file helper is not configured."
+    };
+  }
   if (!expectedIdentity) {
     return {
       ok: false,
@@ -2046,12 +2053,23 @@ async function replaceFinderFileWithApprovedDestination(
     path.dirname(operation.to),
     `.${path.basename(operation.to)}.skfiy-replace-${randomUUID()}`
   );
+  let preservedResult: AtomicMoveFileNoReplaceResult;
   try {
-    await rename(operation.to, backupPath);
+    preservedResult = await fileClient.atomicMoveFileNoReplace({
+      sourcePath: operation.to,
+      destinationPath: backupPath,
+      expectedSourceIdentity: currentDestination.identity
+    });
   } catch (error) {
     return {
       ok: false,
       reason: `Finder replacement could not preserve its approved destination: ${readErrorMessage(error)}`
+    };
+  }
+  if (preservedResult.state !== "moved") {
+    return {
+      ok: false,
+      reason: `Finder replacement could not preserve its approved destination: ${readAtomicMoveFailureReason(preservedResult.state, backupPath)}`
     };
   }
 
@@ -2072,7 +2090,8 @@ async function replaceFinderFileWithApprovedDestination(
   const moved = await moveFinderFileNoClobber(
     operation.from,
     operation.to,
-    operation.expectedSourceIdentity
+    operation.expectedSourceIdentity,
+    fileClient
   );
   if (!moved.ok) {
     const destination = await inspectFinderPath(operation.to);
@@ -2080,7 +2099,8 @@ async function replaceFinderFileWithApprovedDestination(
       && await restoreFinderReplacementBackupNoClobber(
         backupPath,
         operation.to,
-        expectedIdentity
+        expectedIdentity,
+        fileClient
       );
     return {
       ok: false,
@@ -2130,7 +2150,8 @@ function areFinderFileObjectAndContentEquivalent(
 export async function restoreFinderReplacementBackupNoClobber(
   backupPath: string,
   destinationPath: string,
-  expectedIdentity: FinderFileIdentityBinding
+  expectedIdentity: FinderFileIdentityBinding,
+  fileClient: FinderFileClient
 ): Promise<boolean> {
   const backup = await readFinderFileIdentity(backupPath);
   if (
@@ -2139,26 +2160,49 @@ export async function restoreFinderReplacementBackupNoClobber(
   ) {
     return false;
   }
+  let result: AtomicMoveFileNoReplaceResult;
   try {
-    await link(backupPath, destinationPath);
+    result = await fileClient.atomicMoveFileNoReplace({
+      sourcePath: backupPath,
+      destinationPath,
+      expectedSourceIdentity: backup.identity
+    });
   } catch {
     return false;
   }
+  if (result.state !== "moved") return false;
   const restored = await readFinderFileIdentity(destinationPath);
-  const currentBackup = await readFinderFileIdentity(backupPath);
   if (
     !restored.ok
-    || !currentBackup.ok
     || !areFinderFileObjectAndContentEquivalent(restored.identity, expectedIdentity)
-    || !areFinderFileObjectAndContentEquivalent(currentBackup.identity, expectedIdentity)
   ) {
     return false;
   }
-  try {
-    await unlink(backupPath);
-    return true;
-  } catch {
-    return false;
+  const currentBackup = await inspectFinderPath(backupPath);
+  return currentBackup.kind === "missing";
+}
+
+function readAtomicMoveFailureReason(
+  state: AtomicMoveFileNoReplaceResult["state"],
+  destinationPath: string
+): string {
+  switch (state) {
+    case "destination-exists":
+      return `Destination already exists: ${destinationPath}`;
+    case "source-missing":
+      return "Finder source disappeared during the approved move.";
+    case "source-changed":
+      return "Finder source changed after approval.";
+    case "cross-device":
+      return "Finder file move crosses filesystem boundaries and cannot be completed atomically.";
+    case "permission-denied":
+      return "Finder file move was denied by filesystem permissions.";
+    case "rollback-incomplete":
+      return "Finder atomic file move could not establish a single final location; review partial state.";
+    case "filesystem-error":
+      return "Finder atomic file move failed because the filesystem is unavailable.";
+    case "moved":
+      return "Finder atomic file move returned an inconsistent result."
   }
 }
 
