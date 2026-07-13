@@ -2844,6 +2844,117 @@ describe("App", () => {
     expect(await within(settings).findByText("Computer Use Planner")).toBeInTheDocument();
   });
 
+  it("previews, creates paused, and edits an automation definition from the pet", async () => {
+    const api = window.skfiy as DesktopApi;
+    let definition: {
+      sessionName: string;
+      label?: string;
+      intervalMs: number;
+      timeoutMs?: number;
+      enabled?: boolean;
+    } | undefined;
+    const readSnapshot = () => ({
+      schemaVersion: 1 as const,
+      generatedAt: "2026-07-13T10:00:00.000Z",
+      activeCount: definition?.enabled ? 1 : 0,
+      attentionCount: 0,
+      schedulerInactiveCount: 0,
+      scheduler: {
+        state: "active" as const,
+        scope: "app-process" as const,
+        owner: "skfiy" as const,
+        activeTimerCount: definition?.enabled ? 1 : 0,
+        mutatesSession: false as const,
+        startedAt: "2026-07-13T09:55:00.000Z"
+      },
+      monitors: definition ? [{
+        id: `tmux-session:${definition.sessionName}`,
+        kind: "tmux-session" as const,
+        label: definition.label ?? definition.sessionName,
+        enabled: definition.enabled !== false,
+        intervalMs: definition.intervalMs,
+        timeoutMs: definition.timeoutMs ?? 30_000,
+        sessionName: definition.sessionName,
+        preview: {
+          adapter: "tmux-supervision" as const,
+          triggerModes: ["manual", "scheduled"] as ["manual", "scheduled"],
+          target: { kind: "tmux-session" as const, sessionName: definition.sessionName },
+          requiredPermissions: [] as [],
+          readWriteBehavior: "read-only" as const,
+          approvalMode: "not-required" as const,
+          timeoutMs: definition.timeoutMs ?? 30_000,
+          verification: "tmux session, window, pane, and bounded recent pane-output observation",
+          mutatesSession: false as const
+        },
+        status: definition.enabled ? "observing" as const : "disabled" as const,
+        checkCount: 0,
+        mutatesSession: false as const,
+        runs: []
+      }] : []
+    });
+    api.getAutomationMonitors = vi.fn(async () => readSnapshot());
+    api.upsertTmuxMonitor = vi.fn(async (input) => {
+      definition = input;
+      return readSnapshot();
+    });
+
+    render(<App />);
+    fireEvent.contextMenu(screen.getByLabelText(/skfiy desktop pet/i));
+    const settings = await screen.findByLabelText(/skfiy settings/i);
+    fireEvent.click(within(settings).getByText("诊断/高级"));
+
+    const monitors = await within(settings).findByLabelText("Automation monitors");
+    const form = within(monitors).getByRole("form", { name: "Automation monitor definition" });
+    expect(within(form).getByText("target tmux session not selected")).toBeInTheDocument();
+    expect(within(form).getByText("manual + scheduled trigger · read-only")).toBeInTheDocument();
+    expect(within(form).getByText("no macOS permissions · approval not required")).toBeInTheDocument();
+
+    fireEvent.change(within(form).getByLabelText("Automation tmux session"), {
+      target: { value: "money-run-goal" }
+    });
+    fireEvent.change(within(form).getByLabelText("Automation monitor label"), {
+      target: { value: "Goal observer" }
+    });
+    fireEvent.change(within(form).getByLabelText("Automation interval minutes"), {
+      target: { value: "10" }
+    });
+    fireEvent.change(within(form).getByLabelText("Automation timeout seconds"), {
+      target: { value: "12" }
+    });
+
+    expect(within(form).getByText("target tmux session money-run-goal")).toBeInTheDocument();
+    expect(within(form).getByText("every 10m · timeout 12s")).toBeInTheDocument();
+    expect(within(form).getByRole("checkbox", { name: "Enable automation after save" })).not.toBeChecked();
+    fireEvent.click(within(form).getByRole("button", { name: "Save paused monitor" }));
+
+    await waitFor(() => expect(api.upsertTmuxMonitor).toHaveBeenNthCalledWith(1, {
+      sessionName: "money-run-goal",
+      label: "Goal observer",
+      intervalMs: 600_000,
+      timeoutMs: 12_000,
+      enabled: false
+    }));
+    expect(await within(monitors).findByText("监控定义已保存，当前保持暂停。")).toBeInTheDocument();
+    expect(within(monitors).getByText("Goal observer")).toBeInTheDocument();
+
+    fireEvent.click(within(monitors).getByRole("button", { name: "编辑监控 Goal observer" }));
+    expect(within(form).getByLabelText("Automation tmux session")).toBeDisabled();
+    fireEvent.change(within(form).getByLabelText("Automation monitor label"), {
+      target: { value: "Goal observer edited" }
+    });
+    fireEvent.click(within(form).getByRole("checkbox", { name: "Enable automation after save" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Save monitor changes" }));
+
+    await waitFor(() => expect(api.upsertTmuxMonitor).toHaveBeenNthCalledWith(2, {
+      sessionName: "money-run-goal",
+      label: "Goal observer edited",
+      intervalMs: 600_000,
+      timeoutMs: 12_000,
+      enabled: true
+    }));
+    expect(await within(monitors).findByText("监控定义已保存并启用。")).toBeInTheDocument();
+  });
+
   it("runs, pauses, resumes, and deletes an existing automation monitor from the pet", async () => {
     const api = window.skfiy as DesktopApi;
     let enabled = true;

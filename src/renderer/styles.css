@@ -2283,6 +2283,115 @@ textarea:focus-visible,
   margin-top: 0;
 }
 
+.automation-monitor-definition {
+  display: grid;
+  gap: 5px;
+  padding: 6px;
+  border: 1px solid rgba(142, 232, 255, 0.16);
+  border-radius: 6px;
+  background: rgba(5, 10, 18, 0.36);
+}
+
+.automation-monitor-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.automation-monitor-fields label {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  color: rgba(238, 247, 255, 0.62);
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.automation-monitor-fields input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 25px;
+  padding: 0 6px;
+  border: 1px solid rgba(142, 232, 255, 0.22);
+  border-radius: 5px;
+  color: #ffffff;
+  background: rgba(5, 10, 18, 0.76);
+  font-size: 9px;
+}
+
+.automation-monitor-fields input:disabled {
+  color: rgba(238, 247, 255, 0.45);
+  cursor: not-allowed;
+}
+
+.automation-monitor-preview {
+  display: grid;
+  gap: 1px;
+  padding: 5px;
+  border-radius: 5px;
+  color: rgba(238, 247, 255, 0.7);
+  background: rgba(142, 232, 255, 0.06);
+  font-size: 8px;
+  line-height: 1.3;
+}
+
+.automation-monitor-enable {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: rgba(238, 247, 255, 0.78);
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.automation-monitor-enable input {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: #8de6b0;
+}
+
+.automation-monitor-definition-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.automation-monitor-definition-actions button {
+  min-height: 24px;
+  padding: 0 7px;
+  border: 1px solid rgba(238, 247, 255, 0.16);
+  border-radius: 5px;
+  color: #eef7ff;
+  background: rgba(19, 35, 54, 0.82);
+  font-size: 8px;
+  font-weight: 750;
+}
+
+.automation-monitor-definition-actions button:first-child {
+  border-color: rgba(141, 230, 176, 0.38);
+  background: rgba(55, 110, 81, 0.42);
+}
+
+.automation-monitor-definition-actions button:disabled {
+  opacity: 0.52;
+  cursor: wait;
+}
+
+.automation-monitor-definition-actions span,
+.automation-monitor-input-error {
+  color: rgba(238, 247, 255, 0.68);
+  font-size: 8px;
+  line-height: 1.3;
+}
+
+.automation-monitor-input-error {
+  min-height: 10px;
+  margin: 0;
+  color: #ffb6b6;
+}
+
 .automation-monitor-list {
   display: grid;
   gap: 6px;

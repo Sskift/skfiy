@@ -774,6 +774,36 @@ export default function App() {
     }
   }
 
+  async function savePetAutomationMonitor(input: {
+    sessionName: string;
+    label?: string;
+    intervalMs: number;
+    timeoutMs?: number;
+    enabled?: boolean;
+  }): Promise<boolean> {
+    if (automationMonitorBusyId) {
+      return false;
+    }
+
+    setAutomationMonitorBusyId("automation-monitor-definition");
+    setAutomationMonitorFeedback("");
+    try {
+      const snapshot = await api.upsertTmuxMonitor(input);
+      setAutomationMonitors(snapshot);
+      setAutomationMonitorFeedback(
+        input.enabled
+          ? "监控定义已保存并启用。"
+          : "监控定义已保存，当前保持暂停。"
+      );
+      return true;
+    } catch {
+      setAutomationMonitorFeedback("Automation monitor 定义保存失败，请检查输入。");
+      return false;
+    } finally {
+      setAutomationMonitorBusyId(null);
+    }
+  }
+
   petAttentionTaskControlRef.current = task.taskControl;
 
   useEffect(() => {
@@ -2504,6 +2534,7 @@ export default function App() {
                       feedback={automationMonitorFeedback}
                       loading={automationMonitorsLoading}
                       onAction={(action, monitor) => void runPetAutomationMonitorAction(action, monitor)}
+                      onSave={savePetAutomationMonitor}
                       snapshot={automationMonitors}
                     />
                     <div className="app-policy-panel" aria-label="Computer Use Planner">
@@ -2830,20 +2861,180 @@ function AutomationMonitorPanel({
   feedback,
   loading,
   onAction,
+  onSave,
   snapshot
 }: {
   busyId: string | null;
   feedback: string;
   loading: boolean;
   onAction: (action: "run" | "toggle" | "delete", monitor: AutomationMonitorRuntime) => void;
+  onSave: (input: {
+    sessionName: string;
+    label?: string;
+    intervalMs: number;
+    timeoutMs?: number;
+    enabled?: boolean;
+  }) => Promise<boolean>;
   snapshot: AutomationMonitorSnapshot;
 }) {
+  const [sessionName, setSessionName] = useState("");
+  const [label, setLabel] = useState("");
+  const [intervalMinutes, setIntervalMinutes] = useState("5");
+  const [timeoutSeconds, setTimeoutSeconds] = useState("30");
+  const [enableAfterSave, setEnableAfterSave] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [inputError, setInputError] = useState("");
+  const formBusy = busyId === "automation-monitor-definition";
+
+  function resetDefinitionForm() {
+    setSessionName("");
+    setLabel("");
+    setIntervalMinutes("5");
+    setTimeoutSeconds("30");
+    setEnableAfterSave(false);
+    setEditingId(null);
+    setInputError("");
+  }
+
+  function editMonitor(monitor: AutomationMonitorRuntime) {
+    setSessionName(monitor.sessionName);
+    setLabel(monitor.label);
+    setIntervalMinutes(String(monitor.intervalMs / 60_000));
+    setTimeoutSeconds(String(monitor.timeoutMs / 1_000));
+    setEnableAfterSave(monitor.enabled);
+    setEditingId(monitor.id);
+    setInputError("");
+  }
+
+  async function submitDefinition(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busyId) return;
+
+    const normalizedSessionName = sessionName.trim();
+    const normalizedLabel = label.trim();
+    const parsedIntervalMinutes = Number(intervalMinutes);
+    const parsedTimeoutSeconds = Number(timeoutSeconds);
+    if (!/^[A-Za-z0-9_.:-]+$/u.test(normalizedSessionName)) {
+      setInputError("请输入有效的 tmux session 名称，只能包含字母、数字、点、冒号、下划线和连字符。");
+      return;
+    }
+    if (!Number.isFinite(parsedIntervalMinutes) || parsedIntervalMinutes < 0.5) {
+      setInputError("检查间隔不能少于 0.5 分钟。");
+      return;
+    }
+    if (
+      !Number.isFinite(parsedTimeoutSeconds)
+      || parsedTimeoutSeconds < 1
+      || parsedTimeoutSeconds > 300
+    ) {
+      setInputError("单次检查超时需在 1 到 300 秒之间。");
+      return;
+    }
+
+    setInputError("");
+    const saved = await onSave({
+      sessionName: normalizedSessionName,
+      ...(normalizedLabel ? { label: normalizedLabel } : {}),
+      intervalMs: Math.round(parsedIntervalMinutes * 60_000),
+      timeoutMs: Math.round(parsedTimeoutSeconds * 1_000),
+      enabled: enableAfterSave
+    });
+    if (saved) resetDefinitionForm();
+  }
+
   return (
     <section className="app-policy-panel automation-monitor-panel" aria-label="Automation monitors">
       <div className="app-policy-heading">
         <strong>Automation monitors</strong>
         <span>{snapshot.activeCount} active · {snapshot.attentionCount} attention</span>
       </div>
+      <form
+        className="automation-monitor-definition"
+        aria-label="Automation monitor definition"
+        onSubmit={(event) => void submitDefinition(event)}
+      >
+        <div className="automation-monitor-fields">
+          <label>
+            <span>tmux session</span>
+            <input
+              aria-label="Automation tmux session"
+              autoComplete="off"
+              disabled={Boolean(busyId) || Boolean(editingId)}
+              maxLength={128}
+              onChange={(event) => setSessionName(event.currentTarget.value)}
+              placeholder="session-name"
+              required
+              value={sessionName}
+            />
+          </label>
+          <label>
+            <span>Label</span>
+            <input
+              aria-label="Automation monitor label"
+              autoComplete="off"
+              disabled={Boolean(busyId)}
+              maxLength={160}
+              onChange={(event) => setLabel(event.currentTarget.value)}
+              placeholder="Optional"
+              value={label}
+            />
+          </label>
+          <label>
+            <span>Interval min</span>
+            <input
+              aria-label="Automation interval minutes"
+              disabled={Boolean(busyId)}
+              inputMode="decimal"
+              min="0.5"
+              onChange={(event) => setIntervalMinutes(event.currentTarget.value)}
+              step="0.5"
+              type="number"
+              value={intervalMinutes}
+            />
+          </label>
+          <label>
+            <span>Timeout sec</span>
+            <input
+              aria-label="Automation timeout seconds"
+              disabled={Boolean(busyId)}
+              inputMode="numeric"
+              max="300"
+              min="1"
+              onChange={(event) => setTimeoutSeconds(event.currentTarget.value)}
+              step="1"
+              type="number"
+              value={timeoutSeconds}
+            />
+          </label>
+        </div>
+        <div className="automation-monitor-preview" aria-label="Automation monitor safety preview">
+          <span>target tmux session {sessionName.trim() || "not selected"}</span>
+          <span>manual + scheduled trigger · read-only</span>
+          <span>no macOS permissions · approval not required</span>
+          <span>every {intervalMinutes || "?"}m · timeout {timeoutSeconds || "?"}s</span>
+        </div>
+        <label className="automation-monitor-enable">
+          <input
+            checked={enableAfterSave}
+            disabled={Boolean(busyId)}
+            onChange={(event) => setEnableAfterSave(event.currentTarget.checked)}
+            type="checkbox"
+          />
+          <span>Enable automation after save</span>
+        </label>
+        <div className="automation-monitor-definition-actions">
+          <button disabled={Boolean(busyId)} type="submit">
+            {editingId ? "Save monitor changes" : "Save paused monitor"}
+          </button>
+          {editingId ? (
+            <button disabled={Boolean(busyId)} onClick={resetDefinitionForm} type="button">
+              Cancel edit
+            </button>
+          ) : null}
+          {formBusy ? <span role="status">正在保存…</span> : null}
+        </div>
+        <p className="automation-monitor-input-error" aria-live="polite">{inputError}</p>
+      </form>
       {loading ? (
         <p className="automation-monitor-empty" role="status">正在读取监控…</p>
       ) : snapshot.monitors.length > 0 ? (
@@ -2872,6 +3063,14 @@ function AutomationMonitorPanel({
                   ) : null}
                 </div>
                 <div className="automation-monitor-actions">
+                  <button
+                    type="button"
+                    aria-label={`编辑监控 ${monitor.label}`}
+                    disabled={Boolean(busyId)}
+                    onClick={() => editMonitor(monitor)}
+                  >
+                    <SlidersHorizontal size={12} aria-hidden="true" />
+                  </button>
                   <button
                     type="button"
                     aria-label={`运行监控 ${monitor.label}`}

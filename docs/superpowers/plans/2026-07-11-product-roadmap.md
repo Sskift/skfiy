@@ -440,6 +440,10 @@ Status: foundations available through automation monitors and tmux supervision.
 
 ### 4.1 Automation Definitions
 
+Status: create, pre-enable safety preview, edit, run now, pause, resume, and
+delete are implemented in the Pet and Dashboard, with shared CLI and MCP
+lifecycle commands. Duplicate remains pending.
+
 Features:
 
 - Create a named local automation from a proven supported workflow.
@@ -457,6 +461,10 @@ Acceptance:
 - Trigger payloads cannot inject new unreviewed actions.
 
 ### 4.2 Monitor and Run Lifecycle
+
+Status: durable bounded run history, terminal-state recovery after app restart,
+timeout expiry, trigger de-duplication, and run summaries are implemented.
+Explicit active-run stop plus retry and backoff controls remain pending.
 
 Features:
 
@@ -669,7 +677,10 @@ Unless a product blocker changes priority, execute feature cuts in this order:
    Memory control center for full durable-memory inspection, provenance,
    approve/reject, add/edit/forget, safe local export, confirmed durable reset,
    memory-layer separation, and post-turn learning control.
-8. Automation definition and monitor lifecycle controls in pet and Dashboard.
+8. **In progress:** Automation definition and monitor lifecycle controls in Pet
+   and Dashboard. Create, pre-enable preview, edit, run now, pause, resume,
+   delete, durable run history, CLI, and MCP are implemented; duplicate and
+   explicit active-run stop remain.
 9. Provider discovery and independent planner management polish.
 10. Adapter contract extraction after the first three adapters meet their
     end-to-end acceptance criteria.
