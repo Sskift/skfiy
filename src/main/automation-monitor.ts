@@ -18,6 +18,13 @@ export type AutomationMonitorLastResult = TmuxSupervisionStatus | "error";
 export type AutomationSchedulerScope = "app-process";
 export type AutomationMonitorRunTrigger = "manual" | "scheduled" | "local-state";
 export type AutomationMonitorLocalStateTrigger = "app-resume";
+export type AutomationMonitorNotificationOutcome = "attention" | "completed" | "failure";
+
+export interface AutomationMonitorNotificationEvent {
+  runId: string;
+  label: string;
+  outcome: AutomationMonitorNotificationOutcome;
+}
 export type AutomationMonitorRunStatus =
   | "queued"
   | "running"
@@ -246,6 +253,7 @@ export function createAutomationMonitorManager({
   clearInterval = globalThis.clearInterval as AutomationClearInterval,
   clearTimeout = globalThis.clearTimeout as AutomationClearTimeout,
   now = () => new Date().toISOString(),
+  onRunTerminal = () => undefined,
   recoverInterruptedRuns = true,
   setInterval = globalThis.setInterval as unknown as AutomationSetInterval,
   setTimeout = globalThis.setTimeout as unknown as AutomationSetTimeout,
@@ -258,6 +266,7 @@ export function createAutomationMonitorManager({
   clearInterval?: AutomationClearInterval;
   clearTimeout?: AutomationClearTimeout;
   now?: () => string;
+  onRunTerminal?: (event: AutomationMonitorNotificationEvent) => void;
   recoverInterruptedRuns?: boolean;
   setInterval?: AutomationSetInterval;
   setTimeout?: AutomationSetTimeout;
@@ -454,6 +463,12 @@ export function createAutomationMonitorManager({
         runs: replaceAutomationMonitorRun(readRuntime(currentDefinition).runs, finalRun),
         status: report.status
       });
+      emitRunTerminalNotification(
+        currentDefinition,
+        finalRun,
+        trigger,
+        previous.lastResult
+      );
       return readSnapshotRuntime(definition.id);
     } catch (error) {
       const cancelled = syncCancelledRun(definition.id, runId);
@@ -483,6 +498,12 @@ export function createAutomationMonitorManager({
         runs: replaceAutomationMonitorRun(readRuntime(currentDefinition).runs, finalRun),
         status: "error"
       });
+      emitRunTerminalNotification(
+        currentDefinition,
+        finalRun,
+        trigger,
+        previous.lastResult
+      );
       return readSnapshotRuntime(definition.id);
     }
   }
@@ -545,6 +566,44 @@ export function createAutomationMonitorManager({
     definitions.set(id, persistedDefinition);
     runtimes.set(id, persistedRuntime);
     return persistedRuntime;
+  }
+
+  function emitRunTerminalNotification(
+    definition: AutomationMonitorDefinition,
+    run: AutomationMonitorRun,
+    trigger: AutomationMonitorRunTrigger,
+    previousLastResult: AutomationMonitorLastResult | undefined
+  ) {
+    const outcome: AutomationMonitorNotificationOutcome | undefined = run.status === "completed"
+      ? "completed"
+      : run.status === "attention"
+        ? "attention"
+        : run.status === "failed" || run.status === "expired"
+          ? "failure"
+          : undefined;
+    if (!outcome) {
+      return;
+    }
+    const previousOutcome: AutomationMonitorNotificationOutcome | undefined = previousLastResult === "error"
+      ? "failure"
+      : previousLastResult === "observing"
+        ? "completed"
+        : previousLastResult
+          ? "attention"
+          : undefined;
+    if (trigger === "scheduled" && previousOutcome === outcome) {
+      return;
+    }
+
+    try {
+      onRunTerminal({
+        runId: run.id,
+        label: definition.label,
+        outcome
+      });
+    } catch {
+      // Native notification failures must not change the durable monitor outcome.
+    }
   }
 
   function readRuntime(definition: AutomationMonitorDefinition): AutomationMonitorRuntime {

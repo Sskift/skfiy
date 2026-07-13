@@ -147,11 +147,15 @@ import {
 import { preserveActiveTaskControlRuntimeEvent } from "./main-runtime-snapshot-payload.js";
 import { createPetSkinController } from "./pet-skin-controller.js";
 import { createPetNotificationCoordinator } from "./pet-notification.js";
+import {
+  createAutomationMonitorNotificationCoordinator
+} from "./automation-monitor-notification.js";
 import { readDefaultApprovalBypass } from "./approval-bypass.js";
 import {
   createAutomationMonitorManager,
   createAutomationMonitorStatePath,
   createAutomationMonitorStore,
+  type AutomationMonitorNotificationEvent,
   type AutomationMonitorStoreIo
 } from "./automation-monitor.js";
 import {
@@ -372,7 +376,9 @@ const taskRecoveryRegistry = createTaskRecoveryRegistry();
 const taskControlStore = createTaskControlStore({
   onChanged: (snapshot) => taskRecoveryRegistry.sync(snapshot)
 });
+const automationMonitorNotificationCoordinator = createAutomationMonitorNotificationCoordinator();
 const automationMonitorManager = createAutomationMonitorManager({
+  onRunTerminal: showAutomationMonitorNotification,
   store: createAutomationMonitorStore({
     filePath: createAutomationMonitorStatePath(os.homedir()),
     io: createNodeAutomationMonitorStoreIo()
@@ -385,6 +391,33 @@ const assistantComputerUseExecutor = createAssistantComputerUseExecutor({
 const chromeTurnHostGrantStore = createChromeTurnHostGrantStore();
 const petNotificationCoordinator = createPetNotificationCoordinator();
 let mainWindow: BrowserWindow | null = null;
+
+function showAutomationMonitorNotification(event: AutomationMonitorNotificationEvent) {
+  if (smokeWindowHidden) {
+    return;
+  }
+
+  const window = mainWindow;
+  const notice = automationMonitorNotificationCoordinator.take(event, {
+    windowFocused: Boolean(window && !window.isDestroyed() && window.isFocused())
+  });
+  if (!notice || !ElectronNotification.isSupported()) {
+    return;
+  }
+
+  const notification = new ElectronNotification({
+    title: notice.title,
+    body: notice.body,
+    silent: true
+  });
+  notification.on("click", () => {
+    if (!window || window.isDestroyed()) return;
+    window.show();
+    window.focus();
+  });
+  notification.show();
+}
+
 const petSkinController = createPetSkinController({
   homeDir: process.env.HOME?.trim() || os.homedir(),
   chooseSourcePath: async () => {

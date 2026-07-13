@@ -118,6 +118,73 @@ describe("automation monitor manager", () => {
     });
   });
 
+  it("emits one bounded terminal event without observation output", async () => {
+    const terminalEvents: unknown[] = [];
+    const manager = createAutomationMonitorManager({
+      now: () => "2026-06-25T10:00:00.000Z",
+      onRunTerminal: (event) => terminalEvents.push(event),
+      store: createAutomationMonitorStore({
+        filePath: "/state/automation-monitors.json",
+        io: createMemoryIo()
+      }),
+      tmuxClient: {
+        observeSession: async (sessionName) => createTmuxSupervisionReport({
+          sessionName,
+          hasSession: true,
+          windowsOutput: "@4\t1\tzsh\t1\t1",
+          panesOutput: `${sessionName}\t@4\t1\tzsh\t%4\t0\t1\t0\tzsh\tworker`,
+          paneTails: { "%4": "private pane output" }
+        })
+      }
+    });
+    const definition = manager.upsertTmuxSessionMonitor({
+      sessionName: "money-run-goal",
+      label: "Goal observer",
+      intervalMs: 600_000
+    });
+
+    await manager.runMonitorNow(definition.id);
+
+    expect(terminalEvents).toEqual([{
+      runId: "tmux-session:money-run-goal:run:1",
+      label: "Goal observer",
+      outcome: "completed"
+    }]);
+    expect(JSON.stringify(terminalEvents)).not.toContain("private pane output");
+  });
+
+  it("notifies scheduled runs only when their compact outcome changes", async () => {
+    const onRunTerminal = vi.fn();
+    const manager = createAutomationMonitorManager({
+      now: () => "2026-06-25T10:00:00.000Z",
+      onRunTerminal,
+      store: createAutomationMonitorStore({
+        filePath: "/state/automation-monitors.json",
+        io: createMemoryIo()
+      }),
+      tmuxClient: {
+        observeSession: async (sessionName) => createTmuxSupervisionReport({
+          sessionName,
+          hasSession: true,
+          windowsOutput: "@4\t1\tzsh\t1\t1",
+          panesOutput: `${sessionName}\t@4\t1\tzsh\t%4\t0\t1\t0\tzsh\tworker`,
+          paneTails: { "%4": "Working" }
+        })
+      }
+    });
+    const definition = manager.upsertTmuxSessionMonitor({
+      sessionName: "money-run-goal",
+      intervalMs: 600_000
+    });
+
+    await manager.runMonitorNow(definition.id, "scheduled");
+    await manager.runMonitorNow(definition.id, "scheduled");
+    expect(onRunTerminal).toHaveBeenCalledTimes(1);
+
+    await manager.runMonitorNow(definition.id, "manual");
+    expect(onRunTerminal).toHaveBeenCalledTimes(2);
+  });
+
   it("deduplicates concurrent triggers and exposes one durable run timeline", async () => {
     let resolveObservation: ((report: ReturnType<typeof createTmuxSupervisionReport>) => void) | undefined;
     const observeSession = vi.fn((sessionName: string) => new Promise<ReturnType<typeof createTmuxSupervisionReport>>((resolve) => {
@@ -328,8 +395,10 @@ describe("automation monitor manager", () => {
   it("fails after the bounded attempt budget without starting a hidden extra retry", async () => {
     const observeSession = vi.fn().mockRejectedValue(new Error("tmux unavailable"));
     const waitForRetry = vi.fn(async () => undefined);
+    const onRunTerminal = vi.fn();
     const manager = createAutomationMonitorManager({
       now: () => "2026-06-25T10:00:00.000Z",
+      onRunTerminal,
       store: createAutomationMonitorStore({
         filePath: "/state/automation-monitors.json",
         io: createMemoryIo()
@@ -361,6 +430,11 @@ describe("automation monitor manager", () => {
     });
     expect(observeSession).toHaveBeenCalledTimes(3);
     expect(waitForRetry).toHaveBeenCalledTimes(2);
+    expect(onRunTerminal).toHaveBeenCalledWith({
+      runId: "tmux-session:money-run-goal:run:1",
+      label: "money-run-goal",
+      outcome: "failure"
+    });
   });
 
   it("honors a stop written by another manager without expiring or reviving the run", async () => {
@@ -1018,6 +1092,7 @@ describe("automation monitor manager", () => {
   });
 
   it("keeps attention state when a tmux monitor detects an approval or error signal", async () => {
+    const onRunTerminal = vi.fn();
     const client = {
       observeSession: vi.fn(async (sessionName: string) => createTmuxSupervisionReport({
         sessionName,
@@ -1031,6 +1106,7 @@ describe("automation monitor manager", () => {
     };
     const manager = createAutomationMonitorManager({
       now: () => "2026-06-25T10:10:00.000Z",
+      onRunTerminal,
       store: createAutomationMonitorStore({
         filePath: "/state/automation-monitors.json",
         io: createMemoryIo()
@@ -1067,6 +1143,11 @@ describe("automation monitor manager", () => {
           mutatesSession: false
         }
       ]
+    });
+    expect(onRunTerminal).toHaveBeenCalledWith({
+      runId: "tmux-session:money-run-goal:run:1",
+      label: "money-run-goal",
+      outcome: "attention"
     });
   });
 });

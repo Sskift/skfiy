@@ -10,6 +10,8 @@ describe("pet notification product API", () => {
 
     expect(mainSource).toContain('ipcMain.handle("skfiy:notify-pet-attention"');
     expect(mainSource).toContain("createPetNotificationCoordinator");
+    expect(mainSource).toContain("createAutomationMonitorNotificationCoordinator");
+    expect(mainSource).toContain("onRunTerminal: showAutomationMonitorNotification");
     expect(preloadSource).toContain('ipcRenderer.invoke("skfiy:notify-pet-attention"');
     expect(rendererTypes).toContain("notifyPetAttention: (input: PetAttentionRequest) => Promise<void>");
   });

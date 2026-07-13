@@ -467,7 +467,9 @@ Status: durable bounded run history, terminal-state recovery after app restart,
 timeout expiry, trigger de-duplication, explicit active-run stop from Pet,
 Dashboard, CLI, and MCP, run summaries, and bounded retry/backoff controls are
 implemented. The supported app-resume local-state trigger is implemented;
-compact notifications remain pending.
+compact native notifications now cover approval, changed automation attention,
+completion or recovery, and failure without exposing run output. Packaged
+notification acceptance remains pending.
 
 Features:
 
@@ -680,11 +682,12 @@ Unless a product blocker changes priority, execute feature cuts in this order:
    Memory control center for full durable-memory inspection, provenance,
    approve/reject, add/edit/forget, safe local export, confirmed durable reset,
    memory-layer separation, and post-turn learning control.
-8. **In progress:** Automation definition and monitor lifecycle controls in Pet
-   and Dashboard. Create, pre-enable preview, edit, run now, pause, resume,
-   duplicate-as-paused, delete, durable run history, CLI, and MCP are
-   implemented, including bounded retry/backoff controls and an app-resume
-   local-state trigger; compact automation notifications remain.
+8. **Implementation complete; packaged notification acceptance pending:**
+   Automation definition and monitor lifecycle controls in Pet and Dashboard.
+   Create, pre-enable preview, edit, run now, pause, resume,
+   duplicate-as-paused, delete, durable run history, CLI, MCP, bounded
+   retry/backoff controls, an app-resume local-state trigger, and compact
+   outcome-change notifications are implemented.
 9. Provider discovery and independent planner management polish.
 10. Adapter contract extraction after the first three adapters meet their
     end-to-end acceptance criteria.
