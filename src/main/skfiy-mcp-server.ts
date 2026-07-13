@@ -2,11 +2,14 @@ import { readRecord } from "./record-utils.js";
 
 export const SKFIY_MCP_TOOL_NAMES = [
   "skfiy.status",
-  "skfiy.doctor"
+  "skfiy.doctor",
+  "skfiy.automation.list",
+  "skfiy.automation.control"
 ] as const;
 
 export const SKFIY_MCP_SAFETY_INSTRUCTIONS = [
-  "Use skfiy MCP tools for read-only status and diagnostics.",
+  "Use skfiy MCP tools for read-only status, diagnostics, and automation inspection.",
+  "Automation control can change local skfiy definitions or run a supported read-only check, but it must never mutate the supervised session.",
   "Do not run desktop control without explicit user approval.",
   "This plugin is an adapter to the standalone skfiy app and packaged CLI, not a replacement runtime.",
   "Keep app policy, permission preflight, approval prompts, and replay evidence inside skfiy."
@@ -19,9 +22,25 @@ export interface SkfiyMcpToolCallInput {
   dashboardUrl?: string;
 }
 
+export type SkfiyMcpAutomationToolInput =
+  | { action: "list" }
+  | {
+      action: "upsert-tmux";
+      sessionName: string;
+      label?: string;
+      intervalMs: number;
+      timeoutMs: number;
+      enabled: boolean;
+    }
+  | {
+      action: "run-now" | "pause" | "resume" | "delete";
+      monitorId: string;
+    };
+
 export interface SkfiyMcpProviders {
   readStatus: (input: SkfiyMcpToolCallInput) => Promise<Record<string, unknown>>;
   readDoctor: (input: SkfiyMcpToolCallInput) => Promise<Record<string, unknown>>;
+  runAutomation?: (input: SkfiyMcpAutomationToolInput) => Promise<Record<string, unknown>>;
 }
 
 export interface SkfiyMcpStdioServerInput {
@@ -75,6 +94,24 @@ export function createSkfiyMcpToolDefinitions(): Array<Record<string, unknown>> 
       annotations: {
         readOnlyHint: true,
         destructiveHint: false
+      }
+    },
+    {
+      name: "skfiy.automation.list",
+      description: "List local skfiy automation definitions and bounded run history.",
+      inputSchema: createEmptyToolInputSchema(),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false
+      }
+    },
+    {
+      name: "skfiy.automation.control",
+      description: "Create, run, pause, resume, or delete a supported local automation without mutating the supervised session.",
+      inputSchema: createAutomationControlInputSchema(),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true
       }
     }
   ];
@@ -179,6 +216,28 @@ async function handleToolCall(
     return createToolResult(id, await providers.readDoctor(input));
   }
 
+  if (toolName === "skfiy.automation.list") {
+    if (!providers.runAutomation) {
+      return createInvalidParamsResponse(id, "skfiy automation provider is unavailable.");
+    }
+    const argumentsRecord = readRecord(record?.arguments) ?? {};
+    if (Object.keys(argumentsRecord).length > 0) {
+      return createInvalidParamsResponse(id, "Automation list does not accept arguments.");
+    }
+    return invokeAutomationProvider(id, providers.runAutomation, { action: "list" });
+  }
+
+  if (toolName === "skfiy.automation.control") {
+    if (!providers.runAutomation) {
+      return createInvalidParamsResponse(id, "skfiy automation provider is unavailable.");
+    }
+    const normalized = normalizeAutomationControlInput(record?.arguments);
+    if (!normalized.ok) {
+      return createInvalidParamsResponse(id, normalized.message);
+    }
+    return invokeAutomationProvider(id, providers.runAutomation, normalized.input);
+  }
+
   return {
     jsonrpc: "2.0",
     id,
@@ -265,6 +324,58 @@ function createToolResult(
   };
 }
 
+async function invokeAutomationProvider(
+  id: string | number | null,
+  provider: NonNullable<SkfiyMcpProviders["runAutomation"]>,
+  input: SkfiyMcpAutomationToolInput
+): Promise<JsonRpcResponse> {
+  try {
+    return createToolResult(id, await provider(input));
+  } catch (error) {
+    const rawMessage = readErrorMessage(error);
+    const message = /^Unknown automation monitor: tmux-session:[A-Za-z0-9_.:-]+$/u.test(rawMessage)
+      ? rawMessage
+      : "Automation monitor command failed.";
+    const structuredContent = {
+      schemaVersion: 1,
+      command: "automation monitor",
+      result: "error",
+      code: "automation-command-failed",
+      message,
+      executesSystemMutation: false,
+      mutatesSession: false
+    };
+    return {
+      jsonrpc: "2.0",
+      id,
+      result: {
+        isError: true,
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(structuredContent)
+          }
+        ],
+        structuredContent
+      }
+    };
+  }
+}
+
+function createInvalidParamsResponse(
+  id: string | number | null,
+  message: string
+): JsonRpcResponse {
+  return {
+    jsonrpc: "2.0",
+    id,
+    error: {
+      code: -32602,
+      message
+    }
+  };
+}
+
 function readErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -287,6 +398,53 @@ function createToolInputSchema(): Record<string, unknown> {
   };
 }
 
+function createEmptyToolInputSchema(): Record<string, unknown> {
+  return {
+    type: "object",
+    additionalProperties: false,
+    properties: {}
+  };
+}
+
+function createAutomationControlInputSchema(): Record<string, unknown> {
+  return {
+    type: "object",
+    additionalProperties: false,
+    required: ["action"],
+    properties: {
+      action: {
+        type: "string",
+        enum: ["upsert-tmux", "run-now", "pause", "resume", "delete"]
+      },
+      monitorId: {
+        type: "string",
+        description: "Existing tmux-session:<name> automation monitor id."
+      },
+      sessionName: {
+        type: "string",
+        pattern: "^[A-Za-z0-9_.:-]+$"
+      },
+      label: {
+        type: "string",
+        minLength: 1,
+        maxLength: 160
+      },
+      intervalMs: {
+        type: "integer",
+        minimum: 30_000
+      },
+      timeoutMs: {
+        type: "integer",
+        minimum: 1_000,
+        maximum: 300_000
+      },
+      enabled: {
+        type: "boolean"
+      }
+    }
+  };
+}
+
 function normalizeToolInput(value: unknown): SkfiyMcpToolCallInput {
   const record = readRecord(value) ?? {};
   const extensionIds = Array.isArray(record.extensionIds)
@@ -297,4 +455,116 @@ function normalizeToolInput(value: unknown): SkfiyMcpToolCallInput {
     ...(extensionIds ? { extensionIds } : {}),
     ...(typeof record.dashboardUrl === "string" ? { dashboardUrl: record.dashboardUrl } : {})
   };
+}
+
+function normalizeAutomationControlInput(value: unknown):
+  | { ok: true; input: Exclude<SkfiyMcpAutomationToolInput, { action: "list" }> }
+  | { ok: false; message: string } {
+  const record = readRecord(value) ?? {};
+  const action = record.action;
+  if (
+    action !== "upsert-tmux"
+    && action !== "run-now"
+    && action !== "pause"
+    && action !== "resume"
+    && action !== "delete"
+  ) {
+    return {
+      ok: false,
+      message: "Automation control requires action upsert-tmux, run-now, pause, resume, or delete."
+    };
+  }
+
+  if (action === "upsert-tmux") {
+    if (!hasOnlyKeys(record, [
+      "action",
+      "sessionName",
+      "label",
+      "intervalMs",
+      "timeoutMs",
+      "enabled"
+    ])) {
+      return { ok: false, message: "Automation upsert-tmux contains unsupported fields." };
+    }
+    if (typeof record.sessionName !== "string" || !isAutomationSessionName(record.sessionName)) {
+      return {
+        ok: false,
+        message: "Automation upsert-tmux requires a valid tmux sessionName."
+      };
+    }
+    if (
+      record.label !== undefined
+      && (
+        typeof record.label !== "string"
+        || record.label.trim().length === 0
+        || record.label.length > 160
+      )
+    ) {
+      return { ok: false, message: "Automation label must contain 1 to 160 characters." };
+    }
+    const intervalMs = readBoundedInteger(record.intervalMs, 300_000, 30_000);
+    if (intervalMs === undefined) {
+      return { ok: false, message: "Automation intervalMs must be an integer of at least 30000." };
+    }
+    const timeoutMs = readBoundedInteger(record.timeoutMs, 30_000, 1_000, 300_000);
+    if (timeoutMs === undefined) {
+      return { ok: false, message: "Automation timeoutMs must be an integer from 1000 to 300000." };
+    }
+    if (record.enabled !== undefined && typeof record.enabled !== "boolean") {
+      return { ok: false, message: "Automation enabled must be boolean when provided." };
+    }
+    return {
+      ok: true,
+      input: {
+        action,
+        sessionName: record.sessionName,
+        ...(typeof record.label === "string" ? { label: record.label } : {}),
+        intervalMs,
+        timeoutMs,
+        enabled: record.enabled !== false
+      }
+    };
+  }
+
+  if (!hasOnlyKeys(record, ["action", "monitorId"])) {
+    return { ok: false, message: `Automation ${action} contains unsupported fields.` };
+  }
+  if (typeof record.monitorId !== "string" || !isAutomationMonitorId(record.monitorId)) {
+    return {
+      ok: false,
+      message: `Automation ${action} requires a valid tmux-session:<name> monitorId.`
+    };
+  }
+  return {
+    ok: true,
+    input: { action, monitorId: record.monitorId }
+  };
+}
+
+function hasOnlyKeys(record: Record<string, unknown>, allowed: string[]): boolean {
+  return Object.keys(record).every((key) => allowed.includes(key));
+}
+
+function isAutomationSessionName(value: string): boolean {
+  return /^[A-Za-z0-9_.:-]+$/u.test(value);
+}
+
+function isAutomationMonitorId(value: string): boolean {
+  return value.startsWith("tmux-session:")
+    && isAutomationSessionName(value.slice("tmux-session:".length));
+}
+
+function readBoundedInteger(
+  value: unknown,
+  fallback: number,
+  minimum: number,
+  maximum = Number.MAX_SAFE_INTEGER
+): number | undefined {
+  const number = value === undefined ? fallback : value;
+  return typeof number === "number"
+    && Number.isSafeInteger(number)
+    && number >= minimum
+    && number <= maximum
+    ? number
+    : undefined;
 }

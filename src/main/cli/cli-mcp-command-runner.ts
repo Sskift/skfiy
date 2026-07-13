@@ -3,8 +3,14 @@ import {
   SKFIY_MCP_TOOL_NAMES,
   runSkfiyMcpStdioServer,
   type SkfiyMcpProviders,
+  type SkfiyMcpAutomationToolInput,
   type SkfiyMcpToolCallInput
 } from "../skfiy-mcp-server.js";
+import {
+  createAutomationMonitorCommandService,
+  type AutomationMonitorCommandRequest,
+  type AutomationMonitorCommandService
+} from "../automation-monitor-command.js";
 import { createDoctorOutput, type CliDoctorSignatureStatus } from "./cli-doctor-output.js";
 import {
   createStatusReaderInput,
@@ -61,6 +67,7 @@ export async function runMcpServeCli({
   statusReader,
   signatureReader,
   keepMcpServerAlive,
+  automationMonitorCommandService,
   stdout,
   stderr
 }: {
@@ -73,6 +80,7 @@ export async function runMcpServeCli({
   statusReader: McpStatusReader;
   signatureReader: McpSignatureReader;
   keepMcpServerAlive: boolean;
+  automationMonitorCommandService?: AutomationMonitorCommandService;
   stdout: McpCommandIo;
   stderr: McpCommandIo;
 }): Promise<number> {
@@ -86,7 +94,12 @@ export async function runMcpServeCli({
         homeDir,
         generatedAt,
         statusReader,
-        signatureReader
+        signatureReader,
+        automationMonitorCommandService: automationMonitorCommandService
+          ?? createAutomationMonitorCommandService({
+            homeDir,
+            ...(generatedAt ? { generatedAt: () => generatedAt } : {})
+          })
       })
     });
   }
@@ -132,13 +145,15 @@ export function createMcpProviders({
   homeDir,
   generatedAt,
   statusReader,
-  signatureReader
+  signatureReader,
+  automationMonitorCommandService
 }: {
   rootDir: string;
   homeDir: string;
   generatedAt?: string;
   statusReader: McpStatusReader;
   signatureReader: McpSignatureReader;
+  automationMonitorCommandService: AutomationMonitorCommandService;
 }): SkfiyMcpProviders {
   return {
     readStatus: async (input) => {
@@ -179,8 +194,33 @@ export function createMcpProviders({
           statusInput
         })
       };
-    }
+    },
+    runAutomation: async (input) => ({
+      ...await automationMonitorCommandService.execute(
+        readMcpAutomationMonitorCommandRequest(input),
+        "mcp"
+      )
+    })
   };
+}
+
+function readMcpAutomationMonitorCommandRequest(
+  input: SkfiyMcpAutomationToolInput
+): AutomationMonitorCommandRequest {
+  if (input.action === "list" || input.action === "upsert-tmux") {
+    return input;
+  }
+  if (input.action === "pause" || input.action === "resume") {
+    return {
+      action: "set-enabled",
+      monitorId: input.monitorId,
+      enabled: input.action === "resume"
+    };
+  }
+  if (input.action === "run-now") {
+    return { action: "run-now", monitorId: input.monitorId };
+  }
+  return { action: "delete", monitorId: input.monitorId };
 }
 
 export async function startSkfiyMcpServer(

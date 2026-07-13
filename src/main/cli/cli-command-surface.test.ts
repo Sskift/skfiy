@@ -544,7 +544,12 @@ describe("CLI command surface", () => {
           adapter: "codex-plugin-mcp",
           command: "skfiy mcp serve --stdio",
           cliShimPath: "/repo/dist/skfiy",
-          tools: ["skfiy.status", "skfiy.doctor"]
+          tools: [
+            "skfiy.status",
+            "skfiy.doctor",
+            "skfiy.automation.list",
+            "skfiy.automation.control"
+          ]
         },
         extension: {
           state: "needs-action",
@@ -1085,7 +1090,9 @@ describe("CLI command surface", () => {
       executesSystemMutation: false,
       tools: [
         "skfiy.status",
-        "skfiy.doctor"
+        "skfiy.doctor",
+        "skfiy.automation.list",
+        "skfiy.automation.control"
       ]
     });
   });
@@ -1290,7 +1297,12 @@ describe("CLI command surface", () => {
         starts.push(input);
         return {
           transport: "stdio",
-          tools: ["skfiy.status", "skfiy.doctor"],
+          tools: [
+            "skfiy.status",
+            "skfiy.doctor",
+            "skfiy.automation.list",
+            "skfiy.automation.control"
+          ],
           close: async () => undefined
         };
       },
@@ -1312,7 +1324,12 @@ describe("CLI command surface", () => {
       result: "running",
       plannedMutation: false,
       executesSystemMutation: false,
-      tools: ["skfiy.status", "skfiy.doctor"]
+      tools: [
+        "skfiy.status",
+        "skfiy.doctor",
+        "skfiy.automation.list",
+        "skfiy.automation.control"
+      ]
     });
     expect(stderr).toEqual([]);
   });
@@ -1329,7 +1346,12 @@ describe("CLI command surface", () => {
         generatedAt: "2026-06-20T00:00:00.000Z",
         mcpServerStarter: async () => ({
           transport: "stdio",
-          tools: ["skfiy.status", "skfiy.doctor"],
+          tools: [
+            "skfiy.status",
+            "skfiy.doctor",
+            "skfiy.automation.list",
+            "skfiy.automation.control"
+          ],
           close: async () => {
             closed = true;
           }
@@ -3362,7 +3384,12 @@ describe("CLI command surface", () => {
           transport: "stdio",
           command: "skfiy mcp serve --stdio",
           cliShimPath: "/repo/dist/skfiy",
-          tools: ["skfiy.status", "skfiy.doctor"],
+          tools: [
+            "skfiy.status",
+            "skfiy.doctor",
+            "skfiy.automation.list",
+            "skfiy.automation.control"
+          ],
           blockers: []
         },
         extension: {

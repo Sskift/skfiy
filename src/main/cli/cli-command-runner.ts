@@ -241,6 +241,7 @@ export async function runSkfiyCli({
       mcpStdin,
       statusReader: effectiveStatusReader,
       signatureReader,
+      automationMonitorCommandService,
       keepMcpServerAlive,
       stdout,
       stderr

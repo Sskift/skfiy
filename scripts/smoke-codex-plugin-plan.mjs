@@ -5,7 +5,12 @@ export const PRODUCT_PATH = "plugin scaffold -> staged marketplace install -> .m
 export const CACHE_INSTALL_PRODUCT_PATH = "codex plugin marketplace add -> isolated CODEX_HOME cache -> installed skfiy plugin -> packaged skfiy CLI -> MCP stdio";
 export const DEFAULT_TIMEOUT_MS = 8_000;
 export const EXPECTED_MCP_ARGS = ["mcp", "serve", "--stdio"];
-export const EXPECTED_MCP_TOOLS = ["skfiy.status", "skfiy.doctor"];
+export const EXPECTED_MCP_TOOLS = [
+  "skfiy.status",
+  "skfiy.doctor",
+  "skfiy.automation.list",
+  "skfiy.automation.control"
+];
 
 export function createDefaultCodexPluginSmokeOptions(rootDir) {
   const pluginRoot = path.join(rootDir, "plugins", "skfiy");
