@@ -343,6 +343,35 @@ export type AutomationMonitorStatus =
   | "scheduler_inactive";
 export type AutomationSchedulerState = "active" | "inactive";
 export type AutomationMonitorLastResult = "observing" | "needs_attention" | "blocked" | "error";
+export type AutomationMonitorRunStatus =
+  | "queued"
+  | "running"
+  | "waiting"
+  | "attention"
+  | "completed"
+  | "failed"
+  | "cancelled"
+  | "expired";
+export type AutomationMonitorRunStep = "observe_session" | "evaluate_observation" | "complete";
+
+export interface AutomationMonitorRun {
+  id: string;
+  monitorId: string;
+  trigger: "manual" | "scheduled";
+  status: AutomationMonitorRunStatus;
+  startedAt: string;
+  completedAt?: string;
+  currentStep: AutomationMonitorRunStep;
+  latestVerification?: string;
+  nextAction: string;
+  timeline: Array<{
+    id: string;
+    at: string;
+    status: AutomationMonitorRunStatus;
+    step: AutomationMonitorRunStep;
+    detail: string;
+  }>;
+}
 
 export interface AutomationMonitorSchedulerStatus {
   state: AutomationSchedulerState;
@@ -387,6 +416,8 @@ export interface AutomationMonitorRuntime {
   schedulerState?: AutomationSchedulerState;
   schedulerScope?: "app-process";
   mutatesSession?: false;
+  activeRunId?: string;
+  runs?: AutomationMonitorRun[];
 }
 
 export interface AutomationMonitorSnapshot {

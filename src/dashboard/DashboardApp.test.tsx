@@ -225,7 +225,36 @@ const snapshot: DashboardSnapshot = {
         schedulerState: "active",
         schedulerScope: "app-process",
         mutatesSession: false,
-        lastSummary: "money-run-goal has 1 window, 1 pane, and no obvious block markers."
+        lastSummary: "money-run-goal has 1 window, 1 pane, and no obvious block markers.",
+        runs: [
+          {
+            id: "tmux-session:money-run-goal:run:3",
+            monitorId: "tmux-session:money-run-goal",
+            trigger: "scheduled",
+            status: "completed",
+            startedAt: "2026-06-25T09:58:59.000Z",
+            completedAt: "2026-06-25T09:59:00.000Z",
+            currentStep: "complete",
+            latestVerification: "Bounded tmux observation passed.",
+            nextAction: "Wait for the next scheduled check.",
+            timeline: [
+              {
+                id: "tmux-session:money-run-goal:run:3:event:1",
+                at: "2026-06-25T09:58:59.000Z",
+                status: "running",
+                step: "observe_session",
+                detail: "Started bounded read-only observation."
+              },
+              {
+                id: "tmux-session:money-run-goal:run:3:event:2",
+                at: "2026-06-25T09:59:00.000Z",
+                status: "completed",
+                step: "complete",
+                detail: "Bounded tmux observation passed."
+              }
+            ]
+          }
+        ]
       }
     ]
   },
@@ -1656,6 +1685,9 @@ describe("DashboardApp", () => {
 
     const tools = await screen.findByRole("region", { name: "Agent tools" });
     const monitors = within(tools).getByRole("list", { name: "Automation monitors" });
+    expect(within(monitors).getByText("run completed · scheduled · 2 timeline events")).toBeInTheDocument();
+    expect(within(monitors).getByText("verification Bounded tmux observation passed.")).toBeInTheDocument();
+    expect(within(monitors).getByText("next Wait for the next scheduled check.")).toBeInTheDocument();
     fireEvent.click(within(monitors).getByRole("button", {
       name: "Run automation monitor: money-run goal"
     }));

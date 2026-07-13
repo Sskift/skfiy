@@ -3131,7 +3131,36 @@ describe("readAutomationSummary", () => {
             lastResult: "observing",
             observedSession: "money-run-goal",
             mutatesSession: false,
-            lastSummary: "money-run-goal has 1 window, 1 pane, and no obvious block markers."
+            lastSummary: "money-run-goal has 1 window, 1 pane, and no obvious block markers.",
+            runs: [
+              {
+                id: "tmux-session:money-run-goal:run:2",
+                monitorId: "tmux-session:money-run-goal",
+                trigger: "scheduled",
+                status: "completed",
+                startedAt: "2026-06-25T09:58:59.000Z",
+                completedAt: "2026-06-25T09:59:00.000Z",
+                currentStep: "complete",
+                latestVerification: "Bounded tmux observation passed.",
+                nextAction: "Wait for the next scheduled check.",
+                timeline: [
+                  {
+                    id: "tmux-session:money-run-goal:run:2:event:1",
+                    at: "2026-06-25T09:58:59.000Z",
+                    status: "running",
+                    step: "observe_session",
+                    detail: "Started bounded read-only observation."
+                  },
+                  {
+                    id: "tmux-session:money-run-goal:run:2:event:2",
+                    at: "2026-06-25T09:59:00.000Z",
+                    status: "completed",
+                    step: "complete",
+                    detail: "Bounded tmux observation passed."
+                  }
+                ]
+              }
+            ]
           }
         ]
       }
@@ -3157,7 +3186,17 @@ describe("readAutomationSummary", () => {
           nextCheckAt: "2026-06-25T10:04:00.000Z",
           observedSession: "money-run-goal",
           mutatesSession: false,
-          tone: "warning"
+          tone: "warning",
+          runCount: 1,
+          latestRun: {
+            id: "tmux-session:money-run-goal:run:2",
+            trigger: "scheduled",
+            status: "completed",
+            currentStep: "complete",
+            latestVerification: "Bounded tmux observation passed.",
+            nextAction: "Wait for the next scheduled check.",
+            timelineEventCount: 2
+          }
         }
       ]
     });

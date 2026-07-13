@@ -2850,6 +2850,7 @@ function AutomationMonitorPanel({
         <ul className="automation-monitor-list">
           {snapshot.monitors.map((monitor) => {
             const busy = busyId === monitor.id;
+            const latestRun = monitor.runs?.[0];
             return (
               <li key={monitor.id}>
                 <div className="automation-monitor-copy">
@@ -2858,6 +2859,17 @@ function AutomationMonitorPanel({
                   <span>target tmux session {monitor.sessionName}</span>
                   <span>{monitor.preview.readWriteBehavior} · timeout {monitor.timeoutMs / 1_000}s · approval not required</span>
                   <p>{monitor.lastSummary ?? "等待首次只读检查。"}</p>
+                  {latestRun ? (
+                    <div className="automation-monitor-run">
+                      <span>
+                        run {latestRun.status} · {latestRun.trigger} · {latestRun.timeline.length}
+                        {latestRun.timeline.length === 1 ? " event" : " events"}
+                      </span>
+                      <span>step {latestRun.currentStep}</span>
+                      <span>verification {latestRun.latestVerification ?? "pending"}</span>
+                      <span>next {latestRun.nextAction}</span>
+                    </div>
+                  ) : null}
                 </div>
                 <div className="automation-monitor-actions">
                   <button

@@ -3692,6 +3692,17 @@ function AutomationMonitorsCard({
                     {" · "}
                     next check {monitor.nextCheckAt ?? "not scheduled"}
                   </span>
+                  {monitor.latestRun ? (
+                    <div className="skfiy-dashboard-automation-run">
+                      <span>
+                        run {monitor.latestRun.status} · {monitor.latestRun.trigger} · {monitor.latestRun.timelineEventCount}
+                        {monitor.latestRun.timelineEventCount === 1 ? " timeline event" : " timeline events"}
+                      </span>
+                      <span>step {monitor.latestRun.currentStep}</span>
+                      <span>verification {monitor.latestRun.latestVerification ?? "pending"}</span>
+                      <span>next {monitor.latestRun.nextAction}</span>
+                    </div>
+                  ) : null}
                 </div>
                 <div className="skfiy-dashboard-automation-actions">
                   <button

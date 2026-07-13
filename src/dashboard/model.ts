@@ -189,6 +189,18 @@ export interface DashboardAutomationMonitorView {
   lastResult?: string;
   observedSession?: string;
   mutatesSession: boolean;
+  runCount: number;
+  latestRun?: DashboardAutomationMonitorRunView;
+}
+
+export interface DashboardAutomationMonitorRunView {
+  id: string;
+  trigger: string;
+  status: string;
+  currentStep: string;
+  latestVerification?: string;
+  nextAction: string;
+  timelineEventCount: number;
 }
 
 export interface DashboardAutomationSchedulerView {
@@ -821,6 +833,8 @@ export function readAutomationSummary(snapshot: DashboardSnapshot): DashboardAut
   const monitors = readRecordArray(automation?.monitors).map((monitor, index) => {
     const status = readString(monitor.status) ?? "idle";
     const intervalMs = readNumber(monitor.intervalMs);
+    const runs = readRecordArray(monitor.runs);
+    const latestRun = readAutomationMonitorRunView(runs[0]);
     return {
       id: readString(monitor.id) ?? `monitor-${index + 1}`,
       label: readString(monitor.label) ?? readString(monitor.sessionName) ?? `Monitor ${index + 1}`,
@@ -838,7 +852,9 @@ export function readAutomationSummary(snapshot: DashboardSnapshot): DashboardAut
       nextCheckAt: readString(monitor.nextCheckAt),
       lastResult: readString(monitor.lastResult),
       observedSession: readString(monitor.observedSession) ?? readString(monitor.sessionName),
-      mutatesSession: monitor.mutatesSession === true
+      mutatesSession: monitor.mutatesSession === true,
+      runCount: runs.length,
+      ...(latestRun ? { latestRun } : {})
     };
   });
   const activeCount = readNumber(automation?.activeCount)
@@ -856,6 +872,25 @@ export function readAutomationSummary(snapshot: DashboardSnapshot): DashboardAut
     generatedAt: readString(automation?.generatedAt),
     monitors,
     tone: attentionCount > 0 ? "warning" : activeCount > 0 ? "success" : "neutral"
+  };
+}
+
+function readAutomationMonitorRunView(
+  run: Record<string, unknown> | undefined
+): DashboardAutomationMonitorRunView | undefined {
+  const id = readString(run?.id);
+  if (!run || !id) {
+    return undefined;
+  }
+
+  return {
+    id,
+    trigger: readString(run.trigger) ?? "manual",
+    status: readString(run.status) ?? "unknown",
+    currentStep: readString(run.currentStep) ?? "observe_session",
+    latestVerification: readString(run.latestVerification),
+    nextAction: readString(run.nextAction) ?? "Inspect the latest run state.",
+    timelineEventCount: readRecordArray(run.timeline).length
   };
 }
 

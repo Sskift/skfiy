@@ -87,7 +87,100 @@ describe("automation monitor manager", () => {
           lastCheckedAt: "2026-06-25T10:00:00.000Z",
           lastSummary: "money-run-goal has 1 window, 1 pane, and no obvious block markers.",
           lastResult: "observing",
-          lastResultAt: "2026-06-25T10:00:00.000Z"
+          lastResultAt: "2026-06-25T10:00:00.000Z",
+          runs: [
+            {
+              id: "tmux-session:money-run-goal:run:1",
+              monitorId: "tmux-session:money-run-goal",
+              trigger: "manual",
+              status: "completed",
+              startedAt: "2026-06-25T10:00:00.000Z",
+              completedAt: "2026-06-25T10:00:00.000Z",
+              currentStep: "complete",
+              latestVerification: "money-run-goal has 1 window, 1 pane, and no obvious block markers.",
+              nextAction: "Wait for the next scheduled check.",
+              timeline: [
+                {
+                  id: "tmux-session:money-run-goal:run:1:event:1",
+                  status: "running",
+                  step: "observe_session"
+                },
+                {
+                  id: "tmux-session:money-run-goal:run:1:event:2",
+                  status: "completed",
+                  step: "complete"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    });
+  });
+
+  it("deduplicates concurrent triggers and exposes one durable run timeline", async () => {
+    let resolveObservation: ((report: ReturnType<typeof createTmuxSupervisionReport>) => void) | undefined;
+    const observeSession = vi.fn((sessionName: string) => new Promise<ReturnType<typeof createTmuxSupervisionReport>>((resolve) => {
+      resolveObservation = resolve;
+    }));
+    const manager = createAutomationMonitorManager({
+      now: () => "2026-06-25T10:00:00.000Z",
+      store: createAutomationMonitorStore({
+        filePath: "/state/automation-monitors.json",
+        io: createMemoryIo()
+      }),
+      tmuxClient: { observeSession }
+    });
+    const definition = manager.upsertTmuxSessionMonitor({
+      sessionName: "money-run-goal",
+      intervalMs: 600_000
+    });
+
+    const first = manager.runMonitorNow(definition.id);
+    const duplicate = manager.runMonitorNow(definition.id);
+
+    expect(observeSession).toHaveBeenCalledTimes(1);
+    expect(manager.readSnapshot().monitors[0]).toMatchObject({
+      checkCount: 0,
+      status: "observing",
+      activeRunId: "tmux-session:money-run-goal:run:1",
+      runs: [
+        {
+          id: "tmux-session:money-run-goal:run:1",
+          trigger: "manual",
+          status: "running",
+          currentStep: "observe_session",
+          timeline: [
+            {
+              status: "running",
+              step: "observe_session"
+            }
+          ]
+        }
+      ]
+    });
+
+    resolveObservation?.(createTmuxSupervisionReport({
+      sessionName: "money-run-goal",
+      hasSession: true,
+      windowsOutput: "@4\t1\tzsh\t1\t1",
+      panesOutput: "money-run-goal\t@4\t1\tzsh\t%4\t0\t1\t0\tzsh\tworker",
+      paneTails: { "%4": "Working" }
+    }));
+
+    const [firstResult, duplicateResult] = await Promise.all([first, duplicate]);
+    expect(firstResult.runs[0]?.id).toBe("tmux-session:money-run-goal:run:1");
+    expect(duplicateResult.runs[0]?.id).toBe("tmux-session:money-run-goal:run:1");
+    expect(observeSession).toHaveBeenCalledTimes(1);
+    expect(firstResult).toMatchObject({
+      checkCount: 1,
+      activeRunId: undefined,
+      runs: [
+        {
+          status: "completed",
+          currentStep: "complete",
+          latestVerification: "money-run-goal has 1 window, 1 pane, and no obvious block markers.",
+          nextAction: "Wait for the next scheduled check."
         }
       ]
     });
@@ -235,7 +328,13 @@ describe("automation monitor manager", () => {
     expect(client.observeSession).toHaveBeenCalledWith("money-run-goal");
     expect(manager.readSnapshot().monitors[0]).toMatchObject({
       status: "observing",
-      checkCount: 1
+      checkCount: 1,
+      runs: [
+        {
+          trigger: "scheduled",
+          status: "completed"
+        }
+      ]
     });
   });
 
@@ -399,9 +498,142 @@ describe("automation monitor manager", () => {
     timeoutCallback?.();
     await expect(pending).resolves.toMatchObject({
       status: "error",
-      lastError: "Automation monitor timed out after 12000ms."
+      lastError: "Automation monitor timed out after 12000ms.",
+      activeRunId: undefined,
+      runs: [
+        {
+          status: "expired",
+          currentStep: "complete",
+          latestVerification: "The bounded tmux observation exceeded its 12s timeout.",
+          nextAction: "Run again or increase the monitor timeout.",
+          timeline: [
+            { status: "running", step: "observe_session" },
+            { status: "expired", step: "complete" }
+          ]
+        }
+      ]
     });
     expect(clearTimeout).toHaveBeenCalledWith("monitor-timeout");
+  });
+
+  it("expires a persisted running check after app restart instead of resuming it", () => {
+    const io = createMemoryIo();
+    io.files["/state/automation-monitors.json"] = JSON.stringify({
+      schemaVersion: 1,
+      monitors: [
+        {
+          id: "tmux-session:money-run-goal",
+          kind: "tmux-session",
+          label: "money-run goal",
+          enabled: true,
+          intervalMs: 600_000,
+          timeoutMs: 30_000,
+          sessionName: "money-run-goal",
+          createdAt: "2026-06-25T09:00:00.000Z",
+          updatedAt: "2026-06-25T09:00:00.000Z"
+        }
+      ],
+      runtimes: [
+        {
+          id: "tmux-session:money-run-goal",
+          kind: "tmux-session",
+          label: "money-run goal",
+          enabled: true,
+          intervalMs: 600_000,
+          timeoutMs: 30_000,
+          sessionName: "money-run-goal",
+          status: "observing",
+          checkCount: 0,
+          activeRunId: "tmux-session:money-run-goal:run:1",
+          runs: [
+            {
+              id: "tmux-session:money-run-goal:run:1",
+              monitorId: "tmux-session:money-run-goal",
+              trigger: "scheduled",
+              status: "running",
+              startedAt: "2026-06-25T09:59:00.000Z",
+              currentStep: "observe_session",
+              nextAction: "Wait for the bounded tmux observation.",
+              timeline: [
+                {
+                  id: "tmux-session:money-run-goal:run:1:event:1",
+                  at: "2026-06-25T09:59:00.000Z",
+                  status: "running",
+                  step: "observe_session",
+                  detail: "Started bounded read-only tmux observation."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    });
+
+    const manager = createAutomationMonitorManager({
+      now: () => "2026-06-25T10:05:00.000Z",
+      store: createAutomationMonitorStore({
+        filePath: "/state/automation-monitors.json",
+        io
+      }),
+      tmuxClient: { observeSession: vi.fn() }
+    });
+
+    expect(manager.readSnapshot().monitors[0]).toMatchObject({
+      activeRunId: undefined,
+      runs: [
+        {
+          id: "tmux-session:money-run-goal:run:1",
+          status: "expired",
+          completedAt: "2026-06-25T10:05:00.000Z",
+          latestVerification: "skfiy restarted before this observation completed.",
+          nextAction: "Run the monitor again.",
+          timeline: [
+            { status: "running" },
+            { status: "expired", step: "complete" }
+          ]
+        }
+      ]
+    });
+    expect(JSON.parse(io.files["/state/automation-monitors.json"])).toMatchObject({
+      runtimes: [
+        {
+          runs: [{ status: "expired" }]
+        }
+      ]
+    });
+  });
+
+  it("retains only the latest twenty completed runs", async () => {
+    const manager = createAutomationMonitorManager({
+      now: () => "2026-06-25T10:00:00.000Z",
+      store: createAutomationMonitorStore({
+        filePath: "/state/automation-monitors.json",
+        io: createMemoryIo()
+      }),
+      tmuxClient: {
+        observeSession: vi.fn(async (sessionName: string) => createTmuxSupervisionReport({
+          sessionName,
+          hasSession: true,
+          windowsOutput: "@4\t1\tzsh\t1\t1",
+          panesOutput: `${sessionName}\t@4\t1\tzsh\t%4\t0\t1\t0\tzsh\tworker`,
+          paneTails: { "%4": "Working" }
+        }))
+      }
+    });
+    const definition = manager.upsertTmuxSessionMonitor({
+      sessionName: "money-run-goal",
+      intervalMs: 600_000
+    });
+
+    for (let index = 0; index < 22; index += 1) {
+      await manager.runMonitorNow(definition.id);
+    }
+
+    const runtime = manager.readSnapshot().monitors[0];
+    expect(runtime?.checkCount).toBe(22);
+    expect(runtime?.runs).toHaveLength(20);
+    expect(runtime?.runs[0]?.id).toBe("tmux-session:money-run-goal:run:22");
+    expect(runtime?.runs[19]?.id).toBe("tmux-session:money-run-goal:run:3");
   });
 
   it("keeps attention state when a tmux monitor detects an approval or error signal", async () => {

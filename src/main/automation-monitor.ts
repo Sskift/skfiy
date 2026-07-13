@@ -16,6 +16,38 @@ export type AutomationMonitorStatus =
   | "scheduler_inactive";
 export type AutomationMonitorLastResult = TmuxSupervisionStatus | "error";
 export type AutomationSchedulerScope = "app-process";
+export type AutomationMonitorRunTrigger = "manual" | "scheduled";
+export type AutomationMonitorRunStatus =
+  | "queued"
+  | "running"
+  | "waiting"
+  | "attention"
+  | "completed"
+  | "failed"
+  | "cancelled"
+  | "expired";
+export type AutomationMonitorRunStep = "observe_session" | "evaluate_observation" | "complete";
+
+export interface AutomationMonitorRunEvent {
+  id: string;
+  at: string;
+  status: AutomationMonitorRunStatus;
+  step: AutomationMonitorRunStep;
+  detail: string;
+}
+
+export interface AutomationMonitorRun {
+  id: string;
+  monitorId: string;
+  trigger: AutomationMonitorRunTrigger;
+  status: AutomationMonitorRunStatus;
+  startedAt: string;
+  completedAt?: string;
+  currentStep: AutomationMonitorRunStep;
+  latestVerification?: string;
+  nextAction: string;
+  timeline: AutomationMonitorRunEvent[];
+}
 
 export interface AutomationMonitorSchedulerStatus {
   state: AutomationSchedulerState;
@@ -70,6 +102,8 @@ export interface AutomationMonitorRuntime extends AutomationMonitorDefinition {
   schedulerState?: AutomationSchedulerState;
   schedulerScope?: AutomationSchedulerScope;
   mutatesSession?: false;
+  activeRunId?: string;
+  runs: AutomationMonitorRun[];
 }
 
 export interface AutomationMonitorSnapshot {
@@ -110,6 +144,9 @@ export type AutomationClearInterval = (timer: unknown) => void;
 export type AutomationSetTimeout = (callback: () => void, timeoutMs: number) => unknown;
 export type AutomationClearTimeout = (timer: unknown) => void;
 
+const MAX_AUTOMATION_MONITOR_RUNS = 20;
+const MAX_AUTOMATION_MONITOR_RUN_EVENTS = 20;
+
 export interface AutomationMonitorManager {
   upsertTmuxSessionMonitor: (input: {
     sessionName: string;
@@ -122,7 +159,10 @@ export interface AutomationMonitorManager {
   deleteMonitor: (id: string) => boolean;
   start: () => void;
   stop: () => void;
-  runMonitorNow: (id: string) => Promise<AutomationMonitorRuntime>;
+  runMonitorNow: (
+    id: string,
+    trigger?: AutomationMonitorRunTrigger
+  ) => Promise<AutomationMonitorRuntime>;
   readSnapshot: () => AutomationMonitorSnapshot;
 }
 
@@ -202,6 +242,7 @@ export function createAutomationMonitorManager({
   store: AutomationMonitorStore;
   tmuxClient: TmuxSupervisionClient;
 }): AutomationMonitorManager {
+  const inFlightRuns = new Map<string, Promise<AutomationMonitorRuntime>>();
   const definitions = new Map<string, AutomationMonitorDefinition>();
   const runtimes = new Map<string, AutomationMonitorRuntime>();
   const timers = new Map<string, unknown>();
@@ -228,13 +269,25 @@ export function createAutomationMonitorManager({
     });
   }
 
+  let recoveredInterruptedRun = false;
+  for (const [id, runtime] of runtimes) {
+    const recovered = expireInterruptedAutomationMonitorRuns(runtime, now());
+    if (recovered !== runtime) {
+      runtimes.set(id, recovered);
+      recoveredInterruptedRun = true;
+    }
+  }
+  if (recoveredInterruptedRun) {
+    persist();
+  }
+
   function schedule(definition: AutomationMonitorDefinition) {
     if (!started || !definition.enabled || timers.has(definition.id)) {
       return;
     }
 
     timers.set(definition.id, setInterval(async () => {
-      await runMonitorNow(definition.id);
+      await runMonitorNow(definition.id, "scheduled");
     }, definition.intervalMs));
   }
 
@@ -248,41 +301,101 @@ export function createAutomationMonitorManager({
     timers.delete(id);
   }
 
-  async function runMonitorNow(id: string): Promise<AutomationMonitorRuntime> {
+  function runMonitorNow(
+    id: string,
+    trigger: AutomationMonitorRunTrigger = "manual"
+  ): Promise<AutomationMonitorRuntime> {
     const definition = definitions.get(id);
     if (!definition) {
-      throw new Error(`Unknown automation monitor: ${id}`);
+      return Promise.reject(new Error(`Unknown automation monitor: ${id}`));
     }
 
     if (!definition.enabled) {
       updateRuntime(definition, {
         status: "disabled"
       });
-      return readSnapshotRuntime(definition.id);
+      return Promise.resolve(readSnapshotRuntime(definition.id));
     }
 
+    const inFlight = inFlightRuns.get(id);
+    if (inFlight) {
+      return inFlight;
+    }
+
+    const pending = executeMonitorRun(definition, trigger).finally(() => {
+      if (inFlightRuns.get(id) === pending) {
+        inFlightRuns.delete(id);
+      }
+    });
+    inFlightRuns.set(id, pending);
+    return pending;
+  }
+
+  async function executeMonitorRun(
+    definition: AutomationMonitorDefinition,
+    trigger: AutomationMonitorRunTrigger
+  ): Promise<AutomationMonitorRuntime> {
     const checkedAt = now();
+    const previous = readRuntime(definition);
+    const runId = createAutomationMonitorRunId(
+      definition.id,
+      readNextAutomationMonitorRunSequence(previous)
+    );
+    const runningRun = createRunningAutomationMonitorRun({
+      definition,
+      runId,
+      startedAt: checkedAt,
+      trigger
+    });
+    updateRuntime(definition, {
+      activeRunId: runId,
+      runs: prependAutomationMonitorRun(previous.runs, runningRun),
+      status: "observing"
+    });
+
     try {
       const report = await observeSessionWithTimeout(definition);
-      updateRuntime(definition, {
-        checkCount: readRuntime(definition).checkCount + 1,
+      const completedAt = now();
+      const finalRun = completeAutomationMonitorRun(runningRun, report, completedAt);
+      const currentDefinition = definitions.get(definition.id) ?? definition;
+      updateRuntime(currentDefinition, {
+        activeRunId: undefined,
+        checkCount: readRuntime(currentDefinition).checkCount + 1,
         lastCheckedAt: checkedAt,
+        lastError: undefined,
         lastReport: report,
         lastResult: report.status,
-        lastResultAt: checkedAt,
+        lastResultAt: completedAt,
         lastSummary: report.recommendation.reason,
-        nextCheckAt: addMilliseconds(checkedAt, definition.intervalMs),
+        nextCheckAt: currentDefinition.enabled
+          ? addMilliseconds(checkedAt, currentDefinition.intervalMs)
+          : undefined,
+        runs: replaceAutomationMonitorRun(readRuntime(currentDefinition).runs, finalRun),
         status: report.status
       });
       return readSnapshotRuntime(definition.id);
     } catch (error) {
-      updateRuntime(definition, {
-        checkCount: readRuntime(definition).checkCount + 1,
+      const completedAt = now();
+      const message = error instanceof Error ? error.message : String(error);
+      const timedOut = message === `Automation monitor timed out after ${definition.timeoutMs}ms.`;
+      const finalRun = failAutomationMonitorRun(
+        runningRun,
+        completedAt,
+        timedOut,
+        definition.timeoutMs
+      );
+      const currentDefinition = definitions.get(definition.id) ?? definition;
+      updateRuntime(currentDefinition, {
+        activeRunId: undefined,
+        checkCount: readRuntime(currentDefinition).checkCount + 1,
         lastCheckedAt: checkedAt,
-        lastError: error instanceof Error ? error.message : String(error),
+        lastError: message,
         lastResult: "error",
-        lastResultAt: checkedAt,
-        nextCheckAt: addMilliseconds(checkedAt, definition.intervalMs),
+        lastResultAt: completedAt,
+        nextCheckAt: currentDefinition.enabled
+          ? addMilliseconds(checkedAt, currentDefinition.intervalMs)
+          : undefined,
+        runs: replaceAutomationMonitorRun(readRuntime(currentDefinition).runs, finalRun),
         status: "error"
       });
       return readSnapshotRuntime(definition.id);
@@ -475,7 +588,167 @@ function createInitialRuntime(definition: AutomationMonitorDefinition): Automati
     status: definition.enabled ? "idle" : "disabled",
     checkCount: 0,
     observedSession: definition.sessionName,
-    mutatesSession: false
+    mutatesSession: false,
+    runs: []
+  };
+}
+
+function createRunningAutomationMonitorRun({
+  definition,
+  runId,
+  startedAt,
+  trigger
+}: {
+  definition: AutomationMonitorDefinition;
+  runId: string;
+  startedAt: string;
+  trigger: AutomationMonitorRunTrigger;
+}): AutomationMonitorRun {
+  return {
+    id: runId,
+    monitorId: definition.id,
+    trigger,
+    status: "running",
+    startedAt,
+    currentStep: "observe_session",
+    nextAction: "Wait for the bounded tmux observation.",
+    timeline: [
+      {
+        id: `${runId}:event:1`,
+        at: startedAt,
+        status: "running",
+        step: "observe_session",
+        detail: `Started bounded read-only observation for tmux session ${definition.sessionName}.`
+      }
+    ]
+  };
+}
+
+function completeAutomationMonitorRun(
+  run: AutomationMonitorRun,
+  report: TmuxSupervisionReport,
+  completedAt: string
+): AutomationMonitorRun {
+  const status: AutomationMonitorRunStatus = report.status === "observing"
+    ? "completed"
+    : "attention";
+  const nextAction = report.status === "observing"
+    ? "Wait for the next scheduled check."
+    : "Review the bounded observation before any recovery action.";
+
+  return {
+    ...run,
+    status,
+    completedAt,
+    currentStep: "complete",
+    latestVerification: report.recommendation.reason,
+    nextAction,
+    timeline: appendAutomationMonitorRunEvent(run.timeline, {
+      id: `${run.id}:event:${run.timeline.length + 1}`,
+      at: completedAt,
+      status,
+      step: "complete",
+      detail: report.recommendation.reason
+    })
+  };
+}
+
+function failAutomationMonitorRun(
+  run: AutomationMonitorRun,
+  completedAt: string,
+  timedOut: boolean,
+  timeoutMs: number
+): AutomationMonitorRun {
+  const status: AutomationMonitorRunStatus = timedOut ? "expired" : "failed";
+  const latestVerification = timedOut
+    ? `The bounded tmux observation exceeded its ${timeoutMs / 1_000}s timeout.`
+    : "The bounded tmux observation failed before verification completed.";
+  const nextAction = timedOut
+    ? "Run again or increase the monitor timeout."
+    : "Inspect monitor readiness and run again.";
+
+  return {
+    ...run,
+    status,
+    completedAt,
+    currentStep: "complete",
+    latestVerification,
+    nextAction,
+    timeline: appendAutomationMonitorRunEvent(run.timeline, {
+      id: `${run.id}:event:${run.timeline.length + 1}`,
+      at: completedAt,
+      status,
+      step: "complete",
+      detail: latestVerification
+    })
+  };
+}
+
+function prependAutomationMonitorRun(
+  runs: AutomationMonitorRun[],
+  run: AutomationMonitorRun
+): AutomationMonitorRun[] {
+  return [run, ...runs.filter((candidate) => candidate.id !== run.id)]
+    .slice(0, MAX_AUTOMATION_MONITOR_RUNS);
+}
+
+function replaceAutomationMonitorRun(
+  runs: AutomationMonitorRun[],
+  run: AutomationMonitorRun
+): AutomationMonitorRun[] {
+  return runs.map((candidate) => candidate.id === run.id ? run : candidate)
+    .slice(0, MAX_AUTOMATION_MONITOR_RUNS);
+}
+
+function appendAutomationMonitorRunEvent(
+  events: AutomationMonitorRunEvent[],
+  event: AutomationMonitorRunEvent
+): AutomationMonitorRunEvent[] {
+  return [...events, event].slice(-MAX_AUTOMATION_MONITOR_RUN_EVENTS);
+}
+
+function expireInterruptedAutomationMonitorRuns(
+  runtime: AutomationMonitorRuntime,
+  completedAt: string
+): AutomationMonitorRuntime {
+  const interrupted = runtime.runs.filter((run) => run.status === "running");
+  if (interrupted.length === 0) {
+    return runtime;
+  }
+
+  const runs = runtime.runs.map((run) => {
+    if (run.status !== "running") {
+      return run;
+    }
+    const latestVerification = "skfiy restarted before this observation completed.";
+    return {
+      ...run,
+      status: "expired" as const,
+      completedAt,
+      currentStep: "complete" as const,
+      latestVerification,
+      nextAction: "Run the monitor again.",
+      timeline: appendAutomationMonitorRunEvent(run.timeline, {
+        id: `${run.id}:event:${run.timeline.length + 1}`,
+        at: completedAt,
+        status: "expired",
+        step: "complete",
+        detail: latestVerification
+      })
+    };
+  });
+
+  return {
+    ...runtime,
+    activeRunId: undefined,
+    checkCount: runtime.checkCount + interrupted.length,
+    lastCheckedAt: completedAt,
+    lastChangedAt: completedAt,
+    lastError: "Automation monitor run expired because skfiy restarted.",
+    lastResult: "error",
+    lastResultAt: completedAt,
+    status: "error",
+    runs
   };
 }
 
@@ -516,6 +789,10 @@ function readPublicAutomationMonitorStatus(
 ): AutomationMonitorStatus {
   if (!monitor.enabled) {
     return "disabled";
+  }
+
+  if (monitor.activeRunId) {
+    return "observing";
   }
 
   if (scheduler.state === "inactive" && monitor.status === "observing") {
@@ -596,6 +873,11 @@ function normalizeAutomationMonitorRuntime(
     ? Math.max(0, Math.round(record.checkCount))
     : 0;
   const lastReport = readRecord(record.lastReport);
+  const runs = normalizeAutomationMonitorRuns(record.runs, definition);
+  const activeRunId = typeof record.activeRunId === "string"
+    && runs.some((run) => run.id === record.activeRunId && run.status === "running")
+    ? record.activeRunId
+    : undefined;
 
   return {
     ...createInitialRuntime(definition),
@@ -609,8 +891,122 @@ function normalizeAutomationMonitorRuntime(
     ...(typeof record.lastError === "string" ? { lastError: record.lastError } : {}),
     ...(lastResult ? { lastResult } : {}),
     ...(typeof record.lastResultAt === "string" ? { lastResultAt: record.lastResultAt } : {}),
-    ...(lastReport ? { lastReport: lastReport as unknown as TmuxSupervisionReport } : {})
+    ...(lastReport ? { lastReport: lastReport as unknown as TmuxSupervisionReport } : {}),
+    ...(activeRunId ? { activeRunId } : {}),
+    runs
   };
+}
+
+function normalizeAutomationMonitorRuns(
+  value: unknown,
+  definition: AutomationMonitorDefinition
+): AutomationMonitorRun[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value
+    .map((run) => normalizeAutomationMonitorRun(run, definition))
+    .filter((run): run is AutomationMonitorRun => Boolean(run))
+    .slice(0, MAX_AUTOMATION_MONITOR_RUNS);
+}
+
+function normalizeAutomationMonitorRun(
+  value: unknown,
+  definition: AutomationMonitorDefinition
+): AutomationMonitorRun | undefined {
+  const record = readRecord(value);
+  if (!record) {
+    return undefined;
+  }
+
+  const sequence = readAutomationMonitorRunSequence(record.id, definition.id);
+  const status = normalizeAutomationMonitorRunStatus(record.status);
+  const startedAt = typeof record.startedAt === "string" ? record.startedAt : undefined;
+  if (!sequence || !status || !startedAt) {
+    return undefined;
+  }
+
+  const id = createAutomationMonitorRunId(definition.id, sequence);
+  const timelineValues = Array.isArray(record.timeline) ? record.timeline : [];
+  const timeline = timelineValues
+    .map((event, index) => normalizeAutomationMonitorRunEvent(event, id, index + 1))
+    .filter((event): event is AutomationMonitorRunEvent => Boolean(event))
+    .slice(-MAX_AUTOMATION_MONITOR_RUN_EVENTS);
+
+  return {
+    id,
+    monitorId: definition.id,
+    trigger: record.trigger === "scheduled" ? "scheduled" : "manual",
+    status,
+    startedAt,
+    ...(typeof record.completedAt === "string" ? { completedAt: record.completedAt } : {}),
+    currentStep: normalizeAutomationMonitorRunStep(record.currentStep),
+    ...(typeof record.latestVerification === "string"
+      ? { latestVerification: readBoundedAutomationMonitorText(record.latestVerification, 500) }
+      : {}),
+    nextAction: typeof record.nextAction === "string"
+      ? readBoundedAutomationMonitorText(record.nextAction, 300)
+      : "Inspect the latest run state.",
+    timeline
+  };
+}
+
+function normalizeAutomationMonitorRunEvent(
+  value: unknown,
+  runId: string,
+  sequence: number
+): AutomationMonitorRunEvent | undefined {
+  const record = readRecord(value);
+  const status = normalizeAutomationMonitorRunStatus(record?.status);
+  if (!record || !status || typeof record.at !== "string") {
+    return undefined;
+  }
+
+  return {
+    id: `${runId}:event:${sequence}`,
+    at: record.at,
+    status,
+    step: normalizeAutomationMonitorRunStep(record.step),
+    detail: typeof record.detail === "string"
+      ? readBoundedAutomationMonitorText(record.detail, 500)
+      : "Automation run state changed."
+  };
+}
+
+function normalizeAutomationMonitorRunStatus(
+  value: unknown
+): AutomationMonitorRunStatus | undefined {
+  return (
+    value === "queued"
+    || value === "running"
+    || value === "waiting"
+    || value === "attention"
+    || value === "completed"
+    || value === "failed"
+    || value === "cancelled"
+    || value === "expired"
+  )
+    ? value
+    : undefined;
+}
+
+function normalizeAutomationMonitorRunStep(value: unknown): AutomationMonitorRunStep {
+  return value === "evaluate_observation" || value === "complete"
+    ? value
+    : "observe_session";
+}
+
+function readAutomationMonitorRunSequence(value: unknown, monitorId: string): number | undefined {
+  if (typeof value !== "string" || !value.startsWith(`${monitorId}:run:`)) {
+    return undefined;
+  }
+  const sequence = Number(value.slice(`${monitorId}:run:`.length));
+  return Number.isSafeInteger(sequence) && sequence > 0 ? sequence : undefined;
+}
+
+function readBoundedAutomationMonitorText(value: string, maxLength: number): string {
+  return value.trim().slice(0, maxLength);
 }
 
 function normalizeAutomationMonitorStatus(value: unknown): AutomationMonitorStatus {
@@ -693,6 +1089,17 @@ function createTmuxMonitorId(sessionName: string): string {
   return `tmux-session:${sessionName}`;
 }
 
+function createAutomationMonitorRunId(monitorId: string, sequence: number): string {
+  return `${monitorId}:run:${sequence}`;
+}
+
+function readNextAutomationMonitorRunSequence(runtime: AutomationMonitorRuntime): number {
+  const latestSequence = runtime.runs.reduce((maximum, run) => (
+    Math.max(maximum, readAutomationMonitorRunSequence(run.id, runtime.id) ?? 0)
+  ), runtime.checkCount);
+  return latestSequence + 1;
+}
+
 function addMilliseconds(isoDate: string, intervalMs: number): string {
   const time = Date.parse(isoDate);
   if (!Number.isFinite(time)) {
@@ -706,7 +1113,8 @@ function readLatestRuntimeTimestamp(monitors: AutomationMonitorRuntime[]): strin
     .flatMap((monitor) => [
       monitor.lastCheckedAt,
       monitor.lastChangedAt,
-      monitor.lastResultAt
+      monitor.lastResultAt,
+      ...monitor.runs.flatMap((run) => [run.startedAt, run.completedAt])
     ])
     .filter((value): value is string => typeof value === "string")
     .filter((value) => Number.isFinite(Date.parse(value)))

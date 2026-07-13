@@ -684,6 +684,37 @@ type AutomationMonitorStatus =
   | "scheduler_inactive";
 type AutomationSchedulerState = "active" | "inactive";
 type AutomationMonitorLastResult = "observing" | "needs_attention" | "blocked" | "error";
+type AutomationMonitorRunStatus =
+  | "queued"
+  | "running"
+  | "waiting"
+  | "attention"
+  | "completed"
+  | "failed"
+  | "cancelled"
+  | "expired";
+type AutomationMonitorRunStep = "observe_session" | "evaluate_observation" | "complete";
+
+interface AutomationMonitorRunEvent {
+  id: string;
+  at: string;
+  status: AutomationMonitorRunStatus;
+  step: AutomationMonitorRunStep;
+  detail: string;
+}
+
+interface AutomationMonitorRun {
+  id: string;
+  monitorId: string;
+  trigger: "manual" | "scheduled";
+  status: AutomationMonitorRunStatus;
+  startedAt: string;
+  completedAt?: string;
+  currentStep: AutomationMonitorRunStep;
+  latestVerification?: string;
+  nextAction: string;
+  timeline: AutomationMonitorRunEvent[];
+}
 
 interface AutomationMonitorSchedulerStatus {
   state: AutomationSchedulerState;
@@ -728,6 +759,8 @@ interface AutomationMonitorRuntime {
   schedulerState?: AutomationSchedulerState;
   schedulerScope?: "app-process";
   mutatesSession?: false;
+  activeRunId?: string;
+  runs?: AutomationMonitorRun[];
 }
 
 interface AutomationMonitorSnapshot {
@@ -3286,7 +3319,76 @@ function isAutomationMonitorRuntime(value: unknown): value is AutomationMonitorR
       monitor.mutatesSession === undefined
       || monitor.mutatesSession === false
     )
+    && (
+      monitor.activeRunId === undefined
+      || (
+        typeof monitor.activeRunId === "string"
+        && Array.isArray(monitor.runs)
+        && monitor.runs.some((run) => (
+          run.id === monitor.activeRunId
+          && run.status === "running"
+        ))
+      )
+    )
+    && (
+      monitor.runs === undefined
+      || (
+        Array.isArray(monitor.runs)
+        && monitor.runs.length <= 20
+        && monitor.runs.every(isAutomationMonitorRun)
+      )
+    )
   );
+}
+
+function isAutomationMonitorRun(value: unknown): value is AutomationMonitorRun {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const run = value as Partial<AutomationMonitorRun>;
+  return typeof run.id === "string"
+    && typeof run.monitorId === "string"
+    && (run.trigger === "manual" || run.trigger === "scheduled")
+    && isAutomationMonitorRunStatus(run.status)
+    && typeof run.startedAt === "string"
+    && (run.completedAt === undefined || typeof run.completedAt === "string")
+    && isAutomationMonitorRunStep(run.currentStep)
+    && (run.latestVerification === undefined || typeof run.latestVerification === "string")
+    && typeof run.nextAction === "string"
+    && Array.isArray(run.timeline)
+    && run.timeline.length <= 20
+    && run.timeline.every(isAutomationMonitorRunEvent);
+}
+
+function isAutomationMonitorRunEvent(value: unknown): value is AutomationMonitorRunEvent {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const event = value as Partial<AutomationMonitorRunEvent>;
+  return typeof event.id === "string"
+    && typeof event.at === "string"
+    && isAutomationMonitorRunStatus(event.status)
+    && isAutomationMonitorRunStep(event.step)
+    && typeof event.detail === "string";
+}
+
+function isAutomationMonitorRunStatus(value: unknown): value is AutomationMonitorRunStatus {
+  return value === "queued"
+    || value === "running"
+    || value === "waiting"
+    || value === "attention"
+    || value === "completed"
+    || value === "failed"
+    || value === "cancelled"
+    || value === "expired";
+}
+
+function isAutomationMonitorRunStep(value: unknown): value is AutomationMonitorRunStep {
+  return value === "observe_session"
+    || value === "evaluate_observation"
+    || value === "complete";
 }
 
 function isAutomationMonitorDefinitionPreview(

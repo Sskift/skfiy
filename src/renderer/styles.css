@@ -2334,6 +2334,14 @@ textarea:focus-visible,
   margin: 0;
 }
 
+.automation-monitor-run {
+  display: grid;
+  gap: 1px;
+  margin-top: 2px;
+  padding-left: 5px;
+  border-left: 2px solid rgba(238, 247, 255, 0.16);
+}
+
 .automation-monitor-actions {
   display: flex;
   gap: 3px;

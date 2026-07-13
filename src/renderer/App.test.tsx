@@ -2885,7 +2885,25 @@ describe("App", () => {
         status: enabled ? "observing" as const : "disabled" as const,
         checkCount: 3,
         lastSummary: summary,
-        mutatesSession: false as const
+        mutatesSession: false as const,
+        runs: [{
+          id: "tmux-session:money-run-goal:run:3",
+          monitorId: "tmux-session:money-run-goal",
+          trigger: "manual" as const,
+          status: "completed" as const,
+          startedAt: "2026-07-13T09:59:59.000Z",
+          completedAt: "2026-07-13T10:00:00.000Z",
+          currentStep: "complete" as const,
+          latestVerification: "Bounded tmux observation passed.",
+          nextAction: "Wait for the next scheduled check.",
+          timeline: [{
+            id: "tmux-session:money-run-goal:run:3:event:1",
+            at: "2026-07-13T10:00:00.000Z",
+            status: "completed" as const,
+            step: "complete" as const,
+            detail: "Bounded tmux observation passed."
+          }]
+        }]
       }]
     });
     api.getAutomationMonitors = vi.fn(async () => readSnapshot());
@@ -2912,6 +2930,9 @@ describe("App", () => {
     expect(within(monitors).getByText("observing · every 10m")).toBeInTheDocument();
     expect(within(monitors).getByText("target tmux session money-run-goal")).toBeInTheDocument();
     expect(within(monitors).getByText("read-only · timeout 30s · approval not required")).toBeInTheDocument();
+    expect(within(monitors).getByText("run completed · manual · 1 event")).toBeInTheDocument();
+    expect(within(monitors).getByText("verification Bounded tmux observation passed.")).toBeInTheDocument();
+    expect(within(monitors).getByText("next Wait for the next scheduled check.")).toBeInTheDocument();
     fireEvent.click(within(monitors).getByRole("button", { name: "暂停监控 money-run goal" }));
 
     await waitFor(() => expect(api.setAutomationMonitorEnabled).toHaveBeenCalledWith(
