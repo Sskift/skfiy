@@ -1,5 +1,5 @@
 import { decideChromeBrowserDataExposure } from "./chrome-host-policy.js";
-import { readRecord } from "./record-utils.js";
+import { readRecord } from "../record-utils.js";
 
 export const CHROME_BROWSER_OBSERVE_TYPE = "skfiy.page.observe";
 export const CHROME_BROWSER_ACTION_TYPE = "skfiy.page.action";

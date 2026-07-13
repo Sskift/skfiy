@@ -10,7 +10,7 @@ import type {
   ChromeTurnHostGrantIdentity,
   ChromeTurnHostGrantStore
 } from "./chrome-turn-host-grant.js";
-import type { CommandRoute } from "./task-routing.js";
+import type { CommandRoute } from "../task-routing.js";
 
 export type ApprovedChromeHostPolicyResult =
   | {

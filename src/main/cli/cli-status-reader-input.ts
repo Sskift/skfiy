@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { ChromeExtensionConnectionStatus } from "../chrome-native-host.js";
+import type { ChromeExtensionConnectionStatus } from "../chrome/chrome-native-host.js";
 import type { CliCommandInvocation } from "./cli-command-normalization.js";
 
 export interface StatusReaderInput {

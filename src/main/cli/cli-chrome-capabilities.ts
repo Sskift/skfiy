@@ -1,5 +1,5 @@
-import type { ChromeHostPolicyState } from "../chrome-host-policy.js";
-import type { ChromeExtensionConnectionStatus } from "../chrome-native-host.js";
+import type { ChromeHostPolicyState } from "../chrome/chrome-host-policy.js";
+import type { ChromeExtensionConnectionStatus } from "../chrome/chrome-native-host.js";
 import {
   createChromeSetupGuideFields,
   formatCommandLine,

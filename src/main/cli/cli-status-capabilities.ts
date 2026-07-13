@@ -1,7 +1,7 @@
 import {
   decideChromeHostPolicy,
   type ChromeHostPolicyState
-} from "../chrome-host-policy.js";
+} from "../chrome/chrome-host-policy.js";
 import {
   createChromeExtensionStatusWithPageCapabilities,
   createChromePageControlCapability

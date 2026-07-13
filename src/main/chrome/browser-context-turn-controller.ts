@@ -7,7 +7,7 @@ import type {
   BrowserContextSourceSnapshot,
   BrowserContextSourceState,
   BrowserContextSourceTabSnapshot
-} from "../shared/browser-context-source.js";
+} from "../../shared/browser-context-source.js";
 import {
   BROWSER_CONTEXT_SOURCE_FRESHNESS_MS,
   MAX_BROWSER_CONTEXT_PREVIEW_COUNT,
@@ -15,7 +15,7 @@ import {
   MAX_BROWSER_CONTEXT_SOURCE_TABS,
   MAX_BROWSER_CONTEXT_SOURCE_TEXT_CHARS,
   MAX_BROWSER_CONTEXT_SOURCE_TITLE_CHARS
-} from "../shared/browser-context-source.js";
+} from "../../shared/browser-context-source.js";
 import type { BrowserPageContext } from "./browser-page-context.js";
 import type { ChromeExtensionTabSummary } from "./chrome-extension-page-control.js";
 

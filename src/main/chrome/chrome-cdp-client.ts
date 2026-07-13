@@ -1,5 +1,5 @@
-import type { ChromeTaskClient } from "./orchestrator/chrome-task.js";
-import type { CdpCommand } from "./computer-use/browser-control.js";
+import type { ChromeTaskClient } from "../orchestrator/chrome-task.js";
+import type { CdpCommand } from "../computer-use/browser-control.js";
 
 export interface ChromeCdpClientOptions {
   endpoint: string;

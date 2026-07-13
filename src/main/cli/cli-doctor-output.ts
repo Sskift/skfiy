@@ -1,4 +1,4 @@
-import { createChromeHostPolicyStatePath } from "../chrome-host-policy.js";
+import { createChromeHostPolicyStatePath } from "../chrome/chrome-host-policy.js";
 import {
   createChromePageControlCapability,
   createChromePageControlNextAction,

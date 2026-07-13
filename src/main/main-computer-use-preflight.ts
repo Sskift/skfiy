@@ -1,6 +1,6 @@
 import type { AppPolicyDecision } from "./app-policy-settings.js";
 import type { AssistantComputerUseToolResult } from "./assistant-computer-use-executor.js";
-import type { ApprovedChromeHostPolicyResult } from "./chrome-approval-policy.js";
+import type { ApprovedChromeHostPolicyResult } from "./chrome/chrome-approval-policy.js";
 import type { DesktopSessionDiagnostics } from "./desktop-session-diagnostics.js";
 import { createToolResult } from "./main-computer-use-tool-result.js";
 import {

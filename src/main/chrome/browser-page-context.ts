@@ -1,5 +1,5 @@
-import { readRecord } from "./record-utils.js";
-import { BROWSER_CONTEXT_SOURCE_FRESHNESS_MS } from "../shared/browser-context-source.js";
+import { readRecord } from "../record-utils.js";
+import { BROWSER_CONTEXT_SOURCE_FRESHNESS_MS } from "../../shared/browser-context-source.js";
 
 export type BrowserPageContextState =
   | "ready"

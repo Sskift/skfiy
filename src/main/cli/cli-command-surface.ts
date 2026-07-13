@@ -66,4 +66,4 @@ export type {
   ChromeExtensionTabDiscoveryInput,
   ChromeExtensionTabDiscoveryInvoker,
   ChromeExtensionTabDiscoveryResult
-} from "../chrome-extension-page-control.js";
+} from "../chrome/chrome-extension-page-control.js";

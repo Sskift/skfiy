@@ -14,7 +14,7 @@ import {
   createUnknownFinderAutomationReadiness,
   type FinderAutomationReadiness
 } from "./main-finder-automation-readiness.js";
-import type { BrowserReadinessEvidence } from "./main-browser-readiness.js";
+import type { BrowserReadinessEvidence } from "./chrome/main-browser-readiness.js";
 
 export interface FirstRunReadinessControllerDependencies {
   readProviderReadiness: () => Promise<FirstRunProviderReadiness>;

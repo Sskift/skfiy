@@ -29,11 +29,11 @@ import {
   createDashboardServerStatePath
 } from "../dashboard/dashboard-server-state";
 import { createDashboardBuildIdentity } from "../dashboard/dashboard-runtime-identity";
-import type { ChromeExtensionReloadInput } from "../chrome-extension-reloader";
+import type { ChromeExtensionReloadInput } from "../chrome/chrome-extension-reloader";
 import type {
   ChromeExtensionPageControlInput,
   ChromeExtensionTabDiscoveryInput
-} from "../chrome-extension-page-control";
+} from "../chrome/chrome-extension-page-control";
 
 function expectJsonSafe(value: unknown): void {
   expect(JSON.parse(JSON.stringify(value))).toEqual(value);

@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import {
   createBrowserPageContextPromptBlock,
   type BrowserPageContext
-} from "./browser-page-context.js";
+} from "./chrome/browser-page-context.js";
 import {
   createPersonalMemoryPromptBlock,
   type PersonalMemorySnapshot

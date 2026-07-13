@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-import type { ChromeNativeHostIo } from "../chrome-native-host";
+import type { ChromeNativeHostIo } from "../chrome/chrome-native-host";
 import {
   readChromeExtensionManifest,
   readChromeExtensionRegistrationStatus

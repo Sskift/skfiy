@@ -6,7 +6,7 @@ import {
   readChromeHostPolicyState,
   type ChromeHostPolicyIo
 } from "./chrome-host-policy.js";
-import { readRecord } from "./record-utils.js";
+import { readRecord } from "../record-utils.js";
 
 export const CHROME_NATIVE_HOST_NAME = "com.sskift.skfiy";
 export const CHROME_NATIVE_MESSAGE_SCHEMA_VERSION = 1;

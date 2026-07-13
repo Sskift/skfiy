@@ -8,7 +8,7 @@ import {
   type ChromeExtensionConnectionStatus,
   type ChromeNativeHostStatus
 } from "./chrome-native-host.js";
-import { readChromeExtensionIdsFromConnection } from "./cli/cli-status-reader-input.js";
+import { readChromeExtensionIdsFromConnection } from "../cli/cli-status-reader-input.js";
 
 export interface BrowserReadinessEvidence {
   nativeHostState: ChromeNativeHostStatus["state"] | "unknown";

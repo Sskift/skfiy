@@ -13,8 +13,8 @@ import {
 import type {
   DesktopAppState,
   OcrLabelObservation
-} from "./computer-use/types";
-import type { ObservedElement } from "./computer-use/observed-elements";
+} from "../computer-use/types";
+import type { ObservedElement } from "../computer-use/observed-elements";
 
 const EXTENSION_ID = "plcpkkhlcacihjfohlojdknnkademlno";
 const GENERATED_AT = "2026-06-21T00:00:10.000Z";

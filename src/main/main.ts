@@ -63,9 +63,9 @@ import {
   type ConversationHistorySnapshot,
   type ConversationProviderIdentity
 } from "../shared/conversation-history.js";
-import type { BrowserPageContext } from "./browser-page-context.js";
-import { createBrowserContextSourceRuntime } from "./browser-context-source-runtime.js";
-import { createBrowserContextTurnController } from "./browser-context-turn-controller.js";
+import type { BrowserPageContext } from "./chrome/browser-page-context.js";
+import { createBrowserContextSourceRuntime } from "./chrome/browser-context-source-runtime.js";
+import { createBrowserContextTurnController } from "./chrome/browser-context-turn-controller.js";
 import {
   createAssistantComputerUseExecutor,
   type AssistantComputerUseToolIdentity,
@@ -74,11 +74,11 @@ import {
 import {
   applyApprovedChromeTaskHostPolicy,
   inspectChromeTaskHostPolicy
-} from "./chrome-approval-policy.js";
-import { createChromeTurnHostGrantStore } from "./chrome-turn-host-grant.js";
-import { createChromeCdpClient } from "./chrome-cdp-client.js";
-import { readChromeCdpEndpoint } from "./chrome-cdp-settings.js";
-import { readChromeExtensionConnectionStatus } from "./chrome-native-host.js";
+} from "./chrome/chrome-approval-policy.js";
+import { createChromeTurnHostGrantStore } from "./chrome/chrome-turn-host-grant.js";
+import { createChromeCdpClient } from "./chrome/chrome-cdp-client.js";
+import { readChromeCdpEndpoint } from "./chrome/chrome-cdp-settings.js";
+import { readChromeExtensionConnectionStatus } from "./chrome/chrome-native-host.js";
 import { createTmuxSupervisionClient } from "./tmux-supervision-client.js";
 import { createTmuxSupervisionReplayEvent } from "./tmux-supervision-replay.js";
 import {
@@ -186,7 +186,7 @@ import {
 } from "./main-assistant-agent-settings-response.js";
 import { createFirstRunReadinessController } from "./first-run-readiness.js";
 import { createFirstRunReadinessProgressStore } from "./first-run-readiness-progress.js";
-import { readBrowserReadinessEvidence } from "./main-browser-readiness.js";
+import { readBrowserReadinessEvidence } from "./chrome/main-browser-readiness.js";
 import { testFinderAutomationReadiness } from "./main-finder-automation-readiness.js";
 import { readAppPolicySettingsUpdate, readPlannerProviderSettingsUpdate } from "./main-settings-updates.js";
 import {

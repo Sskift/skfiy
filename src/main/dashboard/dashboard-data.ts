@@ -13,14 +13,14 @@ import {
   CHROME_EXTENSION_CONNECTION_TTL_SECONDS,
   CHROME_NATIVE_HOST_NAME,
   createChromeExtensionConnectionStatePath
-} from "../chrome-native-host.js";
+} from "../chrome/chrome-native-host.js";
 import {
   createChromeHostPolicyStatePath,
   createDefaultChromeHostPolicy,
   normalizeChromeHostPolicy,
   type ChromeHostPolicy,
   type ChromeHostPolicyState
-} from "../chrome-host-policy.js";
+} from "../chrome/chrome-host-policy.js";
 import {
   createRuntimeSnapshotFromReplay,
   createRuntimeSnapshotStatePath,
@@ -63,7 +63,7 @@ import {
 import {
   createBrowserPageContextFromConnection,
   normalizeBrowserPageContext
-} from "../browser-page-context.js";
+} from "../chrome/browser-page-context.js";
 import { decidePlannerProviderRuntime } from "../planner-provider-runtime.js";
 import {
   readInitialPlannerProviderSettings,

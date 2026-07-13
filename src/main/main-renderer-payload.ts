@@ -8,7 +8,7 @@ import {
   type StopTurnHotkeyStatus
 } from "./stop-turn-hotkey.js";
 
-export { createBrowserPageContextReadFailure } from "./main-browser-context-reader.js";
+export { createBrowserPageContextReadFailure } from "./chrome/main-browser-context-reader.js";
 export { readAssistantComputerUseToolCall } from "./main-assistant-computer-use-plan.js";
 
 export interface AssistantAgentSettingsResponse {

@@ -6,16 +6,16 @@ import {
   type DashboardOpener,
   type DashboardServerStarter
 } from "./cli-dashboard-command-runner.js";
-import type { ChromeNativeHostIo } from "../chrome-native-host.js";
+import type { ChromeNativeHostIo } from "../chrome/chrome-native-host.js";
 import {
   reloadChromeExtensionWithDesktopControl
-} from "../chrome-extension-reloader.js";
+} from "../chrome/chrome-extension-reloader.js";
 import {
   invokeChromeExtensionTabDiscovery,
   invokeChromeExtensionPageControl,
   type ChromeExtensionPageControlInvoker,
   type ChromeExtensionTabDiscoveryInvoker
-} from "../chrome-extension-page-control.js";
+} from "../chrome/chrome-extension-page-control.js";
 import {
   runSmokeScript,
   type SmokeRunnerInput,

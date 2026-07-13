@@ -3,8 +3,8 @@ import {
   createDefaultChromeHostPolicy,
   decideChromeHostPolicy,
   type ChromeHostPolicyAction
-} from "../chrome-host-policy.js";
-import type { ChromeExtensionPageControlInput } from "../chrome-extension-page-control.js";
+} from "../chrome/chrome-host-policy.js";
+import type { ChromeExtensionPageControlInput } from "../chrome/chrome-extension-page-control.js";
 import {
   LOCAL_ORIGIN_PET_SKIN_DISPLAY_NAME,
   LOCAL_ORIGIN_PET_SKIN_SLUG

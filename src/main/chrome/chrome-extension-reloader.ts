@@ -1,22 +1,22 @@
 import { execFile } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
-import { DesktopHelperClient } from "./computer-use/desktop-helper.js";
+import { DesktopHelperClient } from "../computer-use/desktop-helper.js";
 import {
   extractObservedElementsFromAppState,
   type ObservedElement
-} from "./computer-use/observed-elements.js";
+} from "../computer-use/observed-elements.js";
 import type {
   DesktopAppState,
   DesktopHelperActionResult,
   OcrImageResult
-} from "./computer-use/types.js";
+} from "../computer-use/types.js";
 import {
   readChromeExtensionConnectionStatus,
   type ChromeExtensionConnectionStatus,
   type ChromeNativeHostIo
 } from "./chrome-native-host.js";
-import { readRecord } from "./record-utils.js";
+import { readRecord } from "../record-utils.js";
 
 export const CHROME_EXTENSION_MANAGER_BUNDLE_ID = "com.google.Chrome";
 export const CHROME_EXTENSION_RELOAD_PRODUCT_PATH =

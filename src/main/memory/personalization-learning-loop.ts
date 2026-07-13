@@ -1,7 +1,7 @@
 import type {
   AssistantAgentTurnResult
 } from "../assistant-agent.js";
-import type { BrowserPageContext } from "../browser-page-context.js";
+import type { BrowserPageContext } from "../chrome/browser-page-context.js";
 import type {
   PersonalMemoryApplyResult,
   PersonalMemoryOperation,

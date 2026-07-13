@@ -5,24 +5,24 @@ import {
   readChromeNativeHostStatus,
   uninstallChromeNativeHost,
   type ChromeNativeHostIo
-} from "../chrome-native-host.js";
+} from "../chrome/chrome-native-host.js";
 import {
   CHROME_CURRENT_TURN_HOST_GRANT_REQUIRED_MESSAGE,
   applyChromeHostPolicyAction,
   readChromeHostPolicyState,
   resetChromeHostPolicyState,
   writeChromeHostPolicyState
-} from "../chrome-host-policy.js";
+} from "../chrome/chrome-host-policy.js";
 import {
   CHROME_EXTENSION_RELOAD_PRODUCT_PATH,
   readChromeExtensionOpenerAppName,
   type ChromeExtensionReloadInput,
   type ChromeExtensionReloadResult
-} from "../chrome-extension-reloader.js";
+} from "../chrome/chrome-extension-reloader.js";
 import type {
   ChromeExtensionPageControlInvoker,
   ChromeExtensionTabDiscoveryInvoker
-} from "../chrome-extension-page-control.js";
+} from "../chrome/chrome-extension-page-control.js";
 import { createChromeExtensionAdapterStatus, readConnectionState } from "./cli-chrome-capabilities.js";
 import {
   createChromeExtensionReloadErrorOutput,

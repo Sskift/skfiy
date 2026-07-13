@@ -4,7 +4,7 @@ import {
   readFileSync
 } from "node:fs";
 
-import type { ChromeNativeHostIo } from "../chrome-native-host.js";
+import type { ChromeNativeHostIo } from "../chrome/chrome-native-host.js";
 import type { ChromeExtensionRegistrationStatus } from "./cli-chrome-command-output.js";
 import {
   compactRecord,

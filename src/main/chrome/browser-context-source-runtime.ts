@@ -16,7 +16,7 @@ import {
   readChromeNativeHostStatus,
   type ChromeExtensionConnectionStatus
 } from "./chrome-native-host.js";
-import { readChromeExtensionIdsFromConnection } from "./cli/cli-status-reader-input.js";
+import { readChromeExtensionIdsFromConnection } from "../cli/cli-status-reader-input.js";
 
 export type BrowserContextSourceRuntimeErrorCode =
   | "extension_disconnected"

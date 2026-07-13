@@ -41,7 +41,7 @@ import {
   writeChromeHostPolicyState,
   type ChromeHostPolicyAction,
   type ChromeHostPolicyResetIo
-} from "../chrome-host-policy.js";
+} from "../chrome/chrome-host-policy.js";
 import { DASHBOARD_RUNTIME_SNAPSHOT_STALE_SECONDS } from "../../shared/dashboard-runtime.js";
 import {
   createRuntimeSnapshotStatePath,
@@ -79,7 +79,7 @@ import {
   type PlannerProviderSettings,
   type PlannerProviderSettingsUpdate
 } from "../planner-provider-settings.js";
-import { createChromeExtensionWakeUrl } from "../chrome-extension-reloader.js";
+import { createChromeExtensionWakeUrl } from "../chrome/chrome-extension-reloader.js";
 import {
   createAutomationMonitorManager,
   createAutomationMonitorStatePath,

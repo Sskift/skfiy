@@ -6,7 +6,7 @@ import {
   readChromeApprovalPolicyHost
 } from "./chrome-approval-policy";
 import { createChromeTurnHostGrantStore } from "./chrome-turn-host-grant";
-import type { CommandRoute } from "./task-routing";
+import type { CommandRoute } from "../task-routing";
 
 describe("Chrome approval host policy", () => {
   function createMemoryChromeHostPolicyIo(files: Record<string, string> = {}) {

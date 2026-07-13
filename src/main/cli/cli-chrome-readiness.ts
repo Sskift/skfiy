@@ -1,7 +1,7 @@
 import {
   createChromeReadinessSetupGuide
-} from "../chrome-readiness.js";
-import type { ChromeHostPolicyState } from "../chrome-host-policy.js";
+} from "../chrome/chrome-readiness.js";
+import type { ChromeHostPolicyState } from "../chrome/chrome-host-policy.js";
 import {
   readRecord,
   readString,

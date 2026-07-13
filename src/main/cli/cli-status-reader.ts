@@ -7,12 +7,12 @@ import {
   type ChromeExtensionConnectionStatus,
   type ChromeNativeHostIo,
   type ChromeNativeHostStatus
-} from "../chrome-native-host.js";
+} from "../chrome/chrome-native-host.js";
 import {
   createChromeHostPolicyStatePath,
   readChromeHostPolicyState,
   type ChromeHostPolicyState
-} from "../chrome-host-policy.js";
+} from "../chrome/chrome-host-policy.js";
 import { createChromeExtensionAdapterStatus } from "./cli-chrome-capabilities.js";
 import { readDashboardStatus } from "./cli-dashboard-status-reader.js";
 import {
