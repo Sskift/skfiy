@@ -20,6 +20,7 @@ import type {
 import type { PetAtlasManifest } from "./pet-atlas";
 import type {
   TaskControlRecoveryDescriptor,
+  TaskControlRecoveryDispatchResult,
   TaskControlRecoveryPreparationResult,
   TaskControlSnapshot
 } from "../shared/task-control";
@@ -346,6 +347,11 @@ beforeEach(() => {
       state: "rejected",
       code: "recovery-unknown",
       message: "No recovery was prepared."
+    }),
+    dispatchTaskRecovery: vi.fn<DesktopApi["dispatchTaskRecovery"]>().mockResolvedValue({
+      state: "rejected",
+      code: "recovery-dispatch-unavailable",
+      message: "No recovery stage was dispatched."
     }),
     takeScreenshot: vi.fn<DesktopApi["takeScreenshot"]>().mockResolvedValue(undefined),
     stopTask: vi.fn<DesktopApi["stopTask"]>().mockResolvedValue(undefined),
@@ -1394,6 +1400,67 @@ describe("App", () => {
       taskControl: createTaskControlRecoveryFixture([nextDescriptor])
     } as TaskEvent));
     expect(screen.queryByText(/Verification recovery is ready/)).not.toBeInTheDocument();
+  });
+
+  it("dispatches a prepared stage only after a distinct second activation", async () => {
+    const descriptor = createTaskControlRecoveryDescriptor("retry_verification");
+    const api = window.skfiy as DesktopApi;
+    vi.mocked(api.prepareTaskRecovery).mockResolvedValue({
+      state: "prepared",
+      code: "recovery-prepared",
+      message: "Verification recovery is ready.",
+      descriptor
+    });
+    let resolveDispatch: (result: TaskControlRecoveryDispatchResult) => void = () => undefined;
+    api.dispatchTaskRecovery = vi.fn<DesktopApi["dispatchTaskRecovery"]>(() =>
+      new Promise<TaskControlRecoveryDispatchResult>((resolve) => {
+        resolveDispatch = resolve;
+      }));
+    render(<App />);
+
+    act(() => emitTaskEvent({
+      status: "failed",
+      taskControl: createTaskControlRecoveryFixture([descriptor])
+    } as TaskEvent));
+
+    fireEvent.click(screen.getByRole("button", { name: "Prepare verification retry" }));
+
+    const runPrepared = await screen.findByRole("button", {
+      name: "Run prepared verification retry"
+    });
+    expect(api.dispatchTaskRecovery).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Computer Use task control")).toHaveTextContent(
+      "No Computer Use action has run"
+    );
+
+    fireEvent.click(runPrepared);
+    fireEvent.click(runPrepared);
+
+    expect(api.dispatchTaskRecovery).toHaveBeenCalledTimes(1);
+    expect(api.dispatchTaskRecovery).toHaveBeenCalledWith({
+      recoveryId: descriptor.recoveryId,
+      action: descriptor.action,
+      executionId: descriptor.executionId,
+      planId: descriptor.planId,
+      route: descriptor.route,
+      outcome: descriptor.outcome,
+      failureStage: descriptor.failureStage
+    });
+    expect(runPrepared).toHaveAttribute("aria-disabled", "true");
+    expect(api.runCommand).not.toHaveBeenCalled();
+
+    await act(async () => resolveDispatch({
+      state: "dispatched",
+      code: "recovery-dispatched",
+      message: "Started the bound read-only verification recovery.",
+      descriptor,
+      recoveryExecutionId: "execution-1:recovery-verification"
+    }));
+
+    expect(screen.queryByRole("button", {
+      name: "Run prepared verification retry"
+    })).not.toBeInTheDocument();
+    expect(api.runCommand).not.toHaveBeenCalled();
   });
 
   it("preserves an existing composer draft when preparing Task Control recovery", async () => {

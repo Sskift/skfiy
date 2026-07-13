@@ -188,6 +188,28 @@ describe("Task Control main-process wiring", () => {
     expect(handler).not.toContain("resumeApproval");
   });
 
+  it("dispatches only the claimed read-only recovery stage through route probes", () => {
+    const source = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
+    const handler = sliceSource(
+      source,
+      'ipcMain.handle("skfiy:dispatch-task-recovery"',
+      'ipcMain.handle("skfiy:take-screenshot"'
+    );
+
+    expect(handler).toContain("startTaskRecoveryDispatch({");
+    expect(handler).toContain("runTaskRecoveryStage(input, {");
+    expect(handler).toContain("readTaskRecoveryPathStatus(candidatePath)");
+    expect(handler).toContain("helper.listApps()");
+    expect(handler).toContain('buildCdpCommand({ type: "extract_page_snapshot" })');
+    expect(handler).toContain("createTmuxSupervisionClient().probeSession(sessionName)");
+    expect(handler).toContain("emitTurnReplayTaskEvent(window, decorateTaskEventWithTaskControl(");
+    expect(handler).not.toContain("runFinderOrganizationTask");
+    expect(handler).not.toContain("runChromePageTask");
+    expect(handler).not.toContain("runGhosttyCommandTask");
+    expect(handler).not.toContain("continueComputerUseTask");
+    expect(handler).not.toContain("executeAction");
+  });
+
   it("retains the exact private execution context for terminal stage recovery", () => {
     const source = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
     const continuation = sliceSource(

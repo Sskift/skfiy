@@ -355,6 +355,11 @@ describe("task control contract", () => {
     })).toBe(true);
     expect(isTaskControlRecoveryDispatchResult({
       state: "rejected",
+      code: "recovery-dispatch-invalid-response",
+      message: "The recovery dispatch response was invalid."
+    })).toBe(true);
+    expect(isTaskControlRecoveryDispatchResult({
+      state: "rejected",
       code: "recovery-dispatched",
       message: "Invalid rejected result."
     })).toBe(false);

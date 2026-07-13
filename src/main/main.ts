@@ -14,6 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DesktopHelperClient } from "./computer-use/desktop-helper.js";
+import { buildCdpCommand } from "./computer-use/browser-control.js";
 import {
   createTurnReplayStore,
   type TurnReplay
@@ -241,6 +242,12 @@ import {
 import { runClaimedTaskApprovalContinuation } from "./task-control/main-task-approval-resolution.js";
 import { createTaskControlStore } from "./task-control/task-control-store.js";
 import { createTaskRecoveryRegistry } from "./task-control/task-recovery-registry.js";
+import { startTaskRecoveryDispatch } from "./task-control/task-recovery-dispatch.js";
+import {
+  readTaskRecoveryChromePageSnapshot,
+  runTaskRecoveryStage
+} from "./task-control/task-recovery-stage.js";
+import { readTaskRecoveryPathStatus } from "./task-control/task-recovery-stage-runtime.js";
 import {
   createFinalizedFinderStopDecision,
   createStopTaskEventDecision,
@@ -2492,6 +2499,59 @@ ipcMain.handle("skfiy:deny-task", async (event, value: unknown) => {
 
 ipcMain.handle("skfiy:prepare-task-recovery", (_event, value: unknown) => {
   return taskRecoveryRegistry.prepare(value, taskControlStore.read());
+});
+
+ipcMain.handle("skfiy:dispatch-task-recovery", (event, value: unknown) => {
+  const window = BrowserWindow.fromWebContents(event.sender);
+  const helper = createDesktopHelper();
+  let recoveryController: AbortController | null = null;
+  let recoveryTaskId: number | null = null;
+  const dispatch = startTaskRecoveryDispatch({
+    registry: taskRecoveryRegistry,
+    request: value,
+    store: taskControlStore,
+    runStage: (input) => {
+      const epoch = startComputerUseTaskEpoch();
+      recoveryController = epoch.controller;
+      recoveryTaskId = epoch.taskId;
+      return runTaskRecoveryStage(input, {
+        readPathStatus: (candidatePath) => readTaskRecoveryPathStatus(candidatePath),
+        listRunningAppBundleIds: async () => (await helper.listApps())
+          .map((candidate) => candidate.bundleId),
+        ...(chromeCdpEndpoint ? {
+          observeChromePage: async () => {
+            const result = await createChromeCdpClient({ endpoint: chromeCdpEndpoint })
+              .sendCdpCommand(buildCdpCommand({ type: "extract_page_snapshot" }));
+            return readTaskRecoveryChromePageSnapshot(result);
+          }
+        } : {}),
+        probeTmuxSession: async (sessionName) => {
+          const probe = await createTmuxSupervisionClient().probeSession(sessionName);
+          return { state: probe.state };
+        }
+      });
+    },
+    isCurrent: () => Boolean(
+      recoveryController
+      && !recoveryController.signal.aborted
+      && recoveryTaskId === currentTaskId
+    ),
+    onLifecycle: ({ status, message, snapshot }) => {
+      emitTurnReplayTaskEvent(window, decorateTaskEventWithTaskControl(
+        { status, message, route: snapshot.plan.route },
+        snapshot
+      ));
+    }
+  });
+
+  if (dispatch.completion) {
+    void dispatch.completion.catch(() => undefined).finally(() => {
+      if (activeTaskController === recoveryController) {
+        activeTaskController = null;
+      }
+    });
+  }
+  return dispatch.result;
 });
 
 ipcMain.handle("skfiy:take-screenshot", async (event) => {

@@ -60,7 +60,15 @@ import type {
   TaskControlRecoveryDescriptor,
   TaskControlSnapshot
 } from "../shared/task-control";
-import { readAuthoritativeTaskControlRecoveryDescriptors } from "./app-task-control-recovery";
+import {
+  areTaskControlRecoveryDescriptorsEqual,
+  readAuthoritativeTaskControlRecoveryDescriptors
+} from "./app-task-control-recovery";
+
+const TASK_CONTROL_PREPARED_RECOVERY_LABELS = {
+  retry_observation: "Run prepared observation retry",
+  retry_verification: "Run prepared verification retry"
+} as const;
 
 const FIRST_RUN_STEP_COPY: Record<FirstRunReadinessStepId, string> = {
   "background-agent": "Background Agent",
@@ -638,10 +646,13 @@ export function TaskControlCard({
   onApprove,
   onDeny,
   onOpenReplay,
+  onDispatchRecovery = () => undefined,
   onRecover,
   onSelectFinderCollisionPolicy = () => undefined,
   onStop,
   recoveryFeedback,
+  preparedRecoveryDescriptor,
+  recoveryDispatchPending = false,
   recoveryPreparationPending = false,
   snapshot,
   stopPending
@@ -652,10 +663,13 @@ export function TaskControlCard({
   onApprove: (input: TaskApprovalDecisionInput) => void;
   onDeny: (input: TaskApprovalDecisionInput) => void;
   onOpenReplay: () => void;
+  onDispatchRecovery?: (descriptor: TaskControlRecoveryDescriptor) => void;
   onRecover: (descriptor: TaskControlRecoveryDescriptor) => void;
   onSelectFinderCollisionPolicy?: (input: FinderCollisionPolicySelectionInput) => void;
   onStop: () => void;
   recoveryFeedback?: string;
+  preparedRecoveryDescriptor?: TaskControlRecoveryDescriptor;
+  recoveryDispatchPending?: boolean;
   recoveryPreparationPending?: boolean;
   snapshot: TaskControlSnapshot;
   stopPending: boolean;
@@ -846,35 +860,72 @@ export function TaskControlCard({
       {recoveryDescriptors.length > 0 ? (
         <div
           className="task-control-recovery"
-          aria-busy={recoveryPreparationPending ? "true" : undefined}
+          aria-busy={recoveryPreparationPending || recoveryDispatchPending ? "true" : undefined}
           aria-label="Task recovery actions"
           role="group"
         >
           <strong>Recovery</strong>
           <div>
-            {recoveryDescriptors.map((descriptor, index) => (
-              <button
-                type="button"
-                aria-disabled={recoveryPreparationPending ? "true" : undefined}
-                aria-label={TASK_CONTROL_RECOVERY_LABELS[descriptor.action]}
-                data-task-control-primary-recovery={index === 0 ? "true" : undefined}
-                key={descriptor.recoveryId}
-                onClick={() => {
-                  if (!recoveryPreparationPending) onRecover(descriptor);
-                }}
-                onKeyDown={(event) => {
-                  if (
-                    recoveryPreparationPending
-                    && (event.key === "Enter" || event.key === " ")
-                  ) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                  }
-                }}
-              >
-                {TASK_CONTROL_RECOVERY_LABELS[descriptor.action]}
-              </button>
-            ))}
+            {recoveryDescriptors.map((descriptor, index) => {
+              const prepared = preparedRecoveryDescriptor
+                && areTaskControlRecoveryDescriptorsEqual(
+                  descriptor,
+                  preparedRecoveryDescriptor
+                )
+                ? preparedRecoveryDescriptor
+                : null;
+              const preparationDisabled = recoveryPreparationPending || Boolean(prepared);
+              return (
+                <span key={descriptor.recoveryId}>
+                  <button
+                    type="button"
+                    aria-disabled={preparationDisabled ? "true" : undefined}
+                    aria-label={TASK_CONTROL_RECOVERY_LABELS[descriptor.action]}
+                    data-task-control-primary-recovery={index === 0 ? "true" : undefined}
+                    onClick={() => {
+                      if (!preparationDisabled) onRecover(descriptor);
+                    }}
+                    onKeyDown={(event) => {
+                      if (
+                        preparationDisabled
+                        && (event.key === "Enter" || event.key === " ")
+                      ) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                      }
+                    }}
+                  >
+                    {TASK_CONTROL_RECOVERY_LABELS[descriptor.action]}
+                  </button>
+                  {prepared && prepared.action in TASK_CONTROL_PREPARED_RECOVERY_LABELS ? (
+                    <button
+                      type="button"
+                      aria-disabled={recoveryDispatchPending ? "true" : undefined}
+                      aria-label={TASK_CONTROL_PREPARED_RECOVERY_LABELS[
+                        prepared.action as keyof typeof TASK_CONTROL_PREPARED_RECOVERY_LABELS
+                      ]}
+                      data-task-control-action="dispatch-recovery"
+                      onClick={() => {
+                        if (!recoveryDispatchPending) onDispatchRecovery(prepared);
+                      }}
+                      onKeyDown={(event) => {
+                        if (
+                          recoveryDispatchPending
+                          && (event.key === "Enter" || event.key === " ")
+                        ) {
+                          event.preventDefault();
+                          event.stopPropagation();
+                        }
+                      }}
+                    >
+                      {TASK_CONTROL_PREPARED_RECOVERY_LABELS[
+                        prepared.action as keyof typeof TASK_CONTROL_PREPARED_RECOVERY_LABELS
+                      ]}
+                    </button>
+                  ) : null}
+                </span>
+              );
+            })}
           </div>
         </div>
       ) : snapshot.recoveryActions.length > 0 ? (

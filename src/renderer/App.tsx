@@ -143,10 +143,13 @@ import { createTaskControlRecoveryRequest } from "../shared/task-control";
 import {
   areTaskControlRecoveryDescriptorsEqual,
   createPreparedTaskRecovery,
+  createPreparedTaskRecoveryStage,
   isTaskControlRecoveryDescriptorCurrent,
   reconcilePreparedTaskRecovery,
+  reconcilePreparedTaskRecoveryStage,
   releasePreparedTaskRecovery,
-  type PreparedTaskRecovery
+  type PreparedTaskRecovery,
+  type PreparedTaskRecoveryStage
 } from "./app-task-control-recovery";
 import {
   PET_LONG_RUNNING_ATTENTION_DELAY_MS,
@@ -214,6 +217,11 @@ interface PendingTaskControlRecoveryPreparation {
   revision: number;
 }
 
+interface PendingTaskControlRecoveryDispatch {
+  descriptor: TaskControlRecoveryDescriptor;
+  revision: number;
+}
+
 export default function App() {
   const api = useMemo(getDesktopApi, []);
   const [petAtlas, setPetAtlas] = useState<PetAtlas>(() => getConfiguredPetAtlas());
@@ -267,7 +275,10 @@ export default function App() {
   const [taskControlDecisionPending, setTaskControlDecisionPending] = useState(false);
   const [preparedTaskRecovery, setPreparedTaskRecovery] =
     useState<PreparedTaskRecovery | null>(null);
+  const [preparedTaskRecoveryStage, setPreparedTaskRecoveryStage] =
+    useState<PreparedTaskRecoveryStage | null>(null);
   const [taskRecoveryPreparationPending, setTaskRecoveryPreparationPending] = useState(false);
+  const [taskRecoveryDispatchPending, setTaskRecoveryDispatchPending] = useState(false);
   const [taskRecoveryFeedback, setTaskRecoveryFeedback] = useState("");
   const [taskStopPending, setTaskStopPending] = useState(false);
   const [taskControlFocusRevision, setTaskControlFocusRevision] = useState(0);
@@ -293,6 +304,8 @@ export default function App() {
   const pendingTaskControlDecisionRef = useRef<TaskApprovalDecisionInput | null>(null);
   const pendingTaskControlRecoveryRef =
     useRef<PendingTaskControlRecoveryPreparation | null>(null);
+  const pendingTaskControlRecoveryDispatchRef =
+    useRef<PendingTaskControlRecoveryDispatch | null>(null);
   const taskRecoveryFeedbackDescriptorRef = useRef<TaskControlRecoveryDescriptor | null>(null);
   const taskControlRecoveryRevisionRef = useRef(0);
   const taskControlFocusRequestRef = useRef<TaskControlFocusRequest | null>(null);
@@ -714,6 +727,18 @@ export default function App() {
       ? "The prepared recovery became stale. Your edited text was preserved and was not sent."
       : "The prepared recovery became stale, so its generated draft was cleared. Nothing was sent.");
   }, [preparedTaskRecovery, task.taskControl]);
+
+  useEffect(() => {
+    if (!preparedTaskRecoveryStage) return;
+    if (reconcilePreparedTaskRecoveryStage(
+      preparedTaskRecoveryStage,
+      task.taskControl
+    )) {
+      return;
+    }
+
+    setPreparedTaskRecoveryStage(null);
+  }, [preparedTaskRecoveryStage, task.taskControl]);
 
   useEffect(() => {
     const snapshot = task.taskControl;
@@ -1216,6 +1241,13 @@ export default function App() {
       return;
     }
 
+    if (preparedTaskRecoveryStage) {
+      setTaskControlActionError(
+        "A recovery stage is already prepared. Run it explicitly or wait for the task state to change."
+      );
+      return;
+    }
+
     if (assistantInput.trim()) {
       requestTaskControlFocus("composer");
       transitionPanelState({ type: "open-assistant" });
@@ -1272,6 +1304,14 @@ export default function App() {
 
       const noActionFeedback = withNoComputerUseActionRan(result.message);
       if (descriptor.mode === "prepare_only") {
+        const preparedStage = createPreparedTaskRecoveryStage(result);
+        if (!preparedStage) {
+          setTaskControlActionError(
+            "The prepared recovery did not include a valid stage binding."
+          );
+          return;
+        }
+        setPreparedTaskRecoveryStage(preparedStage);
         taskRecoveryFeedbackDescriptorRef.current = { ...descriptor };
         setTaskRecoveryFeedback(noActionFeedback);
         return;
@@ -1310,6 +1350,64 @@ export default function App() {
       if (pendingTaskControlRecoveryRef.current?.revision === revision) {
         pendingTaskControlRecoveryRef.current = null;
         setTaskRecoveryPreparationPending(false);
+      }
+    }
+  }
+
+  async function dispatchPreparedTaskRecovery(
+    descriptor: TaskControlRecoveryDescriptor
+  ) {
+    const prepared = preparedTaskRecoveryStage;
+    const snapshot = taskControlSnapshotRef.current;
+    if (
+      !prepared
+      || !areTaskControlRecoveryDescriptorsEqual(prepared.descriptor, descriptor)
+      || !isTaskControlRecoveryDescriptorCurrent(snapshot, descriptor)
+    ) {
+      setPreparedTaskRecoveryStage(null);
+      clearTaskRecoveryFeedback();
+      setTaskControlActionError(
+        "This prepared recovery is stale and was not dispatched. Review the current task state."
+      );
+      return;
+    }
+    if (pendingTaskControlRecoveryDispatchRef.current) return;
+
+    const revision = ++taskControlRecoveryRevisionRef.current;
+    pendingTaskControlRecoveryDispatchRef.current = {
+      descriptor: { ...descriptor },
+      revision
+    };
+    setTaskRecoveryDispatchPending(true);
+    setTaskControlActionError("");
+
+    try {
+      const result = await api.dispatchTaskRecovery(prepared.request);
+      if (pendingTaskControlRecoveryDispatchRef.current?.revision !== revision) return;
+      if (result.state === "rejected") {
+        setTaskControlActionError(result.message);
+        return;
+      }
+      if (!areTaskControlRecoveryDescriptorsEqual(result.descriptor, descriptor)) {
+        setTaskControlActionError(
+          "The dispatched recovery did not match the prepared stage and was not accepted."
+        );
+        return;
+      }
+
+      setPreparedTaskRecoveryStage(null);
+      taskRecoveryFeedbackDescriptorRef.current = { ...descriptor };
+      setTaskRecoveryFeedback(result.message);
+    } catch {
+      if (pendingTaskControlRecoveryDispatchRef.current?.revision === revision) {
+        setTaskControlActionError(
+          "Recovery dispatch failed. No original task mutation was replayed."
+        );
+      }
+    } finally {
+      if (pendingTaskControlRecoveryDispatchRef.current?.revision === revision) {
+        pendingTaskControlRecoveryDispatchRef.current = null;
+        setTaskRecoveryDispatchPending(false);
       }
     }
   }
@@ -2130,6 +2228,13 @@ export default function App() {
       pendingTaskControlRecoveryRef.current.descriptor
     )
   );
+  const visiblePreparedTaskRecoveryStage = preparedTaskRecoveryStage
+    && isTaskControlRecoveryDescriptorCurrent(
+      task.taskControl,
+      preparedTaskRecoveryStage.descriptor
+    )
+    ? preparedTaskRecoveryStage
+    : null;
   const taskControlCard = task.taskControl ? (
     <TaskControlCard
       actionError={taskControlActionError}
@@ -2137,11 +2242,14 @@ export default function App() {
       cardRef={taskControlCardRef}
       onApprove={(input) => void approveTask(input)}
       onDeny={(input) => void denyTask(input)}
+      onDispatchRecovery={(descriptor) => void dispatchPreparedTaskRecovery(descriptor)}
       onOpenReplay={openTaskControlReplay}
       onRecover={(descriptor) => void recoverTaskControl(descriptor)}
       onSelectFinderCollisionPolicy={(input) => void selectFinderCollisionPolicy(input)}
       onStop={() => void stopCurrentTurn()}
       recoveryFeedback={visibleTaskRecoveryFeedback}
+      preparedRecoveryDescriptor={visiblePreparedTaskRecoveryStage?.descriptor}
+      recoveryDispatchPending={taskRecoveryDispatchPending}
       recoveryPreparationPending={visibleTaskRecoveryPreparationPending}
       snapshot={task.taskControl}
       stopPending={taskStopPending}

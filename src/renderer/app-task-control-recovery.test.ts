@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   createPreparedTaskRecovery,
+  createPreparedTaskRecoveryStage,
   isTaskControlRecoveryDescriptorCurrent,
   readAuthoritativeTaskControlRecoveryDescriptors,
   reconcilePreparedTaskRecovery,
+  reconcilePreparedTaskRecoveryStage,
   releasePreparedTaskRecovery
 } from "./app-task-control-recovery";
 import type {
@@ -127,6 +129,67 @@ describe("Task Control renderer recovery state", () => {
       code: "recovery-prepared",
       message: "Open readiness locally.",
       descriptor: navigation
+    })).toBeNull();
+  });
+
+  it("creates a separate immutable binding only for an explicitly prepared stage", () => {
+    const descriptor = createDescriptor({
+      action: "retry_verification",
+      mode: "prepare_only"
+    });
+    const prepared = createPreparedTaskRecoveryStage({
+      state: "prepared",
+      code: "recovery-prepared",
+      message: "Prepared verification recovery. No action has run.",
+      descriptor
+    });
+
+    expect(prepared).toEqual({
+      descriptor,
+      message: "Prepared verification recovery. No action has run.",
+      request: {
+        recoveryId: descriptor.recoveryId,
+        action: descriptor.action,
+        executionId: descriptor.executionId,
+        planId: descriptor.planId,
+        route: descriptor.route,
+        outcome: descriptor.outcome,
+        failureStage: descriptor.failureStage
+      }
+    });
+    expect(createPreparedTaskRecoveryStage({
+      state: "prepared",
+      code: "recovery-prepared",
+      message: "Prepared a draft only.",
+      descriptor: createDescriptor(),
+      draft: "Review this draft."
+    })).toBeNull();
+  });
+
+  it("keeps a prepared stage only while its exact terminal descriptor is current", () => {
+    const descriptor = createDescriptor({
+      action: "retry_observation",
+      mode: "prepare_only",
+      failureStage: "observation"
+    });
+    const prepared = createPreparedTaskRecoveryStage({
+      state: "prepared",
+      code: "recovery-prepared",
+      message: "Prepared observation recovery. No action has run.",
+      descriptor
+    });
+    if (!prepared) throw new Error("Expected a prepared stage recovery.");
+    const current = createTerminalSnapshot({
+      executionPlanId: descriptor.planId,
+      failureStage: descriptor.failureStage,
+      recoveryActions: [descriptor.action],
+      recoveryDescriptors: [descriptor]
+    });
+
+    expect(reconcilePreparedTaskRecoveryStage(prepared, current)).toBe(prepared);
+    expect(reconcilePreparedTaskRecoveryStage(prepared, {
+      ...current,
+      executionId: "execution-next"
     })).toBeNull();
   });
 

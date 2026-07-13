@@ -178,6 +178,17 @@ describe("Task Control recovery registry", () => {
     });
 
     registry.bindExecutionContext({
+      executionId: snapshot.executionId,
+      command: "observe only",
+      mode: "quiet",
+      route: { kind: "finder", bundleId: "com.apple.finder" }
+    });
+    expect(registry.claimDispatch(request, snapshot)).toMatchObject({
+      state: "rejected",
+      code: "recovery-dispatch-unavailable"
+    });
+
+    registry.bindExecutionContext({
       executionId: "other-execution",
       command: "observe only",
       mode: "quiet",

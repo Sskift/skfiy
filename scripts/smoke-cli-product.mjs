@@ -490,6 +490,8 @@ async function collectTaskControlContract() {
     "dist/main/task-control/task-control-store.js",
     "dist/main/task-control/main-task-control.js",
     "dist/main/task-control/task-recovery-registry.js",
+    "dist/main/task-control/task-recovery-dispatch.js",
+    "dist/main/task-control/task-recovery-stage.js",
     "dist/main/computer-use/turn-replay-store.js"
   ];
   const productPath = "dist Task Control modules -> no-window lifecycle, recovery preparation, and replay contract";
@@ -504,6 +506,8 @@ async function collectTaskControlContract() {
       startComputerUseTaskControl
     },
     { createTaskRecoveryRegistry },
+    { startTaskRecoveryDispatch },
+    { runTaskRecoveryStage },
     { createTurnReplayStore }
   ] = await Promise.all(modules.map((modulePath) =>
     import(pathToFileURL(path.join(ROOT_DIR, modulePath)).href)
@@ -823,6 +827,80 @@ async function collectTaskControlContract() {
       && stalePreparation.code === "recovery-stale-execution"
   };
 
+  const dispatchRegistry = createTaskRecoveryRegistry();
+  const dispatchIdentity = {
+    turnId: "cli-task-control-recovery-dispatch",
+    toolCallId: "tool-recovery-dispatch"
+  };
+  const dispatchStore = createTaskControlStore({
+    onChanged: (snapshot) => dispatchRegistry.sync(snapshot)
+  });
+  const dispatchSourceExecutionId = createTaskControlExecutionId(dispatchIdentity);
+  requireStrictSnapshot(startComputerUseTaskControl({
+    store: dispatchStore,
+    identity: dispatchIdentity,
+    message: "Plan ready for stage-only recovery dispatch validation.",
+    plan: createPlan({ planId: "cli-task-control-recovery-dispatch-plan" })
+  }));
+  dispatchRegistry.bindExecutionContext({
+    executionId: dispatchSourceExecutionId,
+    command: rawCommand,
+    mode: "active",
+    route: { kind: "ghostty", bundleId: "com.mitchellh.ghostty" }
+  });
+  const dispatchSourceTerminal = requireStrictSnapshot(advanceComputerUseTaskControl({
+    store: dispatchStore,
+    executionId: dispatchSourceExecutionId,
+    event: { status: "failed", message: "Bounded observation failed before dispatch." },
+    failureStage: "observation"
+  }));
+  const dispatchDescriptor = dispatchSourceTerminal.recoveryDescriptors?.find(
+    (descriptor) => descriptor.action === "retry_observation"
+  );
+  const dispatchRequest = dispatchDescriptor
+    ? createTaskControlRecoveryRequest(dispatchDescriptor)
+    : null;
+  if (dispatchRequest) dispatchRegistry.prepare(dispatchRequest, dispatchStore.read());
+  const recoveryDispatchLifecycle = [];
+  let recoveryStageInput;
+  let originalMutationRunCount = 0;
+  const recoveryDispatchRun = startTaskRecoveryDispatch({
+    registry: dispatchRegistry,
+    request: dispatchRequest,
+    store: dispatchStore,
+    runStage: async (input) => {
+      recoveryStageInput = input;
+      return runTaskRecoveryStage(input, {
+        listRunningAppBundleIds: async () => ["com.mitchellh.ghostty"]
+      });
+    },
+    onLifecycle: (event) => {
+      recoveryDispatchLifecycle.push(event.status);
+      requireStrictSnapshot(event.snapshot);
+    }
+  });
+  await recoveryDispatchRun.completion;
+  const recoveryDispatchTerminal = requireStrictSnapshot(dispatchStore.read());
+  const recoveryDispatchPublicEvidence = JSON.stringify({
+    result: recoveryDispatchRun.result,
+    lifecycle: recoveryDispatchLifecycle,
+    terminal: recoveryDispatchTerminal
+  });
+  const recoveryDispatch = {
+    dispatched: recoveryDispatchRun.result.state === "dispatched",
+    executionSeparated: recoveryDispatchRun.result.state === "dispatched"
+      && recoveryDispatchRun.result.recoveryExecutionId !== dispatchSourceExecutionId,
+    lifecycle: recoveryDispatchLifecycle,
+    stagePassed: recoveryDispatchTerminal.phase === "terminal"
+      && recoveryDispatchTerminal.outcome === "completed",
+    sideEffectState: recoveryDispatchTerminal.sideEffectState,
+    originalMutationNotRun: originalMutationRunCount === 0,
+    privateContextDelivered: recoveryStageInput?.context.command === rawCommand
+      && recoveryStageInput?.context.executionId === dispatchSourceExecutionId,
+    publicResultSanitized: ![rawPrivatePath, rawToken, rawCommand, rawTarget]
+      .some((value) => recoveryDispatchPublicEvidence.includes(value))
+  };
+
   const blockedIdentity = {
     turnId: "cli-task-control-blocked-plan",
     toolCallId: "tool-blocked-plan"
@@ -947,6 +1025,7 @@ async function collectTaskControlContract() {
     })),
     terminalOutcomes,
     recoveryPreparation,
+    recoveryDispatch,
     blockedPlan: {
       phase: blocked.phase,
       status: blocked.status,

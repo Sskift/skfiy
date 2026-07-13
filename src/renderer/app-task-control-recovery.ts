@@ -13,6 +13,12 @@ export interface PreparedTaskRecovery {
   request: TaskControlRecoveryRequest;
 }
 
+export interface PreparedTaskRecoveryStage {
+  descriptor: TaskControlRecoveryDescriptor;
+  message: string;
+  request: TaskControlRecoveryRequest;
+}
+
 export type PreparedTaskRecoveryReleaseIntent =
   | "clear_prepared_recovery"
   | "use_as_new_request";
@@ -77,6 +83,20 @@ export function createPreparedTaskRecovery(
   };
 }
 
+export function createPreparedTaskRecoveryStage(
+  result: TaskControlRecoveryPreparationResult
+): PreparedTaskRecoveryStage | null {
+  if (result.state !== "prepared" || result.descriptor.mode !== "prepare_only") {
+    return null;
+  }
+
+  return {
+    descriptor: { ...result.descriptor },
+    message: result.message,
+    request: createTaskControlRecoveryRequest(result.descriptor)
+  };
+}
+
 export function releasePreparedTaskRecovery(
   prepared: PreparedTaskRecovery,
   currentDraft: string,
@@ -109,6 +129,15 @@ export function reconcilePreparedTaskRecovery(
     ),
     stale: true
   };
+}
+
+export function reconcilePreparedTaskRecoveryStage(
+  prepared: PreparedTaskRecoveryStage,
+  snapshot: TaskControlSnapshot | null | undefined
+): PreparedTaskRecoveryStage | null {
+  return isTaskControlRecoveryDescriptorCurrent(snapshot, prepared.descriptor)
+    ? prepared
+    : null;
 }
 
 export function areTaskControlRecoveryDescriptorsEqual(

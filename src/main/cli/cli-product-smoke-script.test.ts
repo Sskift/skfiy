@@ -190,6 +190,8 @@ describe("CLI product smoke script", () => {
     expect(contractSource).toContain('"dist/main/task-control/main-task-control.js"');
     expect(contractSource).toContain('"dist/main/computer-use/turn-replay-store.js"');
     expect(contractSource).toContain('"dist/main/task-control/task-recovery-registry.js"');
+    expect(contractSource).toContain('"dist/main/task-control/task-recovery-dispatch.js"');
+    expect(contractSource).toContain('"dist/main/task-control/task-recovery-stage.js"');
     expect(contractSource).toContain("createTaskControlStore");
     expect(contractSource).toContain("createTurnReplayStore");
     expect(contractSource).toContain("isTaskControlSnapshot");
@@ -199,6 +201,10 @@ describe("CLI product smoke script", () => {
     expect(contractSource).toContain("descriptorsAuthoritative");
     expect(contractSource).toContain("bindingsExact");
     expect(contractSource).toContain("createTaskRecoveryRegistry");
+    expect(contractSource).toContain("startTaskRecoveryDispatch");
+    expect(contractSource).toContain("runTaskRecoveryStage");
+    expect(contractSource).toContain("await recoveryDispatchRun.completion");
+    expect(contractSource).toContain("listRunningAppBundleIds: async () => [");
     expect(contractSource).toContain("recoveryPreparation");
     expect(contractSource).toContain("recoveryRegistry.bindExecutionContext({");
     expect(contractSource).toContain("recoveryRegistry.claimDispatch(retryRequest");
@@ -384,6 +390,13 @@ describe("CLI product smoke script", () => {
             ? { ...entry, status: "failed" }
             : entry
         ))
+      },
+      {
+        ...createPassingTaskControlContract(),
+        recoveryDispatch: {
+          ...createPassingTaskControlContract().recoveryDispatch,
+          originalMutationNotRun: false
+        }
       },
       {
         ...createPassingTaskControlContract(),
@@ -1122,6 +1135,8 @@ function createPassingTaskControlContract() {
       "dist/main/task-control/task-control-store.js",
       "dist/main/task-control/main-task-control.js",
       "dist/main/task-control/task-recovery-registry.js",
+      "dist/main/task-control/task-recovery-dispatch.js",
+      "dist/main/task-control/task-recovery-stage.js",
       "dist/main/computer-use/turn-replay-store.js"
     ],
     result: "passed",
@@ -1235,6 +1250,16 @@ function createPassingTaskControlContract() {
       duplicateDispatchRejected: true,
       nonStageDispatchRejected: true,
       staleRejected: true
+    },
+    recoveryDispatch: {
+      dispatched: true,
+      executionSeparated: true,
+      lifecycle: ["waiting", "executing", "completed"],
+      stagePassed: true,
+      sideEffectState: "none",
+      originalMutationNotRun: true,
+      privateContextDelivered: true,
+      publicResultSanitized: true
     },
     blockedPlan: {
       phase: "terminal",

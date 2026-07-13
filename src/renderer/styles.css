@@ -1466,6 +1466,12 @@ textarea:focus-visible,
   gap: 5px;
 }
 
+.task-control-recovery > div > span {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
 .task-control-actions button,
 .task-control-recovery button {
   display: inline-flex;

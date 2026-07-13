@@ -10,6 +10,8 @@ const TASK_CONTROL_CONTRACT_MODULES = [
   "dist/main/task-control/task-control-store.js",
   "dist/main/task-control/main-task-control.js",
   "dist/main/task-control/task-recovery-registry.js",
+  "dist/main/task-control/task-recovery-dispatch.js",
+  "dist/main/task-control/task-recovery-stage.js",
   "dist/main/computer-use/turn-replay-store.js"
 ];
 const TASK_CONTROL_ACTIVE_PHASES = [
@@ -731,6 +733,7 @@ export function hasTaskControlContractEvidence(contract) {
     "activePhases",
     "terminalOutcomes",
     "recoveryPreparation",
+    "recoveryDispatch",
     "blockedPlan",
     "cancelled",
     "completed",
@@ -772,6 +775,16 @@ export function hasTaskControlContractEvidence(contract) {
       duplicateDispatchRejected: true,
       nonStageDispatchRejected: true,
       staleRejected: true
+    })
+    && hasExactJsonValue(contract.recoveryDispatch, {
+      dispatched: true,
+      executionSeparated: true,
+      lifecycle: ["waiting", "executing", "completed"],
+      stagePassed: true,
+      sideEffectState: "none",
+      originalMutationNotRun: true,
+      privateContextDelivered: true,
+      publicResultSanitized: true
     })
     && hasExactJsonValue(contract.blockedPlan, {
       phase: "terminal",

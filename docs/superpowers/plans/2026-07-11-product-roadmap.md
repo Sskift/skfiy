@@ -207,10 +207,10 @@ Acceptance:
 
 ### 1.3 Clear Task Control
 
-Status: in progress. Exact plan-bound approval and readiness, terminal evidence,
-no-window keyboard/focus contracts, and typed execution-bound recovery
-preparation are implemented. Stage-only recovery dispatch and packaged UI
-acceptance remain.
+Status: implementation complete; packaged UI acceptance smoke pending. Exact
+plan-bound approval and readiness, terminal evidence, no-window keyboard/focus
+contracts, typed execution-bound recovery preparation, and separately confirmed
+stage-only read-only recovery dispatch are implemented.
 
 Features:
 
@@ -241,6 +241,9 @@ Acceptance:
   removes its recovery binding.
 - Any recovery that can dispatch work is typed and bound to the failed
   execution, plan, route, and failure stage.
+- Prepared observation and verification stages require a separate explicit user
+  activation and can inspect only bounded route evidence; they never replay the
+  original mutation.
 
 ### 1.4 Pet Experience
 
@@ -635,10 +638,10 @@ Unless a product blocker changes priority, execute feature cuts in this order:
 3. **Implementation complete; packaged UI and Chrome acceptance smoke
    pending:** Browser Context source, freshness, pause, and explicit tab
    targeting.
-4. **In progress; exact approval/readiness, no-window keyboard contracts, and
-   typed recovery preparation complete; stage-only recovery dispatch and
-   packaged UI acceptance pending:** Compact Computer Use plan preview with
-   unified approval, stop, completion, and replay states.
+4. **Implementation complete; packaged UI acceptance smoke pending:** Compact
+   Computer Use plan preview with unified approval, stop, completion, replay,
+   typed recovery preparation, and separately confirmed stage-only read-only
+   recovery dispatch.
 5. **In progress; exact preview/recheck, approval-bound collision policy,
    identity verification, drag safety, and bounded partial-result reporting
    plus atomic no-replace moves and cleanup/cancellation finalization complete;

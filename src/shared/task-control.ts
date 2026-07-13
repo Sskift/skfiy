@@ -65,6 +65,7 @@ export const TASK_CONTROL_RECOVERY_RESULT_CODES = [
 export const TASK_CONTROL_RECOVERY_DISPATCH_RESULT_CODES = [
   "recovery-dispatched",
   "recovery-dispatch-invalid-request",
+  "recovery-dispatch-invalid-response",
   "recovery-dispatch-stale-execution",
   "recovery-dispatch-unknown",
   "recovery-dispatch-mismatched",

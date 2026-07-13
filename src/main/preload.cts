@@ -11,6 +11,7 @@ import type {
 } from "../shared/browser-context-source.js";
 import type {
   TaskControlRecoveryDescriptor,
+  TaskControlRecoveryDispatchResult,
   TaskControlRecoveryPreparationResult,
   TaskControlRecoveryRequest,
   TaskControlSnapshot
@@ -186,6 +187,17 @@ const taskControlRecoveryResultCodes = new Set([
   "recovery-unknown",
   "recovery-mismatched"
 ]);
+const taskControlRecoveryDispatchResultCodes = new Set([
+  "recovery-dispatched",
+  "recovery-dispatch-invalid-request",
+  "recovery-dispatch-invalid-response",
+  "recovery-dispatch-stale-execution",
+  "recovery-dispatch-unknown",
+  "recovery-dispatch-mismatched",
+  "recovery-not-prepared",
+  "recovery-already-dispatched",
+  "recovery-dispatch-unavailable"
+]);
 const taskControlSideEffectStates = new Set(["none", "possible", "occurred"]);
 const taskControlPlanKeys = new Set([
   "planId",
@@ -287,6 +299,13 @@ const taskControlRecoveryResultKeys = new Set([
   "message",
   "descriptor",
   "draft"
+]);
+const taskControlRecoveryDispatchResultKeys = new Set([
+  "state",
+  "code",
+  "message",
+  "descriptor",
+  "recoveryExecutionId"
 ]);
 const taskControlSnapshotKeys = new Set([
   "schemaVersion",
@@ -717,6 +736,9 @@ interface DesktopApi {
   prepareTaskRecovery: (
     input: TaskControlRecoveryRequest
   ) => Promise<TaskControlRecoveryPreparationResult>;
+  dispatchTaskRecovery: (
+    input: TaskControlRecoveryRequest
+  ) => Promise<TaskControlRecoveryDispatchResult>;
   takeScreenshot: () => Promise<void>;
   stopTask: () => Promise<void>;
   getPermissions: () => Promise<PermissionSummary>;
@@ -1062,6 +1084,21 @@ const api: DesktopApi = {
           state: "rejected",
           code: "recovery-invalid-response",
           message: "Task recovery returned an invalid response and was not prepared."
+        };
+  },
+  async dispatchTaskRecovery(input) {
+    const request = requireTaskControlRecoveryRequest(input);
+    const payload = await ipcRenderer.invoke("skfiy:dispatch-task-recovery", request);
+    return isTaskControlRecoveryDispatchResult(payload)
+      && (
+        payload.state === "rejected"
+        || taskControlRecoveryRequestMatchesDescriptor(request, payload.descriptor)
+      )
+      ? cloneTaskControlRecoveryDispatchResult(payload)
+      : {
+          state: "rejected",
+          code: "recovery-dispatch-invalid-response",
+          message: "Task recovery dispatch returned an invalid response and was not accepted."
         };
   },
   async takeScreenshot() {
@@ -2689,6 +2726,33 @@ function isTaskControlRecoveryPreparationResult(
     && result.draft === undefined;
 }
 
+function isTaskControlRecoveryDispatchResult(
+  value: unknown
+): value is TaskControlRecoveryDispatchResult {
+  const result = readTaskControlRecord(value);
+  if (!result || !hasStrictTaskControlKeys(
+    result,
+    taskControlRecoveryDispatchResultKeys,
+    ["state", "code", "message"]
+  ) || !isTaskControlText(result.message, 2_000)) {
+    return false;
+  }
+
+  if (result.state === "dispatched") {
+    return result.code === "recovery-dispatched"
+      && isTaskControlRecoveryDescriptor(result.descriptor)
+      && result.descriptor.mode === "prepare_only"
+      && isTaskControlIdentifier(result.recoveryExecutionId);
+  }
+
+  return result.state === "rejected"
+    && typeof result.code === "string"
+    && result.code !== "recovery-dispatched"
+    && taskControlRecoveryDispatchResultCodes.has(result.code)
+    && result.descriptor === undefined
+    && result.recoveryExecutionId === undefined;
+}
+
 function taskControlRecoveryRequestMatchesDescriptor(
   request: TaskControlRecoveryRequest,
   descriptor: TaskControlRecoveryDescriptor
@@ -2706,6 +2770,17 @@ function cloneTaskControlRecoveryPreparationResult(
   result: TaskControlRecoveryPreparationResult
 ): TaskControlRecoveryPreparationResult {
   return result.state === "prepared"
+    ? {
+        ...result,
+        descriptor: { ...result.descriptor }
+      }
+    : { ...result };
+}
+
+function cloneTaskControlRecoveryDispatchResult(
+  result: TaskControlRecoveryDispatchResult
+): TaskControlRecoveryDispatchResult {
+  return result.state === "dispatched"
     ? {
         ...result,
         descriptor: { ...result.descriptor }

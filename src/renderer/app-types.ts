@@ -10,6 +10,7 @@ import type {
   ConversationRetryResult
 } from "../shared/conversation-history.js";
 import type {
+  TaskControlRecoveryDispatchResult,
   TaskControlRecoveryPreparationResult,
   TaskControlRecoveryRequest,
   TaskControlSnapshot
@@ -31,6 +32,7 @@ export type {
   RouteOutcomeKind,
   RouteOutcomeTone,
   TaskControlRecoveryPreparationResult,
+  TaskControlRecoveryDispatchResult,
   TaskControlRecoveryRequest,
   TaskControlSnapshot
 };
@@ -497,6 +499,9 @@ export interface DesktopApi {
   prepareTaskRecovery: (
     input: TaskControlRecoveryRequest
   ) => Promise<TaskControlRecoveryPreparationResult>;
+  dispatchTaskRecovery: (
+    input: TaskControlRecoveryRequest
+  ) => Promise<TaskControlRecoveryDispatchResult>;
   takeScreenshot: () => Promise<void>;
   stopTask: () => Promise<void>;
   getPermissions: () => Promise<PermissionSummary>;

@@ -32,7 +32,7 @@ export type TaskRecoveryDispatchClaim =
       snapshot: TaskControlSnapshot;
       context: TaskRecoveryExecutionContext;
     }
-  | TaskControlRecoveryDispatchResult;
+  | Extract<TaskControlRecoveryDispatchResult, { state: "rejected" }>;
 
 export function createTaskRecoveryRegistry() {
   let currentExecutionId: string | null = null;
@@ -222,6 +222,7 @@ export function createTaskRecoveryRegistry() {
         || !executionContext
         || executionContext.executionId !== descriptor.executionId
         || executionContext.route.kind !== descriptor.route
+        || (executionContext.route.kind === "finder" && !executionContext.finderExecutionPlan)
       ) {
         return rejectDispatch(
           "recovery-dispatch-unavailable",
@@ -307,8 +308,11 @@ function reject(
 function rejectDispatch(
   code: Exclude<TaskControlRecoveryDispatchResult["code"], "recovery-dispatched">,
   message: string
-): TaskControlRecoveryDispatchResult {
-  return cloneTaskControlRecoveryDispatchResult({ state: "rejected", code, message });
+): Extract<TaskControlRecoveryDispatchResult, { state: "rejected" }> {
+  return cloneTaskControlRecoveryDispatchResult({ state: "rejected", code, message }) as Extract<
+    TaskControlRecoveryDispatchResult,
+    { state: "rejected" }
+  >;
 }
 
 function cloneExecutionContext(
