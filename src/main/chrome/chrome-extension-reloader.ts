@@ -247,6 +247,7 @@ export function createChromeExtensionWakeUrl(
     selector?: string;
     text?: string;
     dy?: number;
+    confirmed?: boolean;
   } = {}
 ): string {
   const params = new URLSearchParams({
@@ -270,6 +271,9 @@ export function createChromeExtensionWakeUrl(
   }
   if (options.dy !== undefined) {
     params.set("skfiyDy", String(options.dy));
+  }
+  if (options.confirmed === true) {
+    params.set("skfiyConfirmed", "1");
   }
 
   return `chrome-extension://${requireChromeExtensionId(extensionId)}/popup.html?${params.toString()}`;

@@ -1837,7 +1837,7 @@ describe("readChromeControlState", () => {
       {
         id: "submit",
         label: "Submit approved test form",
-        command: "./dist/skfiy chrome submit --extension-id plcpkkhlcacihjfohlojdknnkademlno --target-tab-id 42 --selector form --json",
+        command: "./dist/skfiy chrome submit --extension-id plcpkkhlcacihjfohlojdknnkademlno --target-tab-id 42 --selector form --confirmed --json",
         mutates: true
       },
       {

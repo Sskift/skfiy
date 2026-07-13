@@ -69,6 +69,35 @@ describe("CLI command normalization", () => {
     expect(isChromePageControlSubcommand("status")).toBe(false);
   });
 
+  it("requires an explicit confirmation flag for Chrome submit", () => {
+    expect(normalizeCliCommand([
+      "chrome",
+      "submit",
+      "--selector",
+      "form"
+    ])).toEqual({
+      ok: false,
+      error: {
+        code: "missing-chrome-submit-confirmation",
+        message: "Chrome submit requires --confirmed."
+      }
+    });
+
+    expect(normalizeCliCommand([
+      "chrome",
+      "submit",
+      "--selector",
+      "form",
+      "--confirmed"
+    ])).toMatchObject({
+      ok: true,
+      invocation: {
+        subcommand: "submit",
+        options: { selector: "form", confirmed: true }
+      }
+    });
+  });
+
   it("normalizes Chrome policy hosts for dispatch", () => {
     expect(normalizeChromePolicyHostForCli("https://Example.com/path")).toBe("example.com");
     expect(normalizeChromePolicyHostForCli("   ")).toBeUndefined();

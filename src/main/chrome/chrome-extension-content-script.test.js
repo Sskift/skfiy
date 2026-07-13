@@ -560,4 +560,32 @@ describe("Chrome extension content script", () => {
     });
     expect(clickSpy).toHaveBeenCalledTimes(1);
   });
+
+  it("blocks unconfirmed form submission even on a safe page", async () => {
+    const mock = createChromeMock();
+    globalThis.chrome = mock.chrome;
+    document.body.innerHTML = `<form id="profile"><button type="submit">Save</button></form>`;
+
+    await importContentScript();
+    const form = document.querySelector("#profile");
+    const submitSpy = vi.spyOn(form, "requestSubmit");
+    const result = sendContentMessage(mock.listener(), {
+      type: "skfiy.page.action",
+      requestId: "unconfirmed-submit",
+      payload: {
+        action: {
+          kind: "submit",
+          selector: "#profile"
+        }
+      }
+    });
+
+    expect(result.response).toMatchObject({
+      type: "skfiy.page.action_result",
+      requestId: "unconfirmed-submit",
+      result: "blocked",
+      reason: "form_submission_requires_confirmation"
+    });
+    expect(submitSpy).not.toHaveBeenCalled();
+  });
 });

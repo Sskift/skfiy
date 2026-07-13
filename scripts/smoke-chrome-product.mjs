@@ -1057,6 +1057,7 @@ async function runInstalledChromeExtensionActionSmoke(options) {
           liveTargetTabId,
           "--selector",
           "form",
+          "--confirmed",
           "--json"
         ]);
         scrollRun = await runChromeCliJsonWithWakeIsolation("chrome scroll", [

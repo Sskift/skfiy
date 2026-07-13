@@ -78,6 +78,21 @@ describe("Chrome extension reloader", () => {
     );
   });
 
+  it("only includes the submit confirmation marker when explicitly approved", () => {
+    const unconfirmed = new URL(createChromeExtensionWakeUrl(EXTENSION_ID, {
+      wakeAction: "submit",
+      selector: "form"
+    }));
+    const confirmed = new URL(createChromeExtensionWakeUrl(EXTENSION_ID, {
+      wakeAction: "submit",
+      selector: "form",
+      confirmed: true
+    }));
+
+    expect(unconfirmed.searchParams.has("skfiyConfirmed")).toBe(false);
+    expect(confirmed.searchParams.get("skfiyConfirmed")).toBe("1");
+  });
+
   it("can route extension wake URLs to Chromium for isolated dogfood", () => {
     expect(readChromeExtensionOpenerAppName({ SKFIY_CHROME_APP_NAME: "Chromium" }))
       .toBe("Chromium");

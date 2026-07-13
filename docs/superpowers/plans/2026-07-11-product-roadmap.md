@@ -294,6 +294,12 @@ Acceptance:
 
 ### 2.2 Browser Workflows
 
+Status: implementation complete; packaged Chrome acceptance pending. Form
+submission now has a separate value-free approval binding across pet Task
+Control and the extension/CLI wake path. DOM actions bind to one observed URL
+and document identity, re-observe once on selector failure, and stop with a
+typed target-changed blocker instead of continuing on a different page.
+
 Features:
 
 - Multi-step observe, click, fill, submit, scroll, and verify plans.
@@ -655,7 +661,8 @@ Unless a product blocker changes priority, execute feature cuts in this order:
    cleanup/cancellation finalization, direct selected-item grouping, selected-
    file rename, and selected-file copy are complete. Finder workflow
    completion.
-6. Browser multi-step action recovery and sensitive-submit confirmation.
+6. **Implementation complete; packaged Chrome acceptance pending:** Browser
+   multi-step action recovery and sensitive-submit confirmation.
 7. Memory control center for inspect, approve, edit, forget, export, and reset.
 8. Automation definition and monitor lifecycle controls in pet and Dashboard.
 9. Provider discovery and independent planner management polish.

@@ -5388,8 +5388,8 @@ describe("CLI command surface", () => {
     },
     {
       subcommand: "submit",
-      argv: ["chrome", "submit", "--extension-id", "abcdefghijklmnopabcdefghijklmnop", "--target-tab-id", "42", "--selector", "form"],
-      expectedInput: { action: "submit", targetTabId: 42, selector: "form" },
+      argv: ["chrome", "submit", "--extension-id", "abcdefghijklmnopabcdefghijklmnop", "--target-tab-id", "42", "--selector", "form", "--confirmed"],
+      expectedInput: { action: "submit", targetTabId: 42, selector: "form", confirmed: true },
       expectedOutputShape: { action: "submit" }
     },
     {

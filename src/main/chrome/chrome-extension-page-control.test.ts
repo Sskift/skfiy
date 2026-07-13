@@ -736,6 +736,59 @@ describe("Chrome extension page control invoker", () => {
     });
   });
 
+  it("requires explicit submit confirmation before opening the extension wake URL", async () => {
+    const opener = vi.fn(async () => undefined);
+
+    await expect(invokeChromeExtensionPageControl({
+      action: "submit",
+      extensionId: EXTENSION_ID,
+      homeDir: "/Users/tester",
+      targetTabId: 42,
+      selector: "form",
+      generatedAt: GENERATED_AT,
+      opener,
+      wait: async () => undefined
+    })).rejects.toThrow("Chrome submit requires explicit confirmation.");
+    expect(opener).not.toHaveBeenCalled();
+  });
+
+  it("carries explicit submit confirmation in the extension wake URL", async () => {
+    const openedUrls: string[] = [];
+    const result = await invokeChromeExtensionPageControl({
+      action: "submit",
+      confirmed: true,
+      extensionId: EXTENSION_ID,
+      homeDir: "/Users/tester",
+      targetTabId: 42,
+      selector: "form",
+      requestId: "page-control-submit-native-1",
+      generatedAt: GENERATED_AT,
+      opener: vi.fn(async (url: string) => {
+        openedUrls.push(url);
+      }),
+      io: {
+        exists: vi.fn(async () => true),
+        mkdir: vi.fn(async () => undefined),
+        readFile: vi.fn(async () => createConnectionRecord({
+          messageType: "skfiy.page.action",
+          requestId: "page-control-submit-native-1",
+          pageActionResult: {
+            result: "passed",
+            action: "submit",
+            targetTabId: 42,
+            selector: "form"
+          }
+        })),
+        writeFile: vi.fn(async () => undefined),
+        rm: vi.fn(async () => undefined)
+      },
+      wait: async () => undefined
+    });
+
+    expect(new URL(openedUrls[0] ?? "").searchParams.get("skfiyConfirmed")).toBe("1");
+    expect(result.result).toBe("verified");
+  });
+
   it("falls back to Chrome Apple Events when extension tab discovery wake does not return pageTabs", async () => {
     const io: ChromeNativeHostIo = {
       exists: vi.fn(async () => true),

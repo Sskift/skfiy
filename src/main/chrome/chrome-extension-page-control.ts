@@ -31,6 +31,7 @@ export interface ChromeExtensionPageControlInput {
   selector?: string;
   text?: string;
   dy?: number;
+  confirmed?: boolean;
   requestId?: string;
   generatedAt?: string;
   opener?: ChromeExtensionPageOpener;
@@ -127,6 +128,7 @@ export async function invokeChromeExtensionPageControl({
   selector,
   text,
   dy,
+  confirmed,
   requestId,
   generatedAt,
   opener = openChromeExtensionManagerPage,
@@ -135,6 +137,10 @@ export async function invokeChromeExtensionPageControl({
   pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
   pollTimeoutMs = DEFAULT_POLL_TIMEOUT_MS
 }: ChromeExtensionPageControlInput): Promise<ChromeExtensionPageControlResult> {
+  if (action === "submit" && confirmed !== true) {
+    throw new Error("Chrome submit requires explicit confirmation.");
+  }
+
   const requestGeneratedAt = generatedAt ?? new Date().toISOString();
   const wakeUrl = createChromeExtensionWakeUrl(extensionId, {
     targetTabId,
@@ -142,7 +148,8 @@ export async function invokeChromeExtensionPageControl({
     requestId,
     selector,
     text,
-    dy
+    dy,
+    confirmed
   });
 
   await opener(wakeUrl);

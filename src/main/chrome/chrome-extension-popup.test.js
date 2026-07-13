@@ -1876,4 +1876,50 @@ describe("Chrome extension popup policy sync status", () => {
     expect(sentMessages.filter((message) => message.type === PAGE_ACTION)).toEqual([]);
     expect(sentMessages.filter((message) => message.type === NATIVE_MESSAGE)).toEqual([]);
   });
+
+  it("delegates submit confirmation only when the wake URL explicitly carries it", async () => {
+    installPopupDocument();
+    window.history.replaceState({}, "", "/popup.html?skfiyWake=1&skfiyTargetTabId=42&skfiyWakeAction=submit&skfiyRequestId=page-control-submit-cli-1&skfiySelector=form&skfiyConfirmed=1");
+    const policy = createPolicy();
+    const sentMessages = [];
+    const mock = createPopupChromeMock({
+      policy,
+      onSendMessage: (message) => {
+        sentMessages.push(message);
+        return {
+          type: "skfiy.host_policy.response",
+          schemaVersion: 1,
+          requestId: message.requestId,
+          policy,
+          syncStatus: {
+            schemaVersion: 1,
+            state: "synced",
+            source: "native_host",
+            entryCount: 0
+          },
+          diagnostics: {
+            nativeHost: {
+              name: "com.sskift.skfiy",
+              connectionState: "connected"
+            }
+          }
+        };
+      }
+    });
+    globalThis.chrome = mock.chrome;
+
+    await importPopup();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    expect(sentMessages).toContainEqual(expect.objectContaining({
+      type: PAGE_CONTROL_WAKE,
+      requestId: "page-control-submit-cli-1",
+      directive: expect.objectContaining({
+        wakeAction: "submit",
+        selector: "form",
+        confirmed: true
+      })
+    }));
+    expect(sentMessages.filter((message) => message.type === PAGE_ACTION)).toEqual([]);
+  });
 });

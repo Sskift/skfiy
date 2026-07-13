@@ -120,5 +120,23 @@ describe("CLI output skeleton", () => {
         "route the page-control request to the requested target tab"
       ])
     }));
+
+    expect(createOutput([
+      "chrome",
+      "submit",
+      "--json",
+      "--extension-id",
+      "abcdefghijklmnopabcdefghijklmnop",
+      "--target-tab-id",
+      "42",
+      "--selector",
+      "form",
+      "--confirmed"
+    ])).toMatchObject({
+      command: "chrome submit",
+      action: "submit",
+      selector: "form",
+      confirmed: true
+    });
   });
 });

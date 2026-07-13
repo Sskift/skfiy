@@ -120,6 +120,7 @@ export type CliCommandInvocation =
         selector?: string;
         text?: string;
         dy?: number;
+        confirmed?: boolean;
       };
     }
   | {
@@ -401,6 +402,12 @@ export function normalizeCliCommand(
         "Chrome fill requires --text <text>."
       );
     }
+    if (subcommand === "submit" && !argv.includes("--confirmed")) {
+      return error(
+        "missing-chrome-submit-confirmation",
+        "Chrome submit requires --confirmed."
+      );
+    }
     if (subcommand === "scroll") {
       if (dyValue === undefined || dyValue.startsWith("--")) {
         return error(
@@ -428,7 +435,8 @@ export function normalizeCliCommand(
         targetTabId: readOptionalNumberOption(argv, "--target-tab-id"),
         ...(selector !== undefined ? { selector } : {}),
         ...(text !== undefined ? { text } : {}),
-        ...(dy !== undefined ? { dy } : {})
+        ...(dy !== undefined ? { dy } : {}),
+        ...(subcommand === "submit" ? { confirmed: true } : {})
       }
     });
   }

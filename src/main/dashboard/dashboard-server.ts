@@ -2295,7 +2295,7 @@ function renderDashboardScript(): string {
     "      `Screenshot current page: ${command(\"screenshot\")} --json`,",
     "      `Click confirmed selector: ${command(\"click\")} --selector <selector> --json`,",
     "      `Fill approved field: ${command(\"fill\")} --selector <selector> --text <text> --json`,",
-    "      `Submit approved test form: ${command(\"submit\")} --selector form --json`,",
+    "      `Submit approved test form: ${command(\"submit\")} --selector form --confirmed --json`,",
     "      `Scroll current page: ${command(\"scroll\")} --dy 600 --json`",
     "    ];",
     "  }",

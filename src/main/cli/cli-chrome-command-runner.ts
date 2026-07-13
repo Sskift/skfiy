@@ -241,6 +241,7 @@ export async function runChromeNativeHostCli({
         selector: invocation.options.selector,
         text: invocation.options.text,
         dy: invocation.options.dy,
+        confirmed: invocation.options.confirmed,
         requestId,
         homeDir,
         generatedAt,

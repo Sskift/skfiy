@@ -75,7 +75,7 @@ function createNativeResponse(messageType, requestId, overrides = {}) {
 }
 
 function createWakeUrl(options = {}) {
-  const { wake = "1", targetTabId, wakeAction, requestId, selector, text, dy } = options;
+  const { wake = "1", targetTabId, wakeAction, requestId, selector, text, dy, confirmed } = options;
   const url = new URL(EXTENSION_POPUP_URL);
   for (const [key, value] of Object.entries({
     skfiyWake: wake,
@@ -84,7 +84,8 @@ function createWakeUrl(options = {}) {
     skfiyRequestId: requestId,
     skfiySelector: selector,
     skfiyText: text,
-    skfiyDy: dy
+    skfiyDy: dy,
+    skfiyConfirmed: confirmed === true ? "1" : undefined
   })) {
     if (value !== undefined) {
       url.searchParams.set(key, String(value));
@@ -389,7 +390,7 @@ function createPageActionWakeCase(requestId, resultAction, wakeAction, wakeOptio
 const PAGE_ACTION_WAKE_CASES = [
   createPageActionWakeCase("cli-click-current", "click", "click", { selector: "#submit" }, { kind: "click", selector: "#submit" }, { action: "click", selector: "#submit" }),
   createPageActionWakeCase("cli-fill-current", "fill", "fill", { selector: "#name", text: "skfiy" }, { kind: "fill", selector: "#name", value: "skfiy" }, { action: "fill", selector: "#name" }),
-  createPageActionWakeCase("cli-submit-current", "submit", "submit", { selector: "form" }, { kind: "submit", selector: "form", confirmed: true }, { action: "submit", selector: "form" }),
+  createPageActionWakeCase("cli-submit-current", "submit", "submit", { selector: "form", confirmed: true }, { kind: "submit", selector: "form", confirmed: true }, { action: "submit", selector: "form" }),
   createPageActionWakeCase("cli-scroll-current", "scroll", "scroll", { dy: 600 }, { kind: "scroll", deltaY: 600 }, { action: "scroll", deltaY: 600 })
 ];
 
@@ -2163,6 +2164,15 @@ describe("Chrome extension background policy sync", () => {
     ];
 
     await dispatchWakeUrlsAndWaitForPostedMessages(mock, wakeUrls);
+
+    expect(mock.chrome.tabs.sendMessage).toHaveBeenNthCalledWith(1, 42, expect.objectContaining({
+      payload: {
+        action: {
+          kind: "submit",
+          selector: "form"
+        }
+      }
+    }));
 
     expectPostedPageActionResult(mock.postedMessages[0], {
       requestId: "page-control-submit-cli-1",

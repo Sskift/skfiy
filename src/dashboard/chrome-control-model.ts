@@ -209,7 +209,7 @@ export function readChromeControlCommandHints(
     {
       id: "submit",
       label: "Submit approved test form",
-      command: `${commandFor("submit")} --selector form --json`,
+      command: `${commandFor("submit")} --selector form --confirmed --json`,
       mutates: true
     },
     {
@@ -1013,4 +1013,3 @@ function readStringArray(value: unknown): string[] {
     ? value.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
     : [];
 }
-

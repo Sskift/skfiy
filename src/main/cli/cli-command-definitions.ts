@@ -170,7 +170,7 @@ const COMMANDS: CliCommandDefinition[] = [
   },
   {
     path: "chrome submit",
-    summary: "Submit a CSS selector in the requested Chrome tab through the installed skfiy extension page-control bridge.",
+    summary: "Submit a CSS selector only with explicit --confirmed approval through the installed skfiy extension page-control bridge.",
     jsonOutput: true,
     plannedMutation: true,
     executesSystemMutation: true,

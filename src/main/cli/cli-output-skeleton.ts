@@ -364,6 +364,7 @@ function createChromeOutputSkeleton(
       ...(invocation.options.selector ? { selector: invocation.options.selector } : {}),
       ...(invocation.options.text !== undefined ? { text: invocation.options.text } : {}),
       ...(invocation.options.dy !== undefined ? { dy: invocation.options.dy } : {}),
+      ...(invocation.options.confirmed === true ? { confirmed: true } : {}),
       actionPlan: [
         `open the skfiy extension wake page with skfiyWakeAction=${invocation.subcommand}`,
         "route the page-control request to the requested target tab",
