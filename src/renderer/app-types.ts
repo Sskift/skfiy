@@ -556,6 +556,8 @@ export interface DesktopApi {
     input: { sessionName: string; label?: string; intervalMs: number; enabled?: boolean }
   ) => Promise<AutomationMonitorSnapshot>;
   runAutomationMonitorNow: (id: string) => Promise<AutomationMonitorSnapshot>;
+  setAutomationMonitorEnabled: (id: string, enabled: boolean) => Promise<AutomationMonitorSnapshot>;
+  deleteAutomationMonitor: (id: string) => Promise<AutomationMonitorSnapshot>;
   getRuntimeStatus: () => Promise<RuntimeStatus>;
   notifyPetAttention: (input: PetAttentionRequest) => Promise<void>;
   getPetSkin: () => Promise<PetAtlasManifest | null>;

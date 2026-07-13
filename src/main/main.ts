@@ -155,6 +155,7 @@ import {
 } from "./automation-monitor.js";
 import {
   isEnabledEnvFlag,
+  readAutomationMonitorId,
   readConversationRenameRequest,
   readConversationRetryRequest,
   readConversationSessionId,
@@ -2976,11 +2977,34 @@ ipcMain.handle("skfiy:upsert-tmux-monitor", async (_event, input: unknown) => {
 });
 
 ipcMain.handle("skfiy:run-automation-monitor-now", async (_event, id: unknown) => {
-  if (typeof id !== "string" || !id.trim()) {
-    throw new Error("Automation monitor id must be text.");
+  const monitorId = readAutomationMonitorId(id);
+  if (!monitorId) {
+    throw new Error("Automation monitor id is invalid.");
   }
 
-  await automationMonitorManager.runMonitorNow(id.trim());
+  await automationMonitorManager.runMonitorNow(monitorId);
+  return automationMonitorManager.readSnapshot();
+});
+
+ipcMain.handle("skfiy:set-automation-monitor-enabled", (_event, id: unknown, enabled: unknown) => {
+  const monitorId = readAutomationMonitorId(id);
+  if (!monitorId || typeof enabled !== "boolean") {
+    throw new Error("Automation monitor lifecycle request is invalid.");
+  }
+
+  automationMonitorManager.setMonitorEnabled(monitorId, enabled);
+  return automationMonitorManager.readSnapshot();
+});
+
+ipcMain.handle("skfiy:delete-automation-monitor", (_event, id: unknown) => {
+  const monitorId = readAutomationMonitorId(id);
+  if (!monitorId) {
+    throw new Error("Automation monitor id is invalid.");
+  }
+  if (!automationMonitorManager.deleteMonitor(monitorId)) {
+    throw new Error(`Unknown automation monitor: ${monitorId}`);
+  }
+
   return automationMonitorManager.readSnapshot();
 });
 

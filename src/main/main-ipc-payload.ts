@@ -41,6 +41,7 @@ export interface FinderCollisionPolicySelectionRequest extends TaskApprovalDecis
 }
 
 const MAX_CONVERSATION_ID_LENGTH = 200;
+const MAX_AUTOMATION_MONITOR_ID_LENGTH = 200;
 const MAX_CONVERSATION_TITLE_LENGTH = 120;
 const MAX_TASK_CONTROL_ID_LENGTH = 160;
 const MAX_MEASURED_PANEL_DIMENSION = 4_096;
@@ -216,6 +217,18 @@ export function readTmuxMonitorInput(input: unknown): TmuxMonitorInput {
     intervalMs,
     ...(enabled === undefined ? {} : { enabled })
   };
+}
+
+export function readAutomationMonitorId(value: unknown): string | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+
+  const normalized = value.trim();
+  return normalized.length <= MAX_AUTOMATION_MONITOR_ID_LENGTH
+    && /^tmux-session:[A-Za-z0-9_.:-]+$/u.test(normalized)
+    ? normalized
+    : undefined;
 }
 
 export function isEnabledEnvFlag(value: string | undefined): boolean {

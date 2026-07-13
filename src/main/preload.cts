@@ -805,6 +805,8 @@ interface DesktopApi {
     input: { sessionName: string; label?: string; intervalMs: number; enabled?: boolean }
   ) => Promise<AutomationMonitorSnapshot>;
   runAutomationMonitorNow: (id: string) => Promise<AutomationMonitorSnapshot>;
+  setAutomationMonitorEnabled: (id: string, enabled: boolean) => Promise<AutomationMonitorSnapshot>;
+  deleteAutomationMonitor: (id: string) => Promise<AutomationMonitorSnapshot>;
   getRuntimeStatus: () => Promise<RuntimeStatus>;
   notifyPetAttention: (input: PetAttentionRequest) => Promise<void>;
   getPetSkin: () => Promise<PetSkinManifest | null>;
@@ -1347,6 +1349,25 @@ const api: DesktopApi = {
   async runAutomationMonitorNow(id) {
     const payload = await ipcRenderer.invoke(
       "skfiy:run-automation-monitor-now",
+      typeof id === "string" ? id : ""
+    );
+    return isAutomationMonitorSnapshot(payload)
+      ? payload
+      : createDefaultAutomationMonitorSnapshot();
+  },
+  async setAutomationMonitorEnabled(id, enabled) {
+    const payload = await ipcRenderer.invoke(
+      "skfiy:set-automation-monitor-enabled",
+      typeof id === "string" ? id : "",
+      typeof enabled === "boolean" ? enabled : undefined
+    );
+    return isAutomationMonitorSnapshot(payload)
+      ? payload
+      : createDefaultAutomationMonitorSnapshot();
+  },
+  async deleteAutomationMonitor(id) {
+    const payload = await ipcRenderer.invoke(
+      "skfiy:delete-automation-monitor",
       typeof id === "string" ? id : ""
     );
     return isAutomationMonitorSnapshot(payload)

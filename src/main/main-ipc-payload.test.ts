@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   isEnabledEnvFlag,
+  readAutomationMonitorId,
   readBrowserContextTabId,
   readFiniteNumber,
   readConversationRenameRequest,
@@ -188,6 +189,16 @@ describe("main IPC payload helpers", () => {
       sessionName: "",
       intervalMs: 300_000
     });
+  });
+
+  it("accepts only bounded tmux automation monitor identifiers", () => {
+    expect(readAutomationMonitorId(" tmux-session:money-run ")).toBe(
+      "tmux-session:money-run"
+    );
+    expect(readAutomationMonitorId("money-run")).toBeUndefined();
+    expect(readAutomationMonitorId("tmux-session:money run")).toBeUndefined();
+    expect(readAutomationMonitorId(`tmux-session:${"a".repeat(200)}`)).toBeUndefined();
+    expect(readAutomationMonitorId(null)).toBeUndefined();
   });
 
   it("reads finite numbers and visible pet rectangles defensively", () => {

@@ -2283,6 +2283,89 @@ textarea:focus-visible,
   margin-top: 0;
 }
 
+.automation-monitor-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.automation-monitor-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: start;
+  padding-top: 6px;
+  border-top: 1px solid rgba(238, 247, 255, 0.1);
+}
+
+.automation-monitor-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.automation-monitor-copy strong,
+.automation-monitor-copy span,
+.automation-monitor-copy p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.automation-monitor-copy strong {
+  color: #eef7ff;
+  font-size: 11px;
+}
+
+.automation-monitor-copy span,
+.automation-monitor-copy p,
+.automation-monitor-empty,
+.automation-monitor-feedback,
+.automation-monitor-busy {
+  color: rgba(238, 247, 255, 0.68);
+  font-size: 9px;
+  line-height: 1.3;
+}
+
+.automation-monitor-copy p,
+.automation-monitor-empty,
+.automation-monitor-feedback {
+  margin: 0;
+}
+
+.automation-monitor-actions {
+  display: flex;
+  gap: 3px;
+}
+
+.automation-monitor-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 1px solid rgba(238, 247, 255, 0.16);
+  border-radius: 5px;
+  color: #eef7ff;
+  background: rgba(19, 35, 54, 0.82);
+}
+
+.automation-monitor-actions button:disabled {
+  color: rgba(238, 247, 255, 0.38);
+  cursor: wait;
+}
+
+.automation-monitor-busy {
+  grid-column: 1 / -1;
+}
+
+.automation-monitor-feedback {
+  min-height: 12px;
+}
+
 .app-policy-list {
   display: grid;
   gap: 5px;

@@ -527,6 +527,38 @@ beforeEach(() => {
       },
       monitors: []
     }),
+    setAutomationMonitorEnabled: vi.fn<DesktopApi["setAutomationMonitorEnabled"]>().mockResolvedValue({
+      schemaVersion: 1,
+      generatedAt: new Date(0).toISOString(),
+      activeCount: 0,
+      attentionCount: 0,
+      schedulerInactiveCount: 0,
+      scheduler: {
+        state: "inactive",
+        scope: "app-process",
+        owner: "skfiy",
+        activeTimerCount: 0,
+        mutatesSession: false,
+        reason: "Open skfiy to resume interval checks."
+      },
+      monitors: []
+    }),
+    deleteAutomationMonitor: vi.fn<DesktopApi["deleteAutomationMonitor"]>().mockResolvedValue({
+      schemaVersion: 1,
+      generatedAt: new Date(0).toISOString(),
+      activeCount: 0,
+      attentionCount: 0,
+      schedulerInactiveCount: 0,
+      scheduler: {
+        state: "inactive",
+        scope: "app-process",
+        owner: "skfiy",
+        activeTimerCount: 0,
+        mutatesSession: false,
+        reason: "Open skfiy to resume interval checks."
+      },
+      monitors: []
+    }),
     getRuntimeStatus: vi.fn<DesktopApi["getRuntimeStatus"]>().mockResolvedValue({
       stopTurnHotkey: {
         accelerator: "Control+Alt+Shift+Esc",
@@ -2810,6 +2842,85 @@ describe("App", () => {
     fireEvent.click(within(settings).getByText("诊断/高级"));
 
     expect(await within(settings).findByText("Computer Use Planner")).toBeInTheDocument();
+  });
+
+  it("runs, pauses, resumes, and deletes an existing automation monitor from the pet", async () => {
+    const api = window.skfiy as DesktopApi;
+    let enabled = true;
+    let deleted = false;
+    let summary = "money-run-goal is running normally.";
+    const readSnapshot = () => ({
+      schemaVersion: 1 as const,
+      generatedAt: "2026-07-13T10:00:00.000Z",
+      activeCount: deleted || !enabled ? 0 : 1,
+      attentionCount: 0,
+      schedulerInactiveCount: 0,
+      scheduler: {
+        state: "active" as const,
+        scope: "app-process" as const,
+        owner: "skfiy" as const,
+        activeTimerCount: deleted || !enabled ? 0 : 1,
+        mutatesSession: false as const,
+        startedAt: "2026-07-13T09:55:00.000Z"
+      },
+      monitors: deleted ? [] : [{
+        id: "tmux-session:money-run-goal",
+        kind: "tmux-session" as const,
+        label: "money-run goal",
+        enabled,
+        intervalMs: 600_000,
+        sessionName: "money-run-goal",
+        status: enabled ? "observing" as const : "disabled" as const,
+        checkCount: 3,
+        lastSummary: summary,
+        mutatesSession: false as const
+      }]
+    });
+    api.getAutomationMonitors = vi.fn(async () => readSnapshot());
+    api.setAutomationMonitorEnabled = vi.fn(async (_id, nextEnabled) => {
+      enabled = nextEnabled;
+      return readSnapshot();
+    });
+    api.runAutomationMonitorNow = vi.fn(async () => {
+      summary = "money-run-goal checked from the pet.";
+      return readSnapshot();
+    });
+    api.deleteAutomationMonitor = vi.fn(async () => {
+      deleted = true;
+      return readSnapshot();
+    });
+
+    render(<App />);
+    fireEvent.contextMenu(screen.getByLabelText(/skfiy desktop pet/i));
+    const settings = await screen.findByLabelText(/skfiy settings/i);
+    fireEvent.click(within(settings).getByText("诊断/高级"));
+
+    const monitors = await within(settings).findByLabelText("Automation monitors");
+    expect(within(monitors).getByText("money-run goal")).toBeInTheDocument();
+    expect(within(monitors).getByText("observing · every 10m")).toBeInTheDocument();
+    fireEvent.click(within(monitors).getByRole("button", { name: "暂停监控 money-run goal" }));
+
+    await waitFor(() => expect(api.setAutomationMonitorEnabled).toHaveBeenCalledWith(
+      "tmux-session:money-run-goal",
+      false
+    ));
+    fireEvent.click(await within(monitors).findByRole("button", { name: "恢复监控 money-run goal" }));
+    await waitFor(() => expect(api.setAutomationMonitorEnabled).toHaveBeenLastCalledWith(
+      "tmux-session:money-run-goal",
+      true
+    ));
+
+    fireEvent.click(await within(monitors).findByRole("button", { name: "运行监控 money-run goal" }));
+    await waitFor(() => expect(api.runAutomationMonitorNow).toHaveBeenCalledWith(
+      "tmux-session:money-run-goal"
+    ));
+    expect(await within(monitors).findByText("money-run-goal checked from the pet.")).toBeInTheDocument();
+
+    fireEvent.click(within(monitors).getByRole("button", { name: "删除监控 money-run goal" }));
+    await waitFor(() => expect(api.deleteAutomationMonitor).toHaveBeenCalledWith(
+      "tmux-session:money-run-goal"
+    ));
+    expect(await within(monitors).findByText("暂无已配置的监控。")).toBeInTheDocument();
   });
 
   it("shows a user-mode dashboard summary before advanced diagnostics", async () => {

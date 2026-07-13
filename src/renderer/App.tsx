@@ -3,7 +3,8 @@ import {
   ExternalLink,
   Play,
   RefreshCw,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Trash2
 } from "lucide-react";
 import {
   useCallback,
@@ -118,6 +119,8 @@ import {
 import type {
   AppPolicy,
   AppPolicySettings,
+  AutomationMonitorRuntime,
+  AutomationMonitorSnapshot,
   AssistantAgentMode,
   AssistantAgentSettingsResponse,
   BrowserContextSourceSnapshot,
@@ -222,6 +225,23 @@ interface PendingTaskControlRecoveryDispatch {
   revision: number;
 }
 
+const EMPTY_AUTOMATION_MONITOR_SNAPSHOT: AutomationMonitorSnapshot = {
+  schemaVersion: 1,
+  generatedAt: new Date(0).toISOString(),
+  activeCount: 0,
+  attentionCount: 0,
+  schedulerInactiveCount: 0,
+  scheduler: {
+    state: "inactive",
+    scope: "app-process",
+    owner: "skfiy",
+    activeTimerCount: 0,
+    mutatesSession: false,
+    reason: "Open skfiy to resume interval checks."
+  },
+  monitors: []
+};
+
 export default function App() {
   const api = useMemo(getDesktopApi, []);
   const [petAtlas, setPetAtlas] = useState<PetAtlas>(() => getConfiguredPetAtlas());
@@ -268,6 +288,12 @@ export default function App() {
     useState<AssistantAgentSettingsResponse>(DEFAULT_ASSISTANT_AGENT_SETTINGS_RESPONSE);
   const [plannerProviderSettings, setPlannerProviderSettings] =
     useState<PlannerProviderSettings>(DEFAULT_PLANNER_PROVIDER_SETTINGS);
+  const [automationMonitors, setAutomationMonitors] = useState<AutomationMonitorSnapshot>(
+    EMPTY_AUTOMATION_MONITOR_SNAPSHOT
+  );
+  const [automationMonitorsLoading, setAutomationMonitorsLoading] = useState(false);
+  const [automationMonitorBusyId, setAutomationMonitorBusyId] = useState<string | null>(null);
+  const [automationMonitorFeedback, setAutomationMonitorFeedback] = useState("");
   const [turnReplay, setTurnReplay] = useState<TurnReplay | null>(null);
   const [task, setTask] = useState<TaskView>(() => createInitialTaskView());
   const [petAttentionNotice, setPetAttentionNotice] = useState<PetAttentionNotice | null>(null);
@@ -687,6 +713,66 @@ export default function App() {
       // The in-app announcement remains available when native notifications are unavailable.
     });
   }, [api]);
+
+  useEffect(() => {
+    if (!advancedSettingsOpen) {
+      return;
+    }
+
+    let cancelled = false;
+    setAutomationMonitorsLoading(true);
+    setAutomationMonitorFeedback("");
+    void api.getAutomationMonitors().then((snapshot) => {
+      if (!cancelled) {
+        setAutomationMonitors(snapshot);
+      }
+    }).catch(() => {
+      if (!cancelled) {
+        setAutomationMonitorFeedback("无法读取 Automation monitors。");
+      }
+    }).finally(() => {
+      if (!cancelled) {
+        setAutomationMonitorsLoading(false);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [advancedSettingsOpen, api]);
+
+  async function runPetAutomationMonitorAction(
+    action: "run" | "toggle" | "delete",
+    monitor: AutomationMonitorRuntime
+  ) {
+    if (automationMonitorBusyId) {
+      return;
+    }
+
+    setAutomationMonitorBusyId(monitor.id);
+    setAutomationMonitorFeedback("");
+    try {
+      const snapshot = action === "run"
+        ? await api.runAutomationMonitorNow(monitor.id)
+        : action === "toggle"
+          ? await api.setAutomationMonitorEnabled(monitor.id, !monitor.enabled)
+          : await api.deleteAutomationMonitor(monitor.id);
+      setAutomationMonitors(snapshot);
+      setAutomationMonitorFeedback(
+        action === "run"
+          ? "监控检查完成。"
+          : action === "delete"
+            ? "监控已删除。"
+            : monitor.enabled
+              ? "监控已暂停。"
+              : "监控已恢复。"
+      );
+    } catch {
+      setAutomationMonitorFeedback("Automation monitor 操作失败，请重试。");
+    } finally {
+      setAutomationMonitorBusyId(null);
+    }
+  }
 
   petAttentionTaskControlRef.current = task.taskControl;
 
@@ -2413,6 +2499,13 @@ export default function App() {
                   </summary>
                   {advancedSettingsOpen ? (
                     <div className="advanced-panel-body">
+                    <AutomationMonitorPanel
+                      busyId={automationMonitorBusyId}
+                      feedback={automationMonitorFeedback}
+                      loading={automationMonitorsLoading}
+                      onAction={(action, monitor) => void runPetAutomationMonitorAction(action, monitor)}
+                      snapshot={automationMonitors}
+                    />
                     <div className="app-policy-panel" aria-label="Computer Use Planner">
                       <div className="app-policy-heading">
                         <strong>Computer Use Planner</strong>
@@ -2730,6 +2823,86 @@ export default function App() {
       />
     </main>
   );
+}
+
+function AutomationMonitorPanel({
+  busyId,
+  feedback,
+  loading,
+  onAction,
+  snapshot
+}: {
+  busyId: string | null;
+  feedback: string;
+  loading: boolean;
+  onAction: (action: "run" | "toggle" | "delete", monitor: AutomationMonitorRuntime) => void;
+  snapshot: AutomationMonitorSnapshot;
+}) {
+  return (
+    <section className="app-policy-panel automation-monitor-panel" aria-label="Automation monitors">
+      <div className="app-policy-heading">
+        <strong>Automation monitors</strong>
+        <span>{snapshot.activeCount} active · {snapshot.attentionCount} attention</span>
+      </div>
+      {loading ? (
+        <p className="automation-monitor-empty" role="status">正在读取监控…</p>
+      ) : snapshot.monitors.length > 0 ? (
+        <ul className="automation-monitor-list">
+          {snapshot.monitors.map((monitor) => {
+            const busy = busyId === monitor.id;
+            return (
+              <li key={monitor.id}>
+                <div className="automation-monitor-copy">
+                  <strong>{monitor.label}</strong>
+                  <span>{monitor.status} · {formatAutomationMonitorInterval(monitor.intervalMs)}</span>
+                  <p>{monitor.lastSummary ?? "等待首次只读检查。"}</p>
+                </div>
+                <div className="automation-monitor-actions">
+                  <button
+                    type="button"
+                    aria-label={`运行监控 ${monitor.label}`}
+                    disabled={Boolean(busyId) || !monitor.enabled}
+                    onClick={() => onAction("run", monitor)}
+                  >
+                    <RefreshCw size={12} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`${monitor.enabled ? "暂停" : "恢复"}监控 ${monitor.label}`}
+                    disabled={Boolean(busyId)}
+                    onClick={() => onAction("toggle", monitor)}
+                  >
+                    {monitor.enabled
+                      ? <CirclePause size={12} aria-hidden="true" />
+                      : <Play size={12} aria-hidden="true" />}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`删除监控 ${monitor.label}`}
+                    disabled={Boolean(busyId)}
+                    onClick={() => onAction("delete", monitor)}
+                  >
+                    <Trash2 size={12} aria-hidden="true" />
+                  </button>
+                </div>
+                {busy ? <span className="automation-monitor-busy" role="status">处理中…</span> : null}
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="automation-monitor-empty">暂无已配置的监控。</p>
+      )}
+      <p className="automation-monitor-feedback" aria-live="polite">{feedback}</p>
+    </section>
+  );
+}
+
+function formatAutomationMonitorInterval(intervalMs: number): string {
+  if (intervalMs % 60_000 === 0) {
+    return `every ${intervalMs / 60_000}m`;
+  }
+  return `every ${Math.round(intervalMs / 1_000)}s`;
 }
 
 function withNoComputerUseActionRan(message: string): string {
