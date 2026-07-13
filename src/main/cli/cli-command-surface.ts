@@ -23,6 +23,7 @@ export type {
 export type {
   ChromePolicySubcommand,
   ChromeSubcommand,
+  AutomationSubcommand,
   CliCommandInvocation,
   DashboardProbeSubcommand,
   McpTransport,
@@ -31,6 +32,9 @@ export type {
   PermissionSettingsTarget,
   SkinSubcommand
 } from "./cli-command-normalization.js";
+export type {
+  AutomationMonitorCommandService
+} from "../automation-monitor-command.js";
 export type {
   CliCommandDefinition,
   CliCommandSurface

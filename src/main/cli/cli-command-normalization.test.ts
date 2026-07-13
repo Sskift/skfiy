@@ -102,4 +102,84 @@ describe("CLI command normalization", () => {
     expect(normalizeChromePolicyHostForCli("https://Example.com/path")).toBe("example.com");
     expect(normalizeChromePolicyHostForCli("   ")).toBeUndefined();
   });
+
+  it("normalizes bounded automation lifecycle commands", () => {
+    expect(normalizeCliCommand(["automation", "list", "--json"])).toEqual({
+      ok: true,
+      invocation: {
+        kind: "automation",
+        path: "automation list",
+        subcommand: "list",
+        json: true,
+        options: {}
+      }
+    });
+    expect(normalizeCliCommand([
+      "automation",
+      "upsert-tmux",
+      "--session",
+      "money-run-goal",
+      "--label",
+      "money-run goal",
+      "--interval-ms",
+      "600000",
+      "--timeout-ms",
+      "12000",
+      "--disabled",
+      "--json"
+    ])).toEqual({
+      ok: true,
+      invocation: {
+        kind: "automation",
+        path: "automation upsert-tmux",
+        subcommand: "upsert-tmux",
+        json: true,
+        options: {
+          sessionName: "money-run-goal",
+          label: "money-run goal",
+          intervalMs: 600_000,
+          timeoutMs: 12_000,
+          enabled: false
+        }
+      }
+    });
+    for (const subcommand of ["run-now", "pause", "resume", "delete"] as const) {
+      expect(normalizeCliCommand([
+        "automation",
+        subcommand,
+        "tmux-session:money-run-goal",
+        "--json"
+      ])).toMatchObject({
+        ok: true,
+        invocation: {
+          kind: "automation",
+          path: `automation ${subcommand}`,
+          subcommand,
+          options: { monitorId: "tmux-session:money-run-goal" }
+        }
+      });
+    }
+  });
+
+  it("rejects unbounded or incomplete automation definitions", () => {
+    expect(normalizeCliCommand(["automation", "upsert-tmux"])).toMatchObject({
+      ok: false,
+      error: { code: "missing-automation-session" }
+    });
+    expect(normalizeCliCommand([
+      "automation",
+      "upsert-tmux",
+      "--session",
+      "money-run-goal",
+      "--timeout-ms",
+      "999999"
+    ])).toMatchObject({
+      ok: false,
+      error: { code: "invalid-automation-timeout" }
+    });
+    expect(normalizeCliCommand(["automation", "pause", "other-monitor"])).toMatchObject({
+      ok: false,
+      error: { code: "invalid-automation-monitor-id" }
+    });
+  });
 });

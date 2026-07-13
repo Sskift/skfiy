@@ -56,6 +56,11 @@ import {
   startSkfiyMcpServer,
   type SkfiyMcpServerStarter
 } from "./cli-mcp-command-runner.js";
+import {
+  createAutomationMonitorCommandService,
+  type AutomationMonitorCommandService
+} from "../automation-monitor-command.js";
+import { runAutomationMonitorCli } from "./cli-automation-command-runner.js";
 
 export interface SkfiyCliIo {
   write: (chunk: string) => unknown;
@@ -78,6 +83,7 @@ export interface RunSkfiyCliInput {
   dashboardServerStarter?: DashboardServerStarter;
   dashboardOpener?: DashboardOpener;
   permissionSettingsOpener?: PermissionSettingsOpener;
+  automationMonitorCommandService?: AutomationMonitorCommandService;
   keepDashboardAlive?: boolean;
   keepMcpServerAlive?: boolean;
   stdout: SkfiyCliIo;
@@ -101,6 +107,7 @@ export async function runSkfiyCli({
   dashboardServerStarter = startSkfiyDashboardServer,
   dashboardOpener = openDashboardUrl,
   permissionSettingsOpener = openPermissionSettingsUrl,
+  automationMonitorCommandService,
   keepDashboardAlive = true,
   keepMcpServerAlive = true,
   stdout,
@@ -196,6 +203,18 @@ export async function runSkfiyCli({
       invocation: result.invocation,
       generatedAt,
       homeDir: effectiveHomeDir,
+      stdout,
+      stderr
+    });
+  }
+
+  if (result.invocation.kind === "automation") {
+    return runAutomationMonitorCli({
+      invocation: result.invocation,
+      service: automationMonitorCommandService ?? createAutomationMonitorCommandService({
+        homeDir: effectiveHomeDir,
+        ...(generatedAt ? { generatedAt: () => generatedAt } : {})
+      }),
       stdout,
       stderr
     });

@@ -182,6 +182,21 @@ export function createCliOutputSkeleton(
     };
   }
 
+  if (invocation.kind === "automation") {
+    return {
+      schemaVersion: 1,
+      command: "automation monitor",
+      generatedAt,
+      action: invocation.subcommand,
+      result: "not-run",
+      plannedMutation: invocation.subcommand !== "list",
+      executesSystemMutation: false,
+      mutatesSession: false,
+      ...(invocation.options.monitorId ? { monitorId: invocation.options.monitorId } : {}),
+      automation: { state: "unknown" }
+    };
+  }
+
   if (invocation.kind === "mcp-serve") {
     return {
       schemaVersion: 1,

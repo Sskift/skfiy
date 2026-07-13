@@ -1,0 +1,140 @@
+import { describe, expect, it, vi } from "vitest";
+import { createTmuxSupervisionReport } from "./computer-use/tmux-supervisor";
+import { createAutomationMonitorCommandService } from "./automation-monitor-command";
+
+describe("automation monitor command service", () => {
+  it("shares one bounded lifecycle outcome model across list and local definition controls", async () => {
+    const io = createMemoryIo();
+    const service = createAutomationMonitorCommandService({
+      filePath: "/state/automation-monitors.json",
+      generatedAt: () => "2026-07-13T11:00:00.000Z",
+      io,
+      tmuxClient: { observeSession: vi.fn() }
+    });
+
+    await expect(service.execute({
+      action: "upsert-tmux",
+      sessionName: "money-run-goal",
+      label: "money-run goal",
+      intervalMs: 600_000,
+      timeoutMs: 12_000
+    }, "cli")).resolves.toMatchObject({
+      schemaVersion: 1,
+      command: "automation monitor",
+      source: "cli",
+      action: "upsert-tmux",
+      result: "configured",
+      plannedMutation: true,
+      executesSystemMutation: false,
+      mutatesSession: false,
+      monitorId: "tmux-session:money-run-goal",
+      monitor: {
+        enabled: true,
+        intervalMs: 600_000,
+        timeoutMs: 12_000,
+        preview: {
+          readWriteBehavior: "read-only",
+          mutatesSession: false
+        }
+      }
+    });
+
+    await expect(service.execute({ action: "list" }, "mcp")).resolves.toMatchObject({
+      source: "mcp",
+      action: "list",
+      result: "listed",
+      plannedMutation: false,
+      executesSystemMutation: false,
+      mutatesSession: false,
+      automation: {
+        activeCount: 1,
+        monitors: [{ id: "tmux-session:money-run-goal" }]
+      }
+    });
+
+    await expect(service.execute({
+      action: "set-enabled",
+      monitorId: "tmux-session:money-run-goal",
+      enabled: false
+    }, "cli")).resolves.toMatchObject({
+      result: "paused",
+      monitor: { enabled: false, status: "disabled" }
+    });
+    await expect(service.execute({
+      action: "set-enabled",
+      monitorId: "tmux-session:money-run-goal",
+      enabled: true
+    }, "cli")).resolves.toMatchObject({
+      result: "resumed",
+      monitor: { enabled: true, status: "idle" }
+    });
+    await expect(service.execute({
+      action: "delete",
+      monitorId: "tmux-session:money-run-goal"
+    }, "cli")).resolves.toMatchObject({
+      result: "deleted",
+      automation: { monitors: [] }
+    });
+  });
+
+  it("runs the supported read-only adapter and returns the same durable run timeline", async () => {
+    const observeSession = vi.fn(async (sessionName: string) => createTmuxSupervisionReport({
+      sessionName,
+      hasSession: true,
+      windowsOutput: "@4\t1\tzsh\t1\t1",
+      panesOutput: `${sessionName}\t@4\t1\tzsh\t%4\t0\t1\t0\tzsh\tworker`,
+      paneTails: { "%4": "Working" }
+    }));
+    const service = createAutomationMonitorCommandService({
+      filePath: "/state/automation-monitors.json",
+      generatedAt: () => "2026-07-13T11:00:00.000Z",
+      io: createMemoryIo(),
+      tmuxClient: { observeSession }
+    });
+    const configured = await service.execute({
+      action: "upsert-tmux",
+      sessionName: "money-run-goal",
+      intervalMs: 600_000,
+      timeoutMs: 12_000
+    }, "cli");
+
+    await expect(service.execute({
+      action: "run-now",
+      monitorId: configured.monitorId ?? ""
+    }, "cli")).resolves.toMatchObject({
+      action: "run-now",
+      result: "checked",
+      plannedMutation: true,
+      executesSystemMutation: false,
+      mutatesSession: false,
+      monitor: {
+        checkCount: 1,
+        runs: [
+          {
+            trigger: "manual",
+            status: "completed",
+            latestVerification: "money-run-goal has 1 window, 1 pane, and no obvious block markers."
+          }
+        ]
+      }
+    });
+    expect(observeSession).toHaveBeenCalledWith("money-run-goal");
+  });
+});
+
+function createMemoryIo() {
+  const files: Record<string, string> = {};
+  return {
+    files,
+    exists: (filePath: string) => Object.hasOwn(files, filePath),
+    mkdir: vi.fn(),
+    readFile: (filePath: string) => files[filePath] ?? "",
+    rename: (fromPath: string, toPath: string) => {
+      files[toPath] = files[fromPath] ?? "";
+      delete files[fromPath];
+    },
+    writeFile: (filePath: string, content: string) => {
+      files[filePath] = content;
+    }
+  };
+}

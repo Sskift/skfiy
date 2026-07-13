@@ -244,6 +244,54 @@ const COMMANDS: CliCommandDefinition[] = [
     outputShape: "pet-skin-import"
   },
   {
+    path: "automation list",
+    summary: "List local automation definitions and bounded run history.",
+    jsonOutput: true,
+    plannedMutation: false,
+    executesSystemMutation: false,
+    outputShape: "automation-monitor"
+  },
+  {
+    path: "automation upsert-tmux",
+    summary: "Create or update one supported read-only tmux automation monitor.",
+    jsonOutput: true,
+    plannedMutation: true,
+    executesSystemMutation: false,
+    outputShape: "automation-monitor"
+  },
+  {
+    path: "automation run-now <monitor-id>",
+    summary: "Run one supported read-only automation monitor now.",
+    jsonOutput: true,
+    plannedMutation: true,
+    executesSystemMutation: false,
+    outputShape: "automation-monitor"
+  },
+  {
+    path: "automation pause <monitor-id>",
+    summary: "Pause a local automation monitor and keep it inert after restart.",
+    jsonOutput: true,
+    plannedMutation: true,
+    executesSystemMutation: false,
+    outputShape: "automation-monitor"
+  },
+  {
+    path: "automation resume <monitor-id>",
+    summary: "Resume a local automation monitor without broadening permissions.",
+    jsonOutput: true,
+    plannedMutation: true,
+    executesSystemMutation: false,
+    outputShape: "automation-monitor"
+  },
+  {
+    path: "automation delete <monitor-id>",
+    summary: "Delete one local automation definition and its run history.",
+    jsonOutput: true,
+    plannedMutation: true,
+    executesSystemMutation: false,
+    outputShape: "automation-monitor"
+  },
+  {
     path: "mcp serve",
     summary: "Serve skfiy status and Computer Use tools over MCP stdio for Codex plugins.",
     jsonOutput: true,

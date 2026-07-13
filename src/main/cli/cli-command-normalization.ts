@@ -41,6 +41,13 @@ type ChromePageControlSubcommand = ChromeExtensionPageControlInput["action"];
 export type ChromePolicySubcommand = "show" | "set" | "reset";
 export type SkinSubcommand = "import";
 export type McpTransport = "stdio";
+export type AutomationSubcommand =
+  | "list"
+  | "upsert-tmux"
+  | "run-now"
+  | "pause"
+  | "resume"
+  | "delete";
 
 export interface NormalizeCliCommandOptions {
   rootDir?: string;
@@ -143,6 +150,20 @@ export type CliCommandInvocation =
         slug: string;
         displayName: string;
         licenseSource: string;
+      };
+    }
+  | {
+      kind: "automation";
+      path: `automation ${AutomationSubcommand}`;
+      subcommand: AutomationSubcommand;
+      json: boolean;
+      options: {
+        sessionName?: string;
+        label?: string;
+        intervalMs?: number;
+        timeoutMs?: number;
+        enabled?: boolean;
+        monitorId?: string;
       };
     }
   | {
@@ -468,6 +489,93 @@ export function normalizeCliCommand(
     });
   }
 
+  if (command === "automation") {
+    const subcommand = argv[1];
+    if (!isAutomationSubcommand(subcommand)) {
+      return error(
+        "unknown-automation-subcommand",
+        `Unknown automation subcommand: ${subcommand ?? ""}`
+      );
+    }
+
+    if (subcommand === "list") {
+      return ok({
+        kind: "automation",
+        path: "automation list",
+        subcommand,
+        json: argv.includes("--json"),
+        options: {}
+      });
+    }
+
+    if (subcommand === "upsert-tmux") {
+      const sessionName = readOptionValue(argv, "--session");
+      if (!sessionName || sessionName.startsWith("--")) {
+        return error(
+          "missing-automation-session",
+          "Automation upsert-tmux requires --session <tmux-session>."
+        );
+      }
+      if (!isAutomationSessionName(sessionName)) {
+        return error(
+          "invalid-automation-session",
+          "Automation tmux session must use letters, numbers, dot, underscore, colon, or hyphen."
+        );
+      }
+
+      const label = readOptionValue(argv, "--label");
+      if (label !== undefined && (label.trim().length === 0 || label.length > 160)) {
+        return error(
+          "invalid-automation-label",
+          "Automation label must contain 1 to 160 characters."
+        );
+      }
+      const intervalMs = readBoundedIntegerOption(argv, "--interval-ms", 300_000, 30_000);
+      if (intervalMs === undefined) {
+        return error(
+          "invalid-automation-interval",
+          "Automation interval must be an integer of at least 30000ms."
+        );
+      }
+      const timeoutMs = readBoundedIntegerOption(argv, "--timeout-ms", 30_000, 1_000, 300_000);
+      if (timeoutMs === undefined) {
+        return error(
+          "invalid-automation-timeout",
+          "Automation timeout must be an integer between 1000ms and 300000ms."
+        );
+      }
+
+      return ok({
+        kind: "automation",
+        path: "automation upsert-tmux",
+        subcommand,
+        json: argv.includes("--json"),
+        options: {
+          sessionName,
+          ...(label !== undefined ? { label } : {}),
+          intervalMs,
+          timeoutMs,
+          enabled: !argv.includes("--disabled")
+        }
+      });
+    }
+
+    const monitorId = argv[2];
+    if (!monitorId || !isAutomationMonitorId(monitorId)) {
+      return error(
+        "invalid-automation-monitor-id",
+        `Automation ${subcommand} requires a tmux-session:<name> monitor id.`
+      );
+    }
+    return ok({
+      kind: "automation",
+      path: `automation ${subcommand}`,
+      subcommand,
+      json: argv.includes("--json"),
+      options: { monitorId }
+    });
+  }
+
   if (command === "mcp") {
     const subcommand = argv[1];
 
@@ -593,6 +701,24 @@ function isSkinSubcommand(value: string | undefined): value is SkinSubcommand {
   return value === "import";
 }
 
+function isAutomationSubcommand(value: string | undefined): value is AutomationSubcommand {
+  return value === "list"
+    || value === "upsert-tmux"
+    || value === "run-now"
+    || value === "pause"
+    || value === "resume"
+    || value === "delete";
+}
+
+function isAutomationSessionName(value: string): boolean {
+  return /^[A-Za-z0-9_.:-]+$/u.test(value);
+}
+
+function isAutomationMonitorId(value: string): boolean {
+  return value.startsWith("tmux-session:")
+    && isAutomationSessionName(value.slice("tmux-session:".length));
+}
+
 function normalizeChromePolicySetAction(value: string | undefined): ChromeHostPolicyAction | undefined {
   if (value === "always-allow" || value === "always_allow") {
     return "always_allow";
@@ -641,6 +767,20 @@ function readOptionalNumberOption(argv: string[], name: string): number | undefi
   }
 
   return readNumberOption(argv, name, 0);
+}
+
+function readBoundedIntegerOption(
+  argv: string[],
+  name: string,
+  fallback: number,
+  minimum: number,
+  maximum = Number.MAX_SAFE_INTEGER
+): number | undefined {
+  const raw = readOptionValue(argv, name);
+  const value = raw === undefined ? fallback : Number(raw);
+  return Number.isSafeInteger(value) && value >= minimum && value <= maximum
+    ? value
+    : undefined;
 }
 
 function resolveOptionPath(
