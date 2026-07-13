@@ -160,6 +160,11 @@ export function readComputerUseTaskSideEffectState(
         return event.finderExecutionReport.counts.completed > 0 ? "occurred" : "none";
       }
       return "occurred";
+    case "cancelled":
+      if (event.finderExecutionReport.counts.completed > 0) return "occurred";
+      return event.finderExecutionReport.failedItems.some(
+        (item) => item.failureCode === "cleanup_incomplete"
+      ) ? "occurred" : undefined;
     default:
       return undefined;
   }

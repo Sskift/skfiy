@@ -60,7 +60,7 @@ type FinderObservationOutcome =
   | { ok: true; appState?: DesktopAppState; selection?: FinderSelectionResult }
   | { ok: false };
 
-type FinderStepOutcome = { ok: true } | { ok: false };
+type FinderStepOutcome = { ok: true } | { ok: false; cancellationFinalized?: boolean };
 
 interface FinderFileIdentity {
   device: number;
@@ -126,6 +126,12 @@ export type FinderTaskEvent =
       command: string;
       summary: string;
       finderExecutionReport: FinderExecutionReport;
+    }
+  | {
+      type: "cancelled";
+      command: string;
+      summary: string;
+      finderExecutionReport: FinderExecutionReport;
     };
 
 export interface FinderTaskOptions {
@@ -135,6 +141,7 @@ export interface FinderTaskOptions {
   executionPlan?: FinderExecutionPlanBinding;
   desktopClient?: FinderDesktopClient;
   fileClient?: FinderFileClient;
+  onExecutionReport?: (report: FinderExecutionReport) => void;
   createScreenshotPath?: (stage: "before") => string;
   signal?: AbortSignal;
 }
@@ -337,7 +344,9 @@ export async function* runFinderOrganizationTask(
     };
     return;
   }
-  const executionLedger = createFinderExecutionLedger(executionPlan);
+  const executionLedger = createFinderExecutionLedger(executionPlan, {
+    onChanged: options.onExecutionReport
+  });
 
   const preview = createFinderPlanPreviewFromExecutionPlan(executionPlan);
 
@@ -415,9 +424,15 @@ export async function* runFinderOrganizationTask(
 
     observation = yield* observeFinder(options, executionLedger);
     if (!observation.ok) {
+      if (options.signal?.aborted) {
+        yield finalizeFinderCancellation(readFinderPublicCommand(parsed.target), executionLedger);
+      }
       return;
     }
-    if (options.signal?.aborted) return;
+    if (options.signal?.aborted) {
+      yield finalizeFinderCancellation(readFinderPublicCommand(parsed.target), executionLedger);
+      return;
+    }
   }
 
   if (parsed.target.kind === "drag_probe") {
@@ -427,7 +442,12 @@ export async function* runFinderOrganizationTask(
       observation,
       executionLedger
     );
-    if (!dragProbe.ok) return;
+    if (!dragProbe.ok) {
+      if (options.signal?.aborted && !dragProbe.cancellationFinalized) {
+        yield finalizeFinderCancellation(readFinderPublicCommand(parsed.target), executionLedger);
+      }
+      return;
+    }
   }
 
   const handledFolders = new Set<string>();
@@ -454,6 +474,9 @@ export async function* runFinderOrganizationTask(
       executionPlan
     );
     if (!itemDragDrop.ok) {
+      if (options.signal?.aborted && !itemDragDrop.cancellationFinalized) {
+        yield finalizeFinderCancellation(readFinderPublicCommand(parsed.target), executionLedger);
+      }
       return;
     }
     for (const folderPath of itemDragDrop.handledFolderPaths) {
@@ -463,7 +486,10 @@ export async function* runFinderOrganizationTask(
   }
 
   for (const operation of executionPlan.operations) {
-    if (options.signal?.aborted) return;
+    if (options.signal?.aborted) {
+      yield finalizeFinderCancellation(readFinderPublicCommand(parsed.target), executionLedger);
+      return;
+    }
     if (operation.type === "create_folder") {
       if (handledFolders.has(path.resolve(operation.path))) {
         continue;
@@ -543,11 +569,36 @@ export async function* runFinderOrganizationTask(
     };
   }
 
+  if (options.signal?.aborted) {
+    yield finalizeFinderCancellation(readFinderPublicCommand(parsed.target), executionLedger);
+    return;
+  }
+
   yield {
     type: "completed",
     command: readFinderPublicCommand(parsed.target),
     summary: "Finder test folder organized.",
     finderExecutionReport: executionLedger.read()
+  };
+}
+
+function finalizeFinderCancellation(
+  command: string,
+  executionLedger: FinderExecutionLedger
+): Extract<FinderTaskEvent, { type: "cancelled" }> {
+  executionLedger.cancelNextPending();
+  return createFinderCancellationEvent(command, executionLedger.read());
+}
+
+function createFinderCancellationEvent(
+  command: string,
+  finderExecutionReport: FinderExecutionReport
+): Extract<FinderTaskEvent, { type: "cancelled" }> {
+  return {
+    type: "cancelled",
+    command,
+    summary: "Finder task stopped after current file operations and cleanup were finalized.",
+    finderExecutionReport
   };
 }
 
@@ -1073,7 +1124,8 @@ async function* performFinderItemDragDrop(
   executionPlan: FinderExecutionPlanBinding
 ): AsyncGenerator<
   FinderTaskEvent,
-  { ok: true; skippedMoveFrom: string; handledFolderPaths: string[] } | { ok: false }
+  | { ok: true; skippedMoveFrom: string; handledFolderPaths: string[] }
+  | { ok: false; cancellationFinalized?: boolean }
 > {
   const move = findFinderItemDragDropMove(rootPath, operations);
   const ownedFolders: string[] = [];
@@ -1139,7 +1191,13 @@ async function* performFinderItemDragDrop(
     return { ok: false };
   }
 
-  if (options.signal?.aborted) return { ok: false };
+  if (options.signal?.aborted) {
+    yield createFinderCancellationEvent(
+      FINDER_ITEM_DRAG_DROP_COMMAND,
+      readFailureReport("cancelled")
+    );
+    return { ok: false, cancellationFinalized: true };
+  }
 
   const sourceIdentity = await readFinderFileIdentity(move.from);
   if (!sourceIdentity.ok) {
@@ -1198,7 +1256,13 @@ async function* performFinderItemDragDrop(
     return { ok: false };
   }
 
-  if (options.signal?.aborted) return { ok: false };
+  if (options.signal?.aborted) {
+    yield createFinderCancellationEvent(
+      FINDER_ITEM_DRAG_DROP_COMMAND,
+      readFailureReport("cancelled")
+    );
+    return { ok: false, cancellationFinalized: true };
+  }
 
   const destination = await inspectFinderPath(move.to);
   if (destination.kind !== "missing") {
@@ -1282,8 +1346,12 @@ async function* performFinderItemDragDrop(
   }
 
   if (options.signal?.aborted) {
-    await cleanupOwnedEmptyFolders(ownedFolders);
-    return { ok: false };
+    const cleanup = await cleanupOwnedEmptyFolders(ownedFolders);
+    yield createFinderCancellationEvent(
+      FINDER_ITEM_DRAG_DROP_COMMAND,
+      readFailureReport("cancelled", cleanup)
+    );
+    return { ok: false, cancellationFinalized: true };
   }
 
   let layout: FinderItemLayoutResult;
@@ -1316,8 +1384,12 @@ async function* performFinderItemDragDrop(
   }
 
   if (options.signal?.aborted) {
-    await cleanupOwnedEmptyFolders(ownedFolders);
-    return { ok: false };
+    const cleanup = await cleanupOwnedEmptyFolders(ownedFolders);
+    yield createFinderCancellationEvent(
+      FINDER_ITEM_DRAG_DROP_COMMAND,
+      readFailureReport("cancelled", cleanup)
+    );
+    return { ok: false, cancellationFinalized: true };
   }
 
   const focus = await verifyFinderDragFocus(options.desktopClient, rootPath);
@@ -1333,8 +1405,12 @@ async function* performFinderItemDragDrop(
   }
 
   if (options.signal?.aborted) {
-    await cleanupOwnedEmptyFolders(ownedFolders);
-    return { ok: false };
+    const cleanup = await cleanupOwnedEmptyFolders(ownedFolders);
+    yield createFinderCancellationEvent(
+      FINDER_ITEM_DRAG_DROP_COMMAND,
+      readFailureReport("cancelled", cleanup)
+    );
+    return { ok: false, cancellationFinalized: true };
   }
 
   const dragResult = await executeFinderAction(options.desktopClient, layoutAction.action);

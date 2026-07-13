@@ -23,14 +23,20 @@ interface LedgerEntry {
 }
 
 export interface FinderExecutionLedger {
+  cancelNextPending(): boolean;
   complete(operationId: string): void;
   fail(operationId: string, failureCode: FinderExecutionFailureCode): void;
   read(): FinderExecutionReport;
   skip(operationId: string): void;
 }
 
+export interface FinderExecutionLedgerOptions {
+  onChanged?: (report: FinderExecutionReport) => void;
+}
+
 export function createFinderExecutionLedger(
-  binding: FinderExecutionPlanBinding
+  binding: FinderExecutionPlanBinding,
+  options: FinderExecutionLedgerOptions = {}
 ): FinderExecutionLedger {
   const operationIds = binding.operations.map((operation) => operation.operationId);
   if (new Set(operationIds).size !== operationIds.length) {
@@ -44,6 +50,7 @@ export function createFinderExecutionLedger(
     state: "pending"
   }));
   const byId = new Map(entries.map((entry) => [entry.operation.operationId, entry]));
+  const publish = () => options.onChanged?.(createReport(binding.rootPath, entries));
 
   const requirePending = (operationId: string): LedgerEntry => {
     const entry = byId.get(operationId);
@@ -53,22 +60,35 @@ export function createFinderExecutionLedger(
     return entry;
   };
 
-  return {
+  const ledger: FinderExecutionLedger = {
+    cancelNextPending() {
+      const entry = entries.find((candidate) => candidate.state === "pending");
+      if (!entry) return false;
+      entry.state = "failed";
+      entry.failureCode = "cancelled";
+      publish();
+      return true;
+    },
     complete(operationId) {
       requirePending(operationId).state = "completed";
+      publish();
     },
     fail(operationId, failureCode) {
       const entry = requirePending(operationId);
       entry.state = "failed";
       entry.failureCode = failureCode;
+      publish();
     },
     skip(operationId) {
       requirePending(operationId).state = "skipped";
+      publish();
     },
     read() {
       return createReport(binding.rootPath, entries);
     }
   };
+  publish();
+  return ledger;
 }
 
 function createReport(rootPath: string, entries: readonly LedgerEntry[]): FinderExecutionReport {

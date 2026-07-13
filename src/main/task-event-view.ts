@@ -221,6 +221,13 @@ export function createTaskEvent(event: ComputerUseTaskEvent, mode: ManualMode): 
           : {}),
         ...("report" in event ? { tmuxSupervisionReport: event.report } : {})
       };
+    case "cancelled":
+      return {
+        status: "cancelled",
+        message: event.summary,
+        command: event.command,
+        finderExecutionReport: event.finderExecutionReport
+      };
   }
 
   return {

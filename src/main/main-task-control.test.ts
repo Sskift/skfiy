@@ -480,6 +480,31 @@ describe("main Task Control projection", () => {
     });
   });
 
+  it("keeps a pre-dispatched Finder side effect possible when Stop finalizes with no mutation", () => {
+    const finderPlan = createPlan({ route: "finder" });
+    const cancellation = {
+      type: "cancelled" as const,
+      command: "Finder organization plan",
+      summary: "Finder task stopped.",
+      finderExecutionReport: {
+        schemaVersion: 1 as const,
+        outcome: "failed" as const,
+        counts: { planned: 1, completed: 0, failed: 1, skipped: 0, notRun: 0 },
+        completedItems: [],
+        failedItems: [{
+          operationId: "finder-op-0001",
+          kind: "move_file" as const,
+          sourceRelativePath: "photo.png",
+          destinationRelativePath: "Images/photo.png",
+          failureCode: "cancelled" as const
+        }],
+        omittedItems: { completed: 0, failed: 0 }
+      }
+    };
+
+    expect(readComputerUseTaskSideEffectState(cancellation, finderPlan)).toBeUndefined();
+  });
+
   it("maps native adapter failures to stable recovery stages", () => {
     expect(readComputerUseTaskFailureStage({
       type: "verification_failed",

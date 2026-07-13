@@ -82,4 +82,30 @@ describe("Finder execution ledger", () => {
       "Finder execution ledger requires unique operation ids."
     );
   });
+
+  it("publishes initial and changed snapshots and binds cancellation to one pending operation", () => {
+    const binding = createFinderExecutionPlanBinding("/tmp/fixture", "absolute_path", [
+      { type: "create_folder", path: "/tmp/fixture/Images" },
+      {
+        type: "move_file",
+        from: "/tmp/fixture/photo.png",
+        to: "/tmp/fixture/Images/photo.png"
+      }
+    ]);
+    const snapshots: ReturnType<ReturnType<typeof createFinderExecutionLedger>["read"]>[] = [];
+    const ledger = createFinderExecutionLedger(binding, {
+      onChanged: (report) => snapshots.push(report)
+    });
+
+    ledger.complete("finder-op-0001");
+    expect(ledger.cancelNextPending()).toBe(true);
+    expect(ledger.cancelNextPending()).toBe(false);
+
+    expect(snapshots).toHaveLength(3);
+    expect(snapshots.at(-1)).toMatchObject({
+      outcome: "partial",
+      counts: { planned: 2, completed: 1, failed: 1, skipped: 0, notRun: 0 },
+      failedItems: [{ operationId: "finder-op-0002", failureCode: "cancelled" }]
+    });
+  });
 });

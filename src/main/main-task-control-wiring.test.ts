@@ -41,6 +41,37 @@ describe("Task Control main-process wiring", () => {
       .toBeLessThan(stop.indexOf('if (stopTask.delivery === "turn-replay"'));
   });
 
+  it("defers an in-flight Finder Stop until the atomic operation ledger is finalized", () => {
+    const source = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
+    const continuation = sliceSource(
+      source,
+      "async function continueComputerUseTask({",
+      "async function runTmuxSupervisionCommandTask("
+    );
+    const stop = sliceSource(
+      source,
+      'ipcMain.handle("skfiy:stop-task"',
+      'ipcMain.handle("skfiy:get-permissions"'
+    );
+
+    expect(stop).toContain("shouldDeferFinderStopFinalization({");
+    expect(stop).toContain("pendingFinderStopFinalizationTaskId = currentTaskId");
+    expect(stop).toContain("activeTaskController?.abort(");
+    expect(stop.indexOf("if (deferFinderFinalization"))
+      .toBeLessThan(stop.indexOf("cancelActiveComputerUseToolCall(stopTask.cancellationReason)"));
+    expect(continuation).toContain("onExecutionReport:");
+    expect(continuation).toContain("finalizePendingFinderStop({");
+    const finder = sliceSource(
+      continuation,
+      'if (route.kind === "finder") {',
+      'if (route.kind === "chrome") {'
+    );
+    expect(finder).toContain("if (taskId !== currentTaskId)");
+    expect(finder).not.toContain(
+      "if (controller.signal.aborted || taskId !== currentTaskId)"
+    );
+  });
+
   it("binds an external Ghostty planner result before any plan approval or execution", () => {
     const source = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
     const binder = sliceSource(

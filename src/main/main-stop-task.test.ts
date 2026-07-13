@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { createPendingApproval } from "./main-pending-approval";
 import {
+  createFinalizedFinderStopDecision,
   createStopTaskEventDecision,
+  shouldDeferFinderStopFinalization,
   STOP_TASK_MESSAGE
 } from "./main-stop-task";
 import { CHROME_BUNDLE_ID, FINDER_BUNDLE_ID } from "./task-routing";
@@ -101,5 +103,68 @@ describe("main stop task helper", () => {
         }
       }
     });
+  });
+
+  it("defers an executing Finder stop until exact file results are finalized", () => {
+    const activeRoute = { kind: "finder", bundleId: FINDER_BUNDLE_ID } as const;
+
+    expect(shouldDeferFinderStopFinalization({
+      activeRoute,
+      hasActiveTaskController: true,
+      taskControl: {
+        phase: "executing",
+        sideEffectState: "possible"
+      }
+    })).toBe(true);
+    expect(shouldDeferFinderStopFinalization({
+      activeRoute,
+      hasActiveTaskController: true,
+      taskControl: {
+        phase: "approval",
+        sideEffectState: "none"
+      }
+    })).toBe(false);
+  });
+
+  it("creates one detailed cancelled terminal result from the finalized Finder ledger", () => {
+    const report = {
+      schemaVersion: 1 as const,
+      outcome: "partial" as const,
+      counts: { planned: 3, completed: 1, failed: 1, skipped: 0, notRun: 1 },
+      completedItems: [{
+        operationId: "finder-op-0001",
+        kind: "create_folder" as const,
+        destinationRelativePath: "Images"
+      }],
+      failedItems: [{
+        operationId: "finder-op-0002",
+        kind: "move_file" as const,
+        sourceRelativePath: "photo.png",
+        destinationRelativePath: "Images/photo.png",
+        failureCode: "cancelled" as const
+      }],
+      omittedItems: { completed: 0, failed: 0 }
+    };
+
+    const decision = createFinalizedFinderStopDecision({
+      report,
+      route: { kind: "finder", bundleId: FINDER_BUNDLE_ID }
+    });
+
+    expect(decision).toMatchObject({
+      sideEffectState: "occurred",
+      event: {
+        status: "cancelled",
+        route: "finder",
+        finderExecutionReport: report
+      },
+      toolResult: {
+        status: "cancelled",
+        finderExecutionReport: report
+      }
+    });
+    expect(decision.event.message).toContain(
+      "1 completed, 1 failed, 0 skipped, 1 not run"
+    );
   });
 });

@@ -317,9 +317,10 @@ Status: in progress. No-prompt live Automation readiness, exact read-only plan
 preparation, exact approval preview and recheck, approval-bound collision
 choices, full source/destination identity checks, drag safety, bounded partial
 result reporting, post-operation verification, and an identity-bound atomic
-no-replace move primitive are implemented. Broader file-operation coverage,
-cleanup- and cancellation-result finalization, and packaged Finder acceptance
-remain.
+no-replace move primitive are implemented. Stop now finalizes the current
+atomic operation, owned-folder cleanup, and an exact cancelled partial-result
+report before closing the route. Broader file-operation coverage and packaged
+Finder acceptance remain.
 
 Features:
 
@@ -640,9 +641,9 @@ Unless a product blocker changes priority, execute feature cuts in this order:
    unified approval, stop, completion, and replay states.
 5. **In progress; exact preview/recheck, approval-bound collision policy,
    identity verification, drag safety, and bounded partial-result reporting
-   plus atomic no-replace moves complete; broader operations,
-   cleanup/cancellation finalization, and packaged acceptance pending:** Finder
-   workflow completion.
+   plus atomic no-replace moves and cleanup/cancellation finalization complete;
+   broader operations and packaged acceptance pending:** Finder workflow
+   completion.
 6. Browser multi-step action recovery and sensitive-submit confirmation.
 7. Memory control center for inspect, approve, edit, forget, export, and reset.
 8. Automation definition and monitor lifecycle controls in pet and Dashboard.

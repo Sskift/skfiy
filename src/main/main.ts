@@ -18,6 +18,7 @@ import {
   createTurnReplayStore,
   type TurnReplay
 } from "./computer-use/turn-replay-store.js";
+import { createFinderExecutionLedger } from "./computer-use/finder-execution-ledger.js";
 import {
   createAppPolicyBoundComputerUsePlanPreview,
   createComputerUsePlanPreview,
@@ -240,7 +241,11 @@ import {
 import { runClaimedTaskApprovalContinuation } from "./main-task-approval-resolution.js";
 import { createTaskControlStore } from "./task-control-store.js";
 import { createTaskRecoveryRegistry } from "./task-recovery-registry.js";
-import { createStopTaskEventDecision } from "./main-stop-task.js";
+import {
+  createFinalizedFinderStopDecision,
+  createStopTaskEventDecision,
+  shouldDeferFinderStopFinalization
+} from "./main-stop-task.js";
 import { createSmokeAssistantAgentTaskTurn } from "./main-smoke-assistant-turn.js";
 import {
   readTurnReplayTaskEvent,
@@ -256,6 +261,7 @@ import type {
   TaskControlSideEffectState,
   TaskControlSnapshot
 } from "../shared/task-control.js";
+import type { FinderExecutionReport } from "../shared/finder-execution-report.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -392,6 +398,7 @@ const createScreenshotPath = createScreenshotPathFactory({
   readTempDir: () => os.tmpdir()
 });
 let activeTaskController: AbortController | null = null;
+let pendingFinderStopFinalizationTaskId: number | null = null;
 let activeComputerUseToolIdentity: AssistantComputerUseToolIdentity | null = null;
 let activeComputerUseRoute: ComputerUseCommandRoute | null = null;
 let activeConversationTurn: (ConversationTurnReference & { toolCallId?: string }) | null = null;
@@ -682,6 +689,7 @@ function stopActiveConversationTurn(window: BrowserWindow | null, reason: string
 }
 
 function clearPendingComputerUseTask(): void {
+  pendingFinderStopFinalizationTaskId = null;
   const nextState = createClearedPendingComputerUseTaskState({
     currentTaskId,
     pendingApproval
@@ -693,6 +701,7 @@ function clearPendingComputerUseTask(): void {
 }
 
 function clearActiveComputerUseTask(): void {
+  pendingFinderStopFinalizationTaskId = null;
   if (activeComputerUseToolIdentity) {
     chromeTurnHostGrantStore.clear(activeComputerUseToolIdentity);
   }
@@ -711,6 +720,7 @@ function clearActiveComputerUseTask(): void {
 }
 
 function startComputerUseTaskEpoch() {
+  pendingFinderStopFinalizationTaskId = null;
   const nextState = createStartedComputerUseTaskState({
     currentTaskId,
     pendingApproval,
@@ -725,6 +735,50 @@ function startComputerUseTaskEpoch() {
   activeTaskController = controller;
 
   return { controller, taskId: nextState.taskId };
+}
+
+function finalizePendingFinderStop({
+  report,
+  route,
+  taskId,
+  toolIdentity,
+  window
+}: {
+  report: FinderExecutionReport;
+  route: Extract<ComputerUseCommandRoute, { kind: "finder" }>;
+  taskId: number;
+  toolIdentity: AssistantComputerUseToolIdentity;
+  window: BrowserWindow | null;
+}): boolean {
+  if (
+    pendingFinderStopFinalizationTaskId !== taskId
+    || currentTaskId !== taskId
+  ) {
+    return false;
+  }
+  const taskControl = taskControlStore.read();
+  const executionId = createTaskControlExecutionId(toolIdentity);
+  if (
+    !taskControl
+    || taskControl.executionId !== executionId
+    || taskControl.phase === "terminal"
+  ) {
+    pendingFinderStopFinalizationTaskId = null;
+    return false;
+  }
+
+  pendingFinderStopFinalizationTaskId = null;
+  const decision = createFinalizedFinderStopDecision({ report, route });
+  try {
+    completeComputerUseToolCall(toolIdentity, decision.toolResult);
+  } catch {
+    // The detailed Task Control result remains authoritative if the tool projection is unavailable.
+  }
+  emitTaskControlTurnReplayTaskEvent(window, decision.event, {
+    executionId,
+    ...(decision.sideEffectState === "occurred" ? { sideEffectState: "occurred" } : {})
+  });
+  return true;
 }
 
 function resolveHelperPath(): string {
@@ -1756,6 +1810,9 @@ async function continueComputerUseTask({
 
   markConversationDispatching();
   const { controller, taskId } = startComputerUseTaskEpoch();
+  let latestFinderExecutionReport = route.kind === "finder" && preparedFinderExecutionPlan
+    ? createFinderExecutionLedger(preparedFinderExecutionPlan).read()
+    : undefined;
 
   try {
     if (route.kind === "finder") {
@@ -1771,10 +1828,31 @@ async function continueComputerUseTask({
         desktopClient,
         fileClient,
         createScreenshotPath: () => createScreenshotPath("finder-before"),
-        signal: controller.signal
+        signal: controller.signal,
+        onExecutionReport: (report) => {
+          latestFinderExecutionReport = report;
+        }
       })) {
-        if (controller.signal.aborted || taskId !== currentTaskId) {
+        if (taskId !== currentTaskId) {
           return;
+        }
+        if (controller.signal.aborted) {
+          if (
+            taskEvent.type === "cancelled"
+            && pendingFinderStopFinalizationTaskId === taskId
+          ) {
+            turnReplayStore.recordComputerUseEvent(taskEvent);
+            if (finalizePendingFinderStop({
+              report: taskEvent.finderExecutionReport,
+              route,
+              taskId,
+              toolIdentity,
+              window
+            })) {
+              return;
+            }
+          }
+          continue;
         }
 
         turnReplayStore.recordComputerUseEvent(taskEvent);
@@ -1791,6 +1869,18 @@ async function continueComputerUseTask({
         if (terminal) {
           return;
         }
+      }
+      if (
+        controller.signal.aborted
+        && latestFinderExecutionReport
+      ) {
+        finalizePendingFinderStop({
+          report: latestFinderExecutionReport,
+          route,
+          taskId,
+          toolIdentity,
+          window
+        });
       }
       return;
     }
@@ -1858,6 +1948,19 @@ async function continueComputerUseTask({
     }
   } catch (error) {
     if (controller.signal.aborted || taskId !== currentTaskId) {
+      if (
+        route.kind === "finder"
+        && taskId === currentTaskId
+        && latestFinderExecutionReport
+      ) {
+        finalizePendingFinderStop({
+          report: latestFinderExecutionReport,
+          route,
+          taskId,
+          toolIdentity,
+          window
+        });
+      }
       return;
     }
 
@@ -2392,6 +2495,13 @@ ipcMain.handle("skfiy:take-screenshot", async (event) => {
 ipcMain.handle("skfiy:stop-task", async (event) => {
   const window = BrowserWindow.fromWebContents(event.sender);
   const taskControl = taskControlStore.read();
+  if (
+    pendingFinderStopFinalizationTaskId === currentTaskId
+    && taskControl
+    && taskControl.phase !== "terminal"
+  ) {
+    return taskControl;
+  }
   const hasLiveProviderTurn = activeAssistantTurnController !== null
     || conversationRetryInProgress
     || activeConversationTurn !== null;
@@ -2405,10 +2515,28 @@ ipcMain.handle("skfiy:stop-task", async (event) => {
     pendingApproval,
     ...(activeTaskControl ? { message: createTaskControlStopMessage(activeTaskControl) } : {})
   });
+  const deferFinderFinalization = shouldDeferFinderStopFinalization({
+    activeRoute: activeComputerUseRoute,
+    hasActiveTaskController: activeTaskController !== null,
+    taskControl: activeTaskControl
+  });
   activeAssistantTurnController?.abort(new Error(stopTask.cancellationReason));
   activeAssistantTurnController = null;
-  stopActiveConversationTurn(window, stopTask.cancellationReason);
+
+  if (deferFinderFinalization && stopTask.route?.kind === "finder" && activeTaskControl) {
+    pendingFinderStopFinalizationTaskId = currentTaskId;
+    activeTaskController?.abort(new Error(stopTask.cancellationReason));
+    return emitTaskControlTurnReplayTaskEvent(window, withRouteTaskEventMetadata({
+      status: "verifying",
+      message: "Stop requested. Finalizing the current Finder file operation and cleanup results."
+    }, stopTask.route), {
+      executionId: activeTaskControl.executionId,
+      sideEffectState: activeTaskControl.sideEffectState
+    });
+  }
+
   cancelActiveComputerUseToolCall(stopTask.cancellationReason);
+  stopActiveConversationTurn(window, stopTask.cancellationReason);
   clearActiveComputerUseTask();
 
   if (activeTaskControl) {

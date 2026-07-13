@@ -17,6 +17,7 @@ import type {
   DesktopSessionStatus,
   FinderItemLayoutResult
 } from "../computer-use/types";
+import type { FinderExecutionReport } from "../../shared/finder-execution-report";
 
 async function collectEvents(task: AsyncGenerator<{ type: string }>) {
   const events: Array<Record<string, unknown>> = [];
@@ -425,6 +426,54 @@ describe("runFinderOrganizationTask", () => {
         reason: "Finder file operations are unavailable because the atomic file helper is not configured."
       });
       expect(await readdir(rootPath)).toEqual(["notes.pdf", "photo.png", "script.ts"]);
+    } finally {
+      await rm(rootPath, { recursive: true, force: true });
+    }
+  });
+
+  it("finalizes a stop requested while an atomic move is in flight with exact partial results", async () => {
+    const rootPath = await createFixture();
+    const controller = new AbortController();
+    const reports: FinderExecutionReport[] = [];
+    const fileClient: FinderFileClient = {
+      atomicMoveFileNoReplace: async (request) => {
+        const result = await testFinderFileClient.atomicMoveFileNoReplace(request);
+        controller.abort(new Error("User requested Stop."));
+        return result;
+      }
+    };
+
+    try {
+      const events = await collectEvents(
+        runFinderOrganizationTaskInternal(`整理 Finder 测试文件夹 ${rootPath}`, {
+          approved: true,
+          fileClient,
+          onExecutionReport: (report) => reports.push(report),
+          signal: controller.signal
+        })
+      );
+
+      expect(events.at(-1)).toMatchObject({
+        type: "cancelled",
+        finderExecutionReport: {
+          outcome: "partial",
+          counts: {
+            completed: 2,
+            failed: 1,
+            notRun: 3
+          },
+          failedItems: [{ failureCode: "cancelled" }]
+        }
+      });
+      expect(reports.at(-1)).toEqual(events.at(-1)?.finderExecutionReport);
+      await expect(readFile(path.join(rootPath, "Documents", "notes.pdf"), "utf8"))
+        .resolves.toBe("document");
+      await expect(readFile(path.join(rootPath, "notes.pdf"), "utf8"))
+        .rejects.toThrow();
+      await expect(readFile(path.join(rootPath, "photo.png"), "utf8"))
+        .resolves.toBe("image");
+      await expect(readFile(path.join(rootPath, "script.ts"), "utf8"))
+        .resolves.toBe("code");
     } finally {
       await rm(rootPath, { recursive: true, force: true });
     }
@@ -1628,6 +1677,13 @@ describe("runFinderOrganizationTask", () => {
 
       expect(dragCalls).toBe(0);
       expect(events.map((event) => event.type)).not.toContain("completed");
+      expect(events.at(-1)).toMatchObject({
+        type: "cancelled",
+        finderExecutionReport: {
+          outcome: "failed",
+          failedItems: [expect.objectContaining({ failureCode: "cancelled" })]
+        }
+      });
       await expect(stat(path.join(rootPath, "Images"))).rejects.toThrow();
       await expect(readFile(path.join(rootPath, "photo.png"), "utf8")).resolves.toBe("image");
     } finally {
@@ -1685,6 +1741,13 @@ describe("runFinderOrganizationTask", () => {
 
       expect(dragCalls).toBe(0);
       expect(events.map((event) => event.type)).not.toContain("completed");
+      expect(events.at(-1)).toMatchObject({
+        type: "cancelled",
+        finderExecutionReport: {
+          outcome: "failed",
+          failedItems: [expect.objectContaining({ failureCode: "cancelled" })]
+        }
+      });
       await expect(stat(path.join(rootPath, "Images"))).rejects.toThrow();
       await expect(readFile(path.join(rootPath, "photo.png"), "utf8")).resolves.toBe("image");
     } finally {

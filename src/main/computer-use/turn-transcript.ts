@@ -96,7 +96,13 @@ export type ComputerUseTurnEvent =
   | { type: "typing"; command: string }
   | { type: "submitted"; key: "enter" }
   | { type: "screenshot_after"; path: string; observation: DesktopAppState }
-  | { type: "completed"; command: string; summary: string };
+  | { type: "completed"; command: string; summary: string }
+  | {
+    type: "cancelled";
+    command: string;
+    summary: string;
+    finderExecutionReport: FinderExecutionReport;
+  };
 
 export interface TurnTranscriptApp {
   name: string;
@@ -430,6 +436,10 @@ export function createTurnTranscript(
       case "completed":
         command = sanitizeTurnTranscriptReplayText(event.command);
         outcome = "completed";
+        break;
+      case "cancelled":
+        command = sanitizeTurnTranscriptReplayText(event.command);
+        outcome = "cancelled";
         break;
     }
   }

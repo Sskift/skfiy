@@ -45,6 +45,17 @@ export function createToolResultFromTaskEvent(event: ComputerUseTaskEvent): Assi
     };
   }
 
+  if (event.type === "cancelled") {
+    return {
+      status: "cancelled",
+      summary: formatFinderExecutionReportSummary(event.finderExecutionReport),
+      evidence: {
+        summary: "Finder Stop finalized the current atomic operation before closing the route."
+      },
+      finderExecutionReport: cloneFinderExecutionReport(event.finderExecutionReport)
+    };
+  }
+
   if (event.type === "verification_failed") {
     const finderExecutionReport = "finderExecutionReport" in event
       ? event.finderExecutionReport

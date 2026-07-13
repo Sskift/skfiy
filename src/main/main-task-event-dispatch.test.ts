@@ -57,6 +57,48 @@ describe("createComputerUseTaskEventDispatch", () => {
     expect(dispatch.approvalRequest).toBeUndefined();
   });
 
+  it("projects a finalized Finder cancellation and its exact ledger into one terminal result", () => {
+    const report = {
+      schemaVersion: 1 as const,
+      outcome: "failed" as const,
+      counts: { planned: 1, completed: 0, failed: 1, skipped: 0, notRun: 0 },
+      completedItems: [],
+      failedItems: [{
+        operationId: "finder-op-0001",
+        kind: "move_file" as const,
+        sourceRelativePath: "photo.png",
+        destinationRelativePath: "Images/photo.png",
+        failureCode: "cancelled" as const
+      }],
+      omittedItems: { completed: 0, failed: 0 }
+    };
+    const dispatch = createComputerUseTaskEventDispatch({
+      actionApproved: true,
+      command: "organize Finder fixture",
+      event: {
+        type: "cancelled",
+        command: "Finder organization plan",
+        summary: "Finder task stopped with finalized results.",
+        finderExecutionReport: report
+      },
+      finderPlanApproved: true,
+      mode: "active",
+      route: finderRoute
+    });
+
+    expect(dispatch).toMatchObject({
+      taskStatus: {
+        status: "cancelled",
+        finderExecutionReport: report,
+        route: "finder"
+      },
+      toolResult: {
+        status: "cancelled",
+        finderExecutionReport: report
+      }
+    });
+  });
+
   it("turns unapproved risk events into approval requests and route-aware task status", () => {
     const dispatch = createComputerUseTaskEventDispatch({
       actionApproved: false,
