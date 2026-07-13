@@ -1050,7 +1050,7 @@ describe("dogfood status reporter", () => {
             "docs/superpowers/plans/2026-07-11-product-roadmap.md",
             ".skfiy-dogfood/status-abc123.md",
             "scripts/dogfood-status.mjs",
-            "src/main/dogfood-status.test.ts"
+            "src/main/dogfood/dogfood-status.test.ts"
           ]
           : [];
       }
@@ -1076,7 +1076,7 @@ describe("dogfood status reporter", () => {
               "docs/superpowers/plans/2026-07-11-product-roadmap.md",
               ".skfiy-dogfood/status-abc123.md",
               "scripts/dogfood-status.mjs",
-              "src/main/dogfood-status.test.ts"
+              "src/main/dogfood/dogfood-status.test.ts"
             ],
             appRelevantChangedFiles: [],
             required: false
@@ -1127,7 +1127,7 @@ describe("dogfood status reporter", () => {
           ? [
             "package.json",
             "scripts/create-dogfood-assignments.mjs",
-            "src/main/dogfood-assignments.test.ts",
+            "src/main/dogfood/dogfood-assignments.test.ts",
             "docs/development-workflow.md"
           ]
           : [];
@@ -1223,8 +1223,8 @@ describe("dogfood status reporter", () => {
           ? [
             "scripts/create-alpha-artifact.mjs",
             "scripts/publish-alpha-github-release.mjs",
-            "src/main/alpha-artifact.test.ts",
-            "src/main/alpha-github-release.test.ts",
+            "src/main/release/alpha-artifact.test.ts",
+            "src/main/release/alpha-github-release.test.ts",
             "docs/internal-alpha-build.md"
           ]
           : [];
