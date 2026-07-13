@@ -67,7 +67,7 @@ The main agent remains responsible for review. Do not merge a subagent result un
 - Background Agent provider logic belongs in `src/main/assistant-agent.ts` and related settings modules.
 - Computer Use planner settings are separate from Background Agent provider settings.
 - Chrome extension pageControl is an enhancement channel for browser context and browser actions. It does not replace macOS Accessibility or Screen Recording.
-- Dashboard frontend lives in `src/dashboard/`; Dashboard backend snapshot assembly lives in `src/main/dashboard-data.ts`.
+- Dashboard frontend lives in `src/dashboard/`; Dashboard backend modules live in `src/main/dashboard/`, with snapshot assembly in `src/main/dashboard/dashboard-data.ts`.
 
 ## Product Language
 
