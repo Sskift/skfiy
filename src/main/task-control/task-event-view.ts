@@ -186,7 +186,7 @@ export function createTaskEvent(event: ComputerUseTaskEvent, mode: ManualMode): 
     case "plan_preview":
       return {
         status: "executing",
-        message: `${prefix}Finder plan preview: ${event.preview.createFolders.length} folders, ${event.preview.moveFiles.length} moves, ${event.preview.destructiveOperationCount} destructive operations.`,
+        message: `${prefix}Finder plan preview: ${event.preview.createFolders.length} folders, ${event.preview.moveFiles.length} moves, ${event.preview.copyFiles?.length ?? 0} copies, ${event.preview.destructiveOperationCount} destructive operations.`,
         finderPlanPreview: event.preview
       };
     case "plan_confirmation_required":

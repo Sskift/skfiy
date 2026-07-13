@@ -132,6 +132,13 @@ export interface TaskControlFinderPlanPreview {
     requestedTo?: string;
     resolution?: "move" | "unresolved" | "skip" | "rename" | "replace";
   }>;
+  copyFiles?: Array<{
+    from: string;
+    to: string;
+    operationId?: string;
+    requestedTo?: string;
+    resolution?: "copy" | "unresolved" | "skip" | "rename" | "replace";
+  }>;
   collisions?: Array<{
     operationId: string;
     from: string;
@@ -274,6 +281,7 @@ const FINDER_PREVIEW_KEYS = new Set([
   "replacementCount",
   "createFolders",
   "moveFiles",
+  "copyFiles",
   "collisions"
 ]);
 const FINDER_PREVIEW_REQUIRED_KEYS = [
@@ -528,6 +536,11 @@ export function isTaskControlFinderPlanPreview(
     && Array.isArray(preview.moveFiles)
     && preview.moveFiles.length <= MAX_FINDER_OPERATIONS
     && preview.moveFiles.every(isTaskControlFinderMove)
+    && (preview.copyFiles === undefined || (
+      Array.isArray(preview.copyFiles)
+      && preview.copyFiles.length <= MAX_FINDER_OPERATIONS
+      && preview.copyFiles.every(isTaskControlFinderMove)
+    ))
     && (preview.collisions === undefined || (
       Array.isArray(preview.collisions)
       && preview.collisions.length <= MAX_FINDER_OPERATIONS
@@ -544,6 +557,7 @@ function isSemanticallyBoundFinderPlanPreview(
     || preview.collisionCount !== undefined
     || preview.skippedItemCount !== undefined
     || preview.replacementCount !== undefined
+    || preview.copyFiles !== undefined
     || preview.collisions !== undefined;
   if (!hasBoundFields) return true;
   if (
@@ -554,32 +568,47 @@ function isSemanticallyBoundFinderPlanPreview(
     || !isBoundedCount(preview.replacementCount)
     || !Array.isArray(preview.createFolders)
     || !Array.isArray(preview.moveFiles)
+    || (preview.copyFiles !== undefined && !Array.isArray(preview.copyFiles))
     || !Array.isArray(preview.collisions)
   ) {
     return false;
   }
 
   const moves = preview.moveFiles.map(readRecord);
+  const copies = (preview.copyFiles ?? []).map(readRecord);
   const collisions = preview.collisions.map(readRecord);
-  if (moves.some((move) => !move) || collisions.some((collision) => !collision)) return false;
+  if (
+    moves.some((move) => !move)
+    || copies.some((copy) => !copy)
+    || collisions.some((collision) => !collision)
+  ) return false;
   const boundMoves = moves as Array<Record<string, unknown>>;
+  const boundCopies = copies as Array<Record<string, unknown>>;
+  const boundFileOperations = [...boundMoves, ...boundCopies];
   const boundCollisions = collisions as Array<Record<string, unknown>>;
-  if (!boundMoves.every((move) => (
-    isBoundedIdentifier(move.operationId)
-    && isBoundedText(move.requestedTo, MAX_TEXT_LENGTH)
-    && isFinderMoveResolution(move.resolution)
+  if (!boundFileOperations.every((operation) => (
+    isBoundedIdentifier(operation.operationId)
+    && isBoundedText(operation.requestedTo, MAX_TEXT_LENGTH)
+    && isFinderMoveResolution(operation.resolution)
   ))) {
     return false;
   }
-  const operationIds = boundMoves.map((move) => move.operationId as string);
+  if (
+    boundMoves.some((operation) => operation.resolution === "copy")
+    || boundCopies.some((operation) => operation.resolution === "move")
+  ) return false;
+  const operationIds = boundFileOperations.map((operation) => operation.operationId as string);
   if (new Set(operationIds).size !== operationIds.length) return false;
 
-  const collidingMoves = boundMoves.filter((move) => move.resolution !== "move");
-  const skippedCount = boundMoves.filter((move) => move.resolution === "skip").length;
-  const replacementCount = boundMoves.filter((move) => move.resolution === "replace").length;
+  const collidingMoves = [
+    ...boundMoves.filter((operation) => operation.resolution !== "move"),
+    ...boundCopies.filter((operation) => operation.resolution !== "copy")
+  ];
+  const skippedCount = boundFileOperations.filter((operation) => operation.resolution === "skip").length;
+  const replacementCount = boundFileOperations.filter((operation) => operation.resolution === "replace").length;
   if (
-    preview.operationCount !== preview.createFolders.length + boundMoves.length
-    || preview.itemCount !== boundMoves.length
+    preview.operationCount !== preview.createFolders.length + boundFileOperations.length
+    || preview.itemCount !== boundFileOperations.length
     || preview.collisionCount !== boundCollisions.length
     || preview.collisionCount !== collidingMoves.length
     || preview.skippedItemCount !== skippedCount
@@ -592,7 +621,10 @@ function isSemanticallyBoundFinderPlanPreview(
   const expectedResolution = preview.collisionPolicy === "cancel"
     ? "unresolved"
     : preview.collisionPolicy;
-  const moveById = new Map(boundMoves.map((move) => [move.operationId as string, move]));
+  const moveById = new Map(boundFileOperations.map((operation) => [
+    operation.operationId as string,
+    operation
+  ]));
   const collisionIds = boundCollisions.map((collision) => collision.operationId as string);
   if (new Set(collisionIds).size !== collisionIds.length) return false;
   return boundCollisions.every((collision) => {
@@ -848,6 +880,9 @@ export function cloneTaskControlApproval(
         ...approval.finderPlanPreview,
         createFolders: [...approval.finderPlanPreview.createFolders],
         moveFiles: approval.finderPlanPreview.moveFiles.map((move) => ({ ...move })),
+        ...(approval.finderPlanPreview.copyFiles ? {
+          copyFiles: approval.finderPlanPreview.copyFiles.map((copy) => ({ ...copy }))
+        } : {}),
         ...(approval.finderPlanPreview.collisions ? {
           collisions: approval.finderPlanPreview.collisions.map((collision) => ({ ...collision }))
         } : {})
@@ -1031,6 +1066,7 @@ function isFinderCollisionPolicy(value: unknown): boolean {
 
 function isFinderMoveResolution(value: unknown): boolean {
   return value === "move"
+    || value === "copy"
     || value === "unresolved"
     || value === "skip"
     || value === "rename"

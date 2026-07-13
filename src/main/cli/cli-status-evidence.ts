@@ -600,6 +600,7 @@ function summarizeRuntimeAction(action: Record<string, unknown> | undefined): Re
     "destructiveOperationCount",
     "createFolderCount",
     "moveFileCount",
+    "copyFileCount",
     "selectedCount",
     "source",
     "textLength",

@@ -16,7 +16,7 @@ export const FINDER_EXECUTION_FAILURE_CODES = [
 
 export type FinderExecutionFailureCode = typeof FINDER_EXECUTION_FAILURE_CODES[number];
 export type FinderExecutionReportOutcome = "completed" | "partial" | "failed";
-export type FinderExecutionItemKind = "create_folder" | "move_file";
+export type FinderExecutionItemKind = "create_folder" | "move_file" | "copy_file";
 
 export interface FinderExecutionReportItem {
   operationId: string;
@@ -153,13 +153,21 @@ function isFinderExecutionReportItem(value: unknown): boolean {
   return Boolean(item)
     && hasStrictKeys(item!, ITEM_KEYS, ["operationId", "kind", "destinationRelativePath"])
     && isBoundedIdentifier(item!.operationId)
-    && (item!.kind === "create_folder" || item!.kind === "move_file")
+    && (
+      item!.kind === "create_folder"
+      || item!.kind === "move_file"
+      || item!.kind === "copy_file"
+    )
     && (
       item!.sourceRelativePath === undefined
       || isFinderExecutionReportRelativePath(item!.sourceRelativePath)
     )
     && isFinderExecutionReportRelativePath(item!.destinationRelativePath)
-    && (item!.kind === "move_file" ? item!.sourceRelativePath !== undefined : item!.sourceRelativePath === undefined);
+    && (
+      item!.kind === "create_folder"
+        ? item!.sourceRelativePath === undefined
+        : item!.sourceRelativePath !== undefined
+    );
 }
 
 function isFinderExecutionFailedItem(value: unknown): boolean {

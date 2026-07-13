@@ -674,6 +674,9 @@ function createTaskControlApproval(
         ...approval.approvedPlanPreview,
         createFolders: [...approval.approvedPlanPreview.createFolders],
         moveFiles: approval.approvedPlanPreview.moveFiles.map((move) => ({ ...move })),
+        ...(approval.approvedPlanPreview.copyFiles ? {
+          copyFiles: approval.approvedPlanPreview.copyFiles.map((copy) => ({ ...copy }))
+        } : {}),
         ...(approval.approvedPlanPreview.collisions ? {
           collisions: approval.approvedPlanPreview.collisions.map((collision) => ({ ...collision }))
         } : {})

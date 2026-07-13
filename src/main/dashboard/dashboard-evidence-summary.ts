@@ -348,7 +348,8 @@ function formatRouteActionEvidenceValue(action: Record<string, unknown> | undefi
       formatEvidenceCount(readFiniteNumber(action?.operationCount), "ops"),
       formatEvidenceCount(readFiniteNumber(action?.destructiveOperationCount), "destructive"),
       formatEvidenceCount(readFiniteNumber(action?.createFolderCount), "folders"),
-      formatEvidenceCount(readFiniteNumber(action?.moveFileCount), "moves")
+      formatEvidenceCount(readFiniteNumber(action?.moveFileCount), "moves"),
+      formatEvidenceCount(readFiniteNumber(action?.copyFileCount), "copies")
     ]);
   }
   if (type === "confirm_finder_plan") {

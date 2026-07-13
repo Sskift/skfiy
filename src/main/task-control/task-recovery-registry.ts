@@ -326,10 +326,10 @@ function cloneExecutionContext(
         ...context.finderExecutionPlan,
         operations: context.finderExecutionPlan.operations.map((operation) => ({
           ...operation,
-          ...(operation.type === "move_file" && operation.expectedSourceIdentity ? {
+          ...(operation.type !== "create_folder" && operation.expectedSourceIdentity ? {
             expectedSourceIdentity: { ...operation.expectedSourceIdentity }
           } : {}),
-          ...(operation.type === "move_file" && operation.expectedDestinationIdentity ? {
+          ...(operation.type !== "create_folder" && operation.expectedDestinationIdentity ? {
             expectedDestinationIdentity: { ...operation.expectedDestinationIdentity }
           } : {})
         }))

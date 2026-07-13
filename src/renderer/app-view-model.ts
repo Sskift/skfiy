@@ -297,6 +297,7 @@ export function getFinderPlanPreviewSummaryViewModel(preview: {
   skippedItemCount?: number;
   replacementCount?: number;
   moveFiles: Array<{ from: string; to: string }>;
+  copyFiles?: Array<{ from: string; to: string }>;
   collisions?: Array<{
     operationId: string;
     requestedTo: string;
@@ -308,6 +309,8 @@ export function getFinderPlanPreviewSummaryViewModel(preview: {
   collisionItems: Array<{ key: string; label: string }>;
   collisionPolicy: "cancel" | "skip" | "rename" | "replace";
   destructiveOperationCount: number;
+  copyCount: number;
+  copyItems: Array<{ key: string; label: string }>;
   itemCount: number;
   moveCount: number;
   moveItems: Array<{ key: string; label: string }>;
@@ -328,7 +331,12 @@ export function getFinderPlanPreviewSummaryViewModel(preview: {
     })),
     collisionPolicy,
     destructiveOperationCount: preview.destructiveOperationCount,
-    itemCount: preview.itemCount ?? preview.moveFiles.length,
+    copyCount: preview.copyFiles?.length ?? 0,
+    copyItems: (preview.copyFiles ?? []).slice(0, 3).map((copy) => ({
+      key: `${copy.from}->${copy.to}`,
+      label: formatFinderPreviewMove(copy, preview.rootPath)
+    })),
+    itemCount: preview.itemCount ?? preview.moveFiles.length + (preview.copyFiles?.length ?? 0),
     moveCount: preview.moveFiles.length,
     moveItems: preview.moveFiles.slice(0, 3).map((move) => ({
       key: `${move.from}->${move.to}`,
@@ -1210,6 +1218,7 @@ export function getLocalReplayViewModel(replay: {
       destructiveOperationCount?: number;
       createFolderCount?: number;
       moveFileCount?: number;
+      copyFileCount?: number;
       itemCount?: number;
       collisionPolicy?: "cancel" | "skip" | "rename" | "replace";
       collisionCount?: number;
@@ -1400,6 +1409,7 @@ export function formatReplayAction(action: {
   destructiveOperationCount?: number;
   createFolderCount?: number;
   moveFileCount?: number;
+  copyFileCount?: number;
   itemCount?: number;
   collisionPolicy?: "cancel" | "skip" | "rename" | "replace";
   collisionCount?: number;
@@ -1489,6 +1499,7 @@ export function formatReplayAction(action: {
       typeof action.destructiveOperationCount === "number" ? `${action.destructiveOperationCount} destructive` : "",
       typeof action.createFolderCount === "number" ? `${action.createFolderCount} folders` : "",
       typeof action.moveFileCount === "number" ? `${action.moveFileCount} moves` : "",
+      typeof action.copyFileCount === "number" ? `${action.copyFileCount} copies` : "",
       action.collisionPolicy ? `${action.collisionPolicy} policy` : "",
       typeof action.collisionCount === "number" ? `${action.collisionCount} collisions` : "",
       typeof action.skippedItemCount === "number" && action.skippedItemCount > 0

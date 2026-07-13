@@ -601,12 +601,14 @@ export function FinderPlanPreviewSummary({ preview }: { preview: FinderPlanPrevi
         <span>{previewViewModel.itemCount} items</span>
         <span>{previewViewModel.destructiveOperationCount} destructive</span>
         <span>{previewViewModel.moveCount} moves</span>
+        <span>{previewViewModel.copyCount} copies</span>
         <span>{previewViewModel.collisionCount} collisions</span>
         <span>{previewViewModel.skippedItemCount} skipped</span>
         <span>{previewViewModel.replacementCount} replacements</span>
       </div>
       <div className="finder-plan-moves">
         {previewViewModel.moveItems.map((move) => <em key={move.key}>{move.label}</em>)}
+        {previewViewModel.copyItems.map((copy) => <em key={copy.key}>Copy: {copy.label}</em>)}
       </div>
       {previewViewModel.collisionItems.length > 0 ? (
         <div className="finder-plan-collisions" aria-label="Finder collision resolutions">

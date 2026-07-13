@@ -80,6 +80,7 @@ describe("main desktop client adapters", () => {
         folderPath,
         items: []
       })),
+      atomicCopyFileNoReplace: vi.fn(async () => ({ state: "copied" as const })),
       atomicMoveFileNoReplace: vi.fn(async () => ({ state: "moved" as const }))
     } as unknown as DesktopHelperClient;
 
@@ -114,9 +115,12 @@ describe("main desktop client adapters", () => {
     };
     await expect(finderFileClient.atomicMoveFileNoReplace(atomicMoveRequest))
       .resolves.toEqual({ state: "moved" });
+    await expect(finderFileClient.atomicCopyFileNoReplace(atomicMoveRequest))
+      .resolves.toEqual({ state: "copied" });
     await expect(chromeClient.executeAction(clickAction)).resolves.toEqual({ ok: true });
     expect(helper.getFinderItemLayout).toHaveBeenCalledWith("/tmp/folder", ["photo.png"]);
     expect(helper.atomicMoveFileNoReplace).toHaveBeenCalledWith(atomicMoveRequest);
+    expect(helper.atomicCopyFileNoReplace).toHaveBeenCalledWith(atomicMoveRequest);
     expect(helper.executeAction).toHaveBeenCalledTimes(2);
   });
 });

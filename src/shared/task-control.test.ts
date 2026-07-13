@@ -114,6 +114,7 @@ describe("task control contract", () => {
           skippedItemCount: 0,
           replacementCount: 0,
           createFolders: [],
+          copyFiles: [],
           moveFiles: [{
             operationId: "finder-op-0001",
             from: "/tmp/fixture/photo.png",
@@ -157,6 +158,45 @@ describe("task control contract", () => {
       ...duplicateOperation.approval!.finderPlanPreview!.moveFiles[0]
     });
     expect(isTaskControlSnapshot(duplicateOperation)).toBe(false);
+  });
+
+  it("accepts copy operations as distinct collision-bound Finder preview items", () => {
+    const snapshot = createFinderApprovalSnapshot();
+    const preview = snapshot.approval!.finderPlanPreview!;
+    preview.copyFiles = preview.moveFiles.map((move) => ({
+      ...move,
+      resolution: "rename" as const
+    }));
+    preview.moveFiles = [];
+
+    expect(isTaskControlSnapshot(snapshot)).toBe(true);
+  });
+
+  it("accepts a direct copy resolution only in the copy operation list", () => {
+    const snapshot = createFinderApprovalSnapshot();
+    const preview = snapshot.approval!.finderPlanPreview!;
+    const source = preview.moveFiles[0];
+    preview.collisionPolicy = "cancel";
+    preview.collisionCount = 0;
+    preview.copyFiles = [{
+      ...source,
+      to: source.requestedTo!,
+      resolution: "copy"
+    }];
+    preview.moveFiles = [];
+    preview.collisions = [];
+
+    expect(isTaskControlSnapshot(snapshot)).toBe(true);
+
+    const wrongList = structuredClone(snapshot);
+    wrongList.approval!.finderPlanPreview!.moveFiles = [{
+      ...wrongList.approval!.finderPlanPreview!.copyFiles![0],
+      resolution: "move"
+    }];
+    wrongList.approval!.finderPlanPreview!.copyFiles = [];
+    expect(isTaskControlSnapshot(wrongList)).toBe(true);
+    (wrongList.approval!.finderPlanPreview!.moveFiles[0] as { resolution?: string }).resolution = "copy";
+    expect(isTaskControlSnapshot(wrongList)).toBe(false);
   });
 
   it("accepts each canonical terminal outcome", () => {

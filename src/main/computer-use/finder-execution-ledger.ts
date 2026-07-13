@@ -142,7 +142,7 @@ function createReportItem(
       }
     : {
         operationId: operation.operationId,
-        kind: "move_file",
+        kind: operation.type,
         sourceRelativePath: readRelativePath(rootPath, operation.from),
         destinationRelativePath: readRelativePath(rootPath, operation.to)
       };
@@ -159,10 +159,10 @@ function readRelativePath(rootPath: string, candidatePath: string): string {
 function cloneOperation(operation: FinderExecutionPlanOperation): FinderExecutionPlanOperation {
   return {
     ...operation,
-    ...(operation.type === "move_file" && operation.expectedSourceIdentity ? {
+    ...(operation.type !== "create_folder" && operation.expectedSourceIdentity ? {
       expectedSourceIdentity: { ...operation.expectedSourceIdentity }
     } : {}),
-    ...(operation.type === "move_file" && operation.expectedDestinationIdentity ? {
+    ...(operation.type !== "create_folder" && operation.expectedDestinationIdentity ? {
       expectedDestinationIdentity: { ...operation.expectedDestinationIdentity }
     } : {})
   };

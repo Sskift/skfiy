@@ -165,6 +165,8 @@ function readFinderTarget(command: string): string {
       return "Selected Finder items";
     case "rename_selected_finder_file":
       return "Selected Finder file rename";
+    case "copy_selected_finder_file":
+      return "Selected Finder file copy";
     case "absolute_path":
     case "drag_probe":
     case "item_drag_drop":

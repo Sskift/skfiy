@@ -212,6 +212,7 @@ function formatOperatorActionDetail(action: Record<string, unknown>): string | u
       formatOperatorCount(readNumber(action.destructiveOperationCount), "destructive"),
       formatOperatorCount(readNumber(action.createFolderCount), "folders"),
       formatOperatorCount(readNumber(action.moveFileCount), "moves"),
+      formatOperatorCount(readNumber(action.copyFileCount), "copies"),
       readSafeOperatorString(action.reason)
     ]);
   }

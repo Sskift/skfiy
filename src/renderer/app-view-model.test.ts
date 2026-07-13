@@ -203,6 +203,8 @@ describe("app view model", () => {
       collisionCount: 0,
       collisionItems: [],
       collisionPolicy: "cancel",
+      copyCount: 0,
+      copyItems: [],
       destructiveOperationCount: 1,
       itemCount: 4,
       moveCount: 4,

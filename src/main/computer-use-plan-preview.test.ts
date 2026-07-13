@@ -141,6 +141,10 @@ describe("Computer Use plan preview", () => {
       command: "重命名 Finder 选中文件为 holiday-photo.png",
       route: route("finder")
     });
+    const copy = createComputerUsePlanPreview({
+      command: "复制 Finder 选中文件为 holiday-photo.png",
+      route: route("finder")
+    });
     const absolute = createComputerUsePlanPreview({
       command: "整理 Finder 测试文件夹 /Users/tester/Private/skfiy-fixture",
       route: route("finder")
@@ -149,6 +153,7 @@ describe("Computer Use plan preview", () => {
     expect(semantic.target).toBe("Selected Finder folder");
     expect(selectedItems.target).toBe("Selected Finder items");
     expect(rename.target).toBe("Selected Finder file rename");
+    expect(copy.target).toBe("Selected Finder file copy");
     expect(absolute.target).toBe("Folder skfiy-fixture");
     expect(JSON.stringify(absolute)).not.toContain("/Users/tester");
     expect(absolute.expectedVerification).toContain("file operation");

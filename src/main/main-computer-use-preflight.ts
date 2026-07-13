@@ -114,6 +114,9 @@ function cloneFinderPlanPreview(
     ...preparation.preview,
     createFolders: [...preparation.preview.createFolders],
     moveFiles: preparation.preview.moveFiles.map((move) => ({ ...move })),
+    ...(preparation.preview.copyFiles ? {
+      copyFiles: preparation.preview.copyFiles.map((copy) => ({ ...copy }))
+    } : {}),
     ...(preparation.preview.collisions ? {
       collisions: preparation.preview.collisions.map((collision) => ({ ...collision }))
     } : {})
@@ -127,10 +130,10 @@ function cloneFinderExecutionPlan(
     ...executionPlan,
     operations: executionPlan.operations.map((operation) => ({
       ...operation,
-      ...(operation.type === "move_file" && operation.expectedSourceIdentity ? {
+      ...(operation.type !== "create_folder" && operation.expectedSourceIdentity ? {
         expectedSourceIdentity: { ...operation.expectedSourceIdentity }
       } : {}),
-      ...(operation.type === "move_file" && operation.expectedDestinationIdentity ? {
+      ...(operation.type !== "create_folder" && operation.expectedDestinationIdentity ? {
         expectedDestinationIdentity: { ...operation.expectedDestinationIdentity }
       } : {})
     }))

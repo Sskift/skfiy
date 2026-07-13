@@ -316,8 +316,9 @@ Acceptance:
 
 ### 2.3 Finder Workflows
 
-Status: in progress. No-prompt live Automation readiness, exact read-only plan
-preparation, exact approval preview and recheck, approval-bound collision
+Status: implementation complete; packaged Finder acceptance pending. No-prompt
+live Automation readiness, exact read-only plan preparation, exact approval
+preview and recheck, approval-bound collision
 choices, full source/destination identity checks, drag safety, bounded partial
 result reporting, post-operation verification, and an identity-bound atomic
 no-replace move primitive are implemented. Stop now finalizes the current
@@ -326,8 +327,10 @@ report before closing the route. Direct selected-item grouping now binds only
 the selected regular files, avoids whole-directory enumeration, and rejects a
 changed selection after preview. Selected-file rename now binds exactly one
 direct source and one safe same-folder destination into the existing atomic
-move and collision-policy path. Explicit copy and packaged Finder acceptance
-remain.
+move and collision-policy path. Selected-file copy binds the same exact source
+and safe destination into a temporary-copy, source-recheck, exclusive-publish,
+failure-cleanup primitive, with distinct preview/report semantics and the same
+approval-bound collision choices.
 
 Features:
 
@@ -646,11 +649,11 @@ Unless a product blocker changes priority, execute feature cuts in this order:
    Computer Use plan preview with unified approval, stop, completion, replay,
    typed recovery preparation, and separately confirmed stage-only read-only
    recovery dispatch.
-5. **In progress; exact preview/recheck, approval-bound collision policy,
-   identity verification, drag safety, and bounded partial-result reporting
-   plus atomic no-replace moves and cleanup/cancellation finalization complete;
-   direct selected-item grouping and selected-file rename complete; explicit
-   copy and packaged acceptance pending:** Finder workflow
+5. **Implementation complete; packaged Finder acceptance pending:** Exact
+   preview/recheck, approval-bound collision policy, identity verification,
+   drag safety, bounded partial-result reporting, atomic no-replace moves,
+   cleanup/cancellation finalization, direct selected-item grouping, selected-
+   file rename, and selected-file copy are complete. Finder workflow
    completion.
 6. Browser multi-step action recovery and sensitive-submit confirmation.
 7. Memory control center for inspect, approve, edit, forget, export, and reset.

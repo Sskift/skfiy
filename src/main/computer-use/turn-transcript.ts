@@ -21,6 +21,7 @@ export interface FinderPlanPreviewTranscriptPayload {
   replacementCount?: number;
   createFolders: string[];
   moveFiles: Array<{ from: string; to: string }>;
+  copyFiles?: Array<{ from: string; to: string }>;
 }
 
 export type ComputerUseTurnEvent =
@@ -173,6 +174,7 @@ export type TurnTranscriptAction =
     destructiveOperationCount: number;
     createFolderCount: number;
     moveFileCount: number;
+    copyFileCount?: number;
     itemCount?: number;
     collisionPolicy?: "cancel" | "skip" | "rename" | "replace";
     collisionCount?: number;
@@ -374,6 +376,7 @@ export function createTurnTranscript(
           destructiveOperationCount: event.preview.destructiveOperationCount,
           createFolderCount: event.preview.createFolders.length,
           moveFileCount: event.preview.moveFiles.length,
+          copyFileCount: event.preview.copyFiles?.length ?? 0,
           ...(event.preview.itemCount !== undefined ? { itemCount: event.preview.itemCount } : {}),
           ...(event.preview.collisionPolicy ? {
             collisionPolicy: event.preview.collisionPolicy

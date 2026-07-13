@@ -67,6 +67,23 @@ describe("Finder execution ledger", () => {
     expect(ledger.read().completedItems).toHaveLength(8);
   });
 
+  it("reports copies distinctly from moves", () => {
+    const binding = createFinderExecutionPlanBinding("/tmp/fixture", "copy_selected_finder_file", [{
+      type: "copy_file",
+      from: "/tmp/fixture/source.txt",
+      to: "/tmp/fixture/copy.txt"
+    }]);
+    const ledger = createFinderExecutionLedger(binding);
+    ledger.complete("finder-op-0001");
+
+    expect(ledger.read().completedItems).toEqual([{
+      operationId: "finder-op-0001",
+      kind: "copy_file",
+      sourceRelativePath: "source.txt",
+      destinationRelativePath: "copy.txt"
+    }]);
+  });
+
   it("rejects duplicate operation ids before recording any result", () => {
     const binding = createFinderExecutionPlanBinding("/tmp/fixture", "absolute_path", [
       { type: "create_folder", path: "/tmp/fixture/Images" },

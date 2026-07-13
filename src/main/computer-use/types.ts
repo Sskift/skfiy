@@ -126,6 +126,25 @@ export interface AtomicMoveFileNoReplaceResult {
   state: AtomicMoveFileNoReplaceState;
 }
 
+export interface AtomicCopyFileNoReplaceRequest {
+  sourcePath: string;
+  destinationPath: string;
+  expectedSourceIdentity: AtomicFileIdentity;
+}
+
+export type AtomicCopyFileNoReplaceState =
+  | "copied"
+  | "destination-exists"
+  | "source-missing"
+  | "source-changed"
+  | "permission-denied"
+  | "cleanup-incomplete"
+  | "filesystem-error";
+
+export interface AtomicCopyFileNoReplaceResult {
+  state: AtomicCopyFileNoReplaceState;
+}
+
 export interface DesktopHelperActionResult {
   ok: boolean;
   message?: string;

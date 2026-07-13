@@ -761,6 +761,7 @@ function summarizeAction(action: TurnTranscriptAction): Record<string, unknown> 
         destructiveOperationCount: action.destructiveOperationCount,
         createFolderCount: action.createFolderCount,
         moveFileCount: action.moveFileCount,
+        copyFileCount: action.copyFileCount,
         ...(action.itemCount !== undefined ? { itemCount: action.itemCount } : {}),
         ...(action.collisionPolicy ? { collisionPolicy: action.collisionPolicy } : {}),
         ...(action.collisionCount !== undefined ? { collisionCount: action.collisionCount } : {}),

@@ -1,4 +1,4 @@
-import { link, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
+import { copyFile, link, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -30,6 +30,35 @@ async function collectEvents(task: AsyncGenerator<{ type: string }>) {
 }
 
 const testFinderFileClient: FinderFileClient = {
+  atomicCopyFileNoReplace: async (request) => {
+    let source;
+    try {
+      source = await lstat(request.sourcePath);
+    } catch (error) {
+      return { state: readTestErrorCode(error) === "ENOENT" ? "source-missing" : "filesystem-error" };
+    }
+    const expected = request.expectedSourceIdentity;
+    if (
+      !source.isFile()
+      || source.isSymbolicLink()
+      || source.dev !== expected.device
+      || source.ino !== expected.inode
+      || source.size !== expected.size
+      || source.mtimeMs !== expected.modifiedAtMs
+      || source.ctimeMs !== expected.changedAtMs
+    ) {
+      return { state: "source-changed" };
+    }
+    try {
+      await copyFile(request.sourcePath, request.destinationPath, 1);
+      return { state: "copied" };
+    } catch (error) {
+      const code = readTestErrorCode(error);
+      if (code === "EEXIST") return { state: "destination-exists" };
+      if (code === "EACCES" || code === "EPERM") return { state: "permission-denied" };
+      return { state: "filesystem-error" };
+    }
+  },
   atomicMoveFileNoReplace: async (request) => {
     let source;
     try {
@@ -148,6 +177,42 @@ async function createPhotoCollisionExecutionPlan(
       changedAtMs: destination.ctimeMs
     };
   }
+  return binding;
+}
+
+async function createSelectedFileCopyCollisionExecutionPlan(
+  rootPath: string
+): Promise<FinderExecutionPlanBinding> {
+  const sourcePath = path.join(rootPath, "photo.png");
+  const destinationPath = path.join(rootPath, "holiday-photo.png");
+  const binding = createFinderExecutionPlanBinding(rootPath, "copy_selected_finder_file", [{
+    type: "copy_file",
+    from: sourcePath,
+    to: destinationPath
+  }]);
+  binding.collisionPolicy = "replace";
+  const operation = binding.operations[0];
+  if (operation.type !== "copy_file") throw new Error("Expected Finder copy operation.");
+  const source = await lstat(sourcePath);
+  const destination = await lstat(destinationPath);
+  Object.assign(operation, {
+    resolution: "replace",
+    replaceEligible: true,
+    expectedSourceIdentity: {
+      device: source.dev,
+      inode: source.ino,
+      size: source.size,
+      modifiedAtMs: source.mtimeMs,
+      changedAtMs: source.ctimeMs
+    },
+    expectedDestinationIdentity: {
+      device: destination.dev,
+      inode: destination.ino,
+      size: destination.size,
+      modifiedAtMs: destination.mtimeMs,
+      changedAtMs: destination.ctimeMs
+    }
+  });
   return binding;
 }
 
@@ -436,6 +501,7 @@ describe("runFinderOrganizationTask", () => {
     const controller = new AbortController();
     const reports: FinderExecutionReport[] = [];
     const fileClient: FinderFileClient = {
+      atomicCopyFileNoReplace: testFinderFileClient.atomicCopyFileNoReplace,
       atomicMoveFileNoReplace: async (request) => {
         const result = await testFinderFileClient.atomicMoveFileNoReplace(request);
         controller.abort(new Error("User requested Stop."));
@@ -838,6 +904,138 @@ describe("runFinderOrganizationTask", () => {
       await expect(stat(path.join(rootPath, "photo.png"))).rejects.toThrow();
       await expect(readFile(path.join(rootPath, "notes.pdf"), "utf8"))
         .resolves.toBe("document");
+    } finally {
+      await rm(rootPath, { recursive: true, force: true });
+    }
+  });
+
+  it("copies exactly one selected Finder file after preview confirmation", async () => {
+    const rootPath = await createFixture();
+    const desktopClient = {
+      async executeAction(action: DesktopExecutableAction): Promise<DesktopActionResult> {
+        return action.type === "observe_app"
+          ? {
+              bundleId: "com.apple.finder",
+              isRunning: true,
+              isActive: true,
+              screenshotPath: action.screenshotOutputPath,
+              frontmostBundleId: "com.apple.finder",
+              accessibilityTrusted: true,
+              windows: []
+            }
+          : { ok: true };
+      },
+      async getFinderSelection() {
+        return {
+          source: "finder-applescript" as const,
+          targetPath: rootPath,
+          selection: [{
+            path: path.join(rootPath, "photo.png"),
+            name: "photo.png",
+            kind: "file" as const
+          }]
+        };
+      }
+    };
+
+    try {
+      const command = "复制 Finder 选中文件为 holiday-photo.png";
+      const previewEvents = await collectEvents(runFinderOrganizationTask(command, {
+        approved: true,
+        desktopClient
+      }));
+      const approvedPlanPreview = previewEvents.find((event) => event.type === "plan_preview")
+        ?.preview as FinderPlanPreview | undefined;
+      expect(approvedPlanPreview).toMatchObject({
+        operationCount: 1,
+        moveFiles: [],
+        copyFiles: [{
+          from: path.join(rootPath, "photo.png"),
+          to: path.join(rootPath, "holiday-photo.png")
+        }]
+      });
+
+      const events = await collectEvents(runFinderOrganizationTask(command, {
+        approved: true,
+        planApproved: true,
+        approvedPlanPreview,
+        desktopClient
+      }));
+
+      expect(events.map((event) => event.type)).toEqual([
+        "started",
+        "locating_app",
+        "app_activated",
+        "screenshot_before",
+        "finder_selection_observed",
+        "plan_preview",
+        "action_verified",
+        "completed"
+      ]);
+      expect(events.find((event) => event.type === "action_verified")).toMatchObject({
+        actionType: "copy_file"
+      });
+      await expect(readFile(path.join(rootPath, "holiday-photo.png"), "utf8"))
+        .resolves.toBe("image");
+      await expect(readFile(path.join(rootPath, "photo.png"), "utf8"))
+        .resolves.toBe("image");
+      const source = await lstat(path.join(rootPath, "photo.png"));
+      const destination = await lstat(path.join(rootPath, "holiday-photo.png"));
+      expect(destination.ino).not.toBe(source.ino);
+    } finally {
+      await rm(rootPath, { recursive: true, force: true });
+    }
+  });
+
+  it("replaces only the exact approved copy destination and keeps the source", async () => {
+    const rootPath = await createFixture();
+    await writeFile(path.join(rootPath, "holiday-photo.png"), "existing");
+    const executionPlan = await createSelectedFileCopyCollisionExecutionPlan(rootPath);
+    const desktopClient = {
+      async executeAction(action: DesktopExecutableAction): Promise<DesktopActionResult> {
+        return action.type === "observe_app"
+          ? {
+              bundleId: "com.apple.finder",
+              isRunning: true,
+              isActive: true,
+              screenshotPath: action.screenshotOutputPath,
+              frontmostBundleId: "com.apple.finder",
+              accessibilityTrusted: true,
+              windows: []
+            }
+          : { ok: true };
+      },
+      async getFinderSelection() {
+        return {
+          source: "finder-applescript" as const,
+          targetPath: rootPath,
+          selection: [{
+            path: path.join(rootPath, "photo.png"),
+            name: "photo.png",
+            kind: "file" as const
+          }]
+        };
+      }
+    };
+
+    try {
+      const events = await collectEvents(runFinderOrganizationTask(
+        "复制 Finder 选中文件为 holiday-photo.png",
+        {
+          approved: true,
+          planApproved: true,
+          approvedPlanPreview: createFinderPlanPreviewFromExecutionPlan(executionPlan),
+          executionPlan,
+          desktopClient
+        }
+      ));
+
+      expect(events.at(-1)).toMatchObject({ type: "completed" });
+      await expect(readFile(path.join(rootPath, "photo.png"), "utf8")).resolves.toBe("image");
+      await expect(readFile(path.join(rootPath, "holiday-photo.png"), "utf8"))
+        .resolves.toBe("image");
+      expect((await readdir(rootPath)).some((name) => name.includes(".skfiy-replace-")))
+        .toBe(false);
     } finally {
       await rm(rootPath, { recursive: true, force: true });
     }

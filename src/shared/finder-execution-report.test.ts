@@ -42,6 +42,14 @@ describe("Finder execution report", () => {
     expect(cloned.completedItems[0].destinationRelativePath).toBe("Images");
   });
 
+  it("accepts a copy result only when it includes both bounded paths", () => {
+    const report = createReport();
+    report.failedItems[0].kind = "copy_file";
+    expect(isFinderExecutionReport(report)).toBe(true);
+    delete report.failedItems[0].sourceRelativePath;
+    expect(isFinderExecutionReport(report)).toBe(false);
+  });
+
   it("redacts secret-like file names in safe report clones", () => {
     const report = createReport();
     report.failedItems[0].sourceRelativePath = "token=runtime-secret.txt";

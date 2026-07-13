@@ -10,7 +10,8 @@ export interface FinderEntry {
 
 export type FinderOrganizationOperation =
   | { type: "create_folder"; path: string }
-  | { type: "move_file"; from: string; to: string };
+  | { type: "move_file"; from: string; to: string }
+  | { type: "copy_file"; from: string; to: string };
 
 export interface FinderOrganizationPlan {
   risk: RiskLevel;

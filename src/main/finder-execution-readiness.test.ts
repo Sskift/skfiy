@@ -155,6 +155,91 @@ describe("Finder execution readiness preparation", () => {
     expect(harness.io.readDirectoryEntries).not.toHaveBeenCalled();
   });
 
+  it("prepares an identity-bound selected-file copy without enumerating the folder", async () => {
+    const harness = createHarness({
+      entries: fixtureEntries(),
+      selection: {
+        source: "finder-applescript",
+        targetPath: ROOT,
+        selection: [
+          { path: path.join(ROOT, "photo.png"), name: "photo.png", kind: "file" }
+        ]
+      }
+    });
+
+    const result = await prepareFinderExecutionReadiness({
+      command: "复制 Finder 选中文件为 holiday-photo.png",
+      automationStatus: readyAutomationStatus(),
+      io: harness.io,
+      getFinderSelection: harness.getFinderSelection
+    });
+
+    expect(result).toMatchObject({
+      kind: "ready",
+      targetKind: "copy_selected_finder_file",
+      preview: {
+        operationCount: 1,
+        itemCount: 1,
+        createFolders: [],
+        moveFiles: [],
+        copyFiles: [{
+          from: path.join(ROOT, "photo.png"),
+          requestedTo: path.join(ROOT, "holiday-photo.png"),
+          to: path.join(ROOT, "holiday-photo.png"),
+          resolution: "copy"
+        }]
+      },
+      executionPlan: {
+        targetKind: "copy_selected_finder_file",
+        operations: [{
+          type: "copy_file",
+          from: path.join(ROOT, "photo.png"),
+          requestedTo: path.join(ROOT, "holiday-photo.png"),
+          expectedSourceIdentity: sourceIdentityForName("photo.png")
+        }]
+      }
+    });
+    expect(harness.io.readDirectoryEntries).not.toHaveBeenCalled();
+  });
+
+  it("binds selected-file copy collisions to the chosen rename target", async () => {
+    const requestedTo = path.join(ROOT, "holiday-photo.png");
+    const renamedTo = path.join(ROOT, "holiday-photo (1).png");
+    const harness = createHarness({
+      entries: fixtureEntries(),
+      selection: {
+        source: "finder-applescript",
+        targetPath: ROOT,
+        selection: [
+          { path: path.join(ROOT, "photo.png"), name: "photo.png", kind: "file" }
+        ]
+      },
+      pathStatuses: new Map([[requestedTo, fileStatus({ device: 7, inode: 11 })]])
+    });
+
+    const result = await prepareFinderExecutionReadiness({
+      command: "复制 Finder 选中文件为 holiday-photo.png",
+      automationStatus: readyAutomationStatus(),
+      collisionPolicy: "rename",
+      io: harness.io,
+      getFinderSelection: harness.getFinderSelection
+    });
+
+    expect(result).toMatchObject({
+      kind: "ready",
+      preview: {
+        collisionPolicy: "rename",
+        collisionCount: 1,
+        copyFiles: [{ requestedTo, to: renamedTo, resolution: "rename" }],
+        collisions: [{ requestedTo, resolvedTo: renamedTo, resolution: "rename" }]
+      },
+      executionPlan: {
+        operations: [{ type: "copy_file", requestedTo, to: renamedTo, resolution: "rename" }]
+      }
+    });
+    expect(harness.io.readDirectoryEntries).not.toHaveBeenCalled();
+  });
+
   it("blocks a missing root without leaking the private path or token", async () => {
     const harness = createHarness({
       rootStatusError: errorWithCode("ENOENT", `missing ${ROOT}`)

@@ -142,6 +142,8 @@ import Vision
    }
  - atomic-move-no-replace --source <path> --destination <path> --expected-* <identity>:
    data = { state: "moved" | "destination-exists" | "source-missing" | "source-changed" | "cross-device" | "permission-denied" | "rollback-incomplete" | "filesystem-error" }
+ - atomic-copy-no-replace --source <path> --destination <path> --expected-* <identity>:
+   data = { state: "copied" | "destination-exists" | "source-missing" | "source-changed" | "permission-denied" | "cleanup-incomplete" | "filesystem-error" }
  - open-permission-settings --permission screen-recording|accessibility|automation-finder:
    data = { permission: String, url: String, opened: Boolean }
 
@@ -176,6 +178,7 @@ let supportedCommands = [
     "get-app-state",
     "permissions-status",
     "finder-automation-status",
+    "atomic-copy-no-replace",
     "atomic-move-no-replace",
     "open-permission-settings"
 ]
@@ -414,6 +417,10 @@ struct FinderAutomationStatusPayload: Encodable {
 }
 
 struct AtomicMoveNoReplacePayload: Encodable {
+    let state: String
+}
+
+struct AtomicCopyNoReplacePayload: Encodable {
     let state: String
 }
 
@@ -1924,6 +1931,217 @@ func handleFinderAutomationStatus(
     return readFinderAutomationStatus()
 }
 
+func removeOwnedDirectRegularFile(
+    _ path: String,
+    expectedIdentity: DirectRegularFileIdentity
+) -> Bool {
+    switch readDirectRegularFileIdentity(path) {
+    case .missing:
+        return true
+    case .found(let identity):
+        guard identity.hasSameObjectAndContent(as: expectedIdentity) else {
+            return false
+        }
+    default:
+        return false
+    }
+    guard path.withCString({ unlink($0) }) == 0 else {
+        return false
+    }
+    guard case .missing = readDirectRegularFileIdentity(path) else {
+        return false
+    }
+    return true
+}
+
+func cleanupOwnedTemporaryCopy(_ path: String) -> Bool {
+    switch readDirectRegularFileIdentity(path) {
+    case .missing:
+        return true
+    case .found(let identity):
+        return removeOwnedDirectRegularFile(path, expectedIdentity: identity)
+    default:
+        return false
+    }
+}
+
+func isFilePermissionError(_ error: Error) -> Bool {
+    let nsError = error as NSError
+    if nsError.domain == NSPOSIXErrorDomain {
+        return nsError.code == Int(EACCES) || nsError.code == Int(EPERM)
+    }
+    return nsError.domain == NSCocoaErrorDomain && (
+        nsError.code == CocoaError.Code.fileReadNoPermission.rawValue
+        || nsError.code == CocoaError.Code.fileWriteNoPermission.rawValue
+    )
+}
+
+func handleAtomicCopyNoReplace(
+    _ arguments: ArraySlice<String>
+) throws -> AtomicCopyNoReplacePayload {
+    let optionNames: Set<String> = [
+        "--source",
+        "--destination",
+        "--expected-device",
+        "--expected-inode",
+        "--expected-size",
+        "--expected-modified-at-ms",
+        "--expected-changed-at-ms"
+    ]
+    let options = try parseOptions(arguments, allowed: optionNames)
+    let sourcePath = absolutePath(try requiredOption("--source", in: options))
+    let destinationPath = absolutePath(try requiredOption("--destination", in: options))
+    guard sourcePath != destinationPath else {
+        throw HelperFailure(
+            "invalid_copy_paths",
+            "Atomic copy source and destination must be different paths."
+        )
+    }
+    let expectedIdentity = DirectRegularFileIdentity(
+        device: try requiredInt64Option("--expected-device", in: options),
+        inode: try requiredInt64Option("--expected-inode", in: options),
+        size: try requiredInt64Option("--expected-size", in: options),
+        modifiedAtMs: try requiredDoubleOption("--expected-modified-at-ms", in: options),
+        changedAtMs: try requiredDoubleOption("--expected-changed-at-ms", in: options)
+    )
+
+    switch readDirectRegularFileIdentity(sourcePath) {
+    case .found(let identity):
+        guard identity.exactlyMatches(expectedIdentity) else {
+            return AtomicCopyNoReplacePayload(state: "source-changed")
+        }
+    case .missing:
+        return AtomicCopyNoReplacePayload(state: "source-missing")
+    case .permissionDenied:
+        return AtomicCopyNoReplacePayload(state: "permission-denied")
+    case .notRegular:
+        return AtomicCopyNoReplacePayload(state: "source-changed")
+    case .unavailable:
+        return AtomicCopyNoReplacePayload(state: "filesystem-error")
+    }
+
+    switch readDirectRegularFileIdentity(destinationPath) {
+    case .missing:
+        break
+    case .permissionDenied:
+        return AtomicCopyNoReplacePayload(state: "permission-denied")
+    case .found, .notRegular:
+        return AtomicCopyNoReplacePayload(state: "destination-exists")
+    case .unavailable:
+        return AtomicCopyNoReplacePayload(state: "filesystem-error")
+    }
+
+    let destinationURL = URL(fileURLWithPath: destinationPath)
+    let temporaryPath = destinationURL.deletingLastPathComponent()
+        .appendingPathComponent(
+            ".\(destinationURL.lastPathComponent).skfiy-copy-\(UUID().uuidString)"
+        )
+        .path
+    do {
+        try FileManager.default.copyItem(atPath: sourcePath, toPath: temporaryPath)
+    } catch {
+        guard cleanupOwnedTemporaryCopy(temporaryPath) else {
+            return AtomicCopyNoReplacePayload(state: "cleanup-incomplete")
+        }
+        switch readDirectRegularFileIdentity(sourcePath) {
+        case .missing:
+            return AtomicCopyNoReplacePayload(state: "source-missing")
+        case .found(let identity) where !identity.exactlyMatches(expectedIdentity):
+            return AtomicCopyNoReplacePayload(state: "source-changed")
+        case .notRegular:
+            return AtomicCopyNoReplacePayload(state: "source-changed")
+        case .permissionDenied:
+            return AtomicCopyNoReplacePayload(state: "permission-denied")
+        default:
+            return AtomicCopyNoReplacePayload(
+                state: isFilePermissionError(error) ? "permission-denied" : "filesystem-error"
+            )
+        }
+    }
+
+    let temporaryIdentity: DirectRegularFileIdentity
+    switch readDirectRegularFileIdentity(temporaryPath) {
+    case .found(let identity):
+        temporaryIdentity = identity
+    default:
+        return AtomicCopyNoReplacePayload(
+            state: cleanupOwnedTemporaryCopy(temporaryPath)
+                ? "filesystem-error"
+                : "cleanup-incomplete"
+        )
+    }
+    guard temporaryIdentity.size == expectedIdentity.size,
+          temporaryIdentity.device != expectedIdentity.device
+            || temporaryIdentity.inode != expectedIdentity.inode else {
+        return AtomicCopyNoReplacePayload(
+            state: cleanupOwnedTemporaryCopy(temporaryPath)
+                ? "filesystem-error"
+                : "cleanup-incomplete"
+        )
+    }
+    guard case .found(let currentSource) = readDirectRegularFileIdentity(sourcePath),
+          currentSource.exactlyMatches(expectedIdentity) else {
+        return AtomicCopyNoReplacePayload(
+            state: cleanupOwnedTemporaryCopy(temporaryPath)
+                ? "source-changed"
+                : "cleanup-incomplete"
+        )
+    }
+
+    var publishErrno: Int32 = 0
+    let published = temporaryPath.withCString { temporary in
+        destinationPath.withCString { destination in
+            if renamex_np(temporary, destination, UInt32(RENAME_EXCL)) == 0 {
+                return true
+            }
+            publishErrno = errno
+            return false
+        }
+    }
+    guard published else {
+        guard cleanupOwnedTemporaryCopy(temporaryPath) else {
+            return AtomicCopyNoReplacePayload(state: "cleanup-incomplete")
+        }
+        switch publishErrno {
+        case EEXIST:
+            return AtomicCopyNoReplacePayload(state: "destination-exists")
+        case EACCES, EPERM:
+            return AtomicCopyNoReplacePayload(state: "permission-denied")
+        default:
+            return AtomicCopyNoReplacePayload(state: "filesystem-error")
+        }
+    }
+
+    let sourceStillApproved: Bool
+    if case .found(let sourceIdentity) = readDirectRegularFileIdentity(sourcePath) {
+        sourceStillApproved = sourceIdentity.exactlyMatches(expectedIdentity)
+    } else {
+        sourceStillApproved = false
+    }
+    let destinationIsPublishedCopy: Bool
+    if case .found(let destinationIdentity) = readDirectRegularFileIdentity(destinationPath) {
+        destinationIsPublishedCopy = destinationIdentity.hasSameObjectAndContent(as: temporaryIdentity)
+            && destinationIdentity.size == expectedIdentity.size
+            && (destinationIdentity.device != expectedIdentity.device
+                || destinationIdentity.inode != expectedIdentity.inode)
+    } else {
+        destinationIsPublishedCopy = false
+    }
+    guard sourceStillApproved && destinationIsPublishedCopy else {
+        let cleaned = removeOwnedDirectRegularFile(
+            destinationPath,
+            expectedIdentity: temporaryIdentity
+        )
+        return AtomicCopyNoReplacePayload(
+            state: cleaned
+                ? (sourceStillApproved ? "filesystem-error" : "source-changed")
+                : "cleanup-incomplete"
+        )
+    }
+
+    return AtomicCopyNoReplacePayload(state: "copied")
+}
+
 func handleAtomicMoveNoReplace(
     _ arguments: ArraySlice<String>
 ) throws -> AtomicMoveNoReplacePayload {
@@ -2129,6 +2347,8 @@ do {
         succeed(command: commandName, data: try handlePermissionsStatus(arguments))
     case "finder-automation-status":
         succeed(command: commandName, data: try handleFinderAutomationStatus(arguments))
+    case "atomic-copy-no-replace":
+        succeed(command: commandName, data: try handleAtomicCopyNoReplace(arguments))
     case "atomic-move-no-replace":
         succeed(command: commandName, data: try handleAtomicMoveNoReplace(arguments))
     case "open-permission-settings":

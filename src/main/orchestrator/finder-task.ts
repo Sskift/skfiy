@@ -9,6 +9,8 @@ import {
 } from "../computer-use/finder-organizer.js";
 import { createDesktopSessionDiagnostics } from "../desktop-session-diagnostics.js";
 import type {
+  AtomicCopyFileNoReplaceRequest,
+  AtomicCopyFileNoReplaceResult,
   AtomicMoveFileNoReplaceRequest,
   AtomicMoveFileNoReplaceResult,
   DesktopActionResult,
@@ -36,12 +38,14 @@ const FINDER_ORGANIZE_CURRENT_FOLDER = "整理 Finder 当前文件夹";
 const FINDER_ORGANIZE_SELECTED_FOLDER = "整理 Finder 选中文件夹";
 const FINDER_ORGANIZE_SELECTED_ITEMS = "整理 Finder 选中项目";
 const FINDER_RENAME_SELECTED_FILE_PREFIX = "重命名 Finder 选中文件为 ";
+const FINDER_COPY_SELECTED_FILE_PREFIX = "复制 Finder 选中文件为 ";
 const FINDER_DRAG_PROBE_PREFIX = "探测 Finder 拖拽测试文件夹 ";
 const FINDER_ITEM_DRAG_DROP_PREFIX = "拖放 Finder 测试文件夹 ";
 const FINDER_CURRENT_FOLDER_COMMAND = "Finder current folder";
 const FINDER_SELECTED_FOLDER_COMMAND = "Finder selected folder";
 const FINDER_SELECTED_ITEMS_COMMAND = "Finder selected items";
 const FINDER_RENAME_SELECTED_FILE_COMMAND = "Finder selected file rename";
+const FINDER_COPY_SELECTED_FILE_COMMAND = "Finder selected file copy";
 const FINDER_DRAG_PROBE_COMMAND = "Finder drag probe";
 const FINDER_ITEM_DRAG_DROP_COMMAND = "Finder item drag/drop";
 const FINDER_DRAG_PROBE_DURATION_MS = 300;
@@ -61,6 +65,7 @@ export type FinderOrganizationTarget =
   | { kind: "selected_finder_folder" }
   | { kind: "selected_finder_items" }
   | { kind: "rename_selected_finder_file"; newName: string }
+  | { kind: "copy_selected_finder_file"; newName: string }
   | { kind: "drag_probe"; rootPath: string }
   | { kind: "item_drag_drop"; rootPath: string };
 
@@ -119,7 +124,7 @@ export type FinderTaskEvent =
     }
   | {
       type: "action_verified";
-      actionType: "create_folder" | "move_file" | "drag" | "item_drag_drop";
+      actionType: "create_folder" | "move_file" | "copy_file" | "drag" | "item_drag_drop";
       status: "passed";
       message: string;
     }
@@ -165,25 +170,34 @@ export interface FinderPlanPreview {
   replacementCount?: number;
   createFolders: string[];
   moveFiles: FinderPlanPreviewMove[];
+  copyFiles?: FinderPlanPreviewCopy[];
   collisions?: FinderPlanCollision[];
 }
 
 export type FinderCollisionPolicy = "cancel" | "skip" | "rename" | "replace";
-export type FinderMoveResolution = "move" | "unresolved" | "skip" | "rename" | "replace";
+export type FinderFileResolution = "move" | "copy" | "unresolved" | "skip" | "rename" | "replace";
 
 export interface FinderPlanPreviewMove {
   from: string;
   to: string;
   operationId?: string;
   requestedTo?: string;
-  resolution?: FinderMoveResolution;
+  resolution?: Exclude<FinderFileResolution, "copy">;
+}
+
+export interface FinderPlanPreviewCopy {
+  from: string;
+  to: string;
+  operationId?: string;
+  requestedTo?: string;
+  resolution?: Exclude<FinderFileResolution, "move">;
 }
 
 export interface FinderPlanCollision {
   operationId: string;
   from: string;
   requestedTo: string;
-  resolution: Exclude<FinderMoveResolution, "move">;
+  resolution: Exclude<FinderFileResolution, "move" | "copy">;
   resolvedTo?: string;
   replaceEligible: boolean;
 }
@@ -208,7 +222,18 @@ export type FinderExecutionPlanOperation =
       from: string;
       requestedTo: string;
       to: string;
-      resolution: FinderMoveResolution;
+      resolution: FinderFileResolution;
+      replaceEligible: boolean;
+      expectedSourceIdentity?: FinderFileIdentityBinding;
+      expectedDestinationIdentity?: FinderFileIdentityBinding;
+    }
+  | {
+      operationId: string;
+      type: "copy_file";
+      from: string;
+      requestedTo: string;
+      to: string;
+      resolution: FinderFileResolution;
       replaceEligible: boolean;
       expectedSourceIdentity?: FinderFileIdentityBinding;
       expectedDestinationIdentity?: FinderFileIdentityBinding;
@@ -230,6 +255,9 @@ export interface FinderDesktopClient {
 }
 
 export interface FinderFileClient {
+  atomicCopyFileNoReplace(
+    request: AtomicCopyFileNoReplaceRequest
+  ): Promise<AtomicCopyFileNoReplaceResult>;
   atomicMoveFileNoReplace(
     request: AtomicMoveFileNoReplaceRequest
   ): Promise<AtomicMoveFileNoReplaceResult>;
@@ -279,6 +307,7 @@ export async function* runFinderOrganizationTask(
     || parsed.target.kind === "selected_finder_folder"
     || parsed.target.kind === "selected_finder_items"
     || parsed.target.kind === "rename_selected_finder_file"
+    || parsed.target.kind === "copy_selected_finder_file"
   ) {
     yield {
       type: "locating_app",
@@ -293,14 +322,17 @@ export async function* runFinderOrganizationTask(
 
     if (options.signal?.aborted) return;
 
-    if (parsed.target.kind === "rename_selected_finder_file") {
+    if (
+      parsed.target.kind === "rename_selected_finder_file"
+      || parsed.target.kind === "copy_selected_finder_file"
+    ) {
       const selectedFile = resolveSelectedFinderFile(finderObservation.selection);
       if (!selectedFile.ok || selectedFile.entry.name === parsed.target.newName) {
         yield {
           type: "verification_failed",
           stage: "selection",
           reason: selectedFile.ok
-            ? "Finder selected-file rename needs a different destination name."
+            ? `Finder selected-file ${parsed.target.kind === "copy_selected_finder_file" ? "copy" : "rename"} needs a different destination name.`
             : selectedFile.reason
         };
         return;
@@ -308,7 +340,7 @@ export async function* runFinderOrganizationTask(
       rootPath = selectedFile.rootPath;
       selectedEntries = [selectedFile.entry];
       explicitOperations = [{
-        type: "move_file",
+        type: parsed.target.kind === "rename_selected_finder_file" ? "move_file" : "copy_file",
         from: selectedFile.path,
         to: path.join(selectedFile.rootPath, parsed.target.newName)
       }];
@@ -435,10 +467,10 @@ export async function* runFinderOrganizationTask(
   }
 
   if (executionPlan.operations.some((operation) => (
-    operation.type === "move_file" && operation.resolution === "unresolved"
+    operation.type !== "create_folder" && operation.resolution === "unresolved"
   ))) {
     const unresolved = executionPlan.operations.find((operation) => (
-      operation.type === "move_file" && operation.resolution === "unresolved"
+      operation.type !== "create_folder" && operation.resolution === "unresolved"
     ));
     if (unresolved) executionLedger.fail(unresolved.operationId, "collision");
     yield {
@@ -450,11 +482,11 @@ export async function* runFinderOrganizationTask(
     return;
   }
 
-  const firstExecutableMove = executionPlan.operations.find((operation) => (
-    operation.type === "move_file" && operation.resolution !== "skip"
+  const firstExecutableFileOperation = executionPlan.operations.find((operation) => (
+    operation.type !== "create_folder" && operation.resolution !== "skip"
   ));
-  if (firstExecutableMove && !options.fileClient) {
-    executionLedger.fail(firstExecutableMove.operationId, "unexpected");
+  if (firstExecutableFileOperation && !options.fileClient) {
+    executionLedger.fail(firstExecutableFileOperation.operationId, "unexpected");
     yield {
       type: "verification_failed",
       stage: "file_operation",
@@ -589,24 +621,37 @@ export async function* runFinderOrganizationTask(
       continue;
     }
 
-    const moved = operation.resolution === "replace"
-      ? await replaceFinderFileWithApprovedDestination(
-        operation,
-        operation.expectedDestinationIdentity,
-        options.fileClient
-      )
-      : await moveFinderFileNoClobber(
-        operation.from,
-        operation.to,
-        operation.expectedSourceIdentity,
-        options.fileClient
-      );
-    if (!moved.ok) {
-      executionLedger.fail(operation.operationId, readFinderMoveFailureCode(moved.reason));
+    const fileOperationResult = operation.type === "copy_file"
+      ? operation.resolution === "replace"
+        ? await copyFinderFileWithApprovedDestination(
+          operation,
+          operation.expectedDestinationIdentity,
+          options.fileClient
+        )
+        : await copyFinderFileNoClobber(
+          operation.from,
+          operation.to,
+          operation.expectedSourceIdentity,
+          options.fileClient
+        )
+      : operation.resolution === "replace"
+        ? await replaceFinderFileWithApprovedDestination(
+          operation,
+          operation.expectedDestinationIdentity,
+          options.fileClient
+        )
+        : await moveFinderFileNoClobber(
+          operation.from,
+          operation.to,
+          operation.expectedSourceIdentity,
+          options.fileClient
+        );
+    if (!fileOperationResult.ok) {
+      executionLedger.fail(operation.operationId, readFinderMoveFailureCode(fileOperationResult.reason));
       yield {
         type: "verification_failed",
         stage: "file_operation",
-        reason: moved.reason,
+        reason: fileOperationResult.reason,
         finderExecutionReport: executionLedger.read()
       };
       return;
@@ -615,9 +660,9 @@ export async function* runFinderOrganizationTask(
     executionLedger.complete(operation.operationId);
     yield {
       type: "action_verified",
-      actionType: "move_file",
+      actionType: operation.type,
       status: "passed",
-      message: `Moved file: ${readFinderRelativeDisplayPath(rootPath, operation.from)} -> ${readFinderRelativeDisplayPath(rootPath, operation.to)}`
+      message: `${operation.type === "copy_file" ? "Copied" : "Moved"} file: ${readFinderRelativeDisplayPath(rootPath, operation.from)} -> ${readFinderRelativeDisplayPath(rootPath, operation.to)}`
     };
   }
 
@@ -668,10 +713,14 @@ function needsFinderPlanConfirmation(target: FinderOrganizationTarget): boolean 
   return target.kind === "current_finder_folder"
     || target.kind === "selected_finder_folder"
     || target.kind === "selected_finder_items"
-    || target.kind === "rename_selected_finder_file";
+    || target.kind === "rename_selected_finder_file"
+    || target.kind === "copy_selected_finder_file";
 }
 
 function readFinderPlanConfirmationReason(target: FinderOrganizationTarget): string {
+  if (target.kind === "copy_selected_finder_file") {
+    return "Finder selected-file copy needs confirmation after exact source and destination preview.";
+  }
   if (target.kind === "rename_selected_finder_file") {
     return "Finder selected-file rename needs confirmation after exact source and destination preview.";
   }
@@ -717,11 +766,11 @@ export function createFinderExecutionPlanBinding(
         }
       : {
           operationId: createFinderOperationId(index),
-          type: "move_file" as const,
+          type: operation.type,
           from: path.resolve(operation.from),
           requestedTo: path.resolve(operation.to),
           to: path.resolve(operation.to),
-          resolution: "move" as const,
+          resolution: operation.type === "copy_file" ? "copy" as const : "move" as const,
           replaceEligible: false
         })
   };
@@ -773,13 +822,19 @@ export function createFinderPlanPreviewFromExecutionPlan(
       operation.type === "move_file"
     )
   );
-  const collisions = moveOperations
-    .filter((operation) => operation.resolution !== "move")
+  const copyOperations = binding.operations.filter(
+    (operation): operation is Extract<FinderExecutionPlanOperation, { type: "copy_file" }> => (
+      operation.type === "copy_file"
+    )
+  );
+  const fileOperations = [...moveOperations, ...copyOperations];
+  const collisions = fileOperations
+    .filter((operation) => operation.resolution !== "move" && operation.resolution !== "copy")
     .map((operation): FinderPlanCollision => ({
       operationId: operation.operationId,
       from: operation.from,
       requestedTo: operation.requestedTo,
-      resolution: operation.resolution as Exclude<FinderMoveResolution, "move">,
+      resolution: operation.resolution as Exclude<FinderFileResolution, "move" | "copy">,
       ...(operation.resolution === "rename" ? { resolvedTo: operation.to } : {}),
       replaceEligible: operation.replaceEligible
     }));
@@ -787,22 +842,31 @@ export function createFinderPlanPreviewFromExecutionPlan(
   return {
     rootPath: binding.rootPath,
     operationCount: binding.operations.length,
-    destructiveOperationCount: moveOperations.filter(
+    destructiveOperationCount: fileOperations.filter(
       (operation) => operation.resolution === "replace"
     ).length,
-    itemCount: moveOperations.length,
+    itemCount: fileOperations.length,
     collisionPolicy: binding.collisionPolicy,
     collisionCount: collisions.length,
-    skippedItemCount: moveOperations.filter((operation) => operation.resolution === "skip").length,
-    replacementCount: moveOperations.filter((operation) => operation.resolution === "replace").length,
+    skippedItemCount: fileOperations.filter((operation) => operation.resolution === "skip").length,
+    replacementCount: fileOperations.filter((operation) => operation.resolution === "replace").length,
     createFolders,
     moveFiles: moveOperations.map((operation) => ({
       operationId: operation.operationId,
       from: operation.from,
       requestedTo: operation.requestedTo,
       to: operation.to,
-      resolution: operation.resolution
+      resolution: operation.resolution as Exclude<FinderFileResolution, "copy">
     })),
+    ...(copyOperations.length > 0 ? {
+      copyFiles: copyOperations.map((operation) => ({
+        operationId: operation.operationId,
+        from: operation.from,
+        requestedTo: operation.requestedTo,
+        to: operation.to,
+        resolution: operation.resolution as Exclude<FinderFileResolution, "move">
+      }))
+    } : {}),
     collisions
   };
 }
@@ -815,7 +879,8 @@ export function areFinderPlanPreviewsEquivalent(left: FinderPlanPreview, right: 
   return path.resolve(left.rootPath) === path.resolve(right.rootPath)
     && left.operationCount === right.operationCount
     && left.destructiveOperationCount === right.destructiveOperationCount
-    && (left.itemCount ?? left.moveFiles.length) === (right.itemCount ?? right.moveFiles.length)
+    && (left.itemCount ?? left.moveFiles.length + (left.copyFiles?.length ?? 0))
+      === (right.itemCount ?? right.moveFiles.length + (right.copyFiles?.length ?? 0))
     && (left.collisionPolicy ?? "cancel") === (right.collisionPolicy ?? "cancel")
     && (left.collisionCount ?? left.collisions?.length ?? 0)
       === (right.collisionCount ?? right.collisions?.length ?? 0)
@@ -823,6 +888,7 @@ export function areFinderPlanPreviewsEquivalent(left: FinderPlanPreview, right: 
     && (left.replacementCount ?? 0) === (right.replacementCount ?? 0)
     && haveSamePathSet(left.createFolders, right.createFolders)
     && haveSameMoveSet(left.moveFiles, right.moveFiles)
+    && haveSameMoveSet(left.copyFiles ?? [], right.copyFiles ?? [])
     && haveSameCollisionSet(left.collisions ?? [], right.collisions ?? []);
 }
 
@@ -836,8 +902,18 @@ function haveSamePathSet(left: readonly string[], right: readonly string[]): boo
 }
 
 function haveSameMoveSet(
-  left: ReadonlyArray<FinderPlanPreviewMove>,
-  right: ReadonlyArray<FinderPlanPreviewMove>
+  left: ReadonlyArray<{
+    from: string;
+    to: string;
+    requestedTo?: string;
+    resolution?: FinderFileResolution;
+  }>,
+  right: ReadonlyArray<{
+    from: string;
+    to: string;
+    requestedTo?: string;
+    resolution?: FinderFileResolution;
+  }>
 ): boolean {
   if (left.length !== right.length) {
     return false;
@@ -847,7 +923,12 @@ function haveSameMoveSet(
   return left.every((move) => rightMoves.has(createFinderPreviewMoveKey(move)));
 }
 
-function createFinderPreviewMoveKey(move: FinderPlanPreviewMove): string {
+function createFinderPreviewMoveKey(move: {
+  from: string;
+  to: string;
+  requestedTo?: string;
+  resolution?: FinderFileResolution;
+}): string {
   return [
     path.resolve(move.from),
     path.resolve(move.requestedTo ?? move.to),
@@ -902,7 +983,10 @@ function doesFinderExecutionPlanMatchOrganizationPlan(
       if (path.resolve(operation.path) !== path.resolve(expected.path)) return false;
       continue;
     }
-    if (operation.type !== "move_file" || expected.type !== "move_file") return false;
+    if (
+      (operation.type !== "move_file" && operation.type !== "copy_file")
+      || operation.type !== expected.type
+    ) return false;
     if (
       path.resolve(operation.from) !== path.resolve(expected.from)
       || path.resolve(operation.requestedTo) !== path.resolve(expected.requestedTo)
@@ -930,10 +1014,12 @@ function isFinderFileIdentityBinding(
 }
 
 function isFinderMoveResolutionBoundToPolicy(
-  operation: Extract<FinderExecutionPlanOperation, { type: "move_file" }>,
+  operation: Extract<FinderExecutionPlanOperation, { type: "move_file" | "copy_file" }>,
   policy: FinderCollisionPolicy
 ): boolean {
-  if (operation.resolution === "move") {
+  if (operation.resolution === "move" || operation.resolution === "copy") {
+    const expectedResolution = operation.type === "copy_file" ? "copy" : "move";
+    if (operation.resolution !== expectedResolution) return false;
     return path.resolve(operation.to) === path.resolve(operation.requestedTo)
       && operation.expectedDestinationIdentity === undefined;
   }
@@ -963,7 +1049,8 @@ function readFinderOrganizationOperationsForItemDrag(
   binding: FinderExecutionPlanBinding
 ): FinderOrganizationOperation[] | undefined {
   if (binding.operations.some((operation) => (
-    operation.type === "move_file" && operation.resolution !== "move"
+    operation.type === "copy_file"
+    || (operation.type === "move_file" && operation.resolution !== "move")
   ))) {
     return undefined;
   }
@@ -1841,6 +1928,8 @@ function readFinderPublicCommand(target: FinderOrganizationTarget): string {
       return FINDER_SELECTED_ITEMS_COMMAND;
     case "rename_selected_finder_file":
       return FINDER_RENAME_SELECTED_FILE_COMMAND;
+    case "copy_selected_finder_file":
+      return FINDER_COPY_SELECTED_FILE_COMMAND;
     case "drag_probe":
       return FINDER_DRAG_PROBE_COMMAND;
     case "item_drag_drop":
@@ -1967,6 +2056,21 @@ export function parseFinderOrganizationIntent(input: string):
       ok: true,
       command: FINDER_RENAME_SELECTED_FILE_COMMAND,
       target: { kind: "rename_selected_finder_file", newName }
+    };
+  }
+
+  if (trimmed.startsWith(FINDER_COPY_SELECTED_FILE_PREFIX)) {
+    const newName = trimmed.slice(FINDER_COPY_SELECTED_FILE_PREFIX.length).trim();
+    if (!isSafeFinderEntryName(newName)) {
+      return {
+        ok: false,
+        reason: "Finder selected-file copy requires one safe destination file name."
+      };
+    }
+    return {
+      ok: true,
+      command: FINDER_COPY_SELECTED_FILE_COMMAND,
+      target: { kind: "copy_selected_finder_file", newName }
     };
   }
 
@@ -2180,6 +2284,165 @@ async function readDirectoryStatus(rootPath: string): Promise<
         : `Finder organization root is unavailable: ${rootPath}`
     };
   }
+}
+
+async function copyFinderFileNoClobber(
+  from: string,
+  to: string,
+  expectedSourceIdentity: FinderFileIdentityBinding | undefined,
+  fileClient: FinderFileClient | undefined
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  if (!fileClient) {
+    return {
+      ok: false,
+      reason: "Finder file copy is unavailable because the atomic file helper is not configured."
+    };
+  }
+  const source = await readFinderFileIdentity(from);
+  if (!source.ok) return source;
+  if (
+    !expectedSourceIdentity
+    || !areFinderFileIdentitiesEquivalent(source.identity, expectedSourceIdentity)
+  ) {
+    return { ok: false, reason: "Finder source changed after approval." };
+  }
+
+  let result: AtomicCopyFileNoReplaceResult;
+  try {
+    result = await fileClient.atomicCopyFileNoReplace({
+      sourcePath: from,
+      destinationPath: to,
+      expectedSourceIdentity: source.identity
+    });
+  } catch (error) {
+    return {
+      ok: false,
+      reason: `Finder atomic file copy failed: ${readErrorMessage(error)}`
+    };
+  }
+  if (result.state !== "copied") {
+    return { ok: false, reason: readAtomicCopyFailureReason(result.state, to) };
+  }
+
+  const finalSource = await readFinderFileIdentity(from);
+  const finalDestination = await readFinderFileIdentity(to);
+  if (
+    !finalSource.ok
+    || !areFinderFileIdentitiesEquivalent(finalSource.identity, source.identity)
+    || !finalDestination.ok
+    || finalDestination.identity.size !== source.identity.size
+    || (
+      finalDestination.identity.device === source.identity.device
+      && finalDestination.identity.inode === source.identity.inode
+    )
+  ) {
+    return {
+      ok: false,
+      reason: "Finder file copy completed, but its source or destination identity changed; review partial state."
+    };
+  }
+
+  return { ok: true };
+}
+
+async function copyFinderFileWithApprovedDestination(
+  operation: Extract<FinderExecutionPlanOperation, { type: "copy_file" }>,
+  expectedIdentity: FinderFileIdentityBinding | undefined,
+  fileClient: FinderFileClient | undefined
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  if (!fileClient) {
+    return {
+      ok: false,
+      reason: "Finder copy replacement is unavailable because the atomic file helper is not configured."
+    };
+  }
+  if (!expectedIdentity) {
+    return {
+      ok: false,
+      reason: "Finder copy replacement is missing its approved destination identity."
+    };
+  }
+
+  const currentSource = await readFinderFileIdentity(operation.from);
+  if (
+    !currentSource.ok
+    || !operation.expectedSourceIdentity
+    || !areFinderFileIdentitiesEquivalent(currentSource.identity, operation.expectedSourceIdentity)
+  ) {
+    return { ok: false, reason: "Finder source changed after approval." };
+  }
+  const currentDestination = await readFinderFileIdentity(operation.to);
+  if (
+    !currentDestination.ok
+    || !areFinderFileIdentitiesEquivalent(currentDestination.identity, expectedIdentity)
+  ) {
+    return { ok: false, reason: "Finder copy replacement destination changed after approval." };
+  }
+
+  const backupPath = path.join(
+    path.dirname(operation.to),
+    `.${path.basename(operation.to)}.skfiy-replace-${randomUUID()}`
+  );
+  let preservedResult: AtomicMoveFileNoReplaceResult;
+  try {
+    preservedResult = await fileClient.atomicMoveFileNoReplace({
+      sourcePath: operation.to,
+      destinationPath: backupPath,
+      expectedSourceIdentity: currentDestination.identity
+    });
+  } catch (error) {
+    return {
+      ok: false,
+      reason: `Finder copy replacement could not preserve its approved destination: ${readErrorMessage(error)}`
+    };
+  }
+  if (preservedResult.state !== "moved") {
+    return {
+      ok: false,
+      reason: `Finder copy replacement could not preserve its approved destination: ${readAtomicMoveFailureReason(preservedResult.state, backupPath)}`
+    };
+  }
+
+  const copied = await copyFinderFileNoClobber(
+    operation.from,
+    operation.to,
+    operation.expectedSourceIdentity,
+    fileClient
+  );
+  if (!copied.ok) {
+    const destination = await inspectFinderPath(operation.to);
+    const restored = destination.kind === "missing"
+      && await restoreFinderReplacementBackupNoClobber(
+        backupPath,
+        operation.to,
+        expectedIdentity,
+        fileClient
+      );
+    return {
+      ok: false,
+      reason: `${copied.reason}${restored ? " The original destination was restored." : " The preserved destination could not be restored automatically; review partial state."}`
+    };
+  }
+
+  const finalBackup = await readFinderFileIdentity(backupPath);
+  if (
+    !finalBackup.ok
+    || !areFinderFileObjectAndContentEquivalent(finalBackup.identity, expectedIdentity)
+  ) {
+    return {
+      ok: false,
+      reason: "Finder copy replacement completed, but its preserved destination identity changed; review partial state."
+    };
+  }
+  try {
+    await unlink(backupPath);
+  } catch (error) {
+    return {
+      ok: false,
+      reason: `Finder copy replacement completed, but its preserved destination could not be removed: ${readErrorMessage(error)} Review partial state.`
+    };
+  }
+  return { ok: true };
 }
 
 async function moveFinderFileNoClobber(
@@ -2434,6 +2697,28 @@ function readAtomicMoveFailureReason(
       return "Finder atomic file move failed because the filesystem is unavailable.";
     case "moved":
       return "Finder atomic file move returned an inconsistent result."
+  }
+}
+
+function readAtomicCopyFailureReason(
+  state: AtomicCopyFileNoReplaceResult["state"],
+  destinationPath: string
+): string {
+  switch (state) {
+    case "destination-exists":
+      return `Destination already exists: ${destinationPath}`;
+    case "source-missing":
+      return "Finder source disappeared during the approved copy.";
+    case "source-changed":
+      return "Finder source changed after approval.";
+    case "permission-denied":
+      return "Finder file copy was denied by filesystem permissions.";
+    case "cleanup-incomplete":
+      return "Finder atomic file copy could not clean up its owned partial file; review partial state.";
+    case "filesystem-error":
+      return "Finder atomic file copy failed because the filesystem is unavailable.";
+    case "copied":
+      return "Finder atomic file copy returned an inconsistent result.";
   }
 }
 

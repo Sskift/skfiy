@@ -31,6 +31,7 @@ export function createFinderDesktopClient(helper: DesktopHelperClient): FinderDe
 
 export function createFinderFileClient(helper: DesktopHelperClient): FinderFileClient {
   return {
+    atomicCopyFileNoReplace: async (request) => helper.atomicCopyFileNoReplace(request),
     atomicMoveFileNoReplace: async (request) => helper.atomicMoveFileNoReplace(request)
   };
 }

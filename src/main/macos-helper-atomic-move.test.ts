@@ -63,3 +63,26 @@ describe("macOS helper atomic no-replace move", () => {
     expect(source).toContain("st_ctimespec");
   });
 });
+
+describe("macOS helper atomic no-replace copy", () => {
+  it("copies through an owned temporary file and publishes with exclusive rename", () => {
+    expect(helperSource).toContain('"atomic-copy-no-replace"');
+    expect(helperSource).toContain('case "atomic-copy-no-replace":');
+    expect(helperSource).toContain(
+      "succeed(command: commandName, data: try handleAtomicCopyNoReplace(arguments))"
+    );
+    expect(helperSource).toContain("struct AtomicCopyNoReplacePayload: Encodable");
+
+    const source = readFunctionSource(
+      "handleAtomicCopyNoReplace",
+      "handleAtomicMoveNoReplace"
+    );
+    expect(source).toContain("FileManager.default.copyItem");
+    expect(source).toContain("readDirectRegularFileIdentity");
+    expect(source).toContain("renamex_np");
+    expect(source).toContain("RENAME_EXCL");
+    expect(source).toContain('state: "destination-exists"');
+    expect(source).toContain('state: "source-changed"');
+    expect(source).toContain('state: "cleanup-incomplete"');
+  });
+});

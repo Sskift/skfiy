@@ -247,6 +247,7 @@ export interface TurnTranscript {
     destructiveOperationCount?: number;
     createFolderCount?: number;
     moveFileCount?: number;
+    copyFileCount?: number;
     itemCount?: number;
     collisionPolicy?: "cancel" | "skip" | "rename" | "replace";
     collisionCount?: number;
@@ -439,6 +440,13 @@ export interface FinderPlanPreview {
     operationId?: string;
     requestedTo?: string;
     resolution?: "move" | "unresolved" | "skip" | "rename" | "replace";
+  }>;
+  copyFiles?: Array<{
+    from: string;
+    to: string;
+    operationId?: string;
+    requestedTo?: string;
+    resolution?: "copy" | "unresolved" | "skip" | "rename" | "replace";
   }>;
   collisions?: Array<{
     operationId: string;

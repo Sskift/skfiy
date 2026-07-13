@@ -146,6 +146,7 @@ function summarizeEvidenceAction(action: Record<string, unknown> | undefined): R
     "destructiveOperationCount",
     "createFolderCount",
     "moveFileCount",
+    "copyFileCount",
     "selectedCount",
     "source",
     "textLength",

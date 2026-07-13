@@ -295,6 +295,7 @@ async function resolveFinderExecutionRoot(
     && target.kind !== "selected_finder_folder"
     && target.kind !== "selected_finder_items"
     && target.kind !== "rename_selected_finder_file"
+    && target.kind !== "copy_selected_finder_file"
   ) {
     return { kind: "ready", resolvedRoot: target.rootPath };
   }
@@ -333,7 +334,10 @@ async function resolveFinderExecutionRoot(
       );
   }
 
-  if (target.kind === "rename_selected_finder_file") {
+  if (
+    target.kind === "rename_selected_finder_file"
+    || target.kind === "copy_selected_finder_file"
+  ) {
     const resolved = resolveSelectedFinderFile(selection);
     if (!resolved.ok || resolved.entry.name === target.newName) {
       return blocked(
@@ -348,7 +352,7 @@ async function resolveFinderExecutionRoot(
       kind: "ready",
       resolvedRoot: resolved.rootPath,
       operations: [{
-        type: "move_file",
+        type: target.kind === "rename_selected_finder_file" ? "move_file" : "copy_file",
         from: resolved.path,
         to: path.join(resolved.rootPath, target.newName)
       }]
@@ -485,7 +489,7 @@ async function resolveFinderExecutionPlanCollisions(
         ...operation,
         expectedSourceIdentity,
         to: operation.requestedTo,
-        resolution: "move",
+        resolution: operation.type === "copy_file" ? "copy" : "move",
         replaceEligible: false
       });
       continue;
@@ -642,10 +646,17 @@ export function areFinderExecutionPlanIntentsEquivalent(
     if (operation.type === "create_folder" && candidate.type === "create_folder") {
       return path.resolve(operation.path) === path.resolve(candidate.path);
     }
-    if (operation.type !== "move_file" || candidate.type !== "move_file") return false;
+    if (
+      (operation.type !== "move_file" && operation.type !== "copy_file")
+      || operation.type !== candidate.type
+    ) return false;
     return path.resolve(operation.from) === path.resolve(candidate.from)
       && path.resolve(operation.requestedTo) === path.resolve(candidate.requestedTo)
-      && (operation.resolution !== "move") === (candidate.resolution !== "move")
+      && (
+        operation.resolution !== (operation.type === "copy_file" ? "copy" : "move")
+      ) === (
+        candidate.resolution !== (candidate.type === "copy_file" ? "copy" : "move")
+      )
       && JSON.stringify(operation.expectedSourceIdentity)
         === JSON.stringify(candidate.expectedSourceIdentity);
   });
