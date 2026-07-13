@@ -851,6 +851,7 @@ interface DesktopApi {
   ) => Promise<AutomationMonitorSnapshot>;
   duplicateAutomationMonitor: (id: string) => Promise<AutomationMonitorSnapshot>;
   runAutomationMonitorNow: (id: string) => Promise<AutomationMonitorSnapshot>;
+  stopAutomationMonitorRun: (id: string) => Promise<AutomationMonitorSnapshot>;
   setAutomationMonitorEnabled: (id: string, enabled: boolean) => Promise<AutomationMonitorSnapshot>;
   deleteAutomationMonitor: (id: string) => Promise<AutomationMonitorSnapshot>;
   getRuntimeStatus: () => Promise<RuntimeStatus>;
@@ -1408,6 +1409,15 @@ const api: DesktopApi = {
   async runAutomationMonitorNow(id) {
     const payload = await ipcRenderer.invoke(
       "skfiy:run-automation-monitor-now",
+      typeof id === "string" ? id : ""
+    );
+    return isAutomationMonitorSnapshot(payload)
+      ? payload
+      : createDefaultAutomationMonitorSnapshot();
+  },
+  async stopAutomationMonitorRun(id) {
+    const payload = await ipcRenderer.invoke(
+      "skfiy:stop-automation-monitor-run",
       typeof id === "string" ? id : ""
     );
     return isAutomationMonitorSnapshot(payload)

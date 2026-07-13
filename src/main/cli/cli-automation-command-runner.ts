@@ -51,6 +51,9 @@ function readAutomationMonitorCommandRequest(
   if (invocation.subcommand === "run-now") {
     return { action: "run-now", monitorId };
   }
+  if (invocation.subcommand === "stop") {
+    return { action: "stop", monitorId };
+  }
   if (invocation.subcommand === "duplicate") {
     return { action: "duplicate", monitorId };
   }

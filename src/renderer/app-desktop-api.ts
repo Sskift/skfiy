@@ -117,6 +117,7 @@ export const fallbackDesktopApi: DesktopApi = {
   upsertTmuxMonitor: async () => DEFAULT_AUTOMATION_MONITOR_SNAPSHOT,
   duplicateAutomationMonitor: async () => DEFAULT_AUTOMATION_MONITOR_SNAPSHOT,
   runAutomationMonitorNow: async () => DEFAULT_AUTOMATION_MONITOR_SNAPSHOT,
+  stopAutomationMonitorRun: async () => DEFAULT_AUTOMATION_MONITOR_SNAPSHOT,
   setAutomationMonitorEnabled: async () => DEFAULT_AUTOMATION_MONITOR_SNAPSHOT,
   deleteAutomationMonitor: async () => DEFAULT_AUTOMATION_MONITOR_SNAPSHOT,
   getRuntimeStatus: async () => ({

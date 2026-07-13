@@ -1755,6 +1755,92 @@ describe("DashboardApp", () => {
     expect(within(tools).getByText("Automation monitor duplicated and paused")).toBeInTheDocument();
   });
 
+  it("stops an active automation monitor run from the dashboard", async () => {
+    const existingMonitor = Array.isArray(snapshot.automation?.monitors)
+      ? snapshot.automation.monitors[0]
+      : undefined;
+    const runningMonitor = existingMonitor ? {
+      ...existingMonitor,
+      activeRunId: "tmux-session:money-run-goal:run:4",
+      runs: [{
+        id: "tmux-session:money-run-goal:run:4",
+        monitorId: "tmux-session:money-run-goal",
+        trigger: "scheduled",
+        status: "running",
+        startedAt: "2026-07-13T10:01:00.000Z",
+        currentStep: "observe_session",
+        nextAction: "Wait for the bounded tmux observation.",
+        timeline: [{
+          id: "tmux-session:money-run-goal:run:4:event:1",
+          at: "2026-07-13T10:01:00.000Z",
+          status: "running",
+          step: "observe_session",
+          detail: "Started bounded read-only observation."
+        }]
+      }]
+    } : undefined;
+    let currentSnapshot = {
+      ...snapshot,
+      automation: {
+        ...snapshot.automation,
+        monitors: runningMonitor ? [runningMonitor] : []
+      }
+    };
+    const runAutomationMonitorAction = vi.fn(async (request) => {
+      expect(request).toEqual({
+        action: "stop",
+        monitorId: "tmux-session:money-run-goal"
+      });
+      currentSnapshot = {
+        ...currentSnapshot,
+        automation: {
+          ...currentSnapshot.automation,
+          monitors: runningMonitor ? [{
+            ...runningMonitor,
+            activeRunId: undefined,
+            status: "idle",
+            runs: [{
+              ...runningMonitor.runs[0],
+              status: "cancelled",
+              completedAt: "2026-07-13T10:02:00.000Z",
+              currentStep: "complete",
+              latestVerification: "The bounded tmux observation was stopped before completion.",
+              nextAction: "Run the monitor again when ready."
+            }]
+          }] : []
+        }
+      };
+      return {
+        schemaVersion: 1,
+        result: "stopped",
+        monitorId: "tmux-session:money-run-goal"
+      };
+    });
+
+    render(<DashboardApp
+      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload({
+        mode: "external-cua",
+        externalProviderLabel: "OpenAI CUA",
+        externalEndpoint: "https://cua.example.test/plan",
+        externalApiKeyConfigured: true
+      }))}
+      loadSnapshot={vi.fn(async () => currentSnapshot)}
+      runAutomationMonitorAction={runAutomationMonitorAction}
+    />);
+
+    const tools = await screen.findByRole("region", { name: "Agent tools" });
+    fireEvent.click(within(tools).getByRole("button", {
+      name: "Stop automation monitor run: money-run goal"
+    }));
+
+    await waitFor(() => expect(runAutomationMonitorAction).toHaveBeenCalledTimes(1));
+    expect(await within(tools).findByText("Automation monitor run stopped")).toBeInTheDocument();
+    expect(within(tools).getByText("run cancelled · scheduled · 1 timeline event")).toBeInTheDocument();
+    expect(within(tools).queryByRole("button", {
+      name: "Stop automation monitor run: money-run goal"
+    })).not.toBeInTheDocument();
+  });
+
   it("edits, pauses, resumes, and deletes an automation monitor from the dashboard", async () => {
     let currentSnapshot = snapshot;
     const runAutomationMonitorAction = vi.fn(async (request) => {

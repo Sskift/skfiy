@@ -32,6 +32,7 @@ export type AutomationMonitorCommandRequest =
     }
   | { action: "duplicate"; monitorId: string }
   | { action: "run-now"; monitorId: string }
+  | { action: "stop"; monitorId: string }
   | { action: "set-enabled"; monitorId: string; enabled: boolean }
   | { action: "delete"; monitorId: string };
 
@@ -40,6 +41,7 @@ export type AutomationMonitorCommandResultKind =
   | "configured"
   | "duplicated"
   | "checked"
+  | "stopped"
   | "paused"
   | "resumed"
   | "deleted";
@@ -82,6 +84,7 @@ export function createAutomationMonitorCommandService({
   const statePath = filePath ?? createAutomationMonitorStatePath(homeDir ?? "");
   const manager = createAutomationMonitorManager({
     now: generatedAt,
+    recoverInterruptedRuns: false,
     store: createAutomationMonitorStore({ filePath: statePath, io }),
     tmuxClient
   });
@@ -142,6 +145,19 @@ export function createAutomationMonitorCommandService({
           monitorId: request.monitorId,
           monitor,
           result: "checked",
+          source
+        });
+      }
+
+      if (request.action === "stop") {
+        const monitor = manager.stopMonitorRun(request.monitorId);
+        return createAutomationMonitorCommandResult({
+          action: request.action,
+          automation: manager.readSnapshot(),
+          generatedAt: generatedAt(),
+          monitorId: request.monitorId,
+          monitor,
+          result: "stopped",
           source
         });
       }

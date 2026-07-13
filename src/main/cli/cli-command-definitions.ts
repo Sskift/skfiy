@@ -268,6 +268,14 @@ const COMMANDS: CliCommandDefinition[] = [
     outputShape: "automation-monitor"
   },
   {
+    path: "automation stop <monitor-id>",
+    summary: "Stop one active monitor run without mutating the supervised session.",
+    jsonOutput: true,
+    plannedMutation: true,
+    executesSystemMutation: false,
+    outputShape: "automation-monitor"
+  },
+  {
     path: "automation duplicate <monitor-id>",
     summary: "Duplicate one local automation definition as an independent paused copy.",
     jsonOutput: true,

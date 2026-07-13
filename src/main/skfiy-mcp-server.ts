@@ -34,7 +34,7 @@ export type SkfiyMcpAutomationToolInput =
       enabled: boolean;
     }
   | {
-      action: "run-now" | "duplicate" | "pause" | "resume" | "delete";
+      action: "run-now" | "stop" | "duplicate" | "pause" | "resume" | "delete";
       monitorId: string;
     };
 
@@ -108,7 +108,7 @@ export function createSkfiyMcpToolDefinitions(): Array<Record<string, unknown>> 
     },
     {
       name: "skfiy.automation.control",
-      description: "Create, duplicate, run, pause, resume, or delete a supported local automation without mutating the supervised session.",
+      description: "Create, duplicate, run, stop, pause, resume, or delete a supported local automation without mutating the supervised session.",
       inputSchema: createAutomationControlInputSchema(),
       annotations: {
         readOnlyHint: false,
@@ -415,7 +415,7 @@ function createAutomationControlInputSchema(): Record<string, unknown> {
     properties: {
       action: {
         type: "string",
-        enum: ["upsert-tmux", "run-now", "duplicate", "pause", "resume", "delete"]
+        enum: ["upsert-tmux", "run-now", "stop", "duplicate", "pause", "resume", "delete"]
       },
       monitorId: {
         type: "string",
@@ -466,6 +466,7 @@ function normalizeAutomationControlInput(value: unknown):
   if (
     action !== "upsert-tmux"
     && action !== "run-now"
+    && action !== "stop"
     && action !== "duplicate"
     && action !== "pause"
     && action !== "resume"
@@ -473,7 +474,7 @@ function normalizeAutomationControlInput(value: unknown):
   ) {
     return {
       ok: false,
-      message: "Automation control requires action upsert-tmux, run-now, duplicate, pause, resume, or delete."
+      message: "Automation control requires action upsert-tmux, run-now, stop, duplicate, pause, resume, or delete."
     };
   }
 

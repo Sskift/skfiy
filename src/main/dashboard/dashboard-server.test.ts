@@ -20,6 +20,7 @@ import { createRuntimeSnapshotStatePath } from "../runtime-snapshot";
 import { createTmuxSupervisionReport } from "../computer-use/tmux-supervisor";
 import { createDashboardBuildIdentity } from "./dashboard-runtime-identity";
 import { createPersonalMemoryEntryId } from "../memory/personal-memory";
+import { createAutomationMonitorStatePath } from "../automation-monitor";
 
 function readUrl(url: string): Promise<{
   status: number;
@@ -873,6 +874,85 @@ describe("dashboard loopback HTTP response helper", () => {
 
       const persistedState = Array.from(automationIo.files.values()).join("\n");
       expect(persistedState).not.toContain("\"sessionName\": \"money-run-goal\"");
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("stops a persisted active automation run without expiring or mutating its target", async () => {
+    const automationIo = createInMemoryAutomationMonitorIo();
+    const statePath = createAutomationMonitorStatePath("/Users/tester");
+    automationIo.files.set(statePath, JSON.stringify({
+      schemaVersion: 1,
+      monitors: [{
+        id: "tmux-session:money-run-goal",
+        kind: "tmux-session",
+        label: "money-run goal",
+        enabled: true,
+        intervalMs: 600_000,
+        timeoutMs: 30_000,
+        sessionName: "money-run-goal",
+        createdAt: "2026-07-13T10:00:00.000Z",
+        updatedAt: "2026-07-13T10:00:00.000Z"
+      }],
+      runtimes: [{
+        id: "tmux-session:money-run-goal",
+        status: "observing",
+        checkCount: 2,
+        activeRunId: "tmux-session:money-run-goal:run:3",
+        runs: [{
+          id: "tmux-session:money-run-goal:run:3",
+          monitorId: "tmux-session:money-run-goal",
+          trigger: "scheduled",
+          status: "running",
+          startedAt: "2026-07-13T10:01:00.000Z",
+          currentStep: "observe_session",
+          nextAction: "Wait for the bounded tmux observation.",
+          timeline: [{
+            id: "tmux-session:money-run-goal:run:3:event:1",
+            at: "2026-07-13T10:01:00.000Z",
+            status: "running",
+            step: "observe_session",
+            detail: "Started bounded read-only observation."
+          }]
+        }]
+      }]
+    }));
+    const observeSession = vi.fn();
+    const server = await startDashboardServer({
+      homeDir: "/Users/tester",
+      automationMonitorIo: automationIo.io,
+      automationTmuxClient: { observeSession }
+    });
+
+    try {
+      const response = await requestUrl(`${server.url}api/automation-monitor`, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "stop",
+          monitorId: "tmux-session:money-run-goal"
+        })
+      });
+
+      expect(response.status).toBe(200);
+      expect(JSON.parse(response.body)).toMatchObject({
+        result: "stopped",
+        executesSystemMutation: false,
+        mutatesSession: false,
+        monitor: {
+          id: "tmux-session:money-run-goal",
+          checkCount: 2,
+          runs: [{
+            id: "tmux-session:money-run-goal:run:3",
+            status: "cancelled",
+            latestVerification: "The bounded tmux observation was stopped before completion."
+          }]
+        }
+      });
+      expect(observeSession).not.toHaveBeenCalled();
+      expect(JSON.parse(automationIo.files.get(statePath) ?? "{}")).toMatchObject({
+        runtimes: [{ runs: [{ status: "cancelled" }] }]
+      });
     } finally {
       await server.close();
     }

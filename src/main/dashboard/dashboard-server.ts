@@ -1250,7 +1250,7 @@ export async function createDashboardAutomationMonitorResponse(
     return createDashboardAutomationMonitorErrorResponse({
       generatedAt,
       code: "unknown-action",
-      message: "Automation monitor action must be upsert-tmux, run-now, duplicate, set-enabled, or delete."
+      message: "Automation monitor action must be upsert-tmux, run-now, stop, duplicate, set-enabled, or delete."
     });
   }
 
@@ -1259,6 +1259,7 @@ export async function createDashboardAutomationMonitorResponse(
     io: options.automationMonitorIo ?? createDefaultDashboardAutomationMonitorIo()
   });
   const manager = createAutomationMonitorManager({
+    recoverInterruptedRuns: false,
     store,
     tmuxClient: options.automationTmuxClient ?? createTmuxSupervisionClient()
   });
@@ -1318,6 +1319,23 @@ export async function createDashboardAutomationMonitorResponse(
   }
 
   try {
+    if (action === "stop") {
+      const monitor = manager.stopMonitorRun(monitorId);
+      return jsonResponse({
+        schemaVersion: 1,
+        command: "dashboard automation monitor",
+        generatedAt,
+        source: "dashboard",
+        plannedMutation: true,
+        executesSystemMutation: false,
+        mutatesSession: false,
+        result: "stopped",
+        monitorId,
+        monitor,
+        automation: manager.readSnapshot()
+      });
+    }
+
     if (action === "duplicate") {
       const definition = manager.duplicateMonitor(monitorId);
       const monitor = manager.readSnapshot().monitors.find((candidate) => (
@@ -1408,9 +1426,10 @@ export async function createDashboardAutomationMonitorResponse(
 
 function normalizeDashboardAutomationMonitorAction(
   value: unknown
-): "upsert-tmux" | "run-now" | "duplicate" | "set-enabled" | "delete" | undefined {
+): "upsert-tmux" | "run-now" | "stop" | "duplicate" | "set-enabled" | "delete" | undefined {
   return value === "upsert-tmux"
     || value === "run-now"
+    || value === "stop"
     || value === "duplicate"
     || value === "set-enabled"
     || value === "delete"

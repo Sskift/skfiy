@@ -45,7 +45,7 @@ describe("skfiy MCP server contract", () => {
           additionalProperties: false,
           properties: expect.objectContaining({
             action: expect.objectContaining({
-              enum: ["upsert-tmux", "run-now", "duplicate", "pause", "resume", "delete"]
+              enum: ["upsert-tmux", "run-now", "stop", "duplicate", "pause", "resume", "delete"]
             })
           })
         }),
@@ -275,6 +275,24 @@ describe("skfiy MCP server contract", () => {
 
     await expect(handleSkfiyMcpRequest({
       jsonrpc: "2.0",
+      id: "automation-stop",
+      method: "tools/call",
+      params: {
+        name: "skfiy.automation.control",
+        arguments: {
+          action: "stop",
+          monitorId: "tmux-session:money-run-goal"
+        }
+      }
+    }, providers)).resolves.toMatchObject({
+      result: {
+        isError: false,
+        structuredContent: { mutatesSession: false }
+      }
+    });
+
+    await expect(handleSkfiyMcpRequest({
+      jsonrpc: "2.0",
       id: "automation-edit-copy",
       method: "tools/call",
       params: {
@@ -300,6 +318,7 @@ describe("skfiy MCP server contract", () => {
       { action: "list" },
       { action: "pause", monitorId: "tmux-session:money-run-goal" },
       { action: "duplicate", monitorId: "tmux-session:money-run-goal" },
+      { action: "stop", monitorId: "tmux-session:money-run-goal" },
       {
         action: "upsert-tmux",
         monitorId: "tmux-session:money-run-goal:copy",

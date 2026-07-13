@@ -186,6 +186,125 @@ describe("automation monitor manager", () => {
     });
   });
 
+  it("stops an active run and ignores a late read-only observation result", async () => {
+    const io = createMemoryIo();
+    let resolveObservation: ((report: ReturnType<typeof createTmuxSupervisionReport>) => void) | undefined;
+    const observeSession = vi.fn((sessionName: string) => new Promise<ReturnType<typeof createTmuxSupervisionReport>>((resolve) => {
+      resolveObservation = resolve;
+    }));
+    const manager = createAutomationMonitorManager({
+      now: () => "2026-06-25T10:00:00.000Z",
+      store: createAutomationMonitorStore({
+        filePath: "/state/automation-monitors.json",
+        io
+      }),
+      tmuxClient: { observeSession }
+    });
+    const definition = manager.upsertTmuxSessionMonitor({
+      sessionName: "money-run-goal",
+      intervalMs: 600_000
+    });
+
+    const pending = manager.runMonitorNow(definition.id);
+    const stopped = manager.stopMonitorRun(definition.id);
+
+    expect(stopped).toMatchObject({
+      id: definition.id,
+      status: "idle",
+      checkCount: 0,
+      activeRunId: undefined,
+      runs: [
+        {
+          id: "tmux-session:money-run-goal:run:1",
+          status: "cancelled",
+          currentStep: "complete",
+          latestVerification: "The bounded tmux observation was stopped before completion.",
+          nextAction: "Run the monitor again when ready.",
+          timeline: [
+            { status: "running", step: "observe_session" },
+            { status: "cancelled", step: "complete" }
+          ]
+        }
+      ]
+    });
+
+    resolveObservation?.(createTmuxSupervisionReport({
+      sessionName: "money-run-goal",
+      hasSession: true,
+      windowsOutput: "@4\t1\tzsh\t1\t1",
+      panesOutput: "money-run-goal\t@4\t1\tzsh\t%4\t0\t1\t0\tzsh\tworker",
+      paneTails: { "%4": "Completed after cancellation" }
+    }));
+
+    await expect(pending).resolves.toMatchObject({
+      status: "idle",
+      checkCount: 0,
+      activeRunId: undefined,
+      runs: [{ status: "cancelled" }]
+    });
+    expect(JSON.parse(io.files["/state/automation-monitors.json"])).toMatchObject({
+      runtimes: [{ checkCount: 0, runs: [{ status: "cancelled" }] }]
+    });
+  });
+
+  it("honors a stop written by another manager without expiring or reviving the run", async () => {
+    const io = createMemoryIo();
+    let resolveObservation: ((report: ReturnType<typeof createTmuxSupervisionReport>) => void) | undefined;
+    const owner = createAutomationMonitorManager({
+      now: () => "2026-06-25T10:00:00.000Z",
+      store: createAutomationMonitorStore({
+        filePath: "/state/automation-monitors.json",
+        io
+      }),
+      tmuxClient: {
+        observeSession: vi.fn(() => new Promise<ReturnType<typeof createTmuxSupervisionReport>>((resolve) => {
+          resolveObservation = resolve;
+        }))
+      }
+    });
+    const definition = owner.upsertTmuxSessionMonitor({
+      sessionName: "money-run-goal",
+      intervalMs: 600_000
+    });
+    const pending = owner.runMonitorNow(definition.id);
+
+    const controller = createAutomationMonitorManager({
+      now: () => "2026-06-25T10:00:01.000Z",
+      recoverInterruptedRuns: false,
+      store: createAutomationMonitorStore({
+        filePath: "/state/automation-monitors.json",
+        io
+      }),
+      tmuxClient: { observeSession: vi.fn() }
+    });
+    expect(controller.readSnapshot().monitors[0]).toMatchObject({
+      activeRunId: "tmux-session:money-run-goal:run:1",
+      runs: [{ status: "running" }]
+    });
+    controller.stopMonitorRun(definition.id);
+
+    resolveObservation?.(createTmuxSupervisionReport({
+      sessionName: "money-run-goal",
+      hasSession: true,
+      windowsOutput: "@4\t1\tzsh\t1\t1",
+      panesOutput: "money-run-goal\t@4\t1\tzsh\t%4\t0\t1\t0\tzsh\tworker",
+      paneTails: { "%4": "Late completion" }
+    }));
+
+    const ownerResult = await pending;
+    expect(ownerResult).toMatchObject({
+      checkCount: 0,
+      runs: [{ status: "cancelled" }]
+    });
+    expect(ownerResult.activeRunId).toBeUndefined();
+    const persisted = JSON.parse(io.files["/state/automation-monitors.json"]);
+    expect(persisted.runtimes[0]).toMatchObject({
+      checkCount: 0,
+      runs: [{ status: "cancelled" }]
+    });
+    expect(persisted.runtimes[0].activeRunId).toBeUndefined();
+  });
+
   it("marks restored observing monitors inactive until the app scheduler starts", async () => {
     const io = createMemoryIo();
     io.files["/state/automation-monitors.json"] = JSON.stringify({

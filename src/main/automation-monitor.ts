@@ -157,6 +157,7 @@ export interface AutomationMonitorManager {
     enabled?: boolean;
   }) => AutomationMonitorDefinition;
   duplicateMonitor: (id: string) => AutomationMonitorDefinition;
+  stopMonitorRun: (id: string) => AutomationMonitorRuntime;
   setMonitorEnabled: (id: string, enabled: boolean) => AutomationMonitorRuntime;
   deleteMonitor: (id: string) => boolean;
   start: () => void;
@@ -231,6 +232,7 @@ export function createAutomationMonitorManager({
   clearInterval = globalThis.clearInterval as AutomationClearInterval,
   clearTimeout = globalThis.clearTimeout as AutomationClearTimeout,
   now = () => new Date().toISOString(),
+  recoverInterruptedRuns = true,
   setInterval = globalThis.setInterval as unknown as AutomationSetInterval,
   setTimeout = globalThis.setTimeout as unknown as AutomationSetTimeout,
   store,
@@ -239,12 +241,14 @@ export function createAutomationMonitorManager({
   clearInterval?: AutomationClearInterval;
   clearTimeout?: AutomationClearTimeout;
   now?: () => string;
+  recoverInterruptedRuns?: boolean;
   setInterval?: AutomationSetInterval;
   setTimeout?: AutomationSetTimeout;
   store: AutomationMonitorStore;
   tmuxClient: TmuxSupervisionClient;
 }): AutomationMonitorManager {
   const inFlightRuns = new Map<string, Promise<AutomationMonitorRuntime>>();
+  const runStopRejectors = new Map<string, () => void>();
   const definitions = new Map<string, AutomationMonitorDefinition>();
   const runtimes = new Map<string, AutomationMonitorRuntime>();
   const timers = new Map<string, unknown>();
@@ -271,16 +275,18 @@ export function createAutomationMonitorManager({
     });
   }
 
-  let recoveredInterruptedRun = false;
-  for (const [id, runtime] of runtimes) {
-    const recovered = expireInterruptedAutomationMonitorRuns(runtime, now());
-    if (recovered !== runtime) {
-      runtimes.set(id, recovered);
-      recoveredInterruptedRun = true;
+  if (recoverInterruptedRuns) {
+    let recoveredInterruptedRun = false;
+    for (const [id, runtime] of runtimes) {
+      const recovered = expireInterruptedAutomationMonitorRuns(runtime, now());
+      if (recovered !== runtime) {
+        runtimes.set(id, recovered);
+        recoveredInterruptedRun = true;
+      }
     }
-  }
-  if (recoveredInterruptedRun) {
-    persist();
+    if (recoveredInterruptedRun) {
+      persist();
+    }
   }
 
   function schedule(definition: AutomationMonitorDefinition) {
@@ -356,7 +362,11 @@ export function createAutomationMonitorManager({
     });
 
     try {
-      const report = await observeSessionWithTimeout(definition);
+      const report = await observeSessionWithTimeout(definition, runId);
+      const cancelled = syncCancelledRun(definition.id, runId);
+      if (cancelled) {
+        return readSnapshotRuntime(definition.id);
+      }
       const completedAt = now();
       const finalRun = completeAutomationMonitorRun(runningRun, report, completedAt);
       const currentDefinition = definitions.get(definition.id) ?? definition;
@@ -377,6 +387,10 @@ export function createAutomationMonitorManager({
       });
       return readSnapshotRuntime(definition.id);
     } catch (error) {
+      const cancelled = syncCancelledRun(definition.id, runId);
+      if (cancelled) {
+        return readSnapshotRuntime(definition.id);
+      }
       const completedAt = now();
       const message = error instanceof Error ? error.message : String(error);
       const timedOut = message === `Automation monitor timed out after ${definition.timeoutMs}ms.`;
@@ -405,21 +419,50 @@ export function createAutomationMonitorManager({
   }
 
   async function observeSessionWithTimeout(
-    definition: AutomationMonitorDefinition
+    definition: AutomationMonitorDefinition,
+    runId: string
   ): Promise<TmuxSupervisionReport> {
     let timer: unknown;
     try {
-      return await new Promise<TmuxSupervisionReport>((resolve, reject) => {
+      const observation = new Promise<TmuxSupervisionReport>((resolve, reject) => {
         timer = setTimeout(() => {
           reject(new Error(`Automation monitor timed out after ${definition.timeoutMs}ms.`));
         }, definition.timeoutMs);
         void tmuxClient.observeSession(definition.sessionName).then(resolve, reject);
       });
+      const stopped = new Promise<never>((_resolve, reject) => {
+        runStopRejectors.set(runId, () => {
+          reject(new Error("Automation monitor run stopped."));
+        });
+      });
+      return await Promise.race([observation, stopped]);
     } finally {
+      runStopRejectors.delete(runId);
       if (timer !== undefined) {
         clearTimeout(timer);
       }
     }
+  }
+
+  function syncCancelledRun(id: string, runId: string): AutomationMonitorRuntime | undefined {
+    const localRuntime = runtimes.get(id);
+    if (localRuntime?.runs.some((run) => run.id === runId && run.status === "cancelled")) {
+      return localRuntime;
+    }
+
+    const persisted = store.read();
+    const persistedDefinition = persisted.monitors.find((definition) => definition.id === id);
+    const persistedRuntime = persisted.runtimes?.find((runtime) => runtime.id === id);
+    if (
+      !persistedDefinition
+      || !persistedRuntime?.runs.some((run) => run.id === runId && run.status === "cancelled")
+    ) {
+      return undefined;
+    }
+
+    definitions.set(id, persistedDefinition);
+    runtimes.set(id, persistedRuntime);
+    return persistedRuntime;
   }
 
   function readRuntime(definition: AutomationMonitorDefinition): AutomationMonitorRuntime {
@@ -538,6 +581,28 @@ export function createAutomationMonitorManager({
       runtimes.set(definition.id, createInitialRuntime(definition));
       persist();
       return definition;
+    },
+    stopMonitorRun(id) {
+      const definition = definitions.get(id);
+      if (!definition) {
+        throw new Error(`Unknown automation monitor: ${id}`);
+      }
+      const runtime = readRuntime(definition);
+      const activeRun = runtime.runs.find((run) => (
+        run.id === runtime.activeRunId && run.status === "running"
+      ));
+      if (!activeRun) {
+        throw new Error(`Automation monitor has no active run: ${id}`);
+      }
+
+      const stoppedRun = cancelAutomationMonitorRun(activeRun, now());
+      updateRuntime(definition, {
+        activeRunId: undefined,
+        runs: replaceAutomationMonitorRun(runtime.runs, stoppedRun),
+        status: definition.enabled ? "idle" : "disabled"
+      });
+      runStopRejectors.get(activeRun.id)?.();
+      return readSnapshotRuntime(id);
     },
     setMonitorEnabled(id, enabled) {
       const previous = definitions.get(id);
@@ -710,6 +775,28 @@ function failAutomationMonitorRun(
       id: `${run.id}:event:${run.timeline.length + 1}`,
       at: completedAt,
       status,
+      step: "complete",
+      detail: latestVerification
+    })
+  };
+}
+
+function cancelAutomationMonitorRun(
+  run: AutomationMonitorRun,
+  completedAt: string
+): AutomationMonitorRun {
+  const latestVerification = "The bounded tmux observation was stopped before completion.";
+  return {
+    ...run,
+    status: "cancelled",
+    completedAt,
+    currentStep: "complete",
+    latestVerification,
+    nextAction: "Run the monitor again when ready.",
+    timeline: appendAutomationMonitorRunEvent(run.timeline, {
+      id: `${run.id}:event:${run.timeline.length + 1}`,
+      at: completedAt,
+      status: "cancelled",
       step: "complete",
       detail: latestVerification
     })

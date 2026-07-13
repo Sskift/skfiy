@@ -530,6 +530,9 @@ function readAutomationMonitorNotice(result: DashboardAutomationMonitorActionRes
   if (result === "duplicated") {
     return "Automation monitor duplicated and paused";
   }
+  if (result === "stopped") {
+    return "Automation monitor run stopped";
+  }
   if (result === "paused") {
     return "Automation monitor paused";
   }
@@ -3733,6 +3736,20 @@ function AutomationMonitorsCard({
                     <RefreshCw size={15} aria-hidden="true" />
                     Run
                   </button>
+                  {monitor.latestRun?.status === "running" ? (
+                    <button
+                      aria-label={`Stop automation monitor run: ${monitor.label}`}
+                      className="skfiy-dashboard-button button"
+                      disabled={isSaving}
+                      onClick={() => void onRunAutomationMonitorAction({
+                        action: "stop",
+                        monitorId: monitor.id
+                      })}
+                      type="button"
+                    >
+                      Stop run
+                    </button>
+                  ) : null}
                   <button
                     aria-label={`Duplicate automation monitor: ${monitor.label}`}
                     className="skfiy-dashboard-button button"

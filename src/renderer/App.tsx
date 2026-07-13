@@ -5,6 +5,7 @@ import {
   Play,
   RefreshCw,
   SlidersHorizontal,
+  Square,
   Trash2
 } from "lucide-react";
 import {
@@ -743,10 +744,13 @@ export default function App() {
   }, [advancedSettingsOpen, api]);
 
   async function runPetAutomationMonitorAction(
-    action: "run" | "toggle" | "duplicate" | "delete",
+    action: "run" | "stop" | "toggle" | "duplicate" | "delete",
     monitor: AutomationMonitorRuntime
   ) {
-    if (automationMonitorBusyId) {
+    if (
+      automationMonitorBusyId
+      && !(action === "stop" && automationMonitorBusyId === monitor.id)
+    ) {
       return;
     }
 
@@ -755,22 +759,31 @@ export default function App() {
     try {
       const snapshot = action === "run"
         ? await api.runAutomationMonitorNow(monitor.id)
-        : action === "toggle"
-          ? await api.setAutomationMonitorEnabled(monitor.id, !monitor.enabled)
-          : action === "duplicate"
-            ? await api.duplicateAutomationMonitor(monitor.id)
-            : await api.deleteAutomationMonitor(monitor.id);
+        : action === "stop"
+          ? await api.stopAutomationMonitorRun(monitor.id)
+          : action === "toggle"
+            ? await api.setAutomationMonitorEnabled(monitor.id, !monitor.enabled)
+            : action === "duplicate"
+              ? await api.duplicateAutomationMonitor(monitor.id)
+              : await api.deleteAutomationMonitor(monitor.id);
       setAutomationMonitors(snapshot);
+      const latestRun = snapshot.monitors.find(
+        (candidate) => candidate.id === monitor.id
+      )?.runs?.[0];
       setAutomationMonitorFeedback(
         action === "run"
-          ? "监控检查完成。"
-          : action === "duplicate"
-            ? "监控定义已复制，副本保持暂停。"
-            : action === "delete"
-              ? "监控已删除。"
-              : monitor.enabled
-                ? "监控已暂停。"
-                : "监控已恢复。"
+          ? latestRun?.status === "cancelled"
+            ? "监控运行已停止。"
+            : "监控检查完成。"
+          : action === "stop"
+            ? "监控运行已停止。"
+            : action === "duplicate"
+              ? "监控定义已复制，副本保持暂停。"
+              : action === "delete"
+                ? "监控已删除。"
+                : monitor.enabled
+                  ? "监控已暂停。"
+                  : "监控已恢复。"
       );
     } catch {
       setAutomationMonitorFeedback("Automation monitor 操作失败，请重试。");
@@ -2873,7 +2886,7 @@ function AutomationMonitorPanel({
   busyId: string | null;
   feedback: string;
   loading: boolean;
-  onAction: (action: "run" | "toggle" | "duplicate" | "delete", monitor: AutomationMonitorRuntime) => void;
+  onAction: (action: "run" | "stop" | "toggle" | "duplicate" | "delete", monitor: AutomationMonitorRuntime) => void;
   onSave: (input: {
     monitorId?: string;
     sessionName: string;
@@ -3087,6 +3100,16 @@ function AutomationMonitorPanel({
                   >
                     <RefreshCw size={12} aria-hidden="true" />
                   </button>
+                  {monitor.activeRunId || latestRun?.status === "running" ? (
+                    <button
+                      type="button"
+                      aria-label={`停止运行监控 ${monitor.label}`}
+                      disabled={Boolean(busyId && busyId !== monitor.id)}
+                      onClick={() => onAction("stop", monitor)}
+                    >
+                      <Square size={11} aria-hidden="true" />
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     aria-label={`复制监控 ${monitor.label}`}

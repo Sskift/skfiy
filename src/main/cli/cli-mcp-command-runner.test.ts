@@ -60,6 +60,15 @@ describe("MCP automation command provider", () => {
       action: "duplicate",
       monitorId: "tmux-session:money-run-goal"
     }, "mcp");
+
+    await providers.runAutomation?.({
+      action: "stop",
+      monitorId: "tmux-session:money-run-goal"
+    });
+    expect(execute).toHaveBeenLastCalledWith({
+      action: "stop",
+      monitorId: "tmux-session:money-run-goal"
+    }, "mcp");
   });
 
   it("serves validated automation controls over the real MCP stdio path", async () => {

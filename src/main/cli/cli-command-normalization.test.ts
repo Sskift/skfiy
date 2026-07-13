@@ -143,7 +143,7 @@ describe("CLI command normalization", () => {
         }
       }
     });
-    for (const subcommand of ["run-now", "duplicate", "pause", "resume", "delete"] as const) {
+    for (const subcommand of ["run-now", "stop", "duplicate", "pause", "resume", "delete"] as const) {
       expect(normalizeCliCommand([
         "automation",
         subcommand,

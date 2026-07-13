@@ -543,6 +543,22 @@ beforeEach(() => {
       },
       monitors: []
     }),
+    stopAutomationMonitorRun: vi.fn<DesktopApi["stopAutomationMonitorRun"]>().mockResolvedValue({
+      schemaVersion: 1,
+      generatedAt: new Date(0).toISOString(),
+      activeCount: 0,
+      attentionCount: 0,
+      schedulerInactiveCount: 0,
+      scheduler: {
+        state: "inactive",
+        scope: "app-process",
+        owner: "skfiy",
+        activeTimerCount: 0,
+        mutatesSession: false,
+        reason: "Open skfiy to resume interval checks."
+      },
+      monitors: []
+    }),
     setAutomationMonitorEnabled: vi.fn<DesktopApi["setAutomationMonitorEnabled"]>().mockResolvedValue({
       schemaVersion: 1,
       generatedAt: new Date(0).toISOString(),
@@ -3109,6 +3125,107 @@ describe("App", () => {
       "tmux-session:money-run-goal"
     ));
     expect(await within(monitors).findByText("暂无已配置的监控。")).toBeInTheDocument();
+  });
+
+  it("stops an active automation monitor run from the pet", async () => {
+    const api = window.skfiy as DesktopApi;
+    let running = true;
+    const readSnapshot = () => ({
+      schemaVersion: 1 as const,
+      generatedAt: "2026-07-13T10:02:00.000Z",
+      activeCount: 1,
+      attentionCount: 0,
+      schedulerInactiveCount: 0,
+      scheduler: {
+        state: "active" as const,
+        scope: "app-process" as const,
+        owner: "skfiy" as const,
+        activeTimerCount: 1,
+        mutatesSession: false as const,
+        startedAt: "2026-07-13T09:55:00.000Z"
+      },
+      monitors: [{
+        id: "tmux-session:money-run-goal",
+        kind: "tmux-session" as const,
+        label: "money-run goal",
+        enabled: true,
+        intervalMs: 600_000,
+        timeoutMs: 30_000,
+        sessionName: "money-run-goal",
+        preview: {
+          adapter: "tmux-supervision" as const,
+          triggerModes: ["manual", "scheduled"] as ["manual", "scheduled"],
+          target: { kind: "tmux-session" as const, sessionName: "money-run-goal" },
+          requiredPermissions: [] as [],
+          readWriteBehavior: "read-only" as const,
+          approvalMode: "not-required" as const,
+          timeoutMs: 30_000,
+          verification: "tmux session, window, pane, and bounded recent pane-output observation",
+          mutatesSession: false as const
+        },
+        status: running ? "observing" as const : "idle" as const,
+        checkCount: 2,
+        ...(running ? { activeRunId: "tmux-session:money-run-goal:run:3" } : {}),
+        mutatesSession: false as const,
+        runs: [{
+          id: "tmux-session:money-run-goal:run:3",
+          monitorId: "tmux-session:money-run-goal",
+          trigger: "scheduled" as const,
+          status: running ? "running" as const : "cancelled" as const,
+          startedAt: "2026-07-13T10:01:00.000Z",
+          ...(running ? {} : { completedAt: "2026-07-13T10:02:00.000Z" }),
+          currentStep: running ? "observe_session" as const : "complete" as const,
+          ...(running ? {} : {
+            latestVerification: "The bounded tmux observation was stopped before completion."
+          }),
+          nextAction: running
+            ? "Wait for the bounded tmux observation."
+            : "Run the monitor again when ready.",
+          timeline: running ? [{
+            id: "tmux-session:money-run-goal:run:3:event:1",
+            at: "2026-07-13T10:01:00.000Z",
+            status: "running" as const,
+            step: "observe_session" as const,
+            detail: "Started bounded read-only observation."
+          }] : [{
+            id: "tmux-session:money-run-goal:run:3:event:1",
+            at: "2026-07-13T10:01:00.000Z",
+            status: "running" as const,
+            step: "observe_session" as const,
+            detail: "Started bounded read-only observation."
+          }, {
+            id: "tmux-session:money-run-goal:run:3:event:2",
+            at: "2026-07-13T10:02:00.000Z",
+            status: "cancelled" as const,
+            step: "complete" as const,
+            detail: "The bounded tmux observation was stopped before completion."
+          }]
+        }]
+      }]
+    });
+    api.getAutomationMonitors = vi.fn(async () => readSnapshot());
+    api.stopAutomationMonitorRun = vi.fn(async () => {
+      running = false;
+      return readSnapshot();
+    });
+
+    render(<App />);
+    fireEvent.contextMenu(screen.getByLabelText(/skfiy desktop pet/i));
+    const settings = await screen.findByLabelText(/skfiy settings/i);
+    fireEvent.click(within(settings).getByText("诊断/高级"));
+    const monitors = await within(settings).findByLabelText("Automation monitors");
+    fireEvent.click(within(monitors).getByRole("button", {
+      name: "停止运行监控 money-run goal"
+    }));
+
+    await waitFor(() => expect(api.stopAutomationMonitorRun).toHaveBeenCalledWith(
+      "tmux-session:money-run-goal"
+    ));
+    expect(await within(monitors).findByText("监控运行已停止。")).toBeInTheDocument();
+    expect(within(monitors).getByText("run cancelled · scheduled · 2 events")).toBeInTheDocument();
+    expect(within(monitors).queryByRole("button", {
+      name: "停止运行监控 money-run goal"
+    })).not.toBeInTheDocument();
   });
 
   it("shows a user-mode dashboard summary before advanced diagnostics", async () => {

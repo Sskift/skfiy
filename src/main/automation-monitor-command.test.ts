@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createTmuxSupervisionReport } from "./computer-use/tmux-supervisor";
 import { createAutomationMonitorCommandService } from "./automation-monitor-command";
+import { createAutomationMonitorManager, createAutomationMonitorStore } from "./automation-monitor";
 
 describe("automation monitor command service", () => {
   it("shares one bounded lifecycle outcome model across list and local definition controls", async () => {
@@ -168,6 +169,61 @@ describe("automation monitor command service", () => {
       }
     });
     expect(observeSession).toHaveBeenCalledWith("money-run-goal");
+  });
+
+  it("stops a live owner run through the cross-process command service", async () => {
+    const io = createMemoryIo();
+    let resolveObservation: ((report: ReturnType<typeof createTmuxSupervisionReport>) => void) | undefined;
+    const owner = createAutomationMonitorManager({
+      now: () => "2026-07-13T11:00:00.000Z",
+      store: createAutomationMonitorStore({
+        filePath: "/state/automation-monitors.json",
+        io
+      }),
+      tmuxClient: {
+        observeSession: vi.fn(() => new Promise<ReturnType<typeof createTmuxSupervisionReport>>((resolve) => {
+          resolveObservation = resolve;
+        }))
+      }
+    });
+    const definition = owner.upsertTmuxSessionMonitor({
+      sessionName: "money-run-goal",
+      intervalMs: 600_000
+    });
+    const pending = owner.runMonitorNow(definition.id);
+    const service = createAutomationMonitorCommandService({
+      filePath: "/state/automation-monitors.json",
+      generatedAt: () => "2026-07-13T11:00:01.000Z",
+      io,
+      tmuxClient: { observeSession: vi.fn() }
+    });
+
+    await expect(service.execute({
+      action: "stop",
+      monitorId: definition.id
+    }, "cli")).resolves.toMatchObject({
+      action: "stop",
+      result: "stopped",
+      executesSystemMutation: false,
+      mutatesSession: false,
+      monitor: {
+        activeRunId: undefined,
+        checkCount: 0,
+        runs: [{ status: "cancelled" }]
+      }
+    });
+
+    resolveObservation?.(createTmuxSupervisionReport({
+      sessionName: "money-run-goal",
+      hasSession: true,
+      windowsOutput: "@4\t1\tzsh\t1\t1",
+      panesOutput: "money-run-goal\t@4\t1\tzsh\t%4\t0\t1\t0\tzsh\tworker",
+      paneTails: { "%4": "Late completion" }
+    }));
+    await expect(pending).resolves.toMatchObject({
+      checkCount: 0,
+      runs: [{ status: "cancelled" }]
+    });
   });
 });
 

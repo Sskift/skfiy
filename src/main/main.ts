@@ -3002,6 +3002,16 @@ ipcMain.handle("skfiy:run-automation-monitor-now", async (_event, id: unknown) =
   return automationMonitorManager.readSnapshot();
 });
 
+ipcMain.handle("skfiy:stop-automation-monitor-run", (_event, id: unknown) => {
+  const monitorId = readAutomationMonitorId(id);
+  if (!monitorId) {
+    throw new Error("Automation monitor id is invalid.");
+  }
+
+  automationMonitorManager.stopMonitorRun(monitorId);
+  return automationMonitorManager.readSnapshot();
+});
+
 ipcMain.handle("skfiy:set-automation-monitor-enabled", (_event, id: unknown, enabled: unknown) => {
   const monitorId = readAutomationMonitorId(id);
   if (!monitorId || typeof enabled !== "boolean") {

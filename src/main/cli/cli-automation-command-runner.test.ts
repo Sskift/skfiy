@@ -78,6 +78,40 @@ describe("automation monitor CLI runner", () => {
     });
   });
 
+  it("maps CLI stop onto the shared active-run outcome", async () => {
+    const stdout: string[] = [];
+    const execute = vi.fn(async () => ({
+      schemaVersion: 1 as const,
+      command: "automation monitor" as const,
+      generatedAt: "2026-07-13T11:00:00.000Z",
+      source: "cli" as const,
+      action: "stop" as const,
+      result: "stopped" as const,
+      plannedMutation: true,
+      executesSystemMutation: false as const,
+      mutatesSession: false as const,
+      monitorId: "tmux-session:money-run-goal",
+      automation: createEmptySnapshot()
+    }));
+
+    await expect(runAutomationMonitorCli({
+      invocation: createInvocation("stop"),
+      service: { execute },
+      stdout: { write: (chunk) => stdout.push(chunk) },
+      stderr: { write: vi.fn() }
+    })).resolves.toBe(0);
+
+    expect(execute).toHaveBeenCalledWith({
+      action: "stop",
+      monitorId: "tmux-session:money-run-goal"
+    }, "cli");
+    expect(JSON.parse(stdout.join(""))).toMatchObject({
+      action: "stop",
+      result: "stopped",
+      mutatesSession: false
+    });
+  });
+
   it("returns a typed CLI failure without leaking a stack", async () => {
     const stdout: string[] = [];
     const stderr: string[] = [];
@@ -132,7 +166,7 @@ describe("automation monitor CLI runner", () => {
 });
 
 function createInvocation(
-  subcommand: "pause" | "duplicate" | "delete"
+  subcommand: "pause" | "stop" | "duplicate" | "delete"
 ): Extract<CliCommandInvocation, { kind: "automation" }> {
   return {
     kind: "automation",
