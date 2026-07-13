@@ -1853,6 +1853,21 @@ a:focus-visible {
   flex: 0 0 auto;
 }
 
+.skfiy-dashboard-automation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.skfiy-dashboard-automation-actions .skfiy-dashboard-button.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 8px;
+}
+
 .skfiy-dashboard-control-feedback {
   min-height: 18px;
   margin: 0;

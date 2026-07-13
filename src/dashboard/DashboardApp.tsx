@@ -527,6 +527,15 @@ function readAutomationMonitorNotice(result: DashboardAutomationMonitorActionRes
   if (result === "configured") {
     return "Automation monitor configured";
   }
+  if (result === "paused") {
+    return "Automation monitor paused";
+  }
+  if (result === "resumed") {
+    return "Automation monitor resumed";
+  }
+  if (result === "deleted") {
+    return "Automation monitor deleted";
+  }
   if (result === "blocked") {
     return "Automation monitor blocked";
   }
@@ -3514,7 +3523,9 @@ function AutomationMonitorsCard({
   ) => Promise<void>;
 }) {
   const [sessionName, setSessionName] = useState(automation.monitors[0]?.sessionName ?? "");
+  const [label, setLabel] = useState(automation.monitors[0]?.label ?? "");
   const [intervalMinutes, setIntervalMinutes] = useState("5");
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [inputError, setInputError] = useState<string | null>(null);
 
   const feedback = inputError ?? error ?? notice ?? "";
@@ -3533,14 +3544,23 @@ function AutomationMonitorsCard({
       return;
     }
 
+    const editingMonitor = automation.monitors.find((monitor) => monitor.id === editingId);
     setInputError(null);
     void onRunAutomationMonitorAction({
       action: "upsert-tmux",
       sessionName: trimmedSessionName,
-      label: trimmedSessionName,
+      label: label.trim() || trimmedSessionName,
       intervalMs,
-      enabled: true
-    });
+      enabled: editingMonitor?.enabled ?? true
+    }).then(() => setEditingId(null));
+  };
+
+  const startEditing = (monitor: DashboardAutomationSummary["monitors"][number]) => {
+    setEditingId(monitor.id);
+    setSessionName(monitor.sessionName ?? "");
+    setLabel(monitor.label);
+    setIntervalMinutes(String((monitor.intervalMs ?? 300_000) / 60_000));
+    setInputError(null);
   };
 
   return (
@@ -3586,6 +3606,19 @@ function AutomationMonitorsCard({
               />
             </div>
             <div className="skfiy-dashboard-field">
+              <label htmlFor="automation-monitor-label">label</label>
+              <input
+                id="automation-monitor-label"
+                aria-label="Automation monitor label"
+                autoComplete="off"
+                onChange={(event) => setLabel(event.target.value)}
+                placeholder="Goal observer"
+                spellCheck={false}
+                type="text"
+                value={label}
+              />
+            </div>
+            <div className="skfiy-dashboard-field">
               <label htmlFor="automation-monitor-interval">interval minutes</label>
               <input
                 id="automation-monitor-interval"
@@ -3605,7 +3638,7 @@ function AutomationMonitorsCard({
               type="submit"
             >
               <MonitorCog size={15} aria-hidden="true" />
-              {isSaving ? "Working" : "Monitor tmux session"}
+              {isSaving ? "Working" : editingId ? "Save monitor" : "Monitor tmux session"}
             </button>
           </div>
         </form>
@@ -3631,19 +3664,57 @@ function AutomationMonitorsCard({
                     next check {monitor.nextCheckAt ?? "not scheduled"}
                   </span>
                 </div>
-                <button
-                  aria-label={`Run automation monitor: ${monitor.label}`}
-                  className="skfiy-dashboard-button button"
-                  disabled={isSaving}
-                  onClick={() => void onRunAutomationMonitorAction({
-                    action: "run-now",
-                    monitorId: monitor.id
-                  })}
-                  type="button"
-                >
-                  <RefreshCw size={15} aria-hidden="true" />
-                  Run
-                </button>
+                <div className="skfiy-dashboard-automation-actions">
+                  <button
+                    aria-label={`Edit automation monitor: ${monitor.label}`}
+                    className="skfiy-dashboard-button button"
+                    disabled={isSaving}
+                    onClick={() => startEditing(monitor)}
+                    type="button"
+                  >
+                    <Pencil size={15} aria-hidden="true" />
+                    Edit
+                  </button>
+                  <button
+                    aria-label={`Run automation monitor: ${monitor.label}`}
+                    className="skfiy-dashboard-button button"
+                    disabled={isSaving || !monitor.enabled}
+                    onClick={() => void onRunAutomationMonitorAction({
+                      action: "run-now",
+                      monitorId: monitor.id
+                    })}
+                    type="button"
+                  >
+                    <RefreshCw size={15} aria-hidden="true" />
+                    Run
+                  </button>
+                  <button
+                    aria-label={`${monitor.enabled ? "Pause" : "Resume"} automation monitor: ${monitor.label}`}
+                    className="skfiy-dashboard-button button"
+                    disabled={isSaving}
+                    onClick={() => void onRunAutomationMonitorAction({
+                      action: "set-enabled",
+                      monitorId: monitor.id,
+                      enabled: !monitor.enabled
+                    })}
+                    type="button"
+                  >
+                    {monitor.enabled ? "Pause" : "Resume"}
+                  </button>
+                  <button
+                    aria-label={`Delete automation monitor: ${monitor.label}`}
+                    className="skfiy-dashboard-button button"
+                    disabled={isSaving}
+                    onClick={() => void onRunAutomationMonitorAction({
+                      action: "delete",
+                      monitorId: monitor.id
+                    })}
+                    type="button"
+                  >
+                    <Trash2 size={15} aria-hidden="true" />
+                    Delete
+                  </button>
+                </div>
               </li>
             ))}
           </ul>

@@ -1663,6 +1663,122 @@ describe("DashboardApp", () => {
     expect(within(tools).getByText("money-run-goal checked from Dashboard.")).toBeInTheDocument();
   });
 
+  it("edits, pauses, resumes, and deletes an automation monitor from the dashboard", async () => {
+    let currentSnapshot = snapshot;
+    const runAutomationMonitorAction = vi.fn(async (request) => {
+      const monitor = Array.isArray(currentSnapshot.automation?.monitors)
+        ? currentSnapshot.automation.monitors[0]
+        : undefined;
+      if (request.action === "upsert-tmux") {
+        currentSnapshot = {
+          ...currentSnapshot,
+          automation: {
+            ...currentSnapshot.automation,
+            monitors: monitor ? [{
+              ...monitor,
+              label: request.label,
+              intervalMs: request.intervalMs
+            }] : []
+          }
+        };
+        return { schemaVersion: 1, result: "configured", monitorId: monitor?.id };
+      }
+      if (request.action === "set-enabled") {
+        currentSnapshot = {
+          ...currentSnapshot,
+          automation: {
+            ...currentSnapshot.automation,
+            activeCount: request.enabled ? 1 : 0,
+            monitors: monitor ? [{
+              ...monitor,
+              enabled: request.enabled,
+              status: request.enabled ? "idle" : "disabled"
+            }] : []
+          }
+        };
+        return {
+          schemaVersion: 1,
+          result: request.enabled ? "resumed" : "paused",
+          monitorId: request.monitorId
+        };
+      }
+
+      currentSnapshot = {
+        ...currentSnapshot,
+        automation: {
+          ...currentSnapshot.automation,
+          activeCount: 0,
+          monitors: []
+        }
+      };
+      return { schemaVersion: 1, result: "deleted", monitorId: request.monitorId };
+    });
+    render(<DashboardApp
+      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload({
+        mode: "external-cua",
+        externalProviderLabel: "OpenAI CUA",
+        externalEndpoint: "https://cua.example.test/plan",
+        externalApiKeyConfigured: true
+      }))}
+      loadSnapshot={vi.fn(async () => currentSnapshot)}
+      runAutomationMonitorAction={runAutomationMonitorAction}
+    />);
+
+    const tools = await screen.findByRole("region", { name: "Agent tools" });
+    let monitors = within(tools).getByRole("list", { name: "Automation monitors" });
+    fireEvent.click(within(monitors).getByRole("button", {
+      name: "Edit automation monitor: money-run goal"
+    }));
+
+    const form = within(tools).getByRole("form", { name: "Automation monitor settings" });
+    expect(within(form).getByLabelText("Automation monitor label")).toHaveValue("money-run goal");
+    expect(within(form).getByLabelText("Automation interval minutes")).toHaveValue(10);
+    fireEvent.change(within(form).getByLabelText("Automation monitor label"), {
+      target: { value: "goal observer" }
+    });
+    fireEvent.change(within(form).getByLabelText("Automation interval minutes"), {
+      target: { value: "15" }
+    });
+    fireEvent.click(within(form).getByRole("button", { name: "Save monitor" }));
+
+    await waitFor(() => expect(runAutomationMonitorAction).toHaveBeenNthCalledWith(1, {
+      action: "upsert-tmux",
+      sessionName: "money-run-goal",
+      label: "goal observer",
+      intervalMs: 900_000,
+      enabled: true
+    }));
+    monitors = within(tools).getByRole("list", { name: "Automation monitors" });
+    fireEvent.click(within(monitors).getByRole("button", {
+      name: "Pause automation monitor: goal observer"
+    }));
+
+    await waitFor(() => expect(runAutomationMonitorAction).toHaveBeenNthCalledWith(2, {
+      action: "set-enabled",
+      monitorId: "tmux-session:money-run-goal",
+      enabled: false
+    }));
+    fireEvent.click(await within(tools).findByRole("button", {
+      name: "Resume automation monitor: goal observer"
+    }));
+
+    await waitFor(() => expect(runAutomationMonitorAction).toHaveBeenNthCalledWith(3, {
+      action: "set-enabled",
+      monitorId: "tmux-session:money-run-goal",
+      enabled: true
+    }));
+    fireEvent.click(await within(tools).findByRole("button", {
+      name: "Delete automation monitor: goal observer"
+    }));
+
+    await waitFor(() => expect(runAutomationMonitorAction).toHaveBeenNthCalledWith(4, {
+      action: "delete",
+      monitorId: "tmux-session:money-run-goal"
+    }));
+    expect(await within(tools).findByText("No skfiy-owned monitors are configured yet.")).toBeInTheDocument();
+    expect(within(tools).getByText("Automation monitor deleted")).toBeInTheDocument();
+  });
+
   it("configures a tmux session monitor from the dashboard without exposing arbitrary commands", async () => {
     let currentSnapshot: DashboardSnapshot = {
       ...snapshot,

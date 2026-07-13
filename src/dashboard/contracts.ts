@@ -309,6 +309,15 @@ export type DashboardAutomationMonitorActionRequest =
     monitorId: string;
   }
   | {
+    action: "set-enabled";
+    monitorId: string;
+    enabled: boolean;
+  }
+  | {
+    action: "delete";
+    monitorId: string;
+  }
+  | {
     action: "upsert-tmux";
     sessionName: string;
     label?: string;
@@ -324,7 +333,7 @@ export interface DashboardAutomationMonitorActionResponse {
   plannedMutation?: boolean;
   executesSystemMutation?: boolean;
   mutatesSession?: false;
-  result?: "configured" | "checked" | "blocked" | "error" | string;
+  result?: "configured" | "checked" | "paused" | "resumed" | "deleted" | "blocked" | "error" | string;
   monitorId?: string;
   automation?: Record<string, unknown>;
   error?: {

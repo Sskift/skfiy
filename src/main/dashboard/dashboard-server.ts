@@ -1250,7 +1250,7 @@ export async function createDashboardAutomationMonitorResponse(
     return createDashboardAutomationMonitorErrorResponse({
       generatedAt,
       code: "unknown-action",
-      message: "Automation monitor action must be upsert-tmux or run-now."
+      message: "Automation monitor action must be upsert-tmux, run-now, set-enabled, or delete."
     });
   }
 
@@ -1301,11 +1301,55 @@ export async function createDashboardAutomationMonitorResponse(
     return createDashboardAutomationMonitorErrorResponse({
       generatedAt,
       code: "monitor-id-required",
-      message: "Automation run-now requires a known monitor id."
+      message: "Automation monitor lifecycle actions require a known monitor id."
     });
   }
 
   try {
+    if (action === "set-enabled") {
+      if (typeof body.value.enabled !== "boolean") {
+        return createDashboardAutomationMonitorErrorResponse({
+          generatedAt,
+          code: "enabled-required",
+          message: "Automation set-enabled requires a boolean enabled value."
+        });
+      }
+
+      const monitor = manager.setMonitorEnabled(monitorId, body.value.enabled);
+      return jsonResponse({
+        schemaVersion: 1,
+        command: "dashboard automation monitor",
+        generatedAt,
+        source: "dashboard",
+        plannedMutation: true,
+        executesSystemMutation: false,
+        mutatesSession: false,
+        result: body.value.enabled ? "resumed" : "paused",
+        monitorId,
+        monitor,
+        automation: manager.readSnapshot()
+      });
+    }
+
+    if (action === "delete") {
+      if (!manager.deleteMonitor(monitorId)) {
+        throw new Error(`Unknown automation monitor: ${monitorId}`);
+      }
+
+      return jsonResponse({
+        schemaVersion: 1,
+        command: "dashboard automation monitor",
+        generatedAt,
+        source: "dashboard",
+        plannedMutation: true,
+        executesSystemMutation: false,
+        mutatesSession: false,
+        result: "deleted",
+        monitorId,
+        automation: manager.readSnapshot()
+      });
+    }
+
     const monitor = await manager.runMonitorNow(monitorId);
 
     return jsonResponse({
@@ -1330,8 +1374,15 @@ export async function createDashboardAutomationMonitorResponse(
   }
 }
 
-function normalizeDashboardAutomationMonitorAction(value: unknown): "upsert-tmux" | "run-now" | undefined {
-  return value === "upsert-tmux" || value === "run-now" ? value : undefined;
+function normalizeDashboardAutomationMonitorAction(
+  value: unknown
+): "upsert-tmux" | "run-now" | "set-enabled" | "delete" | undefined {
+  return value === "upsert-tmux"
+    || value === "run-now"
+    || value === "set-enabled"
+    || value === "delete"
+    ? value
+    : undefined;
 }
 
 function normalizeDashboardTmuxSessionName(value: unknown): string | undefined {

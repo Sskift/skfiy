@@ -700,9 +700,83 @@ describe("dashboard loopback HTTP response helper", () => {
       });
       expect(observeSession).toHaveBeenCalledTimes(2);
 
+      const paused = await requestUrl(`${server.url}api/automation-monitor`, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "set-enabled",
+          monitorId: "tmux-session:money-run-goal",
+          enabled: false
+        })
+      });
+
+      expect(paused.status).toBe(200);
+      expect(JSON.parse(paused.body)).toMatchObject({
+        result: "paused",
+        monitorId: "tmux-session:money-run-goal",
+        mutatesSession: false,
+        monitor: {
+          enabled: false,
+          status: "disabled"
+        },
+        automation: {
+          activeCount: 0,
+          monitors: [
+            {
+              id: "tmux-session:money-run-goal",
+              enabled: false,
+              status: "disabled"
+            }
+          ]
+        }
+      });
+      expect(observeSession).toHaveBeenCalledTimes(2);
+
+      const resumed = await requestUrl(`${server.url}api/automation-monitor`, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "set-enabled",
+          monitorId: "tmux-session:money-run-goal",
+          enabled: true
+        })
+      });
+
+      expect(resumed.status).toBe(200);
+      expect(JSON.parse(resumed.body)).toMatchObject({
+        result: "resumed",
+        monitorId: "tmux-session:money-run-goal",
+        mutatesSession: false,
+        monitor: {
+          enabled: true,
+          status: "idle"
+        },
+        automation: {
+          activeCount: 1
+        }
+      });
+      expect(observeSession).toHaveBeenCalledTimes(2);
+
+      const deleted = await requestUrl(`${server.url}api/automation-monitor`, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "delete",
+          monitorId: "tmux-session:money-run-goal"
+        })
+      });
+
+      expect(deleted.status).toBe(200);
+      expect(JSON.parse(deleted.body)).toMatchObject({
+        result: "deleted",
+        monitorId: "tmux-session:money-run-goal",
+        mutatesSession: false,
+        automation: {
+          activeCount: 0,
+          monitors: []
+        }
+      });
+      expect(observeSession).toHaveBeenCalledTimes(2);
+
       const persistedState = Array.from(automationIo.files.values()).join("\n");
-      expect(persistedState).toContain("\"sessionName\": \"money-run-goal\"");
-      expect(persistedState).toContain("\"checkCount\": 2");
+      expect(persistedState).not.toContain("\"sessionName\": \"money-run-goal\"");
     } finally {
       await server.close();
     }

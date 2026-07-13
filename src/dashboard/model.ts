@@ -177,6 +177,8 @@ export interface DashboardAutomationMonitorView {
   id: string;
   label: string;
   sessionName?: string;
+  enabled: boolean;
+  intervalMs?: number;
   status: string;
   detail: string;
   cadence: string;
@@ -822,6 +824,8 @@ export function readAutomationSummary(snapshot: DashboardSnapshot): DashboardAut
       id: readString(monitor.id) ?? `monitor-${index + 1}`,
       label: readString(monitor.label) ?? readString(monitor.sessionName) ?? `Monitor ${index + 1}`,
       sessionName: readString(monitor.sessionName),
+      enabled: monitor.enabled !== false,
+      intervalMs,
       status,
       detail: readString(monitor.lastSummary)
         ?? readString(readRecord(readRecord(monitor.lastReport)?.recommendation)?.reason)

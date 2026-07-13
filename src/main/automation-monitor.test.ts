@@ -239,6 +239,119 @@ describe("automation monitor manager", () => {
     });
   });
 
+  it("persists pause and resume while keeping paused monitors inert after restart", () => {
+    const io = createMemoryIo();
+    const cleared: unknown[] = [];
+    const firstScheduled: unknown[] = [];
+    const manager = createAutomationMonitorManager({
+      now: () => "2026-06-25T10:05:00.000Z",
+      setInterval: (_callback, intervalMs) => {
+        const timer = `first-${intervalMs}`;
+        firstScheduled.push(timer);
+        return timer;
+      },
+      clearInterval: (timer) => cleared.push(timer),
+      store: createAutomationMonitorStore({
+        filePath: "/state/automation-monitors.json",
+        io
+      }),
+      tmuxClient: {
+        observeSession: vi.fn()
+      }
+    });
+
+    const definition = manager.upsertTmuxSessionMonitor({
+      sessionName: "money-run-goal",
+      intervalMs: 123_000
+    });
+    manager.start();
+    const paused = manager.setMonitorEnabled(definition.id, false);
+
+    expect(firstScheduled).toEqual(["first-123000"]);
+    expect(cleared).toEqual(["first-123000"]);
+    expect(paused).toMatchObject({
+      id: definition.id,
+      enabled: false,
+      status: "disabled"
+    });
+    expect(manager.readSnapshot()).toMatchObject({
+      activeCount: 0,
+      scheduler: {
+        activeTimerCount: 0
+      },
+      monitors: [
+        {
+          enabled: false,
+          status: "disabled"
+        }
+      ]
+    });
+
+    const restoredScheduled: unknown[] = [];
+    const restored = createAutomationMonitorManager({
+      now: () => "2026-06-25T10:06:00.000Z",
+      setInterval: (_callback, intervalMs) => {
+        const timer = `restored-${intervalMs}`;
+        restoredScheduled.push(timer);
+        return timer;
+      },
+      store: createAutomationMonitorStore({
+        filePath: "/state/automation-monitors.json",
+        io
+      }),
+      tmuxClient: {
+        observeSession: vi.fn()
+      }
+    });
+
+    restored.start();
+    expect(restoredScheduled).toEqual([]);
+
+    const resumed = restored.setMonitorEnabled(definition.id, true);
+    expect(restoredScheduled).toEqual(["restored-123000"]);
+    expect(resumed).toMatchObject({
+      id: definition.id,
+      enabled: true,
+      status: "idle"
+    });
+    expect(restored.readSnapshot()).toMatchObject({
+      activeCount: 1,
+      scheduler: {
+        activeTimerCount: 1
+      }
+    });
+  });
+
+  it("deletes a monitor definition and its persisted runtime", () => {
+    const io = createMemoryIo();
+    const manager = createAutomationMonitorManager({
+      now: () => "2026-06-25T10:05:00.000Z",
+      store: createAutomationMonitorStore({
+        filePath: "/state/automation-monitors.json",
+        io
+      }),
+      tmuxClient: {
+        observeSession: vi.fn()
+      }
+    });
+    const definition = manager.upsertTmuxSessionMonitor({
+      sessionName: "money-run-goal",
+      intervalMs: 123_000
+    });
+
+    expect(manager.deleteMonitor(definition.id)).toBe(true);
+    expect(manager.deleteMonitor(definition.id)).toBe(false);
+    expect(manager.readSnapshot()).toMatchObject({
+      activeCount: 0,
+      monitors: []
+    });
+    expect(JSON.parse(io.files["/state/automation-monitors.json"])).toEqual({
+      schemaVersion: 1,
+      monitors: [],
+      runtimes: []
+    });
+  });
+
   it("keeps attention state when a tmux monitor detects an approval or error signal", async () => {
     const client = {
       observeSession: vi.fn(async (sessionName: string) => createTmuxSupervisionReport({

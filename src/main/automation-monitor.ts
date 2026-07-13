@@ -98,6 +98,8 @@ export interface AutomationMonitorManager {
     intervalMs: number;
     enabled?: boolean;
   }) => AutomationMonitorDefinition;
+  setMonitorEnabled: (id: string, enabled: boolean) => AutomationMonitorRuntime;
+  deleteMonitor: (id: string) => boolean;
   start: () => void;
   stop: () => void;
   runMonitorNow: (id: string) => Promise<AutomationMonitorRuntime>;
@@ -338,13 +340,45 @@ export function createAutomationMonitorManager({
 
       definitions.set(id, definition);
       runtimes.set(id, {
-        ...createInitialRuntime(definition),
-        ...(runtimes.get(id) ?? {})
+        ...(runtimes.get(id) ?? createInitialRuntime(definition)),
+        ...definition,
+        ...(!definition.enabled ? { status: "disabled" as const, nextCheckAt: undefined } : {})
       });
       persist();
       unschedule(id);
       schedule(definition);
       return definition;
+    },
+    setMonitorEnabled(id, enabled) {
+      const previous = definitions.get(id);
+      if (!previous) {
+        throw new Error(`Unknown automation monitor: ${id}`);
+      }
+
+      const definition: AutomationMonitorDefinition = {
+        ...previous,
+        enabled,
+        updatedAt: now()
+      };
+      definitions.set(id, definition);
+      unschedule(id);
+      updateRuntime(definition, {
+        status: enabled ? "idle" : "disabled",
+        nextCheckAt: undefined
+      });
+      schedule(definition);
+      return readSnapshotRuntime(id);
+    },
+    deleteMonitor(id) {
+      if (!definitions.has(id)) {
+        return false;
+      }
+
+      unschedule(id);
+      definitions.delete(id);
+      runtimes.delete(id);
+      persist();
+      return true;
     },
     start() {
       if (!started) {
