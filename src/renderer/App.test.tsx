@@ -2883,6 +2883,8 @@ describe("App", () => {
       label?: string;
       intervalMs: number;
       timeoutMs?: number;
+      maxAttempts?: number;
+      retryBackoffMs?: number;
       enabled?: boolean;
     } | undefined;
     const readSnapshot = () => ({
@@ -2906,6 +2908,8 @@ describe("App", () => {
         enabled: definition.enabled !== false,
         intervalMs: definition.intervalMs,
         timeoutMs: definition.timeoutMs ?? 30_000,
+        maxAttempts: definition.maxAttempts ?? 1,
+        retryBackoffMs: definition.retryBackoffMs ?? 5_000,
         sessionName: definition.sessionName,
         preview: {
           adapter: "tmux-supervision" as const,
@@ -2915,6 +2919,8 @@ describe("App", () => {
           readWriteBehavior: "read-only" as const,
           approvalMode: "not-required" as const,
           timeoutMs: definition.timeoutMs ?? 30_000,
+          maxAttempts: definition.maxAttempts ?? 1,
+          retryBackoffMs: definition.retryBackoffMs ?? 5_000,
           verification: "tmux session, window, pane, and bounded recent pane-output observation",
           mutatesSession: false as const
         },
@@ -2953,6 +2959,12 @@ describe("App", () => {
     fireEvent.change(within(form).getByLabelText("Automation timeout seconds"), {
       target: { value: "12" }
     });
+    fireEvent.change(within(form).getByLabelText("Automation total attempts"), {
+      target: { value: "2" }
+    });
+    fireEvent.change(within(form).getByLabelText("Automation retry backoff seconds"), {
+      target: { value: "4" }
+    });
 
     expect(within(form).getByText("target tmux session money-run-goal")).toBeInTheDocument();
     expect(within(form).getByText("every 10m · timeout 12s")).toBeInTheDocument();
@@ -2964,6 +2976,8 @@ describe("App", () => {
       label: "Goal observer",
       intervalMs: 600_000,
       timeoutMs: 12_000,
+      maxAttempts: 2,
+      retryBackoffMs: 4_000,
       enabled: false
     }));
     expect(await within(monitors).findByText("监控定义已保存，当前保持暂停。")).toBeInTheDocument();
@@ -2983,6 +2997,8 @@ describe("App", () => {
       label: "Goal observer edited",
       intervalMs: 600_000,
       timeoutMs: 12_000,
+      maxAttempts: 2,
+      retryBackoffMs: 4_000,
       enabled: true
     }));
     expect(await within(monitors).findByText("监控定义已保存并启用。")).toBeInTheDocument();
@@ -3092,7 +3108,7 @@ describe("App", () => {
     expect(within(monitors).getByText("money-run goal")).toBeInTheDocument();
     expect(within(monitors).getByText("observing · every 10m")).toBeInTheDocument();
     expect(within(monitors).getByText("target tmux session money-run-goal")).toBeInTheDocument();
-    expect(within(monitors).getByText("read-only · timeout 30s · approval not required")).toBeInTheDocument();
+    expect(within(monitors).getByText("read-only · timeout 30s · 1 total attempt · retry backoff 5s")).toBeInTheDocument();
     expect(within(monitors).getByText("run completed · manual · 1 event")).toBeInTheDocument();
     expect(within(monitors).getByText("verification Bounded tmux observation passed.")).toBeInTheDocument();
     expect(within(monitors).getByText("next Wait for the next scheduled check.")).toBeInTheDocument();

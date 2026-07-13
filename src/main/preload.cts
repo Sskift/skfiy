@@ -733,6 +733,8 @@ interface AutomationMonitorRuntime {
   enabled: boolean;
   intervalMs: number;
   timeoutMs: number;
+  maxAttempts?: number;
+  retryBackoffMs?: number;
   sessionName: string;
   preview: {
     adapter: "tmux-supervision";
@@ -742,6 +744,8 @@ interface AutomationMonitorRuntime {
     readWriteBehavior: "read-only";
     approvalMode: "not-required";
     timeoutMs: number;
+    maxAttempts?: number;
+    retryBackoffMs?: number;
     verification: string;
     mutatesSession: false;
   };
@@ -847,7 +851,7 @@ interface DesktopApi {
   getTurnReplay: () => Promise<TurnReplay | null>;
   getAutomationMonitors: () => Promise<AutomationMonitorSnapshot>;
   upsertTmuxMonitor: (
-    input: { monitorId?: string; sessionName: string; label?: string; intervalMs: number; timeoutMs?: number; enabled?: boolean }
+    input: { monitorId?: string; sessionName: string; label?: string; intervalMs: number; timeoutMs?: number; maxAttempts?: number; retryBackoffMs?: number; enabled?: boolean }
   ) => Promise<AutomationMonitorSnapshot>;
   duplicateAutomationMonitor: (id: string) => Promise<AutomationMonitorSnapshot>;
   runAutomationMonitorNow: (id: string) => Promise<AutomationMonitorSnapshot>;
@@ -1390,6 +1394,12 @@ const api: DesktopApi = {
         : 300_000,
       timeoutMs: typeof input.timeoutMs === "number" && Number.isFinite(input.timeoutMs)
         ? input.timeoutMs
+        : undefined,
+      maxAttempts: typeof input.maxAttempts === "number" && Number.isFinite(input.maxAttempts)
+        ? input.maxAttempts
+        : undefined,
+      retryBackoffMs: typeof input.retryBackoffMs === "number" && Number.isFinite(input.retryBackoffMs)
+        ? input.retryBackoffMs
         : undefined,
       enabled: typeof input.enabled === "boolean" ? input.enabled : undefined
     });
@@ -3290,6 +3300,12 @@ function isAutomationMonitorRuntime(value: unknown): value is AutomationMonitorR
     && Number.isFinite(monitor.intervalMs)
     && typeof monitor.timeoutMs === "number"
     && Number.isFinite(monitor.timeoutMs)
+    && (monitor.maxAttempts === undefined || (
+      typeof monitor.maxAttempts === "number" && Number.isFinite(monitor.maxAttempts)
+    ))
+    && (monitor.retryBackoffMs === undefined || (
+      typeof monitor.retryBackoffMs === "number" && Number.isFinite(monitor.retryBackoffMs)
+    ))
     && typeof monitor.sessionName === "string"
     && isAutomationMonitorDefinitionPreview(monitor.preview)
     && isAutomationMonitorStatus(monitor.status)
@@ -3434,6 +3450,12 @@ function isAutomationMonitorDefinitionPreview(
     && preview.approvalMode === "not-required"
     && typeof preview.timeoutMs === "number"
     && Number.isFinite(preview.timeoutMs)
+    && (preview.maxAttempts === undefined || (
+      typeof preview.maxAttempts === "number" && Number.isFinite(preview.maxAttempts)
+    ))
+    && (preview.retryBackoffMs === undefined || (
+      typeof preview.retryBackoffMs === "number" && Number.isFinite(preview.retryBackoffMs)
+    ))
     && typeof preview.verification === "string"
     && preview.mutatesSession === false;
 }

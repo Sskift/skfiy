@@ -1927,6 +1927,8 @@ describe("DashboardApp", () => {
       label: "goal observer",
       intervalMs: 900_000,
       timeoutMs: 30_000,
+      maxAttempts: 1,
+      retryBackoffMs: 5_000,
       enabled: true
     }));
     monitors = within(tools).getByRole("list", { name: "Automation monitors" });
@@ -1979,6 +1981,8 @@ describe("DashboardApp", () => {
         label: "money-run-goal",
         intervalMs: 300_000,
         timeoutMs: 30_000,
+        maxAttempts: 1,
+        retryBackoffMs: 5_000,
         enabled: true
       });
       currentSnapshot = snapshot;

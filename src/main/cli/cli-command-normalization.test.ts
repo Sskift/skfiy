@@ -125,6 +125,10 @@ describe("CLI command normalization", () => {
       "600000",
       "--timeout-ms",
       "12000",
+      "--max-attempts",
+      "2",
+      "--retry-backoff-ms",
+      "4000",
       "--disabled",
       "--json"
     ])).toEqual({
@@ -139,6 +143,8 @@ describe("CLI command normalization", () => {
           label: "money-run goal",
           intervalMs: 600_000,
           timeoutMs: 12_000,
+          maxAttempts: 2,
+          retryBackoffMs: 4_000,
           enabled: false
         }
       }
@@ -194,6 +200,28 @@ describe("CLI command normalization", () => {
     ])).toMatchObject({
       ok: false,
       error: { code: "invalid-automation-timeout" }
+    });
+    expect(normalizeCliCommand([
+      "automation",
+      "upsert-tmux",
+      "--session",
+      "money-run-goal",
+      "--max-attempts",
+      "4"
+    ])).toMatchObject({
+      ok: false,
+      error: { code: "invalid-automation-max-attempts" }
+    });
+    expect(normalizeCliCommand([
+      "automation",
+      "upsert-tmux",
+      "--session",
+      "money-run-goal",
+      "--retry-backoff-ms",
+      "999"
+    ])).toMatchObject({
+      ok: false,
+      error: { code: "invalid-automation-retry-backoff" }
     });
     expect(normalizeCliCommand(["automation", "pause", "other-monitor"])).toMatchObject({
       ok: false,

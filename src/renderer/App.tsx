@@ -798,6 +798,8 @@ export default function App() {
     label?: string;
     intervalMs: number;
     timeoutMs?: number;
+    maxAttempts?: number;
+    retryBackoffMs?: number;
     enabled?: boolean;
   }): Promise<boolean> {
     if (automationMonitorBusyId) {
@@ -2893,6 +2895,8 @@ function AutomationMonitorPanel({
     label?: string;
     intervalMs: number;
     timeoutMs?: number;
+    maxAttempts?: number;
+    retryBackoffMs?: number;
     enabled?: boolean;
   }) => Promise<boolean>;
   snapshot: AutomationMonitorSnapshot;
@@ -2901,6 +2905,8 @@ function AutomationMonitorPanel({
   const [label, setLabel] = useState("");
   const [intervalMinutes, setIntervalMinutes] = useState("5");
   const [timeoutSeconds, setTimeoutSeconds] = useState("30");
+  const [maxAttempts, setMaxAttempts] = useState("1");
+  const [retryBackoffSeconds, setRetryBackoffSeconds] = useState("5");
   const [enableAfterSave, setEnableAfterSave] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [inputError, setInputError] = useState("");
@@ -2911,6 +2917,8 @@ function AutomationMonitorPanel({
     setLabel("");
     setIntervalMinutes("5");
     setTimeoutSeconds("30");
+    setMaxAttempts("1");
+    setRetryBackoffSeconds("5");
     setEnableAfterSave(false);
     setEditingId(null);
     setInputError("");
@@ -2921,6 +2929,8 @@ function AutomationMonitorPanel({
     setLabel(monitor.label);
     setIntervalMinutes(String(monitor.intervalMs / 60_000));
     setTimeoutSeconds(String(monitor.timeoutMs / 1_000));
+    setMaxAttempts(String(monitor.maxAttempts ?? 1));
+    setRetryBackoffSeconds(String((monitor.retryBackoffMs ?? 5_000) / 1_000));
     setEnableAfterSave(monitor.enabled);
     setEditingId(monitor.id);
     setInputError("");
@@ -2934,8 +2944,22 @@ function AutomationMonitorPanel({
     const normalizedLabel = label.trim();
     const parsedIntervalMinutes = Number(intervalMinutes);
     const parsedTimeoutSeconds = Number(timeoutSeconds);
+    const parsedMaxAttempts = Number(maxAttempts);
+    const parsedRetryBackoffSeconds = Number(retryBackoffSeconds);
     if (!/^[A-Za-z0-9_.:-]+$/u.test(normalizedSessionName)) {
       setInputError("请输入有效的 tmux session 名称，只能包含字母、数字、点、冒号、下划线和连字符。");
+      return;
+    }
+    if (!Number.isInteger(parsedMaxAttempts) || parsedMaxAttempts < 1 || parsedMaxAttempts > 3) {
+      setInputError("总尝试次数需为 1 到 3 的整数；1 表示失败后不自动重试。");
+      return;
+    }
+    if (
+      !Number.isFinite(parsedRetryBackoffSeconds)
+      || parsedRetryBackoffSeconds < 1
+      || parsedRetryBackoffSeconds > 300
+    ) {
+      setInputError("重试退避需在 1 到 300 秒之间。");
       return;
     }
     if (!Number.isFinite(parsedIntervalMinutes) || parsedIntervalMinutes < 0.5) {
@@ -2958,6 +2982,8 @@ function AutomationMonitorPanel({
       ...(normalizedLabel ? { label: normalizedLabel } : {}),
       intervalMs: Math.round(parsedIntervalMinutes * 60_000),
       timeoutMs: Math.round(parsedTimeoutSeconds * 1_000),
+      maxAttempts: parsedMaxAttempts,
+      retryBackoffMs: Math.round(parsedRetryBackoffSeconds * 1_000),
       enabled: enableAfterSave
     });
     if (saved) resetDefinitionForm();
@@ -3027,12 +3053,41 @@ function AutomationMonitorPanel({
               value={timeoutSeconds}
             />
           </label>
+          <label>
+            <span>Total attempts</span>
+            <input
+              aria-label="Automation total attempts"
+              disabled={Boolean(busyId)}
+              inputMode="numeric"
+              max="3"
+              min="1"
+              onChange={(event) => setMaxAttempts(event.currentTarget.value)}
+              step="1"
+              type="number"
+              value={maxAttempts}
+            />
+          </label>
+          <label>
+            <span>Retry backoff sec</span>
+            <input
+              aria-label="Automation retry backoff seconds"
+              disabled={Boolean(busyId)}
+              inputMode="numeric"
+              max="300"
+              min="1"
+              onChange={(event) => setRetryBackoffSeconds(event.currentTarget.value)}
+              step="1"
+              type="number"
+              value={retryBackoffSeconds}
+            />
+          </label>
         </div>
         <div className="automation-monitor-preview" aria-label="Automation monitor safety preview">
           <span>target tmux session {sessionName.trim() || "not selected"}</span>
           <span>manual + scheduled trigger · read-only</span>
           <span>no macOS permissions · approval not required</span>
           <span>every {intervalMinutes || "?"}m · timeout {timeoutSeconds || "?"}s</span>
+          <span>{maxAttempts || "?"} total attempt{maxAttempts === "1" ? "" : "s"} · retry backoff {retryBackoffSeconds || "?"}s</span>
         </div>
         <label className="automation-monitor-enable">
           <input
@@ -3069,7 +3124,9 @@ function AutomationMonitorPanel({
                   <strong>{monitor.label}</strong>
                   <span>{monitor.status} · {formatAutomationMonitorInterval(monitor.intervalMs)}</span>
                   <span>target tmux session {monitor.sessionName}</span>
-                  <span>{monitor.preview.readWriteBehavior} · timeout {monitor.timeoutMs / 1_000}s · approval not required</span>
+                  <span>
+                    {monitor.preview.readWriteBehavior} · timeout {monitor.timeoutMs / 1_000}s · {monitor.maxAttempts ?? 1} total attempt{(monitor.maxAttempts ?? 1) === 1 ? "" : "s"} · retry backoff {(monitor.retryBackoffMs ?? 5_000) / 1_000}s
+                  </span>
                   <p>{monitor.lastSummary ?? "等待首次只读检查。"}</p>
                   {latestRun ? (
                     <div className="automation-monitor-run">
@@ -3100,7 +3157,7 @@ function AutomationMonitorPanel({
                   >
                     <RefreshCw size={12} aria-hidden="true" />
                   </button>
-                  {monitor.activeRunId || latestRun?.status === "running" ? (
+                  {monitor.activeRunId || latestRun?.status === "running" || latestRun?.status === "waiting" ? (
                     <button
                       type="button"
                       aria-label={`停止运行监控 ${monitor.label}`}

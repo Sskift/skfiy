@@ -464,8 +464,8 @@ Acceptance:
 
 Status: durable bounded run history, terminal-state recovery after app restart,
 timeout expiry, trigger de-duplication, explicit active-run stop from Pet,
-Dashboard, CLI, and MCP, and run summaries are implemented. Retry and backoff
-controls remain pending.
+Dashboard, CLI, and MCP, run summaries, and bounded retry/backoff controls are
+implemented. Local-state triggers and compact notifications remain pending.
 
 Features:
 
@@ -681,7 +681,8 @@ Unless a product blocker changes priority, execute feature cuts in this order:
 8. **In progress:** Automation definition and monitor lifecycle controls in Pet
    and Dashboard. Create, pre-enable preview, edit, run now, pause, resume,
    duplicate-as-paused, delete, durable run history, CLI, and MCP are
-   implemented; local-state triggers plus retry and backoff controls remain.
+   implemented, including bounded retry and backoff controls; local-state
+   triggers and compact automation notifications remain.
 9. Provider discovery and independent planner management polish.
 10. Adapter contract extraction after the first three adapters meet their
     end-to-end acceptance criteria.

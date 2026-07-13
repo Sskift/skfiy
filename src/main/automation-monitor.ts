@@ -66,6 +66,8 @@ export interface AutomationMonitorDefinition {
   enabled: boolean;
   intervalMs: number;
   timeoutMs: number;
+  maxAttempts?: number;
+  retryBackoffMs?: number;
   sessionName: string;
   preview: AutomationMonitorDefinitionPreview;
   createdAt: string;
@@ -83,6 +85,8 @@ export interface AutomationMonitorDefinitionPreview {
   readWriteBehavior: "read-only";
   approvalMode: "not-required";
   timeoutMs: number;
+  maxAttempts?: number;
+  retryBackoffMs?: number;
   verification: "tmux session, window, pane, and bounded recent pane-output observation";
   mutatesSession: false;
 }
@@ -143,6 +147,7 @@ export type AutomationSetInterval = (
 export type AutomationClearInterval = (timer: unknown) => void;
 export type AutomationSetTimeout = (callback: () => void, timeoutMs: number) => unknown;
 export type AutomationClearTimeout = (timer: unknown) => void;
+export type AutomationWaitForRetry = (backoffMs: number) => Promise<void>;
 
 const MAX_AUTOMATION_MONITOR_RUNS = 20;
 const MAX_AUTOMATION_MONITOR_RUN_EVENTS = 20;
@@ -154,6 +159,8 @@ export interface AutomationMonitorManager {
     label?: string;
     intervalMs: number;
     timeoutMs?: number;
+    maxAttempts?: number;
+    retryBackoffMs?: number;
     enabled?: boolean;
   }) => AutomationMonitorDefinition;
   duplicateMonitor: (id: string) => AutomationMonitorDefinition;
@@ -236,7 +243,10 @@ export function createAutomationMonitorManager({
   setInterval = globalThis.setInterval as unknown as AutomationSetInterval,
   setTimeout = globalThis.setTimeout as unknown as AutomationSetTimeout,
   store,
-  tmuxClient
+  tmuxClient,
+  waitForRetry = (backoffMs) => new Promise<void>((resolve) => {
+    globalThis.setTimeout(resolve, backoffMs);
+  })
 }: {
   clearInterval?: AutomationClearInterval;
   clearTimeout?: AutomationClearTimeout;
@@ -246,6 +256,7 @@ export function createAutomationMonitorManager({
   setTimeout?: AutomationSetTimeout;
   store: AutomationMonitorStore;
   tmuxClient: TmuxSupervisionClient;
+  waitForRetry?: AutomationWaitForRetry;
 }): AutomationMonitorManager {
   const inFlightRuns = new Map<string, Promise<AutomationMonitorRuntime>>();
   const runStopRejectors = new Map<string, () => void>();
@@ -361,14 +372,65 @@ export function createAutomationMonitorManager({
       status: "observing"
     });
 
+    let activeRun = runningRun;
+    let attempt = 1;
     try {
-      const report = await observeSessionWithTimeout(definition, runId);
+      let report: TmuxSupervisionReport;
+      while (true) {
+        try {
+          report = await observeSessionWithTimeout(definition, runId);
+          break;
+        } catch (error) {
+          const cancelled = syncCancelledRun(definition.id, runId);
+          if (cancelled) {
+            return readSnapshotRuntime(definition.id);
+          }
+          const maxAttempts = normalizeMonitorMaxAttempts(definition.maxAttempts);
+          if (attempt >= maxAttempts) {
+            throw error;
+          }
+
+          const retryBackoffMs = normalizeMonitorRetryBackoffMs(definition.retryBackoffMs);
+          const nextAttempt = attempt + 1;
+          activeRun = waitForAutomationMonitorRetry(
+            activeRun,
+            now(),
+            attempt,
+            nextAttempt,
+            maxAttempts,
+            retryBackoffMs
+          );
+          updateRuntime(definition, {
+            activeRunId: runId,
+            runs: replaceAutomationMonitorRun(readRuntime(definition).runs, activeRun),
+            status: "observing"
+          });
+          await waitForRetryOrStop(runId, retryBackoffMs);
+          const cancelledAfterWait = syncCancelledRun(definition.id, runId);
+          if (cancelledAfterWait) {
+            return readSnapshotRuntime(definition.id);
+          }
+          activeRun = resumeAutomationMonitorRetry(
+            activeRun,
+            now(),
+            nextAttempt,
+            maxAttempts
+          );
+          updateRuntime(definition, {
+            activeRunId: runId,
+            runs: replaceAutomationMonitorRun(readRuntime(definition).runs, activeRun),
+            status: "observing"
+          });
+          attempt = nextAttempt;
+        }
+      }
+
       const cancelled = syncCancelledRun(definition.id, runId);
       if (cancelled) {
         return readSnapshotRuntime(definition.id);
       }
       const completedAt = now();
-      const finalRun = completeAutomationMonitorRun(runningRun, report, completedAt);
+      const finalRun = completeAutomationMonitorRun(activeRun, report, completedAt);
       const currentDefinition = definitions.get(definition.id) ?? definition;
       updateRuntime(currentDefinition, {
         activeRunId: undefined,
@@ -395,7 +457,7 @@ export function createAutomationMonitorManager({
       const message = error instanceof Error ? error.message : String(error);
       const timedOut = message === `Automation monitor timed out after ${definition.timeoutMs}ms.`;
       const finalRun = failAutomationMonitorRun(
-        runningRun,
+        activeRun,
         completedAt,
         timedOut,
         definition.timeoutMs
@@ -441,6 +503,19 @@ export function createAutomationMonitorManager({
       if (timer !== undefined) {
         clearTimeout(timer);
       }
+    }
+  }
+
+  async function waitForRetryOrStop(runId: string, backoffMs: number): Promise<void> {
+    try {
+      const stopped = new Promise<never>((_resolve, reject) => {
+        runStopRejectors.set(runId, () => {
+          reject(new Error("Automation monitor run stopped."));
+        });
+      });
+      await Promise.race([waitForRetry(backoffMs), stopped]);
+    } finally {
+      runStopRejectors.delete(runId);
     }
   }
 
@@ -537,6 +612,10 @@ export function createAutomationMonitorManager({
       }
       const id = previous?.id ?? createTmuxMonitorId(sessionName);
       const timeoutMs = normalizeMonitorTimeoutMs(input.timeoutMs ?? previous?.timeoutMs);
+      const maxAttempts = normalizeMonitorMaxAttempts(input.maxAttempts ?? previous?.maxAttempts);
+      const retryBackoffMs = normalizeMonitorRetryBackoffMs(
+        input.retryBackoffMs ?? previous?.retryBackoffMs
+      );
       const definition: AutomationMonitorDefinition = {
         id,
         kind: "tmux-session",
@@ -544,8 +623,15 @@ export function createAutomationMonitorManager({
         enabled: input.enabled ?? previous?.enabled ?? true,
         intervalMs: normalizeMonitorIntervalMs(input.intervalMs),
         timeoutMs,
+        maxAttempts,
+        retryBackoffMs,
         sessionName,
-        preview: createTmuxAutomationMonitorPreview(sessionName, timeoutMs),
+        preview: createTmuxAutomationMonitorPreview(
+          sessionName,
+          timeoutMs,
+          maxAttempts,
+          retryBackoffMs
+        ),
         createdAt: previous?.createdAt ?? nowIso,
         updatedAt: nowIso
       };
@@ -589,7 +675,7 @@ export function createAutomationMonitorManager({
       }
       const runtime = readRuntime(definition);
       const activeRun = runtime.runs.find((run) => (
-        run.id === runtime.activeRunId && run.status === "running"
+        run.id === runtime.activeRunId && isActiveAutomationMonitorRun(run)
       ));
       if (!activeRun) {
         throw new Error(`Automation monitor has no active run: ${id}`);
@@ -750,6 +836,54 @@ function completeAutomationMonitorRun(
   };
 }
 
+function waitForAutomationMonitorRetry(
+  run: AutomationMonitorRun,
+  at: string,
+  failedAttempt: number,
+  nextAttempt: number,
+  maxAttempts: number,
+  retryBackoffMs: number
+): AutomationMonitorRun {
+  const detail = `Attempt ${failedAttempt} failed. Retrying attempt ${nextAttempt} of ${maxAttempts} after ${formatAutomationMonitorDuration(retryBackoffMs)}.`;
+  return {
+    ...run,
+    status: "waiting",
+    currentStep: "observe_session",
+    latestVerification: `Attempt ${failedAttempt} failed before verification completed.`,
+    nextAction: `Wait for retry attempt ${nextAttempt} of ${maxAttempts}.`,
+    timeline: appendAutomationMonitorRunEvent(run.timeline, {
+      id: `${run.id}:event:${run.timeline.length + 1}`,
+      at,
+      status: "waiting",
+      step: "observe_session",
+      detail
+    })
+  };
+}
+
+function resumeAutomationMonitorRetry(
+  run: AutomationMonitorRun,
+  at: string,
+  attempt: number,
+  maxAttempts: number
+): AutomationMonitorRun {
+  const detail = `Started retry attempt ${attempt} of ${maxAttempts}.`;
+  return {
+    ...run,
+    status: "running",
+    currentStep: "observe_session",
+    latestVerification: undefined,
+    nextAction: "Wait for the bounded tmux observation.",
+    timeline: appendAutomationMonitorRunEvent(run.timeline, {
+      id: `${run.id}:event:${run.timeline.length + 1}`,
+      at,
+      status: "running",
+      step: "observe_session",
+      detail
+    })
+  };
+}
+
 function failAutomationMonitorRun(
   run: AutomationMonitorRun,
   completedAt: string,
@@ -779,6 +913,12 @@ function failAutomationMonitorRun(
       detail: latestVerification
     })
   };
+}
+
+function formatAutomationMonitorDuration(durationMs: number): string {
+  return durationMs % 1_000 === 0
+    ? `${durationMs / 1_000}s`
+    : `${durationMs}ms`;
 }
 
 function cancelAutomationMonitorRun(
@@ -830,13 +970,13 @@ function expireInterruptedAutomationMonitorRuns(
   runtime: AutomationMonitorRuntime,
   completedAt: string
 ): AutomationMonitorRuntime {
-  const interrupted = runtime.runs.filter((run) => run.status === "running");
+  const interrupted = runtime.runs.filter(isActiveAutomationMonitorRun);
   if (interrupted.length === 0) {
     return runtime;
   }
 
   const runs = runtime.runs.map((run) => {
-    if (run.status !== "running") {
+    if (!isActiveAutomationMonitorRun(run)) {
       return run;
     }
     const latestVerification = "skfiy restarted before this observation completed.";
@@ -955,6 +1095,8 @@ function normalizeAutomationMonitorDefinition(value: unknown): AutomationMonitor
 
   const nowIso = new Date(0).toISOString();
   const timeoutMs = normalizeMonitorTimeoutMs(record.timeoutMs);
+  const maxAttempts = normalizeMonitorMaxAttempts(record.maxAttempts);
+  const retryBackoffMs = normalizeMonitorRetryBackoffMs(record.retryBackoffMs);
   return {
     id: typeof record.id === "string" && record.id.trim()
       ? record.id.trim()
@@ -964,8 +1106,15 @@ function normalizeAutomationMonitorDefinition(value: unknown): AutomationMonitor
     enabled: typeof record.enabled === "boolean" ? record.enabled : true,
     intervalMs: normalizeMonitorIntervalMs(record.intervalMs),
     timeoutMs,
+    maxAttempts,
+    retryBackoffMs,
     sessionName,
-    preview: createTmuxAutomationMonitorPreview(sessionName, timeoutMs),
+    preview: createTmuxAutomationMonitorPreview(
+      sessionName,
+      timeoutMs,
+      maxAttempts,
+      retryBackoffMs
+    ),
     createdAt: typeof record.createdAt === "string" ? record.createdAt : nowIso,
     updatedAt: typeof record.updatedAt === "string" ? record.updatedAt : nowIso
   };
@@ -994,7 +1143,7 @@ function normalizeAutomationMonitorRuntime(
   const lastReport = readRecord(record.lastReport);
   const runs = normalizeAutomationMonitorRuns(record.runs, definition);
   const activeRunId = typeof record.activeRunId === "string"
-    && runs.some((run) => run.id === record.activeRunId && run.status === "running")
+    && runs.some((run) => run.id === record.activeRunId && isActiveAutomationMonitorRun(run))
     ? record.activeRunId
     : undefined;
 
@@ -1110,6 +1259,10 @@ function normalizeAutomationMonitorRunStatus(
     : undefined;
 }
 
+function isActiveAutomationMonitorRun(run: AutomationMonitorRun): boolean {
+  return run.status === "running" || run.status === "waiting";
+}
+
 function normalizeAutomationMonitorRunStep(value: unknown): AutomationMonitorRunStep {
   return value === "evaluate_observation" || value === "complete"
     ? value
@@ -1184,9 +1337,25 @@ function normalizeMonitorTimeoutMs(value: unknown): number {
   return Math.min(300_000, Math.max(1_000, timeoutMs));
 }
 
+function normalizeMonitorMaxAttempts(value: unknown): number {
+  const maxAttempts = typeof value === "number" && Number.isFinite(value)
+    ? Math.round(value)
+    : 1;
+  return Math.min(3, Math.max(1, maxAttempts));
+}
+
+function normalizeMonitorRetryBackoffMs(value: unknown): number {
+  const retryBackoffMs = typeof value === "number" && Number.isFinite(value)
+    ? Math.round(value)
+    : 5_000;
+  return Math.min(300_000, Math.max(1_000, retryBackoffMs));
+}
+
 function createTmuxAutomationMonitorPreview(
   sessionName: string,
-  timeoutMs: number
+  timeoutMs: number,
+  maxAttempts = 1,
+  retryBackoffMs = 5_000
 ): AutomationMonitorDefinitionPreview {
   return {
     adapter: "tmux-supervision",
@@ -1199,6 +1368,8 @@ function createTmuxAutomationMonitorPreview(
     readWriteBehavior: "read-only",
     approvalMode: "not-required",
     timeoutMs,
+    maxAttempts,
+    retryBackoffMs,
     verification: "tmux session, window, pane, and bounded recent pane-output observation",
     mutatesSession: false
   };

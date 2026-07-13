@@ -43,6 +43,8 @@ function readAutomationMonitorCommandRequest(
       ...(invocation.options.label ? { label: invocation.options.label } : {}),
       intervalMs: invocation.options.intervalMs ?? 300_000,
       timeoutMs: invocation.options.timeoutMs ?? 30_000,
+      maxAttempts: invocation.options.maxAttempts ?? 1,
+      retryBackoffMs: invocation.options.retryBackoffMs ?? 5_000,
       enabled: invocation.options.enabled !== false
     };
   }

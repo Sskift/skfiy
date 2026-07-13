@@ -3532,6 +3532,8 @@ function AutomationMonitorsCard({
   const [label, setLabel] = useState(automation.monitors[0]?.label ?? "");
   const [intervalMinutes, setIntervalMinutes] = useState("5");
   const [timeoutSeconds, setTimeoutSeconds] = useState("30");
+  const [maxAttempts, setMaxAttempts] = useState("1");
+  const [retryBackoffSeconds, setRetryBackoffSeconds] = useState("5");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [inputError, setInputError] = useState<string | null>(null);
 
@@ -3543,6 +3545,8 @@ function AutomationMonitorsCard({
     const trimmedSessionName = sessionName.trim();
     const intervalMs = readAutomationIntervalMs(intervalMinutes);
     const timeoutMs = readAutomationTimeoutMs(timeoutSeconds);
+    const parsedMaxAttempts = readAutomationMaxAttempts(maxAttempts);
+    const retryBackoffMs = readAutomationRetryBackoffMs(retryBackoffSeconds);
     if (!trimmedSessionName) {
       setInputError("Enter a tmux session name.");
       return;
@@ -3555,6 +3559,14 @@ function AutomationMonitorsCard({
       setInputError("Enter a timeout between 1 and 300 seconds.");
       return;
     }
+    if (parsedMaxAttempts === undefined) {
+      setInputError("Enter 1 to 3 total attempts; 1 disables automatic retry.");
+      return;
+    }
+    if (retryBackoffMs === undefined) {
+      setInputError("Enter a retry backoff between 1 and 300 seconds.");
+      return;
+    }
 
     const editingMonitor = automation.monitors.find((monitor) => monitor.id === editingId);
     setInputError(null);
@@ -3565,6 +3577,8 @@ function AutomationMonitorsCard({
       label: label.trim() || trimmedSessionName,
       intervalMs,
       timeoutMs,
+      maxAttempts: parsedMaxAttempts,
+      retryBackoffMs,
       enabled: editingMonitor?.enabled ?? true
     }).then(() => setEditingId(null));
   };
@@ -3575,6 +3589,8 @@ function AutomationMonitorsCard({
     setLabel(monitor.label);
     setIntervalMinutes(String((monitor.intervalMs ?? 300_000) / 60_000));
     setTimeoutSeconds(String(monitor.timeoutMs / 1_000));
+    setMaxAttempts(String(monitor.maxAttempts));
+    setRetryBackoffSeconds(String(monitor.retryBackoffMs / 1_000));
     setInputError(null);
   };
 
@@ -3659,6 +3675,34 @@ function AutomationMonitorsCard({
                 value={timeoutSeconds}
               />
             </div>
+            <div className="skfiy-dashboard-field">
+              <label htmlFor="automation-monitor-attempts">total attempts</label>
+              <input
+                id="automation-monitor-attempts"
+                aria-label="Automation total attempts"
+                inputMode="numeric"
+                max="3"
+                min="1"
+                onChange={(event) => setMaxAttempts(event.target.value)}
+                step="1"
+                type="number"
+                value={maxAttempts}
+              />
+            </div>
+            <div className="skfiy-dashboard-field">
+              <label htmlFor="automation-monitor-retry-backoff">retry backoff seconds</label>
+              <input
+                id="automation-monitor-retry-backoff"
+                aria-label="Automation retry backoff seconds"
+                inputMode="numeric"
+                max="300"
+                min="1"
+                onChange={(event) => setRetryBackoffSeconds(event.target.value)}
+                step="1"
+                type="number"
+                value={retryBackoffSeconds}
+              />
+            </div>
           </div>
           <div className="skfiy-dashboard-control-actions">
             <button
@@ -3678,6 +3722,7 @@ function AutomationMonitorsCard({
           <span>Read-only tmux supervision; no session mutation.</span>
           <span>No macOS permissions requested · approval not required</span>
           <span>timeout {timeoutSeconds || "?"}s · verifies session, windows, panes, and bounded recent output</span>
+          <span>{maxAttempts || "?"} total attempt{maxAttempts === "1" ? "" : "s"} · retry backoff {retryBackoffSeconds || "?"}s</span>
         </div>
         {automation.monitors.length > 0 ? (
           <ul className="skfiy-dashboard-evidence-list" aria-label="Automation monitors">
@@ -3699,6 +3744,11 @@ function AutomationMonitorsCard({
                     last check {monitor.lastCheckedAt ?? "never"}
                     {" · "}
                     next check {monitor.nextCheckAt ?? "not scheduled"}
+                  </span>
+                  <span>
+                    {monitor.maxAttempts} total attempt{monitor.maxAttempts === 1 ? "" : "s"}
+                    {" · "}
+                    retry backoff {monitor.retryBackoffMs / 1_000}s
                   </span>
                   {monitor.latestRun ? (
                     <div className="skfiy-dashboard-automation-run">
@@ -3736,7 +3786,7 @@ function AutomationMonitorsCard({
                     <RefreshCw size={15} aria-hidden="true" />
                     Run
                   </button>
-                  {monitor.latestRun?.status === "running" ? (
+                  {monitor.latestRun?.status === "running" || monitor.latestRun?.status === "waiting" ? (
                     <button
                       aria-label={`Stop automation monitor run: ${monitor.label}`}
                       className="skfiy-dashboard-button button"
@@ -3819,6 +3869,20 @@ function readAutomationIntervalMs(value: string): number | undefined {
 }
 
 function readAutomationTimeoutMs(value: string): number | undefined {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 1 || parsed > 300) {
+    return undefined;
+  }
+
+  return Math.round(parsed * 1_000);
+}
+
+function readAutomationMaxAttempts(value: string): number | undefined {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= 3 ? parsed : undefined;
+}
+
+function readAutomationRetryBackoffMs(value: string): number | undefined {
   const parsed = Number(value);
   if (!Number.isFinite(parsed) || parsed < 1 || parsed > 300) {
     return undefined;

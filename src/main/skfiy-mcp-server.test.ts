@@ -304,6 +304,8 @@ describe("skfiy MCP server contract", () => {
           label: "weekday observer",
           intervalMs: 900_000,
           timeoutMs: 12_000,
+          maxAttempts: 2,
+          retryBackoffMs: 4_000,
           enabled: false
         }
       }
@@ -326,6 +328,8 @@ describe("skfiy MCP server contract", () => {
         label: "weekday observer",
         intervalMs: 900_000,
         timeoutMs: 12_000,
+        maxAttempts: 2,
+        retryBackoffMs: 4_000,
         enabled: false
       }
     ]);
@@ -354,6 +358,29 @@ describe("skfiy MCP server contract", () => {
       error: {
         code: -32602,
         message: "Automation run-now requires a valid tmux-session:<name> monitorId."
+      }
+    });
+    await expect(handleSkfiyMcpRequest({
+      jsonrpc: "2.0",
+      id: "automation-retry-invalid",
+      method: "tools/call",
+      params: {
+        name: "skfiy.automation.control",
+        arguments: {
+          action: "upsert-tmux",
+          sessionName: "money-run-goal",
+          maxAttempts: 4
+        }
+      }
+    }, {
+      readStatus: async () => ({}),
+      readDoctor: async () => ({}),
+      runAutomation
+    })).resolves.toMatchObject({
+      id: "automation-retry-invalid",
+      error: {
+        code: -32602,
+        message: "Automation maxAttempts must be an integer from 1 to 3."
       }
     });
     expect(runAutomation).not.toHaveBeenCalled();

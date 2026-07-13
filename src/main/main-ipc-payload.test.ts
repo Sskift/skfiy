@@ -176,6 +176,8 @@ describe("main IPC payload helpers", () => {
       label: "Money run",
       intervalMs: 60_000,
       timeoutMs: 12_000,
+      maxAttempts: 2,
+      retryBackoffMs: 4_000,
       enabled: false
     })).toEqual({
       monitorId: "tmux-session:money-run:copy",
@@ -183,6 +185,8 @@ describe("main IPC payload helpers", () => {
       label: "Money run",
       intervalMs: 60_000,
       timeoutMs: 12_000,
+      maxAttempts: 2,
+      retryBackoffMs: 4_000,
       enabled: false
     });
     expect(readTmuxMonitorInput({ sessionName: "money-run", intervalMs: Number.NaN })).toEqual({

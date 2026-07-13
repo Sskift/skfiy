@@ -19,6 +19,8 @@ export interface TmuxMonitorInput {
   label?: string;
   intervalMs: number;
   timeoutMs?: number;
+  maxAttempts?: number;
+  retryBackoffMs?: number;
   enabled?: boolean;
 }
 
@@ -214,6 +216,12 @@ export function readTmuxMonitorInput(input: unknown): TmuxMonitorInput {
   const timeoutMs = typeof record.timeoutMs === "number" && Number.isFinite(record.timeoutMs)
     ? record.timeoutMs
     : undefined;
+  const maxAttempts = typeof record.maxAttempts === "number" && Number.isFinite(record.maxAttempts)
+    ? record.maxAttempts
+    : undefined;
+  const retryBackoffMs = typeof record.retryBackoffMs === "number" && Number.isFinite(record.retryBackoffMs)
+    ? record.retryBackoffMs
+    : undefined;
   const enabled = typeof record.enabled === "boolean" ? record.enabled : undefined;
   const monitorId = readAutomationMonitorId(record.monitorId);
 
@@ -223,6 +231,8 @@ export function readTmuxMonitorInput(input: unknown): TmuxMonitorInput {
     ...(label ? { label } : {}),
     intervalMs,
     ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    ...(maxAttempts === undefined ? {} : { maxAttempts }),
+    ...(retryBackoffMs === undefined ? {} : { retryBackoffMs }),
     ...(enabled === undefined ? {} : { enabled })
   };
 }

@@ -28,6 +28,8 @@ export type AutomationMonitorCommandRequest =
       label?: string;
       intervalMs: number;
       timeoutMs?: number;
+      maxAttempts?: number;
+      retryBackoffMs?: number;
       enabled?: boolean;
     }
   | { action: "duplicate"; monitorId: string }
@@ -108,6 +110,8 @@ export function createAutomationMonitorCommandService({
           label: request.label,
           intervalMs: request.intervalMs,
           timeoutMs: request.timeoutMs,
+          maxAttempts: request.maxAttempts,
+          retryBackoffMs: request.retryBackoffMs,
           enabled: request.enabled
         });
         const automation = manager.readSnapshot();

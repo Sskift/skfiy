@@ -31,6 +31,8 @@ export type SkfiyMcpAutomationToolInput =
       label?: string;
       intervalMs: number;
       timeoutMs: number;
+      maxAttempts: number;
+      retryBackoffMs: number;
       enabled: boolean;
     }
   | {
@@ -439,6 +441,17 @@ function createAutomationControlInputSchema(): Record<string, unknown> {
         minimum: 1_000,
         maximum: 300_000
       },
+      maxAttempts: {
+        type: "integer",
+        minimum: 1,
+        maximum: 3,
+        description: "Total bounded observation attempts. Defaults to 1 (no retry)."
+      },
+      retryBackoffMs: {
+        type: "integer",
+        minimum: 1_000,
+        maximum: 300_000
+      },
       enabled: {
         type: "boolean"
       }
@@ -486,6 +499,8 @@ function normalizeAutomationControlInput(value: unknown):
       "label",
       "intervalMs",
       "timeoutMs",
+      "maxAttempts",
+      "retryBackoffMs",
       "enabled"
     ])) {
       return { ok: false, message: "Automation upsert-tmux contains unsupported fields." };
@@ -519,6 +534,14 @@ function normalizeAutomationControlInput(value: unknown):
     if (timeoutMs === undefined) {
       return { ok: false, message: "Automation timeoutMs must be an integer from 1000 to 300000." };
     }
+    const maxAttempts = readBoundedInteger(record.maxAttempts, 1, 1, 3);
+    if (maxAttempts === undefined) {
+      return { ok: false, message: "Automation maxAttempts must be an integer from 1 to 3." };
+    }
+    const retryBackoffMs = readBoundedInteger(record.retryBackoffMs, 5_000, 1_000, 300_000);
+    if (retryBackoffMs === undefined) {
+      return { ok: false, message: "Automation retryBackoffMs must be an integer from 1000 to 300000." };
+    }
     if (record.enabled !== undefined && typeof record.enabled !== "boolean") {
       return { ok: false, message: "Automation enabled must be boolean when provided." };
     }
@@ -531,6 +554,8 @@ function normalizeAutomationControlInput(value: unknown):
         ...(typeof record.label === "string" ? { label: record.label } : {}),
         intervalMs,
         timeoutMs,
+        maxAttempts,
+        retryBackoffMs,
         enabled: record.enabled !== false
       }
     };

@@ -332,6 +332,8 @@ export type DashboardAutomationMonitorActionRequest =
     label?: string;
     intervalMs?: number;
     timeoutMs?: number;
+    maxAttempts?: number;
+    retryBackoffMs?: number;
     enabled?: boolean;
   };
 

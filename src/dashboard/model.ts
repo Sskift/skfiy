@@ -180,6 +180,8 @@ export interface DashboardAutomationMonitorView {
   enabled: boolean;
   intervalMs?: number;
   timeoutMs: number;
+  maxAttempts: number;
+  retryBackoffMs: number;
   status: string;
   detail: string;
   cadence: string;
@@ -842,6 +844,8 @@ export function readAutomationSummary(snapshot: DashboardSnapshot): DashboardAut
       enabled: monitor.enabled !== false,
       intervalMs,
       timeoutMs: readNumber(monitor.timeoutMs) ?? 30_000,
+      maxAttempts: readNumber(monitor.maxAttempts) ?? 1,
+      retryBackoffMs: readNumber(monitor.retryBackoffMs) ?? 5_000,
       status,
       detail: readString(monitor.lastSummary)
         ?? readString(readRecord(readRecord(monitor.lastReport)?.recommendation)?.reason)

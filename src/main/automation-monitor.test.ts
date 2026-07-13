@@ -247,6 +247,122 @@ describe("automation monitor manager", () => {
     });
   });
 
+  it("retries a failed read-only observation within bounded attempt and backoff controls", async () => {
+    const waitForRetry = vi.fn(async () => undefined);
+    const observeSession = vi.fn()
+      .mockRejectedValueOnce(new Error("tmux temporarily unavailable"))
+      .mockResolvedValueOnce(createTmuxSupervisionReport({
+        sessionName: "money-run-goal",
+        hasSession: true,
+        windowsOutput: "@4\t1\tzsh\t1\t1",
+        panesOutput: "money-run-goal\t@4\t1\tzsh\t%4\t0\t1\t0\tzsh\tworker",
+        paneTails: { "%4": "Recovered" }
+      }));
+    const manager = createAutomationMonitorManager({
+      now: () => "2026-06-25T10:00:00.000Z",
+      store: createAutomationMonitorStore({
+        filePath: "/state/automation-monitors.json",
+        io: createMemoryIo()
+      }),
+      tmuxClient: { observeSession },
+      waitForRetry
+    });
+    const definition = manager.upsertTmuxSessionMonitor({
+      sessionName: "money-run-goal",
+      intervalMs: 600_000,
+      maxAttempts: 2,
+      retryBackoffMs: 4_000
+    });
+
+    await expect(manager.runMonitorNow(definition.id)).resolves.toMatchObject({
+      checkCount: 1,
+      lastResult: "observing",
+      maxAttempts: 2,
+      retryBackoffMs: 4_000,
+      runs: [{
+        status: "completed",
+        timeline: [
+          { status: "running", detail: expect.stringContaining("Started bounded") },
+          { status: "waiting", detail: "Attempt 1 failed. Retrying attempt 2 of 2 after 4s." },
+          { status: "running", detail: "Started retry attempt 2 of 2." },
+          { status: "completed" }
+        ]
+      }]
+    });
+    expect(observeSession).toHaveBeenCalledTimes(2);
+    expect(waitForRetry).toHaveBeenCalledWith(4_000);
+  });
+
+  it("stops an active run while it is waiting for a retry backoff", async () => {
+    const manager = createAutomationMonitorManager({
+      now: () => "2026-06-25T10:00:00.000Z",
+      store: createAutomationMonitorStore({
+        filePath: "/state/automation-monitors.json",
+        io: createMemoryIo()
+      }),
+      tmuxClient: {
+        observeSession: vi.fn().mockRejectedValue(new Error("tmux unavailable"))
+      },
+      waitForRetry: vi.fn(() => new Promise<void>(() => undefined))
+    });
+    const definition = manager.upsertTmuxSessionMonitor({
+      sessionName: "money-run-goal",
+      intervalMs: 600_000,
+      maxAttempts: 3,
+      retryBackoffMs: 4_000
+    });
+
+    const pending = manager.runMonitorNow(definition.id);
+    await vi.waitFor(() => expect(manager.readSnapshot().monitors[0]?.runs[0]).toMatchObject({
+      status: "waiting",
+      nextAction: "Wait for retry attempt 2 of 3."
+    }));
+    manager.stopMonitorRun(definition.id);
+
+    await expect(pending).resolves.toMatchObject({
+      checkCount: 0,
+      runs: [{ status: "cancelled" }]
+    });
+  });
+
+  it("fails after the bounded attempt budget without starting a hidden extra retry", async () => {
+    const observeSession = vi.fn().mockRejectedValue(new Error("tmux unavailable"));
+    const waitForRetry = vi.fn(async () => undefined);
+    const manager = createAutomationMonitorManager({
+      now: () => "2026-06-25T10:00:00.000Z",
+      store: createAutomationMonitorStore({
+        filePath: "/state/automation-monitors.json",
+        io: createMemoryIo()
+      }),
+      tmuxClient: { observeSession },
+      waitForRetry
+    });
+    const definition = manager.upsertTmuxSessionMonitor({
+      sessionName: "money-run-goal",
+      intervalMs: 600_000,
+      maxAttempts: 3,
+      retryBackoffMs: 4_000
+    });
+
+    await expect(manager.runMonitorNow(definition.id)).resolves.toMatchObject({
+      checkCount: 1,
+      lastResult: "error",
+      runs: [{
+        status: "failed",
+        timeline: [
+          { status: "running" },
+          { status: "waiting" },
+          { status: "running" },
+          { status: "waiting" },
+          { status: "running" },
+          { status: "failed" }
+        ]
+      }]
+    });
+    expect(observeSession).toHaveBeenCalledTimes(3);
+    expect(waitForRetry).toHaveBeenCalledTimes(2);
+  });
+
   it("honors a stop written by another manager without expiring or reviving the run", async () => {
     const io = createMemoryIo();
     let resolveObservation: ((report: ReturnType<typeof createTmuxSupervisionReport>) => void) | undefined;

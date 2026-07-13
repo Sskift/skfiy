@@ -621,6 +621,8 @@ describe("dashboard loopback HTTP response helper", () => {
           label: "money-run goal",
           intervalMs: 600_000,
           timeoutMs: 45_000,
+          maxAttempts: 2,
+          retryBackoffMs: 4_000,
           enabled: true
         })
       });
@@ -661,6 +663,8 @@ describe("dashboard loopback HTTP response helper", () => {
               checkCount: 1,
               intervalMs: 600_000,
               timeoutMs: 45_000,
+              maxAttempts: 2,
+              retryBackoffMs: 4_000,
               preview: {
                 adapter: "tmux-supervision",
                 triggerModes: ["manual", "scheduled"],
@@ -672,6 +676,8 @@ describe("dashboard loopback HTTP response helper", () => {
                 readWriteBehavior: "read-only",
                 approvalMode: "not-required",
                 timeoutMs: 45_000,
+                maxAttempts: 2,
+                retryBackoffMs: 4_000,
                 mutatesSession: false
               },
               mutatesSession: false

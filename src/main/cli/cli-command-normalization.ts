@@ -164,6 +164,8 @@ export type CliCommandInvocation =
         label?: string;
         intervalMs?: number;
         timeoutMs?: number;
+        maxAttempts?: number;
+        retryBackoffMs?: number;
         enabled?: boolean;
         monitorId?: string;
       };
@@ -546,6 +548,26 @@ export function normalizeCliCommand(
           "Automation timeout must be an integer between 1000ms and 300000ms."
         );
       }
+      const maxAttempts = readBoundedIntegerOption(argv, "--max-attempts", 1, 1, 3);
+      if (maxAttempts === undefined) {
+        return error(
+          "invalid-automation-max-attempts",
+          "Automation max attempts must be an integer between 1 and 3."
+        );
+      }
+      const retryBackoffMs = readBoundedIntegerOption(
+        argv,
+        "--retry-backoff-ms",
+        5_000,
+        1_000,
+        300_000
+      );
+      if (retryBackoffMs === undefined) {
+        return error(
+          "invalid-automation-retry-backoff",
+          "Automation retry backoff must be an integer between 1000ms and 300000ms."
+        );
+      }
       const monitorId = readOptionValue(argv, "--monitor-id");
       if (monitorId !== undefined && !isAutomationMonitorId(monitorId)) {
         return error(
@@ -565,6 +587,8 @@ export function normalizeCliCommand(
           ...(label !== undefined ? { label } : {}),
           intervalMs,
           timeoutMs,
+          maxAttempts,
+          retryBackoffMs,
           enabled: !argv.includes("--disabled")
         }
       });

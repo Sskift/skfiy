@@ -18,7 +18,9 @@ describe("automation monitor command service", () => {
       sessionName: "money-run-goal",
       label: "money-run goal",
       intervalMs: 600_000,
-      timeoutMs: 12_000
+      timeoutMs: 12_000,
+      maxAttempts: 2,
+      retryBackoffMs: 4_000
     }, "cli")).resolves.toMatchObject({
       schemaVersion: 1,
       command: "automation monitor",
@@ -33,8 +35,12 @@ describe("automation monitor command service", () => {
         enabled: true,
         intervalMs: 600_000,
         timeoutMs: 12_000,
+        maxAttempts: 2,
+        retryBackoffMs: 4_000,
         preview: {
           readWriteBehavior: "read-only",
+          maxAttempts: 2,
+          retryBackoffMs: 4_000,
           mutatesSession: false
         }
       }

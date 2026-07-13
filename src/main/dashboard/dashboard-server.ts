@@ -1290,6 +1290,8 @@ export async function createDashboardAutomationMonitorResponse(
       label: normalizeOptionalNonEmptyString(body.value.label) ?? sessionName,
       intervalMs: normalizeDashboardAutomationMonitorIntervalMs(body.value.intervalMs),
       timeoutMs: normalizeDashboardAutomationMonitorTimeoutMs(body.value.timeoutMs),
+      maxAttempts: normalizeDashboardAutomationMonitorMaxAttempts(body.value.maxAttempts),
+      retryBackoffMs: normalizeDashboardAutomationMonitorRetryBackoffMs(body.value.retryBackoffMs),
       enabled: typeof body.value.enabled === "boolean" ? body.value.enabled : true
     });
     const monitor = await manager.runMonitorNow(definition.id);
@@ -1466,6 +1468,22 @@ function normalizeDashboardAutomationMonitorIntervalMs(value: unknown): number {
 function normalizeDashboardAutomationMonitorTimeoutMs(value: unknown): number {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     return 30_000;
+  }
+
+  return Math.min(300_000, Math.max(1_000, Math.round(value)));
+}
+
+function normalizeDashboardAutomationMonitorMaxAttempts(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return 1;
+  }
+
+  return Math.min(3, Math.max(1, Math.round(value)));
+}
+
+function normalizeDashboardAutomationMonitorRetryBackoffMs(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return 5_000;
   }
 
   return Math.min(300_000, Math.max(1_000, Math.round(value)));
