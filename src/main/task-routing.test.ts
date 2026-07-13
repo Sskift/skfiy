@@ -65,6 +65,13 @@ describe("selectCommandRoute", () => {
     });
   });
 
+  it("routes an explicit selected Finder file rename to Finder", () => {
+    expect(selectCommandRoute("重命名 Finder 选中文件为 holiday-photo.png")).toEqual({
+      kind: "finder",
+      bundleId: "com.apple.finder"
+    });
+  });
+
   it("routes Finder drag probe commands to Finder", () => {
     expect(selectCommandRoute("探测 Finder 拖拽测试文件夹 /tmp/skfiy-demo")).toEqual({
       kind: "finder",

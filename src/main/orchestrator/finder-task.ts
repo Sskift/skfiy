@@ -3,6 +3,7 @@ import { lstat, mkdir, readdir, rmdir, stat, unlink } from "node:fs/promises";
 import path from "node:path";
 import {
   createFinderOrganizationPlan,
+  isSafeFinderEntryName,
   type FinderEntry,
   type FinderOrganizationOperation
 } from "../computer-use/finder-organizer.js";
@@ -34,11 +35,13 @@ const FINDER_ORGANIZE_PREFIX = "整理 Finder 测试文件夹 ";
 const FINDER_ORGANIZE_CURRENT_FOLDER = "整理 Finder 当前文件夹";
 const FINDER_ORGANIZE_SELECTED_FOLDER = "整理 Finder 选中文件夹";
 const FINDER_ORGANIZE_SELECTED_ITEMS = "整理 Finder 选中项目";
+const FINDER_RENAME_SELECTED_FILE_PREFIX = "重命名 Finder 选中文件为 ";
 const FINDER_DRAG_PROBE_PREFIX = "探测 Finder 拖拽测试文件夹 ";
 const FINDER_ITEM_DRAG_DROP_PREFIX = "拖放 Finder 测试文件夹 ";
 const FINDER_CURRENT_FOLDER_COMMAND = "Finder current folder";
 const FINDER_SELECTED_FOLDER_COMMAND = "Finder selected folder";
 const FINDER_SELECTED_ITEMS_COMMAND = "Finder selected items";
+const FINDER_RENAME_SELECTED_FILE_COMMAND = "Finder selected file rename";
 const FINDER_DRAG_PROBE_COMMAND = "Finder drag probe";
 const FINDER_ITEM_DRAG_DROP_COMMAND = "Finder item drag/drop";
 const FINDER_DRAG_PROBE_DURATION_MS = 300;
@@ -57,6 +60,7 @@ export type FinderOrganizationTarget =
   | { kind: "current_finder_folder" }
   | { kind: "selected_finder_folder" }
   | { kind: "selected_finder_items" }
+  | { kind: "rename_selected_finder_file"; newName: string }
   | { kind: "drag_probe"; rootPath: string }
   | { kind: "item_drag_drop"; rootPath: string };
 
@@ -266,6 +270,7 @@ export async function* runFinderOrganizationTask(
 
   let rootPath: string;
   let selectedEntries: FinderEntry[] | undefined;
+  let explicitOperations: FinderOrganizationOperation[] | undefined;
 
   let observation: FinderObservationOutcome | undefined;
 
@@ -273,6 +278,7 @@ export async function* runFinderOrganizationTask(
     parsed.target.kind === "current_finder_folder"
     || parsed.target.kind === "selected_finder_folder"
     || parsed.target.kind === "selected_finder_items"
+    || parsed.target.kind === "rename_selected_finder_file"
   ) {
     yield {
       type: "locating_app",
@@ -287,7 +293,26 @@ export async function* runFinderOrganizationTask(
 
     if (options.signal?.aborted) return;
 
-    if (parsed.target.kind === "selected_finder_items") {
+    if (parsed.target.kind === "rename_selected_finder_file") {
+      const selectedFile = resolveSelectedFinderFile(finderObservation.selection);
+      if (!selectedFile.ok || selectedFile.entry.name === parsed.target.newName) {
+        yield {
+          type: "verification_failed",
+          stage: "selection",
+          reason: selectedFile.ok
+            ? "Finder selected-file rename needs a different destination name."
+            : selectedFile.reason
+        };
+        return;
+      }
+      rootPath = selectedFile.rootPath;
+      selectedEntries = [selectedFile.entry];
+      explicitOperations = [{
+        type: "move_file",
+        from: selectedFile.path,
+        to: path.join(selectedFile.rootPath, parsed.target.newName)
+      }];
+    } else if (parsed.target.kind === "selected_finder_items") {
       const semanticItems = resolveSelectedFinderItems(finderObservation.selection);
       if (!semanticItems.ok) {
         yield {
@@ -334,10 +359,13 @@ export async function* runFinderOrganizationTask(
       kind: entry.isDirectory() ? "directory" as const : "file" as const
     }));
   if (options.signal?.aborted) return;
-  const plan = createFinderOrganizationPlan({
-    rootPath,
-    entries
-  });
+  const plan = explicitOperations
+    ? {
+        risk: "medium" as const,
+        requiresApproval: true,
+        operations: explicitOperations
+      }
+    : createFinderOrganizationPlan({ rootPath, entries });
   const unboundExecutionPlan = options.executionPlan ?? createFinderExecutionPlanBinding(
     rootPath,
     parsed.target.kind,
@@ -639,10 +667,14 @@ export function requiresFinderPlanConfirmation(input: string): boolean {
 function needsFinderPlanConfirmation(target: FinderOrganizationTarget): boolean {
   return target.kind === "current_finder_folder"
     || target.kind === "selected_finder_folder"
-    || target.kind === "selected_finder_items";
+    || target.kind === "selected_finder_items"
+    || target.kind === "rename_selected_finder_file";
 }
 
 function readFinderPlanConfirmationReason(target: FinderOrganizationTarget): string {
+  if (target.kind === "rename_selected_finder_file") {
+    return "Finder selected-file rename needs confirmation after exact source and destination preview.";
+  }
   if (target.kind === "selected_finder_items") {
     return "Finder selected-item organization needs confirmation after exact selection preview.";
   }
@@ -1807,6 +1839,8 @@ function readFinderPublicCommand(target: FinderOrganizationTarget): string {
       return FINDER_SELECTED_FOLDER_COMMAND;
     case "selected_finder_items":
       return FINDER_SELECTED_ITEMS_COMMAND;
+    case "rename_selected_finder_file":
+      return FINDER_RENAME_SELECTED_FILE_COMMAND;
     case "drag_probe":
       return FINDER_DRAG_PROBE_COMMAND;
     case "item_drag_drop":
@@ -1921,6 +1955,21 @@ export function parseFinderOrganizationIntent(input: string):
     };
   }
 
+  if (trimmed.startsWith(FINDER_RENAME_SELECTED_FILE_PREFIX)) {
+    const newName = trimmed.slice(FINDER_RENAME_SELECTED_FILE_PREFIX.length).trim();
+    if (!isSafeFinderEntryName(newName)) {
+      return {
+        ok: false,
+        reason: "Finder selected-file rename requires one safe destination file name."
+      };
+    }
+    return {
+      ok: true,
+      command: FINDER_RENAME_SELECTED_FILE_COMMAND,
+      target: { kind: "rename_selected_finder_file", newName }
+    };
+  }
+
   if (trimmed.startsWith(FINDER_DRAG_PROBE_PREFIX)) {
     const rootPath = trimmed.slice(FINDER_DRAG_PROBE_PREFIX.length).trim();
     if (!path.isAbsolute(rootPath)) {
@@ -1962,7 +2011,7 @@ export function parseFinderOrganizationIntent(input: string):
   if (!trimmed.startsWith(FINDER_ORGANIZE_PREFIX)) {
     return {
       ok: false,
-      reason: "Finder organization requires: 整理 Finder 测试文件夹 <absolute-path>, 整理 Finder 当前文件夹, 整理 Finder 选中文件夹, 整理 Finder 选中项目, 探测 Finder 拖拽测试文件夹 <absolute-path>, or 拖放 Finder 测试文件夹 <absolute-path>"
+      reason: "Finder organization requires a supported folder, selected-item, selected-file rename, or drag workflow."
     };
   }
 
@@ -2040,6 +2089,28 @@ export function resolveSelectedFinderItems(
   }
   entries.sort((left, right) => left.name.localeCompare(right.name));
   return { ok: true, rootPath, entries };
+}
+
+export function resolveSelectedFinderFile(
+  selection: FinderSelectionResult | undefined
+):
+  | { ok: true; rootPath: string; path: string; entry: FinderEntry }
+  | { ok: false; reason: string } {
+  const resolved = resolveSelectedFinderItems(selection);
+  if (!resolved.ok) return resolved;
+  if (resolved.entries.length !== 1 || !selection) {
+    return {
+      ok: false,
+      reason: "Finder selected-file rename needs exactly one selected direct file."
+    };
+  }
+  const [entry] = resolved.entries;
+  return {
+    ok: true,
+    rootPath: resolved.rootPath,
+    path: path.join(resolved.rootPath, entry.name),
+    entry
+  };
 }
 
 function resolveSelectedFinderFolder(selection: FinderSelectionResult | undefined):

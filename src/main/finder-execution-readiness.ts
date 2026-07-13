@@ -21,6 +21,7 @@ import {
   findFinderItemDragDropMove,
   parseFinderOrganizationIntent,
   resolveSemanticFinderFolder,
+  resolveSelectedFinderFile,
   resolveSelectedFinderItems,
   type FinderCollisionPolicy,
   type FinderExecutionPlanBinding,
@@ -158,7 +159,9 @@ export async function prepareFinderExecutionReadiness({
   let preview: FinderPlanPreview;
   let executionPlan: FinderExecutionPlanBinding;
   try {
-    if (root.selectedEntries) {
+    if (root.operations) {
+      entries = [];
+    } else if (root.selectedEntries) {
       entries = root.selectedEntries.map((entry) => ({ ...entry }));
     } else {
       let directoryEntries: readonly FinderExecutionReadinessDirectoryEntry[];
@@ -178,10 +181,13 @@ export async function prepareFinderExecutionReadiness({
           kind: entry.isDirectory() ? "directory" : "file"
         }));
     }
-    const plan = createFinderOrganizationPlan({
-      rootPath: root.resolvedRoot,
-      entries
-    });
+    const plan = root.operations
+      ? {
+          risk: "medium" as const,
+          requiresApproval: true,
+          operations: root.operations
+        }
+      : createFinderOrganizationPlan({ rootPath: root.resolvedRoot, entries });
     if (plan.operations.length > FINDER_EXECUTION_REPORT_MAX_OPERATIONS) {
       return blocked(
         "finder_plan_too_large",
@@ -276,13 +282,19 @@ async function resolveFinderExecutionRoot(
   target: FinderOrganizationTarget,
   getFinderSelection: PrepareFinderExecutionReadinessInput["getFinderSelection"]
 ): Promise<
-  | { kind: "ready"; resolvedRoot: string; selectedEntries?: FinderEntry[] }
+  | {
+      kind: "ready";
+      resolvedRoot: string;
+      selectedEntries?: FinderEntry[];
+      operations?: FinderOrganizationOperation[];
+    }
   | Extract<FinderExecutionReadinessResult, { kind: "blocked" }>
 > {
   if (
     target.kind !== "current_finder_folder"
     && target.kind !== "selected_finder_folder"
     && target.kind !== "selected_finder_items"
+    && target.kind !== "rename_selected_finder_file"
   ) {
     return { kind: "ready", resolvedRoot: target.rootPath };
   }
@@ -319,6 +331,28 @@ async function resolveFinderExecutionRoot(
         "The Finder route needs one or more directly selected files in the current folder.",
         "Select only the files to organize, then retry the read-only preparation."
       );
+  }
+
+  if (target.kind === "rename_selected_finder_file") {
+    const resolved = resolveSelectedFinderFile(selection);
+    if (!resolved.ok || resolved.entry.name === target.newName) {
+      return blocked(
+        "finder_target_unresolved",
+        resolved.ok
+          ? "The Finder selected file already has the requested name."
+          : "The Finder route needs exactly one directly selected file.",
+        "Select one file and choose a different safe name, then retry."
+      );
+    }
+    return {
+      kind: "ready",
+      resolvedRoot: resolved.rootPath,
+      operations: [{
+        type: "move_file",
+        from: resolved.path,
+        to: path.join(resolved.rootPath, target.newName)
+      }]
+    };
   }
 
   const resolved = resolveSemanticFinderFolder(target.kind, selection);

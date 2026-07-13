@@ -771,6 +771,78 @@ describe("runFinderOrganizationTask", () => {
     }
   });
 
+  it("renames exactly one selected Finder file after preview confirmation", async () => {
+    const rootPath = await createFixture();
+    const desktopClient = {
+      async executeAction(action: DesktopExecutableAction): Promise<DesktopActionResult> {
+        return action.type === "observe_app"
+          ? {
+              bundleId: "com.apple.finder",
+              isRunning: true,
+              isActive: true,
+              screenshotPath: action.screenshotOutputPath,
+              frontmostBundleId: "com.apple.finder",
+              accessibilityTrusted: true,
+              windows: []
+            }
+          : { ok: true };
+      },
+      async getFinderSelection() {
+        return {
+          source: "finder-applescript" as const,
+          targetPath: rootPath,
+          selection: [{
+            path: path.join(rootPath, "photo.png"),
+            name: "photo.png",
+            kind: "file" as const
+          }]
+        };
+      }
+    };
+
+    try {
+      const command = "重命名 Finder 选中文件为 holiday-photo.png";
+      const previewEvents = await collectEvents(runFinderOrganizationTask(command, {
+        approved: true,
+        desktopClient
+      }));
+      const approvedPlanPreview = previewEvents.find((event) => event.type === "plan_preview")
+        ?.preview as FinderPlanPreview | undefined;
+      expect(approvedPlanPreview).toMatchObject({
+        operationCount: 1,
+        moveFiles: [{
+          from: path.join(rootPath, "photo.png"),
+          to: path.join(rootPath, "holiday-photo.png")
+        }]
+      });
+
+      const events = await collectEvents(runFinderOrganizationTask(command, {
+        approved: true,
+        planApproved: true,
+        approvedPlanPreview,
+        desktopClient
+      }));
+
+      expect(events.map((event) => event.type)).toEqual([
+        "started",
+        "locating_app",
+        "app_activated",
+        "screenshot_before",
+        "finder_selection_observed",
+        "plan_preview",
+        "action_verified",
+        "completed"
+      ]);
+      await expect(readFile(path.join(rootPath, "holiday-photo.png"), "utf8"))
+        .resolves.toBe("image");
+      await expect(stat(path.join(rootPath, "photo.png"))).rejects.toThrow();
+      await expect(readFile(path.join(rootPath, "notes.pdf"), "utf8"))
+        .resolves.toBe("document");
+    } finally {
+      await rm(rootPath, { recursive: true, force: true });
+    }
+  });
+
   it("fails closed when selected Finder folder grounding has zero or multiple folders", async () => {
     const rootPath = await createFixture();
     const otherPath = await mkdtemp(path.join(os.tmpdir(), "skfiy-finder-other-"));

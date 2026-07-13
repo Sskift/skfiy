@@ -109,6 +109,52 @@ describe("Finder execution readiness preparation", () => {
     expect(JSON.stringify(result)).not.toContain("script.ts");
   });
 
+  it("prepares an identity-bound selected-file rename without enumerating the folder", async () => {
+    const harness = createHarness({
+      entries: fixtureEntries(),
+      selection: {
+        source: "finder-applescript",
+        targetPath: ROOT,
+        selection: [
+          { path: path.join(ROOT, "photo.png"), name: "photo.png", kind: "file" }
+        ]
+      }
+    });
+
+    const result = await prepareFinderExecutionReadiness({
+      command: "重命名 Finder 选中文件为 holiday-photo.png",
+      automationStatus: readyAutomationStatus(),
+      io: harness.io,
+      getFinderSelection: harness.getFinderSelection
+    });
+
+    expect(result).toMatchObject({
+      kind: "ready",
+      targetKind: "rename_selected_finder_file",
+      preview: {
+        operationCount: 1,
+        itemCount: 1,
+        createFolders: [],
+        moveFiles: [{
+          from: path.join(ROOT, "photo.png"),
+          requestedTo: path.join(ROOT, "holiday-photo.png"),
+          to: path.join(ROOT, "holiday-photo.png"),
+          resolution: "move"
+        }]
+      },
+      executionPlan: {
+        targetKind: "rename_selected_finder_file",
+        operations: [{
+          type: "move_file",
+          from: path.join(ROOT, "photo.png"),
+          requestedTo: path.join(ROOT, "holiday-photo.png"),
+          expectedSourceIdentity: sourceIdentityForName("photo.png")
+        }]
+      }
+    });
+    expect(harness.io.readDirectoryEntries).not.toHaveBeenCalled();
+  });
+
   it("blocks a missing root without leaking the private path or token", async () => {
     const harness = createHarness({
       rootStatusError: errorWithCode("ENOENT", `missing ${ROOT}`)
@@ -768,7 +814,7 @@ function expectedFixturePreview(rootPath: string) {
 
 function expectedFixtureExecutionPlan(
   rootPath: string,
-  targetKind: "absolute_path" | "current_finder_folder" | "selected_finder_folder" | "selected_finder_items"
+  targetKind: "absolute_path" | "current_finder_folder" | "selected_finder_folder" | "selected_finder_items" | "rename_selected_finder_file"
 ) {
   return {
     schemaVersion: 1,

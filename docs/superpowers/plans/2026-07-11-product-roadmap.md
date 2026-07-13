@@ -324,8 +324,10 @@ no-replace move primitive are implemented. Stop now finalizes the current
 atomic operation, owned-folder cleanup, and an exact cancelled partial-result
 report before closing the route. Direct selected-item grouping now binds only
 the selected regular files, avoids whole-directory enumeration, and rejects a
-changed selection after preview. Explicit rename/copy operations and packaged
-Finder acceptance remain.
+changed selection after preview. Selected-file rename now binds exactly one
+direct source and one safe same-folder destination into the existing atomic
+move and collision-policy path. Explicit copy and packaged Finder acceptance
+remain.
 
 Features:
 
@@ -647,8 +649,8 @@ Unless a product blocker changes priority, execute feature cuts in this order:
 5. **In progress; exact preview/recheck, approval-bound collision policy,
    identity verification, drag safety, and bounded partial-result reporting
    plus atomic no-replace moves and cleanup/cancellation finalization complete;
-   direct selected-item grouping complete; explicit rename/copy and packaged
-   acceptance pending:** Finder workflow
+   direct selected-item grouping and selected-file rename complete; explicit
+   copy and packaged acceptance pending:** Finder workflow
    completion.
 6. Browser multi-step action recovery and sensitive-submit confirmation.
 7. Memory control center for inspect, approve, edit, forget, export, and reset.
