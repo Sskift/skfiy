@@ -46,6 +46,7 @@ import {
 } from "./memory/personal-memory.js";
 import { createPersonalMemoryJournalStore } from "./memory/personal-memory-journal.js";
 import { createPendingPersonalMemoryStore } from "./memory/personal-memory-pending.js";
+import { createPersonalMemorySettingsStore } from "./memory/personal-memory-settings.js";
 import { createPersonalSkillSettingsStore } from "./memory/personal-skills.js";
 import {
   recordCompletedAssistantTurnForPersonalization
@@ -338,6 +339,9 @@ const personalMemoryJournalStore = createPersonalMemoryJournalStore({
   baseDir: skfiyAppSupportDir
 });
 const pendingPersonalMemoryStore = createPendingPersonalMemoryStore({
+  baseDir: skfiyAppSupportDir
+});
+const personalMemorySettingsStore = createPersonalMemorySettingsStore({
   baseDir: skfiyAppSupportDir
 });
 const personalMemoryWriteApprovalEnabled = isEnabledEnvFlag(process.env.SKFIY_PERSONAL_MEMORY_WRITE_APPROVAL);
@@ -928,6 +932,7 @@ function schedulePersonalMemoryPostTurnReview(
     pendingMemoryStore: pendingPersonalMemoryStore,
     sessionMemoryStore,
     memoryWriteApprovalEnabled: personalMemoryWriteApprovalEnabled,
+    postTurnLearningEnabled: personalMemorySettingsStore.read().postTurnLearningEnabled,
     runReviewTurn: (reviewPrompt, { personalMemory }) => runAssistantAgentTurn(reviewPrompt, {
       settings: {
         ...settings,

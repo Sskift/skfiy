@@ -21,6 +21,35 @@ import {
 } from "./session-memory";
 
 describe("personalization learning loop", () => {
+  it("keeps session recall while an explicit setting disables post-turn durable learning", async () => {
+    const files = new Map<string, string>();
+    const memoryStore = createPersonalMemoryStore({
+      baseDir: "/tmp/skfiy",
+      io: createMemoryIo(files)
+    });
+    const sessionStore = createSessionMemoryStore({
+      baseDir: "/tmp/skfiy",
+      io: createSessionIo(files)
+    });
+    const runReviewTurn = vi.fn();
+
+    await recordCompletedAssistantTurnForPersonalization({
+      userInput: "This remains an ordinary chat turn.",
+      turn: createCompletedTurn("turn-learning-off", "Codex", "Ordinary chat still works."),
+      browserPageContext: { state: "missing" },
+      memoryStore,
+      sessionMemoryStore: sessionStore,
+      postTurnLearningEnabled: false,
+      runReviewTurn
+    });
+
+    expect(sessionStore.readAll()).toEqual([
+      expect.objectContaining({ turnId: "turn-learning-off" })
+    ]);
+    expect(memoryStore.read().userEntries).toEqual([]);
+    expect(runReviewTurn).not.toHaveBeenCalled();
+  });
+
   it("records the visible agent turn, reviews it, and writes durable user memory", async () => {
     const files = new Map<string, string>();
     const memoryStore = createPersonalMemoryStore({

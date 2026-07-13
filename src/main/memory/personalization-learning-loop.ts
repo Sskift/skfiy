@@ -60,6 +60,7 @@ export interface RecordCompletedAssistantTurnForPersonalizationOptions {
   sessionMemoryStore: PersonalizationSessionMemoryStore;
   runReviewTurn: PersonalizationReviewRunner;
   memoryWriteApprovalEnabled?: boolean;
+  postTurnLearningEnabled?: boolean;
   pendingMemoryStore?: PersonalizationPendingMemoryStore;
 }
 
@@ -72,6 +73,7 @@ export async function recordCompletedAssistantTurnForPersonalization({
   sessionMemoryStore,
   runReviewTurn,
   memoryWriteApprovalEnabled = false,
+  postTurnLearningEnabled = true,
   pendingMemoryStore
 }: RecordCompletedAssistantTurnForPersonalizationOptions): Promise<void> {
   recordSessionTurn({
@@ -80,6 +82,10 @@ export async function recordCompletedAssistantTurnForPersonalization({
     browserPageContext,
     sessionMemoryStore
   });
+
+  if (!postTurnLearningEnabled) {
+    return;
+  }
 
   const existingMemory = memoryStore.read();
   const reviewPrompt = createPersonalMemoryReviewPrompt({

@@ -115,6 +115,13 @@ export function createPendingPersonalMemoryStore({
     read(): PendingPersonalMemoryWrite[] {
       return readPendingPersonalMemoryWrites({ baseDir, io });
     },
+    clear(): { removed: number } {
+      const existing = readPendingPersonalMemoryWrites({ baseDir, io });
+      if (existing.length > 0) {
+        writePendingPersonalMemoryWrites(baseDir, [], io);
+      }
+      return { removed: existing.length };
+    },
     stageOperations(
       operations: PersonalMemoryOperation[],
       options: PendingPersonalMemoryStageOptions = {}

@@ -2281,6 +2281,91 @@ describe("DashboardApp", () => {
     expect(within(memory).getByText("Memory edited")).toBeInTheDocument();
   });
 
+  it("exports memory, toggles post-turn learning, and confirms a scoped durable reset", async () => {
+    let currentSnapshot: DashboardSnapshot = {
+      ...snapshot,
+      personalMemory: {
+        ...snapshot.personalMemory!,
+        learning: {
+          postTurnLearningEnabled: true,
+          source: "default"
+        }
+      }
+    };
+    const loadSnapshot = vi.fn(async () => currentSnapshot);
+    const runPersonalMemoryAction = vi.fn(async (
+      request: DashboardPersonalMemoryActionRequest
+    ): Promise<DashboardPersonalMemoryActionResponse> => {
+      if (request.action === "set-learning") {
+        expect(request).toEqual({ action: "set-learning", enabled: false });
+        currentSnapshot = {
+          ...currentSnapshot,
+          personalMemory: {
+            ...currentSnapshot.personalMemory!,
+            learning: {
+              postTurnLearningEnabled: false,
+              source: "local-settings"
+            }
+          }
+        };
+        return {
+          result: "learning-disabled",
+          learning: { postTurnLearningEnabled: false }
+        };
+      }
+
+      expect(request).toEqual({ action: "reset-durable", confirmed: true });
+      currentSnapshot = {
+        ...currentSnapshot,
+        personalMemory: {
+          ...currentSnapshot.personalMemory!,
+          userEntryCount: 0,
+          agentEntryCount: 0,
+          pendingWriteCount: 0,
+          recentUserEntries: [],
+          recentAgentEntries: [],
+          durableEntries: [],
+          pendingWrites: []
+        }
+      };
+      return { result: "reset", applied: 2, clearedPending: 2 };
+    });
+
+    render(<DashboardApp
+      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload({
+        mode: "external-cua",
+        externalProviderLabel: "OpenAI CUA",
+        externalEndpoint: "https://cua.example.test/plan",
+        externalApiKeyConfigured: true
+      }))}
+      loadSnapshot={loadSnapshot}
+      runPersonalMemoryAction={runPersonalMemoryAction}
+    />);
+
+    const memory = await screen.findByRole("region", { name: "Memory" });
+    const exportLink = within(memory).getByRole("link", { name: "Export memory" });
+    expect(exportLink).toHaveAttribute("href", "/api/personal-memory?action=export");
+    expect(exportLink).toHaveAttribute("download");
+
+    fireEvent.click(within(memory).getByRole("button", { name: "Disable post-turn learning" }));
+    await waitFor(() => {
+      expect(within(memory).getByText("Post-turn learning disabled")).toBeInTheDocument();
+    });
+    expect(within(memory).getByRole("button", { name: "Enable post-turn learning" })).toBeInTheDocument();
+
+    fireEvent.click(within(memory).getByRole("button", { name: "Reset durable memory" }));
+    const confirmation = within(memory).getByRole("region", { name: "Confirm durable memory reset" });
+    expect(within(confirmation).getByText(
+      "This removes durable user preferences, agent notes, and pending proposals. Session recall stays available."
+    )).toBeInTheDocument();
+    fireEvent.click(within(confirmation).getByRole("button", { name: "Confirm durable memory reset" }));
+
+    await waitFor(() => {
+      expect(within(memory).getByText("Durable memory reset")).toBeInTheDocument();
+    });
+    expect(within(memory).queryByRole("region", { name: "Confirm durable memory reset" })).not.toBeInTheDocument();
+  });
+
   it("approves and rejects staged personal memory writes from dashboard controls", async () => {
     let currentSnapshot = snapshot;
     const loadSnapshot = vi.fn(async () => currentSnapshot);

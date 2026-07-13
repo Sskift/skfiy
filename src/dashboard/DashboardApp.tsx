@@ -490,6 +490,15 @@ export function DashboardApp({
 }
 
 function readPersonalMemoryNotice(result: DashboardPersonalMemoryActionResponse["result"]): string {
+  if (result === "learning-enabled") {
+    return "Post-turn learning enabled";
+  }
+  if (result === "learning-disabled") {
+    return "Post-turn learning disabled";
+  }
+  if (result === "reset") {
+    return "Durable memory reset";
+  }
   if (result === "added") {
     return "Memory added";
   }
@@ -1809,6 +1818,11 @@ function PersonalMemoryPanel({
           ) : null}
           <StatusChip tone="neutral">updated {formatGeneratedAt(memory?.latestUpdatedAt ?? "")}</StatusChip>
         </div>
+        <MemoryLifecycleControls
+          isSaving={isSaving}
+          learningEnabled={memory?.learning?.postTurnLearningEnabled ?? true}
+          onAction={onForget}
+        />
         <AddMemoryEntryForm
           isSaving={isSaving}
           onAdd={onForget}
@@ -1859,6 +1873,90 @@ function PersonalMemoryPanel({
         </p>
       </Card.Content>
     </Card.Root>
+  );
+}
+
+function MemoryLifecycleControls({
+  isSaving,
+  learningEnabled,
+  onAction
+}: {
+  isSaving: boolean;
+  learningEnabled: boolean;
+  onAction: (request: DashboardPersonalMemoryActionRequest) => Promise<void>;
+}) {
+  const [isConfirmingReset, setIsConfirmingReset] = useState(false);
+  const reset = async () => {
+    await onAction({ action: "reset-durable", confirmed: true });
+    setIsConfirmingReset(false);
+  };
+
+  return (
+    <div className="skfiy-dashboard-memory-lifecycle-controls">
+      <div>
+        <strong>Learning and local data</strong>
+        <small>
+          Post-turn learning is {learningEnabled ? "on" : "off"}. Ordinary chat and session recall stay available.
+        </small>
+      </div>
+      <div className="skfiy-dashboard-memory-lifecycle-actions">
+        <button
+          aria-label={`${learningEnabled ? "Disable" : "Enable"} post-turn learning`}
+          className="skfiy-dashboard-secondary-button"
+          disabled={isSaving}
+          onClick={() => void onAction({ action: "set-learning", enabled: !learningEnabled })}
+          type="button"
+        >
+          {learningEnabled ? "Pause learning" : "Resume learning"}
+        </button>
+        <a
+          className="skfiy-dashboard-secondary-button"
+          download="skfiy-memory-export.json"
+          href="/api/personal-memory?action=export"
+        >
+          Export memory
+        </a>
+        <button
+          aria-label="Reset durable memory"
+          className="skfiy-dashboard-danger-button"
+          disabled={isSaving}
+          onClick={() => setIsConfirmingReset(true)}
+          type="button"
+        >
+          Reset durable memory
+        </button>
+      </div>
+      {isConfirmingReset ? (
+        <div
+          aria-label="Confirm durable memory reset"
+          className="skfiy-dashboard-memory-reset-confirmation"
+          role="region"
+        >
+          <strong>Reset durable memory?</strong>
+          <p>This removes durable user preferences, agent notes, and pending proposals. Session recall stays available.</p>
+          <div>
+            <button
+              aria-label="Confirm durable memory reset"
+              className="skfiy-dashboard-danger-button"
+              disabled={isSaving}
+              onClick={() => void reset()}
+              type="button"
+            >
+              Confirm reset
+            </button>
+            <button
+              aria-label="Cancel durable memory reset"
+              className="skfiy-dashboard-secondary-button"
+              disabled={isSaving}
+              onClick={() => setIsConfirmingReset(false)}
+              type="button"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }
 

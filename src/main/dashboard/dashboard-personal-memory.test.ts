@@ -43,6 +43,10 @@ describe("Dashboard personal memory projection", () => {
       userEntryCount: 2,
       agentEntryCount: 1,
       sessionCount: 0,
+      learning: {
+        postTurnLearningEnabled: true,
+        source: "default"
+      },
       recentUserEntries: [
         "User prefers concise Chinese updates.",
         "[redacted sensitive memory]"

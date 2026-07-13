@@ -16,11 +16,13 @@ describe("personal memory main-process wiring", () => {
     expect(scheduleIndex).toBeGreaterThan(-1);
     expect(source).toContain("recordCompletedAssistantTurnForPersonalization");
     expect(source).toContain("createPersonalMemoryJournalStore");
+    expect(source).toContain("createPersonalMemorySettingsStore");
     expect(scheduleBlock).toContain("memoryStore: personalMemoryStore");
     expect(scheduleBlock).toContain("memoryJournalStore: personalMemoryJournalStore");
     expect(scheduleBlock).toContain("pendingMemoryStore: pendingPersonalMemoryStore");
     expect(scheduleBlock).toContain("sessionMemoryStore");
     expect(scheduleBlock).toContain("memoryWriteApprovalEnabled: personalMemoryWriteApprovalEnabled");
+    expect(scheduleBlock).toContain("postTurnLearningEnabled: personalMemorySettingsStore.read().postTurnLearningEnabled");
     expect(scheduleBlock).toContain("runReviewTurn: (reviewPrompt, { personalMemory }) => runAssistantAgentTurn(reviewPrompt");
     expect(scheduleBlock).toContain("timeoutMs: Math.min(settings.timeoutMs, PERSONAL_MEMORY_REVIEW_TIMEOUT_MS)");
     expect(source).toContain("SKFIY_PERSONAL_MEMORY_WRITE_APPROVAL");

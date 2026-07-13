@@ -10,6 +10,22 @@ import {
 } from "./personal-memory";
 
 describe("pending personal memory writes", () => {
+  it("clears every pending proposal for an explicit durable-memory reset", () => {
+    const files = new Map<string, string>();
+    const store = createPendingPersonalMemoryStore({
+      baseDir: "/tmp/skfiy",
+      io: createPendingIo(files),
+      now: () => new Date("2026-07-13T08:00:00.000Z")
+    });
+    store.stageOperations([
+      { action: "add", target: "user", content: "User prefers concise updates." },
+      { action: "add", target: "agent", content: "Keep summaries short." }
+    ], { source: "post-turn-review" });
+
+    expect(store.clear()).toEqual({ removed: 2 });
+    expect(store.read()).toEqual([]);
+  });
+
   it("stages memory operations without changing durable memory until approval", () => {
     const files = new Map<string, string>();
     const pendingStore = createPendingPersonalMemoryStore({

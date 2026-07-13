@@ -12,6 +12,7 @@ import {
   readPendingPersonalMemoryWrites,
   type PendingPersonalMemoryWrite
 } from "../memory/personal-memory-pending.js";
+import { readPersonalMemorySettings } from "../memory/personal-memory-settings.js";
 import {
   createPersonalSkillCards,
   readPersonalSkillSettings
@@ -49,6 +50,7 @@ export function readDashboardPersonalMemory(io: DashboardPersonalMemoryIo): Reco
     baseDir,
     io
   });
+  const learning = readPersonalMemorySettings({ baseDir, io });
   const sessions = readSessionMemoryRecords({
     baseDir,
     io
@@ -79,6 +81,7 @@ export function readDashboardPersonalMemory(io: DashboardPersonalMemoryIo): Reco
     userEntryCount: personalMemory.userEntries.length,
     agentEntryCount: personalMemory.agentEntries.length,
     sessionCount: sessions.length,
+    learning,
     ...(personalMemory.latestUpdatedAt ? { latestUpdatedAt: personalMemory.latestUpdatedAt } : {}),
     ...(personalMemory.usage ? { usage: personalMemory.usage } : {}),
     ...(personalSkillSettings.disabledSkillIds.length > 0

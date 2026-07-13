@@ -62,14 +62,20 @@ import {
   createPersonalMemoryEntryId,
   createPersonalMemoryStore,
   createSkfiyApplicationSupportPath,
+  readPersonalMemorySnapshot,
   type PersonalMemoryOperation,
   type PersonalMemoryIo,
   type PersonalMemoryTarget
 } from "../memory/personal-memory.js";
 import {
-  createPendingPersonalMemoryStore
+  createPendingPersonalMemoryStore,
+  readPendingPersonalMemoryWrites
 } from "../memory/personal-memory-pending.js";
 import { createPersonalMemoryJournalStore } from "../memory/personal-memory-journal.js";
+import {
+  createPersonalMemorySettingsStore,
+  readPersonalMemorySettings
+} from "../memory/personal-memory-settings.js";
 import {
   createPersonalSkillSettingsStore,
   isPersonalSkillId,
@@ -801,10 +807,12 @@ export async function createDashboardPersonalMemoryResponse(
 ): Promise<DashboardHttpResponse> {
   const method = (request.method ?? "GET").toUpperCase();
   const generatedAt = new Date().toISOString();
+  const url = parseDashboardRequestUrl(request.url);
+  const wantsExport = method === "GET" && url.searchParams.get("action") === "export";
 
-  if (method !== "POST") {
+  if (method !== "POST" && !wantsExport) {
     return textResponse(405, "Method Not Allowed\n", {
-      allow: "POST"
+      allow: "GET, POST"
     });
   }
 
@@ -815,6 +823,14 @@ export async function createDashboardPersonalMemoryResponse(
       code: "home-dir-required",
       message: "Home directory is required to locate personal memory."
     }, 503);
+  }
+
+  if (wantsExport) {
+    return createDashboardPersonalMemoryExportResponse({
+      generatedAt,
+      homeDir,
+      workspaceIo: options.workspaceIo
+    });
   }
 
   const body = parseJsonObject(request.body ?? "");
@@ -831,7 +847,7 @@ export async function createDashboardPersonalMemoryResponse(
     return createDashboardPersonalMemoryErrorResponse({
       generatedAt,
       code: "unknown-action",
-      message: "Personal memory action must be add, edit, forget, approve-pending, or reject-pending."
+      message: "Personal memory action must be add, edit, forget, approve-pending, reject-pending, set-learning, or reset-durable."
     });
   }
 
@@ -857,6 +873,76 @@ export async function createDashboardPersonalMemoryResponse(
     baseDir,
     ...(memoryIo ? { io: memoryIo } : {})
   });
+  const settingsStore = createPersonalMemorySettingsStore({
+    baseDir,
+    ...(memoryIo ? { io: memoryIo } : {})
+  });
+
+  if (action === "set-learning") {
+    if (typeof body.value.enabled !== "boolean") {
+      return createDashboardPersonalMemoryErrorResponse({
+        generatedAt,
+        code: "learning-enabled-required",
+        message: "Post-turn learning control requires an explicit enabled boolean."
+      });
+    }
+    const learning = settingsStore.setPostTurnLearningEnabled(body.value.enabled);
+    return jsonResponse({
+      schemaVersion: 1,
+      command: "dashboard personal memory",
+      generatedAt,
+      source: "dashboard",
+      plannedMutation: true,
+      executesSystemMutation: true,
+      result: learning.postTurnLearningEnabled ? "learning-enabled" : "learning-disabled",
+      learning
+    });
+  }
+
+  if (action === "reset-durable") {
+    if (body.value.confirmed !== true) {
+      return createDashboardPersonalMemoryErrorResponse({
+        generatedAt,
+        code: "reset-confirmation-required",
+        message: "Durable memory reset requires explicit confirmation."
+      });
+    }
+    const before = store.read();
+    const operations: PersonalMemoryOperation[] = [
+      ...before.userEntries.map((content) => ({ action: "remove" as const, target: "user" as const, content })),
+      ...before.agentEntries.map((content) => ({ action: "remove" as const, target: "agent" as const, content }))
+    ];
+    const result = store.applyOperations(operations);
+    const pendingResult = pendingStore.clear();
+    if (result.applied > 0) {
+      journalStore.appendOperations(operations.map(sanitizeDashboardMemoryOperationForJournal), {
+        providerLabel: "Local user",
+        source: "memory-control-center",
+        stage: "durable",
+        turnId: `dashboard-reset-${generatedAt}`,
+        userInput: "Confirmed durable Memory Control Center reset."
+      });
+    }
+    const snapshot = store.read();
+    return jsonResponse({
+      schemaVersion: 1,
+      command: "dashboard personal memory",
+      generatedAt,
+      source: "dashboard",
+      plannedMutation: true,
+      executesSystemMutation: true,
+      result: "reset",
+      applied: result.applied,
+      blocked: result.blocked.length,
+      clearedPending: pendingResult.removed,
+      pendingWriteCount: pendingStore.read().length,
+      personalMemory: {
+        userEntryCount: snapshot.userEntries.length,
+        agentEntryCount: snapshot.agentEntries.length,
+        ...(snapshot.usage ? { usage: snapshot.usage } : {})
+      }
+    });
+  }
 
   if (action === "approve-pending" || action === "reject-pending") {
     const pendingId = normalizeOptionalNonEmptyString(body.value.pendingId);
@@ -1287,14 +1373,74 @@ function createDashboardAutomationMonitorErrorResponse({
 
 function normalizeDashboardPersonalMemoryAction(
   value: unknown
-): "add" | "edit" | "forget" | "approve-pending" | "reject-pending" | undefined {
+): "add" | "edit" | "forget" | "approve-pending" | "reject-pending" | "set-learning" | "reset-durable" | undefined {
   return value === "add"
     || value === "edit"
     || value === "forget"
     || value === "approve-pending"
     || value === "reject-pending"
+    || value === "set-learning"
+    || value === "reset-durable"
     ? value
     : undefined;
+}
+
+function createDashboardPersonalMemoryExportResponse({
+  generatedAt,
+  homeDir,
+  workspaceIo
+}: {
+  generatedAt: string;
+  homeDir: string;
+  workspaceIo?: DashboardWorkspaceIo;
+}): DashboardHttpResponse {
+  const baseDir = createSkfiyApplicationSupportPath(homeDir);
+  const readIo = workspaceIo ? {
+    exists: workspaceIo.exists,
+    readFile: workspaceIo.readFile,
+    stat: workspaceIo.stat
+  } : undefined;
+  const memory = readPersonalMemorySnapshot({
+    baseDir,
+    ...(readIo ? { io: readIo } : {})
+  });
+  const pending = readPendingPersonalMemoryWrites({
+    baseDir,
+    ...(readIo ? { io: readIo } : {})
+  });
+  const learning = readPersonalMemorySettings({
+    baseDir,
+    ...(readIo ? { io: readIo } : {})
+  });
+  const response = jsonResponse({
+    schemaVersion: 1,
+    kind: "skfiy-personal-memory-export",
+    exportedAt: generatedAt,
+    durableMemory: {
+      userEntries: memory.userEntries.map(sanitizeDashboardMemoryExportText),
+      agentEntries: memory.agentEntries.map(sanitizeDashboardMemoryExportText)
+    },
+    pendingProposals: pending.map((write) => ({
+      id: write.id,
+      createdAt: write.createdAt,
+      source: sanitizeDashboardMemoryExportText(write.source),
+      action: write.action,
+      target: write.target,
+      content: sanitizeDashboardMemoryExportText(write.content),
+      ...(write.previousContent
+        ? { previousContent: sanitizeDashboardMemoryExportText(write.previousContent) }
+        : {})
+    })),
+    learning
+  });
+  response.headers["content-disposition"] = `attachment; filename="skfiy-memory-export-${generatedAt.slice(0, 10)}.json"`;
+  return response;
+}
+
+function sanitizeDashboardMemoryExportText(value: string): string {
+  return /secret|token=|apikey|api_key|password|bearer\s+|sk-[a-z0-9]/iu.test(value)
+    ? "[redacted sensitive memory]"
+    : value;
 }
 
 function normalizeDashboardPersonalMemoryTarget(value: unknown): PersonalMemoryTarget | undefined {

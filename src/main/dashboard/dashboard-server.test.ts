@@ -2988,6 +2988,111 @@ describe("dashboard loopback HTTP response helper", () => {
     }
   });
 
+  it("exports, resets, and disables post-turn learning through explicit memory controls", async () => {
+    const memoryRoot = "/Users/tester/Library/Application Support/skfiy/memory";
+    const userMemoryPath = `${memoryRoot}/USER.md`;
+    const agentMemoryPath = `${memoryRoot}/AGENT.md`;
+    const pendingMemoryPath = `${memoryRoot}/pending-memory-writes.json`;
+    const settingsPath = `${memoryRoot}/settings.json`;
+    const files: Record<string, string> = {
+      [userMemoryPath]: "User prefers concise Chinese updates.\n",
+      [agentMemoryPath]: "Keep completion summaries short.\n",
+      [pendingMemoryPath]: JSON.stringify({
+        schemaVersion: 1,
+        writes: [{
+          id: "pmw-reset",
+          createdAt: "2026-07-13T08:00:00.000Z",
+          source: "post-turn-review",
+          action: "add",
+          target: "user",
+          content: "User prefers verification evidence."
+        }]
+      })
+    };
+    const workspaceIo = {
+      exists: (targetPath: string) => Object.hasOwn(files, targetPath),
+      readFile: (targetPath: string) => files[targetPath] ?? "",
+      writeFile: (targetPath: string, content: string) => {
+        files[targetPath] = content;
+      },
+      readdir: () => [],
+      stat: (targetPath: string) => ({
+        mtimeMs: Object.hasOwn(files, targetPath) ? Date.parse("2026-07-13T08:00:00.000Z") : 0
+      }),
+      homeDir: () => "/Users/tester",
+      pid: () => 4242,
+      uptimeSeconds: () => 17,
+      tmux: () => ({ status: 1, stdout: "", stderr: "tmux session was not found." })
+    };
+    const dashboard = await startDashboardServer({
+      port: 0,
+      homeDir: "/Users/tester",
+      workspaceIo
+    });
+
+    try {
+      const exported = await requestUrl(`${dashboard.url}api/personal-memory?action=export`);
+      expect(exported.status).toBe(200);
+      expect(exported.headers["content-disposition"]).toContain("skfiy-memory-export-");
+      expect(JSON.parse(exported.body)).toMatchObject({
+        schemaVersion: 1,
+        kind: "skfiy-personal-memory-export",
+        durableMemory: {
+          userEntries: ["User prefers concise Chinese updates."],
+          agentEntries: ["Keep completion summaries short."]
+        },
+        pendingProposals: [
+          expect.objectContaining({ content: "User prefers verification evidence." })
+        ],
+        learning: {
+          postTurnLearningEnabled: true
+        }
+      });
+
+      const toggled = await requestUrl(`${dashboard.url}api/personal-memory`, {
+        method: "POST",
+        body: JSON.stringify({ action: "set-learning", enabled: false })
+      });
+      expect(toggled.status).toBe(200);
+      expect(JSON.parse(toggled.body)).toMatchObject({
+        result: "learning-disabled",
+        learning: { postTurnLearningEnabled: false }
+      });
+      expect(files[settingsPath]).toContain('"postTurnLearningEnabled": false');
+
+      const unconfirmed = await requestUrl(`${dashboard.url}api/personal-memory`, {
+        method: "POST",
+        body: JSON.stringify({ action: "reset-durable" })
+      });
+      expect(unconfirmed.status).toBe(400);
+      expect(JSON.parse(unconfirmed.body)).toMatchObject({
+        error: { code: "reset-confirmation-required" }
+      });
+      expect(files[userMemoryPath]).toContain("User prefers concise Chinese updates.");
+
+      const reset = await requestUrl(`${dashboard.url}api/personal-memory`, {
+        method: "POST",
+        body: JSON.stringify({ action: "reset-durable", confirmed: true })
+      });
+      expect(reset.status).toBe(200);
+      expect(JSON.parse(reset.body)).toMatchObject({
+        result: "reset",
+        applied: 2,
+        pendingWriteCount: 0,
+        clearedPending: 1,
+        personalMemory: {
+          userEntryCount: 0,
+          agentEntryCount: 0
+        }
+      });
+      expect(files[userMemoryPath]).toBe("\n");
+      expect(files[agentMemoryPath]).toBe("\n");
+      expect(files[pendingMemoryPath]).not.toContain("pmw-reset");
+    } finally {
+      await dashboard.close();
+    }
+  });
+
   it("lets dashboard mute a distilled personal skill without rewriting memory", async () => {
     const userMemoryPath = "/Users/tester/Library/Application Support/skfiy/memory/USER.md";
     const personalSkillsPath = "/Users/tester/Library/Application Support/skfiy/memory/personal-skills.json";
