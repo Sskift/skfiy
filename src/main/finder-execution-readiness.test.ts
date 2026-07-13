@@ -58,6 +58,57 @@ describe("Finder execution readiness preparation", () => {
     expectReadIoUnused(harness.io);
   });
 
+  it("prepares an exact plan from only the directly selected Finder files", async () => {
+    const harness = createHarness({
+      entries: fixtureEntries(),
+      selection: {
+        source: "finder-applescript",
+        targetPath: ROOT,
+        selection: [
+          { path: path.join(ROOT, "photo.png"), name: "photo.png", kind: "file" },
+          { path: path.join(ROOT, "notes.pdf"), name: "notes.pdf", kind: "file" }
+        ]
+      }
+    });
+
+    const result = await prepareFinderExecutionReadiness({
+      command: "整理 Finder 选中项目",
+      automationStatus: readyAutomationStatus(),
+      io: harness.io,
+      getFinderSelection: harness.getFinderSelection
+    });
+
+    expect(result).toMatchObject({
+      kind: "ready",
+      targetKind: "selected_finder_items",
+      resolvedRoot: ROOT,
+      preview: {
+        operationCount: 4,
+        itemCount: 2,
+        createFolders: [
+          path.join(ROOT, "Documents"),
+          path.join(ROOT, "Images")
+        ],
+        moveFiles: [
+          { from: path.join(ROOT, "notes.pdf") },
+          { from: path.join(ROOT, "photo.png") }
+        ]
+      },
+      executionPlan: {
+        targetKind: "selected_finder_items",
+        operations: [
+          { type: "create_folder", path: path.join(ROOT, "Documents") },
+          { type: "move_file", from: path.join(ROOT, "notes.pdf") },
+          { type: "create_folder", path: path.join(ROOT, "Images") },
+          { type: "move_file", from: path.join(ROOT, "photo.png") }
+        ]
+      }
+    });
+    expect(harness.getFinderSelection).toHaveBeenCalledTimes(1);
+    expect(harness.io.readDirectoryEntries).not.toHaveBeenCalled();
+    expect(JSON.stringify(result)).not.toContain("script.ts");
+  });
+
   it("blocks a missing root without leaking the private path or token", async () => {
     const harness = createHarness({
       rootStatusError: errorWithCode("ENOENT", `missing ${ROOT}`)
@@ -717,7 +768,7 @@ function expectedFixturePreview(rootPath: string) {
 
 function expectedFixtureExecutionPlan(
   rootPath: string,
-  targetKind: "absolute_path" | "current_finder_folder" | "selected_finder_folder"
+  targetKind: "absolute_path" | "current_finder_folder" | "selected_finder_folder" | "selected_finder_items"
 ) {
   return {
     schemaVersion: 1,

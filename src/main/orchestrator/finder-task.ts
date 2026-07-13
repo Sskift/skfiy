@@ -3,6 +3,7 @@ import { lstat, mkdir, readdir, rmdir, stat, unlink } from "node:fs/promises";
 import path from "node:path";
 import {
   createFinderOrganizationPlan,
+  type FinderEntry,
   type FinderOrganizationOperation
 } from "../computer-use/finder-organizer.js";
 import { createDesktopSessionDiagnostics } from "../desktop-session-diagnostics.js";
@@ -32,10 +33,12 @@ const FINDER_BUNDLE_ID = "com.apple.finder";
 const FINDER_ORGANIZE_PREFIX = "整理 Finder 测试文件夹 ";
 const FINDER_ORGANIZE_CURRENT_FOLDER = "整理 Finder 当前文件夹";
 const FINDER_ORGANIZE_SELECTED_FOLDER = "整理 Finder 选中文件夹";
+const FINDER_ORGANIZE_SELECTED_ITEMS = "整理 Finder 选中项目";
 const FINDER_DRAG_PROBE_PREFIX = "探测 Finder 拖拽测试文件夹 ";
 const FINDER_ITEM_DRAG_DROP_PREFIX = "拖放 Finder 测试文件夹 ";
 const FINDER_CURRENT_FOLDER_COMMAND = "Finder current folder";
 const FINDER_SELECTED_FOLDER_COMMAND = "Finder selected folder";
+const FINDER_SELECTED_ITEMS_COMMAND = "Finder selected items";
 const FINDER_DRAG_PROBE_COMMAND = "Finder drag probe";
 const FINDER_ITEM_DRAG_DROP_COMMAND = "Finder item drag/drop";
 const FINDER_DRAG_PROBE_DURATION_MS = 300;
@@ -53,6 +56,7 @@ export type FinderOrganizationTarget =
   | { kind: "absolute_path"; rootPath: string }
   | { kind: "current_finder_folder" }
   | { kind: "selected_finder_folder" }
+  | { kind: "selected_finder_items" }
   | { kind: "drag_probe"; rootPath: string }
   | { kind: "item_drag_drop"; rootPath: string };
 
@@ -261,10 +265,15 @@ export async function* runFinderOrganizationTask(
   if (options.signal?.aborted) return;
 
   let rootPath: string;
+  let selectedEntries: FinderEntry[] | undefined;
 
   let observation: FinderObservationOutcome | undefined;
 
-  if (parsed.target.kind === "current_finder_folder" || parsed.target.kind === "selected_finder_folder") {
+  if (
+    parsed.target.kind === "current_finder_folder"
+    || parsed.target.kind === "selected_finder_folder"
+    || parsed.target.kind === "selected_finder_items"
+  ) {
     yield {
       type: "locating_app",
       appName: FINDER_APP_NAME
@@ -278,17 +287,31 @@ export async function* runFinderOrganizationTask(
 
     if (options.signal?.aborted) return;
 
-    const semanticFolder = resolveSemanticFinderFolder(parsed.target.kind, finderObservation.selection);
-    if (!semanticFolder.ok) {
-      yield {
-        type: "verification_failed",
-        stage: "selection",
-        reason: semanticFolder.reason
-      };
-      return;
-    }
+    if (parsed.target.kind === "selected_finder_items") {
+      const semanticItems = resolveSelectedFinderItems(finderObservation.selection);
+      if (!semanticItems.ok) {
+        yield {
+          type: "verification_failed",
+          stage: "selection",
+          reason: semanticItems.reason
+        };
+        return;
+      }
+      rootPath = semanticItems.rootPath;
+      selectedEntries = semanticItems.entries;
+    } else {
+      const semanticFolder = resolveSemanticFinderFolder(parsed.target.kind, finderObservation.selection);
+      if (!semanticFolder.ok) {
+        yield {
+          type: "verification_failed",
+          stage: "selection",
+          reason: semanticFolder.reason
+        };
+        return;
+      }
 
-    rootPath = semanticFolder.rootPath;
+      rootPath = semanticFolder.rootPath;
+    }
   } else {
     rootPath = parsed.target.rootPath;
   }
@@ -304,15 +327,16 @@ export async function* runFinderOrganizationTask(
     return;
   }
 
-  const entries = (await readdir(rootPath, { withFileTypes: true }))
-    .sort((left, right) => left.name.localeCompare(right.name));
+  const entries = selectedEntries ?? (await readdir(rootPath, { withFileTypes: true }))
+    .sort((left, right) => left.name.localeCompare(right.name))
+    .map((entry) => ({
+      name: entry.name,
+      kind: entry.isDirectory() ? "directory" as const : "file" as const
+    }));
   if (options.signal?.aborted) return;
   const plan = createFinderOrganizationPlan({
     rootPath,
-    entries: entries.map((entry) => ({
-      name: entry.name,
-      kind: entry.isDirectory() ? "directory" : "file"
-    }))
+    entries
   });
   const unboundExecutionPlan = options.executionPlan ?? createFinderExecutionPlanBinding(
     rootPath,
@@ -613,10 +637,15 @@ export function requiresFinderPlanConfirmation(input: string): boolean {
 }
 
 function needsFinderPlanConfirmation(target: FinderOrganizationTarget): boolean {
-  return target.kind === "current_finder_folder" || target.kind === "selected_finder_folder";
+  return target.kind === "current_finder_folder"
+    || target.kind === "selected_finder_folder"
+    || target.kind === "selected_finder_items";
 }
 
 function readFinderPlanConfirmationReason(target: FinderOrganizationTarget): string {
+  if (target.kind === "selected_finder_items") {
+    return "Finder selected-item organization needs confirmation after exact selection preview.";
+  }
   if (target.kind === "selected_finder_folder") {
     return "Finder selected-folder organization needs confirmation after plan preview.";
   }
@@ -1776,6 +1805,8 @@ function readFinderPublicCommand(target: FinderOrganizationTarget): string {
       return FINDER_CURRENT_FOLDER_COMMAND;
     case "selected_finder_folder":
       return FINDER_SELECTED_FOLDER_COMMAND;
+    case "selected_finder_items":
+      return FINDER_SELECTED_ITEMS_COMMAND;
     case "drag_probe":
       return FINDER_DRAG_PROBE_COMMAND;
     case "item_drag_drop":
@@ -1882,6 +1913,14 @@ export function parseFinderOrganizationIntent(input: string):
     };
   }
 
+  if (trimmed === FINDER_ORGANIZE_SELECTED_ITEMS) {
+    return {
+      ok: true,
+      command: FINDER_SELECTED_ITEMS_COMMAND,
+      target: { kind: "selected_finder_items" }
+    };
+  }
+
   if (trimmed.startsWith(FINDER_DRAG_PROBE_PREFIX)) {
     const rootPath = trimmed.slice(FINDER_DRAG_PROBE_PREFIX.length).trim();
     if (!path.isAbsolute(rootPath)) {
@@ -1923,7 +1962,7 @@ export function parseFinderOrganizationIntent(input: string):
   if (!trimmed.startsWith(FINDER_ORGANIZE_PREFIX)) {
     return {
       ok: false,
-      reason: "Finder organization requires: 整理 Finder 测试文件夹 <absolute-path>, 整理 Finder 当前文件夹, 整理 Finder 选中文件夹, 探测 Finder 拖拽测试文件夹 <absolute-path>, or 拖放 Finder 测试文件夹 <absolute-path>"
+      reason: "Finder organization requires: 整理 Finder 测试文件夹 <absolute-path>, 整理 Finder 当前文件夹, 整理 Finder 选中文件夹, 整理 Finder 选中项目, 探测 Finder 拖拽测试文件夹 <absolute-path>, or 拖放 Finder 测试文件夹 <absolute-path>"
     };
   }
 
@@ -1956,6 +1995,51 @@ export function resolveSemanticFinderFolder(
   }
 
   return resolveSelectedFinderFolder(selection);
+}
+
+export function resolveSelectedFinderItems(
+  selection: FinderSelectionResult | undefined
+):
+  | { ok: true; rootPath: string; entries: FinderEntry[] }
+  | { ok: false; reason: string } {
+  if (!selection?.targetPath || !path.isAbsolute(selection.targetPath)) {
+    return {
+      ok: false,
+      reason: "Finder selected-item organization needs a current Finder folder."
+    };
+  }
+  const rootPath = path.resolve(selection.targetPath);
+  if (selection.selection.length === 0) {
+    return {
+      ok: false,
+      reason: "Finder selected-item organization needs at least one selected file."
+    };
+  }
+  const selectedPaths = new Set<string>();
+  const entries: FinderEntry[] = [];
+  for (const item of selection.selection) {
+    if (item.kind !== "file" || !path.isAbsolute(item.path)) {
+      return {
+        ok: false,
+        reason: "Finder selected-item organization accepts only direct files in the current Finder folder."
+      };
+    }
+    const itemPath = path.resolve(item.path);
+    if (
+      path.dirname(itemPath) !== rootPath
+      || path.basename(itemPath) !== item.name
+      || selectedPaths.has(itemPath)
+    ) {
+      return {
+        ok: false,
+        reason: "Finder selected-item organization could not bind every selected file to the current Finder folder."
+      };
+    }
+    selectedPaths.add(itemPath);
+    entries.push({ name: item.name, kind: "file" });
+  }
+  entries.sort((left, right) => left.name.localeCompare(right.name));
+  return { ok: true, rootPath, entries };
 }
 
 function resolveSelectedFinderFolder(selection: FinderSelectionResult | undefined):

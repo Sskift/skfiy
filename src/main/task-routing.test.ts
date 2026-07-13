@@ -58,6 +58,13 @@ describe("selectCommandRoute", () => {
     });
   });
 
+  it("routes selected Finder item organization commands to Finder", () => {
+    expect(selectCommandRoute("整理 Finder 选中项目")).toEqual({
+      kind: "finder",
+      bundleId: "com.apple.finder"
+    });
+  });
+
   it("routes Finder drag probe commands to Finder", () => {
     expect(selectCommandRoute("探测 Finder 拖拽测试文件夹 /tmp/skfiy-demo")).toEqual({
       kind: "finder",

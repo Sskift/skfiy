@@ -322,7 +322,9 @@ choices, full source/destination identity checks, drag safety, bounded partial
 result reporting, post-operation verification, and an identity-bound atomic
 no-replace move primitive are implemented. Stop now finalizes the current
 atomic operation, owned-folder cleanup, and an exact cancelled partial-result
-report before closing the route. Broader file-operation coverage and packaged
+report before closing the route. Direct selected-item grouping now binds only
+the selected regular files, avoids whole-directory enumeration, and rejects a
+changed selection after preview. Explicit rename/copy operations and packaged
 Finder acceptance remain.
 
 Features:
@@ -645,7 +647,8 @@ Unless a product blocker changes priority, execute feature cuts in this order:
 5. **In progress; exact preview/recheck, approval-bound collision policy,
    identity verification, drag safety, and bounded partial-result reporting
    plus atomic no-replace moves and cleanup/cancellation finalization complete;
-   broader operations and packaged acceptance pending:** Finder workflow
+   direct selected-item grouping complete; explicit rename/copy and packaged
+   acceptance pending:** Finder workflow
    completion.
 6. Browser multi-step action recovery and sensitive-submit confirmation.
 7. Memory control center for inspect, approve, edit, forget, export, and reset.

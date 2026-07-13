@@ -21,6 +21,7 @@ import {
   findFinderItemDragDropMove,
   parseFinderOrganizationIntent,
   resolveSemanticFinderFolder,
+  resolveSelectedFinderItems,
   type FinderCollisionPolicy,
   type FinderExecutionPlanBinding,
   type FinderExecutionPlanOperation,
@@ -153,27 +154,30 @@ export async function prepareFinderExecutionReadiness({
     return access;
   }
 
-  let directoryEntries: readonly FinderExecutionReadinessDirectoryEntry[];
-  try {
-    directoryEntries = await io.readDirectoryEntries(root.resolvedRoot);
-  } catch {
-    return blocked(
-      "finder_root_unreadable",
-      "The Finder target folder cannot be read safely.",
-      "Choose a readable folder and retry."
-    );
-  }
-
   let entries: FinderEntry[];
   let preview: FinderPlanPreview;
   let executionPlan: FinderExecutionPlanBinding;
   try {
-    entries = [...directoryEntries]
-      .sort((left, right) => left.name.localeCompare(right.name))
-      .map((entry) => ({
-        name: entry.name,
-        kind: entry.isDirectory() ? "directory" : "file"
-      }));
+    if (root.selectedEntries) {
+      entries = root.selectedEntries.map((entry) => ({ ...entry }));
+    } else {
+      let directoryEntries: readonly FinderExecutionReadinessDirectoryEntry[];
+      try {
+        directoryEntries = await io.readDirectoryEntries(root.resolvedRoot);
+      } catch {
+        return blocked(
+          "finder_root_unreadable",
+          "The Finder target folder cannot be read safely.",
+          "Choose a readable folder and retry."
+        );
+      }
+      entries = [...directoryEntries]
+        .sort((left, right) => left.name.localeCompare(right.name))
+        .map((entry) => ({
+          name: entry.name,
+          kind: entry.isDirectory() ? "directory" : "file"
+        }));
+    }
     const plan = createFinderOrganizationPlan({
       rootPath: root.resolvedRoot,
       entries
@@ -272,10 +276,14 @@ async function resolveFinderExecutionRoot(
   target: FinderOrganizationTarget,
   getFinderSelection: PrepareFinderExecutionReadinessInput["getFinderSelection"]
 ): Promise<
-  | { kind: "ready"; resolvedRoot: string }
+  | { kind: "ready"; resolvedRoot: string; selectedEntries?: FinderEntry[] }
   | Extract<FinderExecutionReadinessResult, { kind: "blocked" }>
 > {
-  if (target.kind !== "current_finder_folder" && target.kind !== "selected_finder_folder") {
+  if (
+    target.kind !== "current_finder_folder"
+    && target.kind !== "selected_finder_folder"
+    && target.kind !== "selected_finder_items"
+  ) {
     return { kind: "ready", resolvedRoot: target.rootPath };
   }
 
@@ -296,6 +304,21 @@ async function resolveFinderExecutionRoot(
       "Read-only Finder selection inspection did not complete.",
       "Check Finder Automation readiness, then retry without changing the target."
     );
+  }
+
+  if (target.kind === "selected_finder_items") {
+    const resolved = resolveSelectedFinderItems(selection);
+    return resolved.ok
+      ? {
+          kind: "ready",
+          resolvedRoot: resolved.rootPath,
+          selectedEntries: resolved.entries
+        }
+      : blocked(
+        "finder_target_unresolved",
+        "The Finder route needs one or more directly selected files in the current folder.",
+        "Select only the files to organize, then retry the read-only preparation."
+      );
   }
 
   const resolved = resolveSemanticFinderFolder(target.kind, selection);

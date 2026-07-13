@@ -133,12 +133,17 @@ describe("Computer Use plan preview", () => {
       command: "整理 Finder 选中文件夹",
       route: route("finder")
     });
+    const selectedItems = createComputerUsePlanPreview({
+      command: "整理 Finder 选中项目",
+      route: route("finder")
+    });
     const absolute = createComputerUsePlanPreview({
       command: "整理 Finder 测试文件夹 /Users/tester/Private/skfiy-fixture",
       route: route("finder")
     });
 
     expect(semantic.target).toBe("Selected Finder folder");
+    expect(selectedItems.target).toBe("Selected Finder items");
     expect(absolute.target).toBe("Folder skfiy-fixture");
     expect(JSON.stringify(absolute)).not.toContain("/Users/tester");
     expect(absolute.expectedVerification).toContain("file operation");

@@ -161,6 +161,8 @@ function readFinderTarget(command: string): string {
       return "Current Finder folder";
     case "selected_finder_folder":
       return "Selected Finder folder";
+    case "selected_finder_items":
+      return "Selected Finder items";
     case "absolute_path":
     case "drag_probe":
     case "item_drag_drop":
