@@ -1277,6 +1277,7 @@ export async function createDashboardAutomationMonitorResponse(
       sessionName,
       label: normalizeOptionalNonEmptyString(body.value.label) ?? sessionName,
       intervalMs: normalizeDashboardAutomationMonitorIntervalMs(body.value.intervalMs),
+      timeoutMs: normalizeDashboardAutomationMonitorTimeoutMs(body.value.timeoutMs),
       enabled: typeof body.value.enabled === "boolean" ? body.value.enabled : true
     });
     const monitor = await manager.runMonitorNow(definition.id);
@@ -1409,6 +1410,14 @@ function normalizeDashboardAutomationMonitorIntervalMs(value: unknown): number {
   }
 
   return Math.max(30_000, Math.round(value));
+}
+
+function normalizeDashboardAutomationMonitorTimeoutMs(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return 30_000;
+  }
+
+  return Math.min(300_000, Math.max(1_000, Math.round(value)));
 }
 
 function createDefaultDashboardAutomationMonitorIo(): AutomationMonitorStoreIo {

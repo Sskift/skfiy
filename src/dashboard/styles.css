@@ -1868,6 +1868,26 @@ a:focus-visible {
   padding: 0 8px;
 }
 
+.skfiy-dashboard-automation-preview {
+  display: grid;
+  gap: 3px;
+  padding: 10px;
+  border: 1px solid #e4e4e7;
+  border-radius: 8px;
+  background: #fafafa;
+}
+
+.skfiy-dashboard-automation-preview strong {
+  color: #18181b;
+  font-size: 12px;
+}
+
+.skfiy-dashboard-automation-preview span {
+  color: #52525b;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
 .skfiy-dashboard-control-feedback {
   min-height: 18px;
   margin: 0;

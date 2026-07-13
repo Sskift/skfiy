@@ -17,6 +17,7 @@ export interface TmuxMonitorInput {
   sessionName: string;
   label?: string;
   intervalMs: number;
+  timeoutMs?: number;
   enabled?: boolean;
 }
 
@@ -209,12 +210,16 @@ export function readTmuxMonitorInput(input: unknown): TmuxMonitorInput {
     ? record.intervalMs
     : 300_000;
   const label = typeof record.label === "string" ? record.label : undefined;
+  const timeoutMs = typeof record.timeoutMs === "number" && Number.isFinite(record.timeoutMs)
+    ? record.timeoutMs
+    : undefined;
   const enabled = typeof record.enabled === "boolean" ? record.enabled : undefined;
 
   return {
     sessionName,
     ...(label ? { label } : {}),
     intervalMs,
+    ...(timeoutMs === undefined ? {} : { timeoutMs }),
     ...(enabled === undefined ? {} : { enabled })
   };
 }

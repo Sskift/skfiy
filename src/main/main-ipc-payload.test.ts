@@ -174,11 +174,13 @@ describe("main IPC payload helpers", () => {
       sessionName: "money-run",
       label: "Money run",
       intervalMs: 60_000,
+      timeoutMs: 12_000,
       enabled: false
     })).toEqual({
       sessionName: "money-run",
       label: "Money run",
       intervalMs: 60_000,
+      timeoutMs: 12_000,
       enabled: false
     });
     expect(readTmuxMonitorInput({ sessionName: "money-run", intervalMs: Number.NaN })).toEqual({

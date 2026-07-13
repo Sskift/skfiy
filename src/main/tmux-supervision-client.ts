@@ -185,7 +185,8 @@ function createDefaultTmuxRunner(): RunTmuxCommand {
   return async (args, options = {}) => {
     try {
       const result = await execFileAsync("tmux", args, {
-        maxBuffer: 4 * 1024 * 1024
+        maxBuffer: 4 * 1024 * 1024,
+        timeout: 10_000
       });
 
       return {

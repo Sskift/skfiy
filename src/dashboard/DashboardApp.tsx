@@ -3525,6 +3525,7 @@ function AutomationMonitorsCard({
   const [sessionName, setSessionName] = useState(automation.monitors[0]?.sessionName ?? "");
   const [label, setLabel] = useState(automation.monitors[0]?.label ?? "");
   const [intervalMinutes, setIntervalMinutes] = useState("5");
+  const [timeoutSeconds, setTimeoutSeconds] = useState("30");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [inputError, setInputError] = useState<string | null>(null);
 
@@ -3535,12 +3536,17 @@ function AutomationMonitorsCard({
     event.preventDefault();
     const trimmedSessionName = sessionName.trim();
     const intervalMs = readAutomationIntervalMs(intervalMinutes);
+    const timeoutMs = readAutomationTimeoutMs(timeoutSeconds);
     if (!trimmedSessionName) {
       setInputError("Enter a tmux session name.");
       return;
     }
     if (intervalMs === undefined) {
       setInputError("Enter a numeric interval.");
+      return;
+    }
+    if (timeoutMs === undefined) {
+      setInputError("Enter a timeout between 1 and 300 seconds.");
       return;
     }
 
@@ -3551,6 +3557,7 @@ function AutomationMonitorsCard({
       sessionName: trimmedSessionName,
       label: label.trim() || trimmedSessionName,
       intervalMs,
+      timeoutMs,
       enabled: editingMonitor?.enabled ?? true
     }).then(() => setEditingId(null));
   };
@@ -3560,6 +3567,7 @@ function AutomationMonitorsCard({
     setSessionName(monitor.sessionName ?? "");
     setLabel(monitor.label);
     setIntervalMinutes(String((monitor.intervalMs ?? 300_000) / 60_000));
+    setTimeoutSeconds(String(monitor.timeoutMs / 1_000));
     setInputError(null);
   };
 
@@ -3630,6 +3638,19 @@ function AutomationMonitorsCard({
                 value={intervalMinutes}
               />
             </div>
+            <div className="skfiy-dashboard-field">
+              <label htmlFor="automation-monitor-timeout">timeout seconds</label>
+              <input
+                id="automation-monitor-timeout"
+                aria-label="Automation timeout seconds"
+                inputMode="numeric"
+                max="300"
+                min="1"
+                onChange={(event) => setTimeoutSeconds(event.target.value)}
+                type="number"
+                value={timeoutSeconds}
+              />
+            </div>
           </div>
           <div className="skfiy-dashboard-control-actions">
             <button
@@ -3642,6 +3663,14 @@ function AutomationMonitorsCard({
             </button>
           </div>
         </form>
+        <div className="skfiy-dashboard-automation-preview" aria-label="Automation definition preview">
+          <strong>Definition preview</strong>
+          <span>target tmux session {sessionName.trim() || "not selected"}</span>
+          <span>manual + scheduled trigger · every {intervalMinutes || "?"}m</span>
+          <span>Read-only tmux supervision; no session mutation.</span>
+          <span>No macOS permissions requested · approval not required</span>
+          <span>timeout {timeoutSeconds || "?"}s · verifies session, windows, panes, and bounded recent output</span>
+        </div>
         {automation.monitors.length > 0 ? (
           <ul className="skfiy-dashboard-evidence-list" aria-label="Automation monitors">
             {automation.monitors.map((monitor) => (
@@ -3742,6 +3771,15 @@ function readAutomationIntervalMs(value: string): number | undefined {
   }
 
   return Math.round(parsed * 60_000);
+}
+
+function readAutomationTimeoutMs(value: string): number | undefined {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 1 || parsed > 300) {
+    return undefined;
+  }
+
+  return Math.round(parsed * 1_000);
 }
 
 function readScrollDelta(value: string): number | undefined {

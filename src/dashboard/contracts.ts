@@ -322,6 +322,7 @@ export type DashboardAutomationMonitorActionRequest =
     sessionName: string;
     label?: string;
     intervalMs?: number;
+    timeoutMs?: number;
     enabled?: boolean;
   };
 

@@ -352,6 +352,58 @@ describe("automation monitor manager", () => {
     });
   });
 
+  it("publishes a bounded read-only definition preview and fails a timed-out check", async () => {
+    let timeoutCallback: (() => void) | undefined;
+    const clearTimeout = vi.fn();
+    const manager = createAutomationMonitorManager({
+      now: () => "2026-06-25T10:05:00.000Z",
+      setTimeout: (callback, timeoutMs) => {
+        expect(timeoutMs).toBe(12_000);
+        timeoutCallback = callback;
+        return "monitor-timeout";
+      },
+      clearTimeout,
+      store: createAutomationMonitorStore({
+        filePath: "/state/automation-monitors.json",
+        io: createMemoryIo()
+      }),
+      tmuxClient: {
+        observeSession: vi.fn(() => new Promise<never>(() => undefined))
+      }
+    });
+    const definition = manager.upsertTmuxSessionMonitor({
+      sessionName: "money-run-goal",
+      intervalMs: 123_000,
+      timeoutMs: 12_000
+    });
+
+    expect(definition).toMatchObject({
+      timeoutMs: 12_000,
+      preview: {
+        adapter: "tmux-supervision",
+        triggerModes: ["manual", "scheduled"],
+        target: {
+          kind: "tmux-session",
+          sessionName: "money-run-goal"
+        },
+        requiredPermissions: [],
+        readWriteBehavior: "read-only",
+        approvalMode: "not-required",
+        timeoutMs: 12_000,
+        verification: "tmux session, window, pane, and bounded recent pane-output observation",
+        mutatesSession: false
+      }
+    });
+
+    const pending = manager.runMonitorNow(definition.id);
+    timeoutCallback?.();
+    await expect(pending).resolves.toMatchObject({
+      status: "error",
+      lastError: "Automation monitor timed out after 12000ms."
+    });
+    expect(clearTimeout).toHaveBeenCalledWith("monitor-timeout");
+  });
+
   it("keeps attention state when a tmux monitor detects an approval or error signal", async () => {
     const client = {
       observeSession: vi.fn(async (sessionName: string) => createTmuxSupervisionReport({

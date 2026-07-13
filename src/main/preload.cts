@@ -701,7 +701,19 @@ interface AutomationMonitorRuntime {
   label: string;
   enabled: boolean;
   intervalMs: number;
+  timeoutMs: number;
   sessionName: string;
+  preview: {
+    adapter: "tmux-supervision";
+    triggerModes: ["manual", "scheduled"];
+    target: { kind: "tmux-session"; sessionName: string };
+    requiredPermissions: [];
+    readWriteBehavior: "read-only";
+    approvalMode: "not-required";
+    timeoutMs: number;
+    verification: string;
+    mutatesSession: false;
+  };
   status: AutomationMonitorStatus;
   checkCount: number;
   lastCheckedAt?: string;
@@ -802,7 +814,7 @@ interface DesktopApi {
   getTurnReplay: () => Promise<TurnReplay | null>;
   getAutomationMonitors: () => Promise<AutomationMonitorSnapshot>;
   upsertTmuxMonitor: (
-    input: { sessionName: string; label?: string; intervalMs: number; enabled?: boolean }
+    input: { sessionName: string; label?: string; intervalMs: number; timeoutMs?: number; enabled?: boolean }
   ) => Promise<AutomationMonitorSnapshot>;
   runAutomationMonitorNow: (id: string) => Promise<AutomationMonitorSnapshot>;
   setAutomationMonitorEnabled: (id: string, enabled: boolean) => Promise<AutomationMonitorSnapshot>;
@@ -1340,6 +1352,9 @@ const api: DesktopApi = {
       intervalMs: typeof input.intervalMs === "number" && Number.isFinite(input.intervalMs)
         ? input.intervalMs
         : 300_000,
+      timeoutMs: typeof input.timeoutMs === "number" && Number.isFinite(input.timeoutMs)
+        ? input.timeoutMs
+        : undefined,
       enabled: typeof input.enabled === "boolean" ? input.enabled : undefined
     });
     return isAutomationMonitorSnapshot(payload)
@@ -3219,7 +3234,10 @@ function isAutomationMonitorRuntime(value: unknown): value is AutomationMonitorR
     && typeof monitor.enabled === "boolean"
     && typeof monitor.intervalMs === "number"
     && Number.isFinite(monitor.intervalMs)
+    && typeof monitor.timeoutMs === "number"
+    && Number.isFinite(monitor.timeoutMs)
     && typeof monitor.sessionName === "string"
+    && isAutomationMonitorDefinitionPreview(monitor.preview)
     && isAutomationMonitorStatus(monitor.status)
     && typeof monitor.checkCount === "number"
     && Number.isFinite(monitor.checkCount)
@@ -3269,6 +3287,32 @@ function isAutomationMonitorRuntime(value: unknown): value is AutomationMonitorR
       || monitor.mutatesSession === false
     )
   );
+}
+
+function isAutomationMonitorDefinitionPreview(
+  value: unknown
+): value is AutomationMonitorRuntime["preview"] {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const preview = value as Partial<AutomationMonitorRuntime["preview"]>;
+  return preview.adapter === "tmux-supervision"
+    && Array.isArray(preview.triggerModes)
+    && preview.triggerModes.length === 2
+    && preview.triggerModes[0] === "manual"
+    && preview.triggerModes[1] === "scheduled"
+    && Boolean(preview.target)
+    && preview.target?.kind === "tmux-session"
+    && typeof preview.target.sessionName === "string"
+    && Array.isArray(preview.requiredPermissions)
+    && preview.requiredPermissions.length === 0
+    && preview.readWriteBehavior === "read-only"
+    && preview.approvalMode === "not-required"
+    && typeof preview.timeoutMs === "number"
+    && Number.isFinite(preview.timeoutMs)
+    && typeof preview.verification === "string"
+    && preview.mutatesSession === false;
 }
 
 function isAutomationMonitorStatus(value: unknown): value is AutomationMonitorStatus {

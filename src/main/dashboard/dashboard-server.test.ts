@@ -619,6 +619,7 @@ describe("dashboard loopback HTTP response helper", () => {
           sessionName: "money-run-goal",
           label: "money-run goal",
           intervalMs: 600_000,
+          timeoutMs: 45_000,
           enabled: true
         })
       });
@@ -658,6 +659,20 @@ describe("dashboard loopback HTTP response helper", () => {
               lastResult: "observing",
               checkCount: 1,
               intervalMs: 600_000,
+              timeoutMs: 45_000,
+              preview: {
+                adapter: "tmux-supervision",
+                triggerModes: ["manual", "scheduled"],
+                target: {
+                  kind: "tmux-session",
+                  sessionName: "money-run-goal"
+                },
+                requiredPermissions: [],
+                readWriteBehavior: "read-only",
+                approvalMode: "not-required",
+                timeoutMs: 45_000,
+                mutatesSession: false
+              },
               mutatesSession: false
             }
           ]

@@ -360,7 +360,19 @@ export interface AutomationMonitorRuntime {
   label: string;
   enabled: boolean;
   intervalMs: number;
+  timeoutMs: number;
   sessionName: string;
+  preview: {
+    adapter: "tmux-supervision";
+    triggerModes: ["manual", "scheduled"];
+    target: { kind: "tmux-session"; sessionName: string };
+    requiredPermissions: [];
+    readWriteBehavior: "read-only";
+    approvalMode: "not-required";
+    timeoutMs: number;
+    verification: string;
+    mutatesSession: false;
+  };
   status: AutomationMonitorStatus;
   checkCount: number;
   lastCheckedAt?: string;
@@ -553,7 +565,7 @@ export interface DesktopApi {
   getTurnReplay: () => Promise<TurnReplay | null>;
   getAutomationMonitors: () => Promise<AutomationMonitorSnapshot>;
   upsertTmuxMonitor: (
-    input: { sessionName: string; label?: string; intervalMs: number; enabled?: boolean }
+    input: { sessionName: string; label?: string; intervalMs: number; timeoutMs?: number; enabled?: boolean }
   ) => Promise<AutomationMonitorSnapshot>;
   runAutomationMonitorNow: (id: string) => Promise<AutomationMonitorSnapshot>;
   setAutomationMonitorEnabled: (id: string, enabled: boolean) => Promise<AutomationMonitorSnapshot>;

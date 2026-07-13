@@ -33,9 +33,26 @@ export interface AutomationMonitorDefinition {
   label: string;
   enabled: boolean;
   intervalMs: number;
+  timeoutMs: number;
   sessionName: string;
+  preview: AutomationMonitorDefinitionPreview;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AutomationMonitorDefinitionPreview {
+  adapter: "tmux-supervision";
+  triggerModes: ["manual", "scheduled"];
+  target: {
+    kind: "tmux-session";
+    sessionName: string;
+  };
+  requiredPermissions: [];
+  readWriteBehavior: "read-only";
+  approvalMode: "not-required";
+  timeoutMs: number;
+  verification: "tmux session, window, pane, and bounded recent pane-output observation";
+  mutatesSession: false;
 }
 
 export interface AutomationMonitorRuntime extends AutomationMonitorDefinition {
@@ -90,12 +107,15 @@ export type AutomationSetInterval = (
 ) => unknown;
 
 export type AutomationClearInterval = (timer: unknown) => void;
+export type AutomationSetTimeout = (callback: () => void, timeoutMs: number) => unknown;
+export type AutomationClearTimeout = (timer: unknown) => void;
 
 export interface AutomationMonitorManager {
   upsertTmuxSessionMonitor: (input: {
     sessionName: string;
     label?: string;
     intervalMs: number;
+    timeoutMs?: number;
     enabled?: boolean;
   }) => AutomationMonitorDefinition;
   setMonitorEnabled: (id: string, enabled: boolean) => AutomationMonitorRuntime;
@@ -167,14 +187,18 @@ export function createAutomationMonitorStore({
 
 export function createAutomationMonitorManager({
   clearInterval = globalThis.clearInterval as AutomationClearInterval,
+  clearTimeout = globalThis.clearTimeout as AutomationClearTimeout,
   now = () => new Date().toISOString(),
   setInterval = globalThis.setInterval as unknown as AutomationSetInterval,
+  setTimeout = globalThis.setTimeout as unknown as AutomationSetTimeout,
   store,
   tmuxClient
 }: {
   clearInterval?: AutomationClearInterval;
+  clearTimeout?: AutomationClearTimeout;
   now?: () => string;
   setInterval?: AutomationSetInterval;
+  setTimeout?: AutomationSetTimeout;
   store: AutomationMonitorStore;
   tmuxClient: TmuxSupervisionClient;
 }): AutomationMonitorManager {
@@ -239,7 +263,7 @@ export function createAutomationMonitorManager({
 
     const checkedAt = now();
     try {
-      const report = await tmuxClient.observeSession(definition.sessionName);
+      const report = await observeSessionWithTimeout(definition);
       updateRuntime(definition, {
         checkCount: readRuntime(definition).checkCount + 1,
         lastCheckedAt: checkedAt,
@@ -262,6 +286,24 @@ export function createAutomationMonitorManager({
         status: "error"
       });
       return readSnapshotRuntime(definition.id);
+    }
+  }
+
+  async function observeSessionWithTimeout(
+    definition: AutomationMonitorDefinition
+  ): Promise<TmuxSupervisionReport> {
+    let timer: unknown;
+    try {
+      return await new Promise<TmuxSupervisionReport>((resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error(`Automation monitor timed out after ${definition.timeoutMs}ms.`));
+        }, definition.timeoutMs);
+        void tmuxClient.observeSession(definition.sessionName).then(resolve, reject);
+      });
+    } finally {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
     }
   }
 
@@ -327,13 +369,16 @@ export function createAutomationMonitorManager({
       const nowIso = now();
       const id = createTmuxMonitorId(sessionName);
       const previous = definitions.get(id);
+      const timeoutMs = normalizeMonitorTimeoutMs(input.timeoutMs ?? previous?.timeoutMs);
       const definition: AutomationMonitorDefinition = {
         id,
         kind: "tmux-session",
         label: readMonitorLabel(input.label, sessionName),
         enabled: input.enabled ?? previous?.enabled ?? true,
         intervalMs: normalizeMonitorIntervalMs(input.intervalMs),
+        timeoutMs,
         sessionName,
+        preview: createTmuxAutomationMonitorPreview(sessionName, timeoutMs),
         createdAt: previous?.createdAt ?? nowIso,
         updatedAt: nowIso
       };
@@ -513,6 +558,7 @@ function normalizeAutomationMonitorDefinition(value: unknown): AutomationMonitor
   }
 
   const nowIso = new Date(0).toISOString();
+  const timeoutMs = normalizeMonitorTimeoutMs(record.timeoutMs);
   return {
     id: typeof record.id === "string" && record.id.trim()
       ? record.id.trim()
@@ -521,7 +567,9 @@ function normalizeAutomationMonitorDefinition(value: unknown): AutomationMonitor
     label: readMonitorLabel(typeof record.label === "string" ? record.label : undefined, sessionName),
     enabled: typeof record.enabled === "boolean" ? record.enabled : true,
     intervalMs: normalizeMonitorIntervalMs(record.intervalMs),
+    timeoutMs,
     sessionName,
+    preview: createTmuxAutomationMonitorPreview(sessionName, timeoutMs),
     createdAt: typeof record.createdAt === "string" ? record.createdAt : nowIso,
     updatedAt: typeof record.updatedAt === "string" ? record.updatedAt : nowIso
   };
@@ -612,6 +660,33 @@ function normalizeMonitorIntervalMs(value: unknown): number {
     ? Math.round(value)
     : 300_000;
   return Math.max(30_000, intervalMs);
+}
+
+function normalizeMonitorTimeoutMs(value: unknown): number {
+  const timeoutMs = typeof value === "number" && Number.isFinite(value)
+    ? Math.round(value)
+    : 30_000;
+  return Math.min(300_000, Math.max(1_000, timeoutMs));
+}
+
+function createTmuxAutomationMonitorPreview(
+  sessionName: string,
+  timeoutMs: number
+): AutomationMonitorDefinitionPreview {
+  return {
+    adapter: "tmux-supervision",
+    triggerModes: ["manual", "scheduled"],
+    target: {
+      kind: "tmux-session",
+      sessionName
+    },
+    requiredPermissions: [],
+    readWriteBehavior: "read-only",
+    approvalMode: "not-required",
+    timeoutMs,
+    verification: "tmux session, window, pane, and bounded recent pane-output observation",
+    mutatesSession: false
+  };
 }
 
 function createTmuxMonitorId(sessionName: string): string {

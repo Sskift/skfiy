@@ -2855,6 +2855,8 @@ function AutomationMonitorPanel({
                 <div className="automation-monitor-copy">
                   <strong>{monitor.label}</strong>
                   <span>{monitor.status} · {formatAutomationMonitorInterval(monitor.intervalMs)}</span>
+                  <span>target tmux session {monitor.sessionName}</span>
+                  <span>{monitor.preview.readWriteBehavior} · timeout {monitor.timeoutMs / 1_000}s · approval not required</span>
                   <p>{monitor.lastSummary ?? "等待首次只读检查。"}</p>
                 </div>
                 <div className="automation-monitor-actions">

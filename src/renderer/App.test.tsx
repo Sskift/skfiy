@@ -2869,7 +2869,19 @@ describe("App", () => {
         label: "money-run goal",
         enabled,
         intervalMs: 600_000,
+        timeoutMs: 30_000,
         sessionName: "money-run-goal",
+        preview: {
+          adapter: "tmux-supervision" as const,
+          triggerModes: ["manual", "scheduled"] as ["manual", "scheduled"],
+          target: { kind: "tmux-session" as const, sessionName: "money-run-goal" },
+          requiredPermissions: [] as [],
+          readWriteBehavior: "read-only" as const,
+          approvalMode: "not-required" as const,
+          timeoutMs: 30_000,
+          verification: "tmux session, window, pane, and bounded recent pane-output observation",
+          mutatesSession: false as const
+        },
         status: enabled ? "observing" as const : "disabled" as const,
         checkCount: 3,
         lastSummary: summary,
@@ -2898,6 +2910,8 @@ describe("App", () => {
     const monitors = await within(settings).findByLabelText("Automation monitors");
     expect(within(monitors).getByText("money-run goal")).toBeInTheDocument();
     expect(within(monitors).getByText("observing · every 10m")).toBeInTheDocument();
+    expect(within(monitors).getByText("target tmux session money-run-goal")).toBeInTheDocument();
+    expect(within(monitors).getByText("read-only · timeout 30s · approval not required")).toBeInTheDocument();
     fireEvent.click(within(monitors).getByRole("button", { name: "暂停监控 money-run goal" }));
 
     await waitFor(() => expect(api.setAutomationMonitorEnabled).toHaveBeenCalledWith(

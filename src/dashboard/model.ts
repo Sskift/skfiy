@@ -179,6 +179,7 @@ export interface DashboardAutomationMonitorView {
   sessionName?: string;
   enabled: boolean;
   intervalMs?: number;
+  timeoutMs: number;
   status: string;
   detail: string;
   cadence: string;
@@ -826,6 +827,7 @@ export function readAutomationSummary(snapshot: DashboardSnapshot): DashboardAut
       sessionName: readString(monitor.sessionName),
       enabled: monitor.enabled !== false,
       intervalMs,
+      timeoutMs: readNumber(monitor.timeoutMs) ?? 30_000,
       status,
       detail: readString(monitor.lastSummary)
         ?? readString(readRecord(readRecord(monitor.lastReport)?.recommendation)?.reason)

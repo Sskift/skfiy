@@ -563,6 +563,9 @@ describe("DashboardApp", () => {
     expect(within(computerUse).getByText("money-run-goal has 1 window, 1 pane, and no obvious block markers.")).toBeInTheDocument();
     expect(within(computerUse).getByText("session money-run-goal · last result observing · mutates session no")).toBeInTheDocument();
     expect(within(computerUse).getByText("last check 2026-06-25T09:59:00.000Z · next check 2026-06-25T10:09:00.000Z")).toBeInTheDocument();
+    expect(within(computerUse).getByText("Definition preview")).toBeInTheDocument();
+    expect(within(computerUse).getByText("Read-only tmux supervision; no session mutation.")).toBeInTheDocument();
+    expect(within(computerUse).getByText("No macOS permissions requested · approval not required")).toBeInTheDocument();
     expect(within(computerUse).getByRole("heading", { name: "Chrome readiness" })).toBeInTheDocument();
     expect(within(computerUse).getByRole("heading", { name: "Finder readiness" })).toBeInTheDocument();
     expect(within(computerUse).getByRole("heading", { name: "Ghostty readiness" })).toBeInTheDocument();
@@ -1746,6 +1749,7 @@ describe("DashboardApp", () => {
       sessionName: "money-run-goal",
       label: "goal observer",
       intervalMs: 900_000,
+      timeoutMs: 30_000,
       enabled: true
     }));
     monitors = within(tools).getByRole("list", { name: "Automation monitors" });
@@ -1797,6 +1801,7 @@ describe("DashboardApp", () => {
         sessionName: "money-run-goal",
         label: "money-run-goal",
         intervalMs: 300_000,
+        timeoutMs: 30_000,
         enabled: true
       });
       currentSnapshot = snapshot;
