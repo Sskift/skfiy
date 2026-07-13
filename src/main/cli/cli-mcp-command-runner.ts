@@ -220,6 +220,9 @@ function readMcpAutomationMonitorCommandRequest(
   if (input.action === "run-now") {
     return { action: "run-now", monitorId: input.monitorId };
   }
+  if (input.action === "duplicate") {
+    return { action: "duplicate", monitorId: input.monitorId };
+  }
   return { action: "delete", monitorId: input.monitorId };
 }
 

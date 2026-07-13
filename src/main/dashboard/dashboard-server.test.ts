@@ -715,6 +715,87 @@ describe("dashboard loopback HTTP response helper", () => {
       });
       expect(observeSession).toHaveBeenCalledTimes(2);
 
+      const duplicated = await requestUrl(`${server.url}api/automation-monitor`, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "duplicate",
+          monitorId: "tmux-session:money-run-goal"
+        })
+      });
+
+      expect(duplicated.status).toBe(200);
+      expect(JSON.parse(duplicated.body)).toMatchObject({
+        result: "duplicated",
+        monitorId: "tmux-session:money-run-goal:copy",
+        mutatesSession: false,
+        monitor: {
+          id: "tmux-session:money-run-goal:copy",
+          label: "money-run goal copy",
+          sessionName: "money-run-goal",
+          enabled: false,
+          status: "disabled",
+          checkCount: 0,
+          runs: []
+        },
+        automation: {
+          activeCount: 1,
+          monitors: [
+            { id: "tmux-session:money-run-goal", enabled: true },
+            { id: "tmux-session:money-run-goal:copy", enabled: false }
+          ]
+        }
+      });
+      expect(observeSession).toHaveBeenCalledTimes(2);
+
+      const editedCopy = await requestUrl(`${server.url}api/automation-monitor`, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "upsert-tmux",
+          monitorId: "tmux-session:money-run-goal:copy",
+          sessionName: "money-run-goal",
+          label: "weekday goal observer",
+          intervalMs: 900_000,
+          timeoutMs: 12_000,
+          enabled: false
+        })
+      });
+
+      expect(editedCopy.status).toBe(200);
+      expect(JSON.parse(editedCopy.body)).toMatchObject({
+        result: "configured",
+        monitorId: "tmux-session:money-run-goal:copy",
+        monitor: {
+          id: "tmux-session:money-run-goal:copy",
+          label: "weekday goal observer",
+          intervalMs: 900_000,
+          timeoutMs: 12_000,
+          enabled: false
+        },
+        automation: {
+          monitors: [
+            { id: "tmux-session:money-run-goal", label: "money-run goal" },
+            { id: "tmux-session:money-run-goal:copy", label: "weekday goal observer" }
+          ]
+        }
+      });
+      expect(observeSession).toHaveBeenCalledTimes(2);
+
+      const deletedCopy = await requestUrl(`${server.url}api/automation-monitor`, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "delete",
+          monitorId: "tmux-session:money-run-goal:copy"
+        })
+      });
+      expect(deletedCopy.status).toBe(200);
+      expect(JSON.parse(deletedCopy.body)).toMatchObject({
+        result: "deleted",
+        monitorId: "tmux-session:money-run-goal:copy",
+        automation: {
+          monitors: [{ id: "tmux-session:money-run-goal" }]
+        }
+      });
+
       const paused = await requestUrl(`${server.url}api/automation-monitor`, {
         method: "POST",
         body: JSON.stringify({

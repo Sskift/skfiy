@@ -1,5 +1,6 @@
 import {
   CirclePause,
+  Copy,
   ExternalLink,
   Play,
   RefreshCw,
@@ -742,7 +743,7 @@ export default function App() {
   }, [advancedSettingsOpen, api]);
 
   async function runPetAutomationMonitorAction(
-    action: "run" | "toggle" | "delete",
+    action: "run" | "toggle" | "duplicate" | "delete",
     monitor: AutomationMonitorRuntime
   ) {
     if (automationMonitorBusyId) {
@@ -756,16 +757,20 @@ export default function App() {
         ? await api.runAutomationMonitorNow(monitor.id)
         : action === "toggle"
           ? await api.setAutomationMonitorEnabled(monitor.id, !monitor.enabled)
-          : await api.deleteAutomationMonitor(monitor.id);
+          : action === "duplicate"
+            ? await api.duplicateAutomationMonitor(monitor.id)
+            : await api.deleteAutomationMonitor(monitor.id);
       setAutomationMonitors(snapshot);
       setAutomationMonitorFeedback(
         action === "run"
           ? "监控检查完成。"
-          : action === "delete"
-            ? "监控已删除。"
-            : monitor.enabled
-              ? "监控已暂停。"
-              : "监控已恢复。"
+          : action === "duplicate"
+            ? "监控定义已复制，副本保持暂停。"
+            : action === "delete"
+              ? "监控已删除。"
+              : monitor.enabled
+                ? "监控已暂停。"
+                : "监控已恢复。"
       );
     } catch {
       setAutomationMonitorFeedback("Automation monitor 操作失败，请重试。");
@@ -775,6 +780,7 @@ export default function App() {
   }
 
   async function savePetAutomationMonitor(input: {
+    monitorId?: string;
     sessionName: string;
     label?: string;
     intervalMs: number;
@@ -2867,8 +2873,9 @@ function AutomationMonitorPanel({
   busyId: string | null;
   feedback: string;
   loading: boolean;
-  onAction: (action: "run" | "toggle" | "delete", monitor: AutomationMonitorRuntime) => void;
+  onAction: (action: "run" | "toggle" | "duplicate" | "delete", monitor: AutomationMonitorRuntime) => void;
   onSave: (input: {
+    monitorId?: string;
     sessionName: string;
     label?: string;
     intervalMs: number;
@@ -2933,6 +2940,7 @@ function AutomationMonitorPanel({
 
     setInputError("");
     const saved = await onSave({
+      ...(editingId ? { monitorId: editingId } : {}),
       sessionName: normalizedSessionName,
       ...(normalizedLabel ? { label: normalizedLabel } : {}),
       intervalMs: Math.round(parsedIntervalMinutes * 60_000),
@@ -3078,6 +3086,14 @@ function AutomationMonitorPanel({
                     onClick={() => onAction("run", monitor)}
                   >
                     <RefreshCw size={12} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`复制监控 ${monitor.label}`}
+                    disabled={Boolean(busyId)}
+                    onClick={() => onAction("duplicate", monitor)}
+                  >
+                    <Copy size={12} aria-hidden="true" />
                   </button>
                   <button
                     type="button"

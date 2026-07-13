@@ -14,6 +14,7 @@ export interface VisiblePetRect {
 }
 
 export interface TmuxMonitorInput {
+  monitorId?: string;
   sessionName: string;
   label?: string;
   intervalMs: number;
@@ -214,8 +215,10 @@ export function readTmuxMonitorInput(input: unknown): TmuxMonitorInput {
     ? record.timeoutMs
     : undefined;
   const enabled = typeof record.enabled === "boolean" ? record.enabled : undefined;
+  const monitorId = readAutomationMonitorId(record.monitorId);
 
   return {
+    ...(monitorId ? { monitorId } : {}),
     sessionName,
     ...(label ? { label } : {}),
     intervalMs,

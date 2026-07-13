@@ -1250,7 +1250,7 @@ export async function createDashboardAutomationMonitorResponse(
     return createDashboardAutomationMonitorErrorResponse({
       generatedAt,
       code: "unknown-action",
-      message: "Automation monitor action must be upsert-tmux, run-now, set-enabled, or delete."
+      message: "Automation monitor action must be upsert-tmux, run-now, duplicate, set-enabled, or delete."
     });
   }
 
@@ -1272,8 +1272,19 @@ export async function createDashboardAutomationMonitorResponse(
         message: "Automation monitor requires a valid tmux session name."
       });
     }
+    const requestedMonitorId = body.value.monitorId === undefined
+      ? undefined
+      : normalizeDashboardAutomationMonitorId(body.value.monitorId);
+    if (body.value.monitorId !== undefined && !requestedMonitorId) {
+      return createDashboardAutomationMonitorErrorResponse({
+        generatedAt,
+        code: "monitor-id-invalid",
+        message: "Automation monitor edit requires a valid existing monitor id."
+      });
+    }
 
     const definition = manager.upsertTmuxSessionMonitor({
+      monitorId: requestedMonitorId,
       sessionName,
       label: normalizeOptionalNonEmptyString(body.value.label) ?? sessionName,
       intervalMs: normalizeDashboardAutomationMonitorIntervalMs(body.value.intervalMs),
@@ -1307,6 +1318,26 @@ export async function createDashboardAutomationMonitorResponse(
   }
 
   try {
+    if (action === "duplicate") {
+      const definition = manager.duplicateMonitor(monitorId);
+      const monitor = manager.readSnapshot().monitors.find((candidate) => (
+        candidate.id === definition.id
+      ));
+      return jsonResponse({
+        schemaVersion: 1,
+        command: "dashboard automation monitor",
+        generatedAt,
+        source: "dashboard",
+        plannedMutation: true,
+        executesSystemMutation: false,
+        mutatesSession: false,
+        result: "duplicated",
+        monitorId: definition.id,
+        monitor,
+        automation: manager.readSnapshot()
+      });
+    }
+
     if (action === "set-enabled") {
       if (typeof body.value.enabled !== "boolean") {
         return createDashboardAutomationMonitorErrorResponse({
@@ -1377,9 +1408,10 @@ export async function createDashboardAutomationMonitorResponse(
 
 function normalizeDashboardAutomationMonitorAction(
   value: unknown
-): "upsert-tmux" | "run-now" | "set-enabled" | "delete" | undefined {
+): "upsert-tmux" | "run-now" | "duplicate" | "set-enabled" | "delete" | undefined {
   return value === "upsert-tmux"
     || value === "run-now"
+    || value === "duplicate"
     || value === "set-enabled"
     || value === "delete"
     ? value

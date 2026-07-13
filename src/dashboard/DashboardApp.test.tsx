@@ -1698,6 +1698,63 @@ describe("DashboardApp", () => {
     expect(within(tools).getByText("money-run-goal checked from Dashboard.")).toBeInTheDocument();
   });
 
+  it("duplicates an automation monitor as a paused independent definition", async () => {
+    let currentSnapshot = snapshot;
+    const existingMonitor = Array.isArray(snapshot.automation?.monitors)
+      ? snapshot.automation.monitors[0]
+      : undefined;
+    const runAutomationMonitorAction = vi.fn(async (request) => {
+      expect(request).toEqual({
+        action: "duplicate",
+        monitorId: "tmux-session:money-run-goal"
+      });
+      currentSnapshot = {
+        ...snapshot,
+        automation: {
+          ...snapshot.automation,
+          monitors: existingMonitor ? [
+            existingMonitor,
+            {
+              ...existingMonitor,
+              id: "tmux-session:money-run-goal:copy",
+              label: "money-run goal copy",
+              enabled: false,
+              status: "disabled",
+              checkCount: 0,
+              runs: []
+            }
+          ] : []
+        }
+      };
+      return {
+        schemaVersion: 1,
+        result: "duplicated",
+        monitorId: "tmux-session:money-run-goal:copy"
+      };
+    });
+
+    render(<DashboardApp
+      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload({
+        mode: "external-cua",
+        externalProviderLabel: "OpenAI CUA",
+        externalEndpoint: "https://cua.example.test/plan",
+        externalApiKeyConfigured: true
+      }))}
+      loadSnapshot={vi.fn(async () => currentSnapshot)}
+      runAutomationMonitorAction={runAutomationMonitorAction}
+    />);
+
+    const tools = await screen.findByRole("region", { name: "Agent tools" });
+    const monitors = within(tools).getByRole("list", { name: "Automation monitors" });
+    fireEvent.click(within(monitors).getByRole("button", {
+      name: "Duplicate automation monitor: money-run goal"
+    }));
+
+    await waitFor(() => expect(runAutomationMonitorAction).toHaveBeenCalledTimes(1));
+    expect(await within(tools).findByText("money-run goal copy")).toBeInTheDocument();
+    expect(within(tools).getByText("Automation monitor duplicated and paused")).toBeInTheDocument();
+  });
+
   it("edits, pauses, resumes, and deletes an automation monitor from the dashboard", async () => {
     let currentSnapshot = snapshot;
     const runAutomationMonitorAction = vi.fn(async (request) => {
@@ -1766,6 +1823,7 @@ describe("DashboardApp", () => {
     }));
 
     const form = within(tools).getByRole("form", { name: "Automation monitor settings" });
+    expect(within(form).getByLabelText("Automation tmux session")).toBeDisabled();
     expect(within(form).getByLabelText("Automation monitor label")).toHaveValue("money-run goal");
     expect(within(form).getByLabelText("Automation interval minutes")).toHaveValue(10);
     fireEvent.change(within(form).getByLabelText("Automation monitor label"), {
@@ -1778,6 +1836,7 @@ describe("DashboardApp", () => {
 
     await waitFor(() => expect(runAutomationMonitorAction).toHaveBeenNthCalledWith(1, {
       action: "upsert-tmux",
+      monitorId: "tmux-session:money-run-goal",
       sessionName: "money-run-goal",
       label: "goal observer",
       intervalMs: 900_000,

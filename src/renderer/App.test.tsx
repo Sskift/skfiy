@@ -511,6 +511,22 @@ beforeEach(() => {
       },
       monitors: []
     }),
+    duplicateAutomationMonitor: vi.fn<DesktopApi["duplicateAutomationMonitor"]>().mockResolvedValue({
+      schemaVersion: 1,
+      generatedAt: new Date(0).toISOString(),
+      activeCount: 0,
+      attentionCount: 0,
+      schedulerInactiveCount: 0,
+      scheduler: {
+        state: "inactive",
+        scope: "app-process",
+        owner: "skfiy",
+        activeTimerCount: 0,
+        mutatesSession: false,
+        reason: "Open skfiy to resume interval checks."
+      },
+      monitors: []
+    }),
     runAutomationMonitorNow: vi.fn<DesktopApi["runAutomationMonitorNow"]>().mockResolvedValue({
       schemaVersion: 1,
       generatedAt: new Date(0).toISOString(),
@@ -2946,6 +2962,7 @@ describe("App", () => {
     fireEvent.click(within(form).getByRole("button", { name: "Save monitor changes" }));
 
     await waitFor(() => expect(api.upsertTmuxMonitor).toHaveBeenNthCalledWith(2, {
+      monitorId: "tmux-session:money-run-goal",
       sessionName: "money-run-goal",
       label: "Goal observer edited",
       intervalMs: 600_000,
@@ -3026,6 +3043,25 @@ describe("App", () => {
       summary = "money-run-goal checked from the pet.";
       return readSnapshot();
     });
+    api.duplicateAutomationMonitor = vi.fn(async () => {
+      const current = readSnapshot();
+      const source = current.monitors[0];
+      return {
+        ...current,
+        monitors: source ? [
+          source,
+          {
+            ...source,
+            id: "tmux-session:money-run-goal:copy",
+            label: "money-run goal copy",
+            enabled: false,
+            status: "disabled" as const,
+            checkCount: 0,
+            runs: []
+          }
+        ] : []
+      };
+    });
     api.deleteAutomationMonitor = vi.fn(async () => {
       deleted = true;
       return readSnapshot();
@@ -3044,6 +3080,12 @@ describe("App", () => {
     expect(within(monitors).getByText("run completed · manual · 1 event")).toBeInTheDocument();
     expect(within(monitors).getByText("verification Bounded tmux observation passed.")).toBeInTheDocument();
     expect(within(monitors).getByText("next Wait for the next scheduled check.")).toBeInTheDocument();
+    fireEvent.click(within(monitors).getByRole("button", { name: "复制监控 money-run goal" }));
+    await waitFor(() => expect(api.duplicateAutomationMonitor).toHaveBeenCalledWith(
+      "tmux-session:money-run-goal"
+    ));
+    expect(await within(monitors).findByText("money-run goal copy")).toBeInTheDocument();
+    expect(within(monitors).getByText("监控定义已复制，副本保持暂停。")).toBeInTheDocument();
     fireEvent.click(within(monitors).getByRole("button", { name: "暂停监控 money-run goal" }));
 
     await waitFor(() => expect(api.setAutomationMonitorEnabled).toHaveBeenCalledWith(

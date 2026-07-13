@@ -42,6 +42,42 @@ describe("automation monitor CLI runner", () => {
     expect(stderr).toEqual([]);
   });
 
+  it("maps CLI duplicate onto a paused shared definition copy", async () => {
+    const stdout: string[] = [];
+    const execute = vi.fn(async () => ({
+      schemaVersion: 1 as const,
+      command: "automation monitor" as const,
+      generatedAt: "2026-07-13T11:00:00.000Z",
+      source: "cli" as const,
+      action: "duplicate" as const,
+      result: "duplicated" as const,
+      plannedMutation: true,
+      executesSystemMutation: false as const,
+      mutatesSession: false as const,
+      monitorId: "tmux-session:money-run-goal:copy",
+      automation: createEmptySnapshot()
+    }));
+
+    await expect(runAutomationMonitorCli({
+      invocation: createInvocation("duplicate"),
+      service: { execute },
+      stdout: { write: (chunk) => stdout.push(chunk) },
+      stderr: { write: vi.fn() }
+    })).resolves.toBe(0);
+
+    expect(execute).toHaveBeenCalledWith({
+      action: "duplicate",
+      monitorId: "tmux-session:money-run-goal"
+    }, "cli");
+    expect(JSON.parse(stdout.join(""))).toMatchObject({
+      action: "duplicate",
+      result: "duplicated",
+      monitorId: "tmux-session:money-run-goal:copy",
+      executesSystemMutation: false,
+      mutatesSession: false
+    });
+  });
+
   it("returns a typed CLI failure without leaking a stack", async () => {
     const stdout: string[] = [];
     const stderr: string[] = [];
@@ -96,7 +132,7 @@ describe("automation monitor CLI runner", () => {
 });
 
 function createInvocation(
-  subcommand: "pause" | "delete"
+  subcommand: "pause" | "duplicate" | "delete"
 ): Extract<CliCommandInvocation, { kind: "automation" }> {
   return {
     kind: "automation",

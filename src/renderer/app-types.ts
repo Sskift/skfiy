@@ -596,8 +596,9 @@ export interface DesktopApi {
   getTurnReplay: () => Promise<TurnReplay | null>;
   getAutomationMonitors: () => Promise<AutomationMonitorSnapshot>;
   upsertTmuxMonitor: (
-    input: { sessionName: string; label?: string; intervalMs: number; timeoutMs?: number; enabled?: boolean }
+    input: { monitorId?: string; sessionName: string; label?: string; intervalMs: number; timeoutMs?: number; enabled?: boolean }
   ) => Promise<AutomationMonitorSnapshot>;
+  duplicateAutomationMonitor: (id: string) => Promise<AutomationMonitorSnapshot>;
   runAutomationMonitorNow: (id: string) => Promise<AutomationMonitorSnapshot>;
   setAutomationMonitorEnabled: (id: string, enabled: boolean) => Promise<AutomationMonitorSnapshot>;
   deleteAutomationMonitor: (id: string) => Promise<AutomationMonitorSnapshot>;

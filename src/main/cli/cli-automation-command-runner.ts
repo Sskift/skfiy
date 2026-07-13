@@ -38,6 +38,7 @@ function readAutomationMonitorCommandRequest(
   if (invocation.subcommand === "upsert-tmux") {
     return {
       action: "upsert-tmux",
+      ...(invocation.options.monitorId ? { monitorId: invocation.options.monitorId } : {}),
       sessionName: invocation.options.sessionName ?? "",
       ...(invocation.options.label ? { label: invocation.options.label } : {}),
       intervalMs: invocation.options.intervalMs ?? 300_000,
@@ -49,6 +50,9 @@ function readAutomationMonitorCommandRequest(
   const monitorId = invocation.options.monitorId ?? "";
   if (invocation.subcommand === "run-now") {
     return { action: "run-now", monitorId };
+  }
+  if (invocation.subcommand === "duplicate") {
+    return { action: "duplicate", monitorId };
   }
   if (invocation.subcommand === "pause" || invocation.subcommand === "resume") {
     return {

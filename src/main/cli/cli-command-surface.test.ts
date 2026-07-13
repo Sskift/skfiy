@@ -104,6 +104,7 @@ describe("CLI command surface", () => {
       "automation list",
       "automation upsert-tmux",
       "automation run-now <monitor-id>",
+      "automation duplicate <monitor-id>",
       "automation pause <monitor-id>",
       "automation resume <monitor-id>",
       "automation delete <monitor-id>",

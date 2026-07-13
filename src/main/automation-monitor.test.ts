@@ -451,6 +451,93 @@ describe("automation monitor manager", () => {
     });
   });
 
+  it("duplicates a monitor as an independent paused definition and edits it by id", () => {
+    const io = createMemoryIo();
+    const manager = createAutomationMonitorManager({
+      now: () => "2026-06-25T10:05:00.000Z",
+      store: createAutomationMonitorStore({
+        filePath: "/state/automation-monitors.json",
+        io
+      }),
+      tmuxClient: {
+        observeSession: vi.fn()
+      }
+    });
+    const original = manager.upsertTmuxSessionMonitor({
+      sessionName: "money-run-goal",
+      label: "money-run goal",
+      intervalMs: 600_000,
+      timeoutMs: 30_000,
+      enabled: true
+    });
+
+    const firstCopy = manager.duplicateMonitor(original.id);
+    const secondCopy = manager.duplicateMonitor(original.id);
+
+    expect(firstCopy).toMatchObject({
+      id: "tmux-session:money-run-goal:copy",
+      sessionName: "money-run-goal",
+      label: "money-run goal copy",
+      intervalMs: 600_000,
+      timeoutMs: 30_000,
+      enabled: false
+    });
+    expect(secondCopy).toMatchObject({
+      id: "tmux-session:money-run-goal:copy-2",
+      label: "money-run goal copy 2",
+      enabled: false
+    });
+    expect(manager.readSnapshot()).toMatchObject({
+      activeCount: 1,
+      monitors: [
+        { id: original.id, enabled: true },
+        { id: firstCopy.id, enabled: false, status: "disabled", checkCount: 0, runs: [] },
+        { id: secondCopy.id, enabled: false, status: "disabled", checkCount: 0, runs: [] }
+      ]
+    });
+
+    manager.upsertTmuxSessionMonitor({
+      monitorId: firstCopy.id,
+      sessionName: "money-run-goal",
+      label: "weekday goal observer",
+      intervalMs: 900_000,
+      timeoutMs: 12_000,
+      enabled: true
+    });
+
+    expect(manager.readSnapshot().monitors).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: original.id,
+        label: "money-run goal",
+        intervalMs: 600_000
+      }),
+      expect.objectContaining({
+        id: firstCopy.id,
+        label: "weekday goal observer",
+        intervalMs: 900_000,
+        timeoutMs: 12_000,
+        enabled: true
+      })
+    ]));
+    expect(() => manager.upsertTmuxSessionMonitor({
+      monitorId: firstCopy.id,
+      sessionName: "another-session",
+      intervalMs: 900_000
+    })).toThrow("cannot change its tmux session target");
+    expect(JSON.parse(io.files["/state/automation-monitors.json"])).toMatchObject({
+      monitors: [
+        { id: original.id },
+        { id: firstCopy.id, label: "weekday goal observer" },
+        { id: secondCopy.id }
+      ],
+      runtimes: [
+        { id: original.id },
+        { id: firstCopy.id, checkCount: 0, runs: [] },
+        { id: secondCopy.id, checkCount: 0, runs: [] }
+      ]
+    });
+  });
+
   it("publishes a bounded read-only definition preview and fails a timed-out check", async () => {
     let timeoutCallback: (() => void) | undefined;
     const clearTimeout = vi.fn();

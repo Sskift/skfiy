@@ -149,12 +149,14 @@ const MAX_AUTOMATION_MONITOR_RUN_EVENTS = 20;
 
 export interface AutomationMonitorManager {
   upsertTmuxSessionMonitor: (input: {
+    monitorId?: string;
     sessionName: string;
     label?: string;
     intervalMs: number;
     timeoutMs?: number;
     enabled?: boolean;
   }) => AutomationMonitorDefinition;
+  duplicateMonitor: (id: string) => AutomationMonitorDefinition;
   setMonitorEnabled: (id: string, enabled: boolean) => AutomationMonitorRuntime;
   deleteMonitor: (id: string) => boolean;
   start: () => void;
@@ -480,8 +482,17 @@ export function createAutomationMonitorManager({
     upsertTmuxSessionMonitor(input) {
       const sessionName = normalizeMonitorSessionName(input.sessionName);
       const nowIso = now();
-      const id = createTmuxMonitorId(sessionName);
-      const previous = definitions.get(id);
+      const requestedId = input.monitorId?.trim();
+      const previous = requestedId
+        ? definitions.get(requestedId)
+        : definitions.get(createTmuxMonitorId(sessionName));
+      if (requestedId && !previous) {
+        throw new Error(`Unknown automation monitor: ${requestedId}`);
+      }
+      if (previous && previous.sessionName !== sessionName) {
+        throw new Error("An existing automation monitor cannot change its tmux session target.");
+      }
+      const id = previous?.id ?? createTmuxMonitorId(sessionName);
       const timeoutMs = normalizeMonitorTimeoutMs(input.timeoutMs ?? previous?.timeoutMs);
       const definition: AutomationMonitorDefinition = {
         id,
@@ -505,6 +516,27 @@ export function createAutomationMonitorManager({
       persist();
       unschedule(id);
       schedule(definition);
+      return definition;
+    },
+    duplicateMonitor(id) {
+      const source = definitions.get(id);
+      if (!source) {
+        throw new Error(`Unknown automation monitor: ${id}`);
+      }
+
+      const duplicateIdentity = createDuplicateMonitorIdentity(source, definitions);
+      const nowIso = now();
+      const definition: AutomationMonitorDefinition = {
+        ...source,
+        id: duplicateIdentity.id,
+        label: duplicateIdentity.label,
+        enabled: false,
+        createdAt: nowIso,
+        updatedAt: nowIso
+      };
+      definitions.set(definition.id, definition);
+      runtimes.set(definition.id, createInitialRuntime(definition));
+      persist();
       return definition;
     },
     setMonitorEnabled(id, enabled) {
@@ -1087,6 +1119,24 @@ function createTmuxAutomationMonitorPreview(
 
 function createTmuxMonitorId(sessionName: string): string {
   return `tmux-session:${sessionName}`;
+}
+
+function createDuplicateMonitorIdentity(
+  source: AutomationMonitorDefinition,
+  definitions: Map<string, AutomationMonitorDefinition>
+): { id: string; label: string } {
+  let copyNumber = 1;
+  while (true) {
+    const suffix = copyNumber === 1 ? ":copy" : `:copy-${copyNumber}`;
+    const id = `${source.id}${suffix}`;
+    if (!definitions.has(id)) {
+      return {
+        id,
+        label: `${source.label} copy${copyNumber === 1 ? "" : ` ${copyNumber}`}`
+      };
+    }
+    copyNumber += 1;
+  }
 }
 
 function createAutomationMonitorRunId(monitorId: string, sequence: number): string {

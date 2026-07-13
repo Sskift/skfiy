@@ -26,6 +26,7 @@ export type SkfiyMcpAutomationToolInput =
   | { action: "list" }
   | {
       action: "upsert-tmux";
+      monitorId?: string;
       sessionName: string;
       label?: string;
       intervalMs: number;
@@ -33,7 +34,7 @@ export type SkfiyMcpAutomationToolInput =
       enabled: boolean;
     }
   | {
-      action: "run-now" | "pause" | "resume" | "delete";
+      action: "run-now" | "duplicate" | "pause" | "resume" | "delete";
       monitorId: string;
     };
 
@@ -107,7 +108,7 @@ export function createSkfiyMcpToolDefinitions(): Array<Record<string, unknown>> 
     },
     {
       name: "skfiy.automation.control",
-      description: "Create, run, pause, resume, or delete a supported local automation without mutating the supervised session.",
+      description: "Create, duplicate, run, pause, resume, or delete a supported local automation without mutating the supervised session.",
       inputSchema: createAutomationControlInputSchema(),
       annotations: {
         readOnlyHint: false,
@@ -414,7 +415,7 @@ function createAutomationControlInputSchema(): Record<string, unknown> {
     properties: {
       action: {
         type: "string",
-        enum: ["upsert-tmux", "run-now", "pause", "resume", "delete"]
+        enum: ["upsert-tmux", "run-now", "duplicate", "pause", "resume", "delete"]
       },
       monitorId: {
         type: "string",
@@ -465,19 +466,21 @@ function normalizeAutomationControlInput(value: unknown):
   if (
     action !== "upsert-tmux"
     && action !== "run-now"
+    && action !== "duplicate"
     && action !== "pause"
     && action !== "resume"
     && action !== "delete"
   ) {
     return {
       ok: false,
-      message: "Automation control requires action upsert-tmux, run-now, pause, resume, or delete."
+      message: "Automation control requires action upsert-tmux, run-now, duplicate, pause, resume, or delete."
     };
   }
 
   if (action === "upsert-tmux") {
     if (!hasOnlyKeys(record, [
       "action",
+      "monitorId",
       "sessionName",
       "label",
       "intervalMs",
@@ -491,6 +494,11 @@ function normalizeAutomationControlInput(value: unknown):
         ok: false,
         message: "Automation upsert-tmux requires a valid tmux sessionName."
       };
+    }
+    if (record.monitorId !== undefined && (
+      typeof record.monitorId !== "string" || !isAutomationMonitorId(record.monitorId)
+    )) {
+      return { ok: false, message: "Automation monitorId must use a valid tmux-session:<name> id." };
     }
     if (
       record.label !== undefined
@@ -517,6 +525,7 @@ function normalizeAutomationControlInput(value: unknown):
       ok: true,
       input: {
         action,
+        ...(typeof record.monitorId === "string" ? { monitorId: record.monitorId } : {}),
         sessionName: record.sessionName,
         ...(typeof record.label === "string" ? { label: record.label } : {}),
         intervalMs,

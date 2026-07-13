@@ -143,7 +143,7 @@ describe("CLI command normalization", () => {
         }
       }
     });
-    for (const subcommand of ["run-now", "pause", "resume", "delete"] as const) {
+    for (const subcommand of ["run-now", "duplicate", "pause", "resume", "delete"] as const) {
       expect(normalizeCliCommand([
         "automation",
         subcommand,
@@ -159,6 +159,24 @@ describe("CLI command normalization", () => {
         }
       });
     }
+    expect(normalizeCliCommand([
+      "automation",
+      "upsert-tmux",
+      "--monitor-id",
+      "tmux-session:money-run-goal:copy",
+      "--session",
+      "money-run-goal",
+      "--disabled"
+    ])).toMatchObject({
+      ok: true,
+      invocation: {
+        options: {
+          monitorId: "tmux-session:money-run-goal:copy",
+          sessionName: "money-run-goal",
+          enabled: false
+        }
+      }
+    });
   });
 
   it("rejects unbounded or incomplete automation definitions", () => {

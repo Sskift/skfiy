@@ -23,12 +23,14 @@ export type AutomationMonitorCommandRequest =
   | { action: "list" }
   | {
       action: "upsert-tmux";
+      monitorId?: string;
       sessionName: string;
       label?: string;
       intervalMs: number;
       timeoutMs?: number;
       enabled?: boolean;
     }
+  | { action: "duplicate"; monitorId: string }
   | { action: "run-now"; monitorId: string }
   | { action: "set-enabled"; monitorId: string; enabled: boolean }
   | { action: "delete"; monitorId: string };
@@ -36,6 +38,7 @@ export type AutomationMonitorCommandRequest =
 export type AutomationMonitorCommandResultKind =
   | "listed"
   | "configured"
+  | "duplicated"
   | "checked"
   | "paused"
   | "resumed"
@@ -97,6 +100,7 @@ export function createAutomationMonitorCommandService({
 
       if (request.action === "upsert-tmux") {
         const definition = manager.upsertTmuxSessionMonitor({
+          monitorId: request.monitorId,
           sessionName: request.sessionName,
           label: request.label,
           intervalMs: request.intervalMs,
@@ -111,6 +115,20 @@ export function createAutomationMonitorCommandService({
           monitorId: definition.id,
           monitor: readMonitor(automation, definition.id),
           result: "configured",
+          source
+        });
+      }
+
+      if (request.action === "duplicate") {
+        const definition = manager.duplicateMonitor(request.monitorId);
+        const automation = manager.readSnapshot();
+        return createAutomationMonitorCommandResult({
+          action: request.action,
+          automation,
+          generatedAt: generatedAt(),
+          monitorId: definition.id,
+          monitor: readMonitor(automation, definition.id),
+          result: "duplicated",
           source
         });
       }

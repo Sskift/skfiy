@@ -53,6 +53,55 @@ describe("automation monitor command service", () => {
     });
 
     await expect(service.execute({
+      action: "duplicate",
+      monitorId: "tmux-session:money-run-goal"
+    }, "mcp")).resolves.toMatchObject({
+      source: "mcp",
+      action: "duplicate",
+      result: "duplicated",
+      monitorId: "tmux-session:money-run-goal:copy",
+      monitor: {
+        id: "tmux-session:money-run-goal:copy",
+        label: "money-run goal copy",
+        enabled: false,
+        checkCount: 0,
+        runs: []
+      },
+      automation: {
+        activeCount: 1,
+        monitors: [
+          { id: "tmux-session:money-run-goal" },
+          { id: "tmux-session:money-run-goal:copy" }
+        ]
+      }
+    });
+    await expect(service.execute({
+      action: "upsert-tmux",
+      monitorId: "tmux-session:money-run-goal:copy",
+      sessionName: "money-run-goal",
+      label: "weekday goal observer",
+      intervalMs: 900_000,
+      timeoutMs: 20_000,
+      enabled: false
+    }, "cli")).resolves.toMatchObject({
+      result: "configured",
+      monitorId: "tmux-session:money-run-goal:copy",
+      monitor: {
+        id: "tmux-session:money-run-goal:copy",
+        label: "weekday goal observer",
+        intervalMs: 900_000,
+        enabled: false
+      }
+    });
+    await expect(service.execute({
+      action: "delete",
+      monitorId: "tmux-session:money-run-goal:copy"
+    }, "mcp")).resolves.toMatchObject({
+      result: "deleted",
+      automation: { monitors: [{ id: "tmux-session:money-run-goal" }] }
+    });
+
+    await expect(service.execute({
       action: "set-enabled",
       monitorId: "tmux-session:money-run-goal",
       enabled: false

@@ -527,6 +527,9 @@ function readAutomationMonitorNotice(result: DashboardAutomationMonitorActionRes
   if (result === "configured") {
     return "Automation monitor configured";
   }
+  if (result === "duplicated") {
+    return "Automation monitor duplicated and paused";
+  }
   if (result === "paused") {
     return "Automation monitor paused";
   }
@@ -3554,6 +3557,7 @@ function AutomationMonitorsCard({
     setInputError(null);
     void onRunAutomationMonitorAction({
       action: "upsert-tmux",
+      ...(editingMonitor ? { monitorId: editingMonitor.id } : {}),
       sessionName: trimmedSessionName,
       label: label.trim() || trimmedSessionName,
       intervalMs,
@@ -3606,6 +3610,7 @@ function AutomationMonitorsCard({
                 id="automation-monitor-session"
                 aria-label="Automation tmux session"
                 autoComplete="off"
+                disabled={isSaving || Boolean(editingId)}
                 onChange={(event) => setSessionName(event.target.value)}
                 placeholder="money-run-goal"
                 spellCheck={false}
@@ -3727,6 +3732,18 @@ function AutomationMonitorsCard({
                   >
                     <RefreshCw size={15} aria-hidden="true" />
                     Run
+                  </button>
+                  <button
+                    aria-label={`Duplicate automation monitor: ${monitor.label}`}
+                    className="skfiy-dashboard-button button"
+                    disabled={isSaving}
+                    onClick={() => void onRunAutomationMonitorAction({
+                      action: "duplicate",
+                      monitorId: monitor.id
+                    })}
+                    type="button"
+                  >
+                    Duplicate
                   </button>
                   <button
                     aria-label={`${monitor.enabled ? "Pause" : "Resume"} automation monitor: ${monitor.label}`}

@@ -115,6 +115,7 @@ export const fallbackDesktopApi: DesktopApi = {
   getTurnReplay: async () => null,
   getAutomationMonitors: async () => DEFAULT_AUTOMATION_MONITOR_SNAPSHOT,
   upsertTmuxMonitor: async () => DEFAULT_AUTOMATION_MONITOR_SNAPSHOT,
+  duplicateAutomationMonitor: async () => DEFAULT_AUTOMATION_MONITOR_SNAPSHOT,
   runAutomationMonitorNow: async () => DEFAULT_AUTOMATION_MONITOR_SNAPSHOT,
   setAutomationMonitorEnabled: async () => DEFAULT_AUTOMATION_MONITOR_SNAPSHOT,
   deleteAutomationMonitor: async () => DEFAULT_AUTOMATION_MONITOR_SNAPSHOT,

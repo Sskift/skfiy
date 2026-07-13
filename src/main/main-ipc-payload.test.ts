@@ -171,12 +171,14 @@ describe("main IPC payload helpers", () => {
 
   it("normalizes tmux monitor requests", () => {
     expect(readTmuxMonitorInput({
+      monitorId: "tmux-session:money-run:copy",
       sessionName: "money-run",
       label: "Money run",
       intervalMs: 60_000,
       timeoutMs: 12_000,
       enabled: false
     })).toEqual({
+      monitorId: "tmux-session:money-run:copy",
       sessionName: "money-run",
       label: "Money run",
       intervalMs: 60_000,
@@ -196,6 +198,9 @@ describe("main IPC payload helpers", () => {
   it("accepts only bounded tmux automation monitor identifiers", () => {
     expect(readAutomationMonitorId(" tmux-session:money-run ")).toBe(
       "tmux-session:money-run"
+    );
+    expect(readAutomationMonitorId("tmux-session:money-run:copy-2")).toBe(
+      "tmux-session:money-run:copy-2"
     );
     expect(readAutomationMonitorId("money-run")).toBeUndefined();
     expect(readAutomationMonitorId("tmux-session:money run")).toBeUndefined();

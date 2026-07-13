@@ -847,8 +847,9 @@ interface DesktopApi {
   getTurnReplay: () => Promise<TurnReplay | null>;
   getAutomationMonitors: () => Promise<AutomationMonitorSnapshot>;
   upsertTmuxMonitor: (
-    input: { sessionName: string; label?: string; intervalMs: number; timeoutMs?: number; enabled?: boolean }
+    input: { monitorId?: string; sessionName: string; label?: string; intervalMs: number; timeoutMs?: number; enabled?: boolean }
   ) => Promise<AutomationMonitorSnapshot>;
+  duplicateAutomationMonitor: (id: string) => Promise<AutomationMonitorSnapshot>;
   runAutomationMonitorNow: (id: string) => Promise<AutomationMonitorSnapshot>;
   setAutomationMonitorEnabled: (id: string, enabled: boolean) => Promise<AutomationMonitorSnapshot>;
   deleteAutomationMonitor: (id: string) => Promise<AutomationMonitorSnapshot>;
@@ -1380,6 +1381,7 @@ const api: DesktopApi = {
   },
   async upsertTmuxMonitor(input) {
     const payload = await ipcRenderer.invoke("skfiy:upsert-tmux-monitor", {
+      monitorId: typeof input.monitorId === "string" ? input.monitorId : undefined,
       sessionName: typeof input.sessionName === "string" ? input.sessionName : "",
       label: typeof input.label === "string" ? input.label : undefined,
       intervalMs: typeof input.intervalMs === "number" && Number.isFinite(input.intervalMs)
@@ -1390,6 +1392,15 @@ const api: DesktopApi = {
         : undefined,
       enabled: typeof input.enabled === "boolean" ? input.enabled : undefined
     });
+    return isAutomationMonitorSnapshot(payload)
+      ? payload
+      : createDefaultAutomationMonitorSnapshot();
+  },
+  async duplicateAutomationMonitor(id) {
+    const payload = await ipcRenderer.invoke(
+      "skfiy:duplicate-automation-monitor",
+      typeof id === "string" ? id : ""
+    );
     return isAutomationMonitorSnapshot(payload)
       ? payload
       : createDefaultAutomationMonitorSnapshot();

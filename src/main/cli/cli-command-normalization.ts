@@ -45,6 +45,7 @@ export type AutomationSubcommand =
   | "list"
   | "upsert-tmux"
   | "run-now"
+  | "duplicate"
   | "pause"
   | "resume"
   | "delete";
@@ -544,6 +545,13 @@ export function normalizeCliCommand(
           "Automation timeout must be an integer between 1000ms and 300000ms."
         );
       }
+      const monitorId = readOptionValue(argv, "--monitor-id");
+      if (monitorId !== undefined && !isAutomationMonitorId(monitorId)) {
+        return error(
+          "invalid-automation-monitor-id",
+          "Automation --monitor-id must use a tmux-session:<name> monitor id."
+        );
+      }
 
       return ok({
         kind: "automation",
@@ -551,6 +559,7 @@ export function normalizeCliCommand(
         subcommand,
         json: argv.includes("--json"),
         options: {
+          ...(monitorId ? { monitorId } : {}),
           sessionName,
           ...(label !== undefined ? { label } : {}),
           intervalMs,
@@ -705,6 +714,7 @@ function isAutomationSubcommand(value: string | undefined): value is AutomationS
   return value === "list"
     || value === "upsert-tmux"
     || value === "run-now"
+    || value === "duplicate"
     || value === "pause"
     || value === "resume"
     || value === "delete";

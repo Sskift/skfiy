@@ -2971,8 +2971,24 @@ ipcMain.handle("skfiy:get-automation-monitors", () => {
 });
 
 ipcMain.handle("skfiy:upsert-tmux-monitor", async (_event, input: unknown) => {
+  const monitorId = input && typeof input === "object" && !Array.isArray(input)
+    ? (input as Record<string, unknown>).monitorId
+    : undefined;
+  if (monitorId !== undefined && !readAutomationMonitorId(monitorId)) {
+    throw new Error("Automation monitor id is invalid.");
+  }
   const definition = automationMonitorManager.upsertTmuxSessionMonitor(readTmuxMonitorInput(input));
   await automationMonitorManager.runMonitorNow(definition.id);
+  return automationMonitorManager.readSnapshot();
+});
+
+ipcMain.handle("skfiy:duplicate-automation-monitor", (_event, id: unknown) => {
+  const monitorId = readAutomationMonitorId(id);
+  if (!monitorId) {
+    throw new Error("Automation monitor id is invalid.");
+  }
+
+  automationMonitorManager.duplicateMonitor(monitorId);
   return automationMonitorManager.readSnapshot();
 });
 
