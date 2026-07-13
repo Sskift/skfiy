@@ -6,7 +6,7 @@ import {
   readString
 } from "./cli-record-utils.js";
 import { sanitizeDashboardUrlForOutput } from "./cli-output-sanitize.js";
-import { STALE_DASHBOARD_BUILD_MISMATCH_CODE } from "./dashboard-runtime-identity.js";
+import { STALE_DASHBOARD_BUILD_MISMATCH_CODE } from "./dashboard/dashboard-runtime-identity.js";
 
 export const MONEY_RUN_SESSION_NAME = "money-run";
 

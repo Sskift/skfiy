@@ -1,14 +1,14 @@
 import { spawn } from "node:child_process";
-import { createDashboardDescriptor } from "./dashboard-status.js";
+import { createDashboardDescriptor } from "./dashboard/dashboard-status.js";
 import {
   startDashboardServer,
   type DashboardServer
-} from "./dashboard-server.js";
+} from "./dashboard/dashboard-server.js";
 import {
   createDashboardServerState,
   writeDashboardServerState
-} from "./dashboard-server-state.js";
-import { createDashboardBuildIdentity } from "./dashboard-runtime-identity.js";
+} from "./dashboard/dashboard-server-state.js";
+import { createDashboardBuildIdentity } from "./dashboard/dashboard-runtime-identity.js";
 import {
   createDashboardDescriptorUrl,
   createDashboardFetchSummary,

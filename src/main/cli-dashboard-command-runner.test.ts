@@ -8,7 +8,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { createDashboardServerStatePath } from "./dashboard-server-state";
+import { createDashboardServerStatePath } from "./dashboard/dashboard-server-state";
 import { runSkfiyCli } from "./cli-command-runner";
 
 function createTempRoot(): string {

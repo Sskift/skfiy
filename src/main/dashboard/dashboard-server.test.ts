@@ -16,8 +16,8 @@ import {
   type DashboardChromeControlRunnerInput
 } from "./dashboard-server";
 import type { DashboardSnapshot } from "./dashboard-data";
-import { createRuntimeSnapshotStatePath } from "./runtime-snapshot";
-import { createTmuxSupervisionReport } from "./computer-use/tmux-supervisor";
+import { createRuntimeSnapshotStatePath } from "../runtime-snapshot";
+import { createTmuxSupervisionReport } from "../computer-use/tmux-supervisor";
 import { createDashboardBuildIdentity } from "./dashboard-runtime-identity";
 
 function readUrl(url: string): Promise<{

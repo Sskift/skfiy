@@ -1,4 +1,4 @@
-import { readDashboardServerState } from "./dashboard-server-state.js";
+import { readDashboardServerState } from "./dashboard/dashboard-server-state.js";
 import {
   createDashboardApiUrl,
   createDashboardDescriptorUrl
@@ -15,7 +15,7 @@ import {
   compareDashboardRuntimeIdentity,
   createDashboardBuildIdentity,
   normalizeDashboardBuildIdentity
-} from "./dashboard-runtime-identity.js";
+} from "./dashboard/dashboard-runtime-identity.js";
 
 const DEFAULT_DASHBOARD_URL = "http://127.0.0.1:8787/";
 

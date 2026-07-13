@@ -41,13 +41,13 @@ import {
   writeChromeHostPolicyState,
   type ChromeHostPolicyAction,
   type ChromeHostPolicyResetIo
-} from "./chrome-host-policy.js";
-import { DASHBOARD_RUNTIME_SNAPSHOT_STALE_SECONDS } from "../shared/dashboard-runtime.js";
+} from "../chrome-host-policy.js";
+import { DASHBOARD_RUNTIME_SNAPSHOT_STALE_SECONDS } from "../../shared/dashboard-runtime.js";
 import {
   createRuntimeSnapshotStatePath,
   RUNTIME_SNAPSHOT_SCHEMA_VERSION
-} from "./runtime-snapshot.js";
-import { readRecord } from "./record-utils.js";
+} from "../runtime-snapshot.js";
+import { readRecord } from "../record-utils.js";
 import {
   createDashboardBuildIdentity
 } from "./dashboard-runtime-identity.js";
@@ -57,39 +57,39 @@ import {
   type AssistantAgentExecutableResolver,
   type AssistantAgentProviderState,
   type AssistantAgentSettings
-} from "./assistant-agent.js";
+} from "../assistant-agent.js";
 import {
   createPersonalMemoryStore,
   createSkfiyApplicationSupportPath,
   type PersonalMemoryIo,
   type PersonalMemoryTarget
-} from "./personal-memory.js";
+} from "../personal-memory.js";
 import {
   createPendingPersonalMemoryStore
-} from "./personal-memory-pending.js";
+} from "../personal-memory-pending.js";
 import {
   createPersonalSkillSettingsStore,
   isPersonalSkillId,
   type PersonalSkillSettingsIo
-} from "./personal-skills.js";
+} from "../personal-skills.js";
 import {
   createPlannerProviderSettingsStore,
   readInitialPlannerProviderSettings,
   summarizePlannerProviderSettings,
   type PlannerProviderSettings,
   type PlannerProviderSettingsUpdate
-} from "./planner-provider-settings.js";
-import { createChromeExtensionWakeUrl } from "./chrome-extension-reloader.js";
+} from "../planner-provider-settings.js";
+import { createChromeExtensionWakeUrl } from "../chrome-extension-reloader.js";
 import {
   createAutomationMonitorManager,
   createAutomationMonitorStatePath,
   createAutomationMonitorStore,
   type AutomationMonitorStoreIo
-} from "./automation-monitor.js";
+} from "../automation-monitor.js";
 import {
   createTmuxSupervisionClient,
   type TmuxSupervisionClient
-} from "./tmux-supervision-client.js";
+} from "../tmux-supervision-client.js";
 
 export interface DashboardHttpRequest {
   method?: string;

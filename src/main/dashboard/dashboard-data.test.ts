@@ -9,15 +9,15 @@ import {
   createRuntimeTurnMarkerStatePath,
   RUNTIME_SNAPSHOT_SCHEMA_VERSION,
   RUNTIME_TURN_MARKER_SCHEMA_VERSION
-} from "./runtime-snapshot";
-import { createAutomationMonitorStatePath } from "./automation-monitor";
-import { readInitialAssistantAgentSettings } from "./assistant-agent";
+} from "../runtime-snapshot";
+import { createAutomationMonitorStatePath } from "../automation-monitor";
+import { readInitialAssistantAgentSettings } from "../assistant-agent";
 import {
   createAssistantAgentSettingsFingerprint,
   createAssistantAgentSettingsStorePath
-} from "./assistant-agent-settings";
-import { createFirstRunReadinessProgressStatePath } from "./first-run-readiness-progress";
-import { createSkfiyApplicationSupportPath } from "./personal-memory";
+} from "../assistant-agent-settings";
+import { createFirstRunReadinessProgressStatePath } from "../first-run-readiness-progress";
+import { createSkfiyApplicationSupportPath } from "../personal-memory";
 
 function createPageControlStatus({
   extension

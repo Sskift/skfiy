@@ -27,8 +27,8 @@ import {
 import {
   createDashboardServerState,
   createDashboardServerStatePath
-} from "./dashboard-server-state";
-import { createDashboardBuildIdentity } from "./dashboard-runtime-identity";
+} from "./dashboard/dashboard-server-state";
+import { createDashboardBuildIdentity } from "./dashboard/dashboard-runtime-identity";
 import type { ChromeExtensionReloadInput } from "./chrome-extension-reloader";
 import type {
   ChromeExtensionPageControlInput,

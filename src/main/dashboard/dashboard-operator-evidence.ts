@@ -1,10 +1,10 @@
 import type { DashboardSnapshot } from "./dashboard-data.js";
 import type { DashboardDescriptor } from "./dashboard-status.js";
-import { readRecord } from "./record-utils.js";
+import { readRecord } from "../record-utils.js";
 import {
   readExplicitRouteOutcome,
   readRouteOutcome
-} from "../shared/route-outcome.js";
+} from "../../shared/route-outcome.js";
 
 export interface DashboardOperatorEvidenceInput {
   descriptor: DashboardDescriptor;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { createDashboardSnapshot } from "./dashboard-data";
-import { createDashboardDescriptor } from "./dashboard-status";
+import { createDashboardSnapshot } from "./dashboard/dashboard-data";
+import { createDashboardDescriptor } from "./dashboard/dashboard-status";
 import { withStatusReadiness } from "./cli-status-capabilities";
 
 describe("first-run readiness surface parity", () => {

@@ -8,72 +8,72 @@ import {
   parseTmuxPaneList,
   type TmuxPaneSummary,
   type TmuxSupervisionReport
-} from "./computer-use/tmux-supervisor.js";
+} from "../computer-use/tmux-supervisor.js";
 import {
   CHROME_EXTENSION_CONNECTION_TTL_SECONDS,
   CHROME_NATIVE_HOST_NAME,
   createChromeExtensionConnectionStatePath
-} from "./chrome-native-host.js";
+} from "../chrome-native-host.js";
 import {
   createChromeHostPolicyStatePath,
   createDefaultChromeHostPolicy,
   normalizeChromeHostPolicy,
   type ChromeHostPolicy,
   type ChromeHostPolicyState
-} from "./chrome-host-policy.js";
+} from "../chrome-host-policy.js";
 import {
   createRuntimeSnapshotFromReplay,
   createRuntimeSnapshotStatePath,
   createRuntimeTurnMarkerStatePath,
   RUNTIME_SNAPSHOT_SCHEMA_VERSION,
   RUNTIME_TURN_MARKER_SCHEMA_VERSION
-} from "./runtime-snapshot.js";
-import { readRecord } from "./record-utils.js";
+} from "../runtime-snapshot.js";
+import { readRecord } from "../record-utils.js";
 import {
   readInitialAssistantAgentSettings,
   type AssistantAgentProviderId,
   type AssistantAgentSettings
-} from "./assistant-agent.js";
+} from "../assistant-agent.js";
 import {
   createAssistantAgentSettingsStore,
   type AssistantAgentSettingsStoreIo
-} from "./assistant-agent-settings.js";
+} from "../assistant-agent-settings.js";
 import {
   createSkfiyApplicationSupportPath,
   readPersonalMemorySnapshot
-} from "./personal-memory.js";
+} from "../personal-memory.js";
 import {
   readPersonalMemoryJournalEntries,
   type PersonalMemoryJournalEntry
-} from "./personal-memory-journal.js";
+} from "../personal-memory-journal.js";
 import {
   readPendingPersonalMemoryWrites,
   type PendingPersonalMemoryWrite
-} from "./personal-memory-pending.js";
+} from "../personal-memory-pending.js";
 import {
   createPersonalSkillCards,
   readPersonalSkillSettings
-} from "./personal-skills.js";
-import { createWorkingProfile } from "./working-profile.js";
+} from "../personal-skills.js";
+import { createWorkingProfile } from "../working-profile.js";
 import {
   readSessionMemoryRecords,
   searchSessionMemory,
   type SessionMemoryRecord
-} from "./session-memory.js";
+} from "../session-memory.js";
 import {
   createBrowserPageContextFromConnection,
   normalizeBrowserPageContext
-} from "./browser-page-context.js";
-import { decidePlannerProviderRuntime } from "./planner-provider-runtime.js";
+} from "../browser-page-context.js";
+import { decidePlannerProviderRuntime } from "../planner-provider-runtime.js";
 import {
   readInitialPlannerProviderSettings,
   summarizePlannerProviderSettings,
   type PlannerProviderSettings
-} from "./planner-provider-settings.js";
+} from "../planner-provider-settings.js";
 import {
   createAutomationMonitorSnapshotFromStoreSnapshot,
   createAutomationMonitorStatePath
-} from "./automation-monitor.js";
+} from "../automation-monitor.js";
 import {
   compareDashboardRuntimeIdentity,
   createDashboardBuildIdentity,
@@ -82,17 +82,17 @@ import {
 import {
   readRouteOutcome,
   type RouteOutcome
-} from "../shared/route-outcome.js";
+} from "../../shared/route-outcome.js";
 import {
   createFirstRunPersistedStatusEvidence,
   createFirstRunReadinessFromStatus
-} from "./first-run-readiness-status.js";
+} from "../first-run-readiness-status.js";
 import {
   createEmptyFirstRunReadinessProgress,
   createFirstRunReadinessProgressStore,
   type FirstRunReadinessProgressIo
-} from "./first-run-readiness-progress.js";
-import type { FirstRunReadinessSnapshot } from "../shared/first-run-readiness.js";
+} from "../first-run-readiness-progress.js";
+import type { FirstRunReadinessSnapshot } from "../../shared/first-run-readiness.js";
 
 const STALE_SMOKE_EVIDENCE_SECONDS = 86_400;
 const RECENT_RUNTIME_TURN_MARKER_SECONDS = 300;

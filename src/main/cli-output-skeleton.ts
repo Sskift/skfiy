@@ -1,4 +1,4 @@
-import { createDashboardDescriptor } from "./dashboard-status.js";
+import { createDashboardDescriptor } from "./dashboard/dashboard-status.js";
 import { CHROME_EXTENSION_RELOAD_PRODUCT_PATH } from "./chrome-extension-reloader.js";
 import {
   createChromeExtensionStatusWithPageCapabilities

@@ -50,7 +50,7 @@ describe("task status boundary contract", () => {
 
   it("keeps waiting and verifying running in the standalone Dashboard fallback", () => {
     const dashboardServer = readFileSync(
-      path.join(process.cwd(), "src/main/dashboard-server.ts"),
+      path.join(process.cwd(), "src/main/dashboard/dashboard-server.ts"),
       "utf8"
     );
     const fallbackRunningSet = "[\\\"planned\\\", \\\"waiting\\\", \\\"observing\\\", \\\"executing\\\", \\\"verifying\\\", \\\"running\\\"]";
@@ -160,7 +160,7 @@ describe("task status boundary contract", () => {
       rendererViewModel: readFileSync(path.join(process.cwd(), "src/renderer/app-view-model.ts"), "utf8"),
       dashboardModel: readFileSync(path.join(process.cwd(), "src/dashboard/model.ts"), "utf8"),
       runtimeSnapshot: readFileSync(path.join(process.cwd(), "src/main/runtime-snapshot.ts"), "utf8"),
-      operatorEvidence: readFileSync(path.join(process.cwd(), "src/main/dashboard-operator-evidence.ts"), "utf8"),
+      operatorEvidence: readFileSync(path.join(process.cwd(), "src/main/dashboard/dashboard-operator-evidence.ts"), "utf8"),
       cliStatusEvidence: readFileSync(path.join(process.cwd(), "src/main/cli-status-evidence.ts"), "utf8")
     };
 
@@ -199,7 +199,7 @@ describe("task status boundary contract", () => {
 
   it("keeps evidence summary route outcome state mapping aligned with the canonical outcome set", () => {
     const evidenceSummary = readFileSync(
-      path.join(process.cwd(), "src/main/dashboard-evidence-summary.ts"),
+      path.join(process.cwd(), "src/main/dashboard/dashboard-evidence-summary.ts"),
       "utf8"
     );
     const mappedKinds = new Set(
