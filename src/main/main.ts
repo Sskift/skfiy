@@ -42,17 +42,17 @@ import {
 import {
   createPersonalMemoryStore,
   createSkfiyApplicationSupportPath
-} from "./personal-memory.js";
-import { createPersonalMemoryJournalStore } from "./personal-memory-journal.js";
-import { createPendingPersonalMemoryStore } from "./personal-memory-pending.js";
-import { createPersonalSkillSettingsStore } from "./personal-skills.js";
+} from "./memory/personal-memory.js";
+import { createPersonalMemoryJournalStore } from "./memory/personal-memory-journal.js";
+import { createPendingPersonalMemoryStore } from "./memory/personal-memory-pending.js";
+import { createPersonalSkillSettingsStore } from "./memory/personal-skills.js";
 import {
   recordCompletedAssistantTurnForPersonalization
-} from "./personalization-learning-loop.js";
+} from "./memory/personalization-learning-loop.js";
 import {
   createSessionMemoryStore,
   searchSessionMemory
-} from "./session-memory.js";
+} from "./memory/session-memory.js";
 import {
   createConversationSessionStore,
   type ConversationTurnReference

@@ -3,7 +3,7 @@ import type {
   TmuxSupervisionReport,
   TmuxSupervisionStatus
 } from "./computer-use/tmux-supervisor.js";
-import { createSkfiyApplicationSupportPath } from "./personal-memory.js";
+import { createSkfiyApplicationSupportPath } from "./memory/personal-memory.js";
 import type { TmuxSupervisionClient } from "./tmux-supervision-client.js";
 
 export type AutomationMonitorKind = "tmux-session";

@@ -6,7 +6,7 @@ import {
   searchSessionMemory,
   type SessionMemoryIo
 } from "./session-memory";
-import { createConversationSessionStorePath } from "./conversation-session-store";
+import { createConversationSessionStorePath } from "../conversation-session-store";
 
 describe("session memory", () => {
   it("persists compact assistant turns to a local jsonl index", () => {

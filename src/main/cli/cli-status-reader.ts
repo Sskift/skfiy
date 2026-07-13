@@ -33,7 +33,7 @@ import {
   createFirstRunReadinessProgressStore
 } from "../first-run-readiness-progress.js";
 import { createFirstRunPersistedStatusEvidence } from "../first-run-readiness-status.js";
-import { createSkfiyApplicationSupportPath } from "../personal-memory.js";
+import { createSkfiyApplicationSupportPath } from "../memory/personal-memory.js";
 
 export type CliStatusCommandRunner = (
   command: string,

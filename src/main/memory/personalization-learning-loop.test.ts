@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AssistantAgentTurnResult } from "./assistant-agent";
+import type { AssistantAgentTurnResult } from "../assistant-agent";
 import {
   createPersonalMemoryStore,
   type PersonalMemoryIo

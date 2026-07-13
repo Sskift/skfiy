@@ -41,25 +41,25 @@ import {
 import {
   createSkfiyApplicationSupportPath,
   readPersonalMemorySnapshot
-} from "../personal-memory.js";
+} from "../memory/personal-memory.js";
 import {
   readPersonalMemoryJournalEntries,
   type PersonalMemoryJournalEntry
-} from "../personal-memory-journal.js";
+} from "../memory/personal-memory-journal.js";
 import {
   readPendingPersonalMemoryWrites,
   type PendingPersonalMemoryWrite
-} from "../personal-memory-pending.js";
+} from "../memory/personal-memory-pending.js";
 import {
   createPersonalSkillCards,
   readPersonalSkillSettings
-} from "../personal-skills.js";
-import { createWorkingProfile } from "../working-profile.js";
+} from "../memory/personal-skills.js";
+import { createWorkingProfile } from "../memory/working-profile.js";
 import {
   readSessionMemoryRecords,
   searchSessionMemory,
   type SessionMemoryRecord
-} from "../session-memory.js";
+} from "../memory/session-memory.js";
 import {
   createBrowserPageContextFromConnection,
   normalizeBrowserPageContext

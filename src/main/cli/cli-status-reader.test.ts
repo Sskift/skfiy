@@ -17,7 +17,7 @@ import {
 } from "../assistant-agent-settings";
 import { readInitialAssistantAgentSettings } from "../assistant-agent";
 import { createFirstRunReadinessProgressStore } from "../first-run-readiness-progress";
-import { createSkfiyApplicationSupportPath } from "../personal-memory";
+import { createSkfiyApplicationSupportPath } from "../memory/personal-memory";
 
 describe("CLI status reader", () => {
   it("reports helper-missing status with safe fallback sections", async () => {

@@ -17,7 +17,7 @@ import {
   createAssistantAgentSettingsStorePath
 } from "../assistant-agent-settings";
 import { createFirstRunReadinessProgressStatePath } from "../first-run-readiness-progress";
-import { createSkfiyApplicationSupportPath } from "../personal-memory";
+import { createSkfiyApplicationSupportPath } from "../memory/personal-memory";
 
 function createPageControlStatus({
   extension

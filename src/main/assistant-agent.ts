@@ -11,21 +11,21 @@ import {
 import {
   createPersonalMemoryPromptBlock,
   type PersonalMemorySnapshot
-} from "./personal-memory.js";
+} from "./memory/personal-memory.js";
 import {
   createPersonalSkillCards,
   createPersonalSkillsPromptBlock,
   type PersonalSkillSettings
-} from "./personal-skills.js";
+} from "./memory/personal-skills.js";
 import {
   createSessionMemoryPromptBlock,
   type SessionMemoryRecord
-} from "./session-memory.js";
+} from "./memory/session-memory.js";
 import { selectCommandRoute, type CommandRoute, type ExecutableCommandRoute } from "./task-routing.js";
 import {
   createWorkingProfile,
   createWorkingProfilePromptBlock
-} from "./working-profile.js";
+} from "./memory/working-profile.js";
 
 export type AssistantAgentMode = "codex" | "claude-code" | "hermes";
 export type AssistantAgentProviderId = AssistantAgentMode;

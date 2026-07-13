@@ -63,15 +63,15 @@ import {
   createSkfiyApplicationSupportPath,
   type PersonalMemoryIo,
   type PersonalMemoryTarget
-} from "../personal-memory.js";
+} from "../memory/personal-memory.js";
 import {
   createPendingPersonalMemoryStore
-} from "../personal-memory-pending.js";
+} from "../memory/personal-memory-pending.js";
 import {
   createPersonalSkillSettingsStore,
   isPersonalSkillId,
   type PersonalSkillSettingsIo
-} from "../personal-skills.js";
+} from "../memory/personal-skills.js";
 import {
   createPlannerProviderSettingsStore,
   readInitialPlannerProviderSettings,

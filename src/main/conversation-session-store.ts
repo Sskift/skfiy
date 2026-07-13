@@ -15,7 +15,7 @@ import {
   type ConversationSession,
   type ConversationTurn
 } from "../shared/conversation-history.js";
-import type { SessionMemoryRecord } from "./session-memory.js";
+import type { SessionMemoryRecord } from "./memory/session-memory.js";
 
 const MAX_TITLE_LENGTH = 120;
 const MAX_MESSAGE_LENGTH = 20_000;
