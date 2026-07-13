@@ -623,6 +623,7 @@ describe("dashboard loopback HTTP response helper", () => {
           timeoutMs: 45_000,
           maxAttempts: 2,
           retryBackoffMs: 4_000,
+          localStateTrigger: "app-resume",
           enabled: true
         })
       });
@@ -665,9 +666,10 @@ describe("dashboard loopback HTTP response helper", () => {
               timeoutMs: 45_000,
               maxAttempts: 2,
               retryBackoffMs: 4_000,
+              localStateTrigger: "app-resume",
               preview: {
                 adapter: "tmux-supervision",
-                triggerModes: ["manual", "scheduled"],
+                triggerModes: ["manual", "scheduled", "local-state"],
                 target: {
                   kind: "tmux-session",
                   sessionName: "money-run-goal"
@@ -678,6 +680,7 @@ describe("dashboard loopback HTTP response helper", () => {
                 timeoutMs: 45_000,
                 maxAttempts: 2,
                 retryBackoffMs: 4_000,
+                localStateTrigger: "app-resume",
                 mutatesSession: false
               },
               mutatesSession: false

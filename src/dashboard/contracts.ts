@@ -334,6 +334,7 @@ export type DashboardAutomationMonitorActionRequest =
     timeoutMs?: number;
     maxAttempts?: number;
     retryBackoffMs?: number;
+    localStateTrigger?: "app-resume" | null;
     enabled?: boolean;
   };
 

@@ -1292,6 +1292,9 @@ export async function createDashboardAutomationMonitorResponse(
       timeoutMs: normalizeDashboardAutomationMonitorTimeoutMs(body.value.timeoutMs),
       maxAttempts: normalizeDashboardAutomationMonitorMaxAttempts(body.value.maxAttempts),
       retryBackoffMs: normalizeDashboardAutomationMonitorRetryBackoffMs(body.value.retryBackoffMs),
+      localStateTrigger: normalizeDashboardAutomationMonitorLocalStateTrigger(
+        body.value.localStateTrigger
+      ),
       enabled: typeof body.value.enabled === "boolean" ? body.value.enabled : true
     });
     const monitor = await manager.runMonitorNow(definition.id);
@@ -1487,6 +1490,12 @@ function normalizeDashboardAutomationMonitorRetryBackoffMs(value: unknown): numb
   }
 
   return Math.min(300_000, Math.max(1_000, Math.round(value)));
+}
+
+function normalizeDashboardAutomationMonitorLocalStateTrigger(
+  value: unknown
+): "app-resume" | null {
+  return value === "app-resume" ? value : null;
 }
 
 function createDefaultDashboardAutomationMonitorIo(): AutomationMonitorStoreIo {

@@ -45,6 +45,7 @@ function readAutomationMonitorCommandRequest(
       timeoutMs: invocation.options.timeoutMs ?? 30_000,
       maxAttempts: invocation.options.maxAttempts ?? 1,
       retryBackoffMs: invocation.options.retryBackoffMs ?? 5_000,
+      localStateTrigger: invocation.options.localStateTrigger ?? null,
       enabled: invocation.options.enabled !== false
     };
   }

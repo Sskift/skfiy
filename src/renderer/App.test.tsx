@@ -2885,6 +2885,7 @@ describe("App", () => {
       timeoutMs?: number;
       maxAttempts?: number;
       retryBackoffMs?: number;
+      localStateTrigger?: "app-resume" | null;
       enabled?: boolean;
     } | undefined;
     const readSnapshot = () => ({
@@ -2910,10 +2911,15 @@ describe("App", () => {
         timeoutMs: definition.timeoutMs ?? 30_000,
         maxAttempts: definition.maxAttempts ?? 1,
         retryBackoffMs: definition.retryBackoffMs ?? 5_000,
+        ...(definition.localStateTrigger === "app-resume"
+          ? { localStateTrigger: "app-resume" as const }
+          : {}),
         sessionName: definition.sessionName,
         preview: {
           adapter: "tmux-supervision" as const,
-          triggerModes: ["manual", "scheduled"] as ["manual", "scheduled"],
+          triggerModes: definition.localStateTrigger === "app-resume"
+            ? ["manual", "scheduled", "local-state"] as ["manual", "scheduled", "local-state"]
+            : ["manual", "scheduled"] as ["manual", "scheduled"],
           target: { kind: "tmux-session" as const, sessionName: definition.sessionName },
           requiredPermissions: [] as [],
           readWriteBehavior: "read-only" as const,
@@ -2921,6 +2927,9 @@ describe("App", () => {
           timeoutMs: definition.timeoutMs ?? 30_000,
           maxAttempts: definition.maxAttempts ?? 1,
           retryBackoffMs: definition.retryBackoffMs ?? 5_000,
+          ...(definition.localStateTrigger === "app-resume"
+            ? { localStateTrigger: "app-resume" as const }
+            : {}),
           verification: "tmux session, window, pane, and bounded recent pane-output observation",
           mutatesSession: false as const
         },
@@ -2965,6 +2974,9 @@ describe("App", () => {
     fireEvent.change(within(form).getByLabelText("Automation retry backoff seconds"), {
       target: { value: "4" }
     });
+    fireEvent.click(within(form).getByRole("checkbox", {
+      name: "Run after Mac resumes from sleep"
+    }));
 
     expect(within(form).getByText("target tmux session money-run-goal")).toBeInTheDocument();
     expect(within(form).getByText("every 10m · timeout 12s")).toBeInTheDocument();
@@ -2978,6 +2990,7 @@ describe("App", () => {
       timeoutMs: 12_000,
       maxAttempts: 2,
       retryBackoffMs: 4_000,
+      localStateTrigger: "app-resume",
       enabled: false
     }));
     expect(await within(monitors).findByText("监控定义已保存，当前保持暂停。")).toBeInTheDocument();
@@ -2999,6 +3012,7 @@ describe("App", () => {
       timeoutMs: 12_000,
       maxAttempts: 2,
       retryBackoffMs: 4_000,
+      localStateTrigger: "app-resume",
       enabled: true
     }));
     expect(await within(monitors).findByText("监控定义已保存并启用。")).toBeInTheDocument();

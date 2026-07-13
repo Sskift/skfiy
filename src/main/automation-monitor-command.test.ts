@@ -20,7 +20,8 @@ describe("automation monitor command service", () => {
       intervalMs: 600_000,
       timeoutMs: 12_000,
       maxAttempts: 2,
-      retryBackoffMs: 4_000
+      retryBackoffMs: 4_000,
+      localStateTrigger: "app-resume"
     }, "cli")).resolves.toMatchObject({
       schemaVersion: 1,
       command: "automation monitor",
@@ -37,10 +38,12 @@ describe("automation monitor command service", () => {
         timeoutMs: 12_000,
         maxAttempts: 2,
         retryBackoffMs: 4_000,
+        localStateTrigger: "app-resume",
         preview: {
           readWriteBehavior: "read-only",
           maxAttempts: 2,
           retryBackoffMs: 4_000,
+          localStateTrigger: "app-resume",
           mutatesSession: false
         }
       }

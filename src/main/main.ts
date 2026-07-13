@@ -5,6 +5,7 @@ import {
   globalShortcut,
   ipcMain,
   Notification as ElectronNotification,
+  powerMonitor,
   screen,
   systemPreferences,
   type OpenDialogOptions
@@ -3100,6 +3101,9 @@ function readPetSkinIpcIdentifier(value: unknown): string {
 
 app.whenReady().then(async () => {
   automationMonitorManager.start();
+  powerMonitor.on("resume", () => {
+    void automationMonitorManager.handleLocalStateChange("app-resume");
+  });
   screen.on("display-added", rehomePetWindow);
   screen.on("display-removed", rehomePetWindow);
   screen.on("display-metrics-changed", rehomePetWindow);

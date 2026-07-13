@@ -306,6 +306,7 @@ describe("skfiy MCP server contract", () => {
           timeoutMs: 12_000,
           maxAttempts: 2,
           retryBackoffMs: 4_000,
+          localStateTrigger: "app-resume",
           enabled: false
         }
       }
@@ -330,6 +331,7 @@ describe("skfiy MCP server contract", () => {
         timeoutMs: 12_000,
         maxAttempts: 2,
         retryBackoffMs: 4_000,
+        localStateTrigger: "app-resume",
         enabled: false
       }
     ]);

@@ -16,7 +16,8 @@ export type AutomationMonitorStatus =
   | "scheduler_inactive";
 export type AutomationMonitorLastResult = TmuxSupervisionStatus | "error";
 export type AutomationSchedulerScope = "app-process";
-export type AutomationMonitorRunTrigger = "manual" | "scheduled";
+export type AutomationMonitorRunTrigger = "manual" | "scheduled" | "local-state";
+export type AutomationMonitorLocalStateTrigger = "app-resume";
 export type AutomationMonitorRunStatus =
   | "queued"
   | "running"
@@ -68,6 +69,7 @@ export interface AutomationMonitorDefinition {
   timeoutMs: number;
   maxAttempts?: number;
   retryBackoffMs?: number;
+  localStateTrigger?: AutomationMonitorLocalStateTrigger;
   sessionName: string;
   preview: AutomationMonitorDefinitionPreview;
   createdAt: string;
@@ -76,7 +78,7 @@ export interface AutomationMonitorDefinition {
 
 export interface AutomationMonitorDefinitionPreview {
   adapter: "tmux-supervision";
-  triggerModes: ["manual", "scheduled"];
+  triggerModes: ["manual", "scheduled"] | ["manual", "scheduled", "local-state"];
   target: {
     kind: "tmux-session";
     sessionName: string;
@@ -87,6 +89,7 @@ export interface AutomationMonitorDefinitionPreview {
   timeoutMs: number;
   maxAttempts?: number;
   retryBackoffMs?: number;
+  localStateTrigger?: AutomationMonitorLocalStateTrigger;
   verification: "tmux session, window, pane, and bounded recent pane-output observation";
   mutatesSession: false;
 }
@@ -161,6 +164,7 @@ export interface AutomationMonitorManager {
     timeoutMs?: number;
     maxAttempts?: number;
     retryBackoffMs?: number;
+    localStateTrigger?: AutomationMonitorLocalStateTrigger | null;
     enabled?: boolean;
   }) => AutomationMonitorDefinition;
   duplicateMonitor: (id: string) => AutomationMonitorDefinition;
@@ -173,6 +177,9 @@ export interface AutomationMonitorManager {
     id: string,
     trigger?: AutomationMonitorRunTrigger
   ) => Promise<AutomationMonitorRuntime>;
+  handleLocalStateChange: (
+    trigger: AutomationMonitorLocalStateTrigger
+  ) => Promise<AutomationMonitorRuntime[]>;
   readSnapshot: () => AutomationMonitorSnapshot;
 }
 
@@ -557,6 +564,9 @@ export function createAutomationMonitorManager({
       status,
       ...(status !== previous.status ? { lastChangedAt: now() } : {})
     };
+    if (!definition.localStateTrigger) {
+      delete runtime.localStateTrigger;
+    }
     runtimes.set(definition.id, runtime);
     persist();
     return runtime;
@@ -616,6 +626,9 @@ export function createAutomationMonitorManager({
       const retryBackoffMs = normalizeMonitorRetryBackoffMs(
         input.retryBackoffMs ?? previous?.retryBackoffMs
       );
+      const localStateTrigger = input.localStateTrigger === null
+        ? undefined
+        : normalizeMonitorLocalStateTrigger(input.localStateTrigger ?? previous?.localStateTrigger);
       const definition: AutomationMonitorDefinition = {
         id,
         kind: "tmux-session",
@@ -625,23 +638,29 @@ export function createAutomationMonitorManager({
         timeoutMs,
         maxAttempts,
         retryBackoffMs,
+        ...(localStateTrigger ? { localStateTrigger } : {}),
         sessionName,
         preview: createTmuxAutomationMonitorPreview(
           sessionName,
           timeoutMs,
           maxAttempts,
-          retryBackoffMs
+          retryBackoffMs,
+          localStateTrigger
         ),
         createdAt: previous?.createdAt ?? nowIso,
         updatedAt: nowIso
       };
 
       definitions.set(id, definition);
-      runtimes.set(id, {
+      const runtime: AutomationMonitorRuntime = {
         ...(runtimes.get(id) ?? createInitialRuntime(definition)),
         ...definition,
         ...(!definition.enabled ? { status: "disabled" as const, nextCheckAt: undefined } : {})
-      });
+      };
+      if (!definition.localStateTrigger) {
+        delete runtime.localStateTrigger;
+      }
+      runtimes.set(id, runtime);
       persist();
       unschedule(id);
       schedule(definition);
@@ -738,6 +757,14 @@ export function createAutomationMonitorManager({
       timers.clear();
     },
     runMonitorNow,
+    async handleLocalStateChange(trigger) {
+      const matching = Array.from(definitions.values()).filter((definition) => (
+        definition.enabled && definition.localStateTrigger === trigger
+      ));
+      return Promise.all(matching.map((definition) => (
+        runMonitorNow(definition.id, "local-state")
+      )));
+    },
     readSnapshot: readManagerSnapshot
   };
 }
@@ -1097,6 +1124,7 @@ function normalizeAutomationMonitorDefinition(value: unknown): AutomationMonitor
   const timeoutMs = normalizeMonitorTimeoutMs(record.timeoutMs);
   const maxAttempts = normalizeMonitorMaxAttempts(record.maxAttempts);
   const retryBackoffMs = normalizeMonitorRetryBackoffMs(record.retryBackoffMs);
+  const localStateTrigger = normalizeMonitorLocalStateTrigger(record.localStateTrigger);
   return {
     id: typeof record.id === "string" && record.id.trim()
       ? record.id.trim()
@@ -1108,12 +1136,14 @@ function normalizeAutomationMonitorDefinition(value: unknown): AutomationMonitor
     timeoutMs,
     maxAttempts,
     retryBackoffMs,
+    ...(localStateTrigger ? { localStateTrigger } : {}),
     sessionName,
     preview: createTmuxAutomationMonitorPreview(
       sessionName,
       timeoutMs,
       maxAttempts,
-      retryBackoffMs
+      retryBackoffMs,
+      localStateTrigger
     ),
     createdAt: typeof record.createdAt === "string" ? record.createdAt : nowIso,
     updatedAt: typeof record.updatedAt === "string" ? record.updatedAt : nowIso
@@ -1205,7 +1235,7 @@ function normalizeAutomationMonitorRun(
   return {
     id,
     monitorId: definition.id,
-    trigger: record.trigger === "scheduled" ? "scheduled" : "manual",
+    trigger: normalizeAutomationMonitorRunTrigger(record.trigger),
     status,
     startedAt,
     ...(typeof record.completedAt === "string" ? { completedAt: record.completedAt } : {}),
@@ -1257,6 +1287,10 @@ function normalizeAutomationMonitorRunStatus(
   )
     ? value
     : undefined;
+}
+
+function normalizeAutomationMonitorRunTrigger(value: unknown): AutomationMonitorRunTrigger {
+  return value === "scheduled" || value === "local-state" ? value : "manual";
 }
 
 function isActiveAutomationMonitorRun(run: AutomationMonitorRun): boolean {
@@ -1351,15 +1385,24 @@ function normalizeMonitorRetryBackoffMs(value: unknown): number {
   return Math.min(300_000, Math.max(1_000, retryBackoffMs));
 }
 
+function normalizeMonitorLocalStateTrigger(
+  value: unknown
+): AutomationMonitorLocalStateTrigger | undefined {
+  return value === "app-resume" ? value : undefined;
+}
+
 function createTmuxAutomationMonitorPreview(
   sessionName: string,
   timeoutMs: number,
   maxAttempts = 1,
-  retryBackoffMs = 5_000
+  retryBackoffMs = 5_000,
+  localStateTrigger?: AutomationMonitorLocalStateTrigger
 ): AutomationMonitorDefinitionPreview {
   return {
     adapter: "tmux-supervision",
-    triggerModes: ["manual", "scheduled"],
+    triggerModes: localStateTrigger
+      ? ["manual", "scheduled", "local-state"]
+      : ["manual", "scheduled"],
     target: {
       kind: "tmux-session",
       sessionName
@@ -1370,6 +1413,7 @@ function createTmuxAutomationMonitorPreview(
     timeoutMs,
     maxAttempts,
     retryBackoffMs,
+    ...(localStateTrigger ? { localStateTrigger } : {}),
     verification: "tmux session, window, pane, and bounded recent pane-output observation",
     mutatesSession: false
   };

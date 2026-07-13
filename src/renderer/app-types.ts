@@ -392,10 +392,11 @@ export interface AutomationMonitorRuntime {
   timeoutMs: number;
   maxAttempts?: number;
   retryBackoffMs?: number;
+  localStateTrigger?: "app-resume";
   sessionName: string;
   preview: {
     adapter: "tmux-supervision";
-    triggerModes: ["manual", "scheduled"];
+    triggerModes: ["manual", "scheduled"] | ["manual", "scheduled", "local-state"];
     target: { kind: "tmux-session"; sessionName: string };
     requiredPermissions: [];
     readWriteBehavior: "read-only";
@@ -403,6 +404,7 @@ export interface AutomationMonitorRuntime {
     timeoutMs: number;
     maxAttempts?: number;
     retryBackoffMs?: number;
+    localStateTrigger?: "app-resume";
     verification: string;
     mutatesSession: false;
   };
@@ -600,7 +602,7 @@ export interface DesktopApi {
   getTurnReplay: () => Promise<TurnReplay | null>;
   getAutomationMonitors: () => Promise<AutomationMonitorSnapshot>;
   upsertTmuxMonitor: (
-    input: { monitorId?: string; sessionName: string; label?: string; intervalMs: number; timeoutMs?: number; maxAttempts?: number; retryBackoffMs?: number; enabled?: boolean }
+    input: { monitorId?: string; sessionName: string; label?: string; intervalMs: number; timeoutMs?: number; maxAttempts?: number; retryBackoffMs?: number; localStateTrigger?: "app-resume" | null; enabled?: boolean }
   ) => Promise<AutomationMonitorSnapshot>;
   duplicateAutomationMonitor: (id: string) => Promise<AutomationMonitorSnapshot>;
   runAutomationMonitorNow: (id: string) => Promise<AutomationMonitorSnapshot>;

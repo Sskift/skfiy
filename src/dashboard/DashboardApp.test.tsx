@@ -1918,6 +1918,9 @@ describe("DashboardApp", () => {
     fireEvent.change(within(form).getByLabelText("Automation interval minutes"), {
       target: { value: "15" }
     });
+    fireEvent.click(within(form).getByRole("checkbox", {
+      name: "Run automation after Mac resumes from sleep"
+    }));
     fireEvent.click(within(form).getByRole("button", { name: "Save monitor" }));
 
     await waitFor(() => expect(runAutomationMonitorAction).toHaveBeenNthCalledWith(1, {
@@ -1929,6 +1932,7 @@ describe("DashboardApp", () => {
       timeoutMs: 30_000,
       maxAttempts: 1,
       retryBackoffMs: 5_000,
+      localStateTrigger: "app-resume",
       enabled: true
     }));
     monitors = within(tools).getByRole("list", { name: "Automation monitors" });
@@ -1983,6 +1987,7 @@ describe("DashboardApp", () => {
         timeoutMs: 30_000,
         maxAttempts: 1,
         retryBackoffMs: 5_000,
+        localStateTrigger: "app-resume",
         enabled: true
       });
       currentSnapshot = snapshot;
@@ -2009,6 +2014,9 @@ describe("DashboardApp", () => {
     fireEvent.change(within(form).getByLabelText("Automation tmux session"), {
       target: { value: "money-run-goal" }
     });
+    fireEvent.click(within(form).getByRole("checkbox", {
+      name: "Run automation after Mac resumes from sleep"
+    }));
     fireEvent.click(within(form).getByRole("button", { name: "Monitor tmux session" }));
 
     await waitFor(() => expect(runAutomationMonitorAction).toHaveBeenCalledTimes(1));

@@ -129,6 +129,7 @@ describe("CLI command normalization", () => {
       "2",
       "--retry-backoff-ms",
       "4000",
+      "--on-app-resume",
       "--disabled",
       "--json"
     ])).toEqual({
@@ -145,6 +146,7 @@ describe("CLI command normalization", () => {
           timeoutMs: 12_000,
           maxAttempts: 2,
           retryBackoffMs: 4_000,
+          localStateTrigger: "app-resume",
           enabled: false
         }
       }

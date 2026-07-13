@@ -182,6 +182,7 @@ export interface DashboardAutomationMonitorView {
   timeoutMs: number;
   maxAttempts: number;
   retryBackoffMs: number;
+  localStateTrigger?: "app-resume";
   status: string;
   detail: string;
   cadence: string;
@@ -846,6 +847,9 @@ export function readAutomationSummary(snapshot: DashboardSnapshot): DashboardAut
       timeoutMs: readNumber(monitor.timeoutMs) ?? 30_000,
       maxAttempts: readNumber(monitor.maxAttempts) ?? 1,
       retryBackoffMs: readNumber(monitor.retryBackoffMs) ?? 5_000,
+      ...(monitor.localStateTrigger === "app-resume"
+        ? { localStateTrigger: "app-resume" as const }
+        : {}),
       status,
       detail: readString(monitor.lastSummary)
         ?? readString(readRecord(readRecord(monitor.lastReport)?.recommendation)?.reason)

@@ -166,6 +166,7 @@ export type CliCommandInvocation =
         timeoutMs?: number;
         maxAttempts?: number;
         retryBackoffMs?: number;
+        localStateTrigger?: "app-resume" | null;
         enabled?: boolean;
         monitorId?: string;
       };
@@ -589,6 +590,7 @@ export function normalizeCliCommand(
           timeoutMs,
           maxAttempts,
           retryBackoffMs,
+          localStateTrigger: argv.includes("--on-app-resume") ? "app-resume" : null,
           enabled: !argv.includes("--disabled")
         }
       });

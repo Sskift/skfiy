@@ -3534,6 +3534,7 @@ function AutomationMonitorsCard({
   const [timeoutSeconds, setTimeoutSeconds] = useState("30");
   const [maxAttempts, setMaxAttempts] = useState("1");
   const [retryBackoffSeconds, setRetryBackoffSeconds] = useState("5");
+  const [runOnAppResume, setRunOnAppResume] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [inputError, setInputError] = useState<string | null>(null);
 
@@ -3579,6 +3580,7 @@ function AutomationMonitorsCard({
       timeoutMs,
       maxAttempts: parsedMaxAttempts,
       retryBackoffMs,
+      localStateTrigger: runOnAppResume ? "app-resume" : null,
       enabled: editingMonitor?.enabled ?? true
     }).then(() => setEditingId(null));
   };
@@ -3591,6 +3593,7 @@ function AutomationMonitorsCard({
     setTimeoutSeconds(String(monitor.timeoutMs / 1_000));
     setMaxAttempts(String(monitor.maxAttempts));
     setRetryBackoffSeconds(String(monitor.retryBackoffMs / 1_000));
+    setRunOnAppResume(monitor.localStateTrigger === "app-resume");
     setInputError(null);
   };
 
@@ -3705,6 +3708,16 @@ function AutomationMonitorsCard({
             </div>
           </div>
           <div className="skfiy-dashboard-control-actions">
+            <label className="skfiy-dashboard-checkbox-field">
+              <input
+                aria-label="Run automation after Mac resumes from sleep"
+                checked={runOnAppResume}
+                disabled={isSaving}
+                onChange={(event) => setRunOnAppResume(event.target.checked)}
+                type="checkbox"
+              />
+              <span>Run after Mac resumes from sleep</span>
+            </label>
             <button
               className="skfiy-dashboard-button button"
               disabled={isSaving}
@@ -3723,6 +3736,7 @@ function AutomationMonitorsCard({
           <span>No macOS permissions requested · approval not required</span>
           <span>timeout {timeoutSeconds || "?"}s · verifies session, windows, panes, and bounded recent output</span>
           <span>{maxAttempts || "?"} total attempt{maxAttempts === "1" ? "" : "s"} · retry backoff {retryBackoffSeconds || "?"}s</span>
+          <span>local-state trigger · {runOnAppResume ? "after Mac resumes from sleep" : "off"}</span>
         </div>
         {automation.monitors.length > 0 ? (
           <ul className="skfiy-dashboard-evidence-list" aria-label="Automation monitors">
@@ -3749,6 +3763,11 @@ function AutomationMonitorsCard({
                     {monitor.maxAttempts} total attempt{monitor.maxAttempts === 1 ? "" : "s"}
                     {" · "}
                     retry backoff {monitor.retryBackoffMs / 1_000}s
+                  </span>
+                  <span>
+                    local-state trigger · {monitor.localStateTrigger === "app-resume"
+                      ? "after Mac resumes from sleep"
+                      : "off"}
                   </span>
                   {monitor.latestRun ? (
                     <div className="skfiy-dashboard-automation-run">

@@ -33,6 +33,7 @@ export type SkfiyMcpAutomationToolInput =
       timeoutMs: number;
       maxAttempts: number;
       retryBackoffMs: number;
+      localStateTrigger: "app-resume" | null;
       enabled: boolean;
     }
   | {
@@ -452,6 +453,13 @@ function createAutomationControlInputSchema(): Record<string, unknown> {
         minimum: 1_000,
         maximum: 300_000
       },
+      localStateTrigger: {
+        anyOf: [
+          { type: "string", enum: ["app-resume"] },
+          { type: "null" }
+        ],
+        description: "Supported local state trigger. Null disables local-state triggering."
+      },
       enabled: {
         type: "boolean"
       }
@@ -501,6 +509,7 @@ function normalizeAutomationControlInput(value: unknown):
       "timeoutMs",
       "maxAttempts",
       "retryBackoffMs",
+      "localStateTrigger",
       "enabled"
     ])) {
       return { ok: false, message: "Automation upsert-tmux contains unsupported fields." };
@@ -542,6 +551,13 @@ function normalizeAutomationControlInput(value: unknown):
     if (retryBackoffMs === undefined) {
       return { ok: false, message: "Automation retryBackoffMs must be an integer from 1000 to 300000." };
     }
+    if (
+      record.localStateTrigger !== undefined
+      && record.localStateTrigger !== null
+      && record.localStateTrigger !== "app-resume"
+    ) {
+      return { ok: false, message: "Automation localStateTrigger must be app-resume or null." };
+    }
     if (record.enabled !== undefined && typeof record.enabled !== "boolean") {
       return { ok: false, message: "Automation enabled must be boolean when provided." };
     }
@@ -556,6 +572,7 @@ function normalizeAutomationControlInput(value: unknown):
         timeoutMs,
         maxAttempts,
         retryBackoffMs,
+        localStateTrigger: record.localStateTrigger === "app-resume" ? "app-resume" : null,
         enabled: record.enabled !== false
       }
     };

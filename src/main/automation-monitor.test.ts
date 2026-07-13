@@ -573,6 +573,65 @@ describe("automation monitor manager", () => {
     });
   });
 
+  it("runs only opted-in enabled monitors after the supported app-resume state change", async () => {
+    const observeSession = vi.fn(async (sessionName: string) => createTmuxSupervisionReport({
+      sessionName,
+      hasSession: true,
+      windowsOutput: "@4\t1\tzsh\t1\t1",
+      panesOutput: `${sessionName}\t@4\t1\tzsh\t%4\t0\t1\t0\tzsh\tworker`,
+      paneTails: { "%4": "Working" }
+    }));
+    const manager = createAutomationMonitorManager({
+      now: () => "2026-06-25T10:05:00.000Z",
+      store: createAutomationMonitorStore({
+        filePath: "/state/automation-monitors.json",
+        io: createMemoryIo()
+      }),
+      tmuxClient: { observeSession }
+    });
+    const optedIn = manager.upsertTmuxSessionMonitor({
+      sessionName: "money-run-goal",
+      intervalMs: 600_000,
+      localStateTrigger: "app-resume"
+    });
+    manager.upsertTmuxSessionMonitor({
+      sessionName: "manual-only",
+      intervalMs: 600_000
+    });
+    manager.upsertTmuxSessionMonitor({
+      sessionName: "paused-on-resume",
+      intervalMs: 600_000,
+      localStateTrigger: "app-resume",
+      enabled: false
+    });
+
+    await expect(manager.handleLocalStateChange("app-resume")).resolves.toHaveLength(1);
+    expect(observeSession).toHaveBeenCalledTimes(1);
+    expect(observeSession).toHaveBeenCalledWith("money-run-goal");
+    expect(manager.readSnapshot().monitors.find((monitor) => monitor.id === optedIn.id)).toMatchObject({
+      localStateTrigger: "app-resume",
+      preview: {
+        triggerModes: ["manual", "scheduled", "local-state"],
+        localStateTrigger: "app-resume"
+      },
+      runs: [{ trigger: "local-state", status: "completed" }]
+    });
+
+    manager.upsertTmuxSessionMonitor({
+      monitorId: optedIn.id,
+      sessionName: "money-run-goal",
+      intervalMs: 600_000,
+      localStateTrigger: null
+    });
+    await expect(manager.handleLocalStateChange("app-resume")).resolves.toEqual([]);
+    expect(observeSession).toHaveBeenCalledTimes(1);
+    expect(manager.readSnapshot().monitors.find((monitor) => monitor.id === optedIn.id)).toMatchObject({
+      preview: { triggerModes: ["manual", "scheduled"] }
+    });
+    expect(manager.readSnapshot().monitors.find((monitor) => monitor.id === optedIn.id))
+      .not.toHaveProperty("localStateTrigger");
+  });
+
   it("persists pause and resume while keeping paused monitors inert after restart", () => {
     const io = createMemoryIo();
     const cleared: unknown[] = [];

@@ -253,7 +253,7 @@ const COMMANDS: CliCommandDefinition[] = [
   },
   {
     path: "automation upsert-tmux",
-    summary: "Create or update one supported read-only tmux automation monitor with bounded retry controls.",
+    summary: "Create or update one supported read-only tmux automation monitor with bounded retry and app-resume trigger controls.",
     jsonOutput: true,
     plannedMutation: true,
     executesSystemMutation: false,

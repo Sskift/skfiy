@@ -30,6 +30,7 @@ export type AutomationMonitorCommandRequest =
       timeoutMs?: number;
       maxAttempts?: number;
       retryBackoffMs?: number;
+      localStateTrigger?: "app-resume" | null;
       enabled?: boolean;
     }
   | { action: "duplicate"; monitorId: string }
@@ -112,6 +113,7 @@ export function createAutomationMonitorCommandService({
           timeoutMs: request.timeoutMs,
           maxAttempts: request.maxAttempts,
           retryBackoffMs: request.retryBackoffMs,
+          localStateTrigger: request.localStateTrigger,
           enabled: request.enabled
         });
         const automation = manager.readSnapshot();

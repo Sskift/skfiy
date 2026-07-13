@@ -442,7 +442,8 @@ Status: foundations available through automation monitors and tmux supervision.
 
 Status: create, pre-enable safety preview, duplicate-as-paused, edit, run now,
 pause, resume, and delete are implemented in the Pet and Dashboard, with shared
-CLI and MCP lifecycle commands. Local-state triggers remain pending.
+CLI and MCP lifecycle commands. The supported app-resume local-state trigger is
+implemented without broadening permissions.
 
 Features:
 
@@ -465,7 +466,8 @@ Acceptance:
 Status: durable bounded run history, terminal-state recovery after app restart,
 timeout expiry, trigger de-duplication, explicit active-run stop from Pet,
 Dashboard, CLI, and MCP, run summaries, and bounded retry/backoff controls are
-implemented. Local-state triggers and compact notifications remain pending.
+implemented. The supported app-resume local-state trigger is implemented;
+compact notifications remain pending.
 
 Features:
 
@@ -681,8 +683,8 @@ Unless a product blocker changes priority, execute feature cuts in this order:
 8. **In progress:** Automation definition and monitor lifecycle controls in Pet
    and Dashboard. Create, pre-enable preview, edit, run now, pause, resume,
    duplicate-as-paused, delete, durable run history, CLI, and MCP are
-   implemented, including bounded retry and backoff controls; local-state
-   triggers and compact automation notifications remain.
+   implemented, including bounded retry/backoff controls and an app-resume
+   local-state trigger; compact automation notifications remain.
 9. Provider discovery and independent planner management polish.
 10. Adapter contract extraction after the first three adapters meet their
     end-to-end acceptance criteria.

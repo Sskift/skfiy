@@ -21,6 +21,7 @@ export interface TmuxMonitorInput {
   timeoutMs?: number;
   maxAttempts?: number;
   retryBackoffMs?: number;
+  localStateTrigger?: "app-resume" | null;
   enabled?: boolean;
 }
 
@@ -222,6 +223,11 @@ export function readTmuxMonitorInput(input: unknown): TmuxMonitorInput {
   const retryBackoffMs = typeof record.retryBackoffMs === "number" && Number.isFinite(record.retryBackoffMs)
     ? record.retryBackoffMs
     : undefined;
+  const localStateTrigger = record.localStateTrigger === "app-resume"
+    ? record.localStateTrigger
+    : record.localStateTrigger === null
+      ? null
+      : undefined;
   const enabled = typeof record.enabled === "boolean" ? record.enabled : undefined;
   const monitorId = readAutomationMonitorId(record.monitorId);
 
@@ -233,6 +239,7 @@ export function readTmuxMonitorInput(input: unknown): TmuxMonitorInput {
     ...(timeoutMs === undefined ? {} : { timeoutMs }),
     ...(maxAttempts === undefined ? {} : { maxAttempts }),
     ...(retryBackoffMs === undefined ? {} : { retryBackoffMs }),
+    ...(localStateTrigger === undefined ? {} : { localStateTrigger }),
     ...(enabled === undefined ? {} : { enabled })
   };
 }

@@ -800,6 +800,7 @@ export default function App() {
     timeoutMs?: number;
     maxAttempts?: number;
     retryBackoffMs?: number;
+    localStateTrigger?: "app-resume" | null;
     enabled?: boolean;
   }): Promise<boolean> {
     if (automationMonitorBusyId) {
@@ -2897,6 +2898,7 @@ function AutomationMonitorPanel({
     timeoutMs?: number;
     maxAttempts?: number;
     retryBackoffMs?: number;
+    localStateTrigger?: "app-resume" | null;
     enabled?: boolean;
   }) => Promise<boolean>;
   snapshot: AutomationMonitorSnapshot;
@@ -2907,6 +2909,7 @@ function AutomationMonitorPanel({
   const [timeoutSeconds, setTimeoutSeconds] = useState("30");
   const [maxAttempts, setMaxAttempts] = useState("1");
   const [retryBackoffSeconds, setRetryBackoffSeconds] = useState("5");
+  const [runOnAppResume, setRunOnAppResume] = useState(false);
   const [enableAfterSave, setEnableAfterSave] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [inputError, setInputError] = useState("");
@@ -2919,6 +2922,7 @@ function AutomationMonitorPanel({
     setTimeoutSeconds("30");
     setMaxAttempts("1");
     setRetryBackoffSeconds("5");
+    setRunOnAppResume(false);
     setEnableAfterSave(false);
     setEditingId(null);
     setInputError("");
@@ -2931,6 +2935,7 @@ function AutomationMonitorPanel({
     setTimeoutSeconds(String(monitor.timeoutMs / 1_000));
     setMaxAttempts(String(monitor.maxAttempts ?? 1));
     setRetryBackoffSeconds(String((monitor.retryBackoffMs ?? 5_000) / 1_000));
+    setRunOnAppResume(monitor.localStateTrigger === "app-resume");
     setEnableAfterSave(monitor.enabled);
     setEditingId(monitor.id);
     setInputError("");
@@ -2984,6 +2989,7 @@ function AutomationMonitorPanel({
       timeoutMs: Math.round(parsedTimeoutSeconds * 1_000),
       maxAttempts: parsedMaxAttempts,
       retryBackoffMs: Math.round(parsedRetryBackoffSeconds * 1_000),
+      localStateTrigger: runOnAppResume ? "app-resume" : null,
       enabled: enableAfterSave
     });
     if (saved) resetDefinitionForm();
@@ -3088,7 +3094,17 @@ function AutomationMonitorPanel({
           <span>no macOS permissions · approval not required</span>
           <span>every {intervalMinutes || "?"}m · timeout {timeoutSeconds || "?"}s</span>
           <span>{maxAttempts || "?"} total attempt{maxAttempts === "1" ? "" : "s"} · retry backoff {retryBackoffSeconds || "?"}s</span>
+          <span>local-state trigger · {runOnAppResume ? "after Mac resumes from sleep" : "off"}</span>
         </div>
+        <label className="automation-monitor-enable">
+          <input
+            checked={runOnAppResume}
+            disabled={Boolean(busyId)}
+            onChange={(event) => setRunOnAppResume(event.currentTarget.checked)}
+            type="checkbox"
+          />
+          <span>Run after Mac resumes from sleep</span>
+        </label>
         <label className="automation-monitor-enable">
           <input
             checked={enableAfterSave}
@@ -3127,6 +3143,7 @@ function AutomationMonitorPanel({
                   <span>
                     {monitor.preview.readWriteBehavior} · timeout {monitor.timeoutMs / 1_000}s · {monitor.maxAttempts ?? 1} total attempt{(monitor.maxAttempts ?? 1) === 1 ? "" : "s"} · retry backoff {(monitor.retryBackoffMs ?? 5_000) / 1_000}s
                   </span>
+                  <span>local-state trigger · {monitor.localStateTrigger === "app-resume" ? "after Mac resumes from sleep" : "off"}</span>
                   <p>{monitor.lastSummary ?? "等待首次只读检查。"}</p>
                   {latestRun ? (
                     <div className="automation-monitor-run">

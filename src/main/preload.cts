@@ -735,10 +735,11 @@ interface AutomationMonitorRuntime {
   timeoutMs: number;
   maxAttempts?: number;
   retryBackoffMs?: number;
+  localStateTrigger?: "app-resume";
   sessionName: string;
   preview: {
     adapter: "tmux-supervision";
-    triggerModes: ["manual", "scheduled"];
+    triggerModes: ["manual", "scheduled"] | ["manual", "scheduled", "local-state"];
     target: { kind: "tmux-session"; sessionName: string };
     requiredPermissions: [];
     readWriteBehavior: "read-only";
@@ -746,6 +747,7 @@ interface AutomationMonitorRuntime {
     timeoutMs: number;
     maxAttempts?: number;
     retryBackoffMs?: number;
+    localStateTrigger?: "app-resume";
     verification: string;
     mutatesSession: false;
   };
@@ -851,7 +853,7 @@ interface DesktopApi {
   getTurnReplay: () => Promise<TurnReplay | null>;
   getAutomationMonitors: () => Promise<AutomationMonitorSnapshot>;
   upsertTmuxMonitor: (
-    input: { monitorId?: string; sessionName: string; label?: string; intervalMs: number; timeoutMs?: number; maxAttempts?: number; retryBackoffMs?: number; enabled?: boolean }
+    input: { monitorId?: string; sessionName: string; label?: string; intervalMs: number; timeoutMs?: number; maxAttempts?: number; retryBackoffMs?: number; localStateTrigger?: "app-resume" | null; enabled?: boolean }
   ) => Promise<AutomationMonitorSnapshot>;
   duplicateAutomationMonitor: (id: string) => Promise<AutomationMonitorSnapshot>;
   runAutomationMonitorNow: (id: string) => Promise<AutomationMonitorSnapshot>;
@@ -1401,6 +1403,11 @@ const api: DesktopApi = {
       retryBackoffMs: typeof input.retryBackoffMs === "number" && Number.isFinite(input.retryBackoffMs)
         ? input.retryBackoffMs
         : undefined,
+      localStateTrigger: input.localStateTrigger === "app-resume"
+        ? input.localStateTrigger
+        : input.localStateTrigger === null
+          ? null
+          : undefined,
       enabled: typeof input.enabled === "boolean" ? input.enabled : undefined
     });
     return isAutomationMonitorSnapshot(payload)
@@ -3306,6 +3313,7 @@ function isAutomationMonitorRuntime(value: unknown): value is AutomationMonitorR
     && (monitor.retryBackoffMs === undefined || (
       typeof monitor.retryBackoffMs === "number" && Number.isFinite(monitor.retryBackoffMs)
     ))
+    && (monitor.localStateTrigger === undefined || monitor.localStateTrigger === "app-resume")
     && typeof monitor.sessionName === "string"
     && isAutomationMonitorDefinitionPreview(monitor.preview)
     && isAutomationMonitorStatus(monitor.status)
@@ -3438,9 +3446,16 @@ function isAutomationMonitorDefinitionPreview(
   const preview = value as Partial<AutomationMonitorRuntime["preview"]>;
   return preview.adapter === "tmux-supervision"
     && Array.isArray(preview.triggerModes)
-    && preview.triggerModes.length === 2
     && preview.triggerModes[0] === "manual"
     && preview.triggerModes[1] === "scheduled"
+    && (
+      (preview.triggerModes.length === 2 && preview.localStateTrigger === undefined)
+      || (
+        preview.triggerModes.length === 3
+        && preview.triggerModes[2] === "local-state"
+        && preview.localStateTrigger === "app-resume"
+      )
+    )
     && Boolean(preview.target)
     && preview.target?.kind === "tmux-session"
     && typeof preview.target.sessionName === "string"
