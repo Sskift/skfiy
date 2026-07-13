@@ -461,7 +461,15 @@ export async function readDefaultLocalOriginPetSkin(
       return null;
     }
 
-    const assetPath = await resolveSafeLocalPetSkinAsset(parsed, skinDir, io);
+    let assetPath: string | null;
+    try {
+      assetPath = await resolveSafeLocalPetSkinAsset(parsed, skinDir, io);
+    } catch (error) {
+      if (!(error instanceof PetSkinError) || error.code !== "unsupported-format") {
+        return null;
+      }
+      return readLegacyWebpPetSkinFallback(parsed, skinDir, io);
+    }
     if (!assetPath) return null;
 
     return {
@@ -476,6 +484,268 @@ export async function readDefaultLocalOriginPetSkin(
     };
   } catch {
     return null;
+  }
+}
+
+async function readLegacyWebpPetSkinFallback(
+  manifest: PetSkinManifest,
+  skinDir: string,
+  io: PetSkinIo
+): Promise<RendererSafePetSkinManifest | null> {
+  if (readPetSkinAssetExtension(manifest.asset) !== ".webp") return null;
+
+  try {
+    const assetPath = await resolveLegacyPetSkinAssetPath(manifest.asset, skinDir, io);
+    const assetStats = await io.stat(assetPath);
+    const assetBytes = await io.readBytes(assetPath);
+    const inspection = inspectLegacyAnimatedWebpContainer(assetBytes);
+    if (
+      !assetStats.isFile()
+      || assetStats.size !== assetBytes.length
+      || assetBytes.length === 0
+      || assetBytes.length > MAX_PET_SKIN_ASSET_BYTES
+      || !inspection
+      || inspection.width !== manifest.frameWidth
+      || inspection.height !== manifest.frameHeight
+    ) {
+      throw new PetSkinError("invalid-content", "Legacy WebP skin is not bounded.");
+    }
+
+    return {
+      ...manifest,
+      asset: pathToFileURL(assetPath).href,
+      rendering: {
+        mode: "animated-raster",
+        ambientMotion: false,
+        failureShake: manifest.rendering?.failureShake ?? false
+      },
+      origin: {
+        licenseSource: manifest.origin.licenseSource,
+        redistribution: "local-only",
+        importedAt: manifest.origin.importedAt
+      },
+      states: cloneStates(manifest.states)
+    };
+  } catch {
+    return readLegacyTransparentPngFallback(manifest, skinDir, io);
+  }
+}
+
+async function readLegacyTransparentPngFallback(
+  manifest: PetSkinManifest,
+  skinDir: string,
+  io: PetSkinIo
+): Promise<RendererSafePetSkinManifest | null> {
+  try {
+    const fallbackPath = path.join(skinDir, "origin-transparent.png");
+    const [resolvedSkinDir, resolvedFallbackPath] = await Promise.all([
+      io.realpath(skinDir),
+      io.realpath(fallbackPath)
+    ]);
+    if (!isPathInside(resolvedSkinDir, resolvedFallbackPath)) return null;
+
+    const inspection = await inspectPetSkinAsset(resolvedFallbackPath, { io });
+    return createRendererSafePetSkinManifest({
+      assetUrl: pathToFileURL(resolvedFallbackPath).href,
+      displayName: manifest.displayName,
+      importedAt: manifest.origin.importedAt,
+      inspection,
+      licenseSource: manifest.origin.licenseSource,
+      slug: manifest.slug
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function resolveLegacyPetSkinAssetPath(
+  asset: string,
+  skinDir: string,
+  io: PetSkinIo
+): Promise<string> {
+  const assetPath = /^[a-z][a-z0-9+.-]*:/i.test(asset)
+    ? fileURLToPath(new URL(asset))
+    : path.resolve(skinDir, asset);
+  const [resolvedSkinDir, resolvedAssetPath] = await Promise.all([
+    io.realpath(skinDir),
+    io.realpath(assetPath)
+  ]);
+  if (!isPathInside(resolvedSkinDir, resolvedAssetPath)) {
+    throw new PetSkinError("unsafe-directory", "Legacy pet skin asset is outside its skin directory.");
+  }
+  return resolvedAssetPath;
+}
+
+interface AnimatedWebpInspection {
+  frameCount: number;
+  height: number;
+  width: number;
+}
+
+function inspectLegacyAnimatedWebpContainer(bytes: Buffer): AnimatedWebpInspection | null {
+  if (
+    bytes.length < 30
+    || bytes.toString("ascii", 0, 4) !== "RIFF"
+    || bytes.readUInt32LE(4) + 8 !== bytes.length
+    || bytes.toString("ascii", 8, 12) !== "WEBP"
+  ) {
+    return null;
+  }
+
+  let offset = 12;
+  let canvas: { width: number; height: number } | null = null;
+  let frameCount = 0;
+  let decodedPixels = 0;
+  let sawAnimationHeader = false;
+  while (offset < bytes.length) {
+    const chunk = readWebpChunk(bytes, offset, bytes.length);
+    if (!chunk) return null;
+
+    if (chunk.type === "VP8X") {
+      if (canvas || chunk.size !== 10 || bytes[chunk.dataStart + 1] !== 0
+        || bytes[chunk.dataStart + 2] !== 0 || bytes[chunk.dataStart + 3] !== 0) {
+        return null;
+      }
+      const width = readUint24Le(bytes, chunk.dataStart + 4) + 1;
+      const height = readUint24Le(bytes, chunk.dataStart + 7) + 1;
+      if (
+        (bytes[chunk.dataStart] & 0x02) === 0
+        || !hasBoundedImageDimensions(width, height)
+      ) {
+        return null;
+      }
+      canvas = { width, height };
+    } else if (chunk.type === "ANIM") {
+      if (!canvas || sawAnimationHeader || chunk.size !== 6) return null;
+      sawAnimationHeader = true;
+    } else if (chunk.type === "ANMF") {
+      if (!canvas || !sawAnimationHeader || chunk.size < 29) return null;
+      const frame = readAnimatedWebpFrame(bytes, chunk.dataStart, chunk.dataEnd, canvas);
+      if (!frame) return null;
+      frameCount += 1;
+      decodedPixels += frame.width * frame.height;
+      if (
+        frameCount > MAX_PET_SKIN_ANIMATION_FRAMES
+        || decodedPixels > MAX_DECODED_PET_SKIN_PIXELS
+      ) {
+        return null;
+      }
+    }
+
+    offset = chunk.nextOffset;
+  }
+
+  return offset === bytes.length && canvas && sawAnimationHeader && frameCount > 0
+    ? { ...canvas, frameCount }
+    : null;
+}
+
+function readAnimatedWebpFrame(
+  bytes: Buffer,
+  start: number,
+  end: number,
+  canvas: { width: number; height: number }
+): { width: number; height: number } | null {
+  const x = readUint24Le(bytes, start) * 2;
+  const y = readUint24Le(bytes, start + 3) * 2;
+  const width = readUint24Le(bytes, start + 6) + 1;
+  const height = readUint24Le(bytes, start + 9) + 1;
+  const duration = readUint24Le(bytes, start + 12);
+  if (
+    !hasBoundedImageDimensions(width, height)
+    || duration === 0
+    || duration > MAX_PET_SKIN_FRAME_DURATION_MS
+    || (bytes[start + 15] & 0xfc) !== 0
+    || x + width > canvas.width
+    || y + height > canvas.height
+  ) {
+    return null;
+  }
+
+  let offset = start + 16;
+  let imageDimensions: { width: number; height: number } | null = null;
+  while (offset < end) {
+    const chunk = readWebpChunk(bytes, offset, end);
+    if (!chunk) return null;
+    if (chunk.type === "VP8L" || chunk.type === "VP8 ") {
+      if (imageDimensions) return null;
+      imageDimensions = readWebpFrameImageDimensions(bytes, chunk);
+      if (!imageDimensions) return null;
+    } else if (chunk.type !== "ALPH") {
+      return null;
+    }
+    offset = chunk.nextOffset;
+  }
+
+  return offset === end
+    && imageDimensions?.width === width
+    && imageDimensions.height === height
+    ? { width, height }
+    : null;
+}
+
+interface WebpChunk {
+  dataEnd: number;
+  dataStart: number;
+  nextOffset: number;
+  size: number;
+  type: string;
+}
+
+function readWebpChunk(bytes: Buffer, offset: number, boundary: number): WebpChunk | null {
+  if (offset + 8 > boundary) return null;
+  const size = bytes.readUInt32LE(offset + 4);
+  const dataStart = offset + 8;
+  const dataEnd = dataStart + size;
+  const nextOffset = dataEnd + (size % 2);
+  if (dataEnd < dataStart || nextOffset > boundary) return null;
+  return {
+    dataEnd,
+    dataStart,
+    nextOffset,
+    size,
+    type: bytes.toString("ascii", offset, offset + 4)
+  };
+}
+
+function readWebpFrameImageDimensions(
+  bytes: Buffer,
+  chunk: WebpChunk
+): { width: number; height: number } | null {
+  if (chunk.type === "VP8L") {
+    if (chunk.size < 5 || bytes[chunk.dataStart] !== 0x2f) return null;
+    const bits = bytes.readUInt32LE(chunk.dataStart + 1);
+    if ((bits >>> 29) !== 0) return null;
+    return {
+      width: (bits & 0x3fff) + 1,
+      height: ((bits >>> 14) & 0x3fff) + 1
+    };
+  }
+  if (
+    chunk.size < 10
+    || bytes[chunk.dataStart + 3] !== 0x9d
+    || bytes[chunk.dataStart + 4] !== 0x01
+    || bytes[chunk.dataStart + 5] !== 0x2a
+  ) {
+    return null;
+  }
+  return {
+    width: bytes.readUInt16LE(chunk.dataStart + 6) & 0x3fff,
+    height: bytes.readUInt16LE(chunk.dataStart + 8) & 0x3fff
+  };
+}
+
+function readUint24Le(bytes: Buffer, offset: number): number {
+  return bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16);
+}
+
+function readPetSkinAssetExtension(asset: string): string {
+  try {
+    return path.extname(/^[a-z][a-z0-9+.-]*:/i.test(asset)
+      ? fileURLToPath(new URL(asset))
+      : asset).toLowerCase();
+  } catch {
+    return "";
   }
 }
 
