@@ -38,28 +38,7 @@ import {
   createAssistantAgentSettingsStore,
   type AssistantAgentSettingsStoreIo
 } from "../assistant-agent-settings.js";
-import {
-  createSkfiyApplicationSupportPath,
-  readPersonalMemorySnapshot
-} from "../memory/personal-memory.js";
-import {
-  readPersonalMemoryJournalEntries,
-  type PersonalMemoryJournalEntry
-} from "../memory/personal-memory-journal.js";
-import {
-  readPendingPersonalMemoryWrites,
-  type PendingPersonalMemoryWrite
-} from "../memory/personal-memory-pending.js";
-import {
-  createPersonalSkillCards,
-  readPersonalSkillSettings
-} from "../memory/personal-skills.js";
-import { createWorkingProfile } from "../memory/working-profile.js";
-import {
-  readSessionMemoryRecords,
-  searchSessionMemory,
-  type SessionMemoryRecord
-} from "../memory/session-memory.js";
+import { createSkfiyApplicationSupportPath } from "../memory/personal-memory.js";
 import {
   createBrowserPageContextFromConnection,
   normalizeBrowserPageContext
@@ -93,6 +72,7 @@ import {
   type FirstRunReadinessProgressIo
 } from "../first-run-readiness-progress.js";
 import type { FirstRunReadinessSnapshot } from "../../shared/first-run-readiness.js";
+import { readDashboardPersonalMemory } from "./dashboard-personal-memory.js";
 
 const STALE_SMOKE_EVIDENCE_SECONDS = 86_400;
 const RECENT_RUNTIME_TURN_MARKER_SECONDS = 300;
@@ -504,7 +484,7 @@ export function createDashboardWorkspaceSnapshot({
     dogfoodRelease: readWorkspaceDogfoodRelease(rootDir, io),
     longHorizon: readWorkspaceLongHorizon(io),
     automation: readWorkspaceAutomationMonitors(io, snapshotGeneratedAt),
-    personalMemory: readWorkspacePersonalMemory(io),
+    personalMemory: readDashboardPersonalMemory(io),
     providerSettings: resolvedProviderSettings
   });
 
@@ -552,82 +532,6 @@ function readWorkspaceAutomationMonitors(
         : "Automation monitor state could not be read."
     };
   }
-}
-
-function readWorkspacePersonalMemory(io: DashboardWorkspaceIo): Record<string, unknown> | undefined {
-  const homeDir = io.homeDir?.();
-  if (!homeDir) {
-    return undefined;
-  }
-
-  const baseDir = createSkfiyApplicationSupportPath(homeDir);
-  const personalMemory = readPersonalMemorySnapshot({
-    baseDir,
-    io
-  });
-  const pendingMemoryWrites = readPendingPersonalMemoryWrites({
-    baseDir,
-    io
-  });
-  const memoryJournal = readPersonalMemoryJournalEntries({
-    baseDir,
-    io
-  });
-  const sessions = readSessionMemoryRecords({
-    baseDir,
-    io
-  });
-  const personalSkillSettings = readPersonalSkillSettings({
-    baseDir,
-    io
-  });
-  const personalSkills = createPersonalSkillCards({
-    memory: personalMemory,
-    sessions,
-    settings: personalSkillSettings
-  });
-  const workingProfile = createWorkingProfile({
-    memory: personalMemory,
-    sessions,
-    personalSkills
-  });
-  const latestSession = sessions.at(-1);
-  const recentSessions = createDashboardRecentSessionRecall({
-    memory: personalMemory,
-    personalSkills,
-    sessions,
-    workingProfile
-  });
-
-  return {
-    userEntryCount: personalMemory.userEntries.length,
-    agentEntryCount: personalMemory.agentEntries.length,
-    sessionCount: sessions.length,
-    ...(personalMemory.latestUpdatedAt ? { latestUpdatedAt: personalMemory.latestUpdatedAt } : {}),
-    ...(personalMemory.usage ? { usage: personalMemory.usage } : {}),
-    ...(personalSkillSettings.disabledSkillIds.length > 0
-      ? { mutedPersonalSkillIds: personalSkillSettings.disabledSkillIds }
-      : {}),
-    recentUserEntries: personalMemory.userEntries.slice(-5).map(sanitizeDashboardMemoryEntry),
-    recentAgentEntries: personalMemory.agentEntries.slice(-5).map(sanitizeDashboardMemoryEntry),
-    ...(pendingMemoryWrites.length > 0
-      ? {
-        pendingWriteCount: pendingMemoryWrites.length,
-        pendingWrites: pendingMemoryWrites.slice(-5).reverse().map(createDashboardPendingMemoryWriteSummary)
-      }
-      : {}),
-    ...(personalSkills.length > 0
-      ? { personalSkills: personalSkills.map(createDashboardPersonalSkillSummary) }
-      : {}),
-    ...(workingProfile ? { workingProfile: createDashboardWorkingProfileSummary(workingProfile) } : {}),
-    ...(memoryJournal.length > 0
-      ? { memoryJournal: memoryJournal.slice(-5).reverse().map(createDashboardMemoryJournalSummary) }
-      : {}),
-    ...(latestSession ? { latestSession: createDashboardSessionSummary(latestSession) } : {}),
-    ...(recentSessions.length > 0
-      ? { recentSessions: recentSessions.map(createDashboardSessionSummary) }
-      : {})
-  };
 }
 
 function readWorkspaceProviderSettings(
@@ -874,152 +778,6 @@ function summarizeAssistantBinaryPath(
 
 function shouldRedactAssistantBinaryPath(value: string): boolean {
   return /secret|token=|apikey|api_key|password/i.test(value);
-}
-
-function sanitizeDashboardMemoryEntry(value: string): string {
-  if (/secret|token=|apikey|api_key|password|bearer\s+|sk-[a-z0-9]/iu.test(value)) {
-    return "[redacted sensitive memory]";
-  }
-
-  return value;
-}
-
-function createDashboardSessionSummary(session: SessionMemoryRecord): Record<string, unknown> {
-  return {
-    turnId: sanitizeDashboardMemoryEntry(session.turnId),
-    createdAt: session.createdAt,
-    providerLabel: sanitizeDashboardMemoryEntry(session.providerLabel),
-    userInput: sanitizeDashboardMemoryEntry(session.userInput),
-    ...(session.recallReason
-      ? { recallBasis: sanitizeDashboardMemoryEntry(session.recallReason) }
-      : {}),
-    ...(session.browserContext?.title
-      ? { browserTitle: sanitizeDashboardMemoryEntry(session.browserContext.title) }
-      : {}),
-    ...(session.browserContext?.url
-      ? { browserUrl: sanitizeDashboardMemoryEntry(session.browserContext.url) }
-      : {})
-  };
-}
-
-function createDashboardRecentSessionRecall({
-  memory,
-  personalSkills,
-  sessions,
-  workingProfile
-}: {
-  memory: ReturnType<typeof readPersonalMemorySnapshot>;
-  personalSkills: ReturnType<typeof createPersonalSkillCards>;
-  sessions: SessionMemoryRecord[];
-  workingProfile: ReturnType<typeof createWorkingProfile>;
-}): SessionMemoryRecord[] {
-  const query = createDashboardSessionRecallQuery({
-    memory,
-    personalSkills,
-    workingProfile
-  });
-  const recalledSessions = query
-    ? searchSessionMemory(sessions, query, 3)
-    : [];
-  const selectedSessionIds = new Set(recalledSessions.map((session) => session.turnId));
-  const recentFallbackSessions = sessions
-    .slice(-3)
-    .reverse()
-    .filter((session) => !selectedSessionIds.has(session.turnId));
-
-  return [
-    ...recalledSessions,
-    ...recentFallbackSessions
-  ].slice(0, 3);
-}
-
-function createDashboardSessionRecallQuery({
-  memory,
-  personalSkills,
-  workingProfile
-}: {
-  memory: ReturnType<typeof readPersonalMemorySnapshot>;
-  personalSkills: ReturnType<typeof createPersonalSkillCards>;
-  workingProfile: ReturnType<typeof createWorkingProfile>;
-}): string {
-  const parts = [
-    ...memory.userEntries.slice(-5),
-    ...memory.agentEntries.slice(-5),
-    ...personalSkills.flatMap((skill) => [
-      skill.label,
-      skill.description,
-      skill.promptHint
-    ]),
-    ...(workingProfile
-      ? [
-        workingProfile.summary,
-        ...workingProfile.habits
-      ]
-      : [])
-  ];
-
-  return parts
-    .map((part) => sanitizeDashboardMemoryEntry(part).replace(/[-_/]+/gu, " "))
-    .filter((part) => part && part !== "[redacted sensitive memory]")
-    .join(" ");
-}
-
-function createDashboardPendingMemoryWriteSummary(write: PendingPersonalMemoryWrite): Record<string, unknown> {
-  return {
-    id: write.id,
-    createdAt: write.createdAt,
-    source: sanitizeDashboardMemoryEntry(write.source),
-    action: write.action,
-    target: write.target,
-    content: sanitizeDashboardMemoryEntry(write.content),
-    ...(write.previousContent
-      ? { previousContent: sanitizeDashboardMemoryEntry(write.previousContent) }
-      : {})
-  };
-}
-
-function createDashboardMemoryJournalSummary(entry: PersonalMemoryJournalEntry): Record<string, unknown> {
-  return {
-    id: entry.id,
-    createdAt: entry.createdAt,
-    source: sanitizeDashboardMemoryEntry(entry.source),
-    stage: entry.stage,
-    turnId: sanitizeDashboardMemoryEntry(entry.turnId),
-    providerLabel: sanitizeDashboardMemoryEntry(entry.providerLabel),
-    userInput: sanitizeDashboardMemoryEntry(entry.userInput),
-    action: entry.action,
-    target: entry.target,
-    content: sanitizeDashboardMemoryEntry(entry.content),
-    ...(entry.previousContent
-      ? { previousContent: sanitizeDashboardMemoryEntry(entry.previousContent) }
-      : {})
-  };
-}
-
-function createDashboardPersonalSkillSummary(card: ReturnType<typeof createPersonalSkillCards>[number]): Record<string, unknown> {
-  return {
-    id: card.id,
-    kind: card.kind,
-    label: sanitizeDashboardMemoryEntry(card.label),
-    description: sanitizeDashboardMemoryEntry(card.description),
-    promptHint: sanitizeDashboardMemoryEntry(card.promptHint),
-    evidenceCount: card.evidenceCount,
-    evidence: card.evidence.map(sanitizeDashboardMemoryEntry)
-  };
-}
-
-function createDashboardWorkingProfileSummary(profile: NonNullable<ReturnType<typeof createWorkingProfile>>): Record<string, unknown> {
-  return {
-    label: profile.label,
-    source: profile.source,
-    portability: profile.portability,
-    summary: sanitizeDashboardMemoryEntry(profile.summary),
-    habits: profile.habits.map(sanitizeDashboardMemoryEntry),
-    evidence: profile.evidence.map(sanitizeDashboardMemoryEntry),
-    memoryEntryCount: profile.memoryEntryCount,
-    sessionCount: profile.sessionCount,
-    skillCount: profile.skillCount
-  };
 }
 
 function readAssistantProviderLabel(mode: AssistantAgentSettings["mode"]): string {
