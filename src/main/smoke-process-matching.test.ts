@@ -424,6 +424,31 @@ describe("smoke process matching", () => {
     expect(source).not.toContain("quitSkfiy()");
   });
 
+  it("keeps packaged Ghostty app cleanup ownership-aware without bundle-wide quit", () => {
+    const source = readFileSync(
+      path.join(process.cwd(), "scripts", "smoke-ghostty-product.mjs"),
+      "utf8"
+    );
+    const cleanupStart = source.indexOf("async function performRunCleanup");
+    const cleanupEnd = source.indexOf("const signalCleanup", cleanupStart);
+    const cleanupSource = source.slice(cleanupStart, cleanupEnd);
+
+    expect(source).toContain("baselineSkfiyProcessLines = await readSkfiyProcesses()");
+    expect(source).toContain("skfiyAppCdpPortConflictProcessIds");
+    expect(source).toContain("freezeOwnedSkfiyProcesses");
+    expect(source).toContain("waitForOwnedSkfiyLaunch");
+    expect(source).toContain("filterSkfiyLaunchRootProcessLines");
+    expect(source).toContain("findProcessTreeLines");
+    expect(source).toContain("readParentedProcessLines(SKFIY_APP_PROCESS_PATTERN)");
+    expect(source).toContain("trackedProcessLines: ownedSkfiyProcessLines");
+    expect(source).toContain("skfiy-app-cleanup-failed");
+    expect(cleanupSource).toContain("await freezeSkfiyOwnership();");
+    expect(cleanupSource.indexOf("await freezeSkfiyOwnership();"))
+      .toBeLessThan(cleanupSource.indexOf("await cleanupSkfiyOwnership();"));
+    expect(source).not.toContain("tell application id");
+    expect(source).not.toContain("quitSkfiy()");
+  });
+
   it("keeps product smoke scripts off the broad dist/skfiy.app process pattern", () => {
     const productScripts = [
       "smoke-ui-product.mjs",

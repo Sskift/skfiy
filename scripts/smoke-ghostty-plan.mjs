@@ -329,7 +329,7 @@ Options:
   --timeout-ms <ms>     Wait time for the renderer CDP page. Default: ${defaults.timeoutMs}
   --settle-ms <ms>      Wait after command completion before reading evidence. Default: ${defaults.settleMs}
   --planner-mode <mode> Set planner mode before running: local-deterministic, external-cua, disabled.
-  --keep-existing       Do not quit an existing skfiy app before launch.
+  --keep-existing       Compatibility flag; existing skfiy apps are always preserved.
   --keep-open           Leave skfiy open after the smoke run.
   --allow-focus-steal   Allow this field smoke to focus Ghostty/skfiy and use active keyboard input.
   --require-passed      Exit non-zero unless the task or matrix reaches passed.

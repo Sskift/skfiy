@@ -38,6 +38,9 @@ import {
 import {
   createStartedProcessIdentityLines,
   filterSkfiyGhosttySessionProcessLines,
+  filterSkfiyLaunchRootProcessLines,
+  findNewProcessLines,
+  findProcessTreeLines,
   parseProcessIds,
   SKFIY_APP_PROCESS_PATTERN
 } from "./skfiy-process-matching.mjs";
@@ -45,7 +48,6 @@ import {
 const execFileAsync = promisify(execFile);
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(SCRIPT_DIR, "..");
-const BUNDLE_IDENTIFIER = "com.sskift.skfiy";
 
 async function main() {
   const defaults = createDefaultSmokeOptions(ROOT_DIR);
@@ -79,6 +81,13 @@ async function main() {
     appPolicySettings: undefined,
     replayRecords: [],
     screenshots: [],
+    skfiyAppCleanup: "not-run",
+    skfiyAppBaselineProcessIds: [],
+    skfiyAppCdpPortConflictProcessIds: [],
+    skfiyAppLaunchRootProcessIds: [],
+    skfiyAppOwnedProcessIds: [],
+    skfiyAppTargetedProcessIds: [],
+    skfiyAppOwnedProcessIdsAfterCleanup: [],
     skfiyGhosttyCleanup: "not-run",
     skfiyGhosttyOwnershipMarker: ghosttyOwnershipMarker,
     skfiyGhosttyBaselineProcessIds: [],
@@ -89,7 +98,11 @@ async function main() {
     result: "not-run"
   };
   let smokeLock;
-  let launchedSkfiy = false;
+  let baselineSkfiyProcessLines = [];
+  let ownedSkfiyLaunchRootProcessLines = [];
+  let ownedSkfiyProcessLines = [];
+  const targetedSkfiyProcessIds = new Set();
+  let skfiyBaselineCaptured = false;
   let baselineGhosttyProcessLines = [];
   let ownedGhosttyProcessLines = [];
   const provenGhosttyProcessIds = new Set();
@@ -162,6 +175,37 @@ async function main() {
     await ghosttyOwnershipFreezePromise;
   }
 
+  async function freezeSkfiyOwnership() {
+    const snapshot = await freezeOwnedSkfiyProcesses(
+      baselineSkfiyProcessLines,
+      ownedSkfiyProcessLines,
+      options.port
+    );
+    ownedSkfiyLaunchRootProcessLines = [
+      ...new Set([
+        ...ownedSkfiyLaunchRootProcessLines,
+        ...snapshot.launchRootProcessLines
+      ])
+    ];
+    ownedSkfiyProcessLines = snapshot.ownedProcessLines;
+    evidence.skfiyAppLaunchRootProcessIds = parseProcessIds(
+      ownedSkfiyLaunchRootProcessLines
+    );
+    evidence.skfiyAppOwnedProcessIds = parseProcessIds(ownedSkfiyProcessLines);
+    return snapshot;
+  }
+
+  async function cleanupSkfiyOwnership() {
+    const cleanup = await cleanupFrozenSkfiyProcesses(ownedSkfiyProcessLines);
+    cleanup.targetedProcessIds.forEach((pid) => targetedSkfiyProcessIds.add(pid));
+    evidence.skfiyAppOwnedProcessIds = parseProcessIds(ownedSkfiyProcessLines);
+    evidence.skfiyAppTargetedProcessIds = [...targetedSkfiyProcessIds];
+    evidence.skfiyAppOwnedProcessIdsAfterCleanup = parseProcessIds(
+      cleanup.remainingOwnedProcessLines
+    );
+    return cleanup;
+  }
+
   async function performRunCleanup({ forceCleanup = false } = {}) {
     if (cleanupPromise) {
       return cleanupPromise;
@@ -171,10 +215,36 @@ async function main() {
       try {
         await flushGhosttyOwnershipProof();
         if (forceCleanup || !options.keepOpen) {
-          if (launchedSkfiy) {
-            await quitSkfiy();
-            await sleep(700);
+          if (skfiyBaselineCaptured) {
+            try {
+              await freezeSkfiyOwnership();
+              const cleanup = await cleanupSkfiyOwnership();
+              const remainingOwnedProcessLines = cleanup.remainingOwnedProcessLines;
+              evidence.processesAfterCleanup = remainingOwnedProcessLines;
+              evidence.skfiyAppCleanup = remainingOwnedProcessLines.length === 0
+                && evidence.skfiyAppCleanup !== "failed"
+                ? "passed"
+                : "failed";
+
+              if (remainingOwnedProcessLines.length > 0) {
+                evidence.result = "skfiy-app-cleanup-failed";
+                evidence.skfiyAppCleanupReason =
+                  "Ghostty product smoke could not close every skfiy app process it created.";
+                process.exitCode = process.exitCode ?? 1;
+              }
+            } catch (error) {
+              evidence.skfiyAppCleanup = "failed";
+              evidence.skfiyAppCleanupReason = error instanceof Error ? error.message : String(error);
+              evidence.skfiyAppOwnedProcessIdsAfterCleanup = parseProcessIds(
+                ownedSkfiyProcessLines
+              );
+              evidence.processesAfterCleanup = ownedSkfiyProcessLines;
+              evidence.result = "skfiy-app-cleanup-failed";
+              process.exitCode = process.exitCode ?? 1;
+            }
           }
+        } else if (skfiyBaselineCaptured) {
+          evidence.skfiyAppCleanup = "kept-open";
         }
 
         if (ghosttyBaselineCaptured) {
@@ -195,7 +265,9 @@ async function main() {
               : "failed";
 
             if (remainingOwnedProcessLines.length > 0 || ghosttyOwnershipFailureReason) {
-              evidence.result = "ghostty-cleanup-failed";
+              if (evidence.result !== "skfiy-app-cleanup-failed") {
+                evidence.result = "ghostty-cleanup-failed";
+              }
               evidence.ghosttyCleanupReason = ghosttyOwnershipFailureReason
                 ? `Ghostty product smoke could not prove cleanup ownership: ${ghosttyOwnershipFailureReason}`
                 : "Ghostty product smoke could not close every Ghostty session it created.";
@@ -204,11 +276,12 @@ async function main() {
           } catch (error) {
             evidence.skfiyGhosttyCleanup = "failed";
             evidence.ghosttyCleanupReason = error instanceof Error ? error.message : String(error);
-            evidence.result = "ghostty-cleanup-failed";
+            if (evidence.result !== "skfiy-app-cleanup-failed") {
+              evidence.result = "ghostty-cleanup-failed";
+            }
             process.exitCode = process.exitCode ?? 1;
           }
         }
-        evidence.processesAfterCleanup = await readSkfiyProcesses();
       } finally {
         await smokeLock?.release();
         smokeLock = undefined;
@@ -252,20 +325,35 @@ async function main() {
       return;
     }
 
+    baselineSkfiyProcessLines = await readSkfiyProcesses();
+    skfiyBaselineCaptured = true;
+    evidence.skfiyAppBaselineProcessIds = parseProcessIds(baselineSkfiyProcessLines);
+    const conflictingSkfiyLaunchRootProcessLines = filterSkfiyLaunchRootProcessLines(
+      baselineSkfiyProcessLines,
+      options.port
+    );
+    evidence.skfiyAppCdpPortConflictProcessIds = parseProcessIds(
+      conflictingSkfiyLaunchRootProcessLines
+    );
+    if (conflictingSkfiyLaunchRootProcessLines.length > 0) {
+      const error = new Error(
+        `CDP port ${options.port} is already used by a pre-existing skfiy instance.`
+      );
+      error.code = "skfiy-app-cdp-port-conflict";
+      throw error;
+    }
+
     baselineGhosttyProcessLines = await readSkfiyGhosttyProcesses();
     ghosttyBaselineCaptured = true;
     evidence.skfiyGhosttyBaselineProcessIds = parseProcessIds(baselineGhosttyProcessLines);
 
-    if (!options.keepExisting) {
-      await quitSkfiy();
-      await sleep(700);
-    }
-
     await launchSkfiy(options);
-    launchedSkfiy = true;
-    evidence.processesAfterLaunch = await readSkfiyProcesses();
+    evidence.processesAfterLaunch = (
+      await waitForOwnedSkfiyLaunch(freezeSkfiyOwnership, options.timeoutMs)
+    ).currentProcessLines;
 
     const page = await waitForRendererPage(options.port, options.timeoutMs);
+    evidence.processesAfterLaunch = (await freezeSkfiyOwnership()).currentProcessLines;
     const cdp = await createCdpClient(page.webSocketDebuggerUrl, {
       onGhosttyOwnershipProof: recordGhosttyOwnershipProof
     });
@@ -349,7 +437,9 @@ async function main() {
       process.exitCode = 2;
     }
   } catch (error) {
-    evidence.result = "error";
+    evidence.result = error?.code === "skfiy-app-cdp-port-conflict"
+      ? "skfiy-app-cdp-port-conflict"
+      : "error";
     evidence.error = error instanceof Error ? error.message : String(error);
     process.exitCode = 1;
   } finally {
@@ -426,6 +516,22 @@ async function waitForRendererPage(port, timeoutMs) {
   throw new Error(
     `Timed out waiting for skfiy renderer on CDP port ${port}.`
       + (lastError instanceof Error ? ` Last error: ${lastError.message}` : "")
+  );
+}
+
+async function waitForOwnedSkfiyLaunch(freezeOwnedProcesses, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+
+  while (Date.now() < deadline) {
+    const snapshot = await freezeOwnedProcesses();
+    if (snapshot.launchRootProcessLines.length > 0) {
+      return snapshot;
+    }
+    await sleep(50);
+  }
+
+  throw new Error(
+    "Timed out waiting for the skfiy process launched with the smoke CDP port."
   );
 }
 
@@ -588,15 +694,43 @@ async function inspectReplayScreenshots(records) {
   }));
 }
 
-async function quitSkfiy() {
-  await execFileAsync("osascript", [
-    "-e",
-    `tell application id "${BUNDLE_IDENTIFIER}" to quit`
-  ]).catch(() => undefined);
+async function freezeOwnedSkfiyProcesses(
+  baselineProcessLines,
+  previouslyOwnedProcessLines = [],
+  remoteDebuggingPort
+) {
+  const currentProcessLines = await readSkfiyProcesses();
+  const postBaselineProcessLines = findNewProcessLines(
+    baselineProcessLines,
+    currentProcessLines
+  );
+  const launchRootProcessLines = filterSkfiyLaunchRootProcessLines(
+    postBaselineProcessLines,
+    remoteDebuggingPort
+  );
+  const newlyOwnedProcessLines = findProcessTreeLines(
+    launchRootProcessLines,
+    currentProcessLines
+  );
+
+  return {
+    currentProcessLines,
+    launchRootProcessLines,
+    ownedProcessLines: [
+      ...new Set([...previouslyOwnedProcessLines, ...newlyOwnedProcessLines])
+    ]
+  };
+}
+
+async function cleanupFrozenSkfiyProcesses(ownedSkfiyProcessLines) {
+  return cleanupTrackedProcesses({
+    trackedProcessLines: ownedSkfiyProcessLines,
+    readCurrentProcessLines: readSkfiyProcesses
+  });
 }
 
 async function readSkfiyProcesses() {
-  return readProcessLines(SKFIY_APP_PROCESS_PATTERN);
+  return readParentedProcessLines(SKFIY_APP_PROCESS_PATTERN);
 }
 
 async function readSkfiyGhosttyProcesses() {
@@ -605,13 +739,13 @@ async function readSkfiyGhosttyProcesses() {
   );
 }
 
-async function readProcessLines(pattern) {
-  try {
-    const { stdout } = await execFileAsync("pgrep", ["-fl", pattern]);
-    return stdout.trim().split("\n").filter(Boolean);
-  } catch {
-    return [];
-  }
+async function readParentedProcessLines(pattern) {
+  const script = `ps -axo pid=,ppid=,command= | grep -E ${JSON.stringify(pattern)} | grep -v grep || true`;
+  const { stdout } = await execFileAsync("sh", ["-c", script]);
+  return stdout
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
 }
 
 async function readStartedProcessLines() {
