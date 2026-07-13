@@ -123,7 +123,7 @@ async function main() {
 
 async function collectProviderPromptContract() {
   const modulePath = path.join(ROOT_DIR, "dist", "main", "assistant-agent.js");
-  const sessionModulePath = path.join(ROOT_DIR, "dist", "main", "session-memory.js");
+  const sessionModulePath = path.join(ROOT_DIR, "dist", "main", "memory", "session-memory.js");
   const productPath = "dist/main/assistant-agent.js -> buildAssistantAgentInvocation -> provider prompt contract";
   const { buildAssistantAgentInvocation } = await import(pathToFileURL(modulePath).href);
   const { searchSessionMemory } = await import(pathToFileURL(sessionModulePath).href);
@@ -363,8 +363,8 @@ async function collectRealTurnIdentityProviderContract(runAssistantAgentTurn, se
 
 async function collectRealBrowserContextContract() {
   const assistantModulePath = path.join(ROOT_DIR, "dist", "main", "assistant-agent.js");
-  const browserContextModulePath = path.join(ROOT_DIR, "dist", "main", "browser-page-context.js");
-  const productPath = "dist/main/browser-page-context.js -> dist/main/assistant-agent.js -> real Browser Context prompt contract";
+  const browserContextModulePath = path.join(ROOT_DIR, "dist", "main", "chrome", "browser-page-context.js");
+  const productPath = "dist/main/chrome/browser-page-context.js -> dist/main/assistant-agent.js -> real Browser Context prompt contract";
   const [
     { runAssistantAgentTurn },
     { createBrowserPageContextFromConnection }
@@ -487,9 +487,9 @@ async function collectRealBrowserContextContract() {
 async function collectTaskControlContract() {
   const modules = [
     "dist/shared/task-control.js",
-    "dist/main/task-control-store.js",
-    "dist/main/main-task-control.js",
-    "dist/main/task-recovery-registry.js",
+    "dist/main/task-control/task-control-store.js",
+    "dist/main/task-control/main-task-control.js",
+    "dist/main/task-control/task-recovery-registry.js",
     "dist/main/computer-use/turn-replay-store.js"
   ];
   const productPath = "dist Task Control modules -> no-window lifecycle, recovery preparation, and replay contract";
@@ -703,15 +703,22 @@ async function collectTaskControlContract() {
     planId: "cli-task-control-recovery-plan",
     target: rawTarget
   });
+  const recoveryExecutionId = createTaskControlExecutionId(recoveryIdentity);
   requireStrictSnapshot(startComputerUseTaskControl({
     store: recoveryStore,
     identity: recoveryIdentity,
     message: "Plan ready for recovery preparation validation.",
     plan: recoveryPlan
   }));
+  recoveryRegistry.bindExecutionContext({
+    executionId: recoveryExecutionId,
+    command: rawCommand,
+    mode: "active",
+    route: { kind: "ghostty", bundleId: "com.mitchellh.ghostty" }
+  });
   const recoveryTerminal = requireStrictSnapshot(advanceComputerUseTaskControl({
     store: recoveryStore,
-    executionId: createTaskControlExecutionId(recoveryIdentity),
+    executionId: recoveryExecutionId,
     event: { status: "failed", message: "Bounded observation failed." },
     failureStage: "observation"
   }));
@@ -724,11 +731,20 @@ async function collectTaskControlContract() {
   const retryRequest = retryDescriptor
     ? createTaskControlRecoveryRequest(retryDescriptor)
     : null;
+  const unpreparedDispatch = retryRequest
+    ? recoveryRegistry.claimDispatch(retryRequest, recoveryStore.read())
+    : null;
   const firstRetryPreparation = retryRequest
     ? recoveryRegistry.prepare(retryRequest, recoveryStore.read())
     : null;
   const secondRetryPreparation = retryRequest
     ? recoveryRegistry.prepare(retryRequest, recoveryStore.read())
+    : null;
+  const stageDispatch = retryRequest
+    ? recoveryRegistry.claimDispatch(retryRequest, recoveryStore.read())
+    : null;
+  const duplicateDispatch = retryRequest
+    ? recoveryRegistry.claimDispatch(retryRequest, recoveryStore.read())
     : null;
   const mismatchedPreparation = retryRequest
     ? recoveryRegistry.prepare({ ...retryRequest, planId: "mismatched-plan" }, recoveryStore.read())
@@ -742,6 +758,12 @@ async function collectTaskControlContract() {
   const revisionDraft = revisionPreparation?.state === "prepared"
     ? revisionPreparation.draft
     : undefined;
+  const revisionDispatch = revisionDescriptor
+    ? recoveryRegistry.claimDispatch(
+      createTaskControlRecoveryRequest(revisionDescriptor),
+      recoveryStore.read()
+    )
+    : null;
   const registrySurface = Object.keys(recoveryRegistry).sort();
 
   requireStrictSnapshot(startComputerUseTaskControl({
@@ -757,7 +779,12 @@ async function collectTaskControlContract() {
     ? recoveryRegistry.prepare(retryRequest, recoveryStore.read())
     : null;
   const recoveryPreparation = {
-    registrySurfaceExact: JSON.stringify(registrySurface) === JSON.stringify(["prepare", "sync"]),
+    registrySurfaceExact: JSON.stringify(registrySurface) === JSON.stringify([
+      "bindExecutionContext",
+      "claimDispatch",
+      "prepare",
+      "sync"
+    ]),
     exactPrepared: firstRetryPreparation?.state === "prepared"
       && firstRetryPreparation.code === "recovery-prepared",
     exactBindingEchoed: firstRetryPreparation?.state === "prepared"
@@ -776,9 +803,24 @@ async function collectTaskControlContract() {
     revisionDraftRawInputAbsent: typeof revisionDraft === "string"
       && ![rawPrivatePath, rawToken, rawCommand, rawTarget]
         .some((value) => revisionDraft.includes(value)),
+    dispatchRequiresPreparation: unpreparedDispatch?.state === "rejected"
+      && unpreparedDispatch.code === "recovery-not-prepared",
+    exactStageClaimed: stageDispatch?.state === "claimed",
+    dispatchBindingExact: stageDispatch?.state === "claimed"
+      && stageDispatch.descriptor.executionId === recoveryExecutionId
+      && stageDispatch.descriptor.planId === recoveryTerminal.executionPlanId
+      && stageDispatch.descriptor.route === recoveryTerminal.plan.route
+      && stageDispatch.descriptor.failureStage === recoveryTerminal.failureStage,
+    privateContextBound: stageDispatch?.state === "claimed"
+      && stageDispatch.context.executionId === recoveryExecutionId
+      && stageDispatch.context.command === rawCommand
+      && stageDispatch.context.route.kind === "ghostty",
+    duplicateDispatchRejected: duplicateDispatch?.state === "rejected"
+      && duplicateDispatch.code === "recovery-already-dispatched",
+    nonStageDispatchRejected: revisionDispatch?.state === "rejected"
+      && revisionDispatch.code === "recovery-dispatch-unavailable",
     staleRejected: stalePreparation?.state === "rejected"
-      && stalePreparation.code === "recovery-stale-execution",
-    noDispatchSurface: JSON.stringify(registrySurface) === JSON.stringify(["prepare", "sync"])
+      && stalePreparation.code === "recovery-stale-execution"
   };
 
   const blockedIdentity = {
@@ -885,7 +927,7 @@ async function collectTaskControlContract() {
     result: "passed",
     tokenLeakDetected: false,
     rawInputLeakDetected: false,
-    executesSystemMutation: !recoveryPreparation.noDispatchSurface,
+    executesSystemMutation: false,
     windowOpened: false,
     artifactWritten: false,
     allSnapshotsStrict: strictSnapshotChecks.length > 0 && strictSnapshotChecks.every(Boolean),
@@ -972,7 +1014,7 @@ async function collectTaskControlContract() {
 }
 
 async function collectRepeatedConversationLearningContract() {
-  const productPath = "dist/main/assistant-agent.js + dist/main/personalization-learning-loop.js -> repeated conversation learning contract";
+  const productPath = "dist/main/assistant-agent.js + dist/main/memory/personalization-learning-loop.js -> repeated conversation learning contract";
   const [
     { runAssistantAgentTurn },
     { recordCompletedAssistantTurnForPersonalization },
@@ -980,9 +1022,9 @@ async function collectRepeatedConversationLearningContract() {
     { createSessionMemoryStore, searchSessionMemory }
   ] = await Promise.all([
     import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "assistant-agent.js")).href),
-    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "personalization-learning-loop.js")).href),
-    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "personal-memory.js")).href),
-    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "session-memory.js")).href)
+    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "memory", "personalization-learning-loop.js")).href),
+    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "memory", "personal-memory.js")).href),
+    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "memory", "session-memory.js")).href)
   ]);
   const files = new Map();
   const memoryStore = createPersonalMemoryStore({
@@ -1114,8 +1156,8 @@ async function collectRepeatedConversationLearningContract() {
 }
 
 async function collectPersonalMemoryFallbackContract() {
-  const modulePath = path.join(ROOT_DIR, "dist", "main", "personal-memory-review.js");
-  const productPath = "dist/main/personal-memory-review.js -> createFallbackPersonalMemoryOperations -> local memory fallback contract";
+  const modulePath = path.join(ROOT_DIR, "dist", "main", "memory", "personal-memory-review.js");
+  const productPath = "dist/main/memory/personal-memory-review.js -> createFallbackPersonalMemoryOperations -> local memory fallback contract";
   const { createFallbackPersonalMemoryOperations } = await import(pathToFileURL(modulePath).href);
   const expectedContent = "User prefers concise Chinese progress updates.";
   const explicitRememberContent = "User explicitly asked skfiy to remember: 以后回答我时先给结论，再给验证证据.";
@@ -1225,8 +1267,8 @@ function summarizeMemoryFallbackOperations(operations) {
 }
 
 async function collectPersonalMemoryPromptSanitizationContract() {
-  const modulePath = path.join(ROOT_DIR, "dist", "main", "personal-memory.js");
-  const productPath = "dist/main/personal-memory.js -> createPersonalMemoryPromptBlock -> prompt sanitization contract";
+  const modulePath = path.join(ROOT_DIR, "dist", "main", "memory", "personal-memory.js");
+  const productPath = "dist/main/memory/personal-memory.js -> createPersonalMemoryPromptBlock -> prompt sanitization contract";
   const { createPersonalMemoryPromptBlock, readPersonalMemorySnapshot } = await import(pathToFileURL(modulePath).href);
   const baseDir = "/tmp/skfiy-cli-memory-prompt-sanitization-contract";
   const safeEntry = "User prefers dense dashboards.";
@@ -1271,8 +1313,8 @@ async function collectPersonalMemoryPromptSanitizationContract() {
 }
 
 async function collectPersonalMemoryAtomicBatchContract() {
-  const modulePath = path.join(ROOT_DIR, "dist", "main", "personal-memory.js");
-  const productPath = "dist/main/personal-memory.js -> createPersonalMemoryStore -> atomic batch contract";
+  const modulePath = path.join(ROOT_DIR, "dist", "main", "memory", "personal-memory.js");
+  const productPath = "dist/main/memory/personal-memory.js -> createPersonalMemoryStore -> atomic batch contract";
   const { createPersonalMemoryStore } = await import(pathToFileURL(modulePath).href);
   const files = new Map();
   const memoryStore = createPersonalMemoryStore({
@@ -1357,8 +1399,8 @@ async function collectPersonalMemoryAtomicBatchContract() {
 }
 
 async function collectPostTurnPersonalizationContract() {
-  const modulePath = path.join(ROOT_DIR, "dist", "main", "personalization-learning-loop.js");
-  const productPath = "dist/main/personalization-learning-loop.js -> recordCompletedAssistantTurnForPersonalization -> post-turn learning contract";
+  const modulePath = path.join(ROOT_DIR, "dist", "main", "memory", "personalization-learning-loop.js");
+  const productPath = "dist/main/memory/personalization-learning-loop.js -> recordCompletedAssistantTurnForPersonalization -> post-turn learning contract";
   const [
     { recordCompletedAssistantTurnForPersonalization },
     { createPersonalMemoryStore },
@@ -1367,10 +1409,10 @@ async function collectPostTurnPersonalizationContract() {
     { createPersonalMemoryJournalStore }
   ] = await Promise.all([
     import(pathToFileURL(modulePath).href),
-    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "personal-memory.js")).href),
-    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "personal-memory-pending.js")).href),
-    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "session-memory.js")).href),
-    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "personal-memory-journal.js")).href)
+    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "memory", "personal-memory.js")).href),
+    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "memory", "personal-memory-pending.js")).href),
+    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "memory", "session-memory.js")).href),
+    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "memory", "personal-memory-journal.js")).href)
   ]);
   const durableReviewWrite = await collectDurableReviewWrite({
     recordCompletedAssistantTurnForPersonalization,

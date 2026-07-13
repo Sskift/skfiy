@@ -17,6 +17,21 @@ describe("CLI product smoke script", () => {
     });
   });
 
+  it("loads grouped Task Control, Chrome, and memory modules from their built locations", () => {
+    const source = readFileSync(
+      path.join(process.cwd(), "scripts/smoke-cli-product.mjs"),
+      "utf8"
+    );
+
+    expect(source).toContain('"dist/main/task-control/task-control-store.js"');
+    expect(source).toContain('"dist", "main", "chrome", "browser-page-context.js"');
+    expect(source).toContain('"dist", "main", "memory", "session-memory.js"');
+    expect(source).toContain('"dist", "main", "memory", "personal-memory.js"');
+    expect(source).not.toContain('"dist/main/task-control-store.js"');
+    expect(source).not.toContain('"dist", "main", "session-memory.js"');
+    expect(source).not.toContain('"dist", "main", "personal-memory.js"');
+  });
+
   it("parses CLI smoke options for a repeatable binary product run", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-cli-plan.mjs");
 
@@ -171,10 +186,10 @@ describe("CLI product smoke script", () => {
     expect(contractStart).toBeGreaterThanOrEqual(0);
     expect(contractEnd).toBeGreaterThan(contractStart);
     expect(contractSource).toContain('"dist/shared/task-control.js"');
-    expect(contractSource).toContain('"dist/main/task-control-store.js"');
-    expect(contractSource).toContain('"dist/main/main-task-control.js"');
+    expect(contractSource).toContain('"dist/main/task-control/task-control-store.js"');
+    expect(contractSource).toContain('"dist/main/task-control/main-task-control.js"');
     expect(contractSource).toContain('"dist/main/computer-use/turn-replay-store.js"');
-    expect(contractSource).toContain('"dist/main/task-recovery-registry.js"');
+    expect(contractSource).toContain('"dist/main/task-control/task-recovery-registry.js"');
     expect(contractSource).toContain("createTaskControlStore");
     expect(contractSource).toContain("createTurnReplayStore");
     expect(contractSource).toContain("isTaskControlSnapshot");
@@ -185,6 +200,8 @@ describe("CLI product smoke script", () => {
     expect(contractSource).toContain("bindingsExact");
     expect(contractSource).toContain("createTaskRecoveryRegistry");
     expect(contractSource).toContain("recoveryPreparation");
+    expect(contractSource).toContain("recoveryRegistry.bindExecutionContext({");
+    expect(contractSource).toContain("recoveryRegistry.claimDispatch(retryRequest");
     expect(contractSource).toContain('recoveryRegistry.prepare({ ...retryRequest, planId: "mismatched-plan" }');
     expect(contractSource).toContain('stalePreparation.code === "recovery-stale-execution"');
     expect(contractSource).not.toContain("spawn(");
@@ -1045,7 +1062,7 @@ function createPassingRealTurnIdentityContract() {
 
 function createPassingRealBrowserContextContract() {
   return {
-    productPath: "dist/main/browser-page-context.js -> dist/main/assistant-agent.js -> real Browser Context prompt contract",
+    productPath: "dist/main/chrome/browser-page-context.js -> dist/main/assistant-agent.js -> real Browser Context prompt contract",
     result: "passed",
     tokenLeakDetected: false,
     providerLabel: "Codex",
@@ -1067,7 +1084,7 @@ function createPassingRealBrowserContextContract() {
 
 function createPassingRepeatedConversationLearningContract() {
   return {
-    productPath: "dist/main/assistant-agent.js + dist/main/personalization-learning-loop.js -> repeated conversation learning contract",
+    productPath: "dist/main/assistant-agent.js + dist/main/memory/personalization-learning-loop.js -> repeated conversation learning contract",
     result: "passed",
     tokenLeakDetected: false,
     firstTurn: {
@@ -1102,9 +1119,9 @@ function createPassingTaskControlContract() {
     productPath: "dist Task Control modules -> no-window lifecycle, recovery preparation, and replay contract",
     modules: [
       "dist/shared/task-control.js",
-      "dist/main/task-control-store.js",
-      "dist/main/main-task-control.js",
-      "dist/main/task-recovery-registry.js",
+      "dist/main/task-control/task-control-store.js",
+      "dist/main/task-control/main-task-control.js",
+      "dist/main/task-control/task-recovery-registry.js",
       "dist/main/computer-use/turn-replay-store.js"
     ],
     result: "passed",
@@ -1211,8 +1228,13 @@ function createPassingTaskControlContract() {
       revisionPrepared: true,
       revisionDraftBounded: true,
       revisionDraftRawInputAbsent: true,
-      staleRejected: true,
-      noDispatchSurface: true
+      dispatchRequiresPreparation: true,
+      exactStageClaimed: true,
+      dispatchBindingExact: true,
+      privateContextBound: true,
+      duplicateDispatchRejected: true,
+      nonStageDispatchRejected: true,
+      staleRejected: true
     },
     blockedPlan: {
       phase: "terminal",
@@ -1250,7 +1272,7 @@ function createPassingTaskControlContract() {
 
 function createPassingPersonalMemoryFallbackContract() {
   return {
-    productPath: "dist/main/personal-memory-review.js -> createFallbackPersonalMemoryOperations -> local memory fallback contract",
+    productPath: "dist/main/memory/personal-memory-review.js -> createFallbackPersonalMemoryOperations -> local memory fallback contract",
     result: "passed",
     tokenLeakDetected: false,
     explicitPreference: {
@@ -1292,7 +1314,7 @@ function createPassingPersonalMemoryFallbackContract() {
 
 function createPassingPersonalMemoryPromptSanitizationContract() {
   return {
-    productPath: "dist/main/personal-memory.js -> createPersonalMemoryPromptBlock -> prompt sanitization contract",
+    productPath: "dist/main/memory/personal-memory.js -> createPersonalMemoryPromptBlock -> prompt sanitization contract",
     result: "passed",
     tokenLeakDetected: false,
     rawSnapshotKeepsUnsafeEntry: true,
@@ -1305,7 +1327,7 @@ function createPassingPersonalMemoryPromptSanitizationContract() {
 
 function createPassingPersonalMemoryAtomicBatchContract() {
   return {
-    productPath: "dist/main/personal-memory.js -> createPersonalMemoryStore -> atomic batch contract",
+    productPath: "dist/main/memory/personal-memory.js -> createPersonalMemoryStore -> atomic batch contract",
     result: "passed",
     tokenLeakDetected: false,
     overBudgetBatch: {
@@ -1330,7 +1352,7 @@ function createPassingPersonalMemoryAtomicBatchContract() {
 
 function createPassingPostTurnPersonalizationContract() {
   return {
-    productPath: "dist/main/personalization-learning-loop.js -> recordCompletedAssistantTurnForPersonalization -> post-turn learning contract",
+    productPath: "dist/main/memory/personalization-learning-loop.js -> recordCompletedAssistantTurnForPersonalization -> post-turn learning contract",
     result: "passed",
     tokenLeakDetected: false,
     durableReviewWrite: {

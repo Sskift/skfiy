@@ -7,9 +7,9 @@ export const FIXTURE_EXTENSION_ID = "abcdefghijklmnopabcdefghijklmnop";
 export const CLI_SMOKE_PROFILE_NAMES = ["full", "basic"];
 const TASK_CONTROL_CONTRACT_MODULES = [
   "dist/shared/task-control.js",
-  "dist/main/task-control-store.js",
-  "dist/main/main-task-control.js",
-  "dist/main/task-recovery-registry.js",
+  "dist/main/task-control/task-control-store.js",
+  "dist/main/task-control/main-task-control.js",
+  "dist/main/task-control/task-recovery-registry.js",
   "dist/main/computer-use/turn-replay-store.js"
 ];
 const TASK_CONTROL_ACTIVE_PHASES = [
@@ -695,7 +695,7 @@ function hasRealTurnProviderContract(providers, expected) {
 }
 
 function hasRealBrowserContextContractEvidence(contract) {
-  return contract?.productPath === "dist/main/browser-page-context.js -> dist/main/assistant-agent.js -> real Browser Context prompt contract"
+  return contract?.productPath === "dist/main/chrome/browser-page-context.js -> dist/main/assistant-agent.js -> real Browser Context prompt contract"
     && contract?.result === "passed"
     && contract?.tokenLeakDetected === false
     && contract?.providerLabel === "Codex"
@@ -765,8 +765,13 @@ export function hasTaskControlContractEvidence(contract) {
       revisionPrepared: true,
       revisionDraftBounded: true,
       revisionDraftRawInputAbsent: true,
-      staleRejected: true,
-      noDispatchSurface: true
+      dispatchRequiresPreparation: true,
+      exactStageClaimed: true,
+      dispatchBindingExact: true,
+      privateContextBound: true,
+      duplicateDispatchRejected: true,
+      nonStageDispatchRejected: true,
+      staleRejected: true
     })
     && hasExactJsonValue(contract.blockedPlan, {
       phase: "terminal",
@@ -802,7 +807,7 @@ export function hasTaskControlContractEvidence(contract) {
 }
 
 function hasRepeatedConversationLearningContractEvidence(contract) {
-  return contract?.productPath === "dist/main/assistant-agent.js + dist/main/personalization-learning-loop.js -> repeated conversation learning contract"
+  return contract?.productPath === "dist/main/assistant-agent.js + dist/main/memory/personalization-learning-loop.js -> repeated conversation learning contract"
     && contract?.result === "passed"
     && contract?.tokenLeakDetected === false
     && contract?.firstTurn?.providerLabel === "Codex"
@@ -833,7 +838,7 @@ function hasPersonalMemoryFallbackContractEvidence(contract) {
   const explicitForgetOperations = contract?.explicitForget?.operations;
   const explicitRememberContent = "User explicitly asked skfiy to remember: 以后回答我时先给结论，再给验证证据.";
 
-  return contract?.productPath === "dist/main/personal-memory-review.js -> createFallbackPersonalMemoryOperations -> local memory fallback contract"
+  return contract?.productPath === "dist/main/memory/personal-memory-review.js -> createFallbackPersonalMemoryOperations -> local memory fallback contract"
     && contract?.result === "passed"
     && contract?.tokenLeakDetected === false
     && contract?.explicitPreference?.operationCount === 1
@@ -872,7 +877,7 @@ function hasPersonalMemoryFallbackContractEvidence(contract) {
 }
 
 function hasPersonalMemoryPromptSanitizationContractEvidence(contract) {
-  return contract?.productPath === "dist/main/personal-memory.js -> createPersonalMemoryPromptBlock -> prompt sanitization contract"
+  return contract?.productPath === "dist/main/memory/personal-memory.js -> createPersonalMemoryPromptBlock -> prompt sanitization contract"
     && contract?.result === "passed"
     && contract?.tokenLeakDetected === false
     && contract?.rawSnapshotKeepsUnsafeEntry === true
@@ -883,7 +888,7 @@ function hasPersonalMemoryPromptSanitizationContractEvidence(contract) {
 }
 
 function hasPersonalMemoryAtomicBatchContractEvidence(contract) {
-  return contract?.productPath === "dist/main/personal-memory.js -> createPersonalMemoryStore -> atomic batch contract"
+  return contract?.productPath === "dist/main/memory/personal-memory.js -> createPersonalMemoryStore -> atomic batch contract"
     && contract?.result === "passed"
     && contract?.tokenLeakDetected === false
     && contract?.overBudgetBatch?.applied === 0
@@ -900,7 +905,7 @@ function hasPersonalMemoryAtomicBatchContractEvidence(contract) {
 }
 
 function hasPostTurnPersonalizationContractEvidence(contract) {
-  return contract?.productPath === "dist/main/personalization-learning-loop.js -> recordCompletedAssistantTurnForPersonalization -> post-turn learning contract"
+  return contract?.productPath === "dist/main/memory/personalization-learning-loop.js -> recordCompletedAssistantTurnForPersonalization -> post-turn learning contract"
     && contract?.result === "passed"
     && contract?.tokenLeakDetected === false
     && contract?.durableReviewWrite?.sessionCount === 1
