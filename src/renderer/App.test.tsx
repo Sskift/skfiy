@@ -3318,7 +3318,7 @@ describe("App", () => {
       host: "work.example",
       freshness: {
         state: "fresh",
-        observedAt: "2026-07-12T08:00:00.000Z",
+        observedAt: new Date(Date.now() - 2_000).toISOString(),
         ageMs: 2_000
       },
       preview: {
