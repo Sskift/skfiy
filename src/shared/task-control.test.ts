@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   TASK_CONTROL_SCHEMA_VERSION,
+  cloneTaskControlRecoveryDispatchResult,
   cloneTaskControlSnapshot,
   createTaskControlRecoveryRequest,
   isComputerUsePlanPreview,
   isTaskControlRecoveryDescriptor,
+  isTaskControlRecoveryDispatchResult,
   isTaskControlRecoveryPreparationResult,
   isTaskControlRecoveryRequest,
   isTaskControlSnapshot,
@@ -324,6 +326,38 @@ describe("task control contract", () => {
       code: "recovery-invalid-response",
       message: "The recovery response was invalid."
     })).toBe(true);
+  });
+
+  it("validates strict stage-only recovery dispatch results", () => {
+    const descriptor = createRecoveryDescriptor();
+    const dispatched = {
+      state: "dispatched",
+      code: "recovery-dispatched",
+      message: "Started a bound read-only verification recovery.",
+      descriptor,
+      recoveryExecutionId: "execution-1:recovery-1"
+    } as const;
+
+    expect(isTaskControlRecoveryDispatchResult(dispatched)).toBe(true);
+    const cloned = cloneTaskControlRecoveryDispatchResult(dispatched);
+    if (cloned.state !== "dispatched") throw new Error("Expected a dispatched result clone.");
+    cloned.descriptor.planId = "mutated";
+    expect(dispatched.descriptor.planId).toBe("plan-1:finder-derived");
+    expect(isTaskControlRecoveryDispatchResult({ ...dispatched, extra: true })).toBe(false);
+    expect(isTaskControlRecoveryDispatchResult({
+      ...dispatched,
+      descriptor: { ...descriptor, mode: "draft_only", action: "revise_plan" }
+    })).toBe(false);
+    expect(isTaskControlRecoveryDispatchResult({
+      state: "rejected",
+      code: "recovery-not-prepared",
+      message: "Prepare this recovery stage before dispatching it."
+    })).toBe(true);
+    expect(isTaskControlRecoveryDispatchResult({
+      state: "rejected",
+      code: "recovery-dispatched",
+      message: "Invalid rejected result."
+    })).toBe(false);
   });
 });
 

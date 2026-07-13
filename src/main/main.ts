@@ -1539,6 +1539,13 @@ async function continueComputerUseTask({
   activeComputerUseToolIdentity = toolIdentity;
   activeComputerUseRoute = route;
   let taskControl = readTaskControlForTool(toolIdentity);
+  taskRecoveryRegistry.bindExecutionContext({
+    executionId: taskControl.executionId,
+    command,
+    mode,
+    route,
+    ...(approvedExecutionPlan ? { finderExecutionPlan: approvedExecutionPlan } : {})
+  });
   const conversationStore = conversationSessionStore;
   const markConversationDispatching = () => {
     if (conversationStore && activeConversationTurn?.turnId === toolIdentity.turnId) {
@@ -1653,6 +1660,15 @@ async function continueComputerUseTask({
   const preparedFinderExecutionPlan = route.kind === "finder"
     ? executionReadiness.finderExecutionPlan
     : undefined;
+  if (preparedFinderExecutionPlan) {
+    taskRecoveryRegistry.bindExecutionContext({
+      executionId: taskControl.executionId,
+      command,
+      mode,
+      route,
+      finderExecutionPlan: preparedFinderExecutionPlan
+    });
+  }
   if (route.kind === "finder" && (!preparedFinderPlanPreview || !preparedFinderExecutionPlan)) {
     const reason = "Finder readiness did not produce an exact plan preview. Open readiness details and retry.";
     clearPendingComputerUseTask();

@@ -113,6 +113,119 @@ describe("Task Control recovery registry", () => {
       code: "recovery-stale-execution"
     });
   });
+
+  it("claims one exact prepared stage dispatch with its private execution context", () => {
+    const registry = createTaskRecoveryRegistry();
+    const snapshot = createTerminalSnapshot();
+    const descriptor = snapshot.recoveryDescriptors![0]!;
+    const request = createTaskControlRecoveryRequest(descriptor);
+    registry.bindExecutionContext({
+      executionId: snapshot.executionId,
+      command: "organize Finder fixture token=private",
+      mode: "active",
+      route: { kind: "finder", bundleId: "com.apple.finder" },
+      finderExecutionPlan: {
+        schemaVersion: 1,
+        targetKind: "absolute_path",
+        rootPath: "/tmp/fixture",
+        collisionPolicy: "cancel",
+        operations: []
+      }
+    });
+    registry.sync(snapshot);
+
+    expect(registry.claimDispatch(request, snapshot)).toMatchObject({
+      state: "rejected",
+      code: "recovery-not-prepared"
+    });
+
+    registry.prepare(request, snapshot);
+    const claim = registry.claimDispatch(request, snapshot);
+    expect(claim).toMatchObject({
+      state: "claimed",
+      descriptor,
+      snapshot: { executionId: snapshot.executionId },
+      context: {
+        executionId: snapshot.executionId,
+        command: "organize Finder fixture token=private",
+        route: { kind: "finder" },
+        finderExecutionPlan: { rootPath: "/tmp/fixture" }
+      }
+    });
+    if (claim.state !== "claimed") throw new Error("Expected an exact recovery dispatch claim.");
+    claim.context.command = "mutated";
+    claim.snapshot.plan.target = "mutated";
+
+    const duplicate = registry.claimDispatch(request, snapshot);
+    expect(duplicate).toMatchObject({
+      state: "rejected",
+      code: "recovery-already-dispatched"
+    });
+    expect(JSON.stringify(duplicate)).not.toContain("token=private");
+  });
+
+  it("rejects dispatch when the private execution context is absent or stale", () => {
+    const registry = createTaskRecoveryRegistry();
+    const snapshot = createTerminalSnapshot();
+    const descriptor = snapshot.recoveryDescriptors![0]!;
+    const request = createTaskControlRecoveryRequest(descriptor);
+    registry.sync(snapshot);
+    registry.prepare(request, snapshot);
+
+    expect(registry.claimDispatch(request, snapshot)).toMatchObject({
+      state: "rejected",
+      code: "recovery-dispatch-unavailable"
+    });
+
+    registry.bindExecutionContext({
+      executionId: "other-execution",
+      command: "observe only",
+      mode: "quiet",
+      route: { kind: "finder", bundleId: "com.apple.finder" }
+    });
+    expect(registry.claimDispatch(request, snapshot)).toMatchObject({
+      state: "rejected",
+      code: "recovery-dispatch-unavailable"
+    });
+  });
+
+  it("never claims draft-only or navigation recovery as executable work", () => {
+    for (const descriptor of [
+      createDescriptor({
+        recoveryId: "task-recovery-revise",
+        action: "revise_plan",
+        mode: "draft_only"
+      }),
+      createDescriptor({
+        recoveryId: "task-recovery-readiness",
+        action: "open_readiness",
+        mode: "navigation",
+        failureStage: "preflight"
+      })
+    ] as const) {
+      const registry = createTaskRecoveryRegistry();
+      const snapshot = createTerminalSnapshot({
+        failureStage: descriptor.failureStage,
+        sideEffectState: descriptor.failureStage === "preflight" ? "none" : "possible",
+        recoveryActions: [descriptor.action],
+        recoveryDescriptors: [descriptor]
+      });
+      const request = createTaskControlRecoveryRequest(descriptor);
+      registry.bindExecutionContext({
+        executionId: snapshot.executionId,
+        command: "bounded source request",
+        mode: "active",
+        route: { kind: "finder", bundleId: "com.apple.finder" }
+      });
+      registry.sync(snapshot);
+      registry.prepare(request, snapshot);
+
+      expect(registry.claimDispatch(request, snapshot)).toMatchObject({
+        state: "rejected",
+        code: "recovery-dispatch-unavailable"
+      });
+    }
+  });
 });
 
 function createDescriptor(

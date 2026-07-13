@@ -188,6 +188,35 @@ describe("Task Control main-process wiring", () => {
     expect(handler).not.toContain("resumeApproval");
   });
 
+  it("retains the exact private execution context for terminal stage recovery", () => {
+    const source = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
+    const continuation = sliceSource(
+      source,
+      "async function continueComputerUseTask(",
+      "async function runTmuxSupervisionCommandTask("
+    );
+    const firstBindingIndex = continuation.indexOf("taskRecoveryRegistry.bindExecutionContext({");
+    const firstPreflightIndex = continuation.indexOf("let appPolicyPreflight =");
+    const finderPlanIndex = continuation.indexOf("const preparedFinderExecutionPlan =");
+    const secondBindingIndex = continuation.indexOf(
+      "taskRecoveryRegistry.bindExecutionContext({",
+      firstBindingIndex + 1
+    );
+
+    expect(firstBindingIndex).toBeGreaterThan(-1);
+    expect(firstBindingIndex).toBeLessThan(firstPreflightIndex);
+    expect(continuation.slice(firstBindingIndex, firstPreflightIndex)).toContain(
+      "executionId: taskControl.executionId"
+    );
+    expect(continuation.slice(firstBindingIndex, firstPreflightIndex)).toContain("command,");
+    expect(continuation.slice(firstBindingIndex, firstPreflightIndex)).toContain("mode,");
+    expect(continuation.slice(firstBindingIndex, firstPreflightIndex)).toContain("route,");
+    expect(secondBindingIndex).toBeGreaterThan(finderPlanIndex);
+    expect(continuation.slice(secondBindingIndex, secondBindingIndex + 320)).toContain(
+      "finderExecutionPlan: preparedFinderExecutionPlan"
+    );
+  });
+
   it("prepares and rechecks an exact Finder plan before one plan-bound approval", () => {
     const source = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
     const readiness = sliceSource(

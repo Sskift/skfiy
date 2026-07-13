@@ -62,6 +62,17 @@ export const TASK_CONTROL_RECOVERY_RESULT_CODES = [
   "recovery-mismatched"
 ] as const;
 
+export const TASK_CONTROL_RECOVERY_DISPATCH_RESULT_CODES = [
+  "recovery-dispatched",
+  "recovery-dispatch-invalid-request",
+  "recovery-dispatch-stale-execution",
+  "recovery-dispatch-unknown",
+  "recovery-dispatch-mismatched",
+  "recovery-not-prepared",
+  "recovery-already-dispatched",
+  "recovery-dispatch-unavailable"
+] as const;
+
 export const TASK_CONTROL_SIDE_EFFECT_STATES = [
   "none",
   "possible",
@@ -76,6 +87,8 @@ export type TaskControlRecoveryAction = typeof TASK_CONTROL_RECOVERY_ACTIONS[num
 export type TaskControlFailureStage = typeof TASK_CONTROL_FAILURE_STAGES[number];
 export type TaskControlRecoveryMode = typeof TASK_CONTROL_RECOVERY_MODES[number];
 export type TaskControlRecoveryResultCode = typeof TASK_CONTROL_RECOVERY_RESULT_CODES[number];
+export type TaskControlRecoveryDispatchResultCode =
+  typeof TASK_CONTROL_RECOVERY_DISPATCH_RESULT_CODES[number];
 export type TaskControlSideEffectState = typeof TASK_CONTROL_SIDE_EFFECT_STATES[number];
 export type TaskControlApprovalGate = "action-plan" | "finder-plan";
 
@@ -166,6 +179,20 @@ export type TaskControlRecoveryPreparationResult =
   | {
       state: "rejected";
       code: Exclude<TaskControlRecoveryResultCode, "recovery-prepared">;
+      message: string;
+    };
+
+export type TaskControlRecoveryDispatchResult =
+  | {
+      state: "dispatched";
+      code: "recovery-dispatched";
+      message: string;
+      descriptor: TaskControlRecoveryDescriptor;
+      recoveryExecutionId: string;
+    }
+  | {
+      state: "rejected";
+      code: Exclude<TaskControlRecoveryDispatchResultCode, "recovery-dispatched">;
       message: string;
     };
 
@@ -305,6 +332,13 @@ const RECOVERY_RESULT_KEYS = new Set([
   "message",
   "descriptor",
   "draft"
+]);
+const RECOVERY_DISPATCH_RESULT_KEYS = new Set([
+  "state",
+  "code",
+  "message",
+  "descriptor",
+  "recoveryExecutionId"
 ]);
 
 const ACTIVE_STATUS_BY_PHASE = {
@@ -703,6 +737,34 @@ export function createTaskControlRecoveryRequest(
   };
 }
 
+export function isTaskControlRecoveryDispatchResult(
+  value: unknown
+): value is TaskControlRecoveryDispatchResult {
+  const result = readRecord(value);
+  if (!result || !hasStrictKeys(
+    result,
+    RECOVERY_DISPATCH_RESULT_KEYS,
+    ["state", "code", "message"]
+  )) {
+    return false;
+  }
+  if (!isBoundedText(result.message, MAX_TEXT_LENGTH)) {
+    return false;
+  }
+
+  if (result.state === "dispatched") {
+    return result.code === "recovery-dispatched"
+      && isTaskControlRecoveryDescriptor(result.descriptor)
+      && result.descriptor.mode === "prepare_only"
+      && isBoundedIdentifier(result.recoveryExecutionId);
+  }
+
+  return result.state === "rejected"
+    && isRejectedTaskControlRecoveryDispatchResultCode(result.code)
+    && result.descriptor === undefined
+    && result.recoveryExecutionId === undefined;
+}
+
 export function cloneTaskControlRecoveryDescriptor(
   descriptor: TaskControlRecoveryDescriptor
 ): TaskControlRecoveryDescriptor {
@@ -713,6 +775,17 @@ export function cloneTaskControlRecoveryPreparationResult(
   result: TaskControlRecoveryPreparationResult
 ): TaskControlRecoveryPreparationResult {
   return result.state === "prepared"
+    ? {
+        ...result,
+        descriptor: cloneTaskControlRecoveryDescriptor(result.descriptor)
+      }
+    : { ...result };
+}
+
+export function cloneTaskControlRecoveryDispatchResult(
+  result: TaskControlRecoveryDispatchResult
+): TaskControlRecoveryDispatchResult {
+  return result.state === "dispatched"
     ? {
         ...result,
         descriptor: cloneTaskControlRecoveryDescriptor(result.descriptor)
@@ -827,6 +900,16 @@ function isRejectedTaskControlRecoveryResultCode(
   return typeof value === "string"
     && value !== "recovery-prepared"
     && TASK_CONTROL_RECOVERY_RESULT_CODES.includes(value as TaskControlRecoveryResultCode);
+}
+
+function isRejectedTaskControlRecoveryDispatchResultCode(
+  value: unknown
+): value is Exclude<TaskControlRecoveryDispatchResultCode, "recovery-dispatched"> {
+  return typeof value === "string"
+    && value !== "recovery-dispatched"
+    && TASK_CONTROL_RECOVERY_DISPATCH_RESULT_CODES.includes(
+      value as TaskControlRecoveryDispatchResultCode
+    );
 }
 
 function isExecutionPlanIdForPlan(
