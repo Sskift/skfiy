@@ -1,17 +1,17 @@
-import type { ComputerUseCommandRoute, PendingApproval } from "./main-pending-approval.js";
-import type { AssistantComputerUseToolResult } from "./assistant-computer-use-executor.js";
-import { formatFinderExecutionReportSummary } from "./main-computer-use-tool-result.js";
+import type { ComputerUseCommandRoute, PendingApproval } from "../main-pending-approval.js";
+import type { AssistantComputerUseToolResult } from "../assistant-computer-use-executor.js";
+import { formatFinderExecutionReportSummary } from "../main-computer-use-tool-result.js";
 import { createStopTurnTaskEvent } from "./main-route-task-events.js";
 import type { TaskEvent } from "./task-event-view.js";
-import type { ExecutableCommandRoute } from "./task-routing.js";
+import type { ExecutableCommandRoute } from "../task-routing.js";
 import {
   cloneFinderExecutionReport,
   type FinderExecutionReport
-} from "../shared/finder-execution-report.js";
+} from "../../shared/finder-execution-report.js";
 import type {
   TaskControlSideEffectState,
   TaskControlSnapshot
-} from "../shared/task-control.js";
+} from "../../shared/task-control.js";
 
 export const STOP_TASK_MESSAGE = "Task stopped.";
 

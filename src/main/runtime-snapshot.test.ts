@@ -9,11 +9,11 @@ import {
   writeRuntimeTurnMarker
 } from "./runtime-snapshot";
 import { createRuntimeSnapshotCurrentTurnFromTaskEvent } from "./main-runtime-snapshot-payload";
-import { createStopTurnTaskEvent } from "./main-route-task-events";
+import { createStopTurnTaskEvent } from "./task-control/main-route-task-events";
 import { CHROME_BUNDLE_ID } from "./task-routing";
 import type { TurnReplay } from "./computer-use/turn-replay-store";
 import { createTurnReplayStore } from "./computer-use/turn-replay-store";
-import { createConversationRetryResultTaskEvent } from "./main-route-task-events";
+import { createConversationRetryResultTaskEvent } from "./task-control/main-route-task-events";
 import type { TaskControlSnapshot } from "../shared/task-control";
 
 function createReplay(): TurnReplay {

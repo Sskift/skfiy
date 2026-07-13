@@ -5,7 +5,7 @@ import {
   createToolResultFromTaskEvent,
   isSameComputerUseToolIdentity
 } from "./main-computer-use-tool-result";
-import type { ComputerUseTaskEvent } from "./task-event-view";
+import type { ComputerUseTaskEvent } from "./task-control/task-event-view";
 
 describe("main Computer Use tool result helpers", () => {
   it("matches active tool calls by turn and tool id", () => {

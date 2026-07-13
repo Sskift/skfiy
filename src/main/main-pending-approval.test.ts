@@ -23,7 +23,7 @@ import {
   createFinderExecutionPlanBinding,
   type FinderPlanPreview
 } from "./orchestrator/finder-task";
-import type { ManualMode } from "./task-event-view";
+import type { ManualMode } from "./task-control/task-event-view";
 import { CHROME_BUNDLE_ID, FINDER_BUNDLE_ID } from "./task-routing";
 
 describe("main pending approval helpers", () => {

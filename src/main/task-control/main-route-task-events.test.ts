@@ -22,13 +22,13 @@ import {
   createStopTurnTaskEvent,
   createTerminalRouteTaskEvent
 } from "./main-route-task-events";
-import type { AssistantAgentTurnResult } from "./assistant-agent";
+import type { AssistantAgentTurnResult } from "../assistant-agent";
 import {
   CHROME_BUNDLE_ID,
   FINDER_BUNDLE_ID,
   GHOSTTY_BUNDLE_ID,
   type CommandRoute
-} from "./task-routing";
+} from "../task-routing";
 
 describe("main route task event helpers", () => {
   it("models provider-only retry progress and every bounded terminal result", () => {

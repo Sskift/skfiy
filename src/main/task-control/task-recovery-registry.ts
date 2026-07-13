@@ -8,7 +8,7 @@ import {
   type TaskControlRecoveryPreparationResult,
   type TaskControlRecoveryRequest,
   type TaskControlSnapshot
-} from "../shared/task-control.js";
+} from "../../shared/task-control.js";
 
 const MAX_RECOVERY_DRAFT_LENGTH = 2_000;
 

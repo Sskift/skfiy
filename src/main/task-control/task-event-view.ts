@@ -1,19 +1,19 @@
 import type {
   DesktopAppState,
   FinderSelectionResult
-} from "./computer-use/types.js";
-import type { TurnReplayTaskEvent } from "./computer-use/turn-replay-store.js";
-import type { TmuxSupervisionReport } from "./computer-use/tmux-supervisor.js";
-import type { GhosttyTaskEvent } from "./orchestrator/events.js";
+} from "../computer-use/types.js";
+import type { TurnReplayTaskEvent } from "../computer-use/turn-replay-store.js";
+import type { TmuxSupervisionReport } from "../computer-use/tmux-supervisor.js";
+import type { GhosttyTaskEvent } from "../orchestrator/events.js";
 import type {
   ChromeTaskEvent
-} from "./orchestrator/chrome-task.js";
+} from "../orchestrator/chrome-task.js";
 import type {
   FinderPlanPreview,
   FinderTaskEvent
-} from "./orchestrator/finder-task.js";
-import type { TmuxSupervisionTaskEvent } from "./orchestrator/tmux-supervision-task.js";
-import type { CommandRoute, ExecutableCommandRoute } from "./task-routing.js";
+} from "../orchestrator/finder-task.js";
+import type { TmuxSupervisionTaskEvent } from "../orchestrator/tmux-supervision-task.js";
+import type { CommandRoute, ExecutableCommandRoute } from "../task-routing.js";
 import {
   createTaskEventRouteMetadata,
   type TaskEventRouteMetadata
@@ -21,12 +21,12 @@ import {
 import {
   readRouteOutcome,
   type RouteOutcome
-} from "../shared/route-outcome.js";
-import type { TaskControlSnapshot } from "../shared/task-control.js";
+} from "../../shared/route-outcome.js";
+import type { TaskControlSnapshot } from "../../shared/task-control.js";
 import {
   cloneFinderExecutionReport,
   type FinderExecutionReport
-} from "../shared/finder-execution-report.js";
+} from "../../shared/finder-execution-report.js";
 
 export type ManualMode = "active" | "quiet";
 export type TaskStatus =

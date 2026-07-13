@@ -1,4 +1,4 @@
-import type { CommandRoute, ExecutableCommandRoute } from "./task-routing.js";
+import type { CommandRoute, ExecutableCommandRoute } from "../task-routing.js";
 
 export interface TaskEventRouteMetadata {
   route?: string;

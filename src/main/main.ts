@@ -172,7 +172,7 @@ import {
   type ComputerUseExecutionReadinessPreflightDecision
 } from "./main-computer-use-preflight.js";
 import { createRunCommandRouteDecision } from "./main-command-routing.js";
-import { createComputerUseTaskEventDispatch } from "./main-task-event-dispatch.js";
+import { createComputerUseTaskEventDispatch } from "./task-control/main-task-event-dispatch.js";
 import {
   createAssistantAgentTaskMessage,
   createRuntimeStatusResponse
@@ -227,7 +227,7 @@ import {
   createPlannerResolvedTaskEvent,
   createPlannerUnavailableTaskEvent,
   createTerminalRouteTaskEvent
-} from "./main-route-task-events.js";
+} from "./task-control/main-route-task-events.js";
 import {
   advanceComputerUseTaskControl,
   createTaskControlExecutionId,
@@ -237,15 +237,15 @@ import {
   readComputerUseTaskSideEffectState,
   readFinderExecutionPlanPreMutationSideEffectState,
   startComputerUseTaskControl
-} from "./main-task-control.js";
-import { runClaimedTaskApprovalContinuation } from "./main-task-approval-resolution.js";
-import { createTaskControlStore } from "./task-control-store.js";
-import { createTaskRecoveryRegistry } from "./task-recovery-registry.js";
+} from "./task-control/main-task-control.js";
+import { runClaimedTaskApprovalContinuation } from "./task-control/main-task-approval-resolution.js";
+import { createTaskControlStore } from "./task-control/task-control-store.js";
+import { createTaskRecoveryRegistry } from "./task-control/task-recovery-registry.js";
 import {
   createFinalizedFinderStopDecision,
   createStopTaskEventDecision,
   shouldDeferFinderStopFinalization
-} from "./main-stop-task.js";
+} from "./task-control/main-stop-task.js";
 import { createSmokeAssistantAgentTaskTurn } from "./main-smoke-assistant-turn.js";
 import {
   readTurnReplayTaskEvent,
@@ -253,7 +253,7 @@ import {
   type ComputerUseTaskEvent,
   type ManualMode,
   type TaskEvent
-} from "./task-event-view.js";
+} from "./task-control/task-event-view.js";
 import type {
   ComputerUsePlanPreview,
   TaskControlApproval,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { ComputerUsePlanPreview } from "../shared/task-control";
+import type { ComputerUsePlanPreview } from "../../shared/task-control";
 import { createTaskControlStore } from "./task-control-store";
 import {
   advanceComputerUseTaskControl,
@@ -13,7 +13,7 @@ import {
   startComputerUseTaskControl
 } from "./main-task-control";
 import { withRouteTaskEventMetadata, type TaskEvent } from "./task-event-view";
-import { GHOSTTY_BUNDLE_ID } from "./task-routing";
+import { GHOSTTY_BUNDLE_ID } from "../task-routing";
 
 const identity = { turnId: "turn-control-1", toolCallId: "tool-control-1" };
 const executionId = "turn-control-1:tool-control-1";
@@ -603,7 +603,7 @@ function advance(
   store: ReturnType<typeof createTaskControlStore>,
   event: TaskEvent,
   sideEffectState?: "none" | "possible" | "occurred",
-  approval?: import("../shared/task-control.js").TaskControlApproval
+  approval?: import("../../shared/task-control.js").TaskControlApproval
 ) {
   return advanceComputerUseTaskControl({ store, executionId, event, sideEffectState, approval });
 }

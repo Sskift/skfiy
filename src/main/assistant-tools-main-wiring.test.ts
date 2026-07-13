@@ -56,7 +56,7 @@ describe("assistant tool bridge main-process wiring", () => {
 
   it("does not report a failed chat provider turn as completed", () => {
     const source = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
-    const helperSource = readFileSync(path.join(process.cwd(), "src/main/main-route-task-events.ts"), "utf8");
+    const helperSource = readFileSync(path.join(process.cwd(), "src/main/task-control/main-route-task-events.ts"), "utf8");
     const chatRouteStart = source.indexOf("if (routeDecision.kind === \"chat\")");
     const nextRouteStart = source.indexOf("if (routeDecision.kind === \"assistant_failed\")", chatRouteStart);
     const chatRouteBlock = source.slice(chatRouteStart, nextRouteStart);

@@ -8,7 +8,7 @@ import {
   withRouteTaskEventMetadata,
   type ManualMode,
   type TaskEvent
-} from "./task-event-view.js";
+} from "./task-control/task-event-view.js";
 
 export type ComputerUseCommandRoute = ExecutableCommandRoute;
 export type ComputerUseApprovalGate = "action-plan" | "finder-plan";

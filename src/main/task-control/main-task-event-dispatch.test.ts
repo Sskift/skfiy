@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createComputerUseTaskEventDispatch } from "./main-task-event-dispatch";
-import type { FinderPlanPreview } from "./orchestrator/finder-task";
-import type { ExecutableCommandRoute } from "./task-routing";
+import type { FinderPlanPreview } from "../orchestrator/finder-task";
+import type { ExecutableCommandRoute } from "../task-routing";
 
 const ghosttyRoute: ExecutableCommandRoute = {
   kind: "ghostty",

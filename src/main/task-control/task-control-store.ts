@@ -15,7 +15,7 @@ import {
   type TaskControlRecoveryDescriptor,
   type TaskControlSideEffectState,
   type TaskControlSnapshot
-} from "../shared/task-control.js";
+} from "../../shared/task-control.js";
 
 export type TaskControlStoreErrorCode =
   | "active-clear"

@@ -3,7 +3,7 @@ import type {
   AssistantComputerUseToolIdentity,
   AssistantComputerUseToolResult
 } from "./assistant-computer-use-executor.js";
-import type { ComputerUseTaskEvent } from "./task-event-view.js";
+import type { ComputerUseTaskEvent } from "./task-control/task-event-view.js";
 import {
   cloneFinderExecutionReport,
   type FinderExecutionReport

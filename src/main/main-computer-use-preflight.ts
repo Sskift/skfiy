@@ -10,9 +10,9 @@ import {
   createChromeHostPolicyApprovalFailedTaskEvent,
   createChromeHostPolicyBlockedTaskEvent,
   createComputerUsePlanBlockedTaskEvent
-} from "./main-route-task-events.js";
+} from "./task-control/main-route-task-events.js";
 import type { ExecutableCommandRoute } from "./task-routing.js";
-import type { ManualMode, TaskEvent } from "./task-event-view.js";
+import type { ManualMode, TaskEvent } from "./task-control/task-event-view.js";
 import type { PermissionState, PermissionSummary } from "./computer-use/types.js";
 import type { TmuxSupervisionSessionProbe } from "./tmux-supervision-client.js";
 import type {

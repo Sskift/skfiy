@@ -1,7 +1,7 @@
-import type { AssistantComputerUseToolResult } from "./assistant-computer-use-executor.js";
-import { createToolResultFromTaskEvent } from "./main-computer-use-tool-result.js";
-import type { ExecutableCommandRoute } from "./task-routing.js";
-import type { FinderPlanPreview } from "./orchestrator/finder-task.js";
+import type { AssistantComputerUseToolResult } from "../assistant-computer-use-executor.js";
+import { createToolResultFromTaskEvent } from "../main-computer-use-tool-result.js";
+import type { ExecutableCommandRoute } from "../task-routing.js";
+import type { FinderPlanPreview } from "../orchestrator/finder-task.js";
 import {
   createTaskEvent,
   withRouteTaskEventMetadata,

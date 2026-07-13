@@ -5,7 +5,7 @@ import {
   createTaskControlRecoveryRequest,
   type TaskControlRecoveryDescriptor,
   type TaskControlSnapshot
-} from "../shared/task-control.js";
+} from "../../shared/task-control.js";
 import { createTaskRecoveryRegistry } from "./task-recovery-registry.js";
 
 describe("Task Control recovery registry", () => {

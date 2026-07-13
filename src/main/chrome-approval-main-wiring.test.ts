@@ -6,7 +6,7 @@ describe("Chrome approval main-process wiring", () => {
   it("records approved Chrome tasks into host policy before execution", () => {
     const source = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
     const preflightSource = readFileSync(path.join(process.cwd(), "src/main/main-computer-use-preflight.ts"), "utf8");
-    const routeEventSource = readFileSync(path.join(process.cwd(), "src/main/main-route-task-events.ts"), "utf8");
+    const routeEventSource = readFileSync(path.join(process.cwd(), "src/main/task-control/main-route-task-events.ts"), "utf8");
     const importIndex = source.indexOf("applyApprovedChromeTaskHostPolicy");
     const approvalIndex = source.indexOf("if (actionApproved && route.kind === \"chrome\")");
     const preflightIndex = source.indexOf("createChromeHostPolicyPreflightDecision", approvalIndex);

@@ -1,7 +1,7 @@
 import type {
   PermissionSettingsTarget
 } from "./computer-use/types.js";
-import type { ManualMode } from "./task-event-view.js";
+import type { ManualMode } from "./task-control/task-event-view.js";
 import type { PetPanelPlacement, Size } from "./window-position.js";
 
 export type PetWindowMode = "compact" | "expanded";

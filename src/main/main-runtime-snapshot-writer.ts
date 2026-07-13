@@ -5,7 +5,7 @@ import {
   writeRuntimeTurnMarker,
   type RuntimeSnapshotCurrentTurnInput
 } from "./runtime-snapshot.js";
-import type { TaskEvent } from "./task-event-view.js";
+import type { TaskEvent } from "./task-control/task-event-view.js";
 
 export interface MainRuntimeSnapshotWriter {
   writeRuntimeSnapshot: typeof writeRuntimeSnapshot;

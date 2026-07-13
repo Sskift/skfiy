@@ -4,7 +4,7 @@ import {
   TaskControlStoreError,
   createTaskControlStore
 } from "./task-control-store.js";
-import type { ComputerUsePlanPreview } from "../shared/task-control.js";
+import type { ComputerUsePlanPreview } from "../../shared/task-control.js";
 
 describe("task control store", () => {
   it("binds a resolved plan only while the execution is still waiting", () => {

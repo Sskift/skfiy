@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { createPendingApproval } from "./main-pending-approval";
+import { createPendingApproval } from "../main-pending-approval";
 import {
   createFinalizedFinderStopDecision,
   createStopTaskEventDecision,
   shouldDeferFinderStopFinalization,
   STOP_TASK_MESSAGE
 } from "./main-stop-task";
-import { CHROME_BUNDLE_ID, FINDER_BUNDLE_ID } from "./task-routing";
+import { CHROME_BUNDLE_ID, FINDER_BUNDLE_ID } from "../task-routing";
 
 describe("main stop task helper", () => {
   it("prefers pending approval routes for stopped task replay decisions", () => {

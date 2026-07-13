@@ -13,13 +13,13 @@ import {
   type TaskControlRecoveryMode,
   type TaskControlSideEffectState,
   type TaskControlSnapshot
-} from "../shared/task-control.js";
+} from "../../shared/task-control.js";
 import {
   createTaskControlStore
 } from "./task-control-store.js";
-import type { AssistantComputerUseToolIdentity } from "./assistant-computer-use-executor.js";
+import type { AssistantComputerUseToolIdentity } from "../assistant-computer-use-executor.js";
 import type { ComputerUseTaskEvent, TaskEvent } from "./task-event-view.js";
-import type { FinderExecutionPlanBinding } from "./orchestrator/finder-task.js";
+import type { FinderExecutionPlanBinding } from "../orchestrator/finder-task.js";
 
 export type MainTaskControlStore = ReturnType<typeof createTaskControlStore>;
 
