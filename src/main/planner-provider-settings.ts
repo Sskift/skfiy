@@ -1,4 +1,5 @@
 export type PlannerProviderMode =
+  | "codex-vision"
   | "local-deterministic"
   | "external-cua"
   | "disabled";
@@ -33,7 +34,7 @@ export function readInitialPlannerProviderSettings(
   return {
     mode: isPlannerProviderMode(env.SKFIY_PLANNER_MODE)
       ? env.SKFIY_PLANNER_MODE
-      : "local-deterministic",
+      : "codex-vision",
     externalProviderLabel: DEFAULT_EXTERNAL_PROVIDER_LABEL,
     externalEndpoint: readOptionalUrl(env.SKFIY_EXTERNAL_CUA_ENDPOINT),
     externalApiKeyConfigured: readOptionalString(env.SKFIY_EXTERNAL_CUA_API_KEY) !== undefined
@@ -85,7 +86,8 @@ export function summarizePlannerProviderSettings(
 
 export function isPlannerProviderMode(value: unknown): value is PlannerProviderMode {
   return (
-    value === "local-deterministic"
+    value === "codex-vision"
+    || value === "local-deterministic"
     || value === "external-cua"
     || value === "disabled"
   );

@@ -100,7 +100,7 @@ type FirstRunReadinessStepId =
 type FirstRunReadinessRequirement = "required-for-chat" | "computer-use" | "optional";
 type FirstRunReadinessState = "ready" | "action-required" | "blocked" | "unknown";
 type FirstRunReadyWorkflow = "chat" | "computer-use" | "finder" | "browser-context";
-type PlannerProviderMode = "local-deterministic" | "external-cua" | "disabled";
+type PlannerProviderMode = "codex-vision" | "local-deterministic" | "external-cua" | "disabled";
 type RiskLevel = "low" | "medium" | "high" | "blocked";
 type TurnTranscriptOutcome =
   | "completed"
@@ -153,7 +153,7 @@ const routeOutcomeTones = new Set<RouteOutcomeTone>([
   "neutral"
 ]);
 
-const taskControlRoutes = new Set(["ghostty", "chrome", "finder", "tmux_supervision"]);
+const taskControlRoutes = new Set(["ghostty", "chrome", "finder", "desktop", "tmux_supervision"]);
 const taskControlRiskLevels = new Set(["low", "medium", "high", "blocked"]);
 const taskControlPhases = new Set(["waiting", "approval", "executing", "verifying", "terminal"]);
 const taskControlOutcomes = new Set([
@@ -1881,7 +1881,8 @@ function isPlannerProviderSettings(value: unknown): value is PlannerProviderSett
 
 function isPlannerProviderMode(value: unknown): value is PlannerProviderMode {
   return (
-    value === "local-deterministic"
+    value === "codex-vision"
+    || value === "local-deterministic"
     || value === "external-cua"
     || value === "disabled"
   );
@@ -3571,7 +3572,7 @@ function createDefaultAppPolicySettings(): AppPolicySettings {
 
 function createDefaultPlannerProviderSettings(): PlannerProviderSettings {
   return {
-    mode: "local-deterministic",
+    mode: "codex-vision",
     externalProviderLabel: "External CUA",
     externalEndpoint: undefined,
     externalApiKeyConfigured: false

@@ -110,9 +110,9 @@ import Vision
    data = { from: { x: Number, y: Number }, to: { x: Number, y: Number }, durationMs: Number }
  - type-text --text <text>:
    data = { textLength: Number }
- - press-key --key enter|escape|space:
+ - press-key --key enter|escape|space|tab|backspace|delete|arrow_up|arrow_down|arrow_left|arrow_right:
    data = { key: String }
- - press-shortcut --key enter|escape|space --modifiers control,option,command,shift:
+ - press-shortcut --key a|c|e|f|s|x|z|enter|escape|space|tab --modifiers control,option,command,shift:
    data = { key: String, modifiers: [String] }
  - select-input-source --source-id <id>:
    data = { sourceId: String }
@@ -1357,17 +1357,35 @@ func postModifiedKey(virtualKey: CGKeyCode, modifiers: CGEventFlags = []) throws
     keyUp.post(tap: .cghidEventTap)
 }
 
+let supportedKeyCodes: [String: CGKeyCode] = [
+    "a": 0,
+    "s": 1,
+    "f": 3,
+    "z": 6,
+    "x": 7,
+    "c": 8,
+    "e": 14,
+    "enter": 36,
+    "space": 49,
+    "tab": 48,
+    "backspace": 51,
+    "escape": 53,
+    "delete": 117,
+    "arrow_left": 123,
+    "arrow_right": 124,
+    "arrow_down": 125,
+    "arrow_up": 126
+]
+
 func keyCode(for key: String) throws -> CGKeyCode {
-    switch key {
-    case "enter":
-        return 36
-    case "escape":
-        return 53
-    case "space":
-        return 49
-    default:
-        throw HelperFailure("unsupported_key", "Unsupported key.", details: ["key": .string(key), "supportedKeys": .strings(["enter", "escape", "space"])])
+    if let keyCode = supportedKeyCodes[key] {
+        return keyCode
     }
+    throw HelperFailure(
+        "unsupported_key",
+        "Unsupported key.",
+        details: ["key": .string(key), "supportedKeys": .strings(supportedKeyCodes.keys.sorted())]
+    )
 }
 
 func modifierFlag(for modifier: String) throws -> CGEventFlags {

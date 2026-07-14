@@ -484,6 +484,7 @@ export interface DashboardChromeHostPolicyResponse {
 }
 
 export type DashboardPlannerProviderMode =
+  | "codex-vision"
   | "local-deterministic"
   | "external-cua"
   | "disabled";

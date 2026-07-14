@@ -502,7 +502,7 @@ describe("dashboard loopback HTTP response helper", () => {
           lastError: "hermes not found"
         }
       ]);
-      expect(initialPayload.providers.planner.mode).toBe("local-deterministic");
+      expect(initialPayload.providers.planner.mode).toBe("codex-vision");
 
       const configured = await requestUrl(`${server.url}api/provider-settings`, {
         method: "POST",

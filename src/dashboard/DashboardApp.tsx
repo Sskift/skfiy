@@ -2690,7 +2690,7 @@ function PlannerProviderSettingsForm({
   settings: DashboardProviderSettingsResponse | null;
 }) {
   const planner = settings?.providers.planner;
-  const [mode, setMode] = useState<DashboardPlannerProviderMode>("local-deterministic");
+  const [mode, setMode] = useState<DashboardPlannerProviderMode>("codex-vision");
   const [externalProviderLabel, setExternalProviderLabel] = useState("External CUA");
   const [externalEndpoint, setExternalEndpoint] = useState("");
   const [externalApiKey, setExternalApiKey] = useState("");
@@ -2761,6 +2761,7 @@ function PlannerProviderSettingsForm({
                 onChange={(event) => setMode(readPlannerProviderMode(event.target.value))}
                 value={mode}
               >
+                <option value="codex-vision">codex-vision</option>
                 <option value="local-deterministic">local-deterministic</option>
                 <option value="external-cua">external-cua</option>
                 <option value="disabled">disabled</option>
@@ -3971,6 +3972,10 @@ function readPlannerProviderSettingsDetail(planner: DashboardProviderSettingsPla
     return "External CUA endpoint is missing.";
   }
 
+  if (planner.mode === "codex-vision") {
+    return "Read-only Codex vision planner is selected for the bounded desktop loop.";
+  }
+
   return "Local deterministic planner is selected for Computer Use.";
 }
 
@@ -4532,9 +4537,12 @@ function readAssistantReadinessTone(readiness: string): Tone {
 }
 
 function readPlannerProviderMode(value: unknown): DashboardPlannerProviderMode {
-  return value === "external-cua" || value === "disabled"
+  return value === "codex-vision"
+    || value === "local-deterministic"
+    || value === "external-cua"
+    || value === "disabled"
     ? value
-    : "local-deterministic";
+    : "codex-vision";
 }
 
 function readPlannerProviderEndpoint(planner: DashboardProviderSettingsPlanner): string {

@@ -23,7 +23,10 @@ export async function resolvePlannerCommand({
   signal,
   createExternalPlanner
 }: ResolvePlannerCommandInput): Promise<ResolvedPlannerCommand> {
-  if (runtime.decision === "run-local-deterministic") {
+  if (
+    runtime.decision === "run-codex-vision"
+    || runtime.decision === "run-local-deterministic"
+  ) {
     return { command: input };
   }
 

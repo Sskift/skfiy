@@ -75,6 +75,8 @@ function formatCommandRoute(route: CommandRoute): string {
       return "Finder";
     case "ghostty":
       return "Ghostty";
+    case "desktop":
+      return route.appName;
     case "tmux_supervision":
       return "money-run supervision";
     case "chat":

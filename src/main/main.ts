@@ -15,6 +15,11 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DesktopHelperClient } from "./computer-use/desktop-helper.js";
+import {
+  resolveComputerUseDesktopTarget,
+  runComputerUseAgentLoop
+} from "./computer-use/agent-loop.js";
+import { createCodexComputerUsePlanner } from "./computer-use/agent-loop-planner.js";
 import { buildCdpCommand } from "./computer-use/browser-control.js";
 import {
   createTurnReplayStore,
@@ -1650,6 +1655,21 @@ async function continueComputerUseTask({
     }
   };
 
+  if (
+    route.kind === "desktop"
+    && plannerProviderSettingsStore.get().mode !== "codex-vision"
+  ) {
+    const reason = "Generic desktop Computer Use requires the Codex vision planner. Select codex-vision in Computer Use Planner settings, then retry.";
+    clearPendingComputerUseTask();
+    completeComputerUseToolCall(toolIdentity, createToolResult("blocked", reason));
+    emitTaskControlEventForTool(window, createComputerUsePlanBlockedTaskEvent({
+      command,
+      reason,
+      route
+    }), toolIdentity);
+    return;
+  }
+
   let appPolicyPreflight = route.kind === "tmux_supervision"
     ? { kind: "continue" as const }
     : createAppPolicyPreflightDecision({
@@ -1928,6 +1948,46 @@ async function continueComputerUseTask({
     : undefined;
 
   try {
+    if (route.kind === "desktop") {
+      const agentSettings = assistantAgentSettingsStore.get();
+      const planner = await createCodexComputerUsePlanner({
+        codexBinary: agentSettings.codexBinary,
+        timeoutMs: Math.min(agentSettings.timeoutMs, 45_000)
+      });
+      const result = await runComputerUseAgentLoop({
+        goal: command,
+        route,
+        client: createDesktopHelper(),
+        planner,
+        createScreenshotPath: (step) => createScreenshotPath(`desktop-agent-${step}`),
+        removeScreenshot: (screenshotPath) => fs.promises.rm(screenshotPath, { force: true }),
+        signal: controller.signal,
+        onProgress: (progress) => {
+          if (controller.signal.aborted || taskId !== currentTaskId) {
+            return;
+          }
+          emitTaskControlEventForTool(window, withRouteTaskEventMetadata({
+            status: progress.status,
+            message: progress.message,
+            command
+          }, route), toolIdentity, progress.sideEffectState);
+        }
+      }).finally(() => planner.dispose().catch(() => undefined));
+      if (controller.signal.aborted || taskId !== currentTaskId) {
+        return;
+      }
+      const summary = result.status === "completed"
+        ? `${result.summary} Verified with ${result.observationCount} fresh observations and ${result.actionCount} actions.`
+        : result.summary;
+      completeComputerUseToolCall(toolIdentity, createToolResult(result.status, summary));
+      emitTaskControlEventForTool(window, withRouteTaskEventMetadata({
+        status: result.status,
+        message: summary,
+        command
+      }, route), toolIdentity, result.sideEffectState);
+      return;
+    }
+
     if (route.kind === "finder") {
       const helper = createDesktopHelper();
       const desktopClient = createFinderDesktopClient(helper);
@@ -2297,7 +2357,27 @@ async function runCommandTask(
     return;
   }
 
-  const computerUsePlan = createAssistantComputerUseToolPlan(assistantTurn);
+  const initialExecutionRoute = routeDecision.executionRoute;
+  const desktopTarget = initialExecutionRoute.kind === "desktop"
+    ? await resolveComputerUseDesktopTarget(
+      assistantTurn.toolCalls[0]?.input.command ?? command,
+      createDesktopHelper(),
+      { excludedProcessIds: [process.pid] }
+    )
+    : undefined;
+  if (desktopTarget?.kind === "blocked") {
+    clearPendingComputerUseTask();
+    emitTurnReplayTaskEvent(window, createNeedsClarificationRouteTaskEvent({
+      kind: "needs_clarification",
+      reason: desktopTarget.reason
+    }));
+    activeConversationTurn = null;
+    return;
+  }
+  const executionRoute = desktopTarget?.kind === "resolved"
+    ? desktopTarget.route
+    : initialExecutionRoute;
+  const computerUsePlan = createAssistantComputerUseToolPlan(assistantTurn, executionRoute);
   const plannedCommand = computerUsePlan.planInput.command;
   const toolIdentity = computerUsePlan.identity;
   conversationStore.recordComputerUseRequest({
@@ -2313,9 +2393,8 @@ async function runCommandTask(
   };
   emitConversationHistoryChanged(window);
   activeComputerUseToolIdentity = toolIdentity;
-  activeComputerUseRoute = routeDecision.executionRoute;
+  activeComputerUseRoute = executionRoute;
   assistantComputerUseExecutor.planToolCall(computerUsePlan.planInput);
-  const executionRoute = routeDecision.executionRoute;
   const appPolicyRequiresApproval = executionRoute.kind !== "tmux_supervision"
     && decideAppPolicy(appPolicySettingsStore.get(), executionRoute.bundleId).decision === "ask";
   const forceApproval = !actionApproved && (

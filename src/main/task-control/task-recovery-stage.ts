@@ -85,6 +85,11 @@ export async function runTaskRecoveryStage(
       return runChromeRecoveryStage(input, dependencies);
     case "ghostty":
       return runGhosttyRecoveryStage(input, dependencies);
+    case "desktop":
+      return {
+        state: "blocked",
+        message: "Generic desktop recovery requires a new approved observation loop. Start the task again."
+      };
     case "tmux_supervision":
       return runTmuxRecoveryStage(input, dependencies);
   }

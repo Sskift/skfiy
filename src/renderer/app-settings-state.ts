@@ -21,6 +21,7 @@ export const ASSISTANT_AGENT_OPTIONS: Array<{ mode: AssistantAgentMode; label: s
 ];
 
 export const PLANNER_PROVIDER_OPTIONS: Array<{ mode: PlannerProviderMode; label: string; aria: string }> = [
+  { mode: "codex-vision", label: "Codex 视觉", aria: "选择 Codex 视觉规划" },
   { mode: "local-deterministic", label: "本地确定性", aria: "选择本地确定性规划" },
   { mode: "external-cua", label: "External CUA", aria: "选择 External CUA 规划" },
   { mode: "disabled", label: "关闭", aria: "选择关闭规划" }
@@ -81,7 +82,7 @@ export const DEFAULT_ASSISTANT_AGENT_SETTINGS_RESPONSE: AssistantAgentSettingsRe
 };
 
 export const DEFAULT_PLANNER_PROVIDER_SETTINGS: PlannerProviderSettings = {
-  mode: "local-deterministic",
+  mode: "codex-vision",
   externalProviderLabel: "External CUA",
   externalEndpoint: undefined,
   externalApiKeyConfigured: false

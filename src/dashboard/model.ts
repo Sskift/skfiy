@@ -1597,7 +1597,7 @@ export function readProviderSummaries(snapshot: DashboardSnapshot): DashboardPro
     },
     snapshot.providers?.planner ?? {
       provider: "planner",
-      mode: "local-deterministic",
+      mode: "codex-vision",
       label: "Local deterministic",
       health: "unknown",
       detail: "Provider settings are not present in this snapshot."

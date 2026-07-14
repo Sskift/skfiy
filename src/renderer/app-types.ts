@@ -73,7 +73,7 @@ export type AssistantAgentProviderReadiness =
   | "auth-or-permission-blocked"
   | "unconfigured"
   | "unavailable";
-export type PlannerProviderMode = "local-deterministic" | "external-cua" | "disabled";
+export type PlannerProviderMode = "codex-vision" | "local-deterministic" | "external-cua" | "disabled";
 export type RiskLevel = "low" | "medium" | "high" | "blocked";
 export type TurnTranscriptOutcome =
   | "completed"

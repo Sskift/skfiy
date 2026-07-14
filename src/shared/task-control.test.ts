@@ -18,7 +18,7 @@ import {
 
 describe("task control contract", () => {
   it("accepts a bounded generic Computer Use plan preview", () => {
-    for (const route of ["ghostty", "chrome", "finder", "tmux_supervision"] as const) {
+    for (const route of ["ghostty", "chrome", "finder", "desktop", "tmux_supervision"] as const) {
       for (const level of ["low", "medium", "high", "blocked"] as const) {
         expect(isComputerUsePlanPreview({
           ...createPlan(),

@@ -816,6 +816,9 @@ function readPlannerProviderLabel(
   mode: PlannerProviderSettings["mode"],
   externalProviderLabel: string
 ): string {
+  if (mode === "codex-vision") {
+    return "Codex vision";
+  }
   if (mode === "local-deterministic") {
     return "Local deterministic";
   }
@@ -829,6 +832,9 @@ function readPlannerProviderLabel(
 function readPlannerProviderDetail(
   runtime: ReturnType<typeof decidePlannerProviderRuntime>
 ): string {
+  if (runtime.decision === "run-codex-vision") {
+    return "Read-only Codex vision planner is selected for the bounded desktop loop.";
+  }
   if (runtime.decision === "run-local-deterministic") {
     return "Local deterministic planner is selected.";
   }

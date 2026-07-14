@@ -7,7 +7,7 @@ export const DEFAULT_TIMEOUT_MS = 8_000;
 export const DEFAULT_SETTLE_MS = 500;
 export const STRICT_APPROVAL_ENV = "SKFIY_BYPASS_APPROVAL=strict";
 export const PRODUCT_PATH = "renderer -> preload -> main -> helper -> Ghostty";
-export const PLANNER_MODES = new Set(["local-deterministic", "external-cua", "disabled"]);
+export const PLANNER_MODES = new Set(["codex-vision", "local-deterministic", "external-cua", "disabled"]);
 export const GHOSTTY_FOCUS_STEAL_MESSAGE =
   "smoke:ghostty product path requires frontmost app control. "
   + "Re-run with --allow-focus-steal only when it is acceptable to focus Ghostty/skfiy and use the active desktop.";
@@ -328,7 +328,7 @@ Options:
   --port <number>       Electron remote debugging port. Default: ${defaults.port}
   --timeout-ms <ms>     Wait time for the renderer CDP page. Default: ${defaults.timeoutMs}
   --settle-ms <ms>      Wait after command completion before reading evidence. Default: ${defaults.settleMs}
-  --planner-mode <mode> Set planner mode before running: local-deterministic, external-cua, disabled.
+  --planner-mode <mode> Set planner mode before running: codex-vision, local-deterministic, external-cua, disabled.
   --keep-existing       Compatibility flag; existing skfiy apps are always preserved.
   --keep-open           Leave skfiy open after the smoke run.
   --allow-focus-steal   Allow this field smoke to focus Ghostty/skfiy and use active keyboard input.

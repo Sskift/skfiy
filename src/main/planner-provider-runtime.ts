@@ -1,6 +1,7 @@
 import type { PlannerProviderSettings } from "./planner-provider-settings.js";
 
 export type PlannerProviderRuntimeDecision =
+  | { decision: "run-codex-vision" }
   | { decision: "run-local-deterministic" }
   | { decision: "run-external-cua"; label: string; endpoint: string }
   | { decision: "unavailable"; status: "failed"; message: string };
@@ -8,6 +9,10 @@ export type PlannerProviderRuntimeDecision =
 export function decidePlannerProviderRuntime(
   settings: PlannerProviderSettings
 ): PlannerProviderRuntimeDecision {
+  if (settings.mode === "codex-vision") {
+    return { decision: "run-codex-vision" };
+  }
+
   if (settings.mode === "local-deterministic") {
     return { decision: "run-local-deterministic" };
   }

@@ -25,6 +25,7 @@ describe("app settings state", () => {
       "hermes"
     ]);
     expect(PLANNER_PROVIDER_OPTIONS.map((option) => option.mode)).toEqual([
+      "codex-vision",
       "local-deterministic",
       "external-cua",
       "disabled"

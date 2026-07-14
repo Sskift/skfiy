@@ -90,12 +90,25 @@ describe("main smoke assistant turn", () => {
     });
   });
 
-  it("does not turn unsupported app requests into a smoke Computer Use route", () => {
+  it("creates a generic desktop smoke turn for named visible-app goals", () => {
     expect(createSmokeAssistantAgentTaskTurn("在 Safari 点击登录按钮", {
       env: { SKFIY_SMOKE_ASSISTANT_COMPUTER_USE: "1" },
-      createId: () => "unused",
+      createId: () => "assistant-smoke-turn-desktop",
       now: () => new Date(createdAt)
-    })).toBeUndefined();
+    })).toMatchObject({
+      id: "assistant-smoke-turn-desktop",
+      status: "completed",
+      route: {
+        kind: "desktop",
+        bundleId: "skfiy.unresolved.desktop-target"
+      },
+      toolCalls: [{
+        input: {
+          command: "在 Safari 点击登录按钮",
+          route: { kind: "desktop" }
+        }
+      }]
+    });
   });
 
   it("keeps policy-blocked smoke routes deterministic without planning an executable tool call", () => {
