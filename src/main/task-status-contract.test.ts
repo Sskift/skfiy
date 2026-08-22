@@ -3,7 +3,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   ROUTE_OUTCOME_KINDS,
-  ROUTE_OUTCOME_TONES
+  ROUTE_OUTCOME_TONES,
+  TASK_STATUSES
 } from "../shared/route-outcome";
 
 const CANONICAL_TASK_STATUSES = [
@@ -23,6 +24,10 @@ const CANONICAL_TASK_STATUSES = [
 ];
 
 describe("task status boundary contract", () => {
+  it("shared contract exports the canonical task statuses", () => {
+    expect([...TASK_STATUSES]).toEqual(CANONICAL_TASK_STATUSES);
+  });
+
   it("keeps main, preload, renderer, and pet status maps aligned", () => {
     const sources = {
       mainTaskEvents: readFileSync(path.join(process.cwd(), "src/main/task-event-view.ts"), "utf8"),
@@ -32,8 +37,12 @@ describe("task status boundary contract", () => {
     };
 
     for (const [name, source] of Object.entries(sources)) {
-      for (const status of CANONICAL_TASK_STATUSES) {
-        expect(source, `${name} should include task status ${status}`).toContain(`"${status}"`);
+      if (source.includes("shared/route-outcome")) {
+        expect(source, `${name} should import TaskStatus from canonical contract`).toContain("TaskStatus");
+      } else {
+        for (const status of CANONICAL_TASK_STATUSES) {
+          expect(source, `${name} should include task status ${status}`).toContain(`"${status}"`);
+        }
       }
     }
   });

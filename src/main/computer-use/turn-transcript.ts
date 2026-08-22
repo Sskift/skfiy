@@ -1,10 +1,13 @@
 import type { RiskDecision } from "../../shared/types.js";
+import type { TurnTranscriptOutcome } from "../../shared/route-outcome.js";
 import {
   evaluateGroundingCoverage,
   type GroundingCoverageEvaluation
 } from "./grounding-evaluation.js";
 import { extractObservedElementsFromAppState } from "./observed-elements.js";
 import type { DesktopAppState, FinderSelectionResult } from "./types.js";
+
+export type { TurnTranscriptOutcome };
 
 export interface FinderPlanPreviewTranscriptPayload {
   rootPath: string;
@@ -173,18 +176,6 @@ export type TurnTranscriptAction =
     reason?: string;
   }
   | { type: "switch_control"; from: string; to: string; stage: string; reason: string };
-
-export type TurnTranscriptOutcome =
-  | "completed"
-  | "approval_required"
-  | "needs_confirmation"
-  | "needs_clarification"
-  | "verification_failed"
-  | "denied"
-  | "blocked"
-  | "cancelled"
-  | "failed"
-  | "running";
 
 export interface TurnTranscript {
   command?: string;

@@ -33,6 +33,79 @@ export const ROUTE_OUTCOME_KINDS: readonly RouteOutcomeKind[] = [
   "unknown"
 ];
 
+/**
+ * Canonical task lifecycle status used by all surfaces: main process,
+ * preload bridge, renderer, replay store, and dashboard.
+ */
+export type TaskStatus =
+  | "idle"
+  | "planned"
+  | "observing"
+  | "executing"
+  | "running"
+  | "approval_required"
+  | "needs_confirmation"
+  | "needs_clarification"
+  | "completed"
+  | "denied"
+  | "blocked"
+  | "failed"
+  | "cancelled";
+
+export const TASK_STATUSES: readonly TaskStatus[] = [
+  "idle",
+  "planned",
+  "observing",
+  "executing",
+  "running",
+  "approval_required",
+  "needs_confirmation",
+  "needs_clarification",
+  "completed",
+  "denied",
+  "blocked",
+  "failed",
+  "cancelled"
+];
+
+export function isTaskStatus(value: unknown): value is TaskStatus {
+  return typeof value === "string" && TASK_STATUSES.includes(value as TaskStatus);
+}
+
+/**
+ * Canonical transcript outcome vocabulary for serialized Computer Use
+ * turn replays. Used by the replay store, transcript builder, preload
+ * bridge, and dashboard.
+ */
+export type TurnTranscriptOutcome =
+  | "completed"
+  | "approval_required"
+  | "needs_confirmation"
+  | "needs_clarification"
+  | "verification_failed"
+  | "denied"
+  | "blocked"
+  | "cancelled"
+  | "failed"
+  | "running";
+
+export const TURN_TRANSCRIPT_OUTCOMES: readonly TurnTranscriptOutcome[] = [
+  "completed",
+  "approval_required",
+  "needs_confirmation",
+  "needs_clarification",
+  "verification_failed",
+  "denied",
+  "blocked",
+  "cancelled",
+  "failed",
+  "running"
+];
+
+export function isTurnTranscriptOutcome(value: unknown): value is TurnTranscriptOutcome {
+  return typeof value === "string" && TURN_TRANSCRIPT_OUTCOMES.includes(value as TurnTranscriptOutcome);
+}
+
 export const ROUTE_OUTCOME_TONES: readonly RouteOutcomeTone[] = [
   "success",
   "warning",
