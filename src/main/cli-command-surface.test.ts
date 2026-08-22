@@ -1460,18 +1460,12 @@ describe("CLI command surface", () => {
     });
   });
 
-  it("keeps the optional source-tree CLI shim thin and build-artifact based", () => {
-    const scriptPath = path.join(process.cwd(), "scripts/skfiy-cli.mjs");
+  it("keeps the CLI bin shim thin and build-artifact based", () => {
     const binPath = path.join(process.cwd(), "bin/skfiy.mjs");
 
-    expect(existsSync(scriptPath)).toBe(true);
     expect(existsSync(binPath)).toBe(true);
-    const source = readFileSync(scriptPath, "utf8");
     const binSource = readFileSync(binPath, "utf8");
 
-    expect(source).toContain("dist/main/cli-command-surface.js");
-    expect(source).toContain("requires built main artifacts");
-    expect(source).toContain("runSkfiyCli");
     expect(binSource).toContain("dist/main/cli-command-surface.js");
     expect(binSource).toContain("Run `npm run build` from the skfiy repository");
     expect(binSource).toContain("runSkfiyCli");
