@@ -40,6 +40,14 @@ import {
   type ResetPetSkinResult,
   type SelectPetSkinResult
 } from "./preload/pet-skin-contract.js";
+import {
+  ROUTE_OUTCOME_KINDS,
+  ROUTE_OUTCOME_TONES,
+  TURN_TRANSCRIPT_OUTCOMES,
+  type RouteOutcomeKind,
+  type RouteOutcomeTone,
+  type TurnTranscriptOutcome
+} from "./preload-contract-generated.cjs";
 
 type ManualMode = "active" | "quiet";
 type PetWindowMode = "compact" | "expanded";
@@ -102,56 +110,9 @@ type FirstRunReadinessState = "ready" | "action-required" | "blocked" | "unknown
 type FirstRunReadyWorkflow = "chat" | "computer-use" | "finder" | "browser-context";
 type PlannerProviderMode = "codex-vision" | "local-deterministic" | "external-cua" | "disabled";
 type RiskLevel = "low" | "medium" | "high" | "blocked";
-type TurnTranscriptOutcome =
-  | "completed"
-  | "approval_required"
-  | "needs_confirmation"
-  | "needs_clarification"
-  | "verification_failed"
-  | "denied"
-  | "blocked"
-  | "cancelled"
-  | "failed"
-  | "running";
-type RouteOutcomeKind =
-  | "idle"
-  | "running"
-  | "approval_required"
-  | "needs_confirmation"
-  | "needs_clarification"
-  | "app_policy_denied"
-  | "chrome_host_policy_denied"
-  | "user_denied"
-  | "blocked"
-  | "cancelled"
-  | "stopped"
-  | "failed"
-  | "completed"
-  | "unknown";
-type RouteOutcomeTone = "success" | "warning" | "danger" | "neutral";
 
-const routeOutcomeKinds = new Set<RouteOutcomeKind>([
-  "idle",
-  "running",
-  "approval_required",
-  "needs_confirmation",
-  "needs_clarification",
-  "app_policy_denied",
-  "chrome_host_policy_denied",
-  "user_denied",
-  "blocked",
-  "cancelled",
-  "stopped",
-  "failed",
-  "completed",
-  "unknown"
-]);
-const routeOutcomeTones = new Set<RouteOutcomeTone>([
-  "success",
-  "warning",
-  "danger",
-  "neutral"
-]);
+const routeOutcomeKinds = new Set<RouteOutcomeKind>(ROUTE_OUTCOME_KINDS);
+const routeOutcomeTones = new Set<RouteOutcomeTone>(ROUTE_OUTCOME_TONES);
 
 const taskControlRoutes = new Set(["ghostty", "chrome", "finder", "desktop", "tmux_supervision"]);
 const taskControlRiskLevels = new Set(["low", "medium", "high", "blocked"]);
@@ -2076,18 +2037,7 @@ function isTurnTranscriptAction(value: unknown): value is TurnTranscript["action
 }
 
 function isTurnTranscriptOutcome(value: unknown): value is TurnTranscriptOutcome {
-  return (
-    value === "completed"
-    || value === "approval_required"
-    || value === "needs_confirmation"
-    || value === "needs_clarification"
-    || value === "verification_failed"
-    || value === "denied"
-    || value === "blocked"
-    || value === "cancelled"
-    || value === "failed"
-    || value === "running"
-  );
+  return typeof value === "string" && (TURN_TRANSCRIPT_OUTCOMES as readonly string[]).includes(value);
 }
 
 function isRouteOutcome(value: unknown): value is RouteOutcome {

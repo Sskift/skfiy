@@ -165,6 +165,7 @@ describe("task status boundary contract", () => {
     const sources = {
       sharedRouteOutcome: readFileSync(path.join(process.cwd(), "src/shared/route-outcome.ts"), "utf8"),
       preload: readFileSync(path.join(process.cwd(), "src/main/preload.cts"), "utf8"),
+      preloadContract: readFileSync(path.join(process.cwd(), "src/main/preload-contract-generated.cts"), "utf8"),
       rendererTypes: readFileSync(path.join(process.cwd(), "src/renderer/app-types.ts"), "utf8"),
       rendererViewModel: readFileSync(path.join(process.cwd(), "src/renderer/app-view-model.ts"), "utf8"),
       dashboardModel: readFileSync(path.join(process.cwd(), "src/dashboard/model.ts"), "utf8"),
@@ -173,12 +174,13 @@ describe("task status boundary contract", () => {
       cliStatusEvidence: readFileSync(path.join(process.cwd(), "src/main/cli/cli-status-evidence.ts"), "utf8")
     };
 
+    expect(sources.preload).toContain("preload-contract-generated");
     expect(sources.rendererTypes).toContain("../shared/route-outcome.js");
     expect(sources.rendererTypes).not.toContain("export type RouteOutcomeKind =\n  |");
 
     for (const kind of ROUTE_OUTCOME_KINDS) {
       expect(sources.sharedRouteOutcome, `shared route outcome should declare ${kind}`).toContain(`"${kind}"`);
-      expect(sources.preload, `preload validator should accept ${kind}`).toContain(`"${kind}"`);
+      expect(sources.preloadContract, `preload validator should accept ${kind}`).toContain(`"${kind}"`);
       expect(sources.rendererViewModel, `pet route signal labels should cover ${kind}`)
         .toMatch(new RegExp(`\\b${kind}:`));
       expect(sources.dashboardModel, `dashboard model should handle ${kind}`).toContain(`"${kind}"`);
@@ -186,7 +188,7 @@ describe("task status boundary contract", () => {
 
     for (const tone of ROUTE_OUTCOME_TONES) {
       expect(sources.sharedRouteOutcome, `shared route outcome should declare tone ${tone}`).toContain(`"${tone}"`);
-      expect(sources.preload, `preload validator should accept tone ${tone}`).toContain(`"${tone}"`);
+      expect(sources.preloadContract, `preload validator should accept tone ${tone}`).toContain(`"${tone}"`);
     }
 
     expect(sources.sharedRouteOutcome).toContain("readExplicitRouteOutcome");
