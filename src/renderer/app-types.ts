@@ -2,29 +2,18 @@ import type { PetAtlasManifest } from "./pet-atlas";
 import type {
   RouteOutcome,
   RouteOutcomeKind,
-  RouteOutcomeTone
+  RouteOutcomeTone,
+  TaskStatus,
+  TurnTranscriptOutcome
 } from "../shared/route-outcome.js";
 
 export type {
   RouteOutcome,
   RouteOutcomeKind,
-  RouteOutcomeTone
+  RouteOutcomeTone,
+  TaskStatus,
+  TurnTranscriptOutcome
 };
-
-export type TaskStatus =
-  | "idle"
-  | "planned"
-  | "observing"
-  | "executing"
-  | "running"
-  | "approval_required"
-  | "needs_confirmation"
-  | "needs_clarification"
-  | "completed"
-  | "denied"
-  | "blocked"
-  | "failed"
-  | "cancelled";
 
 export type ManualMode = "active" | "quiet";
 export type PetWindowMode = "compact" | "expanded";
@@ -46,17 +35,6 @@ export type AssistantAgentProviderReadiness =
   | "unavailable";
 export type PlannerProviderMode = "local-deterministic" | "external-cua" | "disabled";
 export type RiskLevel = "low" | "medium" | "high" | "blocked";
-export type TurnTranscriptOutcome =
-  | "completed"
-  | "approval_required"
-  | "needs_confirmation"
-  | "needs_clarification"
-  | "verification_failed"
-  | "denied"
-  | "blocked"
-  | "cancelled"
-  | "failed"
-  | "running";
 export interface ControlledAppPolicyEntry {
   name: string;
   bundleId: string;

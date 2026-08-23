@@ -20,24 +20,13 @@ import {
 } from "./task-event-route-metadata.js";
 import {
   readRouteOutcome,
-  type RouteOutcome
+  type RouteOutcome,
+  type TaskStatus
 } from "../shared/route-outcome.js";
 
+export type { TaskStatus };
+
 export type ManualMode = "active" | "quiet";
-export type TaskStatus =
-  | "idle"
-  | "planned"
-  | "observing"
-  | "executing"
-  | "running"
-  | "approval_required"
-  | "needs_confirmation"
-  | "needs_clarification"
-  | "completed"
-  | "denied"
-  | "blocked"
-  | "failed"
-  | "cancelled";
 export type ComputerUseTaskEvent =
   | GhosttyTaskEvent
   | ChromeTaskEvent

@@ -9,23 +9,11 @@ import {
   isRouteOutcomeKind,
   isRouteOutcomeTone,
   readRouteOutcome,
-  type RouteOutcome
+  type RouteOutcome,
+  type TaskStatus
 } from "../../shared/route-outcome.js";
 
-export type TurnReplayTaskStatus =
-  | "idle"
-  | "planned"
-  | "observing"
-  | "executing"
-  | "approval_required"
-  | "needs_confirmation"
-  | "needs_clarification"
-  | "running"
-  | "completed"
-  | "denied"
-  | "blocked"
-  | "cancelled"
-  | "failed";
+export type TurnReplayTaskStatus = TaskStatus;
 
 export interface TurnReplayTaskEvent {
   status: TurnReplayTaskStatus;
