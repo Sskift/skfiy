@@ -48,14 +48,14 @@ at `src/shared/route-outcome.ts`:
 - `RouteOutcomeKind` (14 values) — route classification vocabulary
 - `RouteOutcomeTone` (4 values) — semantic tone for UI rendering
 - `RouteOutcome` interface — structured outcome object
-- `TaskStatus` (13 values) — task lifecycle states
+- `TaskStatus` (15 values) — task lifecycle states
 - `TurnTranscriptOutcome` (10 values) — transcript serialization vocabulary
 
 **Converged surfaces:**
 
 | Surface | Status |
 |---------|--------|
-| `src/main/task-event-view.ts` | ✅ imports TaskStatus from canonical |
+| `src/main/task-control/task-event-view.ts` | ✅ imports TaskStatus from canonical |
 | `src/main/computer-use/turn-transcript.ts` | ✅ imports TurnTranscriptOutcome from canonical |
 | `src/main/computer-use/turn-replay-store.ts` | ✅ TurnReplayTaskStatus = TaskStatus from canonical |
 | `src/renderer/app-types.ts` | ✅ imports TaskStatus + TurnTranscriptOutcome from canonical |
