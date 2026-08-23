@@ -12,6 +12,14 @@ import {
   type RouteOutcome,
   type TaskStatus
 } from "../../shared/route-outcome.js";
+import {
+  cloneTaskControlSnapshot,
+  type TaskControlSnapshot
+} from "../../shared/task-control.js";
+import {
+  cloneFinderExecutionReport,
+  type FinderExecutionReport
+} from "../../shared/finder-execution-report.js";
 
 export type TurnReplayTaskStatus = TaskStatus;
 
@@ -26,7 +34,9 @@ export interface TurnReplayTaskEvent {
   denialKind?: string;
   policyKind?: string;
   routeOutcome?: RouteOutcome;
+  taskControl?: TaskControlSnapshot;
   stopTurnBehavior?: TurnReplayStopTurnBehavior;
+  finderExecutionReport?: FinderExecutionReport;
 }
 
 export interface TurnReplayStopTurnBehavior {
@@ -115,7 +125,7 @@ export function createTurnReplayStore(options: TurnReplayStoreOptions = {}) {
     return {
       transcript,
       routeOutcome: createReplayRouteOutcome(transcript, timeline),
-      timeline: timeline.map((event) => ({ ...event }))
+      timeline: timeline.map(sanitizeTurnReplayTaskEvent)
     };
   }
 }
@@ -128,7 +138,8 @@ function createReplayTranscript(
   const finalStatus = timeline.at(-1)?.status;
 
   if (
-    finalStatus === "failed"
+    finalStatus === "completed"
+    || finalStatus === "failed"
     || finalStatus === "denied"
     || finalStatus === "blocked"
     || finalStatus === "cancelled"
@@ -185,12 +196,30 @@ function createReplayRouteOutcome(
 }
 
 function sanitizeTurnReplayTaskEvent(event: TurnReplayTaskEvent): TurnReplayTaskEvent {
-  const { routeOutcome, ...eventWithoutRouteOutcome } = event;
+  const {
+    finderExecutionReport,
+    routeOutcome,
+    taskControl,
+    ...eventWithoutStructuredPayloads
+  } = event;
   const sanitizedRouteOutcome = sanitizeTurnReplayRouteOutcome(routeOutcome);
 
   return {
-    ...eventWithoutRouteOutcome,
-    ...(sanitizedRouteOutcome ? { routeOutcome: sanitizedRouteOutcome } : {})
+    ...eventWithoutStructuredPayloads,
+    ...(eventWithoutStructuredPayloads.message ? {
+      message: sanitizeTurnReplayRouteOutcomeString(eventWithoutStructuredPayloads.message)
+    } : {}),
+    ...(eventWithoutStructuredPayloads.command ? {
+      command: sanitizeTurnReplayRouteOutcomeString(eventWithoutStructuredPayloads.command)
+    } : {}),
+    ...(eventWithoutStructuredPayloads.routeReason ? {
+      routeReason: sanitizeTurnReplayRouteOutcomeString(eventWithoutStructuredPayloads.routeReason)
+    } : {}),
+    ...(sanitizedRouteOutcome ? { routeOutcome: sanitizedRouteOutcome } : {}),
+    ...(taskControl ? { taskControl: cloneTaskControlSnapshot(taskControl) } : {}),
+    ...(finderExecutionReport ? {
+      finderExecutionReport: cloneFinderExecutionReport(finderExecutionReport)
+    } : {})
   };
 }
 
@@ -237,7 +266,7 @@ function readSanitizedTurnReplayRouteOutcomeString(value: unknown): string | und
 
 function readRouteStateFromTranscriptOutcome(outcome: TurnTranscriptOutcome): string {
   if (outcome === "verification_failed") {
-    return "needs_confirmation";
+    return "failed";
   }
 
   return outcome;
@@ -267,5 +296,6 @@ function summarizeRouteToolAction(
 function sanitizeTurnReplayRouteOutcomeString(value: string): string {
   return value
     .replace(/\b(token|password|secret|api[_-]?key)=([^\s&]+)/gi, "$1=[redacted]")
-    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/g, "Bearer [redacted]");
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/g, "Bearer [redacted]")
+    .replace(/(?:file:\/\/)?\/(?:Users|tmp|private\/tmp|var|repo)(?:\/[^\s"'`<>)]*)?/gu, "[path]");
 }

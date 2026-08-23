@@ -25,6 +25,82 @@ function createClientWithResponses(responses: DesktopHelperProcessResult[]) {
 }
 
 describe("DesktopHelperClient", () => {
+  it("binds atomic no-replace copies to the exact approved file identity", async () => {
+    const { calls, client } = createClientWithResponses([{
+      stdout: JSON.stringify({
+        ok: true,
+        command: "atomic-copy-no-replace",
+        data: { state: "copied" }
+      }),
+      stderr: "",
+      exitCode: 0
+    }]);
+
+    await expect(client.atomicCopyFileNoReplace({
+      sourcePath: "/tmp/source.txt",
+      destinationPath: "/tmp/destination.txt",
+      expectedSourceIdentity: {
+        device: 1,
+        inode: 2,
+        size: 3,
+        modifiedAtMs: 4.5,
+        changedAtMs: 6.75
+      }
+    })).resolves.toEqual({ state: "copied" });
+
+    expect(calls).toEqual([{
+      command: "/tmp/skfiy-helper",
+      args: [
+        "atomic-copy-no-replace",
+        "--source", "/tmp/source.txt",
+        "--destination", "/tmp/destination.txt",
+        "--expected-device", "1",
+        "--expected-inode", "2",
+        "--expected-size", "3",
+        "--expected-modified-at-ms", "4.5",
+        "--expected-changed-at-ms", "6.75"
+      ]
+    }]);
+  });
+
+  it("binds atomic no-replace moves to the exact approved file identity", async () => {
+    const { calls, client } = createClientWithResponses([{
+      stdout: JSON.stringify({
+        ok: true,
+        command: "atomic-move-no-replace",
+        data: { state: "moved" }
+      }),
+      stderr: "",
+      exitCode: 0
+    }]);
+
+    await expect(client.atomicMoveFileNoReplace({
+      sourcePath: "/tmp/source.txt",
+      destinationPath: "/tmp/destination.txt",
+      expectedSourceIdentity: {
+        device: 1,
+        inode: 2,
+        size: 3,
+        modifiedAtMs: 4.5,
+        changedAtMs: 6.75
+      }
+    })).resolves.toEqual({ state: "moved" });
+
+    expect(calls).toEqual([{
+      command: "/tmp/skfiy-helper",
+      args: [
+        "atomic-move-no-replace",
+        "--source", "/tmp/source.txt",
+        "--destination", "/tmp/destination.txt",
+        "--expected-device", "1",
+        "--expected-inode", "2",
+        "--expected-size", "3",
+        "--expected-modified-at-ms", "4.5",
+        "--expected-changed-at-ms", "6.75"
+      ]
+    }]);
+  });
+
   it("builds safe argument arrays for each helper command", async () => {
     const ok = { stdout: "{\"ok\":true}", stderr: "", exitCode: 0 };
     const { calls, client } = createClientWithResponses([
@@ -58,6 +134,7 @@ describe("DesktopHelperClient", () => {
     await client.pressShortcut("space", ["control", "option", "command", "shift"]);
     await client.getPermissions();
     await client.openPermissionSettings("screen-recording");
+    await client.openPermissionSettings("automation-finder");
 
     expect(calls).toEqual([
       { command: "/tmp/skfiy-helper", args: ["list-apps"] },
@@ -92,6 +169,10 @@ describe("DesktopHelperClient", () => {
       {
         command: "/tmp/skfiy-helper",
         args: ["open-permission-settings", "--permission", "screen-recording"]
+      },
+      {
+        command: "/tmp/skfiy-helper",
+        args: ["open-permission-settings", "--permission", "automation-finder"]
       }
     ]);
   });
@@ -283,6 +364,64 @@ describe("DesktopHelperClient", () => {
       screenRecording: { state: "granted" },
       accessibility: { state: "denied" }
     });
+  });
+
+  it.each([
+    { state: "granted", finderRunning: true },
+    { state: "denied", finderRunning: true },
+    { state: "not-determined", finderRunning: true },
+    { state: "unknown", finderRunning: false }
+  ] as const)(
+    "parses no-prompt Finder Automation state $state",
+    async (status) => {
+      const { calls, client } = createClientWithResponses([
+        {
+          stdout: JSON.stringify({
+            ok: true,
+            command: "finder-automation-status",
+            data: status
+          }),
+          stderr: "",
+          exitCode: 0
+        }
+      ]);
+
+      await expect(client.getFinderAutomationStatus()).resolves.toEqual(status);
+      expect(calls).toEqual([{
+        command: "/tmp/skfiy-helper",
+        args: ["finder-automation-status"]
+      }]);
+    }
+  );
+
+  it.each([
+    {
+      state: "authorized",
+      finderRunning: true
+    },
+    {
+      state: "granted",
+      finderRunning: "yes"
+    },
+    {
+      state: "denied",
+      finderRunning: true,
+      osStatus: -1743
+    }
+  ])("rejects unsafe Finder Automation status shape %#", async (data) => {
+    const { client } = createClientWithResponses([{
+      stdout: JSON.stringify({
+        ok: true,
+        command: "finder-automation-status",
+        data
+      }),
+      stderr: "",
+      exitCode: 0
+    }]);
+
+    await expect(client.getFinderAutomationStatus()).rejects.toThrow(
+      "Desktop helper returned invalid JSON shape for finder-automation-status"
+    );
   });
 
   it("reads desktop session preflight diagnostics from the helper", async () => {

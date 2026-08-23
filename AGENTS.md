@@ -35,7 +35,8 @@ npx vitest run --reporter=dot
 npm run build
 ```
 
-For product-facing UI or macOS behavior, also run the relevant smoke command:
+GUI smoke is interactive and opt-in. Run the relevant smoke command only when
+the user explicitly asks for it or grants permission to launch local apps:
 
 ```bash
 npm run smoke:ui
@@ -44,6 +45,23 @@ npm run smoke:dashboard
 
 Keep default smoke runs output-free. Use `--output .skfiy-smoke/...` only for
 explicit release, dogfood, or debugging evidence capture.
+
+Otherwise keep verification headless through the local shell. Do not launch,
+open, focus, or automate apps on the user's desktop; report the interactive
+smoke as not run by request.
+
+## Lean Testing
+
+- Treat real product behavior as the milestone, not test count or coverage.
+- Prefer one vertical integration test for a complete user journey over one
+  unit test per module or copied status field.
+- Keep focused unit tests for safety gates, validation, cancellation,
+  redaction, atomic operations, and meaningful pure edge cases.
+- Do not add source-text assertions, wiring-string tests, or tests of smoke
+  script implementation details. Prefer a vertical integration test, then run
+  a packaged smoke only with explicit permission.
+- When feature work touches an over-tested path, collapse or delete redundant
+  tests in the same commit; do not turn test cleanup into a separate project.
 
 ## Subagent Supervision
 
@@ -67,7 +85,7 @@ The main agent remains responsible for review. Do not merge a subagent result un
 - Background Agent provider logic belongs in `src/main/assistant-agent.ts` and related settings modules.
 - Computer Use planner settings are separate from Background Agent provider settings.
 - Chrome extension pageControl is an enhancement channel for browser context and browser actions. It does not replace macOS Accessibility or Screen Recording.
-- Dashboard frontend lives in `src/dashboard/`; Dashboard backend snapshot assembly lives in `src/main/dashboard-data.ts`.
+- Dashboard frontend lives in `src/dashboard/`; Dashboard backend modules live in `src/main/dashboard/`, with snapshot assembly in `src/main/dashboard/dashboard-data.ts`.
 
 ## Product Language
 

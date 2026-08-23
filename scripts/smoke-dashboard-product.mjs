@@ -156,7 +156,8 @@ async function main() {
     }
     evidence.dashboardStatusAutoDiscovery = await collectDashboardStatusAutoDiscoveryEvidence(options, {
       homeDir: isolatedHomeDir,
-      cliOutput: launched.cliOutput
+      cliOutput: launched.cliOutput,
+      dashboardFirstRunReadiness: evidence.snapshotResponse?.body?.firstRunReadiness
     });
     evidence.freshInstallRuntimeSnapshot = await collectFreshInstallRuntimeSnapshotEvidence(options);
     evidence.missingAfterTurnRuntimeSnapshot = await collectMissingAfterTurnRuntimeSnapshotEvidence(options);
@@ -1230,7 +1231,10 @@ function findAutomationMonitor(snapshot, monitorId) {
   return monitors.find((monitor) => monitor?.id === monitorId);
 }
 
-async function collectDashboardStatusAutoDiscoveryEvidence(options, { homeDir, cliOutput }) {
+async function collectDashboardStatusAutoDiscoveryEvidence(
+  options,
+  { homeDir, cliOutput, dashboardFirstRunReadiness }
+) {
   const command = [options.cliPath, "status", "--json"];
   const result = await runCliJsonCommand(command, {
     homeDir,
@@ -1245,6 +1249,7 @@ async function collectDashboardStatusAutoDiscoveryEvidence(options, { homeDir, c
     expectedUrl: cliOutput?.url,
     expectedPid: cliOutput?.serverPid,
     expectedStatePath: cliOutput?.statePath,
+    expectedFirstRunReadiness: dashboardFirstRunReadiness,
     ...result
   };
 }
@@ -1428,6 +1433,7 @@ function createRuntimeSnapshotFixture(observedAt) {
         recommendation: "structured_first",
         sourceCount: 2
       },
+      taskControl: createRuntimeTaskControlFixture(),
       source: "runtime-snapshot"
     },
     replay: {
@@ -1483,8 +1489,27 @@ function createRuntimeSnapshotFixture(observedAt) {
           message: "Dashboard smoke runtime snapshot fixture is visible."
         }
       ],
+      latestTaskControl: createRuntimeTaskControlFixture(),
       source: "runtime-snapshot"
     }
+  };
+}
+
+function createRuntimeTaskControlFixture() {
+  return {
+    schemaVersion: 1,
+    executionId: "dashboard-smoke-task-control",
+    phase: "approval",
+    status: "approval_required",
+    route: "ghostty",
+    appName: "Ghostty",
+    target: "skfiy-shell",
+    risk: "low",
+    approvalRequired: true,
+    expectedVerification: "Confirm the owned Ghostty session remains active.",
+    sideEffectState: "none",
+    replayAvailable: false,
+    recoveryActions: []
   };
 }
 
@@ -1657,10 +1682,18 @@ async function exerciseChromeHostPolicyApi({ dashboardUrl, timeoutMs }) {
   const apiUrl = new URL("/api/chrome-host-policy", dashboardUrl).toString();
   const productPath = "dist/skfiy -> dashboard /api/chrome-host-policy -> chrome-host-policy.json";
   const showDefault = await readJsonResponse(apiUrl, timeoutMs);
-  const setResponse = await readJsonRequest(apiUrl, timeoutMs, {
+  const rejectedCurrentTurnResponse = await readJsonRequest(apiUrl, timeoutMs, {
     method: "POST",
     body: JSON.stringify({
       action: "allow-current-turn",
+      host: "https://dashboard-smoke.example/path"
+    })
+  });
+  const showAfterRejectedCurrentTurn = await readJsonResponse(apiUrl, timeoutMs);
+  const setResponse = await readJsonRequest(apiUrl, timeoutMs, {
+    method: "POST",
+    body: JSON.stringify({
+      action: "always-allow",
       host: "https://dashboard-smoke.example/path"
     })
   });
@@ -1676,6 +1709,8 @@ async function exerciseChromeHostPolicyApi({ dashboardUrl, timeoutMs }) {
     productPath,
     apiUrl,
     showDefault,
+    rejectedCurrentTurnResponse,
+    showAfterRejectedCurrentTurn,
     setResponse,
     showConfigured,
     resetResponse

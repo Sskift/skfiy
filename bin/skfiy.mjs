@@ -5,9 +5,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const binPath = fileURLToPath(import.meta.url);
 const repoRoot = path.resolve(path.dirname(binPath), "..");
-const builtCliRelativePath = "dist/main/cli-command-surface.js";
+const builtCliRelativePath = "dist/main/cli/cli-command-surface.js";
 const builtCliPath = path.join(repoRoot, ...builtCliRelativePath.split("/"));
-const builtNativeHostPath = path.join(repoRoot, "dist", "main", "chrome-native-host.js");
+const builtNativeHostPath = path.join(repoRoot, "dist", "main", "chrome", "chrome-native-host.js");
 const argv = process.argv.slice(2);
 const launchOrigin = argv.find((arg) => arg.startsWith("chrome-extension://"));
 const shouldRunNativeMessagingHost =

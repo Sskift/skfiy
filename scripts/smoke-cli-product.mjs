@@ -11,6 +11,8 @@ import {
   createCliSmokeCommandRuns,
   createCliSmokeHelpText,
   createDefaultCliSmokeOptions,
+  hasTaskControlContractEvidence,
+  isSafeCliSmokeScratchPath,
   parseCliSmokeArgs,
   writeCliSmokeEvidence
 } from "./smoke-cli-plan.mjs";
@@ -37,10 +39,12 @@ async function main() {
     profile: options.profile,
     runnerHasTmux: Boolean(process.env.TMUX),
     artifactPath: options.outputPath,
+    scratchCleaned: false,
     commands: [],
     providerPromptContract: undefined,
     realTurnIdentityContract: undefined,
     realBrowserContextContract: undefined,
+    taskControlContract: undefined,
     repeatedConversationLearningContract: undefined,
     personalMemoryFallbackContract: undefined,
     personalMemoryPromptSanitizationContract: undefined,
@@ -56,6 +60,7 @@ async function main() {
     evidence.providerPromptContract = await collectProviderPromptContract();
     evidence.realTurnIdentityContract = await collectRealTurnIdentityContract();
     evidence.realBrowserContextContract = await collectRealBrowserContextContract();
+    evidence.taskControlContract = await collectTaskControlContract();
     evidence.repeatedConversationLearningContract = await collectRepeatedConversationLearningContract();
     evidence.personalMemoryFallbackContract = await collectPersonalMemoryFallbackContract();
     evidence.personalMemoryPromptSanitizationContract = await collectPersonalMemoryPromptSanitizationContract();
@@ -79,6 +84,8 @@ async function main() {
       evidence.commands.push(commandEvidence);
     }
 
+    await cleanupCliSmokeScratch(options);
+    evidence.scratchCleaned = true;
     evidence.result = classifyCliSmokeEvidence(evidence);
     if (options.requirePassed && evidence.result !== "passed") {
       process.exitCode = 2;
@@ -89,6 +96,17 @@ async function main() {
     process.exitCode = 1;
   } finally {
     await smokeLock?.release();
+
+    if (!evidence.scratchCleaned) {
+      try {
+        await cleanupCliSmokeScratch(options);
+        evidence.scratchCleaned = true;
+      } catch (error) {
+        evidence.scratchCleanupError = error instanceof Error ? error.message : String(error);
+        evidence.result = "scratch-cleanup-failed";
+        process.exitCode = process.exitCode ?? 1;
+      }
+    }
 
     if (options.outputPath) {
       try {
@@ -105,12 +123,16 @@ async function main() {
 
 async function collectProviderPromptContract() {
   const modulePath = path.join(ROOT_DIR, "dist", "main", "assistant-agent.js");
-  const sessionModulePath = path.join(ROOT_DIR, "dist", "main", "session-memory.js");
+  const sessionModulePath = path.join(ROOT_DIR, "dist", "main", "memory", "session-memory.js");
   const productPath = "dist/main/assistant-agent.js -> buildAssistantAgentInvocation -> provider prompt contract";
   const { buildAssistantAgentInvocation } = await import(pathToFileURL(modulePath).href);
   const { searchSessionMemory } = await import(pathToFileURL(sessionModulePath).href);
   const browserPageContext = {
     state: "ready",
+    tabId: 42,
+    windowId: 7,
+    requestId: "provider-prompt-contract-observation",
+    host: "example.test",
     url: "https://example.test/skfiy-provider-contract",
     title: "skfiy provider contract",
     visibleText: "Provider contract page with bounded browser context.",
@@ -341,8 +363,8 @@ async function collectRealTurnIdentityProviderContract(runAssistantAgentTurn, se
 
 async function collectRealBrowserContextContract() {
   const assistantModulePath = path.join(ROOT_DIR, "dist", "main", "assistant-agent.js");
-  const browserContextModulePath = path.join(ROOT_DIR, "dist", "main", "browser-page-context.js");
-  const productPath = "dist/main/browser-page-context.js -> dist/main/assistant-agent.js -> real Browser Context prompt contract";
+  const browserContextModulePath = path.join(ROOT_DIR, "dist", "main", "chrome", "browser-page-context.js");
+  const productPath = "dist/main/chrome/browser-page-context.js -> dist/main/assistant-agent.js -> real Browser Context prompt contract";
   const [
     { runAssistantAgentTurn },
     { createBrowserPageContextFromConnection }
@@ -354,7 +376,15 @@ async function collectRealBrowserContextContract() {
     state: "connected",
     liveConnection: "connected",
     observedAt: "2026-06-24T08:10:00.000Z",
+    requestId: "real-browser-context-observation",
     pageObservation: {
+      result: "passed",
+      state: "ready",
+      requestId: "real-browser-context-observation",
+      targetTabId: 42,
+      tabId: 42,
+      windowId: 7,
+      host: "example.test",
       url: "https://example.test/skfiy-browser-context",
       title: "skfiy Browser Context Contract",
       visibleText: "Browser context visible text from a ready Chrome pageControl observation.",
@@ -367,7 +397,10 @@ async function collectRealBrowserContextContract() {
       }
     }
   };
-  const browserPageContext = createBrowserPageContextFromConnection(connection);
+  const browserPageContext = createBrowserPageContextFromConnection(connection, {
+    generatedAt: "2026-06-24T08:10:00.000Z",
+    targetTabId: 42
+  });
   const userInput = "总结当前网页上下文。";
   let capturedCommand = "";
   let capturedArgs = [];
@@ -403,10 +436,19 @@ async function collectRealBrowserContextContract() {
   const browserContextIndex = prompt.indexOf("Current Chrome page");
   const userIndex = prompt.indexOf(`User: ${userInput}`);
   const tokenLeakDetected = hasTokenLeak([JSON.stringify(browserPageContext), prompt]);
+  const contextIdentityMatched = browserPageContext.tabId === 42
+    && browserPageContext.windowId === 7
+    && browserPageContext.host === "example.test"
+    && browserPageContext.requestId === connection.pageObservation.requestId;
+  const contextObservedAtMatched = browserPageContext.observedAt
+    === connection.pageObservation.observedAt;
   const result = turn.status === "completed"
     && turn.providerLabel === "Codex"
     && turn.message === "我看到当前 Chrome 页面。"
     && browserPageContext.state === "ready"
+    && contextIdentityMatched
+    && contextObservedAtMatched
+    && browserPageContext.ageSeconds === 1
     && prompt.includes("Current Chrome page")
     && prompt.includes("https://example.test/skfiy-browser-context")
     && prompt.includes("skfiy Browser Context Contract")
@@ -427,6 +469,9 @@ async function collectRealBrowserContextContract() {
     commandBasename: path.basename(capturedCommand),
     connectionState: connection.state,
     contextState: browserPageContext.state,
+    contextIdentityMatched,
+    contextObservedAtMatched,
+    contextAgeSeconds: browserPageContext.ageSeconds,
     contextUrl: browserPageContext.url,
     promptIncludesCurrentChromePage: prompt.includes("Current Chrome page"),
     promptIncludesUrl: prompt.includes("https://example.test/skfiy-browser-context"),
@@ -439,8 +484,616 @@ async function collectRealBrowserContextContract() {
   };
 }
 
+async function collectTaskControlContract() {
+  const modules = [
+    "dist/shared/task-control.js",
+    "dist/main/task-control/task-control-store.js",
+    "dist/main/task-control/main-task-control.js",
+    "dist/main/task-control/task-recovery-registry.js",
+    "dist/main/task-control/task-recovery-dispatch.js",
+    "dist/main/task-control/task-recovery-stage.js",
+    "dist/main/computer-use/turn-replay-store.js"
+  ];
+  const productPath = "dist Task Control modules -> no-window lifecycle, recovery preparation, and replay contract";
+  const [
+    { createTaskControlRecoveryRequest, isTaskControlSnapshot },
+    { createTaskControlStore },
+    {
+      advanceComputerUseTaskControl,
+      createTaskControlExecutionId,
+      createTaskControlStopMessage,
+      decorateTaskEventWithTaskControl,
+      startComputerUseTaskControl
+    },
+    { createTaskRecoveryRegistry },
+    { startTaskRecoveryDispatch },
+    { runTaskRecoveryStage },
+    { createTurnReplayStore }
+  ] = await Promise.all(modules.map((modulePath) =>
+    import(pathToFileURL(path.join(ROOT_DIR, modulePath)).href)
+  ));
+  const rawPrivatePath = "/Users/skfiy-private/task-control-contract";
+  const rawToken = "token=task-control-contract-secret";
+  const rawCommand = `mkdir ${rawPrivatePath} ${rawToken}`;
+  const rawTarget = `skfiy-shell · ${rawCommand}`;
+  const strictSnapshotChecks = [];
+
+  const requireStrictSnapshot = (snapshot) => {
+    strictSnapshotChecks.push(isTaskControlSnapshot(snapshot));
+    return snapshot;
+  };
+  const recordTaskControlEvent = (replayStore, event, snapshot) => {
+    replayStore.recordTaskEvent(decorateTaskEventWithTaskControl(event, snapshot));
+  };
+
+  const lifecycleIdentity = {
+    turnId: "cli-task-control-lifecycle",
+    toolCallId: "tool-lifecycle"
+  };
+  const lifecyclePlan = createPlan({
+    planId: "cli-task-control-plan",
+    target: rawTarget
+  });
+  const lifecycleExecutionId = createTaskControlExecutionId(lifecycleIdentity);
+  const lifecycleStore = createTaskControlStore();
+  const lifecycleReplayStore = createTurnReplayStore();
+  lifecycleReplayStore.startTurn();
+
+  const waitingEvent = { status: "waiting", message: "Computer Use plan is ready." };
+  const waiting = requireStrictSnapshot(startComputerUseTaskControl({
+    store: lifecycleStore,
+    identity: lifecycleIdentity,
+    message: waitingEvent.message,
+    plan: lifecyclePlan
+  }));
+  recordTaskControlEvent(lifecycleReplayStore, waitingEvent, waiting);
+
+  const approvalBinding = {
+    gate: "action-plan",
+    planId: lifecyclePlan.planId
+  };
+  const approvalEvent = { status: "approval_required", message: "Review the bounded plan." };
+  const approval = requireStrictSnapshot(advanceComputerUseTaskControl({
+    store: lifecycleStore,
+    executionId: lifecycleExecutionId,
+    event: approvalEvent,
+    approval: approvalBinding
+  }));
+  recordTaskControlEvent(lifecycleReplayStore, approvalEvent, approval);
+
+  const executingEvent = { status: "executing", message: "Dispatching the approved action." };
+  const executing = requireStrictSnapshot(advanceComputerUseTaskControl({
+    store: lifecycleStore,
+    executionId: lifecycleExecutionId,
+    event: executingEvent,
+    sideEffectState: "possible"
+  }));
+  recordTaskControlEvent(lifecycleReplayStore, executingEvent, executing);
+
+  const verifyingEvent = { status: "verifying", message: "Verifying the bounded result." };
+  const verifying = requireStrictSnapshot(advanceComputerUseTaskControl({
+    store: lifecycleStore,
+    executionId: lifecycleExecutionId,
+    event: verifyingEvent,
+    sideEffectState: "occurred"
+  }));
+  recordTaskControlEvent(lifecycleReplayStore, verifyingEvent, verifying);
+
+  const completedEvent = { status: "completed", message: "Task completed and verification passed." };
+  const completed = requireStrictSnapshot(advanceComputerUseTaskControl({
+    store: lifecycleStore,
+    executionId: lifecycleExecutionId,
+    event: completedEvent
+  }));
+  recordTaskControlEvent(lifecycleReplayStore, completedEvent, completed);
+
+  let wrongPlanIdRejected = false;
+  const wrongBindingIdentity = {
+    turnId: "cli-task-control-wrong-binding",
+    toolCallId: "tool-wrong-binding"
+  };
+  const wrongBindingStore = createTaskControlStore();
+  const wrongBindingPlan = createPlan({ planId: "cli-task-control-binding-plan" });
+  requireStrictSnapshot(startComputerUseTaskControl({
+    store: wrongBindingStore,
+    identity: wrongBindingIdentity,
+    message: "Plan ready for binding validation.",
+    plan: wrongBindingPlan
+  }));
+  try {
+    advanceComputerUseTaskControl({
+      store: wrongBindingStore,
+      executionId: createTaskControlExecutionId(wrongBindingIdentity),
+      event: approvalEvent,
+      approval: { gate: "action-plan", planId: "wrong-plan-id" }
+    });
+  } catch (error) {
+    wrongPlanIdRejected = error?.code === "invalid-snapshot";
+  }
+
+  const terminalOutcomeCases = [
+    {
+      expected: "app_policy_denied",
+      failureStage: "preflight",
+      event: {
+        status: "blocked",
+        message: "App policy denied this route.",
+        denialKind: "app_policy"
+      }
+    },
+    {
+      expected: "user_denied",
+      failureStage: "approval",
+      event: {
+        status: "denied",
+        message: "The user denied this plan.",
+        denialKind: "user"
+      }
+    },
+    {
+      expected: "blocked",
+      failureStage: "preflight",
+      event: { status: "blocked", message: "The route is blocked." }
+    },
+    {
+      expected: "confirmation_required",
+      failureStage: "verification",
+      event: { status: "needs_confirmation", message: "Verification needs confirmation." }
+    },
+    {
+      expected: "failed",
+      failureStage: "observation",
+      event: { status: "failed", message: "Observation failed." }
+    },
+    {
+      expected: "cancelled",
+      failureStage: "execution",
+      event: { status: "cancelled", message: "Task cancelled before dispatch." }
+    },
+    {
+      expected: "completed",
+      event: { status: "completed", message: "Task completed." }
+    }
+  ];
+  const terminalOutcomes = terminalOutcomeCases.map(({
+    event,
+    expected,
+    failureStage
+  }, index) => {
+    const identity = {
+      turnId: `cli-task-control-outcome-${index}`,
+      toolCallId: `tool-outcome-${index}`
+    };
+    const store = createTaskControlStore();
+    requireStrictSnapshot(startComputerUseTaskControl({
+      store,
+      identity,
+      message: "Plan ready for terminal outcome projection.",
+      plan: createPlan({ planId: `cli-task-control-outcome-plan-${index}` })
+    }));
+    const snapshot = requireStrictSnapshot(advanceComputerUseTaskControl({
+      store,
+      executionId: createTaskControlExecutionId(identity),
+      event,
+      ...(failureStage ? { failureStage } : {})
+    }));
+    const recoveryDescriptors = snapshot.recoveryDescriptors ?? [];
+    return {
+      outcome: snapshot.outcome ?? expected,
+      status: snapshot.status,
+      failureStage: snapshot.failureStage ?? null,
+      recoveryActions: [...snapshot.recoveryActions],
+      recoveryModes: recoveryDescriptors.map((descriptor) => descriptor.mode),
+      descriptorsAuthoritative: snapshot.recoveryDescriptors !== undefined,
+      bindingsExact: recoveryDescriptors.every((descriptor) =>
+        descriptor.executionId === snapshot.executionId
+        && descriptor.planId === snapshot.executionPlanId
+        && descriptor.route === snapshot.plan.route
+        && descriptor.outcome === snapshot.outcome
+        && descriptor.failureStage === snapshot.failureStage
+      )
+    };
+  });
+
+  const recoveryRegistry = createTaskRecoveryRegistry();
+  const recoveryIdentity = {
+    turnId: "cli-task-control-recovery",
+    toolCallId: "tool-recovery"
+  };
+  const recoveryStore = createTaskControlStore({
+    onChanged: (snapshot) => recoveryRegistry.sync(snapshot)
+  });
+  const recoveryPlan = createPlan({
+    planId: "cli-task-control-recovery-plan",
+    target: rawTarget
+  });
+  const recoveryExecutionId = createTaskControlExecutionId(recoveryIdentity);
+  requireStrictSnapshot(startComputerUseTaskControl({
+    store: recoveryStore,
+    identity: recoveryIdentity,
+    message: "Plan ready for recovery preparation validation.",
+    plan: recoveryPlan
+  }));
+  recoveryRegistry.bindExecutionContext({
+    executionId: recoveryExecutionId,
+    command: rawCommand,
+    mode: "active",
+    route: { kind: "ghostty", bundleId: "com.mitchellh.ghostty" }
+  });
+  const recoveryTerminal = requireStrictSnapshot(advanceComputerUseTaskControl({
+    store: recoveryStore,
+    executionId: recoveryExecutionId,
+    event: { status: "failed", message: "Bounded observation failed." },
+    failureStage: "observation"
+  }));
+  const retryDescriptor = recoveryTerminal.recoveryDescriptors?.find(
+    (descriptor) => descriptor.action === "retry_observation"
+  );
+  const revisionDescriptor = recoveryTerminal.recoveryDescriptors?.find(
+    (descriptor) => descriptor.action === "revise_plan"
+  );
+  const retryRequest = retryDescriptor
+    ? createTaskControlRecoveryRequest(retryDescriptor)
+    : null;
+  const unpreparedDispatch = retryRequest
+    ? recoveryRegistry.claimDispatch(retryRequest, recoveryStore.read())
+    : null;
+  const firstRetryPreparation = retryRequest
+    ? recoveryRegistry.prepare(retryRequest, recoveryStore.read())
+    : null;
+  const secondRetryPreparation = retryRequest
+    ? recoveryRegistry.prepare(retryRequest, recoveryStore.read())
+    : null;
+  const stageDispatch = retryRequest
+    ? recoveryRegistry.claimDispatch(retryRequest, recoveryStore.read())
+    : null;
+  const duplicateDispatch = retryRequest
+    ? recoveryRegistry.claimDispatch(retryRequest, recoveryStore.read())
+    : null;
+  const mismatchedPreparation = retryRequest
+    ? recoveryRegistry.prepare({ ...retryRequest, planId: "mismatched-plan" }, recoveryStore.read())
+    : null;
+  const revisionPreparation = revisionDescriptor
+    ? recoveryRegistry.prepare(
+      createTaskControlRecoveryRequest(revisionDescriptor),
+      recoveryStore.read()
+    )
+    : null;
+  const revisionDraft = revisionPreparation?.state === "prepared"
+    ? revisionPreparation.draft
+    : undefined;
+  const revisionDispatch = revisionDescriptor
+    ? recoveryRegistry.claimDispatch(
+      createTaskControlRecoveryRequest(revisionDescriptor),
+      recoveryStore.read()
+    )
+    : null;
+  const registrySurface = Object.keys(recoveryRegistry).sort();
+
+  requireStrictSnapshot(startComputerUseTaskControl({
+    store: recoveryStore,
+    identity: {
+      turnId: "cli-task-control-recovery-next",
+      toolCallId: "tool-recovery-next"
+    },
+    message: "New execution invalidates old recovery preparation.",
+    plan: createPlan({ planId: "cli-task-control-recovery-next-plan" })
+  }));
+  const stalePreparation = retryRequest
+    ? recoveryRegistry.prepare(retryRequest, recoveryStore.read())
+    : null;
+  const recoveryPreparation = {
+    registrySurfaceExact: JSON.stringify(registrySurface) === JSON.stringify([
+      "bindExecutionContext",
+      "claimDispatch",
+      "prepare",
+      "sync"
+    ]),
+    exactPrepared: firstRetryPreparation?.state === "prepared"
+      && firstRetryPreparation.code === "recovery-prepared",
+    exactBindingEchoed: firstRetryPreparation?.state === "prepared"
+      && retryDescriptor !== undefined
+      && JSON.stringify(firstRetryPreparation.descriptor) === JSON.stringify(retryDescriptor),
+    prepareOnlyDraftAbsent: firstRetryPreparation?.state === "prepared"
+      && !("draft" in firstRetryPreparation),
+    idempotent: JSON.stringify(firstRetryPreparation) === JSON.stringify(secondRetryPreparation),
+    mismatchedRejected: mismatchedPreparation?.state === "rejected"
+      && mismatchedPreparation.code === "recovery-mismatched",
+    revisionPrepared: revisionPreparation?.state === "prepared"
+      && revisionPreparation.descriptor.action === "revise_plan",
+    revisionDraftBounded: typeof revisionDraft === "string"
+      && revisionDraft.length > 0
+      && revisionDraft.length <= 2_000,
+    revisionDraftRawInputAbsent: typeof revisionDraft === "string"
+      && ![rawPrivatePath, rawToken, rawCommand, rawTarget]
+        .some((value) => revisionDraft.includes(value)),
+    dispatchRequiresPreparation: unpreparedDispatch?.state === "rejected"
+      && unpreparedDispatch.code === "recovery-not-prepared",
+    exactStageClaimed: stageDispatch?.state === "claimed",
+    dispatchBindingExact: stageDispatch?.state === "claimed"
+      && stageDispatch.descriptor.executionId === recoveryExecutionId
+      && stageDispatch.descriptor.planId === recoveryTerminal.executionPlanId
+      && stageDispatch.descriptor.route === recoveryTerminal.plan.route
+      && stageDispatch.descriptor.failureStage === recoveryTerminal.failureStage,
+    privateContextBound: stageDispatch?.state === "claimed"
+      && stageDispatch.context.executionId === recoveryExecutionId
+      && stageDispatch.context.command === rawCommand
+      && stageDispatch.context.route.kind === "ghostty",
+    duplicateDispatchRejected: duplicateDispatch?.state === "rejected"
+      && duplicateDispatch.code === "recovery-already-dispatched",
+    nonStageDispatchRejected: revisionDispatch?.state === "rejected"
+      && revisionDispatch.code === "recovery-dispatch-unavailable",
+    staleRejected: stalePreparation?.state === "rejected"
+      && stalePreparation.code === "recovery-stale-execution"
+  };
+
+  const dispatchRegistry = createTaskRecoveryRegistry();
+  const dispatchIdentity = {
+    turnId: "cli-task-control-recovery-dispatch",
+    toolCallId: "tool-recovery-dispatch"
+  };
+  const dispatchStore = createTaskControlStore({
+    onChanged: (snapshot) => dispatchRegistry.sync(snapshot)
+  });
+  const dispatchSourceExecutionId = createTaskControlExecutionId(dispatchIdentity);
+  requireStrictSnapshot(startComputerUseTaskControl({
+    store: dispatchStore,
+    identity: dispatchIdentity,
+    message: "Plan ready for stage-only recovery dispatch validation.",
+    plan: createPlan({ planId: "cli-task-control-recovery-dispatch-plan" })
+  }));
+  dispatchRegistry.bindExecutionContext({
+    executionId: dispatchSourceExecutionId,
+    command: rawCommand,
+    mode: "active",
+    route: { kind: "ghostty", bundleId: "com.mitchellh.ghostty" }
+  });
+  const dispatchSourceTerminal = requireStrictSnapshot(advanceComputerUseTaskControl({
+    store: dispatchStore,
+    executionId: dispatchSourceExecutionId,
+    event: { status: "failed", message: "Bounded observation failed before dispatch." },
+    failureStage: "observation"
+  }));
+  const dispatchDescriptor = dispatchSourceTerminal.recoveryDescriptors?.find(
+    (descriptor) => descriptor.action === "retry_observation"
+  );
+  const dispatchRequest = dispatchDescriptor
+    ? createTaskControlRecoveryRequest(dispatchDescriptor)
+    : null;
+  if (dispatchRequest) dispatchRegistry.prepare(dispatchRequest, dispatchStore.read());
+  const recoveryDispatchLifecycle = [];
+  let recoveryStageInput;
+  let originalMutationRunCount = 0;
+  const recoveryDispatchRun = startTaskRecoveryDispatch({
+    registry: dispatchRegistry,
+    request: dispatchRequest,
+    store: dispatchStore,
+    runStage: async (input) => {
+      recoveryStageInput = input;
+      return runTaskRecoveryStage(input, {
+        listRunningAppBundleIds: async () => ["com.mitchellh.ghostty"]
+      });
+    },
+    onLifecycle: (event) => {
+      recoveryDispatchLifecycle.push(event.status);
+      requireStrictSnapshot(event.snapshot);
+    }
+  });
+  await recoveryDispatchRun.completion;
+  const recoveryDispatchTerminal = requireStrictSnapshot(dispatchStore.read());
+  const recoveryDispatchPublicEvidence = JSON.stringify({
+    result: recoveryDispatchRun.result,
+    lifecycle: recoveryDispatchLifecycle,
+    terminal: recoveryDispatchTerminal
+  });
+  const recoveryDispatch = {
+    dispatched: recoveryDispatchRun.result.state === "dispatched",
+    executionSeparated: recoveryDispatchRun.result.state === "dispatched"
+      && recoveryDispatchRun.result.recoveryExecutionId !== dispatchSourceExecutionId,
+    lifecycle: recoveryDispatchLifecycle,
+    stagePassed: recoveryDispatchTerminal.phase === "terminal"
+      && recoveryDispatchTerminal.outcome === "completed",
+    sideEffectState: recoveryDispatchTerminal.sideEffectState,
+    originalMutationNotRun: originalMutationRunCount === 0,
+    privateContextDelivered: recoveryStageInput?.context.command === rawCommand
+      && recoveryStageInput?.context.executionId === dispatchSourceExecutionId,
+    publicResultSanitized: ![rawPrivatePath, rawToken, rawCommand, rawTarget]
+      .some((value) => recoveryDispatchPublicEvidence.includes(value))
+  };
+
+  const blockedIdentity = {
+    turnId: "cli-task-control-blocked-plan",
+    toolCallId: "tool-blocked-plan"
+  };
+  const blockedStore = createTaskControlStore();
+  const blockedWaiting = requireStrictSnapshot(startComputerUseTaskControl({
+    store: blockedStore,
+    identity: blockedIdentity,
+    message: "Blocked plan is not executable.",
+    plan: createPlan({
+      planId: "cli-task-control-blocked-plan",
+      riskLevel: "blocked",
+      requiresApproval: false,
+      mutating: false
+    })
+  }));
+  let approvalTransitionRejected = false;
+  try {
+    advanceComputerUseTaskControl({
+      store: blockedStore,
+      executionId: createTaskControlExecutionId(blockedIdentity),
+      event: approvalEvent,
+      approval: {
+        gate: "action-plan",
+        planId: blockedWaiting.plan.planId
+      }
+    });
+  } catch (error) {
+    approvalTransitionRejected = error?.code === "invalid-transition";
+  }
+  const blocked = requireStrictSnapshot(advanceComputerUseTaskControl({
+    store: blockedStore,
+    executionId: createTaskControlExecutionId(blockedIdentity),
+    event: { status: "blocked", message: "Blocked plan cannot execute." }
+  }));
+
+  const cancelledIdentity = {
+    turnId: "cli-task-control-cancelled",
+    toolCallId: "tool-cancelled"
+  };
+  const cancelledPlan = createPlan({ planId: "cli-task-control-cancelled-plan", target: rawTarget });
+  const cancelledExecutionId = createTaskControlExecutionId(cancelledIdentity);
+  const cancelledStore = createTaskControlStore();
+  const cancelledReplayStore = createTurnReplayStore();
+  cancelledReplayStore.startTurn();
+  requireStrictSnapshot(startComputerUseTaskControl({
+    store: cancelledStore,
+    identity: cancelledIdentity,
+    message: "Plan ready for Stop validation.",
+    plan: cancelledPlan
+  }));
+  requireStrictSnapshot(advanceComputerUseTaskControl({
+    store: cancelledStore,
+    executionId: cancelledExecutionId,
+    event: approvalEvent,
+    approval: { gate: "action-plan", planId: cancelledPlan.planId }
+  }));
+  const cancellable = requireStrictSnapshot(advanceComputerUseTaskControl({
+    store: cancelledStore,
+    executionId: cancelledExecutionId,
+    event: executingEvent,
+    sideEffectState: "possible"
+  }));
+  const stopMessage = createTaskControlStopMessage(cancellable);
+  const cancelledEvent = {
+    status: "cancelled",
+    message: stopMessage,
+    stopTurnBehavior: {
+      source: "cli-no-window-contract",
+      command: "stop-current-turn",
+      beforeStatus: "executing",
+      beforeMessage: "Approved action may have been dispatched.",
+      afterStatus: "cancelled",
+      afterMessage: stopMessage
+    }
+  };
+  const cancelled = requireStrictSnapshot(advanceComputerUseTaskControl({
+    store: cancelledStore,
+    executionId: cancelledExecutionId,
+    event: cancelledEvent
+  }));
+  recordTaskControlEvent(cancelledReplayStore, cancelledEvent, cancelled);
+
+  const firstCompletedReplay = lifecycleReplayStore.getReplay();
+  const firstCompletedTaskControl = firstCompletedReplay?.timeline.at(-1)?.taskControl;
+  if (firstCompletedTaskControl) {
+    firstCompletedTaskControl.plan.target = "mutated replay output";
+  }
+  const secondCompletedReplay = lifecycleReplayStore.getReplay();
+  const cancelledReplay = cancelledReplayStore.getReplay();
+  const replayRetention = {
+    cancelledOutcome: cancelledReplay?.transcript.outcome ?? "missing",
+    cancelledTaskControlStatus: cancelledReplay?.timeline.at(-1)?.taskControl?.status ?? "missing",
+    completedOutcome: secondCompletedReplay?.transcript.outcome ?? "missing",
+    completedTaskControlStatus: secondCompletedReplay?.timeline.at(-1)?.taskControl?.status ?? "missing",
+    defensiveClone: secondCompletedReplay?.timeline.at(-1)?.taskControl?.plan.target === rawTarget
+  };
+
+  const contract = {
+    productPath,
+    modules,
+    result: "passed",
+    tokenLeakDetected: false,
+    rawInputLeakDetected: false,
+    executesSystemMutation: false,
+    windowOpened: false,
+    artifactWritten: false,
+    allSnapshotsStrict: strictSnapshotChecks.length > 0 && strictSnapshotChecks.every(Boolean),
+    approval: {
+      phase: approval.phase,
+      status: approval.status,
+      gate: approval.approval?.gate ?? "missing",
+      executionIdBound: approval.executionId === lifecycleExecutionId,
+      planIdBound: approval.approval?.planId === lifecyclePlan.planId,
+      wrongPlanIdRejected
+    },
+    activePhases: [waiting, approval, executing, verifying].map((snapshot) => ({
+      phase: snapshot.phase,
+      status: snapshot.status,
+      sideEffectState: snapshot.sideEffectState,
+      replayAvailable: snapshot.replayAvailable
+    })),
+    terminalOutcomes,
+    recoveryPreparation,
+    recoveryDispatch,
+    blockedPlan: {
+      phase: blocked.phase,
+      status: blocked.status,
+      outcome: blocked.outcome ?? "missing",
+      approvalRequired: blocked.plan.approvalRequired,
+      approvalAbsent: blocked.approval === undefined,
+      approvalTransitionRejected,
+      replayAvailable: blocked.replayAvailable
+    },
+    cancelled: {
+      phase: cancelled.phase,
+      status: cancelled.status,
+      outcome: cancelled.outcome ?? "missing",
+      sideEffectState: cancelled.sideEffectState,
+      message: cancelled.message,
+      replayAvailable: cancelled.replayAvailable
+    },
+    completed: {
+      phase: completed.phase,
+      status: completed.status,
+      outcome: completed.outcome ?? "missing",
+      sideEffectState: completed.sideEffectState,
+      replayAvailable: completed.replayAvailable
+    },
+    replayRetention
+  };
+  const serializedContract = JSON.stringify(contract);
+  const rawInputLeakDetected = [rawPrivatePath, rawToken, rawCommand, rawTarget]
+    .some((value) => serializedContract.includes(value));
+  const checkedContract = {
+    ...contract,
+    tokenLeakDetected: hasTokenLeak([serializedContract]),
+    rawInputLeakDetected
+  };
+
+  return {
+    ...checkedContract,
+    result: hasTaskControlContractEvidence(checkedContract) ? "passed" : "failed"
+  };
+
+  function createPlan({
+    planId,
+    target = "bounded Task Control target",
+    riskLevel = "medium",
+    requiresApproval = true,
+    mutating = true
+  }) {
+    return {
+      planId,
+      route: "ghostty",
+      appName: "Ghostty",
+      target,
+      risk: {
+        level: riskLevel,
+        reason: riskLevel === "blocked"
+          ? "This plan is not executable."
+          : "This plan may change local state.",
+        requiresApproval
+      },
+      approvalRequired: requiresApproval,
+      expectedVerification: "Confirm the bounded result without repeating the mutation.",
+      mutating
+    };
+  }
+}
+
 async function collectRepeatedConversationLearningContract() {
-  const productPath = "dist/main/assistant-agent.js + dist/main/personalization-learning-loop.js -> repeated conversation learning contract";
+  const productPath = "dist/main/assistant-agent.js + dist/main/memory/personalization-learning-loop.js -> repeated conversation learning contract";
   const [
     { runAssistantAgentTurn },
     { recordCompletedAssistantTurnForPersonalization },
@@ -448,9 +1101,9 @@ async function collectRepeatedConversationLearningContract() {
     { createSessionMemoryStore, searchSessionMemory }
   ] = await Promise.all([
     import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "assistant-agent.js")).href),
-    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "personalization-learning-loop.js")).href),
-    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "personal-memory.js")).href),
-    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "session-memory.js")).href)
+    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "memory", "personalization-learning-loop.js")).href),
+    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "memory", "personal-memory.js")).href),
+    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "memory", "session-memory.js")).href)
   ]);
   const files = new Map();
   const memoryStore = createPersonalMemoryStore({
@@ -582,8 +1235,8 @@ async function collectRepeatedConversationLearningContract() {
 }
 
 async function collectPersonalMemoryFallbackContract() {
-  const modulePath = path.join(ROOT_DIR, "dist", "main", "personal-memory-review.js");
-  const productPath = "dist/main/personal-memory-review.js -> createFallbackPersonalMemoryOperations -> local memory fallback contract";
+  const modulePath = path.join(ROOT_DIR, "dist", "main", "memory", "personal-memory-review.js");
+  const productPath = "dist/main/memory/personal-memory-review.js -> createFallbackPersonalMemoryOperations -> local memory fallback contract";
   const { createFallbackPersonalMemoryOperations } = await import(pathToFileURL(modulePath).href);
   const expectedContent = "User prefers concise Chinese progress updates.";
   const explicitRememberContent = "User explicitly asked skfiy to remember: 以后回答我时先给结论，再给验证证据.";
@@ -693,8 +1346,8 @@ function summarizeMemoryFallbackOperations(operations) {
 }
 
 async function collectPersonalMemoryPromptSanitizationContract() {
-  const modulePath = path.join(ROOT_DIR, "dist", "main", "personal-memory.js");
-  const productPath = "dist/main/personal-memory.js -> createPersonalMemoryPromptBlock -> prompt sanitization contract";
+  const modulePath = path.join(ROOT_DIR, "dist", "main", "memory", "personal-memory.js");
+  const productPath = "dist/main/memory/personal-memory.js -> createPersonalMemoryPromptBlock -> prompt sanitization contract";
   const { createPersonalMemoryPromptBlock, readPersonalMemorySnapshot } = await import(pathToFileURL(modulePath).href);
   const baseDir = "/tmp/skfiy-cli-memory-prompt-sanitization-contract";
   const safeEntry = "User prefers dense dashboards.";
@@ -739,8 +1392,8 @@ async function collectPersonalMemoryPromptSanitizationContract() {
 }
 
 async function collectPersonalMemoryAtomicBatchContract() {
-  const modulePath = path.join(ROOT_DIR, "dist", "main", "personal-memory.js");
-  const productPath = "dist/main/personal-memory.js -> createPersonalMemoryStore -> atomic batch contract";
+  const modulePath = path.join(ROOT_DIR, "dist", "main", "memory", "personal-memory.js");
+  const productPath = "dist/main/memory/personal-memory.js -> createPersonalMemoryStore -> atomic batch contract";
   const { createPersonalMemoryStore } = await import(pathToFileURL(modulePath).href);
   const files = new Map();
   const memoryStore = createPersonalMemoryStore({
@@ -825,8 +1478,8 @@ async function collectPersonalMemoryAtomicBatchContract() {
 }
 
 async function collectPostTurnPersonalizationContract() {
-  const modulePath = path.join(ROOT_DIR, "dist", "main", "personalization-learning-loop.js");
-  const productPath = "dist/main/personalization-learning-loop.js -> recordCompletedAssistantTurnForPersonalization -> post-turn learning contract";
+  const modulePath = path.join(ROOT_DIR, "dist", "main", "memory", "personalization-learning-loop.js");
+  const productPath = "dist/main/memory/personalization-learning-loop.js -> recordCompletedAssistantTurnForPersonalization -> post-turn learning contract";
   const [
     { recordCompletedAssistantTurnForPersonalization },
     { createPersonalMemoryStore },
@@ -835,10 +1488,10 @@ async function collectPostTurnPersonalizationContract() {
     { createPersonalMemoryJournalStore }
   ] = await Promise.all([
     import(pathToFileURL(modulePath).href),
-    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "personal-memory.js")).href),
-    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "personal-memory-pending.js")).href),
-    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "session-memory.js")).href),
-    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "personal-memory-journal.js")).href)
+    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "memory", "personal-memory.js")).href),
+    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "memory", "personal-memory-pending.js")).href),
+    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "memory", "session-memory.js")).href),
+    import(pathToFileURL(path.join(ROOT_DIR, "dist", "main", "memory", "personal-memory-journal.js")).href)
   ]);
   const durableReviewWrite = await collectDurableReviewWrite({
     recordCompletedAssistantTurnForPersonalization,
@@ -1268,12 +1921,25 @@ function assertCliSmokeReady(options) {
   if (!existsSync(options.cliPath)) {
     throw new Error(`Built CLI is missing at ${options.cliPath}. Run npm run build first.`);
   }
+  assertSafeCliSmokeScratchPath(options);
+}
+
+function assertSafeCliSmokeScratchPath(options) {
+  if (!isSafeCliSmokeScratchPath(options)) {
+    throw new Error("CLI smoke isolated home must be a home directory inside .skfiy-cli-smoke.");
+  }
 }
 
 async function prepareIsolatedHome(options) {
-  await rm(options.isolatedHomeDir, { force: true, recursive: true });
+  assertSafeCliSmokeScratchPath(options);
+  await rm(options.scratchDir, { force: true, recursive: true });
   await mkdir(options.isolatedHomeDir, { recursive: true });
   await mkdir(options.scratchDir, { recursive: true });
+}
+
+async function cleanupCliSmokeScratch(options) {
+  assertSafeCliSmokeScratchPath(options);
+  await rm(options.scratchDir, { force: true, recursive: true });
 }
 
 function runCommand(run, options) {

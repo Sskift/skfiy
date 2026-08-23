@@ -15,6 +15,7 @@ export type PanelStateAction =
   | { type: "open-assistant" }
   | { type: "toggle-assistant" }
   | { type: "toggle-details" }
+  | { type: "open-details" }
   | { type: "close-for-drag" }
   | { type: "close-details" }
   | { type: "close-permission-onboarding" };
@@ -55,6 +56,12 @@ export function reducePanelState(
         detailsOpen: !state.detailsOpen,
         permissionOnboardingOpen: false
       };
+    case "open-details":
+      return {
+        assistantPanelOpen: false,
+        detailsOpen: true,
+        permissionOnboardingOpen: false
+      };
     case "close-for-drag":
       return INITIAL_PANEL_STATE;
     case "close-details":
@@ -80,7 +87,6 @@ export interface PetClickPanelTransition {
 export interface PetDragPanelTransition {
   resetTaskBubble: boolean;
   clearReplayRecords: boolean;
-  compactWindow: boolean;
   panelAction: PanelStateAction;
 }
 
@@ -126,7 +132,6 @@ export function createPetDragPanelTransition({
   return {
     resetTaskBubble: dismissTaskBubble,
     clearReplayRecords: dismissTaskBubble,
-    compactWindow: true,
     panelAction: { type: "close-for-drag" }
   };
 }

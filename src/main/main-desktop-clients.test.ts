@@ -8,6 +8,7 @@ import {
   assertDesktopActionResult,
   createChromeDesktopClient,
   createFinderDesktopClient,
+  createFinderFileClient,
   createGhosttyDesktopClient
 } from "./main-desktop-clients.js";
 
@@ -61,8 +62,15 @@ describe("main desktop client adapters", () => {
   });
 
   it("adapts the desktop helper to Finder and Chrome task clients", async () => {
+    const desktopSessionStatus = {
+      consoleUser: "tester",
+      sessionOnConsole: true,
+      screenLocked: false,
+      displayAsleep: false
+    };
     const helper = {
       executeAction: vi.fn(async () => ({ ok: true })),
+      getDesktopSessionStatus: vi.fn(async () => desktopSessionStatus),
       getFinderSelection: vi.fn(async () => ({
         source: "finder-applescript" as const,
         selection: []
@@ -71,14 +79,19 @@ describe("main desktop client adapters", () => {
         source: "finder-applescript-layout" as const,
         folderPath,
         items: []
-      }))
+      })),
+      atomicCopyFileNoReplace: vi.fn(async () => ({ state: "copied" as const })),
+      atomicMoveFileNoReplace: vi.fn(async () => ({ state: "moved" as const }))
     } as unknown as DesktopHelperClient;
 
     const finderClient = createFinderDesktopClient(helper);
+    const finderFileClient = createFinderFileClient(helper);
     const chromeClient = createChromeDesktopClient(helper);
 
     expect(finderClient.getFinderSelection).toBeDefined();
     expect(finderClient.getFinderItemLayout).toBeDefined();
+    expect(finderClient.getDesktopSessionStatus).toBeDefined();
+    await expect(finderClient.getDesktopSessionStatus!()).resolves.toBe(desktopSessionStatus);
     await expect(finderClient.getFinderSelection!()).resolves.toEqual({
       source: "finder-applescript",
       selection: []
@@ -89,8 +102,25 @@ describe("main desktop client adapters", () => {
       items: []
     });
     await expect(finderClient.executeAction(clickAction)).resolves.toEqual({ ok: true });
+    const atomicMoveRequest = {
+      sourcePath: "/tmp/source.txt",
+      destinationPath: "/tmp/destination.txt",
+      expectedSourceIdentity: {
+        device: 1,
+        inode: 2,
+        size: 3,
+        modifiedAtMs: 4,
+        changedAtMs: 5
+      }
+    };
+    await expect(finderFileClient.atomicMoveFileNoReplace(atomicMoveRequest))
+      .resolves.toEqual({ state: "moved" });
+    await expect(finderFileClient.atomicCopyFileNoReplace(atomicMoveRequest))
+      .resolves.toEqual({ state: "copied" });
     await expect(chromeClient.executeAction(clickAction)).resolves.toEqual({ ok: true });
     expect(helper.getFinderItemLayout).toHaveBeenCalledWith("/tmp/folder", ["photo.png"]);
+    expect(helper.atomicMoveFileNoReplace).toHaveBeenCalledWith(atomicMoveRequest);
+    expect(helper.atomicCopyFileNoReplace).toHaveBeenCalledWith(atomicMoveRequest);
     expect(helper.executeAction).toHaveBeenCalledTimes(2);
   });
 });

@@ -1,4 +1,8 @@
 import type { DesktopApi } from "./app-types";
+import { DEFAULT_PET_SKIN_ID } from "./pet-atlas";
+import { createFirstRunReadinessSnapshot } from "../shared/first-run-readiness";
+import { createEmptyConversationHistorySnapshot } from "./app-conversation-state";
+import type { BrowserContextSourceSnapshot } from "../shared/browser-context-source";
 import {
   UNKNOWN_DESKTOP_SESSION_DIAGNOSTICS,
   UNKNOWN_PERMISSIONS
@@ -35,10 +39,29 @@ const DEFAULT_AUTOMATION_MONITOR_SNAPSHOT = {
   monitors: []
 };
 
+function createDisconnectedBrowserContextSource(): BrowserContextSourceSnapshot {
+  return {
+    state: "disconnected",
+    tabs: [],
+    freshness: { state: "unknown" }
+  };
+}
+
 export const fallbackDesktopApi: DesktopApi = {
   runCommand: async () => undefined,
   approveTask: async () => undefined,
   denyTask: async () => undefined,
+  selectFinderCollisionPolicy: async () => undefined,
+  prepareTaskRecovery: async () => ({
+    state: "rejected",
+    code: "recovery-unknown",
+    message: "Task recovery is unavailable in this renderer environment."
+  }),
+  dispatchTaskRecovery: async () => ({
+    state: "rejected",
+    code: "recovery-dispatch-unavailable",
+    message: "Task recovery dispatch is unavailable in this renderer environment."
+  }),
   takeScreenshot: async () => undefined,
   stopTask: async () => undefined,
   getPermissions: async () => UNKNOWN_PERMISSIONS,
@@ -63,13 +86,40 @@ export const fallbackDesktopApi: DesktopApi = {
   getAssistantAgentSettings: async () => DEFAULT_ASSISTANT_AGENT_SETTINGS_RESPONSE,
   setAssistantAgentSettings: async (update) =>
     reduceAssistantAgentSettingsResponse(DEFAULT_ASSISTANT_AGENT_SETTINGS_RESPONSE, update),
+  getBrowserContextSource: async () => createDisconnectedBrowserContextSource(),
+  refreshBrowserContextSource: async () => createDisconnectedBrowserContextSource(),
+  selectBrowserContextTab: async () => createDisconnectedBrowserContextSource(),
+  pauseBrowserContextSource: async () => createDisconnectedBrowserContextSource(),
+  resumeBrowserContextSource: async () => createDisconnectedBrowserContextSource(),
+  clearBrowserContextSource: async () => createDisconnectedBrowserContextSource(),
+  disconnectBrowserContextSource: async () => createDisconnectedBrowserContextSource(),
+  getFirstRunReadiness: async () => createFirstRunReadinessSnapshot({}),
+  testBackgroundAgent: async () => createFirstRunReadinessSnapshot({}),
+  testFinderAutomation: async () => createFirstRunReadinessSnapshot({}),
   getPlannerProviderSettings: async () => DEFAULT_PLANNER_PROVIDER_SETTINGS,
   setPlannerProviderSettings: async (update) =>
     reducePlannerProviderSettings(DEFAULT_PLANNER_PROVIDER_SETTINGS, update),
+  getConversationHistory: async () => createEmptyConversationHistorySnapshot(),
+  startConversationSession: async () => createEmptyConversationHistorySnapshot(),
+  switchConversationSession: async () => createEmptyConversationHistorySnapshot(),
+  renameConversationSession: async () => createEmptyConversationHistorySnapshot(),
+  archiveConversationSession: async () => createEmptyConversationHistorySnapshot(),
+  deleteConversationSession: async () => createEmptyConversationHistorySnapshot(),
+  restoreConversationSession: async () => createEmptyConversationHistorySnapshot(),
+  retryConversationTurn: async () => ({
+    status: "storage-error",
+    message: "Conversation history is unavailable.",
+    snapshot: createEmptyConversationHistorySnapshot()
+  }),
+  getTaskControl: async () => null,
   getTurnReplay: async () => null,
   getAutomationMonitors: async () => DEFAULT_AUTOMATION_MONITOR_SNAPSHOT,
   upsertTmuxMonitor: async () => DEFAULT_AUTOMATION_MONITOR_SNAPSHOT,
+  duplicateAutomationMonitor: async () => DEFAULT_AUTOMATION_MONITOR_SNAPSHOT,
   runAutomationMonitorNow: async () => DEFAULT_AUTOMATION_MONITOR_SNAPSHOT,
+  stopAutomationMonitorRun: async () => DEFAULT_AUTOMATION_MONITOR_SNAPSHOT,
+  setAutomationMonitorEnabled: async () => DEFAULT_AUTOMATION_MONITOR_SNAPSHOT,
+  deleteAutomationMonitor: async () => DEFAULT_AUTOMATION_MONITOR_SNAPSHOT,
   getRuntimeStatus: async () => ({
     stopTurnHotkey: {
       accelerator: "",
@@ -77,12 +127,39 @@ export const fallbackDesktopApi: DesktopApi = {
       registered: false
     }
   }),
+  notifyPetAttention: async () => undefined,
   getPetSkin: async () => null,
+  getPetSkinState: async () => ({
+    selectedSkinId: DEFAULT_PET_SKIN_ID,
+    installedSkin: null
+  }),
+  beginPetSkinImport: async () => ({ result: "cancelled" }),
+  confirmPetSkinImport: async () => ({
+    result: "blocked",
+    reason: "unknown-preview",
+    message: "皮肤预览已失效，请重新选择本地图片。"
+  }),
+  cancelPetSkinImport: async () => ({ result: "cancelled" }),
+  selectPetSkin: async () => ({
+    result: "blocked",
+    reason: "selection-unavailable",
+    message: "此皮肤当前不可用。"
+  }),
+  resetPetSkin: async () => ({
+    result: "reset",
+    state: {
+      selectedSkinId: DEFAULT_PET_SKIN_ID,
+      installedSkin: null
+    }
+  }),
   getWindowBounds: async () => null,
   moveWindowBy: () => undefined,
-  setWindowMode: () => undefined,
+  setWindowMode: async () => null,
+  onPetWindowLayoutInvalidated: () => () => undefined,
   onStopTurnHotkey: () => () => undefined,
-  onTaskEvent: () => () => undefined
+  onTaskEvent: () => () => undefined,
+  onConversationHistoryChanged: () => () => undefined,
+  onBrowserContextSourceChanged: () => () => undefined
 };
 
 export function getDesktopApi(): DesktopApi {

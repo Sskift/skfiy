@@ -1,3 +1,5 @@
+import type { FirstRunReadinessSnapshot } from "../shared/first-run-readiness.js";
+
 export interface DashboardDescriptor {
   schemaVersion: number;
   bind: {
@@ -92,6 +94,7 @@ export interface DashboardSnapshot {
   descriptor: DashboardDescriptor;
   runtimeHealth: Record<string, unknown>;
   operatorReadiness: Record<string, unknown>;
+  firstRunReadiness?: FirstRunReadinessSnapshot;
   permissions: Record<string, unknown>;
   currentTurn: Record<string, unknown>;
   routeOutcome?: Record<string, unknown>;
@@ -130,6 +133,12 @@ export interface DashboardPersonalMemorySummary {
   usage?: DashboardPersonalMemoryUsage;
   recentUserEntries: string[];
   recentAgentEntries: string[];
+  durableEntries?: DashboardDurablePersonalMemoryEntry[];
+  learning?: {
+    postTurnLearningEnabled: boolean;
+    source: "default" | "local-settings" | string;
+    updatedAt?: string;
+  };
   pendingWriteCount?: number;
   pendingWrites?: DashboardPendingPersonalMemoryWrite[];
   mutedPersonalSkillIds?: string[];
@@ -138,6 +147,18 @@ export interface DashboardPersonalMemorySummary {
   memoryJournal?: DashboardPersonalMemoryJournalEntry[];
   latestSession?: DashboardPersonalMemorySessionSummary;
   recentSessions?: DashboardPersonalMemorySessionSummary[];
+}
+
+export interface DashboardDurablePersonalMemoryEntry {
+  id: string;
+  target: DashboardPersonalMemoryTarget;
+  content: string;
+  provenance?: {
+    learnedAt: string;
+    source: string;
+    turnId: string;
+    providerLabel: string;
+  };
 }
 
 export interface DashboardWorkingProfile {
@@ -160,6 +181,13 @@ export interface DashboardPendingPersonalMemoryWrite {
   target: DashboardPersonalMemoryTarget;
   content: string;
   previousContent?: string;
+  provenance?: {
+    learnedAt: string;
+    source: string;
+    turnId: string;
+    providerLabel: string;
+    reason: string;
+  };
 }
 
 export interface DashboardPersonalMemoryJournalEntry {
@@ -169,7 +197,8 @@ export interface DashboardPersonalMemoryJournalEntry {
   stage: "durable" | "pending" | string;
   turnId: string;
   providerLabel: string;
-  userInput: string;
+  reason?: string;
+  userInput?: string;
   action: "add" | "replace" | "remove" | string;
   target: DashboardPersonalMemoryTarget;
   content: string;
@@ -210,10 +239,14 @@ export interface DashboardPersonalMemorySessionSummary {
 export type DashboardPersonalMemoryTarget = "user" | "agent";
 
 export interface DashboardPersonalMemoryActionRequest {
-  action: "forget" | "approve-pending" | "reject-pending";
+  action: "add" | "edit" | "forget" | "approve-pending" | "reject-pending" | "set-learning" | "reset-durable";
   target?: DashboardPersonalMemoryTarget;
   content?: string;
+  previousContent?: string;
+  memoryId?: string;
   pendingId?: string;
+  enabled?: boolean;
+  confirmed?: boolean;
 }
 
 export interface DashboardPersonalMemoryActionResponse {
@@ -223,11 +256,17 @@ export interface DashboardPersonalMemoryActionResponse {
   source?: string;
   plannedMutation?: boolean;
   executesSystemMutation?: boolean;
-  result?: "forgotten" | "approved" | "rejected" | "not-found" | "error" | string;
+  result?: "added" | "edited" | "forgotten" | "approved" | "rejected" | "unchanged" | "not-found" | "learning-enabled" | "learning-disabled" | "reset" | "error" | string;
   applied?: number;
   ignored?: number;
   blocked?: number;
   pendingWriteCount?: number;
+  clearedPending?: number;
+  learning?: {
+    postTurnLearningEnabled: boolean;
+    source?: string;
+    updatedAt?: string;
+  };
   personalMemory?: {
     userEntryCount: number;
     agentEntryCount: number;
@@ -270,10 +309,32 @@ export type DashboardAutomationMonitorActionRequest =
     monitorId: string;
   }
   | {
+    action: "stop";
+    monitorId: string;
+  }
+  | {
+    action: "set-enabled";
+    monitorId: string;
+    enabled: boolean;
+  }
+  | {
+    action: "duplicate";
+    monitorId: string;
+  }
+  | {
+    action: "delete";
+    monitorId: string;
+  }
+  | {
     action: "upsert-tmux";
+    monitorId?: string;
     sessionName: string;
     label?: string;
     intervalMs?: number;
+    timeoutMs?: number;
+    maxAttempts?: number;
+    retryBackoffMs?: number;
+    localStateTrigger?: "app-resume" | null;
     enabled?: boolean;
   };
 
@@ -285,7 +346,7 @@ export interface DashboardAutomationMonitorActionResponse {
   plannedMutation?: boolean;
   executesSystemMutation?: boolean;
   mutatesSession?: false;
-  result?: "configured" | "checked" | "blocked" | "error" | string;
+  result?: "configured" | "checked" | "stopped" | "duplicated" | "paused" | "resumed" | "deleted" | "blocked" | "error" | string;
   monitorId?: string;
   automation?: Record<string, unknown>;
   error?: {
@@ -423,6 +484,7 @@ export interface DashboardChromeHostPolicyResponse {
 }
 
 export type DashboardPlannerProviderMode =
+  | "codex-vision"
   | "local-deterministic"
   | "external-cua"
   | "disabled";

@@ -4,6 +4,8 @@ import {
   type PetDragPanelTransition
 } from "./app-panel-state";
 
+const PET_DRAG_ACTIVATION_DISTANCE_PX = 4;
+
 export interface PetDragState {
   pointerId: number;
   lastScreenX: number;
@@ -83,6 +85,14 @@ export function updatePetDragStateForPointerMove(
   const deltaY = pointer.screenY - drag.lastScreenY;
 
   if (deltaX === 0 && deltaY === 0) {
+    return null;
+  }
+
+  if (
+    !drag.moved
+    && (deltaX * deltaX) + (deltaY * deltaY)
+      < PET_DRAG_ACTIVATION_DISTANCE_PX * PET_DRAG_ACTIVATION_DISTANCE_PX
+  ) {
     return null;
   }
 

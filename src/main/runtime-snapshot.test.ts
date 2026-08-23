@@ -9,9 +9,12 @@ import {
   writeRuntimeTurnMarker
 } from "./runtime-snapshot";
 import { createRuntimeSnapshotCurrentTurnFromTaskEvent } from "./main-runtime-snapshot-payload";
-import { createStopTurnTaskEvent } from "./main-route-task-events";
+import { createStopTurnTaskEvent } from "./task-control/main-route-task-events";
 import { CHROME_BUNDLE_ID } from "./task-routing";
 import type { TurnReplay } from "./computer-use/turn-replay-store";
+import { createTurnReplayStore } from "./computer-use/turn-replay-store";
+import { createConversationRetryResultTaskEvent } from "./task-control/main-route-task-events";
+import type { TaskControlSnapshot } from "../shared/task-control";
 
 function createReplay(): TurnReplay {
   return {
@@ -74,6 +77,120 @@ function createReplay(): TurnReplay {
 }
 
 describe("runtime snapshot", () => {
+  it("projects the latest bounded Finder report into current turn and replay", () => {
+    const replay = createReplay();
+    const finderExecutionReport = {
+      schemaVersion: 1 as const,
+      outcome: "partial" as const,
+      counts: { planned: 3, completed: 1, failed: 1, skipped: 0, notRun: 1 },
+      completedItems: [{
+        operationId: "finder-op-0001",
+        kind: "create_folder" as const,
+        destinationRelativePath: "Images"
+      }],
+      failedItems: [{
+        operationId: "finder-op-0002",
+        kind: "move_file" as const,
+        sourceRelativePath: "photo.png",
+        destinationRelativePath: "Images/photo.png",
+        failureCode: "collision" as const
+      }],
+      omittedItems: { completed: 0, failed: 0 }
+    };
+    replay.transcript.actions.push({
+      type: "tool_result",
+      turnId: "turn-finder",
+      toolCallId: "tool-finder",
+      route: "finder",
+      status: "failed",
+      artifactCount: 0,
+      finderExecutionReport
+    });
+    replay.transcript.outcome = "failed";
+    replay.timeline.push({ status: "failed", route: "finder", finderExecutionReport });
+
+    const snapshot = createRuntimeSnapshotFromReplay({
+      replay,
+      currentTurn: { state: "failed", route: "finder", finderExecutionReport },
+      observedAt: "2026-06-20T10:00:00.000Z"
+    });
+
+    expect(snapshot).toMatchObject({
+      currentTurn: { finderExecutionReport },
+      replay: {
+        latestFinderExecutionReport: finderExecutionReport,
+        latestToolCall: { finderExecutionReport }
+      }
+    });
+    expect(JSON.stringify(snapshot)).not.toContain("/Users/");
+  });
+
+  it("redacts secret-like Finder item names before runtime snapshot serialization", () => {
+    const replay = createReplay();
+    const finderExecutionReport = {
+      schemaVersion: 1 as const,
+      outcome: "failed" as const,
+      counts: { planned: 1, completed: 0, failed: 1, skipped: 0, notRun: 0 },
+      completedItems: [],
+      failedItems: [{
+        operationId: "finder-op-0001",
+        kind: "move_file" as const,
+        sourceRelativePath: "token=runtime-secret.txt",
+        destinationRelativePath: "Images/token=runtime-secret.txt",
+        failureCode: "collision" as const
+      }],
+      omittedItems: { completed: 0, failed: 0 }
+    };
+    replay.timeline.push({ status: "failed", route: "finder", finderExecutionReport });
+
+    const snapshot = createRuntimeSnapshotFromReplay({
+      replay,
+      currentTurn: { state: "failed", route: "finder", finderExecutionReport },
+      observedAt: "2026-06-20T10:00:00.000Z"
+    });
+    const serialized = JSON.stringify(snapshot);
+
+    expect(serialized).not.toContain("runtime-secret");
+    expect(serialized).toContain("token=[redacted]");
+  });
+
+  it.each([
+    ["completed", "completed"],
+    ["provider-failed", "failed"]
+  ] as const)(
+    "closes a %s provider-only retry in replay and runtime state",
+    (retryStatus, expectedState) => {
+      const store = createTurnReplayStore();
+      store.startTurn();
+      store.recordTaskEvent(createConversationRetryResultTaskEvent({
+        status: retryStatus,
+        message: `Provider retry ${retryStatus}.`
+      }));
+
+      const replay = store.getReplay();
+      expect(replay).toMatchObject({
+        transcript: { outcome: expectedState },
+        timeline: [{ status: expectedState }]
+      });
+      expect(createRuntimeSnapshotFromReplay({
+        replay,
+        observedAt: "2026-07-11T08:00:00.000Z"
+      })).toMatchObject({
+        currentTurn: {
+          state: expectedState,
+          stopState: "inactive"
+        },
+        replay: {
+          outcome: expectedState
+        },
+        routeOutcome: {
+          kind: expectedState,
+          state: expectedState
+        }
+      });
+    }
+  );
+
   it("summarizes active turn and replay state for dashboard panels", () => {
     expect(createRuntimeSnapshotStatePath("/Users/tester"))
       .toBe("/Users/tester/Library/Application Support/skfiy/runtime-snapshot.json");
@@ -92,6 +209,7 @@ describe("runtime snapshot", () => {
         risk: "low",
         plannerProvider: "External CUA",
         approvalRequired: true,
+        approvalWasRequired: true,
         approvalState: "required",
         stopState: "available",
         latestMessage: "Approval required (low): Read-only terminal command.",
@@ -107,7 +225,7 @@ describe("runtime snapshot", () => {
         },
         latestScreenshot: {
           stage: "before",
-          path: "/tmp/before.png",
+          path: "[path]",
           recommendation: "structured_first",
           sourceCount: 0
         },
@@ -133,7 +251,7 @@ describe("runtime snapshot", () => {
         screenshots: [
           {
             stage: "before",
-            path: "/tmp/before.png"
+            path: "[path]"
           }
         ],
         actions: [
@@ -169,6 +287,121 @@ describe("runtime snapshot", () => {
     });
   });
 
+  it("persists one bounded canonical Task Control summary across current turn and replay", () => {
+    const taskControl: TaskControlSnapshot = {
+      schemaVersion: 1,
+      executionId: "execution-runtime-summary",
+      phase: "terminal",
+      status: "failed",
+      outcome: "failed",
+      message: "Verification failed.",
+      plan: {
+        planId: "plan-runtime-summary",
+        route: "finder",
+        appName: "Finder",
+        target: "Folder /Users/tester/Private token=secret",
+        risk: {
+          level: "medium",
+          reason: "This operation moves files.",
+          requiresApproval: true
+        },
+        approvalRequired: true,
+        expectedVerification: "Confirm /tmp/private/output.txt token=secret",
+        mutating: true
+      },
+      sideEffectState: "possible",
+      replayAvailable: true,
+      recoveryActions: ["revise_plan", "open_readiness"]
+    };
+    const replay: TurnReplay = {
+      transcript: {
+        approvalRequired: true,
+        apps: [],
+        screenshots: [],
+        actions: [],
+        outcome: "failed"
+      },
+      timeline: [{
+        status: "failed",
+        message: "Verification failed.",
+        taskControl
+      }]
+    };
+
+    const expectedSummary = {
+      schemaVersion: 1,
+      executionId: "execution-runtime-summary",
+      phase: "terminal",
+      status: "failed",
+      outcome: "failed",
+      route: "finder",
+      appName: "Finder",
+      target: "Folder [path] token=[redacted]",
+      risk: "medium",
+      approvalRequired: true,
+      expectedVerification: "Confirm [path] token=[redacted]",
+      sideEffectState: "possible",
+      replayAvailable: true,
+      recoveryActions: ["revise_plan", "open_readiness"]
+    };
+    const snapshot = createRuntimeSnapshotFromReplay({
+      replay,
+      currentTurn: { state: "failed", taskControl },
+      observedAt: "2026-07-12T02:00:00.000Z"
+    });
+
+    expect(snapshot.currentTurn.taskControl).toEqual(expectedSummary);
+    expect(snapshot.replay.latestTaskControl).toEqual(expectedSummary);
+    expect(snapshot.replay.timelineTail).toEqual([
+      expect.objectContaining({ taskControl: expectedSummary })
+    ]);
+    expect(JSON.stringify(snapshot)).not.toContain("/Users/tester/Private");
+    expect(JSON.stringify(snapshot)).not.toContain("/tmp/private");
+    expect(JSON.stringify(snapshot)).not.toContain("token=secret");
+    expect(JSON.stringify(snapshot)).not.toContain("plan-runtime-summary");
+  });
+
+  it("redacts Finder paths from replay actions and live task messages", () => {
+    const privateRoot = "/Users/tester/Private/finder-fixture";
+    const replay: TurnReplay = {
+      transcript: {
+        approvalRequired: true,
+        apps: [],
+        screenshots: [],
+        actions: [{
+          type: "preview_finder_plan",
+          rootPath: privateRoot,
+          operationCount: 1,
+          destructiveOperationCount: 0,
+          createFolderCount: 0,
+          moveFileCount: 1
+        }, {
+          type: "verify",
+          actionType: "move_file",
+          status: "passed",
+          message: `Moved file: ${privateRoot}/photo.png -> ${privateRoot}/Images/photo.png`
+        }],
+        outcome: "completed"
+      },
+      timeline: [{
+        status: "completed",
+        message: `Finder completed at ${privateRoot}.`
+      }]
+    };
+
+    const snapshot = createRuntimeSnapshotFromReplay({
+      replay,
+      currentTurn: {
+        state: "completed",
+        message: `Finder completed at ${privateRoot}.`
+      },
+      observedAt: "2026-07-12T02:00:00.000Z"
+    });
+
+    expect(JSON.stringify(snapshot)).not.toContain(privateRoot);
+    expect(JSON.stringify(snapshot)).toContain("[path]");
+  });
+
   it("records live task event state even before a replay exists", () => {
     expect(createRuntimeSnapshotFromReplay({
       replay: null,
@@ -186,6 +419,7 @@ describe("runtime snapshot", () => {
         command: "take screenshot",
         latestMessage: "Capturing the desktop.",
         approvalRequired: false,
+        approvalWasRequired: false,
         approvalState: "not-required",
         stopState: "available",
         source: "runtime-snapshot",
@@ -220,7 +454,9 @@ describe("runtime snapshot", () => {
     })).toMatchObject({
       currentTurn: {
         state: "needs_confirmation",
-        approvalState: "not-required"
+        approvalRequired: false,
+        approvalState: "not-required",
+        stopState: "inactive"
       },
       routeOutcome: {
         kind: "needs_confirmation",
@@ -495,7 +731,9 @@ describe("runtime snapshot", () => {
         routeReason: "User denied this browser mutation.",
         denialKind: "user",
         latestMessage: "User denied this browser mutation.",
-        approvalState: "required"
+        approvalRequired: false,
+        approvalWasRequired: true,
+        approvalState: "denied"
       },
       routeOutcome: {
         kind: "user_denied",
@@ -603,8 +841,10 @@ describe("runtime snapshot", () => {
         toolCallId: "turn-agent-1-tool-1",
         route: "chrome",
         latestToolStatus: "completed",
-        approvalRequired: true,
+        approvalRequired: false,
+        approvalWasRequired: true,
         approvalState: "approved",
+        latestApprovalDecision: "approved",
         stopState: "inactive"
       },
       routeOutcome: {
@@ -648,6 +888,66 @@ describe("runtime snapshot", () => {
     });
   });
 
+  it.each([
+    ["completed", "completed", "resolved", "inactive"],
+    ["denied", "denied", "denied", "inactive"],
+    ["blocked", "blocked", "resolved", "inactive"],
+    ["failed", "failed", "resolved", "inactive"],
+    ["cancelled", "cancelled", "resolved", "inactive"],
+    ["needs_confirmation", "needs_confirmation", "resolved", "inactive"]
+  ] as const)(
+    "keeps historical approval separate from current pending state for %s turns",
+    (status, outcome, approvalState, stopState) => {
+      const base = createReplay();
+      const replay: TurnReplay = {
+        transcript: {
+          ...base.transcript,
+          approvalRequired: true,
+          actions: [],
+          outcome
+        },
+        timeline: [{
+          status,
+          command: "bounded Computer Use task",
+          message: `Task is ${status}.`
+        }]
+      };
+
+      expect(createRuntimeSnapshotFromReplay({
+        replay,
+        observedAt: "2026-06-20T10:01:40.000Z"
+      }).currentTurn).toMatchObject({
+        state: status,
+        approvalRequired: false,
+        approvalWasRequired: true,
+        approvalState,
+        stopState
+      });
+    }
+  );
+
+  it.each([
+    "planned",
+    "waiting",
+    "observing",
+    "executing",
+    "verifying",
+    "running",
+    "approval_required"
+  ])("keeps Stop available for the recoverable %s phase", (status) => {
+    expect(createRuntimeSnapshotFromReplay({
+      replay: null,
+      currentTurn: {
+        status,
+        message: `Task is ${status}.`
+      },
+      observedAt: "2026-06-20T10:01:50.000Z"
+    }).currentTurn).toMatchObject({
+      state: status,
+      stopState: "available"
+    });
+  });
+
   it("lets the latest live event refresh replay-derived current turn state", () => {
     expect(createRuntimeSnapshotFromReplay({
       replay: createReplay(),
@@ -660,7 +960,10 @@ describe("runtime snapshot", () => {
       currentTurn: {
         state: "completed",
         command: "pwd",
-        latestMessage: "Screenshot saved: /tmp/manual.png",
+        latestMessage: "Screenshot saved: [path]",
+        approvalRequired: false,
+        approvalWasRequired: true,
+        approvalState: "resolved",
         updateSource: "live-task-event",
         stopState: "inactive"
       },

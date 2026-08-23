@@ -222,12 +222,16 @@ with `nextAction: "grant_chrome_capture_permission"`.
 
 The background worker only queries the content-script session when the skfiy
 host policy allows the host and Chrome has granted the optional host permission.
-If `Page session` is `Blocked by host policy`, approve the host in skfiy or add a
-temporary policy entry:
+If `Page session` is `Blocked by host policy`, add an explicit durable policy
+entry:
 
 ```bash
-./dist/skfiy chrome policy set --host example.com --action allow-current-turn
+./dist/skfiy chrome policy set --host example.com --action always-allow
 ```
+
+Current-turn grants are not stored in this policy file. They exist only while a
+live pet Computer Use tool call is active and are cleared when that tool call
+finishes or stops.
 
 If `Host permission` says `Missing optional Chrome host permission`, open the
 skfiy extension popup on the current tab and click **Grant ... and observe**.
@@ -261,9 +265,12 @@ DOM page control is usable.
 
 ## Pet Agent Page Context
 
-The pet's Background Agent can receive bounded Browser Context from the Chrome
-extension when the current tab is an `http` or `https` page and pageControl has
-observed it through the Native Messaging bridge.
+Browser Context is an explicit, turn-scoped source in the pet composer. Expand
+the source control and click **Refresh** to discover eligible Chrome tabs, then
+select the intended tab. The pet shows its title, host, tab identity, freshness,
+and typed state before the turn is sent. It also shows a bounded preview of
+metadata categories, counts, and visible-text length; raw page text and form
+values are not rendered in the UI or source-change IPC payload.
 
 Browser Context readiness is separate from both pet chat and screenshot
 readiness. The skfiy host policy must allow the current host, and Chrome's
@@ -271,10 +278,17 @@ optional host permission must be granted for that site before the extension can
 collect current-tab DOM text. Screenshot capture can still be blocked while DOM
 observation and page actions are ready.
 
-When Browser Context is ready, the agent prompt receives the current page URL,
-title, observed timestamp, state, and a bounded visible-text excerpt. When it is
-blocked, stale, missing, or unavailable, pet chat continues without page text and
-the dashboard reports the typed state, blocker reason, and next action.
+When the selected observation is fresh and ready, the next agent prompt receives
+the current page URL, title, observed timestamp, state, and a bounded
+visible-text excerpt. The pending observation is consumed once when that turn
+begins; provider-only retries never reuse it. **Pause**, **Clear**, and
+**Disconnect** prevent attachment, and stale, partial, blocked, missing, or
+unavailable sources let pet chat continue without page text. Internal Chrome
+pages, file pages, host-policy denials, Chrome site-access failures, and missing
+content scripts stay separate blockers with distinct recovery guidance.
+The eligible-tab list also reports screenshot availability separately; a
+`chrome_capture_permission_missing` screenshot blocker does not downgrade a
+fresh DOM Browser Context observation.
 
 For machine probes, the background worker and content script both respond to the
 read-only `skfiy.page_control.health` message. The response includes the

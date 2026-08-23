@@ -79,8 +79,7 @@ export async function* runGhosttyCommandTask(
   const command = planned.ok ? planned.command : input.trim();
   const completionMarker = createCommandCompletionMarker();
   const executableCommand = createVerifiableTerminalCommand(command, completionMarker);
-  const risk = classifyTerminalCommand(command);
-  const effectiveRisk = planned.ok ? risk : blockedDecision(planned.reason);
+  const effectiveRisk = readGhosttyTaskRisk(input);
 
   yield {
     type: "started",
@@ -689,8 +688,9 @@ export async function* runGhosttyCommandTask(
     : readCommandCompletionFailure(after, completionMarker);
   if (commandVerificationFailure) {
     yield {
-      type: "verification_failed",
-      stage: "after",
+      type: "action_verified",
+      actionType: "command_completion",
+      status: "needs_user_confirmation",
       reason: commandVerificationFailure
     };
     return;
@@ -701,6 +701,13 @@ export async function* runGhosttyCommandTask(
     command,
     summary: "Command completed in Ghostty."
   };
+}
+
+export function readGhosttyTaskRisk(input: string): RiskDecision {
+  const planned = parseTerminalIntent(input);
+  return planned.ok
+    ? classifyTerminalCommand(planned.command)
+    : blockedDecision(planned.reason);
 }
 
 function createCommandCompletionMarker(): string {

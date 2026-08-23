@@ -10,16 +10,24 @@ import {
   type RouteOutcome
 } from "../shared/route-outcome.js";
 import type { AssistantAgentProviderReadiness } from "./app-types";
+import type {
+  TaskControlRecoveryAction,
+  TaskControlSnapshot,
+  TaskControlStatus
+} from "../shared/task-control";
+import type { FinderExecutionReport } from "../shared/finder-execution-report";
 
 export type PermissionKey = "screenRecording" | "accessibility";
 export type PermissionState = "granted" | "denied" | "not-determined" | "unknown";
 export type DesktopSessionDiagnosticState = "controllable" | "blocked" | "unknown";
-export type PermissionSettingsTarget = "screen-recording" | "accessibility";
+export type PermissionSettingsTarget = "screen-recording" | "accessibility" | "automation-finder";
 export type TaskStatus =
   | "idle"
   | "planned"
+  | "waiting"
   | "observing"
   | "executing"
+  | "verifying"
   | "running"
   | "approval_required"
   | "needs_confirmation"
@@ -71,6 +79,11 @@ export const STATUS_COPY: Record<TaskStatus, { label: string; message: string; p
     message: "已规划，等待执行.",
     pulse: "Review"
   },
+  waiting: {
+    label: "Waiting",
+    message: "等待 Computer Use 适配器就绪.",
+    pulse: "Waiting"
+  },
   observing: {
     label: "Observing",
     message: "正在看桌面.",
@@ -80,6 +93,11 @@ export const STATUS_COPY: Record<TaskStatus, { label: string; message: string; p
     label: "Executing",
     message: "正在执行.",
     pulse: "Running"
+  },
+  verifying: {
+    label: "Verifying",
+    message: "正在验证执行结果.",
+    pulse: "Review"
   },
   running: {
     label: "Running",
@@ -273,21 +291,61 @@ export function getFinderPlanPreviewSummaryViewModel(preview: {
   rootPath: string;
   operationCount: number;
   destructiveOperationCount: number;
+  itemCount?: number;
+  collisionPolicy?: "cancel" | "skip" | "rename" | "replace";
+  collisionCount?: number;
+  skippedItemCount?: number;
+  replacementCount?: number;
   moveFiles: Array<{ from: string; to: string }>;
+  copyFiles?: Array<{ from: string; to: string }>;
+  collisions?: Array<{
+    operationId: string;
+    requestedTo: string;
+    resolution: "unresolved" | "skip" | "rename" | "replace";
+    resolvedTo?: string;
+  }>;
 }): {
+  collisionCount: number;
+  collisionItems: Array<{ key: string; label: string }>;
+  collisionPolicy: "cancel" | "skip" | "rename" | "replace";
   destructiveOperationCount: number;
+  copyCount: number;
+  copyItems: Array<{ key: string; label: string }>;
+  itemCount: number;
   moveCount: number;
   moveItems: Array<{ key: string; label: string }>;
   operationCount: number;
+  replacementCount: number;
+  requiresCollisionPolicy: boolean;
+  skippedItemCount: number;
 } {
+  const collisionPolicy = preview.collisionPolicy ?? "cancel";
+  const collisionCount = preview.collisionCount ?? preview.collisions?.length ?? 0;
   return {
+    collisionCount,
+    collisionItems: (preview.collisions ?? []).slice(0, 3).map((collision) => ({
+      key: collision.operationId,
+      label: collision.resolution === "rename" && collision.resolvedTo
+        ? `${readPathPreview(collision.requestedTo, preview.rootPath)} -> ${readPathPreview(collision.resolvedTo, preview.rootPath)}`
+        : `${readPathPreview(collision.requestedTo, preview.rootPath)} · ${collision.resolution}`
+    })),
+    collisionPolicy,
     destructiveOperationCount: preview.destructiveOperationCount,
+    copyCount: preview.copyFiles?.length ?? 0,
+    copyItems: (preview.copyFiles ?? []).slice(0, 3).map((copy) => ({
+      key: `${copy.from}->${copy.to}`,
+      label: formatFinderPreviewMove(copy, preview.rootPath)
+    })),
+    itemCount: preview.itemCount ?? preview.moveFiles.length + (preview.copyFiles?.length ?? 0),
     moveCount: preview.moveFiles.length,
     moveItems: preview.moveFiles.slice(0, 3).map((move) => ({
       key: `${move.from}->${move.to}`,
       label: formatFinderPreviewMove(move, preview.rootPath)
     })),
-    operationCount: preview.operationCount
+    operationCount: preview.operationCount,
+    replacementCount: preview.replacementCount ?? 0,
+    requiresCollisionPolicy: collisionCount > 0 && collisionPolicy === "cancel",
+    skippedItemCount: preview.skippedItemCount ?? 0
   };
 }
 
@@ -296,6 +354,31 @@ export function readPathPreview(filePath: string, rootPath: string): string {
   return filePath.startsWith(normalizedRoot)
     ? filePath.slice(normalizedRoot.length)
     : filePath.split("/").filter(Boolean).at(-1) ?? filePath;
+}
+
+export function getFinderExecutionReportViewModel(report: FinderExecutionReport): {
+  completedItems: Array<{ key: string; label: string }>;
+  failedItems: Array<{ key: string; label: string }>;
+  summary: string;
+} {
+  const { completed, failed, notRun, planned, skipped } = report.counts;
+  return {
+    completedItems: report.completedItems.map((item) => ({
+      key: item.operationId,
+      label: item.destinationRelativePath
+    })).concat(report.omittedItems.completed > 0 ? [{
+      key: "finder-completed-omitted",
+      label: `+${report.omittedItems.completed} more completed items`
+    }] : []),
+    failedItems: report.failedItems.map((item) => ({
+      key: item.operationId,
+      label: `${item.destinationRelativePath} · ${item.failureCode.replaceAll("_", " ")}`
+    })).concat(report.omittedItems.failed > 0 ? [{
+      key: "finder-failed-omitted",
+      label: `+${report.omittedItems.failed} more failed items`
+    }] : []),
+    summary: `${report.outcome}: ${completed} completed, ${failed} failed, ${skipped} skipped, ${notRun} not run (${planned} planned)`
+  };
 }
 
 export function readMissingPermissionRows(
@@ -393,12 +476,108 @@ export function getPlannerProviderDisplayViewModel(settings: {
 export function canStopTurn(status: TaskStatus): boolean {
   return (
     status === "planned"
+    || status === "waiting"
     || status === "running"
     || status === "observing"
     || status === "executing"
+    || status === "verifying"
     || status === "approval_required"
-    || status === "needs_confirmation"
   );
+}
+
+const TASK_CONTROL_STATUS_LABELS: Record<TaskControlStatus, string> = {
+  waiting: "Waiting",
+  approval_required: "Approval required",
+  executing: "Executing",
+  verifying: "Verifying",
+  app_policy_denied: "App policy denied",
+  user_denied: "User denied",
+  blocked: "Blocked",
+  confirmation_required: "Confirmation required",
+  failed: "Failed",
+  cancelled: "Cancelled",
+  completed: "Completed"
+};
+
+const TASK_CONTROL_RISK_LABELS = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  blocked: "Blocked"
+} as const;
+
+export const TASK_CONTROL_RECOVERY_LABELS: Record<TaskControlRecoveryAction, string> = {
+  retry_observation: "Prepare observation retry",
+  retry_verification: "Prepare verification retry",
+  revise_plan: "Prepare plan revision",
+  open_readiness: "Open readiness details"
+};
+
+export function getTaskControlCardViewModel(snapshot: TaskControlSnapshot): {
+  active: boolean;
+  approvalLabel: string;
+  canApprove: boolean;
+  message: string;
+  riskDetail: string;
+  riskLabel: string;
+  sideEffectMessage: string;
+  statusLabel: string;
+  target: string;
+  verification: string;
+} {
+  const active = snapshot.phase !== "terminal";
+  return {
+    active,
+    approvalLabel: snapshot.plan.approvalRequired ? "Required" : "Not required",
+    canApprove: snapshot.phase === "approval"
+      && snapshot.status === "approval_required"
+      && snapshot.approval !== undefined
+      && snapshot.plan.approvalRequired
+      && snapshot.plan.risk.level !== "blocked",
+    message: sanitizeTaskControlText(snapshot.message),
+    riskDetail: sanitizeTaskControlText(snapshot.plan.risk.reason),
+    riskLabel: TASK_CONTROL_RISK_LABELS[snapshot.plan.risk.level],
+    sideEffectMessage: readTaskControlTerminalSummary(snapshot),
+    statusLabel: TASK_CONTROL_STATUS_LABELS[snapshot.status],
+    target: sanitizeTaskControlText(snapshot.plan.target),
+    verification: sanitizeTaskControlText(snapshot.plan.expectedVerification)
+  };
+}
+
+function readTaskControlTerminalSummary(snapshot: TaskControlSnapshot): string {
+  if (snapshot.outcome === "completed") {
+    if (snapshot.sideEffectState === "none") {
+      return "Completed without a recorded external mutation.";
+    }
+    if (snapshot.sideEffectState === "occurred") {
+      return "Completed and recorded an external change. Review replay for verification evidence.";
+    }
+
+    return "Completed, but an external change may have occurred. Review replay for verification evidence.";
+  }
+
+  if (snapshot.sideEffectState !== "none") {
+    return "Dispatched or completed actions, if any, were not undone.";
+  }
+
+  if (snapshot.outcome === "cancelled") {
+    return "Task stopped before an external mutation was recorded.";
+  }
+  if (snapshot.outcome === "app_policy_denied" || snapshot.outcome === "user_denied") {
+    return "The request was denied before an external mutation was recorded.";
+  }
+  if (snapshot.outcome === "blocked") {
+    return "The task was blocked before an external mutation was recorded.";
+  }
+
+  return "No external mutation was recorded before this task ended.";
+}
+
+function sanitizeTaskControlText(value: string): string {
+  return value
+    .replace(/\b(token|password|secret|api[_-]?key)=([^\s&]+)/giu, "$1=[redacted]")
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gu, "Bearer [redacted]")
+    .replace(/(?:file:\/\/)?(?:\/Users\/|\/tmp\/|\/private\/tmp\/|\/var\/|\/repo\/)[^\s"')]+/gu, "[path]");
 }
 
 export function canDismissTaskBubble(status: TaskStatus): boolean {
@@ -419,11 +598,15 @@ export function getDashboardStatusCopy(task: {
   switch (task.status) {
     case "planned":
       return { label: "任务已规划", detail: task.message, tone: "warning" };
+    case "waiting":
+      return { label: "任务等待中", detail: task.message, tone: "warning" };
     case "observing":
       return { label: "正在观察桌面", detail: task.message, tone: "warning" };
     case "executing":
     case "running":
       return { label: "正在执行任务", detail: task.message, tone: "warning" };
+    case "verifying":
+      return { label: "正在验证结果", detail: task.message, tone: "warning" };
     case "approval_required":
       return { label: "等待审批", detail: task.message, tone: "warning" };
     case "needs_confirmation":
@@ -1035,6 +1218,13 @@ export function getLocalReplayViewModel(replay: {
       destructiveOperationCount?: number;
       createFolderCount?: number;
       moveFileCount?: number;
+      copyFileCount?: number;
+      itemCount?: number;
+      collisionPolicy?: "cancel" | "skip" | "rename" | "replace";
+      collisionCount?: number;
+      skippedItemCount?: number;
+      replacementCount?: number;
+      finderExecutionReport?: FinderExecutionReport;
     }>;
     screenshots: Array<{
       stage: string;
@@ -1050,6 +1240,7 @@ export function getLocalReplayViewModel(replay: {
 } | null): {
   actionItems: string[];
   command: string;
+  finderExecutionReport?: FinderExecutionReport;
   hasTranscript: boolean;
   headingOutcome: string;
   plannerItems: string[];
@@ -1072,9 +1263,12 @@ export function getLocalReplayViewModel(replay: {
     };
   }
 
+  const finderExecutionReport = [...transcript.actions].reverse()
+    .find((action) => action.finderExecutionReport)?.finderExecutionReport;
   return {
     actionItems: transcript.actions.map(formatReplayAction),
     command: transcript.command ?? "未记录",
+    ...(finderExecutionReport ? { finderExecutionReport } : {}),
     hasTranscript: true,
     headingOutcome: transcript.outcome,
     plannerItems: transcript.planner ? [formatReplayPlanner(transcript.planner)] : [],
@@ -1215,6 +1409,13 @@ export function formatReplayAction(action: {
   destructiveOperationCount?: number;
   createFolderCount?: number;
   moveFileCount?: number;
+  copyFileCount?: number;
+  itemCount?: number;
+  collisionPolicy?: "cancel" | "skip" | "rename" | "replace";
+  collisionCount?: number;
+  skippedItemCount?: number;
+  replacementCount?: number;
+  finderExecutionReport?: FinderExecutionReport;
 }): string {
   if (action.type === "plan") {
     return `${action.type}: ${action.providerLabel ?? ""} ${action.command ?? ""}`.trim();
@@ -1240,11 +1441,15 @@ export function formatReplayAction(action: {
 
   if (action.type === "tool_result") {
     const detail = sanitizePetRouteOutcomeString(action.summary ?? action.evidenceSummary ?? "");
+    const finderSummary = action.finderExecutionReport
+      ? getFinderExecutionReportViewModel(action.finderExecutionReport).summary
+      : "";
     return joinReplayActionParts([
       "tool_result:",
       action.route ?? "unknown",
       action.status ?? "unknown",
       detail,
+      finderSummary,
       typeof action.artifactCount === "number" && action.artifactCount > 0
         ? `${action.artifactCount} artifacts`
         : ""
@@ -1294,6 +1499,15 @@ export function formatReplayAction(action: {
       typeof action.destructiveOperationCount === "number" ? `${action.destructiveOperationCount} destructive` : "",
       typeof action.createFolderCount === "number" ? `${action.createFolderCount} folders` : "",
       typeof action.moveFileCount === "number" ? `${action.moveFileCount} moves` : "",
+      typeof action.copyFileCount === "number" ? `${action.copyFileCount} copies` : "",
+      action.collisionPolicy ? `${action.collisionPolicy} policy` : "",
+      typeof action.collisionCount === "number" ? `${action.collisionCount} collisions` : "",
+      typeof action.skippedItemCount === "number" && action.skippedItemCount > 0
+        ? `${action.skippedItemCount} skipped`
+        : "",
+      typeof action.replacementCount === "number" && action.replacementCount > 0
+        ? `${action.replacementCount} replacements`
+        : "",
       sanitizePetRouteOutcomeString(action.rootPath ?? "")
     ]);
   }

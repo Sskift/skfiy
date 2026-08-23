@@ -2,20 +2,53 @@ import type { AssistantComputerUseToolIdentity } from "./assistant-computer-use-
 import { isSameComputerUseToolIdentity } from "./main-computer-use-tool-result.js";
 import type { ExecutableCommandRoute } from "./task-routing.js";
 import type { FinderPlanPreview } from "./orchestrator/finder-task.js";
+import type { FinderExecutionPlanBinding } from "./orchestrator/finder-task.js";
+import type { ChromeSubmitConfirmationBinding } from "./orchestrator/chrome-task.js";
+import type { ComputerUsePlanPreview } from "../shared/task-control.js";
 import {
   withRouteTaskEventMetadata,
   type ManualMode,
   type TaskEvent
-} from "./task-event-view.js";
+} from "./task-control/task-event-view.js";
 
 export type ComputerUseCommandRoute = ExecutableCommandRoute;
+export type ComputerUseApprovalGate = "action-plan" | "finder-plan" | "chrome-submit";
 
 export interface PendingApproval extends AssistantComputerUseToolIdentity {
   command: string;
   mode: ManualMode;
   route: ComputerUseCommandRoute;
-  planApproved?: boolean;
+  gate: ComputerUseApprovalGate;
+  planId: string;
+  actionApproved: boolean;
+  finderPlanApproved: boolean;
+  chromeSubmitApproved: boolean;
   approvedPlanPreview?: FinderPlanPreview;
+  approvedExecutionPlan?: FinderExecutionPlanBinding;
+  basePlan?: ComputerUsePlanPreview;
+  approvedChromeSubmitBinding?: ChromeSubmitConfirmationBinding;
+}
+
+export interface CreatePendingApprovalInput {
+  command: string;
+  mode: ManualMode;
+  identity: AssistantComputerUseToolIdentity;
+  route: ComputerUseCommandRoute;
+  gate: ComputerUseApprovalGate;
+  planId: string;
+  actionApproved: boolean;
+  finderPlanApproved: boolean;
+  chromeSubmitApproved?: boolean;
+  approvedPlanPreview?: FinderPlanPreview;
+  approvedExecutionPlan?: FinderExecutionPlanBinding;
+  basePlan?: ComputerUsePlanPreview;
+  approvedChromeSubmitBinding?: ChromeSubmitConfirmationBinding;
+}
+
+export interface ApprovedPendingApprovalContinuation {
+  actionApproved: boolean;
+  finderPlanApproved: boolean;
+  chromeSubmitApproved: boolean;
 }
 
 export interface ComputerUseToolCallState {
@@ -44,20 +77,88 @@ export interface StartedComputerUseTaskState extends ActiveComputerUseTaskState 
 export const USER_DENIED_COMPUTER_USE_REASON = "User denied this Computer Use turn.";
 
 export function createPendingApproval(
-  command: string,
-  mode: ManualMode,
-  identity: AssistantComputerUseToolIdentity,
-  route: ComputerUseCommandRoute,
-  planApproved = false,
-  approvedPlanPreview?: FinderPlanPreview
+  input: CreatePendingApprovalInput
 ): PendingApproval {
+  const planId = input.planId.trim();
+  if (!planId) {
+    throw new Error("Pending Computer Use approval requires a plan id.");
+  }
+
   return {
-    ...identity,
-    command,
-    mode,
-    route,
-    ...(planApproved ? { planApproved } : {}),
-    ...(approvedPlanPreview ? { approvedPlanPreview } : {})
+    ...input.identity,
+    command: input.command,
+    mode: input.mode,
+    route: input.route,
+    gate: input.gate,
+    planId,
+    actionApproved: input.actionApproved,
+    finderPlanApproved: input.finderPlanApproved,
+    chromeSubmitApproved: input.chromeSubmitApproved === true,
+    ...(input.approvedPlanPreview ? { approvedPlanPreview: cloneFinderPlanPreview(input.approvedPlanPreview) } : {}),
+    ...(input.approvedExecutionPlan ? {
+      approvedExecutionPlan: cloneFinderExecutionPlan(input.approvedExecutionPlan)
+    } : {}),
+    ...(input.basePlan ? { basePlan: cloneComputerUsePlan(input.basePlan) } : {}),
+    ...(input.approvedChromeSubmitBinding ? {
+      approvedChromeSubmitBinding: cloneChromeSubmitBinding(input.approvedChromeSubmitBinding)
+    } : {})
+  };
+}
+
+export function readApprovedPendingApprovalContinuation(
+  approval: PendingApproval
+): ApprovedPendingApprovalContinuation {
+  return {
+    actionApproved: approval.actionApproved === true
+      || approval.gate === "action-plan"
+      || approval.gate === "finder-plan",
+    finderPlanApproved: approval.finderPlanApproved === true || approval.gate === "finder-plan",
+    chromeSubmitApproved: approval.chromeSubmitApproved === true || approval.gate === "chrome-submit"
+  };
+}
+
+function cloneChromeSubmitBinding(
+  binding: ChromeSubmitConfirmationBinding
+): ChromeSubmitConfirmationBinding {
+  return {
+    ...binding,
+    fieldSelectors: [...binding.fieldSelectors]
+  };
+}
+
+function cloneFinderPlanPreview(preview: FinderPlanPreview): FinderPlanPreview {
+  return {
+    ...preview,
+    createFolders: [...preview.createFolders],
+    moveFiles: preview.moveFiles.map((move) => ({ ...move })),
+    ...(preview.copyFiles ? {
+      copyFiles: preview.copyFiles.map((copy) => ({ ...copy }))
+    } : {}),
+    ...(preview.collisions ? {
+      collisions: preview.collisions.map((collision) => ({ ...collision }))
+    } : {})
+  };
+}
+
+function cloneFinderExecutionPlan(executionPlan: FinderExecutionPlanBinding): FinderExecutionPlanBinding {
+  return {
+    ...executionPlan,
+    operations: executionPlan.operations.map((operation) => ({
+      ...operation,
+      ...(operation.type !== "create_folder" && operation.expectedSourceIdentity ? {
+        expectedSourceIdentity: { ...operation.expectedSourceIdentity }
+      } : {}),
+      ...(operation.type !== "create_folder" && operation.expectedDestinationIdentity ? {
+        expectedDestinationIdentity: { ...operation.expectedDestinationIdentity }
+      } : {})
+    }))
+  };
+}
+
+function cloneComputerUsePlan(plan: ComputerUsePlanPreview): ComputerUsePlanPreview {
+  return {
+    ...plan,
+    risk: { ...plan.risk }
   };
 }
 

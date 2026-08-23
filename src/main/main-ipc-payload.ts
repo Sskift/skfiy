@@ -1,7 +1,8 @@
 import type {
   PermissionSettingsTarget
 } from "./computer-use/types.js";
-import type { ManualMode } from "./task-event-view.js";
+import type { ManualMode } from "./task-control/task-event-view.js";
+import type { PetPanelPlacement, Size } from "./window-position.js";
 
 export type PetWindowMode = "compact" | "expanded";
 
@@ -13,11 +14,43 @@ export interface VisiblePetRect {
 }
 
 export interface TmuxMonitorInput {
+  monitorId?: string;
   sessionName: string;
   label?: string;
   intervalMs: number;
+  timeoutMs?: number;
+  maxAttempts?: number;
+  retryBackoffMs?: number;
+  localStateTrigger?: "app-resume" | null;
   enabled?: boolean;
 }
+
+export interface ConversationRenameRequest {
+  sessionId: string;
+  title: string;
+}
+
+export interface ConversationRetryRequest {
+  sessionId: string;
+  turnId: string;
+  requestId: string;
+}
+
+export interface TaskApprovalDecisionRequest {
+  executionId: string;
+  planId: string;
+}
+
+export interface FinderCollisionPolicySelectionRequest extends TaskApprovalDecisionRequest {
+  policy: "skip" | "rename" | "replace";
+}
+
+const MAX_CONVERSATION_ID_LENGTH = 200;
+const MAX_AUTOMATION_MONITOR_ID_LENGTH = 200;
+const MAX_CONVERSATION_TITLE_LENGTH = 120;
+const MAX_TASK_CONTROL_ID_LENGTH = 160;
+const MAX_MEASURED_PANEL_DIMENSION = 4_096;
+const MAX_CHROME_TAB_ID = 2_147_483_647;
 
 export type RunCommandRequest =
   | {
@@ -32,6 +65,15 @@ export type RunCommandRequest =
 
 export function readMode(value: unknown): ManualMode {
   return value === "quiet" || value === "active" ? value : "active";
+}
+
+export function readBrowserContextTabId(value: unknown): number | undefined {
+  return typeof value === "number"
+    && Number.isInteger(value)
+    && value > 0
+    && value <= MAX_CHROME_TAB_ID
+    ? value
+    : undefined;
 }
 
 export function readRunCommandRequest(command: unknown, options: unknown): RunCommandRequest {
@@ -62,6 +104,107 @@ export function readRunCommandRequest(command: unknown, options: unknown): RunCo
   };
 }
 
+export function readConversationSessionId(value: unknown): string | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+
+  const normalized = value.trim();
+  return normalized.length > 0 && normalized.length <= MAX_CONVERSATION_ID_LENGTH
+    ? normalized
+    : undefined;
+}
+
+export function readConversationRenameRequest(value: unknown): ConversationRenameRequest | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+
+  const record = value as Record<string, unknown>;
+  const sessionId = readConversationSessionId(record.sessionId);
+  const title = typeof record.title === "string"
+    ? record.title.trim().replace(/\s+/gu, " ")
+    : "";
+
+  if (!sessionId || !title || title.length > MAX_CONVERSATION_TITLE_LENGTH) {
+    return undefined;
+  }
+
+  return { sessionId, title };
+}
+
+export function readConversationRetryRequest(value: unknown): ConversationRetryRequest | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+
+  const record = value as Record<string, unknown>;
+  const sessionId = readConversationSessionId(record.sessionId);
+  const turnId = readConversationSessionId(record.turnId);
+  const requestId = readConversationSessionId(record.requestId);
+
+  return sessionId && turnId && requestId
+    ? { sessionId, turnId, requestId }
+    : undefined;
+}
+
+export function readTaskApprovalDecisionRequest(
+  value: unknown
+): TaskApprovalDecisionRequest | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+  const record = value as Record<string, unknown>;
+  if (
+    Object.keys(record).some((key) => key !== "executionId" && key !== "planId")
+    || !Object.hasOwn(record, "executionId")
+    || !Object.hasOwn(record, "planId")
+  ) {
+    return undefined;
+  }
+  const executionId = readTaskControlId(record.executionId);
+  const planId = readTaskControlId(record.planId);
+  return executionId && planId ? { executionId, planId } : undefined;
+}
+
+export function readFinderCollisionPolicySelectionRequest(
+  value: unknown
+): FinderCollisionPolicySelectionRequest | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+  const record = value as Record<string, unknown>;
+  const allowedKeys = new Set(["executionId", "planId", "policy"]);
+  if (
+    Object.keys(record).some((key) => !allowedKeys.has(key))
+    || !Object.hasOwn(record, "executionId")
+    || !Object.hasOwn(record, "planId")
+    || !Object.hasOwn(record, "policy")
+  ) {
+    return undefined;
+  }
+  const executionId = readTaskControlId(record.executionId);
+  const planId = readTaskControlId(record.planId);
+  const policy = record.policy;
+  return executionId
+    && planId
+    && (policy === "skip" || policy === "rename" || policy === "replace")
+    ? { executionId, planId, policy }
+    : undefined;
+}
+
+function readTaskControlId(value: unknown): string | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+  const normalized = value.trim();
+  return normalized.length > 0
+    && normalized.length <= MAX_TASK_CONTROL_ID_LENGTH
+    && /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(normalized)
+    ? normalized
+    : undefined;
+}
+
 export function readTmuxMonitorInput(input: unknown): TmuxMonitorInput {
   const record = input && typeof input === "object" && !Array.isArray(input)
     ? input as Record<string, unknown>
@@ -71,14 +214,46 @@ export function readTmuxMonitorInput(input: unknown): TmuxMonitorInput {
     ? record.intervalMs
     : 300_000;
   const label = typeof record.label === "string" ? record.label : undefined;
+  const timeoutMs = typeof record.timeoutMs === "number" && Number.isFinite(record.timeoutMs)
+    ? record.timeoutMs
+    : undefined;
+  const maxAttempts = typeof record.maxAttempts === "number" && Number.isFinite(record.maxAttempts)
+    ? record.maxAttempts
+    : undefined;
+  const retryBackoffMs = typeof record.retryBackoffMs === "number" && Number.isFinite(record.retryBackoffMs)
+    ? record.retryBackoffMs
+    : undefined;
+  const localStateTrigger = record.localStateTrigger === "app-resume"
+    ? record.localStateTrigger
+    : record.localStateTrigger === null
+      ? null
+      : undefined;
   const enabled = typeof record.enabled === "boolean" ? record.enabled : undefined;
+  const monitorId = readAutomationMonitorId(record.monitorId);
 
   return {
+    ...(monitorId ? { monitorId } : {}),
     sessionName,
     ...(label ? { label } : {}),
     intervalMs,
+    ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    ...(maxAttempts === undefined ? {} : { maxAttempts }),
+    ...(retryBackoffMs === undefined ? {} : { retryBackoffMs }),
+    ...(localStateTrigger === undefined ? {} : { localStateTrigger }),
     ...(enabled === undefined ? {} : { enabled })
   };
+}
+
+export function readAutomationMonitorId(value: unknown): string | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+
+  const normalized = value.trim();
+  return normalized.length <= MAX_AUTOMATION_MONITOR_ID_LENGTH
+    && /^tmux-session:[A-Za-z0-9_.:-]+$/u.test(normalized)
+    ? normalized
+    : undefined;
 }
 
 export function isEnabledEnvFlag(value: string | undefined): boolean {
@@ -89,9 +264,19 @@ export function readPetWindowMode(value: unknown): PetWindowMode | undefined {
   return value === "compact" || value === "expanded" ? value : undefined;
 }
 
+export function readPetPanelPlacement(value: unknown): PetPanelPlacement | undefined {
+  return value === "above-left"
+    || value === "above-right"
+    || value === "below-left"
+    || value === "below-right"
+    ? value
+    : undefined;
+}
+
 export function readPermissionSettingsTarget(value: unknown): PermissionSettingsTarget | undefined {
   return value === "screen-recording"
     || value === "accessibility"
+    || value === "automation-finder"
     ? value
     : undefined;
 }
@@ -120,4 +305,26 @@ export function readVisiblePetRect(value: unknown): VisiblePetRect | undefined {
   }
 
   return { x, y, width, height };
+}
+
+export function readMeasuredPanelSize(value: unknown): Size | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+
+  const size = value as Partial<Size>;
+  const width = readFiniteNumber(size.width);
+  const height = readFiniteNumber(size.height);
+  if (
+    width === undefined
+    || height === undefined
+    || width <= 0
+    || height <= 0
+    || width > MAX_MEASURED_PANEL_DIMENSION
+    || height > MAX_MEASURED_PANEL_DIMENSION
+  ) {
+    return undefined;
+  }
+
+  return { width, height };
 }

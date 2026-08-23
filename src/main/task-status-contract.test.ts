@@ -10,8 +10,10 @@ import {
 const CANONICAL_TASK_STATUSES = [
   "idle",
   "planned",
+  "waiting",
   "observing",
   "executing",
+  "verifying",
   "running",
   "approval_required",
   "needs_confirmation",
@@ -30,7 +32,7 @@ describe("task status boundary contract", () => {
 
   it("keeps main, preload, renderer, and pet status maps aligned", () => {
     const sources = {
-      mainTaskEvents: readFileSync(path.join(process.cwd(), "src/main/task-event-view.ts"), "utf8"),
+      mainTaskEvents: readFileSync(path.join(process.cwd(), "src/main/task-control/task-event-view.ts"), "utf8"),
       preload: readFileSync(path.join(process.cwd(), "src/main/preload.cts"), "utf8"),
       rendererTypes: readFileSync(path.join(process.cwd(), "src/renderer/app-types.ts"), "utf8"),
       petAtlas: readFileSync(path.join(process.cwd(), "src/renderer/pet-atlas.ts"), "utf8")
@@ -55,9 +57,19 @@ describe("task status boundary contract", () => {
     }
   });
 
+  it("keeps waiting and verifying running in the standalone Dashboard fallback", () => {
+    const dashboardServer = readFileSync(
+      path.join(process.cwd(), "src/main/dashboard/dashboard-server.ts"),
+      "utf8"
+    );
+    const fallbackRunningSet = "[\\\"planned\\\", \\\"waiting\\\", \\\"observing\\\", \\\"executing\\\", \\\"verifying\\\", \\\"running\\\"]";
+
+    expect(dashboardServer.split(fallbackRunningSet)).toHaveLength(3);
+  });
+
   it("keeps route metadata fields on task events across the bridge boundary", () => {
     const sources = {
-      mainTaskEvents: readFileSync(path.join(process.cwd(), "src/main/task-event-view.ts"), "utf8"),
+      mainTaskEvents: readFileSync(path.join(process.cwd(), "src/main/task-control/task-event-view.ts"), "utf8"),
       preload: readFileSync(path.join(process.cwd(), "src/main/preload.cts"), "utf8"),
       rendererTypes: readFileSync(path.join(process.cwd(), "src/renderer/app-types.ts"), "utf8"),
       rendererTaskState: readFileSync(path.join(process.cwd(), "src/renderer/app-task-state.ts"), "utf8")
@@ -157,8 +169,8 @@ describe("task status boundary contract", () => {
       rendererViewModel: readFileSync(path.join(process.cwd(), "src/renderer/app-view-model.ts"), "utf8"),
       dashboardModel: readFileSync(path.join(process.cwd(), "src/dashboard/model.ts"), "utf8"),
       runtimeSnapshot: readFileSync(path.join(process.cwd(), "src/main/runtime-snapshot.ts"), "utf8"),
-      operatorEvidence: readFileSync(path.join(process.cwd(), "src/main/dashboard-operator-evidence.ts"), "utf8"),
-      cliStatusEvidence: readFileSync(path.join(process.cwd(), "src/main/cli-status-evidence.ts"), "utf8")
+      operatorEvidence: readFileSync(path.join(process.cwd(), "src/main/dashboard/dashboard-operator-evidence.ts"), "utf8"),
+      cliStatusEvidence: readFileSync(path.join(process.cwd(), "src/main/cli/cli-status-evidence.ts"), "utf8")
     };
 
     expect(sources.rendererTypes).toContain("../shared/route-outcome.js");
@@ -196,7 +208,7 @@ describe("task status boundary contract", () => {
 
   it("keeps evidence summary route outcome state mapping aligned with the canonical outcome set", () => {
     const evidenceSummary = readFileSync(
-      path.join(process.cwd(), "src/main/dashboard-evidence-summary.ts"),
+      path.join(process.cwd(), "src/main/dashboard/dashboard-evidence-summary.ts"),
       "utf8"
     );
     const mappedKinds = new Set(

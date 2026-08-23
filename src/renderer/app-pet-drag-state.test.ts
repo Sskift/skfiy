@@ -78,6 +78,70 @@ describe("app pet drag state", () => {
     })).toBeNull();
   });
 
+  it("keeps sub-threshold pointer jitter available as a click", () => {
+    const drag = createPetDragState({
+      pointerId: 7,
+      screenX: 100,
+      screenY: 120
+    }, visibleRect);
+
+    expect(updatePetDragStateForPointerMove(drag, {
+      pointerId: 7,
+      screenX: 103,
+      screenY: 120
+    })).toBeNull();
+    expect(updatePetDragStateForPointerMove(drag, {
+      pointerId: 7,
+      screenX: 102,
+      screenY: 123
+    })).toBeNull();
+    expect(createPetDragMoveTransition({
+      drag,
+      pointer: {
+        pointerId: 7,
+        screenX: 103,
+        screenY: 120
+      },
+      taskStatus: "completed"
+    })).toBeNull();
+    expect(shouldSuppressPetClickAfterDrag(drag)).toBe(false);
+  });
+
+  it("emits the accumulated delta when the Euclidean threshold is crossed", () => {
+    const drag = createPetDragState({
+      pointerId: 7,
+      screenX: 100,
+      screenY: 120
+    }, visibleRect);
+
+    expect(updatePetDragStateForPointerMove(drag, {
+      pointerId: 7,
+      screenX: 102,
+      screenY: 123
+    })).toBeNull();
+
+    const firstMove = updatePetDragStateForPointerMove(drag, {
+      pointerId: 7,
+      screenX: 103,
+      screenY: 123
+    });
+
+    expect(firstMove).toMatchObject({
+      deltaX: 3,
+      deltaY: 3,
+      startedMoving: true
+    });
+    expect(updatePetDragStateForPointerMove(firstMove!.nextDrag, {
+      pointerId: 7,
+      screenX: 105,
+      screenY: 122
+    })).toMatchObject({
+      deltaX: 2,
+      deltaY: -1,
+      startedMoving: false
+    });
+  });
+
   it("returns movement delta and marks the first move separately", () => {
     const drag = createPetDragState({
       pointerId: 7,
@@ -144,7 +208,6 @@ describe("app pet drag state", () => {
       panelTransition: {
         resetTaskBubble: true,
         clearReplayRecords: true,
-        compactWindow: true,
         panelAction: { type: "close-for-drag" }
       }
     });
@@ -220,9 +283,16 @@ describe("app pet drag state", () => {
 
     expect(shouldSuppressPetClickAfterDrag(drag)).toBe(false);
 
-    const move = updatePetDragStateForPointerMove(drag, {
+    expect(updatePetDragStateForPointerMove(drag, {
       pointerId: 7,
       screenX: 101,
+      screenY: 120
+    })).toBeNull();
+    expect(shouldSuppressPetClickAfterDrag(drag)).toBe(false);
+
+    const move = updatePetDragStateForPointerMove(drag, {
+      pointerId: 7,
+      screenX: 104,
       screenY: 120
     });
 

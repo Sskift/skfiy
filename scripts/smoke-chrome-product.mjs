@@ -1057,6 +1057,7 @@ async function runInstalledChromeExtensionActionSmoke(options) {
           liveTargetTabId,
           "--selector",
           "form",
+          "--confirmed",
           "--json"
         ]);
         scrollRun = await runChromeCliJsonWithWakeIsolation("chrome scroll", [
@@ -2942,7 +2943,7 @@ async function runChromeProductCommand(cdp, command, options) {
 
   if (cdp.events.at(-1)?.status === "approval_required") {
     await cdp.send("Runtime.evaluate", {
-      expression: "window.skfiy.approveTask()",
+      expression: "window.skfiy.getTaskControl().then((task) => { if (!task?.approval) throw new Error('Chrome smoke approval is not plan-bound.'); return window.skfiy.approveTask({ executionId: task.executionId, planId: task.approval.planId }); })",
       awaitPromise: true,
       returnByValue: true
     });

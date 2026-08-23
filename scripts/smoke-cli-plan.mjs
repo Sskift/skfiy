@@ -5,6 +5,94 @@ export const PRODUCT_PATH = "dist/skfiy -> skfiy CLI command matrix";
 export const DEFAULT_TIMEOUT_MS = 30_000;
 export const FIXTURE_EXTENSION_ID = "abcdefghijklmnopabcdefghijklmnop";
 export const CLI_SMOKE_PROFILE_NAMES = ["full", "basic"];
+const TASK_CONTROL_CONTRACT_MODULES = [
+  "dist/shared/task-control.js",
+  "dist/main/task-control/task-control-store.js",
+  "dist/main/task-control/main-task-control.js",
+  "dist/main/task-control/task-recovery-registry.js",
+  "dist/main/task-control/task-recovery-dispatch.js",
+  "dist/main/task-control/task-recovery-stage.js",
+  "dist/main/computer-use/turn-replay-store.js"
+];
+const TASK_CONTROL_ACTIVE_PHASES = [
+  { phase: "waiting", status: "waiting", sideEffectState: "none", replayAvailable: false },
+  { phase: "approval", status: "approval_required", sideEffectState: "none", replayAvailable: false },
+  { phase: "executing", status: "executing", sideEffectState: "possible", replayAvailable: true },
+  { phase: "verifying", status: "verifying", sideEffectState: "occurred", replayAvailable: true }
+];
+const TASK_CONTROL_TERMINAL_OUTCOMES = [
+  {
+    outcome: "app_policy_denied",
+    status: "app_policy_denied",
+    failureStage: "preflight",
+    recoveryActions: ["revise_plan", "open_readiness"],
+    recoveryModes: ["draft_only", "navigation"],
+    descriptorsAuthoritative: true,
+    bindingsExact: true
+  },
+  {
+    outcome: "user_denied",
+    status: "user_denied",
+    failureStage: "approval",
+    recoveryActions: ["revise_plan"],
+    recoveryModes: ["draft_only"],
+    descriptorsAuthoritative: true,
+    bindingsExact: true
+  },
+  {
+    outcome: "blocked",
+    status: "blocked",
+    failureStage: "preflight",
+    recoveryActions: ["revise_plan", "open_readiness"],
+    recoveryModes: ["draft_only", "navigation"],
+    descriptorsAuthoritative: true,
+    bindingsExact: true
+  },
+  {
+    outcome: "confirmation_required",
+    status: "confirmation_required",
+    failureStage: "verification",
+    recoveryActions: [
+      "retry_observation",
+      "retry_verification",
+      "revise_plan"
+    ],
+    recoveryModes: ["prepare_only", "prepare_only", "draft_only"],
+    descriptorsAuthoritative: true,
+    bindingsExact: true
+  },
+  {
+    outcome: "failed",
+    status: "failed",
+    failureStage: "observation",
+    recoveryActions: [
+      "retry_observation",
+      "revise_plan",
+      "open_readiness"
+    ],
+    recoveryModes: ["prepare_only", "draft_only", "navigation"],
+    descriptorsAuthoritative: true,
+    bindingsExact: true
+  },
+  {
+    outcome: "cancelled",
+    status: "cancelled",
+    failureStage: "execution",
+    recoveryActions: ["revise_plan"],
+    recoveryModes: ["draft_only"],
+    descriptorsAuthoritative: true,
+    bindingsExact: true
+  },
+  {
+    outcome: "completed",
+    status: "completed",
+    failureStage: null,
+    recoveryActions: [],
+    recoveryModes: [],
+    descriptorsAuthoritative: true,
+    bindingsExact: true
+  }
+];
 
 export const CLI_COMMAND_MATRIX = [
   {
@@ -74,6 +162,20 @@ export function createDefaultCliSmokeOptions(rootDir) {
   };
 }
 
+export function isSafeCliSmokeScratchPath(options) {
+  if (
+    typeof options?.isolatedHomeDir !== "string"
+    || typeof options?.scratchDir !== "string"
+  ) {
+    return false;
+  }
+
+  const expectedScratchDir = path.dirname(options.isolatedHomeDir);
+  return path.basename(options.isolatedHomeDir) === "home"
+    && path.basename(expectedScratchDir) === ".skfiy-cli-smoke"
+    && path.resolve(options.scratchDir) === path.resolve(expectedScratchDir);
+}
+
 export function parseCliSmokeArgs(argv, defaults) {
   const options = { ...defaults };
 
@@ -133,6 +235,7 @@ export function classifyCliSmokeEvidence(evidence) {
   if (
     !evidence
     || evidence.runnerHasTmux
+    || evidence.scratchCleaned !== true
     || evidence.productPath !== PRODUCT_PATH
     || !isBuiltCliPath(evidence.cliPath)
     || !isIsolatedHomeDir(evidence.isolatedHomeDir)
@@ -141,6 +244,7 @@ export function classifyCliSmokeEvidence(evidence) {
     || !hasProviderPromptContractEvidence(evidence.providerPromptContract)
     || !hasRealTurnIdentityContractEvidence(evidence.realTurnIdentityContract)
     || !hasRealBrowserContextContractEvidence(evidence.realBrowserContextContract)
+    || !hasTaskControlContractEvidence(evidence.taskControlContract)
     || !hasRepeatedConversationLearningContractEvidence(evidence.repeatedConversationLearningContract)
     || !hasPersonalMemoryFallbackContractEvidence(evidence.personalMemoryFallbackContract)
     || !hasPersonalMemoryPromptSanitizationContractEvidence(evidence.personalMemoryPromptSanitizationContract)
@@ -169,7 +273,7 @@ dist/skfiy -> commands/status/doctor/chrome status/mcp/dashboard/release/alpha/s
 
 Options:
   --cli <path>            Built CLI path. Default: ${defaults.cliPath}
-  --isolated-home <path>  Temporary HOME for Chrome host status. Default: ${defaults.isolatedHomeDir}
+  --isolated-home <path>  Temporary HOME ending in .skfiy-cli-smoke/home. Default: ${defaults.isolatedHomeDir}
   --timeout-ms <ms>       Wait time for each CLI command. Default: ${defaults.timeoutMs}
   --profile <full|basic>  Matrix profile. basic skips release/alpha/nested dashboard smoke.
   --output <path>         Optional: write the full JSON result to a file.
@@ -267,6 +371,7 @@ function isPassingCommandEvidence(command, expected, cliPath) {
 
   if (expected.id === "status-json") {
     return command.stdoutJson?.command === "status"
+      && hasCanonicalFirstRunReadinessEvidence(command.stdoutJson?.firstRunReadiness)
       && hasStatusReadinessEvidence(command.stdoutJson?.readiness)
       && hasMoneyRunStatusEvidence(command.stdoutJson?.moneyRun);
   }
@@ -331,6 +436,76 @@ function hasStatusReadinessEvidence(readiness) {
     && hasReadinessCheck(checks?.moneyRun)
     && checks.moneyRun.session === "money-run"
     && checks.moneyRun.mutatesSession === false;
+}
+
+export function hasCanonicalFirstRunReadinessEvidence(snapshot) {
+  const expectedSteps = [
+    ["background-agent", "required-for-chat"],
+    ["screen-recording", "computer-use"],
+    ["accessibility", "computer-use"],
+    ["finder-automation", "optional"],
+    ["browser-context", "optional"]
+  ];
+  const allowedStates = new Set(["ready", "action-required", "blocked", "unknown"]);
+
+  if (
+    snapshot?.schemaVersion !== 1
+    || typeof snapshot?.chatReady !== "boolean"
+    || typeof snapshot?.computerUseReady !== "boolean"
+    || !Array.isArray(snapshot?.readyWorkflows)
+    || !Array.isArray(snapshot?.steps)
+    || snapshot.steps.length !== expectedSteps.length
+  ) {
+    return false;
+  }
+
+  const stepsValid = expectedSteps.every(([id, requirement], index) => {
+    const step = snapshot.steps[index];
+    if (
+      step?.id !== id
+      || step?.requirement !== requirement
+      || !allowedStates.has(step?.state)
+    ) {
+      return false;
+    }
+
+    if (step.state === "ready") {
+      return step.reason === undefined && step.nextAction === undefined;
+    }
+
+    return typeof step.reason === "string"
+      && step.reason.trim().length > 0
+      && typeof step.nextAction === "string"
+      && step.nextAction.trim().length > 0
+      && !hasTokenLeak([step.reason, step.nextAction]);
+  });
+  if (!stepsValid) {
+    return false;
+  }
+
+  const [backgroundAgent, screenRecording, accessibility, finderAutomation, browserContext] =
+    snapshot.steps;
+  const chatReady = backgroundAgent.state === "ready";
+  const computerUseReady = screenRecording.state === "ready" && accessibility.state === "ready";
+  const expectedWorkflows = [
+    ...(chatReady ? ["chat"] : []),
+    ...(computerUseReady ? ["computer-use"] : []),
+    ...(computerUseReady && finderAutomation.state === "ready" ? ["finder"] : []),
+    ...(browserContext.state === "ready" ? ["browser-context"] : [])
+  ];
+  const resumeStep = snapshot.resumeStepId === null
+    ? undefined
+    : snapshot.steps.find((step) => step.id === snapshot.resumeStepId);
+
+  return snapshot.chatReady === chatReady
+    && snapshot.computerUseReady === computerUseReady
+    && snapshot.readyWorkflows.length === expectedWorkflows.length
+    && snapshot.readyWorkflows.every((workflow, index) => workflow === expectedWorkflows[index])
+    && (
+      snapshot.resumeStepId === null
+        ? snapshot.steps.every((step) => step.state === "ready")
+        : Boolean(resumeStep && resumeStep.state !== "ready")
+    );
 }
 
 function hasReadinessCheck(check) {
@@ -522,13 +697,18 @@ function hasRealTurnProviderContract(providers, expected) {
 }
 
 function hasRealBrowserContextContractEvidence(contract) {
-  return contract?.productPath === "dist/main/browser-page-context.js -> dist/main/assistant-agent.js -> real Browser Context prompt contract"
+  return contract?.productPath === "dist/main/chrome/browser-page-context.js -> dist/main/assistant-agent.js -> real Browser Context prompt contract"
     && contract?.result === "passed"
     && contract?.tokenLeakDetected === false
     && contract?.providerLabel === "Codex"
     && contract?.responseMessage === "我看到当前 Chrome 页面。"
     && contract?.connectionState === "connected"
     && contract?.contextState === "ready"
+    && contract?.contextIdentityMatched === true
+    && contract?.contextObservedAtMatched === true
+    && Number.isFinite(contract?.contextAgeSeconds)
+    && contract.contextAgeSeconds >= 0
+    && contract.contextAgeSeconds <= 300
     && contract?.contextUrl === "https://example.test/skfiy-browser-context"
     && contract?.promptIncludesCurrentChromePage === true
     && contract?.promptIncludesUrl === true
@@ -538,8 +718,109 @@ function hasRealBrowserContextContractEvidence(contract) {
     && contract?.runnerSawSkfiyIdentity === true;
 }
 
+export function hasTaskControlContractEvidence(contract) {
+  return hasExactKeys(contract, [
+    "productPath",
+    "modules",
+    "result",
+    "tokenLeakDetected",
+    "rawInputLeakDetected",
+    "executesSystemMutation",
+    "windowOpened",
+    "artifactWritten",
+    "allSnapshotsStrict",
+    "approval",
+    "activePhases",
+    "terminalOutcomes",
+    "recoveryPreparation",
+    "recoveryDispatch",
+    "blockedPlan",
+    "cancelled",
+    "completed",
+    "replayRetention"
+  ])
+    && contract.productPath === "dist Task Control modules -> no-window lifecycle, recovery preparation, and replay contract"
+    && contract.result === "passed"
+    && contract.tokenLeakDetected === false
+    && contract.rawInputLeakDetected === false
+    && contract.executesSystemMutation === false
+    && contract.windowOpened === false
+    && contract.artifactWritten === false
+    && contract.allSnapshotsStrict === true
+    && hasExactJsonValue(contract.modules, TASK_CONTROL_CONTRACT_MODULES)
+    && hasExactJsonValue(contract.approval, {
+      phase: "approval",
+      status: "approval_required",
+      gate: "action-plan",
+      executionIdBound: true,
+      planIdBound: true,
+      wrongPlanIdRejected: true
+    })
+    && hasExactJsonValue(contract.activePhases, TASK_CONTROL_ACTIVE_PHASES)
+    && hasExactJsonValue(contract.terminalOutcomes, TASK_CONTROL_TERMINAL_OUTCOMES)
+    && hasExactJsonValue(contract.recoveryPreparation, {
+      registrySurfaceExact: true,
+      exactPrepared: true,
+      exactBindingEchoed: true,
+      prepareOnlyDraftAbsent: true,
+      idempotent: true,
+      mismatchedRejected: true,
+      revisionPrepared: true,
+      revisionDraftBounded: true,
+      revisionDraftRawInputAbsent: true,
+      dispatchRequiresPreparation: true,
+      exactStageClaimed: true,
+      dispatchBindingExact: true,
+      privateContextBound: true,
+      duplicateDispatchRejected: true,
+      nonStageDispatchRejected: true,
+      staleRejected: true
+    })
+    && hasExactJsonValue(contract.recoveryDispatch, {
+      dispatched: true,
+      executionSeparated: true,
+      lifecycle: ["waiting", "executing", "completed"],
+      stagePassed: true,
+      sideEffectState: "none",
+      originalMutationNotRun: true,
+      privateContextDelivered: true,
+      publicResultSanitized: true
+    })
+    && hasExactJsonValue(contract.blockedPlan, {
+      phase: "terminal",
+      status: "blocked",
+      outcome: "blocked",
+      approvalRequired: false,
+      approvalAbsent: true,
+      approvalTransitionRejected: true,
+      replayAvailable: true
+    })
+    && hasExactJsonValue(contract.cancelled, {
+      phase: "terminal",
+      status: "cancelled",
+      outcome: "cancelled",
+      sideEffectState: "possible",
+      message: "Task stopped. Dispatched or completed actions, if any, were not undone.",
+      replayAvailable: true
+    })
+    && hasExactJsonValue(contract.completed, {
+      phase: "terminal",
+      status: "completed",
+      outcome: "completed",
+      sideEffectState: "occurred",
+      replayAvailable: true
+    })
+    && hasExactJsonValue(contract.replayRetention, {
+      cancelledOutcome: "cancelled",
+      cancelledTaskControlStatus: "cancelled",
+      completedOutcome: "completed",
+      completedTaskControlStatus: "completed",
+      defensiveClone: true
+    });
+}
+
 function hasRepeatedConversationLearningContractEvidence(contract) {
-  return contract?.productPath === "dist/main/assistant-agent.js + dist/main/personalization-learning-loop.js -> repeated conversation learning contract"
+  return contract?.productPath === "dist/main/assistant-agent.js + dist/main/memory/personalization-learning-loop.js -> repeated conversation learning contract"
     && contract?.result === "passed"
     && contract?.tokenLeakDetected === false
     && contract?.firstTurn?.providerLabel === "Codex"
@@ -570,7 +851,7 @@ function hasPersonalMemoryFallbackContractEvidence(contract) {
   const explicitForgetOperations = contract?.explicitForget?.operations;
   const explicitRememberContent = "User explicitly asked skfiy to remember: 以后回答我时先给结论，再给验证证据.";
 
-  return contract?.productPath === "dist/main/personal-memory-review.js -> createFallbackPersonalMemoryOperations -> local memory fallback contract"
+  return contract?.productPath === "dist/main/memory/personal-memory-review.js -> createFallbackPersonalMemoryOperations -> local memory fallback contract"
     && contract?.result === "passed"
     && contract?.tokenLeakDetected === false
     && contract?.explicitPreference?.operationCount === 1
@@ -609,7 +890,7 @@ function hasPersonalMemoryFallbackContractEvidence(contract) {
 }
 
 function hasPersonalMemoryPromptSanitizationContractEvidence(contract) {
-  return contract?.productPath === "dist/main/personal-memory.js -> createPersonalMemoryPromptBlock -> prompt sanitization contract"
+  return contract?.productPath === "dist/main/memory/personal-memory.js -> createPersonalMemoryPromptBlock -> prompt sanitization contract"
     && contract?.result === "passed"
     && contract?.tokenLeakDetected === false
     && contract?.rawSnapshotKeepsUnsafeEntry === true
@@ -620,7 +901,7 @@ function hasPersonalMemoryPromptSanitizationContractEvidence(contract) {
 }
 
 function hasPersonalMemoryAtomicBatchContractEvidence(contract) {
-  return contract?.productPath === "dist/main/personal-memory.js -> createPersonalMemoryStore -> atomic batch contract"
+  return contract?.productPath === "dist/main/memory/personal-memory.js -> createPersonalMemoryStore -> atomic batch contract"
     && contract?.result === "passed"
     && contract?.tokenLeakDetected === false
     && contract?.overBudgetBatch?.applied === 0
@@ -637,7 +918,7 @@ function hasPersonalMemoryAtomicBatchContractEvidence(contract) {
 }
 
 function hasPostTurnPersonalizationContractEvidence(contract) {
-  return contract?.productPath === "dist/main/personalization-learning-loop.js -> recordCompletedAssistantTurnForPersonalization -> post-turn learning contract"
+  return contract?.productPath === "dist/main/memory/personalization-learning-loop.js -> recordCompletedAssistantTurnForPersonalization -> post-turn learning contract"
     && contract?.result === "passed"
     && contract?.tokenLeakDetected === false
     && contract?.durableReviewWrite?.sessionCount === 1
@@ -673,4 +954,15 @@ function hasTokenLeak(parts) {
       || /"tokenPrinted"\s*:\s*true/i.test(part)
       || /"token"\s*:\s*"[^"]+"/i.test(part)
     );
+}
+
+function hasExactKeys(value, expectedKeys) {
+  return value !== null
+    && typeof value === "object"
+    && !Array.isArray(value)
+    && hasExactJsonValue(Object.keys(value).sort(), [...expectedKeys].sort());
+}
+
+function hasExactJsonValue(actual, expected) {
+  return JSON.stringify(actual) === JSON.stringify(expected);
 }

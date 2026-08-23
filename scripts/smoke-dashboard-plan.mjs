@@ -1,5 +1,6 @@
 import path from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
 
 export const PRODUCT_PATH = "dist/skfiy -> skfiy dashboard -> loopback dashboard server";
 export const DEFAULT_TIMEOUT_MS = 8_000;
@@ -7,6 +8,8 @@ const REQUIRED_DASHBOARD_CHROME_CONTROL_ACTIONS = ["observe", "fill", "click", "
 export const REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS = [
   "Assistant Provider",
   "Computer Use",
+  "First-run readiness",
+  "Shared pet and CLI contract",
   "Chrome Browser Context",
   "Current Turn",
   "Chrome readiness",
@@ -47,7 +50,6 @@ export const REQUIRED_REACT_DASHBOARD_CONTENT_MARKERS = [
   "Chrome scroll delta",
   "Chrome host policy host",
   "Always allow",
-  "Allow current turn",
   "Reset policy",
   "Automation monitors",
   "scheduler inactive",
@@ -184,6 +186,7 @@ export function classifyDashboardSmokeEvidence(evidence) {
     || snapshot.runtimeHealth.dashboard.uptimeSeconds < 0
     || !hasPermissionEvidence(snapshot?.permissions)
     || !hasDesktopSessionEvidence(snapshot?.runtimeHealth?.desktopSession)
+    || !hasFirstRunReadinessEvidence(snapshot?.firstRunReadiness)
     || !snapshot?.currentTurn
     || !snapshot?.replay
     || !Array.isArray(snapshot?.smokeEvidence?.artifacts)
@@ -195,9 +198,20 @@ export function classifyDashboardSmokeEvidence(evidence) {
   }
 
   const chromeBlocked = hasChromeBlockedSmokeEvidence(snapshot.smokeEvidence.artifacts, snapshot);
+  const currentCliStatusReady = hasDashboardStatusAutoDiscoveryEvidence(
+    evidence.dashboardStatusAutoDiscovery,
+    cliOutput
+  );
+
+  if (!currentCliStatusReady) {
+    return "failed";
+  }
 
   if (!hasOperatorReadinessEvidence(snapshot.operatorReadiness)) {
-    if (!hasOperatorReadinessBlockedByChromeEvidence(snapshot.operatorReadiness)) {
+    if (!hasOperatorReadinessBlockedByChromeEvidence(
+      snapshot.operatorReadiness,
+      currentCliStatusReady
+    )) {
       return "failed";
     }
 
@@ -226,10 +240,6 @@ export function classifyDashboardSmokeEvidence(evidence) {
   }
 
   if (!hasDashboardAutomationMonitorApiEvidence(evidence.dashboardAutomationMonitorApi)) {
-    return "failed";
-  }
-
-  if (!hasDashboardStatusAutoDiscoveryEvidence(evidence.dashboardStatusAutoDiscovery, cliOutput)) {
     return "failed";
   }
 
@@ -262,6 +272,74 @@ function hasDashboardBuildIdentity(value) {
     && typeof value?.fingerprint === "string"
     && value.fingerprint.length > 0
     && value.fingerprint !== "unknown";
+}
+
+function hasFirstRunReadinessEvidence(readiness) {
+  const expectedSteps = [
+    ["background-agent", "required-for-chat"],
+    ["screen-recording", "computer-use"],
+    ["accessibility", "computer-use"],
+    ["finder-automation", "optional"],
+    ["browser-context", "optional"]
+  ];
+  const validStates = new Set(["ready", "action-required", "blocked", "unknown"]);
+  const steps = readiness?.steps;
+
+  if (
+    readiness?.schemaVersion !== 1
+    || typeof readiness?.chatReady !== "boolean"
+    || typeof readiness?.computerUseReady !== "boolean"
+    || !Array.isArray(readiness?.readyWorkflows)
+    || !Array.isArray(steps)
+    || steps.length !== expectedSteps.length
+  ) {
+    return false;
+  }
+
+  if (!expectedSteps.every(([id, requirement], index) => {
+    const step = steps[index];
+    return step?.id === id
+      && step?.requirement === requirement
+      && validStates.has(step?.state)
+      && (
+        step.state === "ready"
+        || (
+          typeof step.reason === "string"
+          && step.reason.length > 0
+          && typeof step.nextAction === "string"
+          && step.nextAction.length > 0
+        )
+      );
+  })) {
+    return false;
+  }
+
+  const nonReadyStepIds = steps
+    .filter((step) => step.state !== "ready")
+    .map((step) => step.id);
+  const [backgroundAgent, screenRecording, accessibility, finderAutomation, browserContext] = steps;
+  const expectedWorkflows = [
+    ...(backgroundAgent.state === "ready" ? ["chat"] : []),
+    ...(screenRecording.state === "ready" && accessibility.state === "ready"
+      ? ["computer-use"]
+      : []),
+    ...(screenRecording.state === "ready"
+      && accessibility.state === "ready"
+      && finderAutomation.state === "ready"
+      ? ["finder"]
+      : []),
+    ...(browserContext.state === "ready" ? ["browser-context"] : [])
+  ];
+  const resumeStepValid = readiness.resumeStepId === null
+    ? nonReadyStepIds.length === 0
+    : nonReadyStepIds.includes(readiness.resumeStepId);
+
+  return readiness.chatReady === (steps[0].state === "ready")
+    && readiness.computerUseReady === (
+      steps[1].state === "ready" && steps[2].state === "ready"
+    )
+    && isDeepStrictEqual(readiness.readyWorkflows, expectedWorkflows)
+    && resumeStepValid;
 }
 
 function hasDashboardKnowledgeGraphEvidence(evidence) {
@@ -710,33 +788,54 @@ function hasChromeHostPolicyEvidence(hostPolicy) {
 
 function hasDashboardChromeHostPolicyApiEvidence(api) {
   const showDefault = api?.showDefault?.body;
+  const rejectedCurrentTurn = api?.rejectedCurrentTurnResponse?.body;
+  const showAfterRejectedCurrentTurn = api?.showAfterRejectedCurrentTurn?.body;
   const setBody = api?.setResponse?.body;
   const showConfigured = api?.showConfigured?.body;
   const resetBody = api?.resetResponse?.body;
+  const policyAfterRejectedCurrentTurn = showAfterRejectedCurrentTurn?.hostPolicy?.policy;
   const configuredPolicy = showConfigured?.hostPolicy?.policy;
 
   return api?.productPath === "dist/skfiy -> dashboard /api/chrome-host-policy -> chrome-host-policy.json"
     && typeof api?.apiUrl === "string"
     && api.apiUrl.includes("/api/chrome-host-policy")
     && api?.showDefault?.status === 200
+    && api?.rejectedCurrentTurnResponse?.status === 400
+    && api?.showAfterRejectedCurrentTurn?.status === 200
     && api?.setResponse?.status === 200
     && api?.showConfigured?.status === 200
     && api?.resetResponse?.status === 200
     && showDefault?.command === "dashboard chrome policy show"
     && showDefault?.executesSystemMutation === false
     && hasChromeHostPolicyEvidence(showDefault?.hostPolicy)
+    && rejectedCurrentTurn?.command === "dashboard chrome policy"
+    && rejectedCurrentTurn?.source === "dashboard"
+    && rejectedCurrentTurn?.plannedMutation === false
+    && rejectedCurrentTurn?.executesSystemMutation === false
+    && rejectedCurrentTurn?.result === "error"
+    && rejectedCurrentTurn?.error?.code === "tool-context-required"
+    && typeof rejectedCurrentTurn?.error?.message === "string"
+    && rejectedCurrentTurn.error.message.length > 0
+    && showAfterRejectedCurrentTurn?.command === "dashboard chrome policy show"
+    && hasChromeHostPolicyEvidence(showAfterRejectedCurrentTurn?.hostPolicy)
+    && showAfterRejectedCurrentTurn.hostPolicy.state === "default"
+    && policyAfterRejectedCurrentTurn?.allowedHosts?.length === 0
+    && policyAfterRejectedCurrentTurn?.currentTurnAllowedHosts?.length === 0
+    && policyAfterRejectedCurrentTurn?.blockedHosts?.length === 0
     && setBody?.command === "dashboard chrome policy set"
     && setBody?.source === "dashboard"
     && setBody?.plannedMutation === true
     && setBody?.executesSystemMutation === true
     && setBody?.result === "configured"
-    && setBody?.action === "allow_current_turn"
+    && setBody?.action === "always_allow"
     && setBody?.host === "dashboard-smoke.example"
     && hasChromeHostPolicyEvidence(setBody?.hostPolicy)
-    && setBody.hostPolicy.policy.currentTurnAllowedHosts?.includes("dashboard-smoke.example")
+    && setBody.hostPolicy.policy.allowedHosts?.includes("dashboard-smoke.example")
+    && setBody.hostPolicy.policy.currentTurnAllowedHosts?.length === 0
     && showConfigured?.command === "dashboard chrome policy show"
     && hasChromeHostPolicyEvidence(showConfigured?.hostPolicy)
-    && configuredPolicy?.currentTurnAllowedHosts?.includes("dashboard-smoke.example")
+    && configuredPolicy?.allowedHosts?.includes("dashboard-smoke.example")
+    && configuredPolicy?.currentTurnAllowedHosts?.length === 0
     && resetBody?.command === "dashboard chrome policy reset"
     && resetBody?.source === "dashboard"
     && resetBody?.plannedMutation === true
@@ -909,6 +1008,7 @@ function hasDashboardStatusAutoDiscoveryEvidence(evidence, cliOutput) {
   const status = evidence?.stdoutJson;
   const dashboard = status?.dashboard;
   const dashboardReadiness = status?.readiness?.checks?.dashboard;
+  const expectedFirstRunReadiness = evidence?.expectedFirstRunReadiness;
 
   return evidence?.productPath === "dist/skfiy dashboard -> dashboard-server.json -> skfiy status --json"
     && Array.isArray(evidence?.command)
@@ -921,6 +1021,9 @@ function hasDashboardStatusAutoDiscoveryEvidence(evidence, cliOutput) {
     && evidence?.tokenLeakDetected === false
     && status?.schemaVersion === 1
     && status?.command === "status"
+    && hasFirstRunReadinessEvidence(expectedFirstRunReadiness)
+    && hasFirstRunReadinessEvidence(status?.firstRunReadiness)
+    && isDeepStrictEqual(status.firstRunReadiness, expectedFirstRunReadiness)
     && dashboard?.state === "running"
     && dashboard?.source === "dashboard-server-state"
     && dashboard?.url === cliOutput?.url
@@ -1089,12 +1192,14 @@ function hasRuntimeSnapshotCoverageEvidence(coverage, expectedCoverage) {
     && coverage.currentTurnFields.includes("latestAction")
     && coverage.currentTurnFields.includes("latestVerification")
     && coverage.currentTurnFields.includes("latestScreenshot")
+    && coverage.currentTurnFields.includes("taskControl")
     && coverage.replayFields.includes("screenshotCount")
     && coverage.replayFields.includes("verificationCount")
     && coverage.replayFields.includes("screenshots")
     && coverage.replayFields.includes("actions")
     && coverage.replayFields.includes("verifications")
-    && coverage.replayFields.includes("timelineTail");
+    && coverage.replayFields.includes("timelineTail")
+    && coverage.replayFields.includes("latestTaskControl");
 }
 
 function hasFreshInstallRuntimeSnapshotEvidence(freshInstall) {
@@ -1192,13 +1297,36 @@ function hasAvailableRuntimePanelEvidence(currentTurn, replay) {
     && typeof currentTurn?.plannerProvider === "string"
     && typeof currentTurn?.approvalRequired === "boolean"
     && typeof currentTurn?.latestMessage === "string"
+    && hasRuntimeTaskControlSummary(currentTurn?.taskControl)
     && replay?.state === "available"
     && typeof replay?.outcome === "string"
     && Number.isInteger(replay?.screenshotCount)
     && Number.isInteger(replay?.actionCount)
     && Number.isInteger(replay?.verificationCount)
     && Number.isInteger(replay?.timelineCount)
-    && typeof replay?.latestMessage === "string";
+    && typeof replay?.latestMessage === "string"
+    && hasRuntimeTaskControlSummary(replay?.latestTaskControl)
+    && replay.latestTaskControl.executionId === currentTurn.taskControl.executionId;
+}
+
+function hasRuntimeTaskControlSummary(taskControl) {
+  return taskControl?.schemaVersion === 1
+    && typeof taskControl.executionId === "string"
+    && taskControl.executionId.length > 0
+    && taskControl.phase === "approval"
+    && taskControl.status === "approval_required"
+    && taskControl.route === "ghostty"
+    && taskControl.appName === "Ghostty"
+    && taskControl.target === "skfiy-shell"
+    && taskControl.risk === "low"
+    && taskControl.approvalRequired === true
+    && typeof taskControl.expectedVerification === "string"
+    && taskControl.expectedVerification.length > 0
+    && taskControl.sideEffectState === "none"
+    && taskControl.replayAvailable === false
+    && Array.isArray(taskControl.recoveryActions)
+    && taskControl.recoveryActions.length === 0
+    && taskControl.outcome === undefined;
 }
 
 function readRuntimeSnapshotFixture(value) {
@@ -1443,7 +1571,10 @@ function hasOperatorReadinessEvidence(operatorReadiness) {
     && recentSmokeEvidence.missingTargets.length === 0;
 }
 
-function hasOperatorReadinessBlockedByChromeEvidence(operatorReadiness) {
+function hasOperatorReadinessBlockedByChromeEvidence(
+  operatorReadiness,
+  currentCliStatusReady = false
+) {
   const commandSurface = operatorReadiness?.commandSurface;
   const extensionReadiness = operatorReadiness?.extensionReadiness;
   const packagedBinary = operatorReadiness?.packagedBinary;
@@ -1469,7 +1600,10 @@ function hasOperatorReadinessBlockedByChromeEvidence(operatorReadiness) {
       recentSmokeEvidence.requiredTargets.includes(target)
     )
     && Array.isArray(recentSmokeEvidence?.recentPassedTargets)
-    && recentSmokeEvidence.recentPassedTargets.includes("cli")
+    && (
+      recentSmokeEvidence.recentPassedTargets.includes("cli")
+      || currentCliStatusReady === true
+    )
     && Array.isArray(recentSmokeEvidence?.missingTargets)
     && recentSmokeEvidence.missingTargets.includes("chrome");
 }

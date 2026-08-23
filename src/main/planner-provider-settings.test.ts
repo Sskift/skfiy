@@ -6,9 +6,9 @@ import {
 } from "./planner-provider-settings";
 
 describe("planner provider settings", () => {
-  it("defaults to local deterministic adapter mode", () => {
+  it("defaults to the read-only Codex vision planner", () => {
     expect(readInitialPlannerProviderSettings({})).toEqual({
-      mode: "local-deterministic",
+      mode: "codex-vision",
       externalProviderLabel: "External CUA",
       externalEndpoint: undefined,
       externalApiKeyConfigured: false
@@ -16,6 +16,7 @@ describe("planner provider settings", () => {
   });
 
   it.each([
+    ["codex-vision"],
     ["local-deterministic"],
     ["external-cua"],
     ["disabled"]
@@ -25,9 +26,9 @@ describe("planner provider settings", () => {
     });
   });
 
-  it("falls back to local deterministic mode for invalid environment values", () => {
+  it("falls back to Codex vision mode for invalid environment values", () => {
     expect(readInitialPlannerProviderSettings({ SKFIY_PLANNER_MODE: "surprise" })).toMatchObject({
-      mode: "local-deterministic"
+      mode: "codex-vision"
     });
   });
 

@@ -3,8 +3,11 @@ import {
   CUSTOM_PET_SKIN_STORAGE_KEY,
   DEFAULT_PET_SKIN_ID,
   PET_ATLAS,
+  PET_VISUAL_MAX_HEIGHT_PX,
+  PET_VISUAL_MAX_WIDTH_PX,
   SELECTED_PET_SKIN_STORAGE_KEY,
   getConfiguredPetAtlas,
+  getPetStateForTask,
   getPetSpriteStyle,
   isPetAtlasManifest,
   resolvePetAtlas,
@@ -96,11 +99,39 @@ describe("pet atlas", () => {
     expect(PET_ATLAS.assetUrl).toContain("skfiy-black-cat-atlas.svg");
   });
 
-  it("scales pet hitbox and visual sprite for desktop use", () => {
+  it("scales the default visual sprite into the motion-safe pet footprint", () => {
     const style = getPetSpriteStyle("idle");
+    const visualScale = Number.parseFloat(style["--pet-visual-scale"]);
 
-    expect(Number.parseFloat(style["--pet-visual-scale"])).toBeLessThan(0.5);
-    expect(Number.parseInt(style["--pet-hitbox-width"], 10)).toBeLessThan(100);
+    expect(visualScale).toBeLessThan(0.5);
+    expect(PET_ATLAS.frameWidth * visualScale).toBeLessThanOrEqual(PET_VISUAL_MAX_WIDTH_PX);
+    expect(PET_ATLAS.frameHeight * visualScale).toBeLessThanOrEqual(PET_VISUAL_MAX_HEIGHT_PX);
+  });
+
+  it.each([
+    { frameWidth: 1_000, frameHeight: 100 },
+    { frameWidth: 100, frameHeight: 1_000 }
+  ])("caps valid custom skin visuals to the motion-safe footprint", ({ frameWidth, frameHeight }) => {
+    const manifest: PetAtlasManifest = {
+      ...CUSTOM_MANIFEST,
+      frameWidth,
+      frameHeight,
+      layout: {
+        hitboxWidth: frameWidth,
+        hitboxHeight: frameHeight,
+        visualScale: 100
+      }
+    };
+    const atlas = resolvePetAtlas({
+      selectedSkinId: manifest.slug,
+      customManifest: manifest
+    });
+    const style = getPetSpriteStyle("idle", atlas);
+    const visualScale = Number.parseFloat(style["--pet-visual-scale"]);
+
+    expect(isPetAtlasManifest(manifest)).toBe(true);
+    expect(frameWidth * visualScale).toBeLessThanOrEqual(PET_VISUAL_MAX_WIDTH_PX);
+    expect(frameHeight * visualScale).toBeLessThanOrEqual(PET_VISUAL_MAX_HEIGHT_PX);
   });
 
   it("turns a skin manifest into CSS variables without depending on backend state", () => {
@@ -132,20 +163,19 @@ describe("pet atlas", () => {
     expect(style["--pet-atlas-animation-name"]).toBe("none");
     expect(style["--pet-motion-animation-name"]).toBe("none");
     expect(style["--pet-failed-animation-name"]).toBe("none");
-    expect(style["--pet-hitbox-width"]).toBe("69px");
-    expect(style["--pet-hitbox-height"]).toBe("61px");
     expect(style["--pet-visual-scale"]).toBe("0.48");
     expect(style["--pet-bg-width"]).toBe("100%");
     expect(style["--pet-bg-height"]).toBe("100%");
   });
 
-  it("reads a user-selected custom skin from storage when the manifest is complete", () => {
+  it("does not trust a custom skin manifest injected through renderer storage", () => {
     const storage = createMemoryStorage();
     storage.setItem(SELECTED_PET_SKIN_STORAGE_KEY, CUSTOM_MANIFEST.slug);
     storage.setItem(CUSTOM_PET_SKIN_STORAGE_KEY, JSON.stringify(CUSTOM_MANIFEST));
 
     expect(isPetAtlasManifest(CUSTOM_MANIFEST)).toBe(true);
-    expect(getConfiguredPetAtlas(storage).slug).toBe(CUSTOM_MANIFEST.slug);
+    expect(getConfiguredPetAtlas(storage).slug).toBe(DEFAULT_PET_SKIN_ID);
+    expect(storage.getItem(CUSTOM_PET_SKIN_STORAGE_KEY)).toBeNull();
   });
 
   it("falls back to the default skin when custom storage is incomplete", () => {
@@ -158,5 +188,36 @@ describe("pet atlas", () => {
 
   it("falls back to the default skin for removed legacy bundled skin ids", () => {
     expect(resolvePetAtlas({ selectedSkinId: "skfiy-cloudbot" }).slug).toBe("skfiy-black-cat");
+  });
+
+  it("rejects remote custom assets and atlas states outside the declared grid", () => {
+    expect(isPetAtlasManifest({
+      ...CUSTOM_MANIFEST,
+      asset: "https://example.com/remote-skin.png"
+    })).toBe(false);
+    expect(isPetAtlasManifest({
+      ...CUSTOM_MANIFEST,
+      asset: "file://example.com/remote-skin.png"
+    })).toBe(false);
+    expect(isPetAtlasManifest({
+      ...CUSTOM_MANIFEST,
+      states: {
+        ...CUSTOM_MANIFEST.states,
+        review: { row: CUSTOM_MANIFEST.rows, frames: 1, frameMs: 100 }
+      }
+    })).toBe(false);
+    expect(isPetAtlasManifest({
+      ...CUSTOM_MANIFEST,
+      states: {
+        ...CUSTOM_MANIFEST.states,
+        review: { row: 0, frames: CUSTOM_MANIFEST.columns + 1, frameMs: 100 }
+      }
+    })).toBe(false);
+  });
+
+  it("uses neutral or failure motion for denied, cancelled, and blocked terminals", () => {
+    expect(getPetStateForTask("denied")).toBe("idle");
+    expect(getPetStateForTask("cancelled")).toBe("idle");
+    expect(getPetStateForTask("blocked")).toBe("failed");
   });
 });

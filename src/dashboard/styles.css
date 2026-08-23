@@ -353,7 +353,7 @@ a:focus-visible {
 
 .skfiy-dashboard-memory-list li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 28px;
+  grid-template-columns: minmax(0, 1fr) max-content;
   gap: 8px;
   align-items: center;
   min-width: 0;
@@ -365,6 +365,162 @@ a:focus-visible {
 .skfiy-dashboard-memory-list li span {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.skfiy-dashboard-memory-list li > small {
+  grid-column: 1;
+  color: #71717a;
+  font-size: 11px;
+  font-weight: 550;
+}
+
+.skfiy-dashboard-memory-list li > input {
+  min-width: 0;
+}
+
+.skfiy-dashboard-memory-entry-actions {
+  display: flex;
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  gap: 4px;
+}
+
+.skfiy-dashboard-memory-add-form {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.75fr) minmax(150px, 0.45fr) minmax(240px, 1.4fr) max-content;
+  gap: 10px;
+  align-items: end;
+  padding: 10px;
+  border: 1px solid rgba(63, 63, 70, 0.13);
+  border-radius: 10px;
+  background: #fafafa;
+}
+
+.skfiy-dashboard-memory-lifecycle-controls {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) max-content;
+  gap: 10px;
+  align-items: center;
+  padding: 10px;
+  border: 1px solid rgba(14, 116, 144, 0.16);
+  border-radius: 10px;
+  background: #f0f9ff;
+}
+
+.skfiy-dashboard-memory-layers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.skfiy-dashboard-memory-layers > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid rgba(63, 63, 70, 0.12);
+  border-radius: 9px;
+  background: #fafafa;
+}
+
+.skfiy-dashboard-memory-layers span {
+  color: #27272a;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.skfiy-dashboard-memory-layers small {
+  color: #71717a;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.skfiy-dashboard-memory-lifecycle-controls > div:first-child {
+  display: grid;
+  gap: 3px;
+}
+
+.skfiy-dashboard-memory-lifecycle-controls small {
+  color: #52525b;
+  font-size: 11px;
+}
+
+.skfiy-dashboard-memory-lifecycle-actions,
+.skfiy-dashboard-memory-reset-confirmation > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.skfiy-dashboard-secondary-button,
+.skfiy-dashboard-danger-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  box-sizing: border-box;
+  border: 1px solid rgba(63, 63, 70, 0.2);
+  border-radius: 7px;
+  background: #fff;
+  color: #27272a;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 680;
+  padding: 6px 9px;
+  text-decoration: none;
+}
+
+.skfiy-dashboard-danger-button {
+  border-color: rgba(185, 28, 28, 0.28);
+  color: #b91c1c;
+}
+
+.skfiy-dashboard-secondary-button:disabled,
+.skfiy-dashboard-danger-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.skfiy-dashboard-memory-reset-confirmation {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 7px;
+  padding: 9px;
+  border: 1px solid rgba(185, 28, 28, 0.24);
+  border-radius: 8px;
+  background: #fef2f2;
+}
+
+.skfiy-dashboard-memory-reset-confirmation p {
+  margin: 0;
+  color: #7f1d1d;
+  font-size: 12px;
+}
+
+.skfiy-dashboard-memory-add-form > div,
+.skfiy-dashboard-memory-add-form label {
+  display: grid;
+  gap: 4px;
+}
+
+.skfiy-dashboard-memory-add-form small,
+.skfiy-dashboard-memory-add-form label span {
+  color: #71717a;
+  font-size: 11px;
+}
+
+.skfiy-dashboard-memory-add-form input,
+.skfiy-dashboard-memory-add-form select,
+.skfiy-dashboard-memory-list input {
+  width: 100%;
+  min-height: 34px;
+  box-sizing: border-box;
+  border: 1px solid rgba(63, 63, 70, 0.2);
+  border-radius: 7px;
+  background: #fff;
+  color: #18181b;
+  font: inherit;
+  padding: 6px 8px;
 }
 
 .skfiy-dashboard-pending-memory-list ul {
@@ -413,6 +569,11 @@ a:focus-visible {
 .skfiy-dashboard-pending-memory-list li small {
   color: #71717a;
   font-size: 12px;
+}
+
+.skfiy-dashboard-pending-memory-list li .skfiy-dashboard-pending-memory-provenance {
+  grid-column: 1 / -2;
+  color: #52525b;
 }
 
 .skfiy-dashboard-pending-memory-list li strong {
@@ -1690,6 +1851,49 @@ a:focus-visible {
 
 .skfiy-dashboard-control-actions .skfiy-dashboard-button.button svg {
   flex: 0 0 auto;
+}
+
+.skfiy-dashboard-automation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.skfiy-dashboard-automation-actions .skfiy-dashboard-button.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 8px;
+}
+
+.skfiy-dashboard-automation-preview {
+  display: grid;
+  gap: 3px;
+  padding: 10px;
+  border: 1px solid #e4e4e7;
+  border-radius: 8px;
+  background: #fafafa;
+}
+
+.skfiy-dashboard-automation-preview strong {
+  color: #18181b;
+  font-size: 12px;
+}
+
+.skfiy-dashboard-automation-preview span {
+  color: #52525b;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.skfiy-dashboard-automation-run {
+  border-left: 2px solid #d4d4d8;
+  display: grid;
+  gap: 2px;
+  margin-top: 4px;
+  padding-left: 7px;
 }
 
 .skfiy-dashboard-control-feedback {
@@ -3089,6 +3293,12 @@ body {
   .skfiy-dashboard-pending-memory-list li {
     grid-template-columns: minmax(0, 1fr);
     gap: 5px;
+  }
+
+  .skfiy-dashboard-memory-add-form,
+  .skfiy-dashboard-memory-lifecycle-controls,
+  .skfiy-dashboard-memory-layers {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .skfiy-dashboard-pending-memory-actions {

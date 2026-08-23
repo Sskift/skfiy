@@ -3,8 +3,7 @@ export function readDefaultApprovalBypass(
 ): boolean {
   const value = env.SKFIY_BYPASS_APPROVAL?.trim().toLowerCase();
 
-  return value !== "0"
-    && value !== "false"
-    && value !== "strict"
-    && value !== "ask";
+  return value === "1"
+    || value === "true"
+    || value === "bypass";
 }

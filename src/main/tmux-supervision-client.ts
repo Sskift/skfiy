@@ -26,6 +26,7 @@ const TMUX_PANE_FORMAT = [
   "#{pane_current_command}",
   "#{pane_title}"
 ].join("\t");
+const TMUX_PROBE_PANE_FORMAT = "#{pane_id}";
 
 export interface TmuxCommandResult {
   exitCode: number;
@@ -47,11 +48,50 @@ export interface TmuxSupervisionClient {
   observeSession(sessionName: string): Promise<TmuxSupervisionReport>;
 }
 
+export interface TmuxSupervisionReadinessClient {
+  probeSession(sessionName: string): Promise<TmuxSupervisionSessionProbe>;
+}
+
+export type TmuxSupervisionSessionProbe = {
+  state: "observable" | "missing" | "unknown";
+  sessionName: string;
+  reason: string;
+  mutatesSession: false;
+};
+
 export function createTmuxSupervisionClient({
   tailLines = 120,
   runTmux = createDefaultTmuxRunner()
-}: CreateTmuxSupervisionClientOptions = {}): TmuxSupervisionClient {
+}: CreateTmuxSupervisionClientOptions = {}): TmuxSupervisionClient & TmuxSupervisionReadinessClient {
   return {
+    async probeSession(sessionName: string): Promise<TmuxSupervisionSessionProbe> {
+      const sessionProbe = await runTmux(["has-session", "-t", sessionName], {
+        allowFailure: true
+      });
+      if (sessionProbe.exitCode !== 0) {
+        return createTmuxSupervisionSessionProbe(
+          sessionName,
+          isKnownMissingSessionFailure(sessionProbe.stderr) ? "missing" : "unknown"
+        );
+      }
+
+      const paneProbe = await runTmux([
+        "list-panes",
+        "-t",
+        sessionName,
+        "-s",
+        "-F",
+        TMUX_PROBE_PANE_FORMAT
+      ], {
+        allowFailure: true
+      });
+      if (paneProbe.exitCode !== 0 || !hasPaneIdentity(paneProbe.stdout)) {
+        return createTmuxSupervisionSessionProbe(sessionName, "unknown");
+      }
+
+      return createTmuxSupervisionSessionProbe(sessionName, "observable");
+    },
+
     async observeSession(sessionName: string): Promise<TmuxSupervisionReport> {
       const sessionProbe = await runTmux(["has-session", "-t", sessionName], {
         allowFailure: true
@@ -108,11 +148,45 @@ export function createTmuxSupervisionClient({
   };
 }
 
+function createTmuxSupervisionSessionProbe(
+  sessionName: string,
+  state: TmuxSupervisionSessionProbe["state"]
+): TmuxSupervisionSessionProbe {
+  const boundedSessionName = sessionName
+    .replace(/[\u0000-\u001f\u007f]/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .slice(0, 160) || "requested";
+  const reason = state === "observable"
+    ? `tmux session ${boundedSessionName} is observable through read-only probes.`
+    : state === "missing"
+      ? `tmux session ${boundedSessionName} was not found. Start it, then retry.`
+      : `tmux session ${boundedSessionName} readiness could not be confirmed with read-only probes. Check tmux readiness, then retry.`;
+
+  return {
+    state,
+    sessionName: boundedSessionName,
+    reason,
+    mutatesSession: false
+  };
+}
+
+function isKnownMissingSessionFailure(stderr: string): boolean {
+  return /can't find session|session .+ not found|no server running|no sessions/iu.test(stderr);
+}
+
+function hasPaneIdentity(stdout: string): boolean {
+  return stdout
+    .split(/\r?\n/u)
+    .some((line) => /^%\d+$/u.test(line.trim()));
+}
+
 function createDefaultTmuxRunner(): RunTmuxCommand {
   return async (args, options = {}) => {
     try {
       const result = await execFileAsync("tmux", args, {
-        maxBuffer: 4 * 1024 * 1024
+        maxBuffer: 4 * 1024 * 1024,
+        timeout: 10_000
       });
 
       return {

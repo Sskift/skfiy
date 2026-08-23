@@ -1,4 +1,6 @@
 import type {
+  ConversationRetryResult,
+  FinderExecutionReport,
   FinderPlanPreview,
   ObserveAppReplayRecord,
   RouteOutcome,
@@ -6,6 +8,7 @@ import type {
   TaskEventStopTurnBehavior,
   TaskStatus
 } from "./app-types";
+import type { TaskControlSnapshot, TaskControlStatus } from "../shared/task-control";
 import { STATUS_COPY, canStopTurn } from "./app-view-model";
 
 export interface TaskView {
@@ -19,6 +22,8 @@ export interface TaskView {
   routeOutcome?: RouteOutcome;
   stopTurnBehavior?: TaskEventStopTurnBehavior;
   finderPlanPreview?: FinderPlanPreview;
+  finderExecutionReport?: FinderExecutionReport;
+  taskControl?: TaskControlSnapshot;
 }
 
 export interface AssistantConversationMessage {
@@ -69,10 +74,48 @@ export function createTaskActionFailureView(action: TaskActionFailure): TaskView
   return createTaskStatusView("failed", TASK_ACTION_FAILURE_MESSAGES[action]);
 }
 
+export function createConversationRetryTaskView(
+  result: Pick<ConversationRetryResult, "status" | "message">
+): TaskView {
+  switch (result.status) {
+    case "completed":
+      return createTaskStatusView("completed", result.message);
+    case "cancelled":
+      return createTaskStatusView("cancelled", result.message);
+    case "computer-use-blocked":
+    case "unsafe-retry-blocked":
+    case "not-found":
+    case "retry-in-progress":
+      return createTaskStatusView("blocked", result.message);
+    case "provider-failed":
+    case "storage-error":
+      return createTaskStatusView("failed", result.message);
+  }
+}
+
+export function preserveActiveTaskControlView(
+  current: TaskView,
+  next: TaskView
+): TaskView {
+  if (
+    current.taskControl
+    && current.taskControl.phase !== "terminal"
+    && !next.taskControl
+  ) {
+    return current;
+  }
+
+  return next;
+}
+
 export function createTaskViewFromEvent(event: TaskEvent): TaskView {
   return {
-    status: event.status,
-    message: event.message ?? STATUS_COPY[event.status].message,
+    status: event.taskControl
+      ? readTaskStatusFromTaskControl(event.taskControl.status)
+      : event.status,
+    message: event.taskControl?.message
+      ?? event.message
+      ?? STATUS_COPY[event.status].message,
     ...(event.command ? { command: event.command } : {}),
     ...(event.route ? { route: event.route } : {}),
     ...(event.routeReason ? { routeReason: event.routeReason } : {}),
@@ -80,8 +123,33 @@ export function createTaskViewFromEvent(event: TaskEvent): TaskView {
     ...(event.policyKind ? { policyKind: event.policyKind } : {}),
     ...(event.routeOutcome ? { routeOutcome: event.routeOutcome } : {}),
     ...(event.stopTurnBehavior ? { stopTurnBehavior: event.stopTurnBehavior } : {}),
-    finderPlanPreview: event.finderPlanPreview
+    ...(event.taskControl ? { taskControl: event.taskControl } : {}),
+    finderPlanPreview: event.finderPlanPreview,
+    ...(event.finderExecutionReport ? {
+      finderExecutionReport: event.finderExecutionReport
+    } : {})
   };
+}
+
+export function createTaskViewFromTaskControl(snapshot: TaskControlSnapshot): TaskView {
+  return {
+    status: readTaskStatusFromTaskControl(snapshot.status),
+    message: snapshot.message,
+    route: snapshot.plan.route,
+    taskControl: snapshot
+  };
+}
+
+function readTaskStatusFromTaskControl(status: TaskControlStatus): TaskStatus {
+  switch (status) {
+    case "app_policy_denied":
+    case "user_denied":
+      return "denied";
+    case "confirmation_required":
+      return "needs_confirmation";
+    default:
+      return status;
+  }
 }
 
 export function mergeReplayRecord(
@@ -121,7 +189,7 @@ export function isAssistantConversationReplyEvent(
   pendingPrompt: string | null
 ): boolean {
   return Boolean(pendingPrompt)
-    && !event.command
+    && (!event.command || event.backgroundAgentFailure === true)
     && (event.status === "completed" || event.status === "failed");
 }
 

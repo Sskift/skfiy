@@ -14,10 +14,9 @@ The first version keeps the public surface narrow while the control loop is
 hardened: the desktop pet opens the background agent, app policy gates any
 desktop-control intent, Computer Use is a tool the agent can invoke, and task
 state remains visible in the floating companion. The pet art is now
-manifest-driven and separate from the backend: skfiy first looks for a local
-`luoxiaohei-local` skin pack under the user's Application Support directory,
-then falls back to bundled original skins when no local origin art has been
-imported.
+manifest-driven and separate from the backend: the main process owns the
+persisted selection, local imports stay under the user's Application Support
+directory, and the bundled original skin remains the safe fallback.
 
 ## Smoke Policy
 
@@ -64,8 +63,8 @@ be deleted locally.
 ## MVP Scope
 
 - Floating desktop companion with active and quiet modes.
-- Manifest-driven pixel pet skins, with a local `luoxiaohei-local` origin skin
-  preferred when installed and the bundled black-cat skin as the fallback.
+- Manifest-driven pixel pet skins with main-owned selection, local import and
+  preview, and the bundled black-cat skin as the fallback.
 - App-agnostic macOS helper primitives for app listing, app activation,
   screenshots/OCR, clicks, drags, scrolls, text input, hotkeys, and key presses.
 - Target-specific adapters for early fixtures: Ghostty terminal turns, Chrome
@@ -80,10 +79,17 @@ be deleted locally.
 The desktop pet renderer is intentionally independent from the backend. The
 main process emits task status such as `idle`, `executing`, `waiting`, or
 `failed`; the renderer maps those states to the selected skin manifest and atlas.
-At startup, the packaged app asks the main process for the local
-`luoxiaohei-local` skin. If present, that user-owned skin wins. If it is missing
-or invalid, the renderer falls back to the bundled original `skfiy-black-cat`
-skin.
+At startup, the packaged app asks the main process for the persisted selection
+and any validated local `luoxiaohei-local` skin. An existing installation with
+no saved selection keeps its legacy local-first behavior. New installations and
+explicit resets use the bundled original `skfiy-black-cat` skin.
+
+In Pet settings, **选择本地图片** opens the native file chooser. A selected
+PNG, GIF, SVG, or single-scan baseline JPEG is validated and shown in a separate preview; the
+active desktop pet does not change until **应用并保存** is selected. **取消预览**
+discards staged data, while **恢复默认外观** selects the bundled skin without
+deleting an already imported local option. User-provided images stay local and
+must be licensed for the user's intended use.
 
 Import a local origin image exported from an authorized source:
 
@@ -103,9 +109,12 @@ This copies the image into:
 ```
 
 and writes `skin.pet.json` with `redistribution: "local-only"` metadata. The
-importer supports PNG, GIF, WebP, SVG, and JPEG. GIF/WebP sources can stay as
+importer supports PNG, GIF, SVG, and single-scan baseline JPEG. GIF sources can stay as
 native animated raster skins; sprite atlases remain available for frame-mapped
-skins.
+skins. WebP is rejected until its VP8/VP8L stream can be fully validated without
+an unpackaged decoder dependency. New imports store a relative,
+content-versioned asset name and never persist the original source path; legacy
+file-URL manifests remain readable.
 
 A skin is a `.pet.json` manifest plus an atlas image:
 
@@ -113,7 +122,7 @@ A skin is a `.pet.json` manifest plus an atlas image:
 {
   "displayName": "licensed local cat",
   "slug": "licensed-local-cat",
-  "asset": "file:///Users/me/Library/Application%20Support/skfiy/skins/cat/atlas.png",
+  "asset": "origin-0123456789abcdef.png",
   "frameWidth": 192,
   "frameHeight": 208,
   "columns": 8,
@@ -140,12 +149,10 @@ Every skin must define all renderer states: `idle`, `running-right`,
 extra CSS bob/shake layer; animated source art can disable both so only the
 image's own frames move. `layout.hitboxWidth` and `layout.hitboxHeight` should
 match the visible cropped bounds, not the original transparent square canvas,
-so click and drag feel attached to the pet. During local prototype work, a
-custom manifest can also be stored in
-`localStorage` under `skfiy.petSkin.customManifest`, with
-`skfiy.petSkin.selectedId` set to the same slug. The packaged-product path is
-the `skin import` command above, because it keeps user-provided art outside git
-and outside public release assets.
+so click and drag feel attached to the pet. Renderer `localStorage` is not a
+trusted custom-skin source; use Pet settings or the packaged `skin import`
+command so validation and storage remain main-process owned and user-provided
+art stays outside git and public release assets.
 
 For the Luo Xiaohei direction, use only official or otherwise licensed images in
 private/local skin packs; do not commit those assets to this public repository
@@ -153,7 +160,7 @@ or include them in release artifacts without permission. The best crop target is
 the cat-form, avatar/sticker-like pose: full ears visible, tail included when it
 does not make the figure too wide, alpha/flat background preferred, bottom
 center aligned, and padded by roughly 12-16% after trimming transparent or flat
-background bounds. For animated raster skins, crop the exported GIF/WebP to the
+background bounds. For animated raster skins, crop the exported GIF to the
 union of visible alpha across all frames and set the manifest hitbox to that
 cropped size. For atlas skins, export a consistent 8-by-9 atlas at 192x208 per
 frame so the existing animation mapping can drive idle, run, wave, jump,
@@ -202,22 +209,93 @@ actions from the pet chat path. Explicit app-control intents are still admitted
 by skfiy, checked against app policy, and executed by skfiy's Computer Use
 orchestrators.
 
+The Background Agent mode selected in pet settings persists locally in
+`settings/background-agent.json`; the file stores only the schema version and
+provider mode. First-run setup separately persists the last incomplete step and
+recent bounded safe-test proofs. Provider proof is tied to a redacted settings
+fingerprint, Finder proof is revalidated, and both expire. Screen Recording,
+Accessibility, and Browser Context are always read from live state and are
+never restored as granted from the progress file.
+
+## Conversation Continuity
+
+The pet keeps versioned conversation sessions locally in Application Support.
+The conversation header shows the currently selected Background Agent and its
+live readiness, while every historical agent reply carries the provider identity
+saved with that reply. Changing the current provider therefore does not relabel
+replies previously produced by Codex, Claude Code, or Hermes.
+
+The pet can start, switch, rename, archive, soft-delete, and restore sessions;
+the last active session is restored after restart. Archived and deleted sessions
+remain recoverable in the navigator but are excluded from future prompt recall.
+A failed provider-only turn exposes a safe retry only when Computer Use never
+started. That retry is request-deduplicated, runs only the original Background
+Agent provider, and cannot enter the Computer Use planner or execution path.
+Local history remains readable when the selected provider is offline.
+
+## Turn-Scoped Browser Context
+
+The pet composer owns Browser Context as an explicit source for the next turn.
+Open the source control and choose **Refresh** to discover eligible Chrome tabs;
+the selected tab, title, host, freshness, and typed state remain visible before
+sending. A bounded preview shows only included metadata categories, counts, and
+the visible-text character count. It never renders page text, form values,
+request ids, URL paths, or query data.
+
+Only a fresh `ready` observation from the selected HTTP(S) tab is attached to
+the Background Agent, and it is consumed once when that turn begins. Pause,
+stale, partial, blocked, disconnected, and provider-only retry paths do not
+attach or reuse it. **Clear** removes the pending source for the current turn;
+**Disconnect** also drops the discovered tab list. Host policy, Chrome site
+access, content-script, internal-page, and file-page blockers remain separate
+typed states with their own recovery guidance. Screenshot availability is shown
+as an independent per-tab capability, so missing Chrome capture permission does
+not incorrectly block bounded text context.
+
+## Task Control
+
+Every Computer Use turn uses one compact Task Control card. The card keeps the
+current app, bounded target, risk, approval requirement, expected verification,
+and persistent Stop action together instead of splitting them across chat
+messages. Mutating approval is bound to the exact execution and plan; a stale or
+mismatched approval cannot resume a different plan. Known permission, desktop
+session, host-policy, app-policy, and route-readiness blockers become a typed
+blocked result before an approval control is shown. Finder mutations additionally
+run a no-prompt live Automation check and prepare the exact read-only operation
+preview before approval; the approved preview is prepared and compared again
+immediately before execution.
+
+Waiting, approval, executing, verifying, completed, failed, cancelled, blocked,
+confirmation-required, app-policy-denied, and user-denied states remain
+distinct in the pet, replay, compiled CLI status, and Dashboard. Terminal
+summaries report whether an external side effect was recorded or may have
+occurred. Stop prevents later dispatch and records `Task stopped`; it never
+claims to undo an action that was already dispatched or completed. Recovery
+controls come only from authoritative descriptors bound to the exact execution,
+execution plan, route, outcome, and failure stage. Observation and verification
+retries are currently prepare-only: they validate the bound recovery without
+dispatching Computer Use. Plan revision produces a route-only main-process
+draft that remains blocked from normal chat submission until the user explicitly
+chooses **Use as new request**; **Clear prepared recovery** removes the binding.
+Readiness recovery only opens readiness details. Legacy action names without an
+authoritative descriptor are not clickable, and preparation never overwrites a
+composer draft that existed before or changed while the request was pending.
+
 ## Safety Model
 
 skfiy treats each Computer Use turn as permissioned app control, with
 target-specific risk on top. Terminal control is currently the strictest adapter
 because shell commands can mutate the whole machine.
 
-For local pet and Computer Use dogfood, skfiy defaults to bypassing the per-turn
-app policy and risk approval pause so testers do not need to approve every action.
-Set `SKFIY_BYPASS_APPROVAL=0`, `false`, `strict`, or `ask` before launching the
-packaged app to restore explicit approval prompts for safety validation. This
-does not bypass macOS Screen Recording or Accessibility.
+skfiy requires per-turn app-policy and risk approval by default. Explicit local
+dogfood fixtures may set `SKFIY_BYPASS_APPROVAL=1`, `true`, or `bypass` before
+launching the packaged app; normal launches and unknown values remain strict.
+This opt-in does not bypass macOS Screen Recording or Accessibility.
 
 - Read-only commands such as `pwd`, `ls`, `date`, and `whoami` can run without
   an extra approval pause.
-- With strict approval enabled, local state changes such as `mkdir demo` pause
-  for approval and require the Approve button before execution.
+- Local state changes such as `mkdir demo` pause for approval and require the
+  Approve button before execution.
 - Destructive, privileged, piped installer, or automation commands such as
   `rm -rf`, `sudo`, `curl ... | sh`, and `osascript` require explicit approval
   in safety validation and should be denied by default in the MVP.
@@ -241,13 +319,19 @@ same Chrome host policy used by the CLI and MV3 native-host bridge.
 `/snapshot.json` to expose real `currentTurn` and `replay` fields from that
 runtime snapshot before dashboard evidence can pass. Runtime snapshots include
 bounded approval/stop state, latest action, latest verification, latest
-screenshot, timeline tail, and replay summaries so the dashboard can inspect the
-current Computer Use turn without reading raw task internals.
+screenshot, canonical bounded Task Control state, timeline tail, and replay
+summaries so the dashboard can inspect the current Computer Use turn without
+reading raw task internals.
 
 `skfiy status --json` includes a top-level `readiness` summary for runtime,
 dashboard, extension, and `money-run`. It also performs a read-only tmux probe of
 `money-run` and reports `mutatesSession: false`, so dashboards and plugin
 adapters can show long-horizon readiness without controlling the session.
+It also includes top-level `firstRunReadiness`, derived from the same persisted
+provider/Finder evidence and current permission/browser observations used by
+the pet and Dashboard. The Dashboard product smoke requires its snapshot and
+the compiled CLI status response to expose structurally identical first-run
+readiness for the same isolated HOME.
 `skfiy dashboard --json` returns the loopback URL, server PID, auth/update
 metadata, event-store contract, and matching descriptor in one token-free
 launcher response. It also writes
@@ -474,6 +558,16 @@ npm run dogfood:cohort -- \
 The UI smoke uses the compiled app bundle, drags the real desktop pet upward,
 checks the native window bounds changed, verifies the post-drag click is
 suppressed, and then clicks the pet to capture permission onboarding evidence.
+Before launch it freezes the existing skfiy process baseline. Each run also
+creates a unique Ghostty ownership marker; renderer replay proves each
+`open_session` PID, and cleanup freezes that process's PID, argv, and start-time
+identity before targeting it. Pre-existing, concurrent, or later user Ghostty
+sessions are never inferred from the shared `skfiy-shell` title. Cleanup targets
+only the smoke CDP root, its descendants, and those replay-proven Ghostty
+identities; it never performs a bundle-wide quit and reports a typed cleanup
+failure if ownership cannot be proven or an owned process remains. The CLI smoke
+similarly removes its isolated `.skfiy-cli-smoke` scratch tree on default
+output-free runs.
 The dashboard smoke launches the compiled CLI dashboard with an isolated HOME,
 then runs the compiled CLI again as `skfiy status --json` without
 `--dashboard-url`; passing evidence requires status to auto-discover the
@@ -545,7 +639,7 @@ movement, and suppressed click-after-drag from the packaged app. It also calls
 out panic stop evidence from `runtimeStatus.stopTurnHotkey` plus the UI smoke
 `stopTurnBehavior`: `behaviorResult: passed`,
 `behaviorSource: renderer-escape-key-product-path`,
-`behaviorBeforeStatus: approval_required`, `behaviorAfterStatus: idle`, and
+`behaviorBeforeStatus: approval_required`, `behaviorAfterStatus: cancelled`, and
 `behaviorAfterMessage: Task stopped.`.
 The generated tester/review commands use
 `<path-to-downloaded-alpha-manifest.json>` so testers replace it with the

@@ -2,6 +2,24 @@ import { describe, expect, it } from "vitest";
 import { readExplicitRouteOutcome, readRouteOutcome } from "./route-outcome";
 
 describe("readRouteOutcome", () => {
+  it("keeps waiting and verifying as distinct active route values", () => {
+    for (const state of ["waiting", "verifying"] as const) {
+      expect(readRouteOutcome({
+        currentTurn: {
+          state,
+          route: "ghostty",
+          latestMessage: `${state} task`
+        }
+      })).toMatchObject({
+        kind: "running",
+        title: "Route running",
+        value: state,
+        state,
+        routeLabel: "ghostty"
+      });
+    }
+  });
+
   it("preserves pending approval over a running route state", () => {
     expect(readRouteOutcome({
       currentTurn: {
@@ -415,7 +433,7 @@ describe("readRouteOutcome", () => {
     });
   });
 
-  it("normalizes replay verification failures to confirmation semantics", () => {
+  it("normalizes replay verification failures to failed semantics", () => {
     expect(readRouteOutcome({
       replay: {
         source: "turn-replay",
@@ -428,14 +446,14 @@ describe("readRouteOutcome", () => {
         }
       }
     })).toMatchObject({
-      kind: "needs_confirmation",
-      title: "Route needs confirmation",
-      value: "needs_confirmation",
+      kind: "failed",
+      title: "Route failed",
+      value: "failed",
       detail: "Completion marker was not observed.",
-      tone: "warning",
+      tone: "danger",
       source: "turn-replay",
       routeLabel: "ghostty",
-      state: "needs_confirmation"
+      state: "failed"
     });
   });
 
@@ -812,19 +830,19 @@ describe("readExplicitRouteOutcome", () => {
     });
 
     expect(readExplicitRouteOutcome({
-      kind: "needs_confirmation",
+      kind: "failed",
       value: "verification_failed",
       state: "verification_failed",
       detail: "Completion marker was not observed."
     }, fallback)).toEqual({
-      kind: "needs_confirmation",
-      title: "Route needs confirmation",
-      value: "needs_confirmation",
+      kind: "failed",
+      title: "Route failed",
+      value: "failed",
       detail: "Completion marker was not observed.",
-      tone: "warning",
+      tone: "danger",
       source: "runtime-snapshot",
       routeLabel: "unknown",
-      state: "needs_confirmation"
+      state: "failed"
     });
   });
 
@@ -1079,19 +1097,19 @@ describe("readExplicitRouteOutcome", () => {
 
     expect(readExplicitRouteOutcome({
       kind: "verification_failed",
-      value: "needs-confirmation",
+      value: "verification_failed",
       state: "verification_failed",
       detail: "Completion marker was not observed.",
       routeLabel: "chrome"
     }, fallback, { requireKind: true })).toEqual({
-      kind: "needs_confirmation",
-      title: "Route needs confirmation",
-      value: "needs_confirmation",
+      kind: "failed",
+      title: "Route failed",
+      value: "failed",
       detail: "Completion marker was not observed.",
-      tone: "warning",
+      tone: "danger",
       source: "runtime-snapshot",
       routeLabel: "chrome",
-      state: "needs_confirmation"
+      state: "failed"
     });
   });
 

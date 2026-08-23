@@ -1,12 +1,68 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+import type {
+  ConversationHistorySnapshot,
+  ConversationMessage,
+  ConversationRetryResult,
+  ConversationSession,
+  ConversationTurn
+} from "../shared/conversation-history.js";
+import type {
+  BrowserContextSourceSnapshot
+} from "../shared/browser-context-source.js";
+import type {
+  TaskControlRecoveryDescriptor,
+  TaskControlRecoveryDispatchResult,
+  TaskControlRecoveryPreparationResult,
+  TaskControlRecoveryRequest,
+  TaskControlSnapshot
+} from "../shared/task-control.js";
+import type { FinderExecutionReport } from "../shared/finder-execution-report.js";
+import {
+  createDisconnectedBrowserContextSourceSnapshot,
+  isBrowserContextSourceSnapshot
+} from "./preload/browser-context-contract.js";
+import {
+  createDefaultPetSkinState,
+  createPetSkinBlockedResult,
+  readBeginPetSkinImportResult,
+  readCancelPetSkinImportResult,
+  readConfirmPetSkinImportResult,
+  readPetSkinIdentifier,
+  readPetSkinManifest,
+  readPetSkinState,
+  readResetPetSkinResult,
+  readSelectPetSkinResult,
+  type BeginPetSkinImportResult,
+  type CancelPetSkinImportResult,
+  type ConfirmPetSkinImportResult,
+  type PetSkinManifest,
+  type PetSkinState,
+  type ResetPetSkinResult,
+  type SelectPetSkinResult
+} from "./preload/pet-skin-contract.js";
 
 type ManualMode = "active" | "quiet";
 type PetWindowMode = "compact" | "expanded";
+type PetPanelPlacement = "above-left" | "above-right" | "below-left" | "below-right";
+type PetAttentionKind = "approval" | "completed" | "failure" | "long-running";
+interface PetAttentionRequest {
+  kind: PetAttentionKind;
+  executionId: string;
+}
+interface TaskApprovalDecisionInput {
+  executionId: string;
+  planId: string;
+}
+interface FinderCollisionPolicySelectionInput extends TaskApprovalDecisionInput {
+  policy: "skip" | "rename" | "replace";
+}
 type TaskStatus =
   | "idle"
   | "planned"
+  | "waiting"
   | "observing"
   | "executing"
+  | "verifying"
   | "running"
   | "approval_required"
   | "needs_confirmation"
@@ -20,7 +76,8 @@ type PermissionState = "granted" | "denied" | "not-determined" | "unknown";
 type DesktopSessionDiagnosticState = "controllable" | "blocked" | "unknown";
 type PermissionSettingsTarget =
   | "screen-recording"
-  | "accessibility";
+  | "accessibility"
+  | "automation-finder";
 type StartupWarningId = "tmux-launch" | "dev-server" | "unbundled-electron";
 type AppPolicy = "allow" | "ask" | "deny";
 type AssistantAgentMode = "codex" | "claude-code" | "hermes";
@@ -34,7 +91,16 @@ type AssistantAgentProviderReadiness =
   | "unconfigured"
   | "unavailable";
 type AssistantAgentExecutableSource = "default" | "env";
-type PlannerProviderMode = "local-deterministic" | "external-cua" | "disabled";
+type FirstRunReadinessStepId =
+  | "background-agent"
+  | "screen-recording"
+  | "accessibility"
+  | "finder-automation"
+  | "browser-context";
+type FirstRunReadinessRequirement = "required-for-chat" | "computer-use" | "optional";
+type FirstRunReadinessState = "ready" | "action-required" | "blocked" | "unknown";
+type FirstRunReadyWorkflow = "chat" | "computer-use" | "finder" | "browser-context";
+type PlannerProviderMode = "codex-vision" | "local-deterministic" | "external-cua" | "disabled";
 type RiskLevel = "low" | "medium" | "high" | "blocked";
 type TurnTranscriptOutcome =
   | "completed"
@@ -87,6 +153,195 @@ const routeOutcomeTones = new Set<RouteOutcomeTone>([
   "neutral"
 ]);
 
+const taskControlRoutes = new Set(["ghostty", "chrome", "finder", "desktop", "tmux_supervision"]);
+const taskControlRiskLevels = new Set(["low", "medium", "high", "blocked"]);
+const taskControlPhases = new Set(["waiting", "approval", "executing", "verifying", "terminal"]);
+const taskControlOutcomes = new Set([
+  "app_policy_denied",
+  "user_denied",
+  "blocked",
+  "confirmation_required",
+  "failed",
+  "cancelled",
+  "completed"
+]);
+const taskControlRecoveryActions = new Set([
+  "retry_observation",
+  "retry_verification",
+  "revise_plan",
+  "open_readiness"
+]);
+const taskControlFailureStages = new Set([
+  "preflight",
+  "approval",
+  "observation",
+  "execution",
+  "verification"
+]);
+const taskControlRecoveryModes = new Set(["prepare_only", "draft_only", "navigation"]);
+const taskControlRecoveryResultCodes = new Set([
+  "recovery-prepared",
+  "recovery-invalid-request",
+  "recovery-invalid-response",
+  "recovery-stale-execution",
+  "recovery-unknown",
+  "recovery-mismatched"
+]);
+const taskControlRecoveryDispatchResultCodes = new Set([
+  "recovery-dispatched",
+  "recovery-dispatch-invalid-request",
+  "recovery-dispatch-invalid-response",
+  "recovery-dispatch-stale-execution",
+  "recovery-dispatch-unknown",
+  "recovery-dispatch-mismatched",
+  "recovery-not-prepared",
+  "recovery-already-dispatched",
+  "recovery-dispatch-unavailable"
+]);
+const taskControlSideEffectStates = new Set(["none", "possible", "occurred"]);
+const taskControlPlanKeys = new Set([
+  "planId",
+  "route",
+  "appName",
+  "target",
+  "risk",
+  "approvalRequired",
+  "expectedVerification",
+  "mutating"
+]);
+const taskControlRiskKeys = new Set(["level", "reason", "requiresApproval"]);
+const taskControlApprovalKeys = new Set([
+  "gate",
+  "planId",
+  "finderPlanPreview",
+  "chromeSubmitBinding"
+]);
+const taskControlChromeSubmitBindingKeys = new Set([
+  "schemaVersion",
+  "url",
+  "fieldSelectors",
+  "submitSelector"
+]);
+const taskControlFinderPreviewKeys = new Set([
+  "rootPath",
+  "operationCount",
+  "destructiveOperationCount",
+  "itemCount",
+  "collisionPolicy",
+  "collisionCount",
+  "skippedItemCount",
+  "replacementCount",
+  "createFolders",
+  "moveFiles",
+  "copyFiles",
+  "collisions"
+]);
+const taskControlFinderPreviewRequiredKeys = new Set([
+  "rootPath",
+  "operationCount",
+  "destructiveOperationCount",
+  "createFolders",
+  "moveFiles"
+]);
+const taskControlFinderMoveKeys = new Set([
+  "from",
+  "to",
+  "operationId",
+  "requestedTo",
+  "resolution"
+]);
+const taskControlFinderCollisionKeys = new Set([
+  "operationId",
+  "from",
+  "requestedTo",
+  "resolution",
+  "resolvedTo",
+  "replaceEligible"
+]);
+const taskApprovalDecisionKeys = new Set(["executionId", "planId"]);
+const finderCollisionPolicySelectionKeys = new Set(["executionId", "planId", "policy"]);
+const finderExecutionReportKeys = new Set([
+  "schemaVersion",
+  "outcome",
+  "counts",
+  "completedItems",
+  "failedItems",
+  "omittedItems"
+]);
+const finderExecutionReportCountKeys = new Set([
+  "planned",
+  "completed",
+  "failed",
+  "skipped",
+  "notRun"
+]);
+const finderExecutionReportOmittedKeys = new Set(["completed", "failed"]);
+const finderExecutionReportItemKeys = new Set([
+  "operationId",
+  "kind",
+  "sourceRelativePath",
+  "destinationRelativePath"
+]);
+const finderExecutionReportFailedItemKeys = new Set([
+  ...finderExecutionReportItemKeys,
+  "failureCode"
+]);
+const taskControlRecoveryDescriptorKeys = new Set([
+  "recoveryId",
+  "action",
+  "mode",
+  "executionId",
+  "planId",
+  "route",
+  "outcome",
+  "failureStage"
+]);
+const taskControlRecoveryRequestKeys = new Set([
+  "recoveryId",
+  "action",
+  "executionId",
+  "planId",
+  "route",
+  "outcome",
+  "failureStage"
+]);
+const taskControlRecoveryResultKeys = new Set([
+  "state",
+  "code",
+  "message",
+  "descriptor",
+  "draft"
+]);
+const taskControlRecoveryDispatchResultKeys = new Set([
+  "state",
+  "code",
+  "message",
+  "descriptor",
+  "recoveryExecutionId"
+]);
+const taskControlSnapshotKeys = new Set([
+  "schemaVersion",
+  "executionId",
+  "phase",
+  "status",
+  "message",
+  "plan",
+  "sideEffectState",
+  "replayAvailable",
+  "recoveryActions",
+  "executionPlanId",
+  "failureStage",
+  "recoveryDescriptors",
+  "approval",
+  "outcome"
+]);
+const taskControlActiveStatusByPhase = {
+  waiting: "waiting",
+  approval: "approval_required",
+  executing: "executing",
+  verifying: "verifying"
+} as const;
+
 interface TaskEvent {
   status: TaskStatus;
   message?: string;
@@ -95,12 +350,15 @@ interface TaskEvent {
   routeReason?: string;
   denialKind?: string;
   policyKind?: string;
+  backgroundAgentFailure?: true;
   routeOutcome?: RouteOutcome;
+  taskControl?: TaskControlSnapshot;
   stopTurnBehavior?: TaskEventStopTurnBehavior;
   replayReset?: boolean;
   replayRecord?: ObserveAppReplayRecord;
   finderSelection?: FinderSelectionResult;
   finderPlanPreview?: FinderPlanPreview;
+  finderExecutionReport?: FinderExecutionReport;
   tmuxSupervisionReport?: unknown;
 }
 
@@ -118,10 +376,33 @@ interface FinderPlanPreview {
   rootPath: string;
   operationCount: number;
   destructiveOperationCount: number;
+  itemCount?: number;
+  collisionPolicy?: "cancel" | "skip" | "rename" | "replace";
+  collisionCount?: number;
+  skippedItemCount?: number;
+  replacementCount?: number;
   createFolders: string[];
   moveFiles: Array<{
     from: string;
     to: string;
+    operationId?: string;
+    requestedTo?: string;
+    resolution?: "move" | "unresolved" | "skip" | "rename" | "replace";
+  }>;
+  copyFiles?: Array<{
+    from: string;
+    to: string;
+    operationId?: string;
+    requestedTo?: string;
+    resolution?: "copy" | "unresolved" | "skip" | "rename" | "replace";
+  }>;
+  collisions?: Array<{
+    operationId: string;
+    from: string;
+    requestedTo: string;
+    resolution: "unresolved" | "skip" | "rename" | "replace";
+    resolvedTo?: string;
+    replaceEligible: boolean;
   }>;
 }
 
@@ -207,6 +488,23 @@ interface AssistantAgentSettingsResponse {
   providers: AssistantAgentProviderState[];
 }
 
+interface FirstRunReadinessStep {
+  id: FirstRunReadinessStepId;
+  requirement: FirstRunReadinessRequirement;
+  state: FirstRunReadinessState;
+  reason?: string;
+  nextAction?: string;
+}
+
+interface FirstRunReadinessSnapshot {
+  schemaVersion: 1;
+  chatReady: boolean;
+  computerUseReady: boolean;
+  readyWorkflows: FirstRunReadyWorkflow[];
+  resumeStepId: FirstRunReadinessStepId | null;
+  steps: FirstRunReadinessStep[];
+}
+
 interface PlannerProviderSettings {
   mode: PlannerProviderMode;
   externalProviderLabel: string;
@@ -284,6 +582,13 @@ interface TurnTranscript {
     destructiveOperationCount?: number;
     createFolderCount?: number;
     moveFileCount?: number;
+    copyFileCount?: number;
+    itemCount?: number;
+    collisionPolicy?: "cancel" | "skip" | "rename" | "replace";
+    collisionCount?: number;
+    skippedItemCount?: number;
+    replacementCount?: number;
+    finderExecutionReport?: FinderExecutionReport;
   }>;
   outcome: TurnTranscriptOutcome;
 }
@@ -300,7 +605,9 @@ interface TurnReplay {
     denialKind?: string;
     policyKind?: string;
     routeOutcome?: RouteOutcome;
+    taskControl?: TaskControlSnapshot;
     stopTurnBehavior?: TaskEventStopTurnBehavior;
+    finderExecutionReport?: FinderExecutionReport;
   }>;
 }
 
@@ -377,6 +684,37 @@ type AutomationMonitorStatus =
   | "scheduler_inactive";
 type AutomationSchedulerState = "active" | "inactive";
 type AutomationMonitorLastResult = "observing" | "needs_attention" | "blocked" | "error";
+type AutomationMonitorRunStatus =
+  | "queued"
+  | "running"
+  | "waiting"
+  | "attention"
+  | "completed"
+  | "failed"
+  | "cancelled"
+  | "expired";
+type AutomationMonitorRunStep = "observe_session" | "evaluate_observation" | "complete";
+
+interface AutomationMonitorRunEvent {
+  id: string;
+  at: string;
+  status: AutomationMonitorRunStatus;
+  step: AutomationMonitorRunStep;
+  detail: string;
+}
+
+interface AutomationMonitorRun {
+  id: string;
+  monitorId: string;
+  trigger: "manual" | "scheduled";
+  status: AutomationMonitorRunStatus;
+  startedAt: string;
+  completedAt?: string;
+  currentStep: AutomationMonitorRunStep;
+  latestVerification?: string;
+  nextAction: string;
+  timeline: AutomationMonitorRunEvent[];
+}
 
 interface AutomationMonitorSchedulerStatus {
   state: AutomationSchedulerState;
@@ -394,7 +732,25 @@ interface AutomationMonitorRuntime {
   label: string;
   enabled: boolean;
   intervalMs: number;
+  timeoutMs: number;
+  maxAttempts?: number;
+  retryBackoffMs?: number;
+  localStateTrigger?: "app-resume";
   sessionName: string;
+  preview: {
+    adapter: "tmux-supervision";
+    triggerModes: ["manual", "scheduled"] | ["manual", "scheduled", "local-state"];
+    target: { kind: "tmux-session"; sessionName: string };
+    requiredPermissions: [];
+    readWriteBehavior: "read-only";
+    approvalMode: "not-required";
+    timeoutMs: number;
+    maxAttempts?: number;
+    retryBackoffMs?: number;
+    localStateTrigger?: "app-resume";
+    verification: string;
+    mutatesSession: false;
+  };
   status: AutomationMonitorStatus;
   checkCount: number;
   lastCheckedAt?: string;
@@ -409,6 +765,8 @@ interface AutomationMonitorRuntime {
   schedulerState?: AutomationSchedulerState;
   schedulerScope?: "app-process";
   mutatesSession?: false;
+  activeRunId?: string;
+  runs?: AutomationMonitorRun[];
 }
 
 interface AutomationMonitorSnapshot {
@@ -419,34 +777,6 @@ interface AutomationMonitorSnapshot {
   schedulerInactiveCount: number;
   scheduler: AutomationMonitorSchedulerStatus;
   monitors: AutomationMonitorRuntime[];
-}
-
-interface PetAnimationState {
-  row: number;
-  frames: number;
-  frameMs: number;
-}
-
-interface PetSkinManifest {
-  displayName: string;
-  slug: string;
-  asset: string;
-  frameWidth: number;
-  frameHeight: number;
-  columns: number;
-  rows: number;
-  source?: "custom-user";
-  rendering?: {
-    mode: "sprite-atlas" | "animated-raster";
-    ambientMotion?: boolean;
-    failureShake?: boolean;
-  };
-  layout?: {
-    hitboxWidth: number;
-    hitboxHeight: number;
-    visualScale?: number;
-  };
-  states: Record<string, PetAnimationState>;
 }
 
 interface WindowBounds {
@@ -463,10 +793,23 @@ interface VisiblePetRect {
   height: number;
 }
 
+interface PetWindowLayout {
+  placement: PetPanelPlacement;
+  petOffset: { x: number; y: number };
+  windowSize: { width: number; height: number };
+}
+
 interface DesktopApi {
   runCommand: (command: string, options: { mode: ManualMode }) => Promise<void>;
-  approveTask: () => Promise<void>;
-  denyTask: () => Promise<void>;
+  approveTask: (input: TaskApprovalDecisionInput) => Promise<void>;
+  denyTask: (input: TaskApprovalDecisionInput) => Promise<void>;
+  selectFinderCollisionPolicy: (input: FinderCollisionPolicySelectionInput) => Promise<void>;
+  prepareTaskRecovery: (
+    input: TaskControlRecoveryRequest
+  ) => Promise<TaskControlRecoveryPreparationResult>;
+  dispatchTaskRecovery: (
+    input: TaskControlRecoveryRequest
+  ) => Promise<TaskControlRecoveryDispatchResult>;
   takeScreenshot: () => Promise<void>;
   stopTask: () => Promise<void>;
   getPermissions: () => Promise<PermissionSummary>;
@@ -480,30 +823,77 @@ interface DesktopApi {
   setAssistantAgentSettings: (
     update: Partial<Pick<AssistantAgentSettings, "mode">>
   ) => Promise<AssistantAgentSettingsResponse>;
+  getFirstRunReadiness: () => Promise<FirstRunReadinessSnapshot>;
+  testBackgroundAgent: () => Promise<FirstRunReadinessSnapshot>;
+  testFinderAutomation: () => Promise<FirstRunReadinessSnapshot>;
+  getBrowserContextSource: () => Promise<BrowserContextSourceSnapshot>;
+  refreshBrowserContextSource: () => Promise<BrowserContextSourceSnapshot>;
+  selectBrowserContextTab: (tabId: number) => Promise<BrowserContextSourceSnapshot>;
+  pauseBrowserContextSource: () => Promise<BrowserContextSourceSnapshot>;
+  resumeBrowserContextSource: () => Promise<BrowserContextSourceSnapshot>;
+  clearBrowserContextSource: () => Promise<BrowserContextSourceSnapshot>;
+  disconnectBrowserContextSource: () => Promise<BrowserContextSourceSnapshot>;
   getPlannerProviderSettings: () => Promise<PlannerProviderSettings>;
   setPlannerProviderSettings: (
     update: Partial<Pick<PlannerProviderSettings, "mode">>
   ) => Promise<PlannerProviderSettings>;
+  getConversationHistory: () => Promise<ConversationHistorySnapshot>;
+  startConversationSession: () => Promise<ConversationHistorySnapshot>;
+  switchConversationSession: (sessionId: string) => Promise<ConversationHistorySnapshot>;
+  renameConversationSession: (
+    input: { sessionId: string; title: string }
+  ) => Promise<ConversationHistorySnapshot>;
+  archiveConversationSession: (sessionId: string) => Promise<ConversationHistorySnapshot>;
+  deleteConversationSession: (sessionId: string) => Promise<ConversationHistorySnapshot>;
+  restoreConversationSession: (sessionId: string) => Promise<ConversationHistorySnapshot>;
+  retryConversationTurn: (
+    input: { sessionId: string; turnId: string; requestId: string }
+  ) => Promise<ConversationRetryResult>;
+  getTaskControl: () => Promise<TaskControlSnapshot | null>;
   getTurnReplay: () => Promise<TurnReplay | null>;
   getAutomationMonitors: () => Promise<AutomationMonitorSnapshot>;
   upsertTmuxMonitor: (
-    input: { sessionName: string; label?: string; intervalMs: number; enabled?: boolean }
+    input: { monitorId?: string; sessionName: string; label?: string; intervalMs: number; timeoutMs?: number; maxAttempts?: number; retryBackoffMs?: number; localStateTrigger?: "app-resume" | null; enabled?: boolean }
   ) => Promise<AutomationMonitorSnapshot>;
+  duplicateAutomationMonitor: (id: string) => Promise<AutomationMonitorSnapshot>;
   runAutomationMonitorNow: (id: string) => Promise<AutomationMonitorSnapshot>;
+  stopAutomationMonitorRun: (id: string) => Promise<AutomationMonitorSnapshot>;
+  setAutomationMonitorEnabled: (id: string, enabled: boolean) => Promise<AutomationMonitorSnapshot>;
+  deleteAutomationMonitor: (id: string) => Promise<AutomationMonitorSnapshot>;
   getRuntimeStatus: () => Promise<RuntimeStatus>;
+  notifyPetAttention: (input: PetAttentionRequest) => Promise<void>;
   getPetSkin: () => Promise<PetSkinManifest | null>;
+  getPetSkinState: () => Promise<PetSkinState>;
+  beginPetSkinImport: () => Promise<BeginPetSkinImportResult>;
+  confirmPetSkinImport: (previewId: string) => Promise<ConfirmPetSkinImportResult>;
+  cancelPetSkinImport: (previewId: string) => Promise<CancelPetSkinImportResult>;
+  selectPetSkin: (skinId: string) => Promise<SelectPetSkinResult>;
+  resetPetSkin: () => Promise<ResetPetSkinResult>;
   getWindowBounds: () => Promise<WindowBounds | null>;
   moveWindowBy: (deltaX: number, deltaY: number, visibleRect?: VisiblePetRect) => void;
-  setWindowMode: (mode: PetWindowMode) => void;
+  setWindowMode: (
+    mode: PetWindowMode,
+    visiblePetRect?: VisiblePetRect,
+    panelSize?: { width: number; height: number }
+  ) => Promise<PetWindowLayout | null>;
+  onPetWindowLayoutInvalidated: (callback: () => void) => () => void;
   onStopTurnHotkey: (callback: () => void) => () => void;
   onTaskEvent: (callback: (event: TaskEvent) => void) => () => void;
+  onConversationHistoryChanged: (
+    callback: (snapshot: ConversationHistorySnapshot) => void
+  ) => () => void;
+  onBrowserContextSourceChanged: (
+    callback: (snapshot: BrowserContextSourceSnapshot) => void
+  ) => () => void;
 }
 
 const taskStatuses = new Set<TaskStatus>([
   "idle",
   "planned",
+  "waiting",
   "observing",
   "executing",
+  "verifying",
   "running",
   "approval_required",
   "needs_confirmation",
@@ -530,7 +920,16 @@ function isTaskEvent(value: unknown): value is TaskEvent {
     && (candidate.routeReason === undefined || typeof candidate.routeReason === "string")
     && (candidate.denialKind === undefined || typeof candidate.denialKind === "string")
     && (candidate.policyKind === undefined || typeof candidate.policyKind === "string")
+    && (candidate.backgroundAgentFailure === undefined || candidate.backgroundAgentFailure === true)
     && (candidate.routeOutcome === undefined || isRouteOutcome(candidate.routeOutcome))
+    && (
+      candidate.finderExecutionReport === undefined
+      || isFinderExecutionReportPayload(candidate.finderExecutionReport)
+    )
+    && (
+      candidate.taskControl === undefined
+      || isTaskControlSnapshot(candidate.taskControl)
+    )
     && (
       candidate.stopTurnBehavior === undefined
       || isTaskEventStopTurnBehavior(candidate.stopTurnBehavior)
@@ -538,15 +937,244 @@ function isTaskEvent(value: unknown): value is TaskEvent {
   );
 }
 
+function isConversationHistorySnapshot(value: unknown): value is ConversationHistorySnapshot {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+
+  const snapshot = value as Partial<ConversationHistorySnapshot>;
+  return snapshot.schemaVersion === 1
+    && (snapshot.lastActiveSessionId === null || isBoundedConversationText(snapshot.lastActiveSessionId))
+    && Array.isArray(snapshot.sessions)
+    && snapshot.sessions.every(isConversationSession);
+}
+
+function isConversationSession(value: unknown): value is ConversationSession {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+
+  const session = value as Partial<ConversationSession>;
+  return isBoundedConversationText(session.id)
+    && isBoundedConversationTitle(session.title)
+    && (session.titleSource === "generated" || session.titleSource === "user")
+    && isConversationTimestamp(session.createdAt)
+    && isConversationTimestamp(session.updatedAt)
+    && (session.archivedAt === undefined || isConversationTimestamp(session.archivedAt))
+    && (session.deletedAt === undefined || isConversationTimestamp(session.deletedAt))
+    && Array.isArray(session.turns)
+    && session.turns.every(isConversationTurn);
+}
+
+function isConversationTurn(value: unknown): value is ConversationTurn {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+
+  const turn = value as Partial<ConversationTurn>;
+  return isBoundedConversationText(turn.id)
+    && isBoundedConversationText(turn.submissionId)
+    && typeof turn.attempt === "number"
+    && Number.isInteger(turn.attempt)
+    && turn.attempt > 0
+    && (turn.retryOfTurnId === undefined || isBoundedConversationText(turn.retryOfTurnId))
+    && (turn.retryRequestId === undefined || isBoundedConversationText(turn.retryRequestId))
+    && isConversationTimestamp(turn.createdAt)
+    && isConversationTimestamp(turn.updatedAt)
+    && (
+      turn.status === "pending"
+      || turn.status === "completed"
+      || turn.status === "provider-failed"
+      || turn.status === "denied"
+      || turn.status === "blocked"
+      || turn.status === "failed"
+      || turn.status === "cancelled"
+      || turn.status === "stopped"
+    )
+    && isConversationProvider(turn.provider)
+    && (
+      turn.computerUseState === "none"
+      || turn.computerUseState === "requested"
+      || turn.computerUseState === "dispatching"
+      || turn.computerUseState === "finished"
+      || turn.computerUseState === "unknown"
+    )
+    && Array.isArray(turn.messages)
+    && turn.messages.every(isConversationMessage);
+}
+
+function isConversationProvider(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  const provider = value as { id?: unknown; label?: unknown };
+  return isBoundedConversationText(provider.id) && isBoundedConversationText(provider.label);
+}
+
+function isConversationMessage(value: unknown): value is ConversationMessage {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  const message = value as Record<string, unknown>;
+  if (
+    !isBoundedConversationText(message.id)
+    || !isBoundedConversationText(message.turnId)
+    || !isConversationTimestamp(message.createdAt)
+    || !isConversationBodyText(message.text)
+  ) {
+    return false;
+  }
+
+  if (message.kind === "user-text") return true;
+  if (message.kind === "agent-reply") {
+    return isConversationProvider(message.provider)
+      && (message.state === "completed" || message.state === "error");
+  }
+  if (message.kind === "computer-use-request") {
+    return isBoundedConversationText(message.toolCallId)
+      && isConversationBodyText(message.command)
+      && isBoundedConversationText(message.route);
+  }
+  if (message.kind === "approval") {
+    return isBoundedConversationText(message.toolCallId)
+      && (
+        message.decision === "required"
+        || message.decision === "approved"
+        || message.decision === "denied"
+        || message.decision === "bypassed"
+      )
+      && (message.reason === undefined || isConversationBodyText(message.reason));
+  }
+  if (message.kind === "result") {
+    return isBoundedConversationText(message.toolCallId)
+      && (
+        message.status === "completed"
+        || message.status === "denied"
+        || message.status === "blocked"
+        || message.status === "failed"
+        || message.status === "cancelled"
+      )
+      && isConversationBodyText(message.summary);
+  }
+  if (message.kind === "stopped") {
+    return isConversationBodyText(message.reason);
+  }
+  return false;
+}
+
+function isConversationRetryResult(value: unknown): value is ConversationRetryResult {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  const result = value as Partial<ConversationRetryResult>;
+  return (
+    result.status === "completed"
+    || result.status === "provider-failed"
+    || result.status === "cancelled"
+    || result.status === "computer-use-blocked"
+    || result.status === "unsafe-retry-blocked"
+    || result.status === "not-found"
+    || result.status === "retry-in-progress"
+    || result.status === "storage-error"
+  )
+    && isConversationBodyText(result.message)
+    && isConversationHistorySnapshot(result.snapshot);
+}
+
+function isBoundedConversationText(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0 && value.length <= 200;
+}
+
+function isBoundedConversationTitle(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0 && value.length <= 120;
+}
+
+function isConversationBodyText(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 20_000;
+}
+
+function isConversationTimestamp(value: unknown): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+function requireConversationHistorySnapshot(value: unknown): ConversationHistorySnapshot {
+  if (!isConversationHistorySnapshot(value)) {
+    throw new Error("Conversation history payload is invalid.");
+  }
+  return value;
+}
+
+function readBoundedConversationText(value: unknown): string {
+  return isBoundedConversationText(value) ? value.trim() : "";
+}
+
+function readBoundedConversationTitle(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const title = value.trim().replace(/\s+/gu, " ");
+  return title.length > 0 && title.length <= 120 ? title : "";
+}
+
+function createEmptyConversationHistorySnapshot(): ConversationHistorySnapshot {
+  return {
+    schemaVersion: 1,
+    lastActiveSessionId: null,
+    sessions: []
+  };
+}
+
+function createConversationStorageErrorResult(): ConversationRetryResult {
+  return {
+    status: "storage-error",
+    message: "Conversation history is unavailable.",
+    snapshot: createEmptyConversationHistorySnapshot()
+  };
+}
+
 const api: DesktopApi = {
   async runCommand(command, options) {
     await ipcRenderer.invoke("skfiy:run-command", command, options);
   },
-  async approveTask() {
-    await ipcRenderer.invoke("skfiy:approve-task");
+  async approveTask(input) {
+    const decision = requireTaskApprovalDecisionInput(input);
+    await ipcRenderer.invoke("skfiy:approve-task", decision);
   },
-  async denyTask() {
-    await ipcRenderer.invoke("skfiy:deny-task");
+  async denyTask(input) {
+    const decision = requireTaskApprovalDecisionInput(input);
+    await ipcRenderer.invoke("skfiy:deny-task", decision);
+  },
+  async selectFinderCollisionPolicy(input) {
+    const selection = requireFinderCollisionPolicySelectionInput(input);
+    await ipcRenderer.invoke("skfiy:select-finder-collision-policy", selection);
+  },
+  async prepareTaskRecovery(input) {
+    const request = requireTaskControlRecoveryRequest(input);
+    const payload = await ipcRenderer.invoke("skfiy:prepare-task-recovery", request);
+    return isTaskControlRecoveryPreparationResult(payload)
+      && (
+        payload.state === "rejected"
+        || taskControlRecoveryRequestMatchesDescriptor(request, payload.descriptor)
+      )
+      ? cloneTaskControlRecoveryPreparationResult(payload)
+      : {
+          state: "rejected",
+          code: "recovery-invalid-response",
+          message: "Task recovery returned an invalid response and was not prepared."
+        };
+  },
+  async dispatchTaskRecovery(input) {
+    const request = requireTaskControlRecoveryRequest(input);
+    const payload = await ipcRenderer.invoke("skfiy:dispatch-task-recovery", request);
+    return isTaskControlRecoveryDispatchResult(payload)
+      && (
+        payload.state === "rejected"
+        || taskControlRecoveryRequestMatchesDescriptor(request, payload.descriptor)
+      )
+      ? cloneTaskControlRecoveryDispatchResult(payload)
+      : {
+          state: "rejected",
+          code: "recovery-dispatch-invalid-response",
+          message: "Task recovery dispatch returned an invalid response and was not accepted."
+        };
   },
   async takeScreenshot() {
     await ipcRenderer.invoke("skfiy:take-screenshot");
@@ -610,6 +1238,69 @@ const api: DesktopApi = {
       ? payload
       : createDefaultAssistantAgentSettingsResponse();
   },
+  async getFirstRunReadiness() {
+    const payload = await ipcRenderer.invoke("skfiy:get-first-run-readiness");
+    return isFirstRunReadinessSnapshot(payload)
+      ? payload
+      : createUnknownFirstRunReadinessSnapshot();
+  },
+  async testBackgroundAgent() {
+    const payload = await ipcRenderer.invoke("skfiy:test-background-agent");
+    return isFirstRunReadinessSnapshot(payload)
+      ? payload
+      : createUnknownFirstRunReadinessSnapshot();
+  },
+  async testFinderAutomation() {
+    const payload = await ipcRenderer.invoke("skfiy:test-finder-automation");
+    return isFirstRunReadinessSnapshot(payload)
+      ? payload
+      : createUnknownFirstRunReadinessSnapshot();
+  },
+  async getBrowserContextSource() {
+    const payload = await ipcRenderer.invoke("skfiy:get-browser-context-source");
+    return isBrowserContextSourceSnapshot(payload)
+      ? payload
+      : createDisconnectedBrowserContextSourceSnapshot();
+  },
+  async refreshBrowserContextSource() {
+    const payload = await ipcRenderer.invoke("skfiy:refresh-browser-context-source");
+    return isBrowserContextSourceSnapshot(payload)
+      ? payload
+      : createDisconnectedBrowserContextSourceSnapshot();
+  },
+  async selectBrowserContextTab(tabId) {
+    if (!isPositiveInteger(tabId)) {
+      throw new Error("Browser Context tab id must be a positive integer.");
+    }
+    const payload = await ipcRenderer.invoke("skfiy:select-browser-context-tab", tabId);
+    return isBrowserContextSourceSnapshot(payload)
+      ? payload
+      : createDisconnectedBrowserContextSourceSnapshot();
+  },
+  async pauseBrowserContextSource() {
+    const payload = await ipcRenderer.invoke("skfiy:pause-browser-context-source");
+    return isBrowserContextSourceSnapshot(payload)
+      ? payload
+      : createDisconnectedBrowserContextSourceSnapshot();
+  },
+  async resumeBrowserContextSource() {
+    const payload = await ipcRenderer.invoke("skfiy:resume-browser-context-source");
+    return isBrowserContextSourceSnapshot(payload)
+      ? payload
+      : createDisconnectedBrowserContextSourceSnapshot();
+  },
+  async clearBrowserContextSource() {
+    const payload = await ipcRenderer.invoke("skfiy:clear-browser-context-source");
+    return isBrowserContextSourceSnapshot(payload)
+      ? payload
+      : createDisconnectedBrowserContextSourceSnapshot();
+  },
+  async disconnectBrowserContextSource() {
+    const payload = await ipcRenderer.invoke("skfiy:disconnect-browser-context-source");
+    return isBrowserContextSourceSnapshot(payload)
+      ? payload
+      : createDisconnectedBrowserContextSourceSnapshot();
+  },
   async getPlannerProviderSettings() {
     const payload = await ipcRenderer.invoke("skfiy:get-planner-provider-settings");
     return isPlannerProviderSettings(payload)
@@ -628,9 +1319,66 @@ const api: DesktopApi = {
       ? payload
       : createDefaultPlannerProviderSettings();
   },
+  async getConversationHistory() {
+    const payload = await ipcRenderer.invoke("skfiy:get-conversation-history");
+    return requireConversationHistorySnapshot(payload);
+  },
+  async startConversationSession() {
+    const payload = await ipcRenderer.invoke("skfiy:start-conversation-session");
+    return requireConversationHistorySnapshot(payload);
+  },
+  async switchConversationSession(sessionId) {
+    const payload = await ipcRenderer.invoke(
+      "skfiy:switch-conversation-session",
+      readBoundedConversationText(sessionId)
+    );
+    return requireConversationHistorySnapshot(payload);
+  },
+  async renameConversationSession(input) {
+    const payload = await ipcRenderer.invoke("skfiy:rename-conversation-session", {
+      sessionId: readBoundedConversationText(input.sessionId),
+      title: readBoundedConversationTitle(input.title)
+    });
+    return requireConversationHistorySnapshot(payload);
+  },
+  async archiveConversationSession(sessionId) {
+    const payload = await ipcRenderer.invoke(
+      "skfiy:archive-conversation-session",
+      readBoundedConversationText(sessionId)
+    );
+    return requireConversationHistorySnapshot(payload);
+  },
+  async deleteConversationSession(sessionId) {
+    const payload = await ipcRenderer.invoke(
+      "skfiy:delete-conversation-session",
+      readBoundedConversationText(sessionId)
+    );
+    return requireConversationHistorySnapshot(payload);
+  },
+  async restoreConversationSession(sessionId) {
+    const payload = await ipcRenderer.invoke(
+      "skfiy:restore-conversation-session",
+      readBoundedConversationText(sessionId)
+    );
+    return requireConversationHistorySnapshot(payload);
+  },
+  async retryConversationTurn(input) {
+    const payload = await ipcRenderer.invoke("skfiy:retry-conversation-turn", {
+      sessionId: readBoundedConversationText(input.sessionId),
+      turnId: readBoundedConversationText(input.turnId),
+      requestId: readBoundedConversationText(input.requestId)
+    });
+    return isConversationRetryResult(payload)
+      ? payload
+      : createConversationStorageErrorResult();
+  },
+  async getTaskControl() {
+    const payload = await ipcRenderer.invoke("skfiy:get-task-control");
+    return isTaskControlSnapshot(payload) ? cloneTaskControlSnapshot(payload) : null;
+  },
   async getTurnReplay() {
     const payload = await ipcRenderer.invoke("skfiy:get-turn-replay");
-    return isTurnReplay(payload) ? payload : null;
+    return isTurnReplay(payload) ? cloneTurnReplayTaskControls(payload) : null;
   },
   async getAutomationMonitors() {
     const payload = await ipcRenderer.invoke("skfiy:get-automation-monitors");
@@ -640,13 +1388,37 @@ const api: DesktopApi = {
   },
   async upsertTmuxMonitor(input) {
     const payload = await ipcRenderer.invoke("skfiy:upsert-tmux-monitor", {
+      monitorId: typeof input.monitorId === "string" ? input.monitorId : undefined,
       sessionName: typeof input.sessionName === "string" ? input.sessionName : "",
       label: typeof input.label === "string" ? input.label : undefined,
       intervalMs: typeof input.intervalMs === "number" && Number.isFinite(input.intervalMs)
         ? input.intervalMs
         : 300_000,
+      timeoutMs: typeof input.timeoutMs === "number" && Number.isFinite(input.timeoutMs)
+        ? input.timeoutMs
+        : undefined,
+      maxAttempts: typeof input.maxAttempts === "number" && Number.isFinite(input.maxAttempts)
+        ? input.maxAttempts
+        : undefined,
+      retryBackoffMs: typeof input.retryBackoffMs === "number" && Number.isFinite(input.retryBackoffMs)
+        ? input.retryBackoffMs
+        : undefined,
+      localStateTrigger: input.localStateTrigger === "app-resume"
+        ? input.localStateTrigger
+        : input.localStateTrigger === null
+          ? null
+          : undefined,
       enabled: typeof input.enabled === "boolean" ? input.enabled : undefined
     });
+    return isAutomationMonitorSnapshot(payload)
+      ? payload
+      : createDefaultAutomationMonitorSnapshot();
+  },
+  async duplicateAutomationMonitor(id) {
+    const payload = await ipcRenderer.invoke(
+      "skfiy:duplicate-automation-monitor",
+      typeof id === "string" ? id : ""
+    );
     return isAutomationMonitorSnapshot(payload)
       ? payload
       : createDefaultAutomationMonitorSnapshot();
@@ -654,6 +1426,34 @@ const api: DesktopApi = {
   async runAutomationMonitorNow(id) {
     const payload = await ipcRenderer.invoke(
       "skfiy:run-automation-monitor-now",
+      typeof id === "string" ? id : ""
+    );
+    return isAutomationMonitorSnapshot(payload)
+      ? payload
+      : createDefaultAutomationMonitorSnapshot();
+  },
+  async stopAutomationMonitorRun(id) {
+    const payload = await ipcRenderer.invoke(
+      "skfiy:stop-automation-monitor-run",
+      typeof id === "string" ? id : ""
+    );
+    return isAutomationMonitorSnapshot(payload)
+      ? payload
+      : createDefaultAutomationMonitorSnapshot();
+  },
+  async setAutomationMonitorEnabled(id, enabled) {
+    const payload = await ipcRenderer.invoke(
+      "skfiy:set-automation-monitor-enabled",
+      typeof id === "string" ? id : "",
+      typeof enabled === "boolean" ? enabled : undefined
+    );
+    return isAutomationMonitorSnapshot(payload)
+      ? payload
+      : createDefaultAutomationMonitorSnapshot();
+  },
+  async deleteAutomationMonitor(id) {
+    const payload = await ipcRenderer.invoke(
+      "skfiy:delete-automation-monitor",
       typeof id === "string" ? id : ""
     );
     return isAutomationMonitorSnapshot(payload)
@@ -672,9 +1472,50 @@ const api: DesktopApi = {
         }
       };
   },
+  async notifyPetAttention(input) {
+    const request = readPetAttentionRequest(input);
+    if (!request) return;
+    await ipcRenderer.invoke("skfiy:notify-pet-attention", request);
+  },
   async getPetSkin() {
     const payload = await ipcRenderer.invoke("skfiy:get-pet-skin");
-    return isPetSkinManifest(payload) ? payload : null;
+    return readPetSkinManifest(payload);
+  },
+  async getPetSkinState() {
+    const payload = await ipcRenderer.invoke("skfiy:get-pet-skin-state");
+    return readPetSkinState(payload) ?? createDefaultPetSkinState();
+  },
+  async beginPetSkinImport() {
+    const payload = await ipcRenderer.invoke("skfiy:begin-pet-skin-import");
+    return readBeginPetSkinImportResult(payload) ?? createPetSkinBlockedResult("invalid-source");
+  },
+  async confirmPetSkinImport(previewId) {
+    const payload = await ipcRenderer.invoke(
+      "skfiy:confirm-pet-skin-import",
+      readPetSkinIdentifier(previewId)
+    );
+    return readConfirmPetSkinImportResult(payload)
+      ?? createPetSkinBlockedResult("unknown-preview");
+  },
+  async cancelPetSkinImport(previewId) {
+    const payload = await ipcRenderer.invoke(
+      "skfiy:cancel-pet-skin-import",
+      readPetSkinIdentifier(previewId)
+    );
+    return readCancelPetSkinImportResult(payload)
+      ?? createPetSkinBlockedResult("unknown-preview");
+  },
+  async selectPetSkin(skinId) {
+    const payload = await ipcRenderer.invoke(
+      "skfiy:select-pet-skin",
+      readPetSkinIdentifier(skinId)
+    );
+    return readSelectPetSkinResult(payload)
+      ?? createPetSkinBlockedResult("selection-unavailable");
+  },
+  async resetPetSkin() {
+    const payload = await ipcRenderer.invoke("skfiy:reset-pet-skin");
+    return readResetPetSkinResult(payload) ?? createPetSkinBlockedResult("write-failed");
   },
   async getWindowBounds() {
     const payload = await ipcRenderer.invoke("skfiy:get-window-bounds");
@@ -683,8 +1524,20 @@ const api: DesktopApi = {
   moveWindowBy(deltaX, deltaY, visibleRect) {
     ipcRenderer.send("skfiy:move-window-by", deltaX, deltaY, readVisiblePetRect(visibleRect));
   },
-  setWindowMode(mode) {
-    ipcRenderer.send("skfiy:set-window-mode", mode);
+  async setWindowMode(mode, visiblePetRect, panelSize) {
+    const payload = await ipcRenderer.invoke(
+      "skfiy:set-window-mode",
+      mode,
+      readVisiblePetRect(visiblePetRect),
+      readMeasuredPanelSize(panelSize)
+    );
+    return readPetWindowLayout(payload);
+  },
+  onPetWindowLayoutInvalidated(callback) {
+    const listener = () => callback();
+
+    ipcRenderer.on("skfiy:pet-window-layout-invalidated", listener);
+    return () => ipcRenderer.removeListener("skfiy:pet-window-layout-invalidated", listener);
   },
   onStopTurnHotkey(callback) {
     const listener = () => callback();
@@ -695,12 +1548,32 @@ const api: DesktopApi = {
   onTaskEvent(callback) {
     const listener = (_event: IpcRendererEvent, payload: unknown) => {
       if (isTaskEvent(payload)) {
-        callback(payload);
+        callback(cloneTaskEventTaskControl(payload));
       }
     };
 
     ipcRenderer.on("skfiy:task-event", listener);
     return () => ipcRenderer.removeListener("skfiy:task-event", listener);
+  },
+  onConversationHistoryChanged(callback) {
+    const listener = (_event: IpcRendererEvent, payload: unknown) => {
+      if (isConversationHistorySnapshot(payload)) {
+        callback(payload);
+      }
+    };
+
+    ipcRenderer.on("skfiy:conversation-history-changed", listener);
+    return () => ipcRenderer.removeListener("skfiy:conversation-history-changed", listener);
+  },
+  onBrowserContextSourceChanged(callback) {
+    const listener = (_event: IpcRendererEvent, payload: unknown) => {
+      if (isBrowserContextSourceSnapshot(payload)) {
+        callback(payload);
+      }
+    };
+
+    ipcRenderer.on("skfiy:browser-context-source-changed", listener);
+    return () => ipcRenderer.removeListener("skfiy:browser-context-source-changed", listener);
   }
 };
 
@@ -758,6 +1631,63 @@ function readVisiblePetRect(value: unknown): VisiblePetRect | undefined {
     width: rect.width,
     height: rect.height
   };
+}
+
+function readMeasuredPanelSize(value: unknown): { width: number; height: number } | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const size = value as { width?: unknown; height?: unknown };
+
+  return typeof size.width === "number"
+    && Number.isFinite(size.width)
+    && size.width > 0
+    && size.width <= 4_096
+    && typeof size.height === "number"
+    && Number.isFinite(size.height)
+    && size.height > 0
+    && size.height <= 4_096
+    ? { width: size.width, height: size.height }
+    : undefined;
+}
+
+function readPetWindowLayout(value: unknown): PetWindowLayout | null {
+  if (!value || typeof value !== "object") return null;
+  const layout = value as {
+    placement?: unknown;
+    petOffset?: { x?: unknown; y?: unknown };
+    windowSize?: { width?: unknown; height?: unknown };
+  };
+  const placement = readPetPanelPlacement(layout.placement);
+  const offsetX = readFiniteLayoutNumber(layout.petOffset?.x);
+  const offsetY = readFiniteLayoutNumber(layout.petOffset?.y);
+  const width = readPositiveLayoutNumber(layout.windowSize?.width);
+  const height = readPositiveLayoutNumber(layout.windowSize?.height);
+
+  return placement && offsetX !== undefined && offsetY !== undefined && width && height
+    ? {
+        placement,
+        petOffset: { x: offsetX, y: offsetY },
+        windowSize: { width, height }
+      }
+    : null;
+}
+
+function readPetPanelPlacement(value: unknown): PetPanelPlacement | undefined {
+  return value === "above-left"
+    || value === "above-right"
+    || value === "below-left"
+    || value === "below-right"
+    ? value
+    : undefined;
+}
+
+function readFiniteLayoutNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function readPositiveLayoutNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 && value <= 4_096
+    ? value
+    : undefined;
 }
 
 function isAppPolicySettings(value: unknown): value is AppPolicySettings {
@@ -864,11 +1794,72 @@ function isAssistantAgentExecutableSource(value: unknown): value is AssistantAge
 }
 
 function isAssistantAgentProviderReadiness(value: unknown): value is AssistantAgentProviderReadiness {
-  return value === "ready"
-    || value === "chat-ready"
+  return value === "chat-ready"
+    || value === "version-ok"
     || value === "binary-found"
+    || value === "binary-configured"
+    || value === "auth-or-permission-blocked"
     || value === "unconfigured"
     || value === "unavailable";
+}
+
+function isFirstRunReadinessSnapshot(value: unknown): value is FirstRunReadinessSnapshot {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const snapshot = value as Partial<FirstRunReadinessSnapshot>;
+  return snapshot.schemaVersion === 1
+    && typeof snapshot.chatReady === "boolean"
+    && typeof snapshot.computerUseReady === "boolean"
+    && Array.isArray(snapshot.readyWorkflows)
+    && snapshot.readyWorkflows.every(isFirstRunReadyWorkflow)
+    && (snapshot.resumeStepId === null || isFirstRunReadinessStepId(snapshot.resumeStepId))
+    && Array.isArray(snapshot.steps)
+    && snapshot.steps.length === 5
+    && snapshot.steps.every(isFirstRunReadinessStep);
+}
+
+function isFirstRunReadinessStep(value: unknown): value is FirstRunReadinessStep {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const step = value as Partial<FirstRunReadinessStep>;
+  const readyShape = step.state === "ready"
+    ? step.reason === undefined && step.nextAction === undefined
+    : typeof step.reason === "string" && typeof step.nextAction === "string";
+
+  return isFirstRunReadinessStepId(step.id)
+    && isFirstRunReadinessRequirement(step.requirement)
+    && isFirstRunReadinessState(step.state)
+    && readyShape;
+}
+
+function isFirstRunReadinessStepId(value: unknown): value is FirstRunReadinessStepId {
+  return value === "background-agent"
+    || value === "screen-recording"
+    || value === "accessibility"
+    || value === "finder-automation"
+    || value === "browser-context";
+}
+
+function isFirstRunReadinessRequirement(value: unknown): value is FirstRunReadinessRequirement {
+  return value === "required-for-chat" || value === "computer-use" || value === "optional";
+}
+
+function isFirstRunReadinessState(value: unknown): value is FirstRunReadinessState {
+  return value === "ready"
+    || value === "action-required"
+    || value === "blocked"
+    || value === "unknown";
+}
+
+function isFirstRunReadyWorkflow(value: unknown): value is FirstRunReadyWorkflow {
+  return value === "chat"
+    || value === "computer-use"
+    || value === "finder"
+    || value === "browser-context";
 }
 
 function isPlannerProviderSettings(value: unknown): value is PlannerProviderSettings {
@@ -890,7 +1881,8 @@ function isPlannerProviderSettings(value: unknown): value is PlannerProviderSett
 
 function isPlannerProviderMode(value: unknown): value is PlannerProviderMode {
   return (
-    value === "local-deterministic"
+    value === "codex-vision"
+    || value === "local-deterministic"
     || value === "external-cua"
     || value === "disabled"
   );
@@ -1070,6 +2062,16 @@ function isTurnTranscriptAction(value: unknown): value is TurnTranscript["action
     && (action.destructiveOperationCount === undefined || typeof action.destructiveOperationCount === "number")
     && (action.createFolderCount === undefined || typeof action.createFolderCount === "number")
     && (action.moveFileCount === undefined || typeof action.moveFileCount === "number")
+    && (action.copyFileCount === undefined || typeof action.copyFileCount === "number")
+    && (action.itemCount === undefined || typeof action.itemCount === "number")
+    && (action.collisionPolicy === undefined || isFinderCollisionPolicy(action.collisionPolicy))
+    && (action.collisionCount === undefined || typeof action.collisionCount === "number")
+    && (action.skippedItemCount === undefined || typeof action.skippedItemCount === "number")
+    && (action.replacementCount === undefined || typeof action.replacementCount === "number")
+    && (
+      action.finderExecutionReport === undefined
+      || isFinderExecutionReportPayload(action.finderExecutionReport)
+    )
   );
 }
 
@@ -1149,12 +2151,931 @@ function isTurnReplayTimelineEvent(
     && (event.routeReason === undefined || typeof event.routeReason === "string")
     && (event.denialKind === undefined || typeof event.denialKind === "string")
     && (event.policyKind === undefined || typeof event.policyKind === "string")
+    && (
+      event.finderExecutionReport === undefined
+      || isFinderExecutionReportPayload(event.finderExecutionReport)
+    )
     && (event.routeOutcome === undefined || isRouteOutcome(event.routeOutcome))
+    && (
+      event.taskControl === undefined
+      || isTaskControlSnapshot(event.taskControl)
+    )
     && (
       event.stopTurnBehavior === undefined
       || isTaskEventStopTurnBehavior(event.stopTurnBehavior)
     )
   );
+}
+
+function isTaskControlSnapshot(value: unknown): value is TaskControlSnapshot {
+  const snapshot = readTaskControlRecord(value);
+  if (!snapshot || !hasStrictTaskControlKeys(
+    snapshot,
+    taskControlSnapshotKeys,
+    [
+      "schemaVersion",
+      "executionId",
+      "phase",
+      "status",
+      "message",
+      "plan",
+      "sideEffectState",
+      "replayAvailable",
+      "recoveryActions"
+    ]
+  )) {
+    return false;
+  }
+
+  if (
+    snapshot.schemaVersion !== 1
+    || !isTaskControlIdentifier(snapshot.executionId)
+    || typeof snapshot.phase !== "string"
+    || !taskControlPhases.has(snapshot.phase)
+    || typeof snapshot.status !== "string"
+    || !isTaskControlStatus(snapshot.status)
+    || !isTaskControlText(snapshot.message, 2_000)
+    || !isComputerUsePlanPreview(snapshot.plan)
+    || typeof snapshot.sideEffectState !== "string"
+    || !taskControlSideEffectStates.has(snapshot.sideEffectState)
+    || typeof snapshot.replayAvailable !== "boolean"
+    || !isTaskControlRecoveryActionList(snapshot.recoveryActions)
+  ) {
+    return false;
+  }
+
+  const plan = readTaskControlRecord(snapshot.plan)!;
+  const executionPlanId = snapshot.executionPlanId;
+  if (
+    executionPlanId !== undefined
+    && (
+      !isTaskControlIdentifier(executionPlanId)
+      || !isTaskControlExecutionPlanId(executionPlanId, plan)
+    )
+  ) {
+    return false;
+  }
+  if (
+    snapshot.failureStage !== undefined
+    && !isTaskControlFailureStage(snapshot.failureStage)
+  ) {
+    return false;
+  }
+  if (
+    snapshot.recoveryDescriptors !== undefined
+    && !isTaskControlRecoveryDescriptorList(snapshot.recoveryDescriptors)
+  ) {
+    return false;
+  }
+
+  if (snapshot.phase === "terminal") {
+    if (
+      typeof snapshot.outcome !== "string"
+      || !taskControlOutcomes.has(snapshot.outcome)
+      || snapshot.status !== snapshot.outcome
+      || snapshot.approval !== undefined
+    ) {
+      return false;
+    }
+    const descriptors = snapshot.recoveryDescriptors;
+    if (descriptors === undefined) return true;
+    if (!isTaskControlIdentifier(executionPlanId)) return false;
+    if (snapshot.outcome === "completed") {
+      return descriptors.length === 0
+        && (snapshot.recoveryActions as unknown[]).length === 0
+        && snapshot.failureStage === undefined;
+    }
+    if (!isTaskControlFailureStage(snapshot.failureStage) || descriptors.length === 0) {
+      return false;
+    }
+    const actions = snapshot.recoveryActions as string[];
+    return descriptors.length === actions.length
+      && descriptors.every((descriptor, index) =>
+        descriptor.action === actions[index]
+        && descriptor.executionId === snapshot.executionId
+        && descriptor.planId === executionPlanId
+        && descriptor.route === plan.route
+        && descriptor.outcome === snapshot.outcome
+        && descriptor.failureStage === snapshot.failureStage
+        && isTaskControlRecoveryActionAllowed(
+          descriptor.action,
+          descriptor.failureStage,
+          descriptor.outcome,
+          snapshot.sideEffectState as string
+        )
+      );
+  }
+
+  const approvalIsValid = snapshot.phase === "approval"
+    ? isTaskControlApproval(snapshot.approval, snapshot.plan)
+    : snapshot.approval === undefined;
+
+  return approvalIsValid
+    && snapshot.outcome === undefined
+    && snapshot.failureStage === undefined
+    && snapshot.status === taskControlActiveStatusByPhase[
+      snapshot.phase as keyof typeof taskControlActiveStatusByPhase
+    ]
+    && snapshot.recoveryActions.length === 0
+    && (
+      snapshot.recoveryDescriptors === undefined
+      || snapshot.recoveryDescriptors.length === 0
+    )
+    && (
+      executionPlanId === undefined
+      || snapshot.phase !== "approval"
+      || executionPlanId === readTaskControlRecord(snapshot.approval)?.planId
+    );
+}
+
+function isTaskControlApproval(value: unknown, planValue: unknown): boolean {
+  const approval = readTaskControlRecord(value);
+  const plan = readTaskControlRecord(planValue);
+  if (!approval || !plan || !hasStrictTaskControlKeys(
+    approval,
+    taskControlApprovalKeys,
+    ["gate", "planId"]
+  )) {
+    return false;
+  }
+  if (
+    (
+      approval.gate !== "action-plan"
+      && approval.gate !== "finder-plan"
+      && approval.gate !== "chrome-submit"
+    )
+    || !isTaskControlIdentifier(approval.planId)
+    || !isTaskControlIdentifier(plan.planId)
+  ) {
+    return false;
+  }
+
+  if (approval.gate === "action-plan") {
+    return approval.planId === plan.planId
+      && approval.finderPlanPreview === undefined
+      && approval.chromeSubmitBinding === undefined;
+  }
+
+  if (approval.gate === "chrome-submit") {
+    return plan.route === "chrome"
+      && approval.planId.startsWith(`${plan.planId}:`)
+      && approval.finderPlanPreview === undefined
+      && isTaskControlChromeSubmitBinding(approval.chromeSubmitBinding);
+  }
+
+  return approval.planId.startsWith(`${plan.planId}:`)
+    && isTaskControlFinderPlanPreview(approval.finderPlanPreview)
+    && approval.chromeSubmitBinding === undefined;
+}
+
+function isTaskControlChromeSubmitBinding(value: unknown): boolean {
+  const binding = readTaskControlRecord(value);
+  return Boolean(binding)
+    && hasStrictTaskControlKeys(
+      binding!,
+      taskControlChromeSubmitBindingKeys,
+      ["schemaVersion", "url", "fieldSelectors", "submitSelector"]
+    )
+    && binding!.schemaVersion === 1
+    && isTaskControlText(binding!.url, 2_000)
+    && isTaskControlTextList(binding!.fieldSelectors)
+    && (binding!.fieldSelectors as unknown[]).length > 0
+    && isTaskControlText(binding!.submitSelector, 2_000);
+}
+
+function isTaskControlFinderPlanPreview(value: unknown): boolean {
+  const preview = readTaskControlRecord(value);
+  if (!preview || !hasStrictTaskControlKeys(
+    preview,
+    taskControlFinderPreviewKeys,
+    [...taskControlFinderPreviewRequiredKeys]
+  )) {
+    return false;
+  }
+
+  return isTaskControlText(preview.rootPath, 2_000)
+    && isTaskControlBoundedCount(preview.operationCount)
+    && isTaskControlBoundedCount(preview.destructiveOperationCount)
+    && (preview.destructiveOperationCount as number) <= (preview.operationCount as number)
+    && (preview.itemCount === undefined || isTaskControlBoundedCount(preview.itemCount))
+    && (preview.collisionPolicy === undefined || isFinderCollisionPolicy(preview.collisionPolicy))
+    && (preview.collisionCount === undefined || isTaskControlBoundedCount(preview.collisionCount))
+    && (preview.skippedItemCount === undefined || isTaskControlBoundedCount(preview.skippedItemCount))
+    && (preview.replacementCount === undefined || isTaskControlBoundedCount(preview.replacementCount))
+    && isTaskControlTextList(preview.createFolders)
+    && Array.isArray(preview.moveFiles)
+    && preview.moveFiles.length <= 2_000
+    && preview.moveFiles.every(isTaskControlFinderMove)
+    && (preview.copyFiles === undefined || (
+      Array.isArray(preview.copyFiles)
+      && preview.copyFiles.length <= 2_000
+      && preview.copyFiles.every(isTaskControlFinderMove)
+    ))
+    && (preview.collisions === undefined || (
+      Array.isArray(preview.collisions)
+      && preview.collisions.length <= 2_000
+      && preview.collisions.every(isTaskControlFinderCollision)
+    ))
+    && isSemanticallyBoundFinderPlanPreviewPayload(preview);
+}
+
+function isSemanticallyBoundFinderPlanPreviewPayload(
+  preview: Record<string, unknown>
+): boolean {
+  const hasBoundFields = preview.itemCount !== undefined
+    || preview.collisionPolicy !== undefined
+    || preview.collisionCount !== undefined
+    || preview.skippedItemCount !== undefined
+    || preview.replacementCount !== undefined
+    || preview.copyFiles !== undefined
+    || preview.collisions !== undefined;
+  if (!hasBoundFields) return true;
+  if (
+    !isTaskControlBoundedCount(preview.itemCount)
+    || !isFinderCollisionPolicy(preview.collisionPolicy)
+    || !isTaskControlBoundedCount(preview.collisionCount)
+    || !isTaskControlBoundedCount(preview.skippedItemCount)
+    || !isTaskControlBoundedCount(preview.replacementCount)
+    || !Array.isArray(preview.createFolders)
+    || !Array.isArray(preview.moveFiles)
+    || (preview.copyFiles !== undefined && !Array.isArray(preview.copyFiles))
+    || !Array.isArray(preview.collisions)
+  ) {
+    return false;
+  }
+  const moves = preview.moveFiles.map(readTaskControlRecord);
+  const copies = (preview.copyFiles ?? []).map(readTaskControlRecord);
+  const collisions = preview.collisions.map(readTaskControlRecord);
+  if (
+    moves.some((move) => !move)
+    || copies.some((copy) => !copy)
+    || collisions.some((collision) => !collision)
+  ) return false;
+  const boundMoves = moves as Array<Record<string, unknown>>;
+  const boundCopies = copies as Array<Record<string, unknown>>;
+  const boundFileOperations = [...boundMoves, ...boundCopies];
+  const boundCollisions = collisions as Array<Record<string, unknown>>;
+  if (!boundFileOperations.every((operation) => (
+    isTaskControlIdentifier(operation.operationId)
+    && isTaskControlText(operation.requestedTo, 2_000)
+    && isFinderMoveResolution(operation.resolution)
+  ))) {
+    return false;
+  }
+  if (
+    boundMoves.some((operation) => operation.resolution === "copy")
+    || boundCopies.some((operation) => operation.resolution === "move")
+  ) return false;
+  const operationIds = boundFileOperations.map((operation) => operation.operationId as string);
+  if (new Set(operationIds).size !== operationIds.length) return false;
+  const collidingMoves = [
+    ...boundMoves.filter((operation) => operation.resolution !== "move"),
+    ...boundCopies.filter((operation) => operation.resolution !== "copy")
+  ];
+  const skippedCount = boundFileOperations.filter((operation) => operation.resolution === "skip").length;
+  const replacementCount = boundFileOperations.filter((operation) => operation.resolution === "replace").length;
+  if (
+    preview.operationCount !== preview.createFolders.length + boundFileOperations.length
+    || preview.itemCount !== boundFileOperations.length
+    || preview.collisionCount !== boundCollisions.length
+    || preview.collisionCount !== collidingMoves.length
+    || preview.skippedItemCount !== skippedCount
+    || preview.replacementCount !== replacementCount
+    || preview.destructiveOperationCount !== replacementCount
+  ) {
+    return false;
+  }
+  const expectedResolution = preview.collisionPolicy === "cancel"
+    ? "unresolved"
+    : preview.collisionPolicy;
+  const moveById = new Map(boundFileOperations.map((operation) => [
+    operation.operationId as string,
+    operation
+  ]));
+  const collisionIds = boundCollisions.map((collision) => collision.operationId as string);
+  if (new Set(collisionIds).size !== collisionIds.length) return false;
+  return boundCollisions.every((collision) => {
+    const move = moveById.get(collision.operationId as string);
+    if (
+      !move
+      || collision.resolution !== expectedResolution
+      || move.resolution !== collision.resolution
+      || move.from !== collision.from
+      || move.requestedTo !== collision.requestedTo
+    ) {
+      return false;
+    }
+    if (collision.resolution === "rename") return collision.resolvedTo === move.to;
+    if (collision.resolvedTo !== undefined) return false;
+    return collision.resolution !== "replace" || collision.replaceEligible === true;
+  });
+}
+
+function isTaskControlFinderMove(value: unknown): boolean {
+  const move = readTaskControlRecord(value);
+  return Boolean(move)
+    && hasStrictTaskControlKeys(
+      move!,
+      taskControlFinderMoveKeys,
+      ["from", "to"]
+    )
+    && isTaskControlText(move!.from, 2_000)
+    && isTaskControlText(move!.to, 2_000)
+    && (move!.operationId === undefined || isTaskControlIdentifier(move!.operationId))
+    && (move!.requestedTo === undefined || isTaskControlText(move!.requestedTo, 2_000))
+    && (move!.resolution === undefined || isFinderMoveResolution(move!.resolution));
+}
+
+function isTaskControlFinderCollision(value: unknown): boolean {
+  const collision = readTaskControlRecord(value);
+  return Boolean(collision)
+    && hasStrictTaskControlKeys(
+      collision!,
+      taskControlFinderCollisionKeys,
+      ["operationId", "from", "requestedTo", "resolution", "replaceEligible"]
+    )
+    && isTaskControlIdentifier(collision!.operationId)
+    && isTaskControlText(collision!.from, 2_000)
+    && isTaskControlText(collision!.requestedTo, 2_000)
+    && (
+      collision!.resolution === "unresolved"
+      || collision!.resolution === "skip"
+      || collision!.resolution === "rename"
+      || collision!.resolution === "replace"
+    )
+    && (collision!.resolvedTo === undefined || isTaskControlText(collision!.resolvedTo, 2_000))
+    && typeof collision!.replaceEligible === "boolean";
+}
+
+function isFinderCollisionPolicy(value: unknown): boolean {
+  return value === "cancel" || value === "skip" || value === "rename" || value === "replace";
+}
+
+function isFinderMoveResolution(value: unknown): boolean {
+  return value === "move"
+    || value === "copy"
+    || value === "unresolved"
+    || value === "skip"
+    || value === "rename"
+    || value === "replace";
+}
+
+function isFinderExecutionReportPayload(value: unknown): value is FinderExecutionReport {
+  const report = readTaskControlRecord(value);
+  if (!report || !hasStrictTaskControlKeys(
+    report,
+    finderExecutionReportKeys,
+    [...finderExecutionReportKeys]
+  )) {
+    return false;
+  }
+  const counts = readTaskControlRecord(report.counts);
+  const omitted = readTaskControlRecord(report.omittedItems);
+  if (
+    report.schemaVersion !== 1
+    || (report.outcome !== "completed" && report.outcome !== "partial" && report.outcome !== "failed")
+    || !counts
+    || !hasStrictTaskControlKeys(counts, finderExecutionReportCountKeys, [...finderExecutionReportCountKeys])
+    || !omitted
+    || !hasStrictTaskControlKeys(omitted, finderExecutionReportOmittedKeys, [...finderExecutionReportOmittedKeys])
+    || !Object.values(counts).every(isTaskControlBoundedCount)
+    || !Object.values(omitted).every(isTaskControlBoundedCount)
+    || !Array.isArray(report.completedItems)
+    || report.completedItems.length > 8
+    || !report.completedItems.every((item) => isFinderExecutionReportItemPayload(item, false))
+    || !Array.isArray(report.failedItems)
+    || report.failedItems.length > 8
+    || !report.failedItems.every((item) => isFinderExecutionReportItemPayload(item, true))
+  ) {
+    return false;
+  }
+  const planned = counts.planned as number;
+  const completed = counts.completed as number;
+  const failed = counts.failed as number;
+  const skipped = counts.skipped as number;
+  const notRun = counts.notRun as number;
+  const operationIds = [
+    ...report.completedItems.map((item) => (item as { operationId: string }).operationId),
+    ...report.failedItems.map((item) => (item as { operationId: string }).operationId)
+  ];
+  return planned === completed + failed + skipped + notRun
+    && completed === report.completedItems.length + (omitted.completed as number)
+    && failed === report.failedItems.length + (omitted.failed as number)
+    && new Set(operationIds).size === operationIds.length
+    && (
+      (report.outcome === "completed" && failed === 0 && notRun === 0)
+      || (report.outcome === "partial" && completed > 0 && failed + notRun > 0)
+      || (report.outcome === "failed" && completed === 0 && failed + notRun > 0)
+    );
+}
+
+function isFinderExecutionReportItemPayload(value: unknown, failed: boolean): boolean {
+  const item = readTaskControlRecord(value);
+  if (!item || !hasStrictTaskControlKeys(
+    item,
+    failed ? finderExecutionReportFailedItemKeys : finderExecutionReportItemKeys,
+    failed
+      ? ["operationId", "kind", "destinationRelativePath", "failureCode"]
+      : ["operationId", "kind", "destinationRelativePath"]
+  )) {
+    return false;
+  }
+  const failureCode = item.failureCode;
+  return isTaskControlIdentifier(item.operationId)
+    && (item.kind === "create_folder" || item.kind === "move_file")
+    && (item.sourceRelativePath === undefined || isFinderExecutionRelativePath(item.sourceRelativePath))
+    && isFinderExecutionRelativePath(item.destinationRelativePath)
+    && (item.kind === "move_file" ? item.sourceRelativePath !== undefined : item.sourceRelativePath === undefined)
+    && (!failed || (
+      failureCode === "collision"
+      || failureCode === "source_missing"
+      || failureCode === "destination_unavailable"
+      || failureCode === "permission_denied"
+      || failureCode === "target_changed"
+      || failureCode === "verification_failed"
+      || failureCode === "cleanup_incomplete"
+      || failureCode === "cancelled"
+      || failureCode === "unexpected"
+    ));
+}
+
+function isFinderExecutionRelativePath(value: unknown): value is string {
+  return typeof value === "string"
+    && value.length > 0
+    && value.length <= 512
+    && !value.startsWith("/")
+    && !value.includes("\\")
+    && !/[\u0000-\u001f\u007f]/u.test(value)
+    && value.split("/").every((segment) => segment.length > 0 && segment !== "." && segment !== "..");
+}
+
+function isTaskControlTextList(value: unknown): boolean {
+  return Array.isArray(value)
+    && value.length <= 2_000
+    && value.every((entry) => isTaskControlText(entry, 2_000));
+}
+
+function isTaskControlBoundedCount(value: unknown): boolean {
+  return Number.isSafeInteger(value)
+    && (value as number) >= 0
+    && (value as number) <= 2_000;
+}
+
+function isComputerUsePlanPreview(value: unknown): boolean {
+  const plan = readTaskControlRecord(value);
+  if (!plan || !hasStrictTaskControlKeys(
+    plan,
+    taskControlPlanKeys,
+    [...taskControlPlanKeys]
+  )) {
+    return false;
+  }
+
+  const risk = readTaskControlRecord(plan.risk);
+  if (!risk || !hasStrictTaskControlKeys(
+    risk,
+    taskControlRiskKeys,
+    [...taskControlRiskKeys]
+  )) {
+    return false;
+  }
+
+  return isTaskControlIdentifier(plan.planId)
+    && typeof plan.route === "string"
+    && taskControlRoutes.has(plan.route)
+    && isTaskControlText(plan.appName, 160)
+    && isTaskControlText(plan.target, 2_000)
+    && typeof risk.level === "string"
+    && taskControlRiskLevels.has(risk.level)
+    && isTaskControlText(risk.reason, 2_000)
+    && typeof risk.requiresApproval === "boolean"
+    && typeof plan.approvalRequired === "boolean"
+    && isTaskControlText(plan.expectedVerification, 2_000)
+    && typeof plan.mutating === "boolean"
+    && (
+      risk.level !== "blocked"
+      || (plan.approvalRequired === false && plan.mutating === false)
+    );
+}
+
+function isTaskControlStatus(value: string): boolean {
+  return value === "waiting"
+    || value === "approval_required"
+    || value === "executing"
+    || value === "verifying"
+    || taskControlOutcomes.has(value);
+}
+
+function isTaskControlRecoveryActionList(value: unknown): value is string[] {
+  if (!Array.isArray(value) || value.length > taskControlRecoveryActions.size) {
+    return false;
+  }
+
+  const unique = new Set(value);
+  return unique.size === value.length
+    && value.every((action) => typeof action === "string" && taskControlRecoveryActions.has(action));
+}
+
+function isTaskControlFailureStage(value: unknown): value is TaskControlRecoveryDescriptor["failureStage"] {
+  return typeof value === "string" && taskControlFailureStages.has(value);
+}
+
+function isTaskControlRecoveryDescriptor(
+  value: unknown
+): value is TaskControlRecoveryDescriptor {
+  const descriptor = readTaskControlRecord(value);
+  if (!descriptor || !hasStrictTaskControlKeys(
+    descriptor,
+    taskControlRecoveryDescriptorKeys,
+    [...taskControlRecoveryDescriptorKeys]
+  )) {
+    return false;
+  }
+  return isTaskControlIdentifier(descriptor.recoveryId)
+    && typeof descriptor.action === "string"
+    && taskControlRecoveryActions.has(descriptor.action)
+    && typeof descriptor.mode === "string"
+    && taskControlRecoveryModes.has(descriptor.mode)
+    && isTaskControlRecoveryModeForAction(descriptor.mode, descriptor.action)
+    && isTaskControlIdentifier(descriptor.executionId)
+    && isTaskControlIdentifier(descriptor.planId)
+    && typeof descriptor.route === "string"
+    && taskControlRoutes.has(descriptor.route)
+    && typeof descriptor.outcome === "string"
+    && descriptor.outcome !== "completed"
+    && taskControlOutcomes.has(descriptor.outcome)
+    && isTaskControlFailureStage(descriptor.failureStage);
+}
+
+function isTaskControlRecoveryDescriptorList(
+  value: unknown
+): value is TaskControlRecoveryDescriptor[] {
+  if (!Array.isArray(value) || value.length > taskControlRecoveryActions.size) return false;
+  const ids = new Set<string>();
+  const actions = new Set<string>();
+  for (const descriptor of value) {
+    if (
+      !isTaskControlRecoveryDescriptor(descriptor)
+      || ids.has(descriptor.recoveryId)
+      || actions.has(descriptor.action)
+    ) {
+      return false;
+    }
+    ids.add(descriptor.recoveryId);
+    actions.add(descriptor.action);
+  }
+  return true;
+}
+
+function isTaskControlRecoveryModeForAction(mode: string, action: string): boolean {
+  if (action === "open_readiness") return mode === "navigation";
+  if (action === "revise_plan") return mode === "draft_only";
+  return mode === "prepare_only";
+}
+
+function isTaskControlExecutionPlanId(
+  executionPlanId: string,
+  plan: Record<string, unknown>
+): boolean {
+  return executionPlanId === plan.planId
+    || (
+      plan.route === "finder"
+      && typeof plan.planId === "string"
+      && executionPlanId.startsWith(`${plan.planId}:`)
+    );
+}
+
+function isTaskControlRecoveryActionAllowed(
+  action: string,
+  failureStage: string,
+  outcome: string,
+  sideEffectState: string
+): boolean {
+  if (outcome === "user_denied") {
+    return failureStage === "approval" && action === "revise_plan";
+  }
+  if (outcome === "cancelled") return action === "revise_plan";
+  if (outcome === "app_policy_denied" || outcome === "blocked") {
+    return failureStage === "preflight"
+      && (action === "revise_plan" || action === "open_readiness");
+  }
+  if (outcome === "confirmation_required") {
+    return failureStage === "verification"
+      && (
+        action === "retry_observation"
+        || action === "retry_verification"
+        || action === "revise_plan"
+      );
+  }
+  if (outcome !== "failed") return false;
+  if (failureStage === "preflight") {
+    return action === "revise_plan" || action === "open_readiness";
+  }
+  if (failureStage === "approval") return action === "revise_plan";
+  if (failureStage === "observation") {
+    return action === "retry_observation"
+      || action === "revise_plan"
+      || action === "open_readiness";
+  }
+  if (failureStage === "execution") {
+    return action === "revise_plan"
+      || (sideEffectState !== "none" && action === "retry_verification");
+  }
+  return failureStage === "verification"
+    && (
+      action === "retry_observation"
+      || action === "retry_verification"
+      || action === "revise_plan"
+    );
+}
+
+function isTaskControlIdentifier(value: unknown): value is string {
+  return typeof value === "string"
+    && value.length > 0
+    && value.length <= 160
+    && /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(value);
+}
+
+function requireTaskApprovalDecisionInput(value: unknown): TaskApprovalDecisionInput {
+  const input = readTaskControlRecord(value);
+  if (!input || !hasStrictTaskControlKeys(
+    input,
+    taskApprovalDecisionKeys,
+    [...taskApprovalDecisionKeys]
+  ) || !isTaskControlIdentifier(input.executionId) || !isTaskControlIdentifier(input.planId)) {
+    throw new Error("Task approval decision must be bound to a valid execution and plan.");
+  }
+
+  return {
+    executionId: input.executionId,
+    planId: input.planId
+  };
+}
+
+function requireFinderCollisionPolicySelectionInput(
+  value: unknown
+): FinderCollisionPolicySelectionInput {
+  const input = readTaskControlRecord(value);
+  if (!input || !hasStrictTaskControlKeys(
+    input,
+    finderCollisionPolicySelectionKeys,
+    [...finderCollisionPolicySelectionKeys]
+  ) || !isTaskControlIdentifier(input.executionId) || !isTaskControlIdentifier(input.planId)) {
+    throw new Error("Finder collision policy must be bound to a valid execution and plan.");
+  }
+  const policy = input.policy;
+  if (policy !== "skip" && policy !== "rename" && policy !== "replace") {
+    throw new Error("Finder collision policy must be skip, rename, or replace.");
+  }
+  return {
+    executionId: input.executionId,
+    planId: input.planId,
+    policy
+  };
+}
+
+function requireTaskControlRecoveryRequest(value: unknown): TaskControlRecoveryRequest {
+  const request = readTaskControlRecord(value);
+  if (!request || !hasStrictTaskControlKeys(
+    request,
+    taskControlRecoveryRequestKeys,
+    [...taskControlRecoveryRequestKeys]
+  )) {
+    throw new Error("Task recovery request must include an exact bounded binding.");
+  }
+  const recoveryId = request.recoveryId;
+  const action = request.action;
+  const executionId = request.executionId;
+  const planId = request.planId;
+  const route = request.route;
+  const outcome = request.outcome;
+  const failureStage = request.failureStage;
+  if (
+    !isTaskControlIdentifier(recoveryId)
+    || typeof action !== "string"
+    || !taskControlRecoveryActions.has(action)
+    || !isTaskControlIdentifier(executionId)
+    || !isTaskControlIdentifier(planId)
+    || typeof route !== "string"
+    || !taskControlRoutes.has(route)
+    || typeof outcome !== "string"
+    || outcome === "completed"
+    || !taskControlOutcomes.has(outcome)
+    || !isTaskControlFailureStage(failureStage)
+  ) {
+    throw new Error("Task recovery request must match a known execution-bound descriptor.");
+  }
+
+  return {
+    recoveryId: recoveryId as TaskControlRecoveryRequest["recoveryId"],
+    action: action as TaskControlRecoveryRequest["action"],
+    executionId: executionId as TaskControlRecoveryRequest["executionId"],
+    planId: planId as TaskControlRecoveryRequest["planId"],
+    route: route as TaskControlRecoveryRequest["route"],
+    outcome: outcome as TaskControlRecoveryRequest["outcome"],
+    failureStage
+  };
+}
+
+function isTaskControlRecoveryPreparationResult(
+  value: unknown
+): value is TaskControlRecoveryPreparationResult {
+  const result = readTaskControlRecord(value);
+  if (!result || !hasStrictTaskControlKeys(
+    result,
+    taskControlRecoveryResultKeys,
+    ["state", "code", "message"]
+  ) || !isTaskControlText(result.message, 2_000)) {
+    return false;
+  }
+
+  if (result.state === "prepared") {
+    if (
+      result.code !== "recovery-prepared"
+      || !isTaskControlRecoveryDescriptor(result.descriptor)
+    ) {
+      return false;
+    }
+    return result.descriptor.mode === "draft_only"
+      ? isTaskControlText(result.draft, 2_000)
+      : result.draft === undefined;
+  }
+
+  return result.state === "rejected"
+    && typeof result.code === "string"
+    && result.code !== "recovery-prepared"
+    && taskControlRecoveryResultCodes.has(result.code)
+    && result.descriptor === undefined
+    && result.draft === undefined;
+}
+
+function isTaskControlRecoveryDispatchResult(
+  value: unknown
+): value is TaskControlRecoveryDispatchResult {
+  const result = readTaskControlRecord(value);
+  if (!result || !hasStrictTaskControlKeys(
+    result,
+    taskControlRecoveryDispatchResultKeys,
+    ["state", "code", "message"]
+  ) || !isTaskControlText(result.message, 2_000)) {
+    return false;
+  }
+
+  if (result.state === "dispatched") {
+    return result.code === "recovery-dispatched"
+      && isTaskControlRecoveryDescriptor(result.descriptor)
+      && result.descriptor.mode === "prepare_only"
+      && isTaskControlIdentifier(result.recoveryExecutionId);
+  }
+
+  return result.state === "rejected"
+    && typeof result.code === "string"
+    && result.code !== "recovery-dispatched"
+    && taskControlRecoveryDispatchResultCodes.has(result.code)
+    && result.descriptor === undefined
+    && result.recoveryExecutionId === undefined;
+}
+
+function taskControlRecoveryRequestMatchesDescriptor(
+  request: TaskControlRecoveryRequest,
+  descriptor: TaskControlRecoveryDescriptor
+): boolean {
+  return request.recoveryId === descriptor.recoveryId
+    && request.action === descriptor.action
+    && request.executionId === descriptor.executionId
+    && request.planId === descriptor.planId
+    && request.route === descriptor.route
+    && request.outcome === descriptor.outcome
+    && request.failureStage === descriptor.failureStage;
+}
+
+function cloneTaskControlRecoveryPreparationResult(
+  result: TaskControlRecoveryPreparationResult
+): TaskControlRecoveryPreparationResult {
+  return result.state === "prepared"
+    ? {
+        ...result,
+        descriptor: { ...result.descriptor }
+      }
+    : { ...result };
+}
+
+function cloneTaskControlRecoveryDispatchResult(
+  result: TaskControlRecoveryDispatchResult
+): TaskControlRecoveryDispatchResult {
+  return result.state === "dispatched"
+    ? {
+        ...result,
+        descriptor: { ...result.descriptor }
+      }
+    : { ...result };
+}
+
+function isTaskControlText(value: unknown, maxLength: number): value is string {
+  return typeof value === "string"
+    && value.trim().length > 0
+    && value.length <= maxLength
+    && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(value);
+}
+
+function readTaskControlRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+function hasStrictTaskControlKeys(
+  value: Record<string, unknown>,
+  allowed: ReadonlySet<string>,
+  required: readonly string[]
+): boolean {
+  const keys = Object.keys(value);
+  return keys.every((key) => allowed.has(key))
+    && required.every((key) => Object.hasOwn(value, key));
+}
+
+function cloneTaskControlSnapshot(snapshot: TaskControlSnapshot): TaskControlSnapshot {
+  return {
+    ...snapshot,
+    plan: {
+      ...snapshot.plan,
+      risk: { ...snapshot.plan.risk }
+    },
+    recoveryActions: [...snapshot.recoveryActions],
+    ...(snapshot.recoveryDescriptors ? {
+      recoveryDescriptors: snapshot.recoveryDescriptors.map((descriptor) => ({ ...descriptor }))
+    } : {}),
+    ...(snapshot.approval ? { approval: cloneTaskControlApproval(snapshot.approval) } : {})
+  };
+}
+
+function cloneTaskControlApproval(
+  approval: NonNullable<TaskControlSnapshot["approval"]>
+): NonNullable<TaskControlSnapshot["approval"]> {
+  return {
+    ...approval,
+    ...(approval.finderPlanPreview ? {
+      finderPlanPreview: {
+        ...approval.finderPlanPreview,
+        createFolders: [...approval.finderPlanPreview.createFolders],
+        moveFiles: approval.finderPlanPreview.moveFiles.map((move) => ({ ...move })),
+        ...(approval.finderPlanPreview.copyFiles ? {
+          copyFiles: approval.finderPlanPreview.copyFiles.map((copy) => ({ ...copy }))
+        } : {}),
+        ...(approval.finderPlanPreview.collisions ? {
+          collisions: approval.finderPlanPreview.collisions.map((collision) => ({ ...collision }))
+        } : {})
+      }
+    } : {}),
+    ...(approval.chromeSubmitBinding ? {
+      chromeSubmitBinding: {
+        ...approval.chromeSubmitBinding,
+        fieldSelectors: [...approval.chromeSubmitBinding.fieldSelectors]
+      }
+    } : {})
+  };
+}
+
+function cloneTaskEventTaskControl(event: TaskEvent): TaskEvent {
+  return {
+    ...event,
+    ...(event.taskControl ? { taskControl: cloneTaskControlSnapshot(event.taskControl) } : {}),
+    ...(event.finderExecutionReport ? {
+      finderExecutionReport: cloneFinderExecutionReportPayload(event.finderExecutionReport)
+    } : {})
+  };
+}
+
+function cloneTurnReplayTaskControls(replay: TurnReplay): TurnReplay {
+  return {
+    ...replay,
+    transcript: {
+      ...replay.transcript,
+      actions: replay.transcript.actions.map((action) => ({
+        ...action,
+        ...(action.finderExecutionReport ? {
+          finderExecutionReport: cloneFinderExecutionReportPayload(action.finderExecutionReport)
+        } : {})
+      }))
+    },
+    timeline: replay.timeline.map((event) => ({
+      ...event,
+      ...(event.taskControl ? { taskControl: cloneTaskControlSnapshot(event.taskControl) } : {}),
+      ...(event.finderExecutionReport ? {
+        finderExecutionReport: cloneFinderExecutionReportPayload(event.finderExecutionReport)
+      } : {})
+    }))
+  };
+}
+
+function cloneFinderExecutionReportPayload(report: FinderExecutionReport): FinderExecutionReport {
+  return {
+    ...report,
+    counts: { ...report.counts },
+    completedItems: report.completedItems.map((item) => ({ ...item })),
+    failedItems: report.failedItems.map((item) => ({ ...item })),
+    omittedItems: { ...report.omittedItems }
+  };
 }
 
 function isTaskStatus(value: unknown): value is TaskStatus {
@@ -1290,6 +3211,7 @@ function isPermissionSettingsTarget(value: unknown): value is PermissionSettings
   return (
     value === "screen-recording"
     || value === "accessibility"
+    || value === "automation-finder"
   );
 }
 
@@ -1384,7 +3306,17 @@ function isAutomationMonitorRuntime(value: unknown): value is AutomationMonitorR
     && typeof monitor.enabled === "boolean"
     && typeof monitor.intervalMs === "number"
     && Number.isFinite(monitor.intervalMs)
+    && typeof monitor.timeoutMs === "number"
+    && Number.isFinite(monitor.timeoutMs)
+    && (monitor.maxAttempts === undefined || (
+      typeof monitor.maxAttempts === "number" && Number.isFinite(monitor.maxAttempts)
+    ))
+    && (monitor.retryBackoffMs === undefined || (
+      typeof monitor.retryBackoffMs === "number" && Number.isFinite(monitor.retryBackoffMs)
+    ))
+    && (monitor.localStateTrigger === undefined || monitor.localStateTrigger === "app-resume")
     && typeof monitor.sessionName === "string"
+    && isAutomationMonitorDefinitionPreview(monitor.preview)
     && isAutomationMonitorStatus(monitor.status)
     && typeof monitor.checkCount === "number"
     && Number.isFinite(monitor.checkCount)
@@ -1433,7 +3365,115 @@ function isAutomationMonitorRuntime(value: unknown): value is AutomationMonitorR
       monitor.mutatesSession === undefined
       || monitor.mutatesSession === false
     )
+    && (
+      monitor.activeRunId === undefined
+      || (
+        typeof monitor.activeRunId === "string"
+        && Array.isArray(monitor.runs)
+        && monitor.runs.some((run) => (
+          run.id === monitor.activeRunId
+          && run.status === "running"
+        ))
+      )
+    )
+    && (
+      monitor.runs === undefined
+      || (
+        Array.isArray(monitor.runs)
+        && monitor.runs.length <= 20
+        && monitor.runs.every(isAutomationMonitorRun)
+      )
+    )
   );
+}
+
+function isAutomationMonitorRun(value: unknown): value is AutomationMonitorRun {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const run = value as Partial<AutomationMonitorRun>;
+  return typeof run.id === "string"
+    && typeof run.monitorId === "string"
+    && (run.trigger === "manual" || run.trigger === "scheduled")
+    && isAutomationMonitorRunStatus(run.status)
+    && typeof run.startedAt === "string"
+    && (run.completedAt === undefined || typeof run.completedAt === "string")
+    && isAutomationMonitorRunStep(run.currentStep)
+    && (run.latestVerification === undefined || typeof run.latestVerification === "string")
+    && typeof run.nextAction === "string"
+    && Array.isArray(run.timeline)
+    && run.timeline.length <= 20
+    && run.timeline.every(isAutomationMonitorRunEvent);
+}
+
+function isAutomationMonitorRunEvent(value: unknown): value is AutomationMonitorRunEvent {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const event = value as Partial<AutomationMonitorRunEvent>;
+  return typeof event.id === "string"
+    && typeof event.at === "string"
+    && isAutomationMonitorRunStatus(event.status)
+    && isAutomationMonitorRunStep(event.step)
+    && typeof event.detail === "string";
+}
+
+function isAutomationMonitorRunStatus(value: unknown): value is AutomationMonitorRunStatus {
+  return value === "queued"
+    || value === "running"
+    || value === "waiting"
+    || value === "attention"
+    || value === "completed"
+    || value === "failed"
+    || value === "cancelled"
+    || value === "expired";
+}
+
+function isAutomationMonitorRunStep(value: unknown): value is AutomationMonitorRunStep {
+  return value === "observe_session"
+    || value === "evaluate_observation"
+    || value === "complete";
+}
+
+function isAutomationMonitorDefinitionPreview(
+  value: unknown
+): value is AutomationMonitorRuntime["preview"] {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const preview = value as Partial<AutomationMonitorRuntime["preview"]>;
+  return preview.adapter === "tmux-supervision"
+    && Array.isArray(preview.triggerModes)
+    && preview.triggerModes[0] === "manual"
+    && preview.triggerModes[1] === "scheduled"
+    && (
+      (preview.triggerModes.length === 2 && preview.localStateTrigger === undefined)
+      || (
+        preview.triggerModes.length === 3
+        && preview.triggerModes[2] === "local-state"
+        && preview.localStateTrigger === "app-resume"
+      )
+    )
+    && Boolean(preview.target)
+    && preview.target?.kind === "tmux-session"
+    && typeof preview.target.sessionName === "string"
+    && Array.isArray(preview.requiredPermissions)
+    && preview.requiredPermissions.length === 0
+    && preview.readWriteBehavior === "read-only"
+    && preview.approvalMode === "not-required"
+    && typeof preview.timeoutMs === "number"
+    && Number.isFinite(preview.timeoutMs)
+    && (preview.maxAttempts === undefined || (
+      typeof preview.maxAttempts === "number" && Number.isFinite(preview.maxAttempts)
+    ))
+    && (preview.retryBackoffMs === undefined || (
+      typeof preview.retryBackoffMs === "number" && Number.isFinite(preview.retryBackoffMs)
+    ))
+    && typeof preview.verification === "string"
+    && preview.mutatesSession === false;
 }
 
 function isAutomationMonitorStatus(value: unknown): value is AutomationMonitorStatus {
@@ -1457,71 +3497,34 @@ function isAutomationMonitorLastResult(value: unknown): value is AutomationMonit
   );
 }
 
-function isPetSkinManifest(value: unknown): value is PetSkinManifest {
-  if (!value || typeof value !== "object") {
-    return false;
+function readPetAttentionRequest(value: unknown): PetAttentionRequest | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
   }
 
-  const manifest = value as Partial<PetSkinManifest>;
-  const states = manifest.states;
-  const rendering = manifest.rendering;
-  const layout = manifest.layout;
-  return (
-    typeof manifest.displayName === "string"
-    && typeof manifest.slug === "string"
-    && typeof manifest.asset === "string"
-    && isPositiveInteger(manifest.frameWidth)
-    && isPositiveInteger(manifest.frameHeight)
-    && isPositiveInteger(manifest.columns)
-    && isPositiveInteger(manifest.rows)
-    && (
-      rendering === undefined
-      || (
-        typeof rendering === "object"
-        && rendering !== null
-        && (rendering.mode === "sprite-atlas" || rendering.mode === "animated-raster")
-        && (rendering.ambientMotion === undefined || typeof rendering.ambientMotion === "boolean")
-        && (rendering.failureShake === undefined || typeof rendering.failureShake === "boolean")
-      )
+  const candidate = value as Record<string, unknown>;
+  const keys = Object.keys(candidate);
+  const kind = candidate.kind;
+  const executionId = typeof candidate.executionId === "string"
+    ? candidate.executionId.trim()
+    : "";
+  if (
+    keys.length !== 2
+    || !keys.includes("kind")
+    || !keys.includes("executionId")
+    || (
+      kind !== "approval"
+      && kind !== "completed"
+      && kind !== "failure"
+      && kind !== "long-running"
     )
-    && (
-      layout === undefined
-      || (
-        typeof layout === "object"
-        && layout !== null
-        && isPositiveInteger(layout.hitboxWidth)
-        && isPositiveInteger(layout.hitboxHeight)
-        && (layout.visualScale === undefined || isPositiveNumber(layout.visualScale))
-      )
-    )
-    && Boolean(states)
-    && typeof states === "object"
-    && [
-      "idle",
-      "running-right",
-      "running-left",
-      "waving",
-      "jumping",
-      "failed",
-      "waiting",
-      "running",
-      "review"
-    ].every((state) => isPetAnimationState((states as Record<string, unknown>)[state]))
-  );
-}
-
-function isPetAnimationState(value: unknown): value is PetAnimationState {
-  if (!value || typeof value !== "object") {
-    return false;
+    || !executionId
+    || executionId.length > 160
+  ) {
+    return null;
   }
 
-  const state = value as Partial<PetAnimationState>;
-  return (
-    Number.isInteger(state.row)
-    && Number(state.row) >= 0
-    && isPositiveInteger(state.frames)
-    && isPositiveInteger(state.frameMs)
-  );
+  return { kind, executionId };
 }
 
 function createUnknownPermissionSummary(): PermissionSummary {
@@ -1569,7 +3572,7 @@ function createDefaultAppPolicySettings(): AppPolicySettings {
 
 function createDefaultPlannerProviderSettings(): PlannerProviderSettings {
   return {
-    mode: "local-deterministic",
+    mode: "codex-vision",
     externalProviderLabel: "External CUA",
     externalEndpoint: undefined,
     externalApiKeyConfigured: false
@@ -1642,6 +3645,36 @@ function createDefaultAssistantAgentSettingsResponse(): AssistantAgentSettingsRe
         readiness: "unavailable"
       }
     ]
+  };
+}
+
+function createUnknownFirstRunReadinessSnapshot(): FirstRunReadinessSnapshot {
+  return {
+    schemaVersion: 1,
+    chatReady: false,
+    computerUseReady: false,
+    readyWorkflows: [],
+    resumeStepId: "background-agent",
+    steps: [
+      createUnknownFirstRunReadinessStep("background-agent", "required-for-chat"),
+      createUnknownFirstRunReadinessStep("screen-recording", "computer-use"),
+      createUnknownFirstRunReadinessStep("accessibility", "computer-use"),
+      createUnknownFirstRunReadinessStep("finder-automation", "optional"),
+      createUnknownFirstRunReadinessStep("browser-context", "optional")
+    ]
+  };
+}
+
+function createUnknownFirstRunReadinessStep(
+  id: FirstRunReadinessStepId,
+  requirement: FirstRunReadinessRequirement
+): FirstRunReadinessStep {
+  return {
+    id,
+    requirement,
+    state: "unknown",
+    reason: "Readiness status could not be read.",
+    nextAction: "Refresh first-run readiness."
   };
 }
 

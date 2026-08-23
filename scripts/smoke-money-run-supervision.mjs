@@ -422,7 +422,7 @@ async function runMoneyRunProductSmoke(options) {
         const gateStatus = await waitForApprovalOrTerminalTaskEvent(cdp, options.timeoutMs);
         if (gateStatus === "approval_required") {
           await cdp.send("Runtime.evaluate", {
-            expression: "window.skfiy.approveTask()",
+            expression: "window.skfiy.getTaskControl().then((task) => { if (!task?.approval) throw new Error('tmux smoke approval is not plan-bound.'); return window.skfiy.approveTask({ executionId: task.executionId, planId: task.approval.planId }); })",
             awaitPromise: true,
             returnByValue: true
           });

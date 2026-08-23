@@ -33,9 +33,11 @@
     "dev:electron": "SKFIY_DEV_SERVER_URL=${SKFIY_DEV_SERVER_URL:-http://127.0.0.1:5173} electron .",
     "start": "electron .",
     "clean": "rm -rf dist",
+    "generate:contracts": "node scripts/generate-preload-contract.mjs",
     "test": "vitest",
-    "typecheck": "tsc --noEmit",
-    "build": "npm run clean && vite build && tsc -p tsconfig.electron.json && npm run build:helper && npm run package:mac",
+    "typecheck": "npm run generate:contracts && tsc --noEmit",
+    "build": "npm run generate:contracts && npm run clean && vite build && tsc -p tsconfig.electron.json && npm run build:preload && npm run build:helper && npm run package:mac",
+    "build:preload": "esbuild src/main/preload.cts --bundle --platform=node --format=cjs --external:electron --outfile=dist/main/preload.cjs",
     "build:helper": "bash scripts/build-helper.sh",
     "package:mac": "node scripts/package-macos-app.mjs",
     "alpha:artifact": "node scripts/create-alpha-artifact.mjs",
@@ -54,7 +56,6 @@
     "smoke:desktop-session": "node scripts/smoke-desktop-session.mjs",
     "smoke:automation-monitor": "node scripts/smoke-automation-monitor-product.mjs",
     "smoke:money-run": "node scripts/smoke-money-run-supervision.mjs",
-    "smoke:v2": "node scripts/smoke-v2-product.mjs",
     "smoke:v2": "node scripts/smoke-v2-product.mjs"
   },
   "dependencies": {

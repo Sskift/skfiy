@@ -1,24 +1,46 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-export const UI_PRODUCT_PATH = "LaunchServices -> renderer DOM -> React permission onboarding";
+export const UI_PRODUCT_PATH = "LaunchServices -> renderer DOM -> React first-run readiness";
 export const STRICT_APPROVAL_ENV = "SKFIY_BYPASS_APPROVAL=strict";
 export const HIDDEN_WINDOW_ENV = "SKFIY_SMOKE_WINDOW_MODE=hidden";
+export const SMOKE_ASSISTANT_COMPUTER_USE_ENV = "SKFIY_SMOKE_ASSISTANT_COMPUTER_USE=1";
 export const SMOKE_ASSISTANT_PROMPT_ENV = "SKFIY_SMOKE_ASSISTANT_PROMPT";
 export const SMOKE_ASSISTANT_REPLY_ENV = "SKFIY_SMOKE_ASSISTANT_REPLY";
+export const SMOKE_ASSISTANT_RETRY_PROMPT_ENV = "SKFIY_SMOKE_ASSISTANT_RETRY_PROMPT";
+export const SMOKE_ASSISTANT_RETRY_REPLY_ENV = "SKFIY_SMOKE_ASSISTANT_RETRY_REPLY";
+export const SMOKE_APP_SUPPORT_DIR_ENV = "SKFIY_SMOKE_APP_SUPPORT_DIR";
+export const SMOKE_PET_SKIN_SOURCE_ENV = "SKFIY_SMOKE_PET_SKIN_SOURCE";
+export const SMOKE_HOME_ENV = "HOME";
 export const DEFAULT_SMOKE_ASSISTANT_PROMPT = "你好 skfiy，请用一句话回复。";
 export const DEFAULT_SMOKE_ASSISTANT_REPLY = "你好，我是 skfiy。";
-export const REQUIRED_COMPUTER_USE_PERMISSION_KEYS = ["screenRecording", "accessibility"];
-export const REQUIRED_PERMISSION_KEYS = [
-  "screenRecording",
-  "accessibility"
+export const DEFAULT_SMOKE_ASSISTANT_RETRY_PROMPT = "请重试这次 Background Agent 回复。";
+export const DEFAULT_SMOKE_ASSISTANT_RETRY_REPLY = "Background Agent 安全重试已恢复。";
+export const REQUIRED_FIRST_RUN_STEPS = [
+  { id: "background-agent", requirement: "required-for-chat" },
+  { id: "screen-recording", requirement: "computer-use" },
+  { id: "accessibility", requirement: "computer-use" },
+  { id: "finder-automation", requirement: "optional" },
+  { id: "browser-context", requirement: "optional" }
 ];
-export const REQUIRED_PERMISSION_LABELS = ["屏幕录制", "辅助功能"];
-export const REQUIRED_PERMISSION_SETTING_TARGETS = [
-  { label: "屏幕录制", target: "screen-recording", buttonLabel: "打开屏幕录制设置" },
-  { label: "辅助功能", target: "accessibility", buttonLabel: "打开辅助功能设置" }
-];
+export const FIRST_RUN_READINESS_STATES = ["ready", "action-required", "blocked", "unknown"];
+const FIRST_RUN_STATE_TEXT = {
+  ready: "已就绪",
+  "action-required": "需操作",
+  blocked: "受阻",
+  unknown: "未知"
+};
+const FIRST_RUN_ACTION_LABELS = {
+  "background-agent": "安全测试 Background Agent",
+  "screen-recording": "打开屏幕录制设置",
+  accessibility: "打开辅助功能设置",
+  "finder-automation": "只读测试 Finder Automation",
+  "browser-context": "刷新 Browser Context"
+};
+const FIRST_RUN_REFRESH_ACTION_LABEL = "刷新首次运行就绪状态";
+const FINDER_AUTOMATION_SETTINGS_ACTION_LABEL = "打开 Finder Automation 设置";
 const REQUIRED_VISIBLE_PET_EDGE_CHECKS = ["top", "bottom", "left", "right"];
+const DEFAULT_PET_SKIN_ID = "skfiy-black-cat";
 
 export function createDefaultUiSmokeOptions(rootDir) {
   return {
@@ -28,9 +50,14 @@ export function createDefaultUiSmokeOptions(rootDir) {
     timeoutMs: 10_000,
     settleMs: 1_200,
     productPath: UI_PRODUCT_PATH,
-    requiredPermissionLabels: [...REQUIRED_PERMISSION_LABELS],
+    requiredFirstRunSteps: REQUIRED_FIRST_RUN_STEPS.map((step) => ({ ...step })),
     smokeAssistantPrompt: DEFAULT_SMOKE_ASSISTANT_PROMPT,
     smokeAssistantReply: DEFAULT_SMOKE_ASSISTANT_REPLY,
+    smokeAssistantRetryPrompt: DEFAULT_SMOKE_ASSISTANT_RETRY_PROMPT,
+    smokeAssistantRetryReply: DEFAULT_SMOKE_ASSISTANT_RETRY_REPLY,
+    smokeAppSupportDir: undefined,
+    smokeHomeDir: undefined,
+    smokePetSkinSourcePath: undefined,
     launchMode: "hidden",
     stealsFocus: false,
     requirePassed: false,
@@ -104,8 +131,20 @@ export function classifyUiSmokeEvidence(evidence) {
     return "failed";
   }
 
+  if (!hasPetKeyboardEvidence(evidence.petKeyboard)) {
+    return "missing-pet-keyboard";
+  }
+
   if (!hasPetDragEvidence(evidence.petDrag)) {
     return "missing-pet-drag";
+  }
+
+  if (!hasPetSkinExperienceEvidence(evidence.petSkinExperience)) {
+    return "missing-pet-skin-experience";
+  }
+
+  if (!hasBrowserContextSourceEvidence(evidence.browserContextSource)) {
+    return "missing-browser-context-source";
   }
 
   if (hasBlockedDesktopSessionEvidence(evidence.desktopSessionDiagnostics)) {
@@ -120,27 +159,25 @@ export function classifyUiSmokeEvidence(evidence) {
     return "missing-assistant-conversation";
   }
 
-  if (!evidence.onboardingVisible) {
-    return hasAllRequiredPermissionsGranted(evidence.permissions) ? "no-onboarding" : "missing-onboarding";
+  if (evidence.isolatedAppSupport !== true || evidence.isolatedHome !== true) {
+    return "unsafe-conversation-smoke-storage";
   }
 
-  const rowLabels = new Set(
-    Array.isArray(evidence.permissionRows)
-      ? evidence.permissionRows.map((row) => row?.label).filter(Boolean)
-      : []
-  );
-  const requiredLabels = Array.isArray(evidence.requiredPermissionLabels)
-    ? evidence.requiredPermissionLabels
-    : REQUIRED_PERMISSION_LABELS;
-  const missingLabels = requiredLabels.filter((label) => !rowLabels.has(label));
-
-  if (missingLabels.length > 0) {
-    return "missing-permission-rows";
+  if (!hasConversationContinuityEvidence(evidence.conversationContinuity)) {
+    return "missing-conversation-continuity";
   }
 
-  return hasRequiredPermissionSettingTargets(evidence.permissionSettingTargets)
+  if (!evidence.firstRunReadinessVisible || !evidence.settingsOpenedViaContextMenu) {
+    return "missing-first-run-readiness";
+  }
+
+  if (!hasCanonicalFirstRunReadinessSteps(evidence.firstRunSteps, evidence.firstRunSummary)) {
+    return "missing-first-run-steps";
+  }
+
+  return hasRelevantFirstRunActions(evidence.firstRunSteps, evidence.firstRunActions)
     ? "passed"
-    : "missing-permission-settings";
+    : "missing-first-run-actions";
 }
 
 export async function writeUiSmokeEvidence(outputPath, evidence, io = fs) {
@@ -157,14 +194,29 @@ export function formatUiLaunchCommand(options) {
   const smokeAssistantEnv = options.smokeAssistantReply
     ? ` --env ${SMOKE_ASSISTANT_REPLY_ENV}=${shellEscapeEnvValue(options.smokeAssistantReply)}`
     : "";
-  return `open -n${noFocusFlag} -a ${options.appPath} --env ${STRICT_APPROVAL_ENV}${hiddenEnv}${smokeAssistantPromptEnv}${smokeAssistantEnv} --args --remote-debugging-port=${options.port}`;
+  const smokeAssistantRetryPromptEnv = options.smokeAssistantRetryPrompt
+    ? ` --env ${SMOKE_ASSISTANT_RETRY_PROMPT_ENV}=${shellEscapeEnvValue(options.smokeAssistantRetryPrompt)}`
+    : "";
+  const smokeAssistantRetryReplyEnv = options.smokeAssistantRetryReply
+    ? ` --env ${SMOKE_ASSISTANT_RETRY_REPLY_ENV}=${shellEscapeEnvValue(options.smokeAssistantRetryReply)}`
+    : "";
+  const smokeAppSupportDirEnv = options.smokeAppSupportDir
+    ? ` --env ${SMOKE_APP_SUPPORT_DIR_ENV}=${shellEscapeEnvValue(options.smokeAppSupportDir)}`
+    : "";
+  const smokeHomeEnv = options.smokeHomeDir
+    ? ` --env ${SMOKE_HOME_ENV}=${shellEscapeEnvValue(options.smokeHomeDir)}`
+    : "";
+  const smokePetSkinSourceEnv = options.smokePetSkinSourcePath
+    ? ` --env ${SMOKE_PET_SKIN_SOURCE_ENV}=${shellEscapeEnvValue(options.smokePetSkinSourcePath)}`
+    : "";
+  return `open -n${noFocusFlag} -a ${options.appPath} --env ${STRICT_APPROVAL_ENV} --env ${SMOKE_ASSISTANT_COMPUTER_USE_ENV}${hiddenEnv}${smokeAssistantPromptEnv}${smokeAssistantEnv}${smokeAssistantRetryPromptEnv}${smokeAssistantRetryReplyEnv}${smokeAppSupportDirEnv}${smokeHomeEnv}${smokePetSkinSourceEnv} --args --remote-debugging-port=${options.port}`;
 }
 
 export function createUiHelpText(defaults) {
   return `Usage: npm run smoke:ui -- [options]
 
 Runs the packaged skfiy app through the real desktop UI path:
-  LaunchServices -> renderer DOM -> React permission onboarding
+  LaunchServices -> renderer DOM -> React first-run readiness
 
 Options:
   --app <path>          App bundle path. Default: ${defaults.appPath}
@@ -205,16 +257,6 @@ function shellEscapeEnvValue(value) {
   return `'${String(value).replaceAll("'", "'\\''")}'`;
 }
 
-function hasAllRequiredPermissionsGranted(permissions) {
-  if (!permissions || typeof permissions !== "object") {
-    return false;
-  }
-
-  return REQUIRED_PERMISSION_KEYS.every((permission) =>
-    permissions?.[permission]?.state === "granted"
-  );
-}
-
 function hasBlockedDesktopSessionEvidence(diagnostics) {
   return Boolean(
     diagnostics &&
@@ -223,18 +265,93 @@ function hasBlockedDesktopSessionEvidence(diagnostics) {
   );
 }
 
-function hasRequiredPermissionSettingTargets(permissionSettingTargets) {
-  if (!Array.isArray(permissionSettingTargets)) {
+function hasCanonicalFirstRunReadinessSteps(steps, summary) {
+  if (!Array.isArray(steps) || steps.length !== REQUIRED_FIRST_RUN_STEPS.length) {
     return false;
   }
 
-  return REQUIRED_PERMISSION_SETTING_TARGETS.every((required) =>
-    permissionSettingTargets.some((target) =>
-      target?.label === required.label
-      && target?.target === required.target
-      && target?.buttonLabel === required.buttonLabel
-    )
+  const validSteps = REQUIRED_FIRST_RUN_STEPS.every((required, index) => {
+    const step = steps[index];
+
+    if (
+      step?.id !== required.id
+      || step?.requirement !== required.requirement
+      || !FIRST_RUN_READINESS_STATES.includes(step?.state)
+      || step?.stateText !== FIRST_RUN_STATE_TEXT[step.state]
+    ) {
+      return false;
+    }
+
+    return step.state === "ready"
+      || (hasNonEmptyText(step.reason) && hasNonEmptyText(step.nextAction));
+  });
+
+  if (!validSteps || !summary || typeof summary !== "object") {
+    return false;
+  }
+
+  const backgroundAgentReady = steps[0].state === "ready";
+  const computerUseReady = steps[1].state === "ready" && steps[2].state === "ready";
+  const nonReadyStepIds = new Set(
+    steps.filter((step) => step.state !== "ready").map((step) => step.id)
   );
+  const resumeStepValid = summary.resumeStepId === "complete"
+    ? nonReadyStepIds.size === 0
+    : nonReadyStepIds.has(summary.resumeStepId);
+
+  return summary.chatStatus === (
+    backgroundAgentReady ? "普通聊天可用" : "Background Agent 需要处理"
+  )
+    && summary.computerUseStatus === (
+      computerUseReady ? "Computer Use 已就绪" : "Computer Use 可稍后设置"
+    )
+    && resumeStepValid;
+}
+
+function hasRelevantFirstRunActions(steps, actionLabels) {
+  if (!Array.isArray(steps) || !Array.isArray(actionLabels)) {
+    return false;
+  }
+
+  if (!actionLabels.includes(FIRST_RUN_REFRESH_ACTION_LABEL)) {
+    return false;
+  }
+
+  return steps.every((step) => {
+    if (step?.state === "ready") {
+      return true;
+    }
+
+    if (!Array.isArray(step?.actionLabels)) {
+      return false;
+    }
+
+    if (!step.actionLabels.includes(FIRST_RUN_ACTION_LABELS[step.id])) {
+      return false;
+    }
+
+    return step.id !== "finder-automation"
+      || step.state !== "blocked"
+      || step.actionLabels.includes(FINDER_AUTOMATION_SETTINGS_ACTION_LABEL);
+  });
+}
+
+function hasNonEmptyText(value) {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function hasPetKeyboardEvidence(value) {
+  return value?.result === "passed"
+    && value.source === "renderer-keyboard-pet-entry"
+    && value.nativeButton === true
+    && value.chatShortcutFocused === true
+    && value.chatOpened === true
+    && value.settingsShortcutFocused === true
+    && value.settingsOpened === true
+    && value.restoredCompact === true
+    && typeof value.shortcuts === "string"
+    && value.shortcuts.includes("Enter")
+    && value.shortcuts.includes("Shift+F10");
 }
 
 function hasPetDragEvidence(petDrag) {
@@ -253,6 +370,47 @@ function hasPetDragEvidence(petDrag) {
     && petDrag.totalDeltaY < 0
     && petDrag.upwardMovement === true
     && petDrag.suppressedClickAfterDrag === true;
+}
+
+function hasPetSkinExperienceEvidence(value) {
+  return value?.result === "passed"
+    && value.source === "renderer-pet-skin-settings-product-path"
+    && value.initialSkinId === DEFAULT_PET_SKIN_ID
+    && value.previewSkinId === "luoxiaohei-local"
+    && value.skinIdBeforeApply === DEFAULT_PET_SKIN_ID
+    && value.previewDidNotApply === true
+    && value.skinIdAfterApply === "luoxiaohei-local"
+    && value.skinIdAfterReset === DEFAULT_PET_SKIN_ID
+    && value.cancelledPreview === true
+    && value.skinIdAfterCancel === DEFAULT_PET_SKIN_ID
+    && value.installedOptionPreserved === true
+    && value.localOnlyNoticeVisible === true
+    && value.controlsFocusable === true;
+}
+
+function hasBrowserContextSourceEvidence(value) {
+  const requiredActions = [
+    "刷新 Browser Context",
+    "暂停 Browser Context",
+    "清除当前轮 Browser Context",
+    "断开 Browser Context"
+  ];
+
+  return value?.result === "passed"
+    && value.source === "renderer-browser-context-source-product-path"
+    && value.visible === true
+    && value.expanded === true
+    && value.state === "disconnected"
+    && value.freshness === "unknown"
+    && value.dataReady === false
+    && value.readyClaimVisible === false
+    && value.rawContextVisible === false
+    && Array.isArray(value.actionLabels)
+    && requiredActions.every((label) => value.actionLabels.includes(label))
+    && value.pauseDisabled === true
+    && value.clearDisabled === true
+    && value.disconnectDisabled === true
+    && value.tabListVisible === true;
 }
 
 function hasVisiblePetEdgeChecks(edgeChecks) {
@@ -282,7 +440,50 @@ function hasStopTurnBehaviorEvidence(value) {
     && value.beforeStatus === "approval_required"
     && value.afterStatus === "cancelled"
     && typeof value.afterMessage === "string"
-    && value.afterMessage.includes("Task stopped");
+    && value.afterMessage.includes("Task stopped")
+    && value.afterMessage.includes("Dispatched or completed actions, if any, were not undone.")
+    && (value.sideEffectStateBeforeStop === "possible" || value.sideEffectStateBeforeStop === "occurred")
+    && hasApprovalTaskControlEvidence(value.approvalTaskControl)
+    && hasTerminalTaskControlEvidence(value.terminalTaskControl)
+    && value.replay?.visible === true
+    && typeof value.replay.text === "string"
+    && value.replay.text.includes("Task stopped")
+    && value.replay.text.includes("cancelled")
+    && value.blockedRoute?.status === "blocked"
+    && typeof value.blockedRoute.message === "string"
+    && value.blockedRoute.message.trim().length > 0
+    && value.blockedRoute.blockedApproveVisible === false
+    && value.blockedRoute.legacyApproveVisible === false;
+}
+
+function hasApprovalTaskControlEvidence(value) {
+  return value?.visible === true
+    && value.phase === "approval"
+    && value.status === "approval_required"
+    && value.app === "Ghostty"
+    && value.target.startsWith("skfiy-shell ·")
+    && typeof value.risk === "string"
+    && value.risk.startsWith("Medium")
+    && value.approval === "Required"
+    && typeof value.expectedVerification === "string"
+    && value.expectedVerification.includes("owned Ghostty session")
+    && value.stopVisible === true
+    && value.approveVisible === true;
+}
+
+function hasTerminalTaskControlEvidence(value) {
+  return value?.visible === true
+    && value.phase === "terminal"
+    && value.status === "cancelled"
+    && typeof value.message === "string"
+    && value.message.includes("Task stopped")
+    && value.message.includes("Dispatched or completed actions, if any, were not undone.")
+    && value.stopVisible === false
+    && value.approveVisible === false
+    && value.completionSummaryVisible === true
+    && typeof value.completionSummaryText === "string"
+    && value.completionSummaryText.includes("Dispatched or completed actions, if any, were not undone.")
+    && value.replayEntryVisible === true;
 }
 
 function hasAssistantConversationEvidence(value) {
@@ -299,6 +500,39 @@ function hasAssistantConversationEvidence(value) {
     && value.replyVisible === true
     && typeof value.replyText === "string"
     && value.replyText.trim().length > 0;
+}
+
+function hasConversationContinuityEvidence(value) {
+  if (!value || value.result !== "passed") {
+    return false;
+  }
+
+  const requiredOperations = ["start", "switch", "rename", "archive", "restore", "delete"];
+  const hasPersistedProviderAttributions = Array.isArray(value.providerAttributions)
+    && value.providerAttributions.length > 0
+    && value.providerAttributions.every((attribution) => attribution
+      && typeof attribution.providerId === "string"
+      && attribution.providerId.trim().length > 0
+      && attribution.providerId.length <= 100
+      && typeof attribution.providerLabel === "string"
+      && attribution.providerLabel.trim().length > 0
+      && attribution.providerLabel.length <= 100
+      && attribution.matchesPersistedIdentity === true);
+  return value.source === "renderer-conversation-continuity-product-path"
+    && Array.isArray(value.typedMessageKinds)
+    && value.typedMessageKinds.includes("user-text")
+    && value.typedMessageKinds.includes("agent-reply")
+    && Array.isArray(value.sessionOperations)
+    && requiredOperations.every((operation) => value.sessionOperations.includes(operation))
+    && value.navigatorVisible === true
+    && value.safeRetryButtonVisible === true
+    && hasPersistedProviderAttributions
+    && value.nonAgentProviderAttributionCount === 0
+    && value.currentProviderStatusVisible === true
+    && value.retryStatus === "completed"
+    && value.retryAttemptCount === 1
+    && value.computerUseMessageCount === 0
+    && value.restartRestored === true;
 }
 
 function hasWindowBounds(bounds) {

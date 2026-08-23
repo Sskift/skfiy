@@ -12,6 +12,15 @@ import {
   readRouteOutcome,
   type RouteOutcome
 } from "../shared/route-outcome.js";
+import {
+  isTaskControlSnapshot,
+  type TaskControlSnapshot
+} from "../shared/task-control.js";
+import {
+  cloneFinderExecutionReport,
+  isFinderExecutionReport,
+  type FinderExecutionReport
+} from "../shared/finder-execution-report.js";
 
 export const RUNTIME_SNAPSHOT_SCHEMA_VERSION = 1;
 export const RUNTIME_TURN_MARKER_SCHEMA_VERSION = 1;
@@ -80,6 +89,8 @@ export interface RuntimeSnapshotCurrentTurnInput {
   policyKind?: string;
   routeOutcome?: RouteOutcome;
   stopTurnBehavior?: RuntimeSnapshotStopTurnBehaviorInput;
+  taskControl?: TaskControlSnapshot;
+  finderExecutionReport?: FinderExecutionReport;
 }
 
 export interface RuntimeSnapshotStopTurnBehaviorInput {
@@ -163,7 +174,11 @@ export function createRuntimeSnapshotFromReplay({
       ...(event.routeReason ? { routeReason: sanitizeRuntimeSnapshotText(event.routeReason) } : {}),
       ...(event.denialKind ? { denialKind: sanitizeRuntimeSnapshotText(event.denialKind) } : {}),
       ...(event.policyKind ? { policyKind: sanitizeRuntimeSnapshotText(event.policyKind) } : {}),
-      ...readRuntimeStopTurnBehaviorField(event.stopTurnBehavior)
+      ...(event.finderExecutionReport ? {
+        finderExecutionReport: cloneFinderExecutionReport(event.finderExecutionReport)
+      } : {}),
+      ...readRuntimeStopTurnBehaviorField(event.stopTurnBehavior),
+      ...readRuntimeTaskControlField(event.taskControl)
     }));
   const verificationCount = replay.transcript.actions
     .filter((action) => action.type === "verify")
@@ -176,7 +191,21 @@ export function createRuntimeSnapshotFromReplay({
   const latestVerification = verificationSummaries.at(-1);
   const latestScreenshot = screenshotSummaries.at(-1);
   const latestToolCall = toolCallSummaries.at(-1);
-  const approvalState = readApprovalState(replay.transcript, state);
+  const latestApprovalDecision = readLatestApprovalDecision(replay.transcript);
+  const latestTaskControl = summarizeRuntimeTaskControl(
+    currentTurn?.taskControl ?? readLatestReplayTaskControl(replay)
+  );
+  const latestFinderExecutionReport = currentTurn?.finderExecutionReport
+    ?? readLatestFinderExecutionReport(replay);
+  const approvalRequired = isApprovalPendingState(state);
+  const approvalWasRequired = replay.transcript.approvalRequired
+    || approvalRequired
+    || latestApprovalDecision !== undefined;
+  const approvalState = readApprovalState({
+    approvalWasRequired,
+    latestApprovalDecision,
+    state
+  });
 
   const snapshotCurrentTurn = mergeRuntimeCurrentTurnPanel(
     {
@@ -189,14 +218,20 @@ export function createRuntimeSnapshotFromReplay({
       ...(replay.transcript.planner?.providerLabel
         ? { plannerProvider: replay.transcript.planner.providerLabel }
         : {}),
-      approvalRequired: replay.transcript.approvalRequired || state === "approval_required",
+      approvalRequired,
+      approvalWasRequired,
       approvalState,
+      ...(latestApprovalDecision ? { latestApprovalDecision } : {}),
       stopState: isActiveTurnState(state) ? "available" : "inactive",
       ...(latestMessage ? { latestMessage } : {}),
       ...(latestAction ? { latestAction } : {}),
       ...(latestVerification ? { latestVerification } : {}),
       ...(latestScreenshot ? { latestScreenshot } : {}),
       ...(latestToolCall ? createLatestToolCurrentTurnFields(latestToolCall) : {}),
+      ...(latestTaskControl ? { taskControl: latestTaskControl } : {}),
+      ...(latestFinderExecutionReport ? {
+        finderExecutionReport: cloneFinderExecutionReport(latestFinderExecutionReport)
+      } : {}),
       source: "runtime-snapshot"
     },
     currentTurn
@@ -214,6 +249,10 @@ export function createRuntimeSnapshotFromReplay({
     actions: actionSummaries,
     verifications: verificationSummaries,
     timelineTail,
+    ...(latestTaskControl ? { latestTaskControl } : {}),
+    ...(latestFinderExecutionReport ? {
+      latestFinderExecutionReport: cloneFinderExecutionReport(latestFinderExecutionReport)
+    } : {}),
     source: "runtime-snapshot"
   };
 
@@ -313,10 +352,28 @@ export function readRuntimeSnapshotPanels({
       return createMissingRuntimePanels("Runtime snapshot is not a valid skfiy snapshot.", snapshotPath);
     }
 
+    const {
+      finderExecutionReport: currentFinderExecutionReport,
+      ...currentTurnWithoutFinderReport
+    } = currentTurn;
+    const {
+      latestFinderExecutionReport,
+      ...replayWithoutFinderReport
+    } = replay;
     return {
-      currentTurn: { ...currentTurn },
+      currentTurn: {
+        ...currentTurnWithoutFinderReport,
+        ...(isFinderExecutionReport(currentFinderExecutionReport) ? {
+          finderExecutionReport: cloneFinderExecutionReport(currentFinderExecutionReport)
+        } : {})
+      },
       ...(routeOutcome ? { routeOutcome } : {}),
-      replay: { ...replay }
+      replay: {
+        ...replayWithoutFinderReport,
+        ...(isFinderExecutionReport(latestFinderExecutionReport) ? {
+          latestFinderExecutionReport: cloneFinderExecutionReport(latestFinderExecutionReport)
+        } : {})
+      }
     };
   } catch (error) {
     return createMissingRuntimePanels(
@@ -407,7 +464,7 @@ function readTurnStateFromOutcome(outcome: string): string {
     case "needs_clarification":
       return "needs_clarification";
     case "verification_failed":
-      return "needs_confirmation";
+      return "failed";
     case "failed":
       return "failed";
     case "completed":
@@ -425,8 +482,10 @@ function readTurnStateFromOutcome(outcome: string): string {
 
 function isActiveTurnState(state: string): boolean {
   return state === "planned"
+    || state === "waiting"
     || state === "observing"
     || state === "executing"
+    || state === "verifying"
     || state === "running"
     || state === "approval_required";
 }
@@ -437,14 +496,20 @@ function createRuntimeCurrentTurnPanel(
   const state = readRuntimeCurrentTurnState(currentTurn) ?? "idle";
   const message = readRuntimeCurrentTurnMessage(currentTurn);
   const command = readRuntimeCurrentTurnCommand(currentTurn);
+  const approvalRequired = isApprovalPendingState(state);
 
   return {
     state,
     ...(command ? { command } : {}),
     ...readRuntimeCurrentTurnRouteMetadata(currentTurn),
     ...readRuntimeStopTurnBehaviorField(currentTurn?.stopTurnBehavior),
-    approvalRequired: state === "approval_required",
-    approvalState: state === "approval_required" ? "required" : "not-required",
+    ...readRuntimeTaskControlField(currentTurn?.taskControl),
+    ...(currentTurn?.finderExecutionReport ? {
+      finderExecutionReport: cloneFinderExecutionReport(currentTurn.finderExecutionReport)
+    } : {}),
+    approvalRequired,
+    approvalWasRequired: approvalRequired,
+    approvalState: approvalRequired ? "required" : "not-required",
     stopState: isActiveTurnState(state) ? "available" : "inactive",
     ...(message ? { latestMessage: message } : {}),
     source: "runtime-snapshot",
@@ -464,6 +529,12 @@ function mergeRuntimeCurrentTurnPanel(
   const message = readRuntimeCurrentTurnMessage(currentTurn);
   const command = readRuntimeCurrentTurnCommand(currentTurn);
   const nextState = state ?? String(base.state ?? "idle");
+  const approvalRequired = isApprovalPendingState(nextState);
+  const latestApprovalDecision = readApprovalDecision(base.latestApprovalDecision);
+  const approvalWasRequired = base.approvalWasRequired === true
+    || base.approvalRequired === true
+    || approvalRequired
+    || latestApprovalDecision !== undefined;
 
   return {
     ...base,
@@ -471,11 +542,18 @@ function mergeRuntimeCurrentTurnPanel(
     ...(command ? { command } : {}),
     ...readRuntimeCurrentTurnRouteMetadata(currentTurn),
     ...readRuntimeStopTurnBehaviorField(currentTurn.stopTurnBehavior),
+    ...readRuntimeTaskControlField(currentTurn.taskControl),
+    ...(currentTurn.finderExecutionReport ? {
+      finderExecutionReport: cloneFinderExecutionReport(currentTurn.finderExecutionReport)
+    } : {}),
     ...(message ? { latestMessage: message } : {}),
-    approvalRequired: base.approvalRequired === true || nextState === "approval_required",
-    approvalState: base.approvalRequired === true || nextState === "approval_required"
-      ? "required"
-      : "not-required",
+    approvalRequired,
+    approvalWasRequired,
+    approvalState: readApprovalState({
+      approvalWasRequired,
+      latestApprovalDecision,
+      state: nextState
+    }),
     stopState: isActiveTurnState(nextState) ? "available" : "inactive",
     updateSource: "live-task-event"
   };
@@ -533,6 +611,67 @@ function readRuntimeStopTurnBehaviorField(
     : {};
 }
 
+function readLatestReplayTaskControl(replay: TurnReplay): TaskControlSnapshot | undefined {
+  for (let index = replay.timeline.length - 1; index >= 0; index -= 1) {
+    const taskControl = replay.timeline[index]?.taskControl;
+    if (taskControl) {
+      return taskControl;
+    }
+  }
+
+  return undefined;
+}
+
+function readLatestFinderExecutionReport(replay: TurnReplay): FinderExecutionReport | undefined {
+  for (let index = replay.transcript.actions.length - 1; index >= 0; index -= 1) {
+    const action = replay.transcript.actions[index];
+    if (action?.type === "tool_result" && action.finderExecutionReport) {
+      return action.finderExecutionReport;
+    }
+  }
+  for (let index = replay.timeline.length - 1; index >= 0; index -= 1) {
+    const report = replay.timeline[index]?.finderExecutionReport;
+    if (report) return report;
+  }
+  return undefined;
+}
+
+function readRuntimeTaskControlField(
+  taskControl: TaskControlSnapshot | undefined
+): Record<string, Record<string, unknown>> {
+  const summary = summarizeRuntimeTaskControl(taskControl);
+  return summary ? { taskControl: summary } : {};
+}
+
+function summarizeRuntimeTaskControl(
+  taskControl: TaskControlSnapshot | undefined
+): Record<string, unknown> | undefined {
+  if (!taskControl || !isTaskControlSnapshot(taskControl)) {
+    return undefined;
+  }
+
+  return {
+    schemaVersion: taskControl.schemaVersion,
+    executionId: sanitizeRuntimeSnapshotText(taskControl.executionId),
+    phase: taskControl.phase,
+    status: taskControl.status,
+    ...(taskControl.outcome ? { outcome: taskControl.outcome } : {}),
+    route: taskControl.plan.route,
+    appName: sanitizeRuntimeTaskControlText(taskControl.plan.appName),
+    target: sanitizeRuntimeTaskControlText(taskControl.plan.target),
+    risk: taskControl.plan.risk.level,
+    approvalRequired: taskControl.plan.approvalRequired,
+    expectedVerification: sanitizeRuntimeTaskControlText(taskControl.plan.expectedVerification),
+    sideEffectState: taskControl.sideEffectState,
+    replayAvailable: taskControl.replayAvailable,
+    recoveryActions: [...taskControl.recoveryActions]
+  };
+}
+
+function sanitizeRuntimeTaskControlText(value: string): string {
+  return sanitizeRuntimeSnapshotText(value);
+}
+
 function summarizeScreenshot(screenshot: TurnTranscriptScreenshot): Record<string, unknown> {
   return {
     stage: screenshot.stage,
@@ -578,7 +717,10 @@ function summarizeAction(action: TurnTranscriptAction): Record<string, unknown> 
         ...(action.evidenceSummary
           ? { evidenceSummary: sanitizeRuntimeSnapshotText(action.evidenceSummary) }
           : {}),
-        artifactCount: action.artifactCount
+        artifactCount: action.artifactCount,
+        ...(action.finderExecutionReport ? {
+          finderExecutionReport: cloneFinderExecutionReport(action.finderExecutionReport)
+        } : {})
       };
     case "plan":
       return {
@@ -618,7 +760,17 @@ function summarizeAction(action: TurnTranscriptAction): Record<string, unknown> 
         operationCount: action.operationCount,
         destructiveOperationCount: action.destructiveOperationCount,
         createFolderCount: action.createFolderCount,
-        moveFileCount: action.moveFileCount
+        moveFileCount: action.moveFileCount,
+        copyFileCount: action.copyFileCount,
+        ...(action.itemCount !== undefined ? { itemCount: action.itemCount } : {}),
+        ...(action.collisionPolicy ? { collisionPolicy: action.collisionPolicy } : {}),
+        ...(action.collisionCount !== undefined ? { collisionCount: action.collisionCount } : {}),
+        ...(action.skippedItemCount !== undefined ? {
+          skippedItemCount: action.skippedItemCount
+        } : {}),
+        ...(action.replacementCount !== undefined ? {
+          replacementCount: action.replacementCount
+        } : {})
       };
     case "confirm_finder_plan":
       return {
@@ -626,6 +778,14 @@ function summarizeAction(action: TurnTranscriptAction): Record<string, unknown> 
         rootPath: sanitizeRuntimeSnapshotText(action.rootPath),
         operationCount: action.operationCount,
         destructiveOperationCount: action.destructiveOperationCount,
+        reason: sanitizeRuntimeSnapshotText(action.reason)
+      };
+    case "confirm_chrome_submit":
+      return {
+        type: action.type,
+        url: sanitizeRuntimeSnapshotText(action.url),
+        fieldSelectors: action.fieldSelectors.map(sanitizeRuntimeSnapshotText),
+        submitSelector: sanitizeRuntimeSnapshotText(action.submitSelector),
         reason: sanitizeRuntimeSnapshotText(action.reason)
       };
     case "recover":
@@ -648,23 +808,54 @@ function summarizeAction(action: TurnTranscriptAction): Record<string, unknown> 
   }
 }
 
-function readApprovalState(transcript: {
-  approvalRequired: boolean;
+type RuntimeApprovalDecision = "approved" | "denied" | "bypassed";
+
+function readLatestApprovalDecision(transcript: {
   actions: TurnTranscriptAction[];
-}, state: string): string {
+}): RuntimeApprovalDecision | undefined {
   const latestDecision = transcript.actions
     .filter((action) => action.type === "approval_decision")
     .at(-1);
 
   if (latestDecision?.type === "approval_decision") {
-    return latestDecision.decision === "bypassed" ? "bypassed" : latestDecision.decision;
+    return latestDecision.decision;
   }
 
-  if (transcript.approvalRequired || state === "approval_required") {
+  return undefined;
+}
+
+function readApprovalState({
+  approvalWasRequired,
+  latestApprovalDecision,
+  state
+}: {
+  approvalWasRequired: boolean;
+  latestApprovalDecision?: RuntimeApprovalDecision;
+  state: string;
+}): string {
+  if (isApprovalPendingState(state)) {
     return "required";
   }
 
+  if (latestApprovalDecision) {
+    return latestApprovalDecision;
+  }
+
+  if (approvalWasRequired) {
+    return state === "denied" || state === "user_denied" ? "denied" : "resolved";
+  }
+
   return "not-required";
+}
+
+function readApprovalDecision(value: unknown): RuntimeApprovalDecision | undefined {
+  return value === "approved" || value === "denied" || value === "bypassed"
+    ? value
+    : undefined;
+}
+
+function isApprovalPendingState(state: string): boolean {
+  return state === "approval_required";
 }
 
 function createLatestToolCurrentTurnFields(
@@ -711,7 +902,8 @@ function readLatestTimelineCurrentTurnFields(
 function sanitizeRuntimeSnapshotText(value: string): string {
   const redacted = value
     .replace(/\b(token|password|secret|api[_-]?key)=([^\s&]+)/gi, "$1=[redacted]")
-    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/g, "Bearer [redacted]");
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/g, "Bearer [redacted]")
+    .replace(/(?:file:\/\/)?\/(?:Users|tmp|private\/tmp|var|repo)(?:\/[^\s"'`<>)]*)?/gu, "[path]");
 
   return redacted.length > MAX_RUNTIME_SNAPSHOT_TEXT_LENGTH
     ? `${redacted.slice(0, MAX_RUNTIME_SNAPSHOT_TEXT_LENGTH - 1)}...`

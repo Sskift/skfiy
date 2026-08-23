@@ -2,6 +2,17 @@ import { describe, expect, it } from "vitest";
 import { decidePlannerProviderRuntime } from "./planner-provider-runtime";
 
 describe("planner provider runtime gate", () => {
+  it("selects the read-only Codex vision runtime", () => {
+    expect(decidePlannerProviderRuntime({
+      mode: "codex-vision",
+      externalProviderLabel: "External CUA",
+      externalEndpoint: undefined,
+      externalApiKeyConfigured: false
+    })).toEqual({
+      decision: "run-codex-vision"
+    });
+  });
+
   it("allows local deterministic Computer Use execution", () => {
     expect(decidePlannerProviderRuntime({
       mode: "local-deterministic",

@@ -65,6 +65,11 @@ describe("app panel state", () => {
       detailsOpen: true,
       permissionOnboardingOpen: false
     });
+    expect(reducePanelState(openEverything, { type: "open-details" })).toEqual({
+      assistantPanelOpen: false,
+      detailsOpen: true,
+      permissionOnboardingOpen: false
+    });
   });
 
   it("closes the appropriate panel scopes", () => {
@@ -128,7 +133,6 @@ describe("app panel state", () => {
     })).toEqual({
       resetTaskBubble: true,
       clearReplayRecords: true,
-      compactWindow: true,
       panelAction: { type: "close-for-drag" }
     });
 
@@ -137,7 +141,6 @@ describe("app panel state", () => {
     })).toEqual({
       resetTaskBubble: false,
       clearReplayRecords: false,
-      compactWindow: true,
       panelAction: { type: "close-for-drag" }
     });
   });

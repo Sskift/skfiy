@@ -184,7 +184,12 @@ describe("Codex plugin product smoke script", () => {
             "Keep app policy and replay evidence inside skfiy."
           ].join(" ")
         },
-        tools: ["skfiy.status", "skfiy.doctor"],
+        tools: [
+          "skfiy.status",
+          "skfiy.doctor",
+          "skfiy.automation.list",
+          "skfiy.automation.control"
+        ],
         status: {
           schemaVersion: 1,
           command: "status",
@@ -211,7 +216,12 @@ describe("Codex plugin product smoke script", () => {
         { id: 2, method: "tools/list" },
         { id: 3, method: "tools/call", tool: "skfiy.status" }
       ],
-      tools: ["skfiy.status", "skfiy.doctor"],
+      tools: [
+        "skfiy.status",
+        "skfiy.doctor",
+        "skfiy.automation.list",
+        "skfiy.automation.control"
+      ],
       initialize: {
         protocolVersion: "2024-11-05",
         instructions: [

@@ -15,12 +15,14 @@ import {
 
 describe("cross-surface route/outcome contract", () => {
   describe("TaskStatus canonical set", () => {
-    it("exports all 13 canonical task statuses", () => {
+    it("exports all 15 canonical task statuses", () => {
       expect(TASK_STATUSES).toEqual([
         "idle",
         "planned",
+        "waiting",
         "observing",
         "executing",
+        "verifying",
         "running",
         "approval_required",
         "needs_confirmation",
@@ -101,7 +103,7 @@ describe("cross-surface route/outcome contract", () => {
     });
 
     it("every TaskStatus is either a RouteOutcomeKind or a process lifecycle state", () => {
-      const processStates: TaskStatus[] = ["planned", "observing", "executing", "denied"];
+      const processStates: TaskStatus[] = ["planned", "waiting", "observing", "executing", "verifying", "denied"];
       const routeOutcomeKinds = new Set(ROUTE_OUTCOME_KINDS);
 
       for (const status of TASK_STATUSES) {
@@ -118,11 +120,11 @@ describe("cross-surface route/outcome contract", () => {
   describe("cross-surface source file alignment", () => {
     it("main task-event-view imports TaskStatus from the shared canonical contract", () => {
       const source = readFileSync(
-        path.join(process.cwd(), "src/main/task-event-view.ts"),
+        path.join(process.cwd(), "src/main/task-control/task-event-view.ts"),
         "utf8"
       );
       expect(source).toContain("type TaskStatus");
-      expect(source).toContain("../shared/route-outcome.js");
+      expect(source).toContain("../../shared/route-outcome.js");
     });
 
     it("preload bridge declares all canonical TaskStatus values", () => {

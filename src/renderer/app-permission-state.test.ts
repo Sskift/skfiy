@@ -32,6 +32,7 @@ describe("app permission state", () => {
   it("detects when permission onboarding is complete", () => {
     expect(isPermissionOnboardingComplete(grantedPermissions)).toBe(true);
     expect(isPermissionOnboardingComplete(blockedPermissions)).toBe(false);
+    expect(isPermissionOnboardingComplete(UNKNOWN_PERMISSIONS)).toBe(false);
   });
 
   it("derives permission onboarding refresh transitions", () => {
@@ -39,6 +40,14 @@ describe("app permission state", () => {
       announceReady: true,
       permissionOnboardingOpen: true,
       permissions: blockedPermissions
+    })).toEqual({
+      closePermissionOnboarding: false
+    });
+
+    expect(createPermissionOnboardingRefreshTransition({
+      announceReady: true,
+      permissionOnboardingOpen: true,
+      permissions: UNKNOWN_PERMISSIONS
     })).toEqual({
       closePermissionOnboarding: false
     });

@@ -2,9 +2,12 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DashboardSnapshotEventHandlers } from "./api";
 import { DashboardApp } from "./DashboardApp";
+import { createFirstRunReadinessSnapshot } from "../shared/first-run-readiness";
 import type {
   DashboardEvidenceSummary,
   DashboardOperatorEvidencePayload,
+  DashboardPersonalMemoryActionRequest,
+  DashboardPersonalMemoryActionResponse,
   DashboardPersonalSkillActionResponse,
   DashboardProviderSettingsResponse,
   DashboardSnapshot
@@ -138,6 +141,20 @@ const snapshot: DashboardSnapshot = {
       unsupportedPassedTargets: ["voice"]
     }
   },
+  firstRunReadiness: createFirstRunReadinessSnapshot({
+    providerReadiness: "chat-ready",
+    permissions: {
+      screenRecording: "granted",
+      accessibility: "granted"
+    },
+    desktopSession: { state: "controllable" },
+    finderAutomation: { state: "proven-by-test" },
+    chrome: {
+      nativeHostState: "installed",
+      liveConnectionState: "connected",
+      browserContext: { state: "ready" }
+    }
+  }),
   permissions: {
     screenRecording: "granted",
     accessibility: "granted",
@@ -208,7 +225,36 @@ const snapshot: DashboardSnapshot = {
         schedulerState: "active",
         schedulerScope: "app-process",
         mutatesSession: false,
-        lastSummary: "money-run-goal has 1 window, 1 pane, and no obvious block markers."
+        lastSummary: "money-run-goal has 1 window, 1 pane, and no obvious block markers.",
+        runs: [
+          {
+            id: "tmux-session:money-run-goal:run:3",
+            monitorId: "tmux-session:money-run-goal",
+            trigger: "scheduled",
+            status: "completed",
+            startedAt: "2026-06-25T09:58:59.000Z",
+            completedAt: "2026-06-25T09:59:00.000Z",
+            currentStep: "complete",
+            latestVerification: "Bounded tmux observation passed.",
+            nextAction: "Wait for the next scheduled check.",
+            timeline: [
+              {
+                id: "tmux-session:money-run-goal:run:3:event:1",
+                at: "2026-06-25T09:58:59.000Z",
+                status: "running",
+                step: "observe_session",
+                detail: "Started bounded read-only observation."
+              },
+              {
+                id: "tmux-session:money-run-goal:run:3:event:2",
+                at: "2026-06-25T09:59:00.000Z",
+                status: "completed",
+                step: "complete",
+                detail: "Bounded tmux observation passed."
+              }
+            ]
+          }
+        ]
       }
     ]
   },
@@ -401,6 +447,14 @@ describe("DashboardApp", () => {
     expect(within(overview).getByRole("heading", { name: "Chat readiness" })).toBeInTheDocument();
     expect(within(overview).getByRole("heading", { name: "Browser Context" })).toBeInTheDocument();
     expect(within(overview).getByRole("heading", { name: "Waiting on you" })).toBeInTheDocument();
+    const firstRunReadiness = within(overview).getByRole("region", {
+      name: "First-run readiness"
+    });
+    expect(within(firstRunReadiness).getByText("chat ready")).toBeInTheDocument();
+    expect(within(firstRunReadiness).getByText("Computer Use ready")).toBeInTheDocument();
+    expect(within(firstRunReadiness).getByRole("list", {
+      name: "First-run readiness steps"
+    })).toBeInTheDocument();
     expect(within(overview).getByText("Codex")).toBeInTheDocument();
     expect(within(overview).getByText("skfiy Dashboard")).toBeInTheDocument();
     expect(within(overview).getByText("Grant Screen Recording")).toBeInTheDocument();
@@ -449,6 +503,11 @@ describe("DashboardApp", () => {
     expect(within(memory).getByText("agent budget 3% - 66/2,200 chars")).toBeInTheDocument();
     expect(within(memory).getByText("sessions 2")).toBeInTheDocument();
     expect(within(memory).getByText("pending writes 2")).toBeInTheDocument();
+    const memoryLayers = within(memory).getByRole("list", { name: "Memory layers" });
+    expect(within(memoryLayers).getByText("Durable profile")).toBeInTheDocument();
+    expect(within(memoryLayers).getByText("Session recall")).toBeInTheDocument();
+    expect(within(memoryLayers).getByText("Current-turn context")).toBeInTheDocument();
+    expect(within(memoryLayers).getByText("Not persisted as durable memory")).toBeInTheDocument();
     expect(within(memory).getByRole("heading", { name: "Pending memory writes" })).toBeInTheDocument();
     expect(within(memory).getByText("User wants memory writes reviewed before becoming durable.")).toBeInTheDocument();
     expect(within(memory).getByRole("heading", { name: "Personal skill cards" })).toBeInTheDocument();
@@ -477,7 +536,9 @@ describe("DashboardApp", () => {
     expect(within(memoryEvolution).getByText(
       "to User prefers concise Chinese-first progress updates with verification evidence."
     )).toBeInTheDocument();
-    expect(within(memoryEvolution).getByText("learned after: 以后带验证证据")).toBeInTheDocument();
+    expect(within(memoryEvolution).getAllByText(
+      "reason: Legacy learning receipt recorded after a user-visible turn."
+    )).toHaveLength(2);
     expect(within(memory).getByRole("heading", { name: "Recent session recall" })).toBeInTheDocument();
     expect(within(memory).getByText("Codex · skfiy Dashboard")).toBeInTheDocument();
     expect(within(memory).getByText("Summarize current dashboard state.")).toBeInTheDocument();
@@ -531,6 +592,9 @@ describe("DashboardApp", () => {
     expect(within(computerUse).getByText("money-run-goal has 1 window, 1 pane, and no obvious block markers.")).toBeInTheDocument();
     expect(within(computerUse).getByText("session money-run-goal · last result observing · mutates session no")).toBeInTheDocument();
     expect(within(computerUse).getByText("last check 2026-06-25T09:59:00.000Z · next check 2026-06-25T10:09:00.000Z")).toBeInTheDocument();
+    expect(within(computerUse).getByText("Definition preview")).toBeInTheDocument();
+    expect(within(computerUse).getByText("Read-only tmux supervision; no session mutation.")).toBeInTheDocument();
+    expect(within(computerUse).getByText("No macOS permissions requested · approval not required")).toBeInTheDocument();
     expect(within(computerUse).getByRole("heading", { name: "Chrome readiness" })).toBeInTheDocument();
     expect(within(computerUse).getByRole("heading", { name: "Finder readiness" })).toBeInTheDocument();
     expect(within(computerUse).getByRole("heading", { name: "Ghostty readiness" })).toBeInTheDocument();
@@ -1152,11 +1216,13 @@ describe("DashboardApp", () => {
     expect(within(activity).queryByText("planner-secret")).not.toBeInTheDocument();
   });
 
-  it("shows route confirmation distinctly in the Activity approval queue", async () => {
+  it("shows route confirmation as recovery attention without a pending approval", async () => {
     render(<DashboardApp loadSnapshot={vi.fn(async () => ({
       ...snapshot,
       currentTurn: {
         state: "needs_confirmation",
+        approvalRequired: false,
+        approvalWasRequired: true,
         approvalState: "required",
         targetRoute: { kind: "finder", bundleId: "com.apple.finder" },
         latestMessage: "Confirm before organizing Finder."
@@ -1164,12 +1230,12 @@ describe("DashboardApp", () => {
     }))} />);
 
     const activity = await screen.findByRole("region", { name: "Activity" });
-    const details = within(activity).getByRole("list", { name: "Approval queue details" });
-    expect(within(activity).getByText("Review pending route confirmation and browser access requests.")).toBeInTheDocument();
-    expect(within(activity).getByText("1 pending")).toBeInTheDocument();
-    expect(within(details).getByText("Route confirmation")).toBeInTheDocument();
-    expect(within(details).getByText("Confirm before organizing Finder.")).toBeInTheDocument();
-    expect(within(details).queryByText("Computer Use approval")).not.toBeInTheDocument();
+    expect(within(activity).getByRole("heading", { name: "Approvals" })).toBeInTheDocument();
+    expect(within(activity).getByText("No pending local approvals.")).toBeInTheDocument();
+    expect(within(activity).queryByRole("list", { name: "Approval queue details" })).not.toBeInTheDocument();
+    expect(within(activity).getByRole("heading", { name: "Confirm route" })).toBeInTheDocument();
+    expect(within(activity).getAllByText("Confirm before organizing Finder.").length).toBeGreaterThan(0);
+    expect(within(activity).queryByText("Computer Use approval")).not.toBeInTheDocument();
   });
 
   it("shows runtime snapshot freshness and latest replay details in Activity without screenshot paths", async () => {
@@ -1189,12 +1255,18 @@ describe("DashboardApp", () => {
     expect(within(currentTurnDetails).getByText("type_text: 3 chars")).toBeInTheDocument();
     expect(within(currentTurnDetails).getByText("press_key: passed - enter accepted")).toBeInTheDocument();
     expect(within(currentTurnDetails).getByText("after (structured_first 2 sources)")).toBeInTheDocument();
+    expect(within(currentTurnDetails).getByText("task control phase")).toBeInTheDocument();
+    expect(within(currentTurnDetails).getAllByText("verifying")).toHaveLength(2);
+    expect(within(currentTurnDetails).getByText("task control outcome")).toBeInTheDocument();
+    expect(within(currentTurnDetails).getByText("retry observation, open readiness")).toBeInTheDocument();
 
     const replayDetails = within(activity).getByRole("list", {
       name: "Replay snapshot details"
     });
     expect(within(replayDetails).getByText("executing: Typing command. | completed: pwd")).toBeInTheDocument();
     expect(within(replayDetails).getByText("2")).toBeInTheDocument();
+    expect(within(replayDetails).getByText("completed")).toBeInTheDocument();
+    expect(within(replayDetails).getByText("occurred")).toBeInTheDocument();
     expect(within(activity).queryByText("/tmp/after.png")).not.toBeInTheDocument();
   });
 
@@ -1613,6 +1685,9 @@ describe("DashboardApp", () => {
 
     const tools = await screen.findByRole("region", { name: "Agent tools" });
     const monitors = within(tools).getByRole("list", { name: "Automation monitors" });
+    expect(within(monitors).getByText("run completed · scheduled · 2 timeline events")).toBeInTheDocument();
+    expect(within(monitors).getByText("verification Bounded tmux observation passed.")).toBeInTheDocument();
+    expect(within(monitors).getByText("next Wait for the next scheduled check.")).toBeInTheDocument();
     fireEvent.click(within(monitors).getByRole("button", {
       name: "Run automation monitor: money-run goal"
     }));
@@ -1621,6 +1696,274 @@ describe("DashboardApp", () => {
     expect(loadSnapshot).toHaveBeenCalledTimes(2);
     expect(await within(tools).findByText("Automation monitor checked")).toBeInTheDocument();
     expect(within(tools).getByText("money-run-goal checked from Dashboard.")).toBeInTheDocument();
+  });
+
+  it("duplicates an automation monitor as a paused independent definition", async () => {
+    let currentSnapshot = snapshot;
+    const existingMonitor = Array.isArray(snapshot.automation?.monitors)
+      ? snapshot.automation.monitors[0]
+      : undefined;
+    const runAutomationMonitorAction = vi.fn(async (request) => {
+      expect(request).toEqual({
+        action: "duplicate",
+        monitorId: "tmux-session:money-run-goal"
+      });
+      currentSnapshot = {
+        ...snapshot,
+        automation: {
+          ...snapshot.automation,
+          monitors: existingMonitor ? [
+            existingMonitor,
+            {
+              ...existingMonitor,
+              id: "tmux-session:money-run-goal:copy",
+              label: "money-run goal copy",
+              enabled: false,
+              status: "disabled",
+              checkCount: 0,
+              runs: []
+            }
+          ] : []
+        }
+      };
+      return {
+        schemaVersion: 1,
+        result: "duplicated",
+        monitorId: "tmux-session:money-run-goal:copy"
+      };
+    });
+
+    render(<DashboardApp
+      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload({
+        mode: "external-cua",
+        externalProviderLabel: "OpenAI CUA",
+        externalEndpoint: "https://cua.example.test/plan",
+        externalApiKeyConfigured: true
+      }))}
+      loadSnapshot={vi.fn(async () => currentSnapshot)}
+      runAutomationMonitorAction={runAutomationMonitorAction}
+    />);
+
+    const tools = await screen.findByRole("region", { name: "Agent tools" });
+    const monitors = within(tools).getByRole("list", { name: "Automation monitors" });
+    fireEvent.click(within(monitors).getByRole("button", {
+      name: "Duplicate automation monitor: money-run goal"
+    }));
+
+    await waitFor(() => expect(runAutomationMonitorAction).toHaveBeenCalledTimes(1));
+    expect(await within(tools).findByText("money-run goal copy")).toBeInTheDocument();
+    expect(within(tools).getByText("Automation monitor duplicated and paused")).toBeInTheDocument();
+  });
+
+  it("stops an active automation monitor run from the dashboard", async () => {
+    const existingMonitor = Array.isArray(snapshot.automation?.monitors)
+      ? snapshot.automation.monitors[0]
+      : undefined;
+    const runningMonitor = existingMonitor ? {
+      ...existingMonitor,
+      activeRunId: "tmux-session:money-run-goal:run:4",
+      runs: [{
+        id: "tmux-session:money-run-goal:run:4",
+        monitorId: "tmux-session:money-run-goal",
+        trigger: "scheduled",
+        status: "running",
+        startedAt: "2026-07-13T10:01:00.000Z",
+        currentStep: "observe_session",
+        nextAction: "Wait for the bounded tmux observation.",
+        timeline: [{
+          id: "tmux-session:money-run-goal:run:4:event:1",
+          at: "2026-07-13T10:01:00.000Z",
+          status: "running",
+          step: "observe_session",
+          detail: "Started bounded read-only observation."
+        }]
+      }]
+    } : undefined;
+    let currentSnapshot = {
+      ...snapshot,
+      automation: {
+        ...snapshot.automation,
+        monitors: runningMonitor ? [runningMonitor] : []
+      }
+    };
+    const runAutomationMonitorAction = vi.fn(async (request) => {
+      expect(request).toEqual({
+        action: "stop",
+        monitorId: "tmux-session:money-run-goal"
+      });
+      currentSnapshot = {
+        ...currentSnapshot,
+        automation: {
+          ...currentSnapshot.automation,
+          monitors: runningMonitor ? [{
+            ...runningMonitor,
+            activeRunId: undefined,
+            status: "idle",
+            runs: [{
+              ...runningMonitor.runs[0],
+              status: "cancelled",
+              completedAt: "2026-07-13T10:02:00.000Z",
+              currentStep: "complete",
+              latestVerification: "The bounded tmux observation was stopped before completion.",
+              nextAction: "Run the monitor again when ready."
+            }]
+          }] : []
+        }
+      };
+      return {
+        schemaVersion: 1,
+        result: "stopped",
+        monitorId: "tmux-session:money-run-goal"
+      };
+    });
+
+    render(<DashboardApp
+      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload({
+        mode: "external-cua",
+        externalProviderLabel: "OpenAI CUA",
+        externalEndpoint: "https://cua.example.test/plan",
+        externalApiKeyConfigured: true
+      }))}
+      loadSnapshot={vi.fn(async () => currentSnapshot)}
+      runAutomationMonitorAction={runAutomationMonitorAction}
+    />);
+
+    const tools = await screen.findByRole("region", { name: "Agent tools" });
+    fireEvent.click(within(tools).getByRole("button", {
+      name: "Stop automation monitor run: money-run goal"
+    }));
+
+    await waitFor(() => expect(runAutomationMonitorAction).toHaveBeenCalledTimes(1));
+    expect(await within(tools).findByText("Automation monitor run stopped")).toBeInTheDocument();
+    expect(within(tools).getByText("run cancelled · scheduled · 1 timeline event")).toBeInTheDocument();
+    expect(within(tools).queryByRole("button", {
+      name: "Stop automation monitor run: money-run goal"
+    })).not.toBeInTheDocument();
+  });
+
+  it("edits, pauses, resumes, and deletes an automation monitor from the dashboard", async () => {
+    let currentSnapshot = snapshot;
+    const runAutomationMonitorAction = vi.fn(async (request) => {
+      const monitor = Array.isArray(currentSnapshot.automation?.monitors)
+        ? currentSnapshot.automation.monitors[0]
+        : undefined;
+      if (request.action === "upsert-tmux") {
+        currentSnapshot = {
+          ...currentSnapshot,
+          automation: {
+            ...currentSnapshot.automation,
+            monitors: monitor ? [{
+              ...monitor,
+              label: request.label,
+              intervalMs: request.intervalMs
+            }] : []
+          }
+        };
+        return { schemaVersion: 1, result: "configured", monitorId: monitor?.id };
+      }
+      if (request.action === "set-enabled") {
+        currentSnapshot = {
+          ...currentSnapshot,
+          automation: {
+            ...currentSnapshot.automation,
+            activeCount: request.enabled ? 1 : 0,
+            monitors: monitor ? [{
+              ...monitor,
+              enabled: request.enabled,
+              status: request.enabled ? "idle" : "disabled"
+            }] : []
+          }
+        };
+        return {
+          schemaVersion: 1,
+          result: request.enabled ? "resumed" : "paused",
+          monitorId: request.monitorId
+        };
+      }
+
+      currentSnapshot = {
+        ...currentSnapshot,
+        automation: {
+          ...currentSnapshot.automation,
+          activeCount: 0,
+          monitors: []
+        }
+      };
+      return { schemaVersion: 1, result: "deleted", monitorId: request.monitorId };
+    });
+    render(<DashboardApp
+      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload({
+        mode: "external-cua",
+        externalProviderLabel: "OpenAI CUA",
+        externalEndpoint: "https://cua.example.test/plan",
+        externalApiKeyConfigured: true
+      }))}
+      loadSnapshot={vi.fn(async () => currentSnapshot)}
+      runAutomationMonitorAction={runAutomationMonitorAction}
+    />);
+
+    const tools = await screen.findByRole("region", { name: "Agent tools" });
+    let monitors = within(tools).getByRole("list", { name: "Automation monitors" });
+    fireEvent.click(within(monitors).getByRole("button", {
+      name: "Edit automation monitor: money-run goal"
+    }));
+
+    const form = within(tools).getByRole("form", { name: "Automation monitor settings" });
+    expect(within(form).getByLabelText("Automation tmux session")).toBeDisabled();
+    expect(within(form).getByLabelText("Automation monitor label")).toHaveValue("money-run goal");
+    expect(within(form).getByLabelText("Automation interval minutes")).toHaveValue(10);
+    fireEvent.change(within(form).getByLabelText("Automation monitor label"), {
+      target: { value: "goal observer" }
+    });
+    fireEvent.change(within(form).getByLabelText("Automation interval minutes"), {
+      target: { value: "15" }
+    });
+    fireEvent.click(within(form).getByRole("checkbox", {
+      name: "Run automation after Mac resumes from sleep"
+    }));
+    fireEvent.click(within(form).getByRole("button", { name: "Save monitor" }));
+
+    await waitFor(() => expect(runAutomationMonitorAction).toHaveBeenNthCalledWith(1, {
+      action: "upsert-tmux",
+      monitorId: "tmux-session:money-run-goal",
+      sessionName: "money-run-goal",
+      label: "goal observer",
+      intervalMs: 900_000,
+      timeoutMs: 30_000,
+      maxAttempts: 1,
+      retryBackoffMs: 5_000,
+      localStateTrigger: "app-resume",
+      enabled: true
+    }));
+    monitors = within(tools).getByRole("list", { name: "Automation monitors" });
+    fireEvent.click(within(monitors).getByRole("button", {
+      name: "Pause automation monitor: goal observer"
+    }));
+
+    await waitFor(() => expect(runAutomationMonitorAction).toHaveBeenNthCalledWith(2, {
+      action: "set-enabled",
+      monitorId: "tmux-session:money-run-goal",
+      enabled: false
+    }));
+    fireEvent.click(await within(tools).findByRole("button", {
+      name: "Resume automation monitor: goal observer"
+    }));
+
+    await waitFor(() => expect(runAutomationMonitorAction).toHaveBeenNthCalledWith(3, {
+      action: "set-enabled",
+      monitorId: "tmux-session:money-run-goal",
+      enabled: true
+    }));
+    fireEvent.click(await within(tools).findByRole("button", {
+      name: "Delete automation monitor: goal observer"
+    }));
+
+    await waitFor(() => expect(runAutomationMonitorAction).toHaveBeenNthCalledWith(4, {
+      action: "delete",
+      monitorId: "tmux-session:money-run-goal"
+    }));
+    expect(await within(tools).findByText("No skfiy-owned monitors are configured yet.")).toBeInTheDocument();
+    expect(within(tools).getByText("Automation monitor deleted")).toBeInTheDocument();
   });
 
   it("configures a tmux session monitor from the dashboard without exposing arbitrary commands", async () => {
@@ -1641,6 +1984,10 @@ describe("DashboardApp", () => {
         sessionName: "money-run-goal",
         label: "money-run-goal",
         intervalMs: 300_000,
+        timeoutMs: 30_000,
+        maxAttempts: 1,
+        retryBackoffMs: 5_000,
+        localStateTrigger: "app-resume",
         enabled: true
       });
       currentSnapshot = snapshot;
@@ -1667,6 +2014,9 @@ describe("DashboardApp", () => {
     fireEvent.change(within(form).getByLabelText("Automation tmux session"), {
       target: { value: "money-run-goal" }
     });
+    fireEvent.click(within(form).getByRole("checkbox", {
+      name: "Run automation after Mac resumes from sleep"
+    }));
     fireEvent.click(within(form).getByRole("button", { name: "Monitor tmux session" }));
 
     await waitFor(() => expect(runAutomationMonitorAction).toHaveBeenCalledTimes(1));
@@ -2138,6 +2488,201 @@ describe("DashboardApp", () => {
     expect(loadSnapshot).toHaveBeenCalledTimes(2);
   });
 
+  it("adds and edits durable memory from the control center with provenance visible", async () => {
+    let currentSnapshot: DashboardSnapshot = {
+      ...snapshot,
+      personalMemory: {
+        ...snapshot.personalMemory!,
+        durableEntries: [{
+          id: "pm-user-existing",
+          target: "user",
+          content: "User prefers concise Chinese updates.",
+          provenance: {
+            learnedAt: "2026-07-07T10:00:00.000Z",
+            source: "post-turn-review",
+            turnId: "turn-1",
+            providerLabel: "Codex"
+          }
+        }]
+      }
+    };
+    const loadSnapshot = vi.fn(async () => currentSnapshot);
+    const runPersonalMemoryAction = vi.fn(async (
+      request: DashboardPersonalMemoryActionRequest
+    ): Promise<DashboardPersonalMemoryActionResponse> => {
+      if (request.action === "add") {
+        expect(request).toEqual({
+          action: "add",
+          target: "agent",
+          content: "Keep completion summaries outcome-first."
+        });
+        currentSnapshot = {
+          ...currentSnapshot,
+          personalMemory: {
+            ...currentSnapshot.personalMemory!,
+            agentEntryCount: 2,
+            durableEntries: [
+              ...currentSnapshot.personalMemory!.durableEntries!,
+              {
+                id: "pm-agent-added",
+                target: "agent",
+                content: "Keep completion summaries outcome-first."
+              }
+            ]
+          }
+        };
+        return { result: "added", applied: 1 };
+      }
+
+      expect(request).toEqual({
+        action: "edit",
+        memoryId: "pm-user-existing",
+        content: "User prefers concise Chinese updates with verification."
+      });
+      currentSnapshot = {
+        ...currentSnapshot,
+        personalMemory: {
+          ...currentSnapshot.personalMemory!,
+          durableEntries: currentSnapshot.personalMemory!.durableEntries!.map((entry) => (
+            entry.id === "pm-user-existing"
+              ? { ...entry, content: "User prefers concise Chinese updates with verification." }
+              : entry
+          ))
+        }
+      };
+      return { result: "edited", applied: 1 };
+    });
+
+    render(<DashboardApp
+      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload({
+        mode: "external-cua",
+        externalProviderLabel: "OpenAI CUA",
+        externalEndpoint: "https://cua.example.test/plan",
+        externalApiKeyConfigured: true
+      }))}
+      loadSnapshot={loadSnapshot}
+      runPersonalMemoryAction={runPersonalMemoryAction}
+    />);
+
+    const memory = await screen.findByRole("region", { name: "Memory" });
+    expect(within(memory).getByText("Codex · turn turn-1 · post-turn-review")).toBeInTheDocument();
+
+    fireEvent.change(within(memory).getByRole("combobox", { name: "Memory target" }), {
+      target: { value: "agent" }
+    });
+    fireEvent.change(within(memory).getByRole("textbox", { name: "Memory content" }), {
+      target: { value: "Keep completion summaries outcome-first." }
+    });
+    fireEvent.click(within(memory).getByRole("button", { name: "Add memory" }));
+
+    await waitFor(() => {
+      expect(within(memory).getByText("Keep completion summaries outcome-first.")).toBeInTheDocument();
+    });
+    expect(within(memory).getByText("Memory added")).toBeInTheDocument();
+
+    fireEvent.click(within(memory).getByRole("button", {
+      name: "Edit memory: User prefers concise Chinese updates."
+    }));
+    fireEvent.change(within(memory).getByRole("textbox", {
+      name: "Edit memory content: User prefers concise Chinese updates."
+    }), {
+      target: { value: "User prefers concise Chinese updates with verification." }
+    });
+    fireEvent.click(within(memory).getByRole("button", {
+      name: "Save memory: User prefers concise Chinese updates."
+    }));
+
+    await waitFor(() => {
+      expect(within(memory).getByText("User prefers concise Chinese updates with verification.")).toBeInTheDocument();
+    });
+    expect(within(memory).getByText("Memory edited")).toBeInTheDocument();
+  });
+
+  it("exports memory, toggles post-turn learning, and confirms a scoped durable reset", async () => {
+    let currentSnapshot: DashboardSnapshot = {
+      ...snapshot,
+      personalMemory: {
+        ...snapshot.personalMemory!,
+        learning: {
+          postTurnLearningEnabled: true,
+          source: "default"
+        }
+      }
+    };
+    const loadSnapshot = vi.fn(async () => currentSnapshot);
+    const runPersonalMemoryAction = vi.fn(async (
+      request: DashboardPersonalMemoryActionRequest
+    ): Promise<DashboardPersonalMemoryActionResponse> => {
+      if (request.action === "set-learning") {
+        expect(request).toEqual({ action: "set-learning", enabled: false });
+        currentSnapshot = {
+          ...currentSnapshot,
+          personalMemory: {
+            ...currentSnapshot.personalMemory!,
+            learning: {
+              postTurnLearningEnabled: false,
+              source: "local-settings"
+            }
+          }
+        };
+        return {
+          result: "learning-disabled",
+          learning: { postTurnLearningEnabled: false }
+        };
+      }
+
+      expect(request).toEqual({ action: "reset-durable", confirmed: true });
+      currentSnapshot = {
+        ...currentSnapshot,
+        personalMemory: {
+          ...currentSnapshot.personalMemory!,
+          userEntryCount: 0,
+          agentEntryCount: 0,
+          pendingWriteCount: 0,
+          recentUserEntries: [],
+          recentAgentEntries: [],
+          durableEntries: [],
+          pendingWrites: []
+        }
+      };
+      return { result: "reset", applied: 2, clearedPending: 2 };
+    });
+
+    render(<DashboardApp
+      loadProviderSettings={vi.fn(async () => createProviderSettingsPayload({
+        mode: "external-cua",
+        externalProviderLabel: "OpenAI CUA",
+        externalEndpoint: "https://cua.example.test/plan",
+        externalApiKeyConfigured: true
+      }))}
+      loadSnapshot={loadSnapshot}
+      runPersonalMemoryAction={runPersonalMemoryAction}
+    />);
+
+    const memory = await screen.findByRole("region", { name: "Memory" });
+    const exportLink = within(memory).getByRole("link", { name: "Export memory" });
+    expect(exportLink).toHaveAttribute("href", "/api/personal-memory?action=export");
+    expect(exportLink).toHaveAttribute("download");
+
+    fireEvent.click(within(memory).getByRole("button", { name: "Disable post-turn learning" }));
+    await waitFor(() => {
+      expect(within(memory).getByText("Post-turn learning disabled")).toBeInTheDocument();
+    });
+    expect(within(memory).getByRole("button", { name: "Enable post-turn learning" })).toBeInTheDocument();
+
+    fireEvent.click(within(memory).getByRole("button", { name: "Reset durable memory" }));
+    const confirmation = within(memory).getByRole("region", { name: "Confirm durable memory reset" });
+    expect(within(confirmation).getByText(
+      "This removes durable user preferences, agent notes, and pending proposals. Session recall stays available."
+    )).toBeInTheDocument();
+    fireEvent.click(within(confirmation).getByRole("button", { name: "Confirm durable memory reset" }));
+
+    await waitFor(() => {
+      expect(within(memory).getByText("Durable memory reset")).toBeInTheDocument();
+    });
+    expect(within(memory).queryByRole("region", { name: "Confirm durable memory reset" })).not.toBeInTheDocument();
+  });
+
   it("approves and rejects staged personal memory writes from dashboard controls", async () => {
     let currentSnapshot = snapshot;
     const loadSnapshot = vi.fn(async () => currentSnapshot);
@@ -2292,7 +2837,9 @@ describe("DashboardApp", () => {
     expect(within(journal).getByText("Codex · durable · add user")).toBeInTheDocument();
     expect(within(journal).getByText("Hermes · pending · replace user")).toBeInTheDocument();
     expect(within(journal).getByText("User prefers concise Chinese-first progress updates with verification evidence.")).toBeInTheDocument();
-    expect(within(journal).getByText("learned from: 以后带验证证据")).toBeInTheDocument();
+    expect(within(journal).getAllByText(
+      "reason: Legacy learning receipt recorded after a user-visible turn."
+    )).toHaveLength(2);
   });
 
   it("mutes a personal skill card from dashboard controls and refreshes the snapshot", async () => {
@@ -2579,6 +3126,10 @@ describe("DashboardApp", () => {
 
     const form = await screen.findByRole("form", { name: "Chrome host policy controls" });
     const hostInput = within(form).getByLabelText("Chrome host policy host");
+    expect(within(form).queryByRole("button", { name: "Allow current turn" })).not.toBeInTheDocument();
+    expect(within(form).getByRole("button", { name: "Always allow" })).toBeInTheDocument();
+    expect(within(form).getByRole("button", { name: "Block" })).toBeInTheDocument();
+    expect(within(form).getByRole("button", { name: "Ask" })).toBeInTheDocument();
 
     fireEvent.click(within(form).getByRole("button", { name: "Refresh policy" }));
     await waitFor(() => expect(policyMethods).toEqual([undefined]));
@@ -2760,6 +3311,21 @@ function createRuntimeSnapshotDashboardSnapshot(): DashboardSnapshot {
         recommendation: "structured_first",
         sourceCount: 2
       },
+      taskControl: {
+        schemaVersion: 1,
+        executionId: "execution-dashboard-task-control",
+        phase: "verifying",
+        status: "verifying",
+        route: "ghostty",
+        appName: "Ghostty",
+        target: "skfiy-shell",
+        risk: "low",
+        approvalRequired: false,
+        expectedVerification: "Confirm the command completion marker.",
+        sideEffectState: "possible",
+        replayAvailable: true,
+        recoveryActions: ["retry_observation", "open_readiness"]
+      },
       latestMessage: "Typing command."
     },
     replay: {
@@ -2793,7 +3359,23 @@ function createRuntimeSnapshotDashboardSnapshot(): DashboardSnapshot {
       timelineTail: [
         { status: "executing", message: "Typing command." },
         { status: "completed", command: "pwd" }
-      ]
+      ],
+      latestTaskControl: {
+        schemaVersion: 1,
+        executionId: "execution-dashboard-task-control",
+        phase: "terminal",
+        status: "completed",
+        outcome: "completed",
+        route: "ghostty",
+        appName: "Ghostty",
+        target: "skfiy-shell",
+        risk: "low",
+        approvalRequired: false,
+        expectedVerification: "Confirm the command completion marker.",
+        sideEffectState: "occurred",
+        replayAvailable: true,
+        recoveryActions: []
+      }
     }
   };
 }

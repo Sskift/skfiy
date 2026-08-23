@@ -16,6 +16,7 @@ import {
   MonitorCog,
   MousePointer2,
   MousePointerClick,
+  Pencil,
   RefreshCw,
   RotateCcw,
   Save,
@@ -54,6 +55,7 @@ import type {
   DashboardChromeHostPolicyActionRequest,
   DashboardChromeHostPolicyResponse,
   DashboardEvidenceSummary,
+  DashboardDurablePersonalMemoryEntry,
   DashboardOperatorEvidencePayload,
   DashboardPersonalMemoryActionRequest,
   DashboardPersonalMemoryActionResponse,
@@ -210,7 +212,6 @@ const CHROME_HOST_POLICY_ACTIONS: Array<{
 }> = [
   { action: "refresh", label: "Refresh policy", icon: RefreshCw },
   { action: "always-allow", label: "Always allow", icon: ShieldCheck },
-  { action: "allow-current-turn", label: "Allow current turn", icon: CheckCircle2 },
   { action: "block", label: "Block", icon: TriangleAlert },
   { action: "ask", label: "Ask", icon: ShieldCheck },
   { action: "reset", label: "Reset policy", icon: RotateCcw }
@@ -489,6 +490,24 @@ export function DashboardApp({
 }
 
 function readPersonalMemoryNotice(result: DashboardPersonalMemoryActionResponse["result"]): string {
+  if (result === "learning-enabled") {
+    return "Post-turn learning enabled";
+  }
+  if (result === "learning-disabled") {
+    return "Post-turn learning disabled";
+  }
+  if (result === "reset") {
+    return "Durable memory reset";
+  }
+  if (result === "added") {
+    return "Memory added";
+  }
+  if (result === "edited") {
+    return "Memory edited";
+  }
+  if (result === "unchanged") {
+    return "Memory was already present";
+  }
   if (result === "approved") {
     return "Pending memory approved";
   }
@@ -507,6 +526,21 @@ function readAutomationMonitorNotice(result: DashboardAutomationMonitorActionRes
   }
   if (result === "configured") {
     return "Automation monitor configured";
+  }
+  if (result === "duplicated") {
+    return "Automation monitor duplicated and paused";
+  }
+  if (result === "stopped") {
+    return "Automation monitor run stopped";
+  }
+  if (result === "paused") {
+    return "Automation monitor paused";
+  }
+  if (result === "resumed") {
+    return "Automation monitor resumed";
+  }
+  if (result === "deleted") {
+    return "Automation monitor deleted";
   }
   if (result === "blocked") {
     return "Automation monitor blocked";
@@ -668,6 +702,7 @@ function DashboardContent({
           chromeControl={chromeControl}
           userAttention={userAttention}
         />
+        <FirstRunReadinessCard readiness={snapshot.firstRunReadiness} />
       </section>
 
       <section
@@ -1164,6 +1199,55 @@ function DashboardFirstScan({
         summary={userAttention}
       />
     </div>
+  );
+}
+
+function FirstRunReadinessCard({
+  readiness
+}: {
+  readiness: DashboardSnapshot["firstRunReadiness"];
+}) {
+  if (!readiness) {
+    return null;
+  }
+
+  return (
+    <Card.Root
+      aria-label="First-run readiness"
+      className="skfiy-dashboard-card skfiy-dashboard-card--wide"
+      role="region"
+      variant="secondary"
+    >
+      <Card.Header className="skfiy-dashboard-card-header">
+        <div>
+          <Card.Description>Shared pet and CLI contract</Card.Description>
+          <Card.Title>First-run readiness</Card.Title>
+        </div>
+        <StatusChip tone={readiness.chatReady ? "success" : "warning"}>
+          chat {readiness.chatReady ? "ready" : "needs action"}
+        </StatusChip>
+      </Card.Header>
+      <Card.Content className="skfiy-dashboard-card-content">
+        <div className="skfiy-dashboard-inline-list">
+          <StatusChip tone={readiness.computerUseReady ? "success" : "warning"}>
+            Computer Use {readiness.computerUseReady ? "ready" : "optional setup"}
+          </StatusChip>
+          <span>resume {readiness.resumeStepId ?? "complete"}</span>
+        </div>
+        <ul className="skfiy-dashboard-evidence-detail-list" aria-label="First-run readiness steps">
+          {readiness.steps.map((step) => (
+            <li key={step.id} data-state={step.state}>
+              <span>{step.id}</span>
+              <strong>{step.state}</strong>
+              <small>{step.requirement}</small>
+              {step.state !== "ready" ? (
+                <p>{step.reason} {step.nextAction}</p>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </Card.Content>
+    </Card.Root>
   );
 }
 
@@ -1697,6 +1781,19 @@ function PersonalMemoryPanel({
   const personalSkills = memory?.personalSkills ?? [];
   const mutedSkillIds = memory?.mutedPersonalSkillIds ?? [];
   const memoryJournal = memory?.memoryJournal ?? [];
+  const hasStableDurableEntries = Array.isArray(memory?.durableEntries);
+  const durableEntries = memory?.durableEntries ?? [
+    ...userEntries.map((content, index) => ({
+      id: `legacy-user-${index}`,
+      target: "user" as const,
+      content
+    })),
+    ...agentEntries.map((content, index) => ({
+      id: `legacy-agent-${index}`,
+      target: "agent" as const,
+      content
+    }))
+  ];
 
   return (
     <Card.Root
@@ -1736,17 +1833,32 @@ function PersonalMemoryPanel({
           ) : null}
           <StatusChip tone="neutral">updated {formatGeneratedAt(memory?.latestUpdatedAt ?? "")}</StatusChip>
         </div>
+        <MemoryLayerSummary
+          durableCount={(memory?.userEntryCount ?? 0) + (memory?.agentEntryCount ?? 0)}
+          sessionCount={memory?.sessionCount ?? 0}
+        />
+        <MemoryLifecycleControls
+          isSaving={isSaving}
+          learningEnabled={memory?.learning?.postTurnLearningEnabled ?? true}
+          onAction={onForget}
+        />
+        <AddMemoryEntryForm
+          isSaving={isSaving}
+          onAdd={onForget}
+        />
         <div className="skfiy-dashboard-grid skfiy-dashboard-grid--two">
           <MemoryEntryList
-            entries={userEntries}
+            entries={durableEntries.filter((entry) => entry.target === "user")}
+            hasStableIds={hasStableDurableEntries}
             isSaving={isSaving}
-            onForget={(entry) => onForget({ action: "forget", target: "user", content: entry })}
+            onAction={onForget}
             title="User preferences"
           />
           <MemoryEntryList
-            entries={agentEntries}
+            entries={durableEntries.filter((entry) => entry.target === "agent")}
+            hasStableIds={hasStableDurableEntries}
             isSaving={isSaving}
-            onForget={(entry) => onForget({ action: "forget", target: "agent", content: entry })}
+            onAction={onForget}
             title="Agent operating notes"
           />
         </div>
@@ -1780,6 +1892,118 @@ function PersonalMemoryPanel({
         </p>
       </Card.Content>
     </Card.Root>
+  );
+}
+
+function MemoryLayerSummary({
+  durableCount,
+  sessionCount
+}: {
+  durableCount: number;
+  sessionCount: number;
+}) {
+  return (
+    <div aria-label="Memory layers" className="skfiy-dashboard-memory-layers" role="list">
+      <div role="listitem">
+        <strong>Durable profile</strong>
+        <span>{durableCount} locally stored entries</span>
+        <small>Included in future Background Agent prompts until edited, forgotten, or reset.</small>
+      </div>
+      <div role="listitem">
+        <strong>Session recall</strong>
+        <span>{sessionCount} locally indexed sessions</span>
+        <small>Bounded historical context; managed separately from durable profile memory.</small>
+      </div>
+      <div role="listitem">
+        <strong>Current-turn context</strong>
+        <span>Not persisted as durable memory</span>
+        <small>Browser Context and working evidence are assembled only for the active request.</small>
+      </div>
+    </div>
+  );
+}
+
+function MemoryLifecycleControls({
+  isSaving,
+  learningEnabled,
+  onAction
+}: {
+  isSaving: boolean;
+  learningEnabled: boolean;
+  onAction: (request: DashboardPersonalMemoryActionRequest) => Promise<void>;
+}) {
+  const [isConfirmingReset, setIsConfirmingReset] = useState(false);
+  const reset = async () => {
+    await onAction({ action: "reset-durable", confirmed: true });
+    setIsConfirmingReset(false);
+  };
+
+  return (
+    <div className="skfiy-dashboard-memory-lifecycle-controls">
+      <div>
+        <strong>Learning and local data</strong>
+        <small>
+          Post-turn learning is {learningEnabled ? "on" : "off"}. Ordinary chat and session recall stay available.
+        </small>
+      </div>
+      <div className="skfiy-dashboard-memory-lifecycle-actions">
+        <button
+          aria-label={`${learningEnabled ? "Disable" : "Enable"} post-turn learning`}
+          className="skfiy-dashboard-secondary-button"
+          disabled={isSaving}
+          onClick={() => void onAction({ action: "set-learning", enabled: !learningEnabled })}
+          type="button"
+        >
+          {learningEnabled ? "Pause learning" : "Resume learning"}
+        </button>
+        <a
+          className="skfiy-dashboard-secondary-button"
+          download="skfiy-memory-export.json"
+          href="/api/personal-memory?action=export"
+        >
+          Export memory
+        </a>
+        <button
+          aria-label="Reset durable memory"
+          className="skfiy-dashboard-danger-button"
+          disabled={isSaving}
+          onClick={() => setIsConfirmingReset(true)}
+          type="button"
+        >
+          Reset durable memory
+        </button>
+      </div>
+      {isConfirmingReset ? (
+        <div
+          aria-label="Confirm durable memory reset"
+          className="skfiy-dashboard-memory-reset-confirmation"
+          role="region"
+        >
+          <strong>Reset durable memory?</strong>
+          <p>This removes durable user preferences, agent notes, and pending proposals. Session recall stays available.</p>
+          <div>
+            <button
+              aria-label="Confirm durable memory reset"
+              className="skfiy-dashboard-danger-button"
+              disabled={isSaving}
+              onClick={() => void reset()}
+              type="button"
+            >
+              Confirm reset
+            </button>
+            <button
+              aria-label="Cancel durable memory reset"
+              className="skfiy-dashboard-secondary-button"
+              disabled={isSaving}
+              onClick={() => setIsConfirmingReset(false)}
+              type="button"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -1871,7 +2095,7 @@ function MemoryEvolutionTrail({
               <strong>{formatMemoryEvolutionAction(entry)}</strong>
               {entry.previousContent ? <em>from {entry.previousContent}</em> : null}
               <em>to {entry.content}</em>
-              <small>learned after: {entry.userInput}</small>
+              <small>reason: {readMemoryJournalReason(entry)}</small>
             </li>
           ))}
         </ol>
@@ -1909,7 +2133,7 @@ function MemoryJournalList({
               <small>{formatGeneratedAt(entry.createdAt)} · {entry.source}</small>
               <strong>{entry.content}</strong>
               {entry.previousContent ? <em>previous: {entry.previousContent}</em> : null}
-              <small>learned from: {entry.userInput}</small>
+              <small>reason: {readMemoryJournalReason(entry)}</small>
             </li>
           ))}
         </ul>
@@ -1929,6 +2153,12 @@ function formatMemoryJournalAction(
       ? "remove"
       : "add";
   return `${action} ${entry.target}`;
+}
+
+function readMemoryJournalReason(
+  entry: NonNullable<DashboardPersonalMemorySummary["memoryJournal"]>[number]
+): string {
+  return entry.reason ?? "Legacy learning receipt recorded after a user-visible turn.";
 }
 
 function PersonalSkillCardList({
@@ -2039,6 +2269,11 @@ function PendingMemoryWriteList({
                 <strong>{formatPendingMemoryActionLabel(write)}</strong>
               </span>
               <small>{formatGeneratedAt(write.createdAt)}</small>
+              {write.provenance ? (
+                <small className="skfiy-dashboard-pending-memory-provenance">
+                  {write.provenance.providerLabel} · turn {write.provenance.turnId} · {write.provenance.reason}
+                </small>
+              ) : null}
               {write.previousContent ? (
                 <div className="skfiy-dashboard-memory-revision">
                   <span>Previous</span>
@@ -2151,33 +2386,121 @@ function formatInteger(value: number): string {
 
 function MemoryEntryList({
   entries,
+  hasStableIds,
   isSaving,
-  onForget,
+  onAction,
   title
 }: {
-  entries: string[];
+  entries: DashboardDurablePersonalMemoryEntry[];
+  hasStableIds: boolean;
   isSaving: boolean;
-  onForget: (entry: string) => Promise<void>;
+  onAction: (request: DashboardPersonalMemoryActionRequest) => Promise<void>;
   title: string;
 }) {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingContent, setEditingContent] = useState("");
+
+  const startEditing = (entry: DashboardDurablePersonalMemoryEntry) => {
+    setEditingId(entry.id);
+    setEditingContent(entry.content);
+  };
+  const cancelEditing = () => {
+    setEditingId(null);
+    setEditingContent("");
+  };
+  const saveEditing = async (entry: DashboardDurablePersonalMemoryEntry) => {
+    const content = editingContent.trim();
+    if (!content) {
+      return;
+    }
+    await onAction(hasStableIds
+      ? { action: "edit", memoryId: entry.id, content }
+      : {
+        action: "edit",
+        target: entry.target,
+        previousContent: entry.content,
+        content
+      });
+    cancelEditing();
+  };
+  const forgetEntry = (entry: DashboardDurablePersonalMemoryEntry) => onAction(hasStableIds
+    ? { action: "forget", memoryId: entry.id }
+    : { action: "forget", target: entry.target, content: entry.content });
+
   return (
     <div className="skfiy-dashboard-key-value-list skfiy-dashboard-memory-list">
       <h3>{title}</h3>
       {entries.length > 0 ? (
         <ul aria-label={title}>
           {entries.map((entry) => (
-            <li key={entry}>
-              <span>{entry}</span>
-              <button
-                aria-label={`Forget memory: ${entry}`}
-                className="skfiy-dashboard-icon-button"
-                disabled={isSaving}
-                onClick={() => void onForget(entry)}
-                title="Forget memory"
-                type="button"
-              >
-                <Trash2 size={14} aria-hidden="true" />
-              </button>
+            <li key={entry.id}>
+              {editingId === entry.id ? (
+                <input
+                  aria-label={`Edit memory content: ${entry.content}`}
+                  disabled={isSaving}
+                  maxLength={500}
+                  onChange={(event) => setEditingContent(event.target.value)}
+                  value={editingContent}
+                />
+              ) : (
+                <span>{entry.content}</span>
+              )}
+              {entry.provenance ? (
+                <small>
+                  {entry.provenance.providerLabel} · turn {entry.provenance.turnId} · {entry.provenance.source}
+                </small>
+              ) : (
+                <small>Local durable memory · provenance unavailable</small>
+              )}
+              <div className="skfiy-dashboard-memory-entry-actions">
+                {editingId === entry.id ? (
+                  <>
+                    <button
+                      aria-label={`Save memory: ${entry.content}`}
+                      className="skfiy-dashboard-icon-button"
+                      disabled={isSaving || !editingContent.trim()}
+                      onClick={() => void saveEditing(entry)}
+                      title="Save memory"
+                      type="button"
+                    >
+                      <Save size={14} aria-hidden="true" />
+                    </button>
+                    <button
+                      aria-label={`Cancel editing memory: ${entry.content}`}
+                      className="skfiy-dashboard-icon-button"
+                      disabled={isSaving}
+                      onClick={cancelEditing}
+                      title="Cancel editing memory"
+                      type="button"
+                    >
+                      <RotateCcw size={14} aria-hidden="true" />
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      aria-label={`Edit memory: ${entry.content}`}
+                      className="skfiy-dashboard-icon-button"
+                      disabled={isSaving}
+                      onClick={() => startEditing(entry)}
+                      title="Edit memory"
+                      type="button"
+                    >
+                      <Pencil size={14} aria-hidden="true" />
+                    </button>
+                    <button
+                      aria-label={`Forget memory: ${entry.content}`}
+                      className="skfiy-dashboard-icon-button"
+                      disabled={isSaving}
+                      onClick={() => void forgetEntry(entry)}
+                      title="Forget memory"
+                      type="button"
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                    </button>
+                  </>
+                )}
+              </div>
             </li>
           ))}
         </ul>
@@ -2185,6 +2508,65 @@ function MemoryEntryList({
         <p className="skfiy-dashboard-empty">No durable memory has been recorded yet.</p>
       )}
     </div>
+  );
+}
+
+function AddMemoryEntryForm({
+  isSaving,
+  onAdd
+}: {
+  isSaving: boolean;
+  onAdd: (request: DashboardPersonalMemoryActionRequest) => Promise<void>;
+}) {
+  const [target, setTarget] = useState<"user" | "agent">("user");
+  const [content, setContent] = useState("");
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const normalizedContent = content.trim();
+    if (!normalizedContent) {
+      return;
+    }
+    await onAdd({ action: "add", target, content: normalizedContent });
+    setContent("");
+  };
+
+  return (
+    <form
+      aria-label="Add durable memory"
+      className="skfiy-dashboard-memory-add-form"
+      onSubmit={(event) => void submit(event)}
+    >
+      <div>
+        <strong>Add durable memory</strong>
+        <small>Stored locally and included in future Background Agent prompts.</small>
+      </div>
+      <label>
+        <span>Target</span>
+        <select
+          aria-label="Memory target"
+          disabled={isSaving}
+          onChange={(event) => setTarget(event.target.value as "user" | "agent")}
+          value={target}
+        >
+          <option value="user">User preference</option>
+          <option value="agent">Agent operating note</option>
+        </select>
+      </label>
+      <label>
+        <span>Content</span>
+        <input
+          aria-label="Memory content"
+          disabled={isSaving}
+          maxLength={500}
+          onChange={(event) => setContent(event.target.value)}
+          placeholder="A durable preference or operating fact"
+          value={content}
+        />
+      </label>
+      <Button isDisabled={isSaving || !content.trim()} type="submit" variant="primary">
+        Add memory
+      </Button>
+    </form>
   );
 }
 
@@ -2308,7 +2690,7 @@ function PlannerProviderSettingsForm({
   settings: DashboardProviderSettingsResponse | null;
 }) {
   const planner = settings?.providers.planner;
-  const [mode, setMode] = useState<DashboardPlannerProviderMode>("local-deterministic");
+  const [mode, setMode] = useState<DashboardPlannerProviderMode>("codex-vision");
   const [externalProviderLabel, setExternalProviderLabel] = useState("External CUA");
   const [externalEndpoint, setExternalEndpoint] = useState("");
   const [externalApiKey, setExternalApiKey] = useState("");
@@ -2379,6 +2761,7 @@ function PlannerProviderSettingsForm({
                 onChange={(event) => setMode(readPlannerProviderMode(event.target.value))}
                 value={mode}
               >
+                <option value="codex-vision">codex-vision</option>
                 <option value="local-deterministic">local-deterministic</option>
                 <option value="external-cua">external-cua</option>
                 <option value="disabled">disabled</option>
@@ -3147,7 +3530,13 @@ function AutomationMonitorsCard({
   ) => Promise<void>;
 }) {
   const [sessionName, setSessionName] = useState(automation.monitors[0]?.sessionName ?? "");
+  const [label, setLabel] = useState(automation.monitors[0]?.label ?? "");
   const [intervalMinutes, setIntervalMinutes] = useState("5");
+  const [timeoutSeconds, setTimeoutSeconds] = useState("30");
+  const [maxAttempts, setMaxAttempts] = useState("1");
+  const [retryBackoffSeconds, setRetryBackoffSeconds] = useState("5");
+  const [runOnAppResume, setRunOnAppResume] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [inputError, setInputError] = useState<string | null>(null);
 
   const feedback = inputError ?? error ?? notice ?? "";
@@ -3157,6 +3546,9 @@ function AutomationMonitorsCard({
     event.preventDefault();
     const trimmedSessionName = sessionName.trim();
     const intervalMs = readAutomationIntervalMs(intervalMinutes);
+    const timeoutMs = readAutomationTimeoutMs(timeoutSeconds);
+    const parsedMaxAttempts = readAutomationMaxAttempts(maxAttempts);
+    const retryBackoffMs = readAutomationRetryBackoffMs(retryBackoffSeconds);
     if (!trimmedSessionName) {
       setInputError("Enter a tmux session name.");
       return;
@@ -3165,15 +3557,45 @@ function AutomationMonitorsCard({
       setInputError("Enter a numeric interval.");
       return;
     }
+    if (timeoutMs === undefined) {
+      setInputError("Enter a timeout between 1 and 300 seconds.");
+      return;
+    }
+    if (parsedMaxAttempts === undefined) {
+      setInputError("Enter 1 to 3 total attempts; 1 disables automatic retry.");
+      return;
+    }
+    if (retryBackoffMs === undefined) {
+      setInputError("Enter a retry backoff between 1 and 300 seconds.");
+      return;
+    }
 
+    const editingMonitor = automation.monitors.find((monitor) => monitor.id === editingId);
     setInputError(null);
     void onRunAutomationMonitorAction({
       action: "upsert-tmux",
+      ...(editingMonitor ? { monitorId: editingMonitor.id } : {}),
       sessionName: trimmedSessionName,
-      label: trimmedSessionName,
+      label: label.trim() || trimmedSessionName,
       intervalMs,
-      enabled: true
-    });
+      timeoutMs,
+      maxAttempts: parsedMaxAttempts,
+      retryBackoffMs,
+      localStateTrigger: runOnAppResume ? "app-resume" : null,
+      enabled: editingMonitor?.enabled ?? true
+    }).then(() => setEditingId(null));
+  };
+
+  const startEditing = (monitor: DashboardAutomationSummary["monitors"][number]) => {
+    setEditingId(monitor.id);
+    setSessionName(monitor.sessionName ?? "");
+    setLabel(monitor.label);
+    setIntervalMinutes(String((monitor.intervalMs ?? 300_000) / 60_000));
+    setTimeoutSeconds(String(monitor.timeoutMs / 1_000));
+    setMaxAttempts(String(monitor.maxAttempts));
+    setRetryBackoffSeconds(String(monitor.retryBackoffMs / 1_000));
+    setRunOnAppResume(monitor.localStateTrigger === "app-resume");
+    setInputError(null);
   };
 
   return (
@@ -3211,11 +3633,25 @@ function AutomationMonitorsCard({
                 id="automation-monitor-session"
                 aria-label="Automation tmux session"
                 autoComplete="off"
+                disabled={isSaving || Boolean(editingId)}
                 onChange={(event) => setSessionName(event.target.value)}
                 placeholder="money-run-goal"
                 spellCheck={false}
                 type="text"
                 value={sessionName}
+              />
+            </div>
+            <div className="skfiy-dashboard-field">
+              <label htmlFor="automation-monitor-label">label</label>
+              <input
+                id="automation-monitor-label"
+                aria-label="Automation monitor label"
+                autoComplete="off"
+                onChange={(event) => setLabel(event.target.value)}
+                placeholder="Goal observer"
+                spellCheck={false}
+                type="text"
+                value={label}
               />
             </div>
             <div className="skfiy-dashboard-field">
@@ -3230,18 +3666,79 @@ function AutomationMonitorsCard({
                 value={intervalMinutes}
               />
             </div>
+            <div className="skfiy-dashboard-field">
+              <label htmlFor="automation-monitor-timeout">timeout seconds</label>
+              <input
+                id="automation-monitor-timeout"
+                aria-label="Automation timeout seconds"
+                inputMode="numeric"
+                max="300"
+                min="1"
+                onChange={(event) => setTimeoutSeconds(event.target.value)}
+                type="number"
+                value={timeoutSeconds}
+              />
+            </div>
+            <div className="skfiy-dashboard-field">
+              <label htmlFor="automation-monitor-attempts">total attempts</label>
+              <input
+                id="automation-monitor-attempts"
+                aria-label="Automation total attempts"
+                inputMode="numeric"
+                max="3"
+                min="1"
+                onChange={(event) => setMaxAttempts(event.target.value)}
+                step="1"
+                type="number"
+                value={maxAttempts}
+              />
+            </div>
+            <div className="skfiy-dashboard-field">
+              <label htmlFor="automation-monitor-retry-backoff">retry backoff seconds</label>
+              <input
+                id="automation-monitor-retry-backoff"
+                aria-label="Automation retry backoff seconds"
+                inputMode="numeric"
+                max="300"
+                min="1"
+                onChange={(event) => setRetryBackoffSeconds(event.target.value)}
+                step="1"
+                type="number"
+                value={retryBackoffSeconds}
+              />
+            </div>
           </div>
           <div className="skfiy-dashboard-control-actions">
+            <label className="skfiy-dashboard-checkbox-field">
+              <input
+                aria-label="Run automation after Mac resumes from sleep"
+                checked={runOnAppResume}
+                disabled={isSaving}
+                onChange={(event) => setRunOnAppResume(event.target.checked)}
+                type="checkbox"
+              />
+              <span>Run after Mac resumes from sleep</span>
+            </label>
             <button
               className="skfiy-dashboard-button button"
               disabled={isSaving}
               type="submit"
             >
               <MonitorCog size={15} aria-hidden="true" />
-              {isSaving ? "Working" : "Monitor tmux session"}
+              {isSaving ? "Working" : editingId ? "Save monitor" : "Monitor tmux session"}
             </button>
           </div>
         </form>
+        <div className="skfiy-dashboard-automation-preview" aria-label="Automation definition preview">
+          <strong>Definition preview</strong>
+          <span>target tmux session {sessionName.trim() || "not selected"}</span>
+          <span>manual + scheduled trigger · every {intervalMinutes || "?"}m</span>
+          <span>Read-only tmux supervision; no session mutation.</span>
+          <span>No macOS permissions requested · approval not required</span>
+          <span>timeout {timeoutSeconds || "?"}s · verifies session, windows, panes, and bounded recent output</span>
+          <span>{maxAttempts || "?"} total attempt{maxAttempts === "1" ? "" : "s"} · retry backoff {retryBackoffSeconds || "?"}s</span>
+          <span>local-state trigger · {runOnAppResume ? "after Mac resumes from sleep" : "off"}</span>
+        </div>
         {automation.monitors.length > 0 ? (
           <ul className="skfiy-dashboard-evidence-list" aria-label="Automation monitors">
             {automation.monitors.map((monitor) => (
@@ -3263,20 +3760,105 @@ function AutomationMonitorsCard({
                     {" · "}
                     next check {monitor.nextCheckAt ?? "not scheduled"}
                   </span>
+                  <span>
+                    {monitor.maxAttempts} total attempt{monitor.maxAttempts === 1 ? "" : "s"}
+                    {" · "}
+                    retry backoff {monitor.retryBackoffMs / 1_000}s
+                  </span>
+                  <span>
+                    local-state trigger · {monitor.localStateTrigger === "app-resume"
+                      ? "after Mac resumes from sleep"
+                      : "off"}
+                  </span>
+                  {monitor.latestRun ? (
+                    <div className="skfiy-dashboard-automation-run">
+                      <span>
+                        run {monitor.latestRun.status} · {monitor.latestRun.trigger} · {monitor.latestRun.timelineEventCount}
+                        {monitor.latestRun.timelineEventCount === 1 ? " timeline event" : " timeline events"}
+                      </span>
+                      <span>step {monitor.latestRun.currentStep}</span>
+                      <span>verification {monitor.latestRun.latestVerification ?? "pending"}</span>
+                      <span>next {monitor.latestRun.nextAction}</span>
+                    </div>
+                  ) : null}
                 </div>
-                <button
-                  aria-label={`Run automation monitor: ${monitor.label}`}
-                  className="skfiy-dashboard-button button"
-                  disabled={isSaving}
-                  onClick={() => void onRunAutomationMonitorAction({
-                    action: "run-now",
-                    monitorId: monitor.id
-                  })}
-                  type="button"
-                >
-                  <RefreshCw size={15} aria-hidden="true" />
-                  Run
-                </button>
+                <div className="skfiy-dashboard-automation-actions">
+                  <button
+                    aria-label={`Edit automation monitor: ${monitor.label}`}
+                    className="skfiy-dashboard-button button"
+                    disabled={isSaving}
+                    onClick={() => startEditing(monitor)}
+                    type="button"
+                  >
+                    <Pencil size={15} aria-hidden="true" />
+                    Edit
+                  </button>
+                  <button
+                    aria-label={`Run automation monitor: ${monitor.label}`}
+                    className="skfiy-dashboard-button button"
+                    disabled={isSaving || !monitor.enabled}
+                    onClick={() => void onRunAutomationMonitorAction({
+                      action: "run-now",
+                      monitorId: monitor.id
+                    })}
+                    type="button"
+                  >
+                    <RefreshCw size={15} aria-hidden="true" />
+                    Run
+                  </button>
+                  {monitor.latestRun?.status === "running" || monitor.latestRun?.status === "waiting" ? (
+                    <button
+                      aria-label={`Stop automation monitor run: ${monitor.label}`}
+                      className="skfiy-dashboard-button button"
+                      disabled={isSaving}
+                      onClick={() => void onRunAutomationMonitorAction({
+                        action: "stop",
+                        monitorId: monitor.id
+                      })}
+                      type="button"
+                    >
+                      Stop run
+                    </button>
+                  ) : null}
+                  <button
+                    aria-label={`Duplicate automation monitor: ${monitor.label}`}
+                    className="skfiy-dashboard-button button"
+                    disabled={isSaving}
+                    onClick={() => void onRunAutomationMonitorAction({
+                      action: "duplicate",
+                      monitorId: monitor.id
+                    })}
+                    type="button"
+                  >
+                    Duplicate
+                  </button>
+                  <button
+                    aria-label={`${monitor.enabled ? "Pause" : "Resume"} automation monitor: ${monitor.label}`}
+                    className="skfiy-dashboard-button button"
+                    disabled={isSaving}
+                    onClick={() => void onRunAutomationMonitorAction({
+                      action: "set-enabled",
+                      monitorId: monitor.id,
+                      enabled: !monitor.enabled
+                    })}
+                    type="button"
+                  >
+                    {monitor.enabled ? "Pause" : "Resume"}
+                  </button>
+                  <button
+                    aria-label={`Delete automation monitor: ${monitor.label}`}
+                    className="skfiy-dashboard-button button"
+                    disabled={isSaving}
+                    onClick={() => void onRunAutomationMonitorAction({
+                      action: "delete",
+                      monitorId: monitor.id
+                    })}
+                    type="button"
+                  >
+                    <Trash2 size={15} aria-hidden="true" />
+                    Delete
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
@@ -3304,6 +3886,29 @@ function readAutomationIntervalMs(value: string): number | undefined {
   }
 
   return Math.round(parsed * 60_000);
+}
+
+function readAutomationTimeoutMs(value: string): number | undefined {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 1 || parsed > 300) {
+    return undefined;
+  }
+
+  return Math.round(parsed * 1_000);
+}
+
+function readAutomationMaxAttempts(value: string): number | undefined {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= 3 ? parsed : undefined;
+}
+
+function readAutomationRetryBackoffMs(value: string): number | undefined {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 1 || parsed > 300) {
+    return undefined;
+  }
+
+  return Math.round(parsed * 1_000);
 }
 
 function readScrollDelta(value: string): number | undefined {
@@ -3365,6 +3970,10 @@ function readPlannerProviderSettingsDetail(planner: DashboardProviderSettingsPla
       return "External CUA endpoint is configured; API key is missing.";
     }
     return "External CUA endpoint is missing.";
+  }
+
+  if (planner.mode === "codex-vision") {
+    return "Read-only Codex vision planner is selected for the bounded desktop loop.";
   }
 
   return "Local deterministic planner is selected for Computer Use.";
@@ -3928,9 +4537,12 @@ function readAssistantReadinessTone(readiness: string): Tone {
 }
 
 function readPlannerProviderMode(value: unknown): DashboardPlannerProviderMode {
-  return value === "external-cua" || value === "disabled"
+  return value === "codex-vision"
+    || value === "local-deterministic"
+    || value === "external-cua"
+    || value === "disabled"
     ? value
-    : "local-deterministic";
+    : "codex-vision";
 }
 
 function readPlannerProviderEndpoint(planner: DashboardProviderSettingsPlanner): string {

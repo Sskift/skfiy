@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createFinderOrganizationPlan } from "./finder-organizer";
+import { createFinderOrganizationPlan, isSafeFinderEntryName } from "./finder-organizer";
 
 describe("createFinderOrganizationPlan", () => {
   it("plans safe folder creation and moves for a test folder", () => {
@@ -46,10 +46,35 @@ describe("createFinderOrganizationPlan", () => {
     expect(plan.operations.map((operation) => operation.type)).not.toContain("delete");
   });
 
+  it("does not claim it will create an existing destination folder", () => {
+    const plan = createFinderOrganizationPlan({
+      rootPath: "/tmp/skfiy-demo",
+      entries: [
+        { name: "Images", kind: "directory" },
+        { name: "photo.png", kind: "file" }
+      ]
+    });
+
+    expect(plan.operations).toEqual([
+      {
+        type: "move_file",
+        from: "/tmp/skfiy-demo/photo.png",
+        to: "/tmp/skfiy-demo/Images/photo.png"
+      }
+    ]);
+  });
+
   it("rejects entries that escape the test folder", () => {
     expect(() => createFinderOrganizationPlan({
       rootPath: "/tmp/skfiy-demo",
       entries: [{ name: "../secret.txt", kind: "file" }]
     })).toThrow("Finder organization entries must stay inside the root folder.");
+  });
+
+  it("accepts one bounded file name and rejects path, control, and dot names", () => {
+    expect(isSafeFinderEntryName("holiday photo.png")).toBe(true);
+    for (const name of ["", ".", "..", "../photo.png", "folder/photo.png", "bad\nname"]) {
+      expect(isSafeFinderEntryName(name)).toBe(false);
+    }
   });
 });

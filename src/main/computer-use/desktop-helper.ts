@@ -1,5 +1,9 @@
 import { execFile } from "node:child_process";
 import type {
+  AtomicCopyFileNoReplaceRequest,
+  AtomicCopyFileNoReplaceResult,
+  AtomicMoveFileNoReplaceRequest,
+  AtomicMoveFileNoReplaceResult,
   DesktopActionResult,
   DesktopAppInfo,
   DesktopAppState,
@@ -13,6 +17,7 @@ import type {
   DesktopHelperProcessResult,
   DesktopPoint,
   DesktopWindowInfo,
+  FinderAutomationStatus,
   FinderItemLayoutItem,
   FinderItemLayoutResult,
   OpenGhosttySessionResult,
@@ -148,6 +153,64 @@ export class DesktopHelperClient {
     );
   }
 
+  async atomicMoveFileNoReplace(
+    request: AtomicMoveFileNoReplaceRequest
+  ): Promise<AtomicMoveFileNoReplaceResult> {
+    if (!isRecord(request)) {
+      throw new Error("Atomic move request must be a JSON object.");
+    }
+    const sourcePath = requireNonEmptyString(request.sourcePath, "sourcePath");
+    const destinationPath = requireNonEmptyString(request.destinationPath, "destinationPath");
+    const identity = request.expectedSourceIdentity;
+    if (!isRecord(identity)) {
+      throw new Error("expectedSourceIdentity must be a JSON object.");
+    }
+
+    return this.runJson(
+      "atomic-move-no-replace",
+      [
+        "atomic-move-no-replace",
+        "--source", sourcePath,
+        "--destination", destinationPath,
+        "--expected-device", String(requireFiniteNumber(identity.device, "expectedSourceIdentity.device")),
+        "--expected-inode", String(requireFiniteNumber(identity.inode, "expectedSourceIdentity.inode")),
+        "--expected-size", String(requireFiniteNumber(identity.size, "expectedSourceIdentity.size")),
+        "--expected-modified-at-ms", String(requireFiniteNumber(identity.modifiedAtMs, "expectedSourceIdentity.modifiedAtMs")),
+        "--expected-changed-at-ms", String(requireFiniteNumber(identity.changedAtMs, "expectedSourceIdentity.changedAtMs"))
+      ],
+      readAtomicMoveFileNoReplaceResult
+    );
+  }
+
+  async atomicCopyFileNoReplace(
+    request: AtomicCopyFileNoReplaceRequest
+  ): Promise<AtomicCopyFileNoReplaceResult> {
+    if (!isRecord(request)) {
+      throw new Error("Atomic copy request must be a JSON object.");
+    }
+    const sourcePath = requireNonEmptyString(request.sourcePath, "sourcePath");
+    const destinationPath = requireNonEmptyString(request.destinationPath, "destinationPath");
+    const identity = request.expectedSourceIdentity;
+    if (!isRecord(identity)) {
+      throw new Error("expectedSourceIdentity must be a JSON object.");
+    }
+
+    return this.runJson(
+      "atomic-copy-no-replace",
+      [
+        "atomic-copy-no-replace",
+        "--source", sourcePath,
+        "--destination", destinationPath,
+        "--expected-device", String(requireFiniteNumber(identity.device, "expectedSourceIdentity.device")),
+        "--expected-inode", String(requireFiniteNumber(identity.inode, "expectedSourceIdentity.inode")),
+        "--expected-size", String(requireFiniteNumber(identity.size, "expectedSourceIdentity.size")),
+        "--expected-modified-at-ms", String(requireFiniteNumber(identity.modifiedAtMs, "expectedSourceIdentity.modifiedAtMs")),
+        "--expected-changed-at-ms", String(requireFiniteNumber(identity.changedAtMs, "expectedSourceIdentity.changedAtMs"))
+      ],
+      readAtomicCopyFileNoReplaceResult
+    );
+  }
+
   async click(x: number, y: number): Promise<DesktopHelperActionResult> {
     const checkedX = requireFiniteNumber(x, "x");
     const checkedY = requireFiniteNumber(y, "y");
@@ -272,6 +335,14 @@ export class DesktopHelperClient {
 
   async getPermissions(): Promise<PermissionSummary> {
     return this.runJson("permissions-status", ["permissions-status"], readPermissionSummary);
+  }
+
+  async getFinderAutomationStatus(): Promise<FinderAutomationStatus> {
+    return this.runJson(
+      "finder-automation-status",
+      ["finder-automation-status"],
+      readFinderAutomationStatus
+    );
   }
 
   async openPermissionSettings(
@@ -534,6 +605,51 @@ function readActionResult(payload: unknown, commandName: string): DesktopHelperA
   return message === undefined ? { ok: true } : { ok: true, message };
 }
 
+function readAtomicMoveFileNoReplaceResult(
+  payload: unknown,
+  commandName: string
+): AtomicMoveFileNoReplaceResult {
+  const record = readRecord(payload, commandName);
+  requireExactKeys(record, ["state"], commandName);
+  const state = readString(record, "state", commandName);
+  const knownStates = new Set([
+    "moved",
+    "destination-exists",
+    "source-missing",
+    "source-changed",
+    "cross-device",
+    "permission-denied",
+    "rollback-incomplete",
+    "filesystem-error"
+  ]);
+  if (!knownStates.has(state)) {
+    throw invalidShape(commandName, `expected a known atomic move state, got ${state}`);
+  }
+  return { state: state as AtomicMoveFileNoReplaceResult["state"] };
+}
+
+function readAtomicCopyFileNoReplaceResult(
+  payload: unknown,
+  commandName: string
+): AtomicCopyFileNoReplaceResult {
+  const record = readRecord(payload, commandName);
+  requireExactKeys(record, ["state"], commandName);
+  const state = readString(record, "state", commandName);
+  const knownStates = new Set([
+    "copied",
+    "destination-exists",
+    "source-missing",
+    "source-changed",
+    "permission-denied",
+    "cleanup-incomplete",
+    "filesystem-error"
+  ]);
+  if (!knownStates.has(state)) {
+    throw invalidShape(commandName, `expected a known atomic copy state, got ${state}`);
+  }
+  return { state: state as AtomicCopyFileNoReplaceResult["state"] };
+}
+
 function readActivationMessage(record: Record<string, unknown>): string | undefined {
   if (record.activated !== false) {
     return undefined;
@@ -674,6 +790,24 @@ function readPermissionSummary(payload: unknown, commandName: string): Permissio
   return {
     screenRecording: readPermissionStatus(record.screenRecording, commandName),
     accessibility: readPermissionStatus(record.accessibility, commandName)
+  };
+}
+
+function readFinderAutomationStatus(
+  payload: unknown,
+  commandName: string
+): FinderAutomationStatus {
+  const record = readRecord(payload, commandName);
+  requireExactKeys(record, ["state", "finderRunning"], commandName);
+  const state = readString(record, "state", commandName);
+
+  if (!isPermissionState(state)) {
+    throw invalidShape(commandName, `expected Finder Automation state to be known, got ${state}`);
+  }
+
+  return {
+    state,
+    finderRunning: readBoolean(record, "finderRunning", commandName)
   };
 }
 
@@ -839,6 +973,22 @@ function readRecord(payload: unknown, commandName: string): Record<string, unkno
   return payload;
 }
 
+function requireExactKeys(
+  record: Record<string, unknown>,
+  expectedKeys: readonly string[],
+  commandName: string
+): void {
+  const actualKeys = Object.keys(record).sort();
+  const sortedExpectedKeys = [...expectedKeys].sort();
+
+  if (
+    actualKeys.length !== sortedExpectedKeys.length
+    || actualKeys.some((key, index) => key !== sortedExpectedKeys[index])
+  ) {
+    throw invalidShape(commandName, `expected exactly ${sortedExpectedKeys.join(", ")}`);
+  }
+}
+
 function requireNonEmptyString(value: unknown, label: string): string {
   if (typeof value !== "string" || value.length === 0) {
     throw new Error(`${label} must be a non-empty string.`);
@@ -911,12 +1061,13 @@ function requirePermissionSettingsTarget(value: unknown): PermissionSettingsTarg
   if (
     value === "screen-recording"
     || value === "accessibility"
+    || value === "automation-finder"
   ) {
     return value;
   }
 
   throw new Error(
-    "permission must be screen-recording or accessibility."
+    "permission must be screen-recording, accessibility, or automation-finder."
   );
 }
 

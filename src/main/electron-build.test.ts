@@ -7,9 +7,17 @@ describe("Electron build wiring", () => {
   it("loads the preload script as CommonJS so contextBridge is exposed in sandboxed windows", () => {
     const mainSource = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
     const tsconfig = readFileSync(path.join(process.cwd(), "tsconfig.electron.json"), "utf8");
+    const packageJson = JSON.parse(
+      readFileSync(path.join(process.cwd(), "package.json"), "utf8")
+    ) as { scripts: Record<string, string> };
 
     expect(mainSource).toContain('"preload.cjs"');
     expect(tsconfig).toContain('"src/main/**/*.cts"');
+    expect(packageJson.scripts["build:preload"]).toContain("esbuild src/main/preload.cts");
+    expect(packageJson.scripts["build:preload"]).toContain("--bundle");
+    expect(packageJson.scripts["build:preload"]).toContain("--format=cjs");
+    expect(packageJson.scripts["build:preload"]).toContain("--external:electron");
+    expect(packageJson.scripts.build).toContain("npm run build:preload");
   });
 
   it("defines a real macOS app bundle package plan for user-facing testing", async () => {

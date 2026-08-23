@@ -1,4 +1,4 @@
-import type { TaskEvent } from "./task-event-view.js";
+import type { TaskEvent } from "./task-control/task-event-view.js";
 
 export function createRejectedRunCommandTaskEvent(message: string): TaskEvent {
   return {

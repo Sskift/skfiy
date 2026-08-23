@@ -697,6 +697,60 @@ describe("readOperatorReadinessChecks", () => {
 });
 
 describe("readRuntimeSnapshotDetails", () => {
+  it("shows bounded Finder completed and failed items in current and replay details", () => {
+    const finderExecutionReport = createFinderExecutionReportFixture();
+    const fixture = createRuntimeSnapshotDetailFixture();
+    const details = readRuntimeSnapshotDetails({
+      ...fixture,
+      currentTurn: { ...fixture.currentTurn, finderExecutionReport },
+      replay: { ...fixture.replay, latestFinderExecutionReport: finderExecutionReport }
+    });
+
+    for (const detail of details) {
+      expect(detail.items).toEqual(expect.arrayContaining([
+        {
+          label: "Finder result",
+          value: "partial: 1 completed, 1 failed, 0 skipped, 1 not run",
+          tone: "warning"
+        },
+        { label: "Finder completed items", value: "Images", tone: "neutral" },
+        {
+          label: "Finder failed items",
+          value: "Images/photo.png (collision)",
+          tone: "warning"
+        }
+      ]));
+    }
+    expect(JSON.stringify(details)).not.toContain("/Users/");
+  });
+
+  it("counts both locally hidden and schema-omitted Finder result items", () => {
+    const finderExecutionReport = {
+      schemaVersion: 1 as const,
+      outcome: "completed" as const,
+      counts: { planned: 10, completed: 10, failed: 0, skipped: 0, notRun: 0 },
+      completedItems: Array.from({ length: 8 }, (_, index) => ({
+        operationId: `finder-op-${String(index + 1).padStart(4, "0")}`,
+        kind: "create_folder" as const,
+        destinationRelativePath: `Folder-${index + 1}`
+      })),
+      failedItems: [],
+      omittedItems: { completed: 2, failed: 0 }
+    };
+    const fixture = createRuntimeSnapshotDetailFixture();
+    const details = readRuntimeSnapshotDetails({
+      ...fixture,
+      currentTurn: { ...fixture.currentTurn, finderExecutionReport }
+    });
+    const currentTurn = details.find((detail) => detail.id === "current-turn");
+
+    expect(currentTurn?.items).toContainEqual({
+      label: "Finder completed items",
+      value: "Folder-1, Folder-2, Folder-3 (+7 more)",
+      tone: "neutral"
+    });
+  });
+
   it("summarizes current-turn and replay snapshot freshness without leaking screenshot paths", () => {
     const details = readRuntimeSnapshotDetails(createRuntimeSnapshotDetailFixture());
     const currentTurn = details.find((detail) => detail.id === "current-turn");
@@ -712,6 +766,9 @@ describe("readRuntimeSnapshotDetails", () => {
         { label: "target", value: "Ghostty", tone: "neutral" },
         { label: "risk", value: "low", tone: "neutral" },
         { label: "approval", value: "approved", tone: "neutral" },
+        { label: "approval pending", value: "no", tone: "neutral" },
+        { label: "approval was required", value: "yes", tone: "neutral" },
+        { label: "latest approval decision", value: "approved", tone: "neutral" },
         { label: "route outcome", value: "executing", tone: "warning" },
         { label: "route detail", value: "Typing command.", tone: "neutral" },
         { label: "latest action", value: "type_text: 3 chars", tone: "neutral" },
@@ -959,11 +1016,13 @@ describe("readApprovalQueueSummary", () => {
     expect(JSON.stringify(summary)).not.toContain("planner-secret");
   });
 
-  it("keeps route confirmation distinct from Computer Use approval", () => {
+  it("keeps route confirmation out of the pending approval queue", () => {
     const summary = readApprovalQueueSummary({
       ...createClearApprovalQueueSnapshotFixture(),
       currentTurn: {
         state: "needs_confirmation",
+        approvalRequired: false,
+        approvalWasRequired: true,
         approvalState: "required",
         targetRoute: { kind: "finder", bundleId: "com.apple.finder" },
         latestMessage: "Confirm before organizing Finder."
@@ -972,17 +1031,48 @@ describe("readApprovalQueueSummary", () => {
 
     expect(summary).toMatchObject({
       title: "Approvals",
-      value: "1 pending",
-      detail: "Review pending route confirmation and browser access requests.",
-      tone: "warning",
-      items: [
-        {
-          label: "Route confirmation",
-          value: "Confirm before organizing Finder.",
-          tone: "warning"
-        }
-      ]
+      value: "clear",
+      detail: "No pending local approvals.",
+      tone: "success",
+      items: []
     });
+  });
+
+  it.each([
+    "completed",
+    "denied",
+    "blocked",
+    "failed",
+    "cancelled",
+    "needs_confirmation"
+  ])("does not resurrect stale approval metadata for terminal or recovery %s turns", (state) => {
+    const snapshot: DashboardSnapshot = {
+      ...createClearApprovalQueueSnapshotFixture(),
+      currentTurn: {
+        state,
+        approvalRequired: true,
+        approvalWasRequired: true,
+        approvalState: "required",
+        command: "bounded Computer Use task",
+        latestMessage: `Task is ${state}.`
+      }
+    };
+
+    expect(readApprovalQueueSummary(snapshot)).toMatchObject({
+      value: "clear",
+      items: []
+    });
+    expect(readRuntimeSnapshotDetails(snapshot)).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: "current-turn",
+        items: expect.arrayContaining([
+          { label: "approval pending", value: "no", tone: "neutral" },
+          { label: "approval was required", value: "yes", tone: "neutral" }
+        ])
+      })
+    ]));
+    expect(readUserAttentionSummary(snapshot).value).not.toBe("Review pending approval");
+    expect(readNextAction(snapshot).title).not.toBe("Review pending approval");
   });
 
   it("reports a clear queue when no local approvals are waiting", () => {
@@ -1163,6 +1253,22 @@ describe("readAlertGroupSummary", () => {
 });
 
 describe("readActivityFeedSummary", () => {
+  it("adds the latest Finder result counts to activity", () => {
+    const fixture = createActivityFeedSnapshotFixture();
+    const summary = readActivityFeedSummary({
+      ...fixture,
+      currentTurn: {
+        ...fixture.currentTurn,
+        finderExecutionReport: createFinderExecutionReportFixture()
+      }
+    });
+    expect(summary.items).toContainEqual({
+      label: "Finder result",
+      value: "partial: 1 completed, 1 failed, 0 skipped, 1 not run",
+      tone: "warning"
+    });
+  });
+
   it("summarizes replay activity without leaking Chrome commands or screenshot paths", () => {
     const summary = readActivityFeedSummary(createActivityFeedSnapshotFixture());
 
@@ -1731,7 +1837,7 @@ describe("readChromeControlState", () => {
       {
         id: "submit",
         label: "Submit approved test form",
-        command: "./dist/skfiy chrome submit --extension-id plcpkkhlcacihjfohlojdknnkademlno --target-tab-id 42 --selector form --json",
+        command: "./dist/skfiy chrome submit --extension-id plcpkkhlcacihjfohlojdknnkademlno --target-tab-id 42 --selector form --confirmed --json",
         mutates: true
       },
       {
@@ -2277,6 +2383,27 @@ function createSmokeDetailSnapshot(): DashboardSnapshot {
   };
 }
 
+function createFinderExecutionReportFixture() {
+  return {
+    schemaVersion: 1 as const,
+    outcome: "partial" as const,
+    counts: { planned: 3, completed: 1, failed: 1, skipped: 0, notRun: 1 },
+    completedItems: [{
+      operationId: "finder-op-0001",
+      kind: "create_folder" as const,
+      destinationRelativePath: "Images"
+    }],
+    failedItems: [{
+      operationId: "finder-op-0002",
+      kind: "move_file" as const,
+      sourceRelativePath: "photo.png",
+      destinationRelativePath: "Images/photo.png",
+      failureCode: "collision" as const
+    }],
+    omittedItems: { completed: 0, failed: 0 }
+  };
+}
+
 describe("readPersonalMutationReceipt", () => {
   it("summarizes personal memory mutation safety without echoing memory content", () => {
     const receipt = readPersonalMutationReceipt({
@@ -2446,7 +2573,7 @@ describe("readRouteOutcome", () => {
     });
   });
 
-  it("keeps replay verification failures as confirmation route outcomes", () => {
+  it("keeps replay verification failures as failed route outcomes", () => {
     const outcome = readRouteOutcome({
       ...createSnapshot(),
       currentTurn: {},
@@ -2464,14 +2591,14 @@ describe("readRouteOutcome", () => {
     });
 
     expect(outcome).toMatchObject({
-      kind: "needs_confirmation",
-      title: "Route needs confirmation",
-      value: "needs_confirmation",
+      kind: "failed",
+      title: "Route failed",
+      value: "failed",
       detail: "Completion marker was not observed.",
-      tone: "warning",
+      tone: "danger",
       source: "runtime-snapshot",
       routeLabel: "ghostty",
-      state: "needs_confirmation"
+      state: "failed"
     });
   });
 
@@ -2766,7 +2893,10 @@ function createRuntimeSnapshotDetailFixture(): DashboardSnapshot {
       command: "pwd",
       targetApp: "Ghostty",
       risk: "low",
+      approvalRequired: false,
+      approvalWasRequired: true,
       approvalState: "approved",
+      latestApprovalDecision: "approved",
       stopState: "armed",
       agentProvider: "Codex",
       latestAction: { type: "type_text", textLength: 3 },
@@ -2995,13 +3125,45 @@ describe("readAutomationSummary", () => {
             sessionName: "money-run-goal",
             status: "scheduler_inactive",
             intervalMs: 300_000,
+            maxAttempts: 2,
+            retryBackoffMs: 4_000,
+            localStateTrigger: "app-resume",
             checkCount: 2,
             lastCheckedAt: "2026-06-25T09:59:00.000Z",
             nextCheckAt: "2026-06-25T10:04:00.000Z",
             lastResult: "observing",
             observedSession: "money-run-goal",
             mutatesSession: false,
-            lastSummary: "money-run-goal has 1 window, 1 pane, and no obvious block markers."
+            lastSummary: "money-run-goal has 1 window, 1 pane, and no obvious block markers.",
+            runs: [
+              {
+                id: "tmux-session:money-run-goal:run:2",
+                monitorId: "tmux-session:money-run-goal",
+                trigger: "scheduled",
+                status: "completed",
+                startedAt: "2026-06-25T09:58:59.000Z",
+                completedAt: "2026-06-25T09:59:00.000Z",
+                currentStep: "complete",
+                latestVerification: "Bounded tmux observation passed.",
+                nextAction: "Wait for the next scheduled check.",
+                timeline: [
+                  {
+                    id: "tmux-session:money-run-goal:run:2:event:1",
+                    at: "2026-06-25T09:58:59.000Z",
+                    status: "running",
+                    step: "observe_session",
+                    detail: "Started bounded read-only observation."
+                  },
+                  {
+                    id: "tmux-session:money-run-goal:run:2:event:2",
+                    at: "2026-06-25T09:59:00.000Z",
+                    status: "completed",
+                    step: "complete",
+                    detail: "Bounded tmux observation passed."
+                  }
+                ]
+              }
+            ]
           }
         ]
       }
@@ -3026,8 +3188,21 @@ describe("readAutomationSummary", () => {
           lastCheckedAt: "2026-06-25T09:59:00.000Z",
           nextCheckAt: "2026-06-25T10:04:00.000Z",
           observedSession: "money-run-goal",
+          maxAttempts: 2,
+          retryBackoffMs: 4_000,
+          localStateTrigger: "app-resume",
           mutatesSession: false,
-          tone: "warning"
+          tone: "warning",
+          runCount: 1,
+          latestRun: {
+            id: "tmux-session:money-run-goal:run:2",
+            trigger: "scheduled",
+            status: "completed",
+            currentStep: "complete",
+            latestVerification: "Bounded tmux observation passed.",
+            nextAction: "Wait for the next scheduled check.",
+            timelineEventCount: 2
+          }
         }
       ]
     });

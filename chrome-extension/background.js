@@ -614,9 +614,37 @@ function createTabNextAction(blocker) {
       return "Grant Chrome site access for this host, then retry tab discovery.";
     case "content_script_not_loaded":
       return "Reload the page or extension so the skfiy content script can load.";
+    case "chrome_capture_permission_missing":
+      return "Grant Chrome visible-tab capture permission before using screenshot fallback.";
+    case "chrome_capture_permission_unknown":
+      return "Inspect Chrome screenshot permission before relying on screenshot fallback.";
     default:
       return "Inspect Chrome extension status before controlling this tab.";
   }
+}
+
+function createTabScreenshotSummary(capturePermission) {
+  if (capturePermission?.state === "granted") {
+    return {
+      state: "available",
+      reason: "Chrome visible-tab screenshots are available.",
+      nextAction: "Screenshot fallback is available for this tab."
+    };
+  }
+  if (capturePermission?.state === "missing") {
+    return {
+      state: "blocked",
+      code: "chrome_capture_permission_missing",
+      reason: createChromeCapturePermissionMessage(),
+      nextAction: createTabNextAction("chrome_capture_permission_missing")
+    };
+  }
+  return {
+    state: "unknown",
+    code: "chrome_capture_permission_unknown",
+    reason: "Chrome screenshot permission could not be verified.",
+    nextAction: createTabNextAction("chrome_capture_permission_unknown")
+  };
 }
 
 function redactTabUrl(url) {
@@ -715,10 +743,13 @@ async function summarizeDiscoverableTab(tab, policy) {
     });
   }
 
+  const capturePermission = await readChromeCapturePermissionStatus(tab);
+
   return {
     ...base,
     state: "eligible",
-    eligible: true
+    eligible: true,
+    screenshot: createTabScreenshotSummary(capturePermission)
   };
 }
 
@@ -1614,7 +1645,8 @@ function readWakeDirective(url) {
     wakeAction: params.get("skfiyWakeAction") ?? "",
     selector: params.get("skfiySelector") ?? "",
     text: params.get("skfiyText") ?? "",
-    dy: Number.isFinite(dy) ? dy : 0
+    dy: Number.isFinite(dy) ? dy : 0,
+    confirmed: params.get("skfiyConfirmed") === "1"
   };
 }
 
@@ -1631,7 +1663,8 @@ function normalizeWakeDirective(directive) {
     wakeAction: readString(record.wakeAction) ?? "",
     selector: readString(record.selector) ?? "",
     text: readString(record.text) ?? "",
-    dy
+    dy,
+    confirmed: record.confirmed === true
   };
 }
 
@@ -1651,7 +1684,8 @@ function mergeWakeDirectives(primary, fallback) {
     wakeAction: primary.wakeAction || fallback.wakeAction,
     selector: primary.selector || fallback.selector,
     text: primary.text || fallback.text,
-    dy: Number.isFinite(primary.dy) ? primary.dy : fallback.dy
+    dy: Number.isFinite(primary.dy) ? primary.dy : fallback.dy,
+    confirmed: primary.confirmed === true || fallback.confirmed === true
   };
 }
 
@@ -1794,6 +1828,265 @@ function readPageObservation(response) {
   return readObject(response?.pageObservation);
 }
 
+function readWakeObservationTabIdentity(tab) {
+  if (!tab || !Number.isInteger(tab.id) || !Number.isInteger(tab.windowId)) {
+    return undefined;
+  }
+
+  const rawUrl = readString(tab.url) ?? "";
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(rawUrl);
+  } catch {
+    parsedUrl = undefined;
+  }
+  const title = typeof tab.title === "string" ? tab.title.trim().slice(0, 160) : "";
+
+  return {
+    tabId: tab.id,
+    windowId: tab.windowId,
+    rawUrl,
+    url: redactTabUrl(rawUrl),
+    host: parsedUrl?.host ?? "",
+    scheme: parsedUrl?.protocol ?? "",
+    title
+  };
+}
+
+function createWakeObservationBlocker({
+  requestId,
+  targetTabId,
+  tab,
+  code,
+  reason,
+  ...details
+}) {
+  const identity = readWakeObservationTabIdentity(tab);
+
+  return {
+    schemaVersion: MESSAGE_SCHEMA_VERSION,
+    result: "blocked",
+    state: "blocked",
+    requestId,
+    observedAt: new Date().toISOString(),
+    targetTabId,
+    ...(identity ? {
+      tabId: identity.tabId,
+      windowId: identity.windowId,
+      host: identity.host,
+      url: identity.url,
+      ...(identity.title ? { title: identity.title } : {})
+    } : {}),
+    code,
+    reason,
+    ...details
+  };
+}
+
+async function readWakeObservationTarget(targetTabId, requestId) {
+  if (!Number.isInteger(targetTabId)) {
+    return {
+      ok: false,
+      blocker: createWakeObservationBlocker({
+        requestId,
+        targetTabId,
+        code: "target_tab_unavailable",
+        reason: "The requested Chrome tab is unavailable."
+      })
+    };
+  }
+
+  let tab;
+  try {
+    tab = await chrome.tabs.get(targetTabId);
+  } catch (error) {
+    return {
+      ok: false,
+      blocker: createWakeObservationBlocker({
+        requestId,
+        targetTabId,
+        code: "target_tab_unavailable",
+        reason: readErrorMessage(error)
+      })
+    };
+  }
+
+  const identity = readWakeObservationTabIdentity(tab);
+  if (!identity) {
+    return {
+      ok: false,
+      blocker: createWakeObservationBlocker({
+        requestId,
+        targetTabId,
+        tab,
+        code: "target_tab_unavailable",
+        reason: "The requested Chrome tab is unavailable."
+      })
+    };
+  }
+  if (identity.tabId !== targetTabId) {
+    return {
+      ok: false,
+      blocker: createWakeObservationBlocker({
+        requestId,
+        targetTabId,
+        tab,
+        code: "target_tab_identity_mismatch",
+        reason: "Chrome returned a different tab than the requested Browser Context target."
+      })
+    };
+  }
+
+  const schemeBlocker = (() => {
+    if (identity.scheme === "chrome:") {
+      return "internal_chrome_page";
+    }
+    if (identity.scheme === "chrome-extension:") {
+      return "chrome_extension_page";
+    }
+    if (identity.scheme === "file:") {
+      return "file_url_not_supported";
+    }
+    if (identity.scheme !== "http:" && identity.scheme !== "https:") {
+      return "unsupported_url_scheme";
+    }
+    return undefined;
+  })();
+  if (schemeBlocker) {
+    return {
+      ok: false,
+      blocker: createWakeObservationBlocker({
+        requestId,
+        targetTabId,
+        tab,
+        code: schemeBlocker,
+        reason: createTabNextAction(schemeBlocker),
+        nextAction: createTabNextAction(schemeBlocker)
+      })
+    };
+  }
+
+  return { ok: true, tab, identity };
+}
+
+function createWakeObservationRouteBlocker(response, target, requestId, targetTabId) {
+  const record = readObject(response);
+  const permissionCode = readString(record?.code) ?? readString(record?.reason);
+  const isChromePermissionBlocker = permissionCode === "chrome_host_permission_missing"
+    || readString(record?.reason) === "chrome_host_permission_missing";
+  if (isChromePermissionBlocker) {
+    return createWakeObservationBlocker({
+      requestId,
+      targetTabId,
+      tab: target.tab,
+      code: "blocked_by_chrome_host_permission",
+      permissionCode: permissionCode ?? "chrome_host_permission_missing",
+      reason: readString(record?.message)
+        ?? readString(record?.reason)
+        ?? "Chrome site access is required before Browser Context can observe this tab.",
+      ...(readObject(record?.chromeHostPermission)
+        ? { chromeHostPermission: record.chromeHostPermission }
+        : {})
+    });
+  }
+
+  if (record?.type === MESSAGE_TYPES.HOST_POLICY_RESPONSE || readObject(record?.policyDecision)) {
+    return createWakeObservationBlocker({
+      requestId,
+      targetTabId,
+      tab: target.tab,
+      code: "blocked_by_host_policy",
+      reason: readString(record?.policyDecision?.reason)
+        ?? readString(record?.reason)
+        ?? "Browser Context host policy does not allow this tab.",
+      ...(readObject(record?.policyDecision) ? { hostPolicy: record.policyDecision } : {})
+    });
+  }
+
+  return createWakeObservationBlocker({
+    requestId,
+    targetTabId,
+    tab: target.tab,
+    code: "content_script_not_loaded",
+    reason: readString(record?.reason)
+      ?? "The skfiy content script did not return a page observation.",
+    nextAction: createTabNextAction("content_script_not_loaded")
+  });
+}
+
+function isSameWakeObservationTarget(before, after) {
+  return before.tabId === after.tabId
+    && before.windowId === after.windowId
+    && before.rawUrl === after.rawUrl;
+}
+
+function createBoundWakePageObservation(snapshot, response, target, requestId, targetTabId) {
+  const snapshotPageControl = readObject(snapshot?.pageControl);
+  const snapshotSensitivePause = readObject(snapshotPageControl?.sensitivePause);
+  const snapshotPageControlState = readString(snapshotPageControl?.state);
+  if (
+    snapshotPageControlState === "sensitive-paused"
+    || snapshotPageControlState === "needs_confirmation"
+    || snapshotSensitivePause?.active === true
+  ) {
+    return createWakeObservationBlocker({
+      requestId,
+      targetTabId,
+      tab: target.tab,
+      code: "sensitive-paused",
+      reason: "Sensitive page content is paused and cannot be attached as Browser Context.",
+      nextAction: "Confirm or leave the sensitive page before refreshing Browser Context."
+    });
+  }
+
+  const snapshotObservedAt = readString(snapshot?.observedAt);
+  if (!snapshotObservedAt || !Number.isFinite(Date.parse(snapshotObservedAt))) {
+    return createWakeObservationBlocker({
+      requestId,
+      targetTabId,
+      tab: target.tab,
+      code: "page_observation_timestamp_missing",
+      reason: "The content script observation did not include an independent capture timestamp."
+    });
+  }
+
+  const responseRequestId = readString(response?.requestId);
+  const snapshotRequestId = readString(snapshot?.requestId);
+  const snapshotUrl = readString(snapshot?.url);
+  const snapshotHost = readString(snapshot?.host) ?? getHost(snapshotUrl ?? "");
+  const snapshotTitle = typeof snapshot?.title === "string"
+    ? snapshot.title.trim().slice(0, 160)
+    : "";
+  const identityMismatch = (responseRequestId && responseRequestId !== requestId)
+    || (snapshotRequestId && snapshotRequestId !== requestId)
+    || !snapshotUrl
+    || snapshotUrl !== target.identity.rawUrl
+    || snapshotHost !== target.identity.host;
+  if (identityMismatch) {
+    return createWakeObservationBlocker({
+      requestId,
+      targetTabId,
+      tab: target.tab,
+      code: "target_tab_identity_mismatch",
+      reason: "The page observation no longer matches the requested Chrome tab."
+    });
+  }
+
+  return {
+    ...snapshot,
+    schemaVersion: MESSAGE_SCHEMA_VERSION,
+    result: "passed",
+    state: "ready",
+    requestId,
+    observedAt: snapshotObservedAt,
+    tabId: target.identity.tabId,
+    windowId: target.identity.windowId,
+    host: target.identity.host,
+    url: target.identity.url,
+    title: target.identity.title || snapshotTitle
+  };
+}
+
 function readString(value) {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
@@ -1824,7 +2117,11 @@ function createWakePageControlRequest(directive) {
       return { kind: "fill", selector: directive.selector, value: directive.text };
     }
     if (directive.wakeAction === "submit") {
-      return { kind: "submit", selector: directive.selector, confirmed: true };
+      return {
+        kind: "submit",
+        selector: directive.selector,
+        ...(directive.confirmed === true ? { confirmed: true } : {})
+      };
     }
     if (directive.wakeAction === "scroll") {
       return { kind: "scroll", deltaY: directive.dy };
@@ -1894,31 +2191,82 @@ function summarizeWakePageScreenshot(response, targetTabId) {
 
 async function sendWakePageObservation(directive) {
   const targetTabId = directive.targetTabId;
-  const observeRequestId = directive.requestId || `page-control-observe-popup_wake-${Date.now()}`;
-  const nativeRequestId = directive.requestId || `page-control-observe-native-popup_wake-${Date.now()}`;
-  const observeResponse = await routePageMessage({
-    type: MESSAGE_TYPES.PAGE_OBSERVE,
-    schemaVersion: MESSAGE_SCHEMA_VERSION,
-    requestId: observeRequestId,
-    tabId: targetTabId,
-    payload: {
-      mode: "current_page",
-      include: ["title", "url", "visible_text", "forms", "interactive_elements"],
-      source: "popup_wake"
+  const requestId = directive.requestId || `page-control-observe-popup_wake-${Date.now()}`;
+  let target = await readWakeObservationTarget(targetTabId, requestId);
+  let pageObservation;
+
+  if (!target.ok) {
+    pageObservation = target.blocker;
+  } else {
+    let observeResponse;
+    try {
+      observeResponse = await routePageMessage({
+        type: MESSAGE_TYPES.PAGE_OBSERVE,
+        schemaVersion: MESSAGE_SCHEMA_VERSION,
+        requestId,
+        tabId: targetTabId,
+        payload: {
+          mode: "current_page",
+          include: ["title", "url", "visible_text", "forms", "interactive_elements"],
+          source: "popup_wake"
+        }
+      });
+    } catch (error) {
+      pageObservation = createWakeObservationBlocker({
+        requestId,
+        targetTabId,
+        tab: target.tab,
+        code: "content_script_not_loaded",
+        reason: readErrorMessage(error),
+        nextAction: createTabNextAction("content_script_not_loaded")
+      });
     }
-  });
-  const pageObservation = readPageObservation(observeResponse);
+
+    if (!pageObservation) {
+      const snapshot = readPageObservation(observeResponse);
+      if (!snapshot) {
+        pageObservation = createWakeObservationRouteBlocker(
+          observeResponse,
+          target,
+          requestId,
+          targetTabId
+        );
+      } else {
+        const currentTarget = await readWakeObservationTarget(targetTabId, requestId);
+        if (!currentTarget.ok) {
+          pageObservation = currentTarget.blocker;
+        } else if (!isSameWakeObservationTarget(target.identity, currentTarget.identity)) {
+          pageObservation = createWakeObservationBlocker({
+            requestId,
+            targetTabId,
+            tab: currentTarget.tab,
+            code: "target_tab_identity_mismatch",
+            reason: "The requested Chrome tab changed while Browser Context was being observed."
+          });
+        } else {
+          target = currentTarget;
+          pageObservation = createBoundWakePageObservation(
+            snapshot,
+            observeResponse,
+            target,
+            requestId,
+            targetTabId
+          );
+        }
+      }
+    }
+  }
 
   return sendNativeMessage({
     type: MESSAGE_TYPES.PAGE_OBSERVE,
     schemaVersion: MESSAGE_SCHEMA_VERSION,
-    requestId: nativeRequestId,
+    requestId,
     payload: {
       mode: "current_page",
       include: ["title", "url", "visible_text", "forms", "interactive_elements"],
       source: "popup_wake",
       targetTabId,
-      ...(pageObservation ? { pageObservation } : {})
+      pageObservation
     }
   }, {
     syncHostPolicy: false

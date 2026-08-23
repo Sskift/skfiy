@@ -8,7 +8,7 @@ import {
   type StopTurnHotkeyStatus
 } from "./stop-turn-hotkey.js";
 
-export { createBrowserPageContextReadFailure } from "./main-browser-context-reader.js";
+export { createBrowserPageContextReadFailure } from "./chrome/main-browser-context-reader.js";
 export { readAssistantComputerUseToolCall } from "./main-assistant-computer-use-plan.js";
 
 export interface AssistantAgentSettingsResponse {
@@ -43,5 +43,11 @@ export function createAssistantAgentTaskMessage(turn: AssistantAgentTurnResult):
     return `${turn.providerLabel}: ${turn.message}`;
   }
 
-  return `Assistant agent failed: ${turn.error?.message ?? "unknown error"}`;
+  if (turn.status === "cancelled") {
+    return `${turn.providerLabel} turn stopped.`;
+  }
+
+  // Provider errors can contain full CLI arguments, recalled memory, Browser Context,
+  // or stderr. Keep those details out of renderer events and durable conversation history.
+  return `${turn.providerLabel} failed to complete this reply. Check Background Agent readiness and retry.`;
 }

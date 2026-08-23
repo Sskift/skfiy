@@ -6,6 +6,7 @@ import type {
   AssistantComputerUsePlanInput,
   AssistantComputerUseToolIdentity
 } from "./assistant-computer-use-executor.js";
+import type { ExecutableCommandRoute } from "./task-routing.js";
 
 export interface AssistantComputerUseToolPlan {
   identity: AssistantComputerUseToolIdentity;
@@ -27,7 +28,8 @@ export function readAssistantComputerUseToolCall(
 }
 
 export function createAssistantComputerUseToolPlan(
-  turn: AssistantAgentTurnResult
+  turn: AssistantAgentTurnResult,
+  routeOverride?: ExecutableCommandRoute
 ): AssistantComputerUseToolPlan {
   const toolCall = readAssistantComputerUseToolCall(turn);
   const identity = {
@@ -40,7 +42,7 @@ export function createAssistantComputerUseToolPlan(
     planInput: {
       ...identity,
       command: toolCall.input.command,
-      route: toolCall.input.route,
+      route: routeOverride ?? toolCall.input.route,
       createdAt: toolCall.createdAt
     },
     toolCall

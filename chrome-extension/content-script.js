@@ -254,6 +254,7 @@ function capturePageSnapshot() {
     url: location.href,
     host: location.host,
     title: document.title,
+    observedAt: new Date().toISOString(),
     visibleText: textOf(document.body?.innerText).slice(0, 20000),
     forms,
     interactiveElements,
@@ -413,6 +414,10 @@ function elementForAction(action) {
 function runPageAction(action) {
   if (!action || typeof action !== "object") {
     return { result: "blocked", reason: "missing_action" };
+  }
+
+  if (action.kind === "submit" && action.confirmed !== true) {
+    return { result: "blocked", reason: "form_submission_requires_confirmation" };
   }
 
   const pageSafety = collectPageSafety();

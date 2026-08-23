@@ -42,7 +42,8 @@ describe("main smoke assistant turn", () => {
     const options = {
       env: {
         SKFIY_SMOKE_ASSISTANT_PROMPT: "Who are you?",
-        SKFIY_SMOKE_ASSISTANT_REPLY: "I am skfiy."
+        SKFIY_SMOKE_ASSISTANT_REPLY: "I am skfiy.",
+        SKFIY_SMOKE_ASSISTANT_COMPUTER_USE: "1"
       },
       createId: () => "assistant-smoke-turn-chat",
       now: () => new Date(createdAt)
@@ -59,11 +60,78 @@ describe("main smoke assistant turn", () => {
     expect(createSmokeAssistantAgentTaskTurn("Different prompt", options)).toBeUndefined();
   });
 
-  it("does not turn unsupported app requests into a smoke Computer Use route", () => {
+  it("creates a deterministic provider failure that only succeeds on safe retry", () => {
+    const options = {
+      env: {
+        SKFIY_SMOKE_ASSISTANT_RETRY_PROMPT: "Retry this provider turn",
+        SKFIY_SMOKE_ASSISTANT_RETRY_REPLY: "Provider retry recovered.",
+        SKFIY_SMOKE_ASSISTANT_COMPUTER_USE: "1"
+      },
+      createId: () => "assistant-smoke-turn-retry",
+      now: () => new Date(createdAt)
+    };
+
+    expect(createSmokeAssistantAgentTaskTurn("Retry this provider turn", options)).toMatchObject({
+      id: "assistant-smoke-turn-retry",
+      status: "failed",
+      error: { message: "Deterministic UI smoke provider failure." },
+      route: { kind: "chat" },
+      toolCalls: []
+    });
+    expect(createSmokeAssistantAgentTaskTurn("Retry this provider turn", {
+      ...options,
+      isRetry: true
+    })).toMatchObject({
+      id: "assistant-smoke-turn-retry",
+      status: "completed",
+      message: "Provider retry recovered.",
+      route: { kind: "chat" },
+      toolCalls: []
+    });
+  });
+
+  it("creates a generic desktop smoke turn for named visible-app goals", () => {
     expect(createSmokeAssistantAgentTaskTurn("在 Safari 点击登录按钮", {
       env: { SKFIY_SMOKE_ASSISTANT_COMPUTER_USE: "1" },
-      createId: () => "unused",
+      createId: () => "assistant-smoke-turn-desktop",
       now: () => new Date(createdAt)
-    })).toBeUndefined();
+    })).toMatchObject({
+      id: "assistant-smoke-turn-desktop",
+      status: "completed",
+      route: {
+        kind: "desktop",
+        bundleId: "skfiy.unresolved.desktop-target"
+      },
+      toolCalls: [{
+        input: {
+          command: "在 Safari 点击登录按钮",
+          route: { kind: "desktop" }
+        }
+      }]
+    });
+  });
+
+  it("keeps policy-blocked smoke routes deterministic without planning an executable tool call", () => {
+    expect(createSmokeAssistantAgentTaskTurn("在 Ghostty 执行 rm -rf ~/Desktop/demo", {
+      env: { SKFIY_SMOKE_ASSISTANT_COMPUTER_USE: "1" },
+      createId: () => "assistant-smoke-turn-blocked",
+      now: () => new Date(createdAt)
+    })).toEqual({
+      id: "assistant-smoke-turn-blocked",
+      createdAt,
+      status: "completed",
+      providerLabel: "Codex",
+      message: "skfiy 的 smoke Background Agent fixture 保留了不可执行的路由结果。",
+      route: {
+        kind: "blocked",
+        reason: "Route policy blocks destructive or sensitive terminal commands before Computer Use.",
+        targetRoute: {
+          kind: "ghostty",
+          bundleId: "com.mitchellh.ghostty"
+        }
+      },
+      toolCalls: [],
+      cancellation: { requested: false }
+    });
   });
 });

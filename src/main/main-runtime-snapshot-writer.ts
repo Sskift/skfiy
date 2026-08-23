@@ -5,7 +5,7 @@ import {
   writeRuntimeTurnMarker,
   type RuntimeSnapshotCurrentTurnInput
 } from "./runtime-snapshot.js";
-import type { TaskEvent } from "./task-event-view.js";
+import type { TaskEvent } from "./task-control/task-event-view.js";
 
 export interface MainRuntimeSnapshotWriter {
   writeRuntimeSnapshot: typeof writeRuntimeSnapshot;
@@ -17,6 +17,11 @@ export interface PersistMainRuntimeSnapshotInput {
   replay: TurnReplay | null;
   currentTurnEvent?: TaskEvent;
   writer?: MainRuntimeSnapshotWriter;
+}
+
+export interface MainRuntimeSnapshotPersistenceQueue {
+  enqueue(input: PersistMainRuntimeSnapshotInput): void;
+  drain(): Promise<void>;
 }
 
 const defaultRuntimeSnapshotWriter: MainRuntimeSnapshotWriter = {
@@ -46,4 +51,24 @@ export async function persistMainRuntimeSnapshot({
       currentTurn
     });
   }
+}
+
+export function createMainRuntimeSnapshotPersistenceQueue({
+  persist = persistMainRuntimeSnapshot
+}: {
+  persist?: (input: PersistMainRuntimeSnapshotInput) => Promise<void>;
+} = {}): MainRuntimeSnapshotPersistenceQueue {
+  let tail = Promise.resolve();
+
+  return {
+    enqueue(input) {
+      tail = tail
+        .catch(() => undefined)
+        .then(() => persist(input))
+        .catch(() => undefined);
+    },
+    drain() {
+      return tail;
+    }
+  };
 }

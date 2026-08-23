@@ -1,12 +1,18 @@
 import {
+  readMeasuredPanelSize,
   readFiniteNumber,
   readPetWindowMode,
   readVisiblePetRect
 } from "./main-ipc-payload.js";
-import { createPetWindowModeTransition } from "./main-window-state.js";
+import {
+  COMPACT_PET_SIZE,
+  createPetWindowModeTransition
+} from "./main-window-state.js";
 import {
   calculatePetWindowDragMove,
+  movePetAnchorByDelta,
   type DisplayLike,
+  type PetPanelPlacement,
   type PetWindowBounds,
   type Point,
   type Size
@@ -24,6 +30,12 @@ export interface PetWindowAnchorState {
   currentPetSize: Size | null;
 }
 
+export interface PetWindowModeResult extends PetWindowAnchorState {
+  placement: PetPanelPlacement;
+  petOffset: Point;
+  windowSize: Size;
+}
+
 export interface ApplyPetWindowDragMoveOptions extends PetWindowAnchorState {
   deltaX: unknown;
   deltaY: unknown;
@@ -35,6 +47,13 @@ export interface ApplyPetWindowDragMoveOptions extends PetWindowAnchorState {
 export interface ApplyPetWindowModeOptions extends PetWindowAnchorState {
   displays: readonly DisplayLike[];
   mode: unknown;
+  panelSizeValue?: unknown;
+  visibleRectValue?: unknown;
+  window: PetWindowControlTarget | null;
+}
+
+export interface ApplyPetWindowRehomeOptions extends PetWindowAnchorState {
+  displays: readonly DisplayLike[];
   window: PetWindowControlTarget | null;
 }
 
@@ -54,9 +73,17 @@ export function applyPetWindowDragMove({
     return { currentPetAnchor, currentPetSize };
   }
 
-  const visiblePetRect = readVisiblePetRect(visibleRectValue);
+  const currentBounds = window.getBounds();
+  const reportedVisiblePetRect = readVisiblePetRect(visibleRectValue);
+  const visiblePetRect = reportedVisiblePetRect && currentPetAnchor && currentPetSize
+    ? {
+        x: currentPetAnchor.x - currentBounds.x,
+        y: currentPetAnchor.y - currentBounds.y,
+        ...currentPetSize
+      }
+    : reportedVisiblePetRect;
   const move = calculatePetWindowDragMove({
-    currentBounds: window.getBounds(),
+    currentBounds,
     delta: { x, y },
     displays,
     ...(visiblePetRect ? { visiblePetRect } : {})
@@ -79,25 +106,86 @@ export function applyPetWindowMode({
   currentPetSize,
   displays,
   mode,
+  panelSizeValue,
+  visibleRectValue,
   window
-}: ApplyPetWindowModeOptions): boolean {
+}: ApplyPetWindowModeOptions): PetWindowModeResult | null {
   const nextMode = readPetWindowMode(mode);
 
   if (!window || window.isDestroyed() || !nextMode) {
-    return false;
+    return null;
   }
 
+  const currentBounds = window.getBounds();
+  const latestVisiblePetRect = readVisiblePetRect(visibleRectValue);
   const transition = createPetWindowModeTransition({
     mode: nextMode,
-    currentBounds: window.getBounds(),
-    currentPetAnchor,
-    currentPetSize,
-    displays
+    currentBounds,
+    currentPetAnchor: currentPetAnchor ?? (latestVisiblePetRect
+      ? {
+          x: currentBounds.x + latestVisiblePetRect.x,
+          y: currentBounds.y + latestVisiblePetRect.y
+        }
+      : null),
+    currentPetSize: latestVisiblePetRect
+      ? {
+          width: latestVisiblePetRect.width,
+          height: latestVisiblePetRect.height
+        }
+      : currentPetSize,
+    displays,
+    measuredPanelSize: readMeasuredPanelSize(panelSizeValue)
   });
 
   if (transition.kind === "set-bounds") {
     window.setBounds(transition.bounds);
   }
 
-  return true;
+  return {
+    currentPetAnchor: transition.petAnchor,
+    currentPetSize: transition.petSize,
+    placement: transition.placement,
+    petOffset: transition.petOffset,
+    windowSize: transition.windowSize
+  };
+}
+
+export function applyPetWindowRehome({
+  currentPetAnchor,
+  currentPetSize,
+  displays,
+  window
+}: ApplyPetWindowRehomeOptions): PetWindowAnchorState {
+  if (!window || window.isDestroyed() || displays.length === 0) {
+    return { currentPetAnchor, currentPetSize };
+  }
+
+  const currentBounds = window.getBounds();
+  const petSize = currentPetSize ?? {
+    width: Math.min(COMPACT_PET_SIZE.width, currentBounds.width),
+    height: Math.min(COMPACT_PET_SIZE.height, currentBounds.height)
+  };
+  const petAnchor = currentPetAnchor ?? {
+    x: currentBounds.x + 1,
+    y: currentBounds.y + 1
+  };
+  const nextAnchor = movePetAnchorByDelta({
+    anchor: petAnchor,
+    delta: { x: 0, y: 0 },
+    petSize,
+    displays
+  });
+  const nextPosition = {
+    x: Math.round(currentBounds.x + nextAnchor.x - petAnchor.x),
+    y: Math.round(currentBounds.y + nextAnchor.y - petAnchor.y)
+  };
+
+  if (nextPosition.x !== currentBounds.x || nextPosition.y !== currentBounds.y) {
+    window.setPosition(nextPosition.x, nextPosition.y);
+  }
+
+  return {
+    currentPetAnchor: nextAnchor,
+    currentPetSize: petSize
+  };
 }

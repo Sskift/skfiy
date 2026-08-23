@@ -62,6 +62,54 @@ describe("createTurnReplayStore", () => {
     ]);
   });
 
+  it("preserves a defensive Task Control replay entry", () => {
+    const store = createTurnReplayStore();
+    const taskControl = {
+      schemaVersion: 1 as const,
+      executionId: "turn-replay:tool-replay",
+      phase: "terminal" as const,
+      status: "completed" as const,
+      outcome: "completed" as const,
+      message: "Chrome task completed.",
+      plan: {
+        planId: "task-plan-replay",
+        route: "chrome" as const,
+        appName: "Chrome",
+        target: "example.test",
+        risk: {
+          level: "medium" as const,
+          reason: "Page navigation changes browser state.",
+          requiresApproval: true
+        },
+        approvalRequired: true,
+        expectedVerification: "Confirm the resulting page snapshot.",
+        mutating: true
+      },
+      sideEffectState: "occurred" as const,
+      replayAvailable: true,
+      recoveryActions: []
+    };
+
+    store.startTurn();
+    store.recordTaskEvent({
+      status: "completed",
+      message: taskControl.message,
+      route: "chrome",
+      taskControl
+    });
+    taskControl.plan.target = "mutated input";
+
+    const first = store.getReplay();
+    expect(first?.timeline[0]?.taskControl).toMatchObject({
+      executionId: "turn-replay:tool-replay",
+      status: "completed",
+      plan: { target: "example.test" },
+      replayAvailable: true
+    });
+    first!.timeline[0]!.taskControl!.plan.target = "mutated output";
+    expect(store.getReplay()?.timeline[0]?.taskControl?.plan.target).toBe("example.test");
+  });
+
   it("marks the transcript failed when the task timeline fails before raw completion", () => {
     const store = createTurnReplayStore();
 
@@ -179,7 +227,7 @@ describe("createTurnReplayStore", () => {
     });
   });
 
-  it("treats transcript verification failures as confirmable replay route outcomes", () => {
+  it("treats transcript verification failures as failed replay route outcomes", () => {
     const store = createTurnReplayStore();
 
     store.startTurn();
@@ -204,12 +252,32 @@ describe("createTurnReplayStore", () => {
         outcome: "verification_failed"
       },
       routeOutcome: {
-        kind: "needs_confirmation",
-        value: "needs_confirmation",
+        kind: "failed",
+        value: "failed",
         source: "turn-replay",
         routeLabel: "ghostty",
-        state: "needs_confirmation"
+        state: "failed"
       }
+    });
+  });
+
+  it.each([
+    ["completed", "completed"],
+    ["failed", "failed"]
+  ] as const)("closes a task-only %s replay boundary", (status, outcome) => {
+    const store = createTurnReplayStore();
+
+    store.startTurn();
+    store.recordTaskEvent({ status, message: `Provider retry ${status}.` });
+
+    expect(store.getReplay()).toMatchObject({
+      transcript: { outcome },
+      routeOutcome: {
+        kind: outcome,
+        value: outcome,
+        state: outcome
+      },
+      timeline: [{ status, message: `Provider retry ${status}.` }]
     });
   });
 

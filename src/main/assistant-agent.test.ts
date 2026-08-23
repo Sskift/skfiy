@@ -21,6 +21,13 @@ describe("assistant agent provider", () => {
     timeoutMs: 45_000
   };
   const fixedNow = () => new Date("2026-06-22T10:00:00.000Z");
+  const readyBrowserContextIdentity = {
+    tabId: 42,
+    windowId: 7,
+    requestId: "observe-example-page",
+    host: "example.test",
+    observedAt: "2026-07-07T00:00:00.000Z"
+  };
 
   it("defaults the pet background agent to Codex", () => {
     expect(readInitialAssistantAgentSettings({})).toEqual({
@@ -139,6 +146,70 @@ describe("assistant agent provider", () => {
       && call.args.some((arg) => arg.includes("You are skfiy"))
       && call.args.some((arg) => arg.includes("Reply exactly with skfiy-ready."))
     ))).toBe(true);
+  });
+
+  it("limits an explicit safe dry-run to the selected provider", async () => {
+    const probeCalls: Array<{ command: string; args: string[] }> = [];
+    const states = await readAssistantAgentProviderStates({
+      ...baseSettings,
+      mode: "claude-code"
+    }, {
+      proveChatReadiness: "selected",
+      resolveExecutable: async (command) => `/resolved/${command}`,
+      runReadinessProbe: async (command, args) => {
+        probeCalls.push({ command, args });
+        return args.includes("--version")
+          ? { stdout: `${command} 1.2.3`, stderr: "" }
+          : { stdout: "skfiy-ready", stderr: "" };
+      }
+    });
+
+    expect(states.find((state) => state.id === "claude-code")?.readiness).toBe("chat-ready");
+    expect(states.find((state) => state.id === "codex")?.readiness).toBe("version-ok");
+    expect(states.find((state) => state.id === "hermes")?.readiness).toBe("version-ok");
+    expect(probeCalls.filter((call) => !call.args.includes("--version"))).toHaveLength(1);
+    expect(probeCalls.find((call) => !call.args.includes("--version"))?.command)
+      .toBe("/resolved/claude");
+  });
+
+  it("does not mark an arbitrary non-empty dry-run response as chat-ready", async () => {
+    const states = await readAssistantAgentProviderStates(baseSettings, {
+      proveChatReadiness: "selected",
+      resolveExecutable: async (command) => `/resolved/${command}`,
+      runReadinessProbe: async (_command, args) => args.includes("--version")
+        ? { stdout: "codex 1.2.3", stderr: "" }
+        : { stdout: "I am available, but this is not the sentinel.", stderr: "" }
+    });
+
+    expect(states.find((state) => state.id === "codex")).toMatchObject({
+      readiness: "version-ok",
+      lastError: "Codex dry-run did not return the expected readiness sentinel."
+    });
+  });
+
+  it("rejects a readiness sentinel that also requests Computer Use", async () => {
+    const intent = [
+      "skfiy-ready",
+      "<skfiy-computer-use-intent>",
+      JSON.stringify({
+        tool: "computer-use",
+        action: "desktop-control",
+        command: "open Finder"
+      }),
+      "</skfiy-computer-use-intent>"
+    ].join("\n");
+    const states = await readAssistantAgentProviderStates(baseSettings, {
+      proveChatReadiness: "selected",
+      resolveExecutable: async (command) => `/resolved/${command}`,
+      runReadinessProbe: async (_command, args) => args.includes("--version")
+        ? { stdout: "codex 1.2.3", stderr: "" }
+        : { stdout: intent, stderr: "" }
+    });
+
+    expect(states.find((state) => state.id === "codex")).toMatchObject({
+      readiness: "version-ok",
+      lastError: "Codex dry-run did not return the expected readiness sentinel."
+    });
   });
 
   it("reports auth or permission blockers from safe dry-run failures", async () => {
@@ -295,10 +366,10 @@ describe("assistant agent provider", () => {
       timeoutMs: 45_000
     }, "summarize this page", {
       state: "ready",
+      ...readyBrowserContextIdentity,
       url: "https://example.test/form",
       title: "Example Form",
-      visibleText: "Name Email Submit",
-      observedAt: "2026-07-07T00:00:00.000Z"
+      visibleText: "Name Email Submit"
     });
 
     const prompt = invocation?.args.at(-1) ?? "";
@@ -372,10 +443,10 @@ describe("assistant agent provider", () => {
   it("injects personal memory after skfiy identity and before Browser Context", () => {
     const invocation = buildAssistantAgentInvocation(baseSettings, "summarize this page", {
       state: "ready",
+      ...readyBrowserContextIdentity,
       url: "https://example.test",
       title: "Example",
-      visibleText: "Example text",
-      observedAt: "2026-07-07T00:00:00.000Z"
+      visibleText: "Example text"
     }, {
       userEntries: ["User prefers concise Chinese progress updates."],
       agentEntries: ["For skfiy UI work, verify packaged app smoke evidence."]
@@ -393,10 +464,10 @@ describe("assistant agent provider", () => {
   it("injects recalled sessions after personal memory and before Browser Context", () => {
     const invocation = buildAssistantAgentInvocation(baseSettings, "继续 dashboard 的视觉方向", {
       state: "ready",
+      ...readyBrowserContextIdentity,
       url: "https://example.test",
       title: "Example",
-      visibleText: "Example text",
-      observedAt: "2026-07-07T00:00:00.000Z"
+      visibleText: "Example text"
     }, {
       userEntries: ["User prefers concise Chinese progress updates."],
       agentEntries: []
@@ -421,10 +492,10 @@ describe("assistant agent provider", () => {
   it("injects distilled personal skills after recalled sessions and before Browser Context", () => {
     const invocation = buildAssistantAgentInvocation(baseSettings, "继续 dashboard 的视觉方向", {
       state: "ready",
+      ...readyBrowserContextIdentity,
       url: "https://example.test",
       title: "Example",
-      visibleText: "Example text",
-      observedAt: "2026-07-07T00:00:00.000Z"
+      visibleText: "Example text"
     }, {
       userEntries: [
         "User prefers concise Chinese progress updates.",
@@ -456,10 +527,10 @@ describe("assistant agent provider", () => {
   it("injects the portable working profile after personal skills and before Browser Context", () => {
     const invocation = buildAssistantAgentInvocation(baseSettings, "继续 dashboard 的视觉方向", {
       state: "ready",
+      ...readyBrowserContextIdentity,
       url: "https://example.test",
       title: "Example",
-      visibleText: "Example text",
-      observedAt: "2026-07-07T00:00:00.000Z"
+      visibleText: "Example text"
     }, {
       userEntries: [
         "User prefers concise Chinese progress updates.",
@@ -491,10 +562,10 @@ describe("assistant agent provider", () => {
   it("does not inject disabled personal skills into provider prompts", () => {
     const invocation = buildAssistantAgentInvocation(baseSettings, "继续 dashboard 的视觉方向", {
       state: "ready",
+      ...readyBrowserContextIdentity,
       url: "https://example.test",
       title: "Example",
-      visibleText: "Example text",
-      observedAt: "2026-07-07T00:00:00.000Z"
+      visibleText: "Example text"
     }, {
       userEntries: [
         "User prefers concise Chinese progress updates.",

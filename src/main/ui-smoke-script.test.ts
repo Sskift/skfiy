@@ -36,12 +36,19 @@ describe("packaged UI product smoke script", () => {
     expect(defaults).toMatchObject({
       appPath: path.join("/repo", "dist", "skfiy.app"),
       outputPath: undefined,
-      productPath: "LaunchServices -> renderer DOM -> React permission onboarding",
-      requiredPermissionLabels: ["屏幕录制", "辅助功能"],
+      productPath: "LaunchServices -> renderer DOM -> React first-run readiness",
+      requiredFirstRunSteps: [
+        { id: "background-agent", requirement: "required-for-chat" },
+        { id: "screen-recording", requirement: "computer-use" },
+        { id: "accessibility", requirement: "computer-use" },
+        { id: "finder-automation", requirement: "optional" },
+        { id: "browser-context", requirement: "optional" }
+      ],
       launchMode: "hidden",
       stealsFocus: false,
       smokeAssistantPrompt: "你好 skfiy，请用一句话回复。",
-      smokeAssistantReply: "你好，我是 skfiy。"
+      smokeAssistantReply: "你好，我是 skfiy。",
+      smokePetSkinSourcePath: undefined
     });
     expect(parseUiSmokeArgs([], defaults)).toMatchObject({
       outputPath: undefined,
@@ -62,10 +69,22 @@ describe("packaged UI product smoke script", () => {
       requirePassed: true
     });
     expect(formatUiLaunchCommand(defaults)).toContain("--env SKFIY_BYPASS_APPROVAL=strict");
+    expect(formatUiLaunchCommand(defaults)).toContain("--env SKFIY_SMOKE_ASSISTANT_COMPUTER_USE=1");
     expect(formatUiLaunchCommand(defaults)).toContain("open -n -g -a");
     expect(formatUiLaunchCommand(defaults)).toContain("--env SKFIY_SMOKE_WINDOW_MODE=hidden");
     expect(formatUiLaunchCommand(defaults)).toContain("--env SKFIY_SMOKE_ASSISTANT_PROMPT=");
     expect(formatUiLaunchCommand(defaults)).toContain("--env SKFIY_SMOKE_ASSISTANT_REPLY=");
+    const isolatedLaunch = formatUiLaunchCommand({
+      ...defaults,
+      smokeAppSupportDir: "/tmp/skfiy ui smoke",
+      smokeHomeDir: "/tmp/skfiy smoke home",
+      smokePetSkinSourcePath: "/tmp/skfiy smoke home/pet-skin.png"
+    });
+    expect(isolatedLaunch).toContain("--env SKFIY_SMOKE_APP_SUPPORT_DIR='/tmp/skfiy ui smoke'");
+    expect(isolatedLaunch).toContain("--env HOME='/tmp/skfiy smoke home'");
+    expect(isolatedLaunch).toContain(
+      "--env SKFIY_SMOKE_PET_SKIN_SOURCE='/tmp/skfiy smoke home/pet-skin.png'"
+    );
     expect(parseUiSmokeArgs(["--visible"], defaults)).toMatchObject({
       launchMode: "visible",
       stealsFocus: true
@@ -73,6 +92,10 @@ describe("packaged UI product smoke script", () => {
     expect(formatUiLaunchCommand(parseUiSmokeArgs(["--visible"], defaults))).toContain("open -n -a");
     expect(formatUiLaunchCommand(parseUiSmokeArgs(["--visible"], defaults))).not.toContain("-g -a");
     expect(formatUiLaunchCommand(parseUiSmokeArgs(["--visible"], defaults))).not.toContain("SKFIY_SMOKE_WINDOW_MODE=hidden");
+    expect(formatUiLaunchCommand({
+      ...parseUiSmokeArgs(["--visible"], defaults),
+      smokeAppSupportDir: "/tmp/skfiy-visible-smoke"
+    })).toContain("--env SKFIY_SMOKE_APP_SUPPORT_DIR='/tmp/skfiy-visible-smoke'");
   });
 
   it("lets packaged UI smoke launch the app hidden without focusing the user's desktop", () => {
@@ -112,7 +135,41 @@ describe("packaged UI product smoke script", () => {
     expect(smokeSource).toContain("SMOKE_ASSISTANT_PROMPT_ENV");
     expect(smokeSource).toContain("options.smokeAssistantPrompt");
     expect(helperSource).toContain("SKFIY_SMOKE_ASSISTANT_PROMPT");
-    expect(helperSource).toContain("input.trim() !== smokePrompt");
+    expect(helperSource).toContain("input.trim() === smokePrompt");
+    expect(helperSource.indexOf("input.trim() === smokePrompt"))
+      .toBeLessThan(helperSource.indexOf("SKFIY_SMOKE_ASSISTANT_COMPUTER_USE"));
+  });
+
+  it("isolates conversation data and exercises provider-only retry in packaged UI smoke", () => {
+    const mainSource = readFileSync(path.join(process.cwd(), "src/main/main.ts"), "utf8");
+    const smokeSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-product.mjs"), "utf8");
+    const planSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-plan.mjs"), "utf8");
+
+    expect(mainSource).toContain("SKFIY_SMOKE_APP_SUPPORT_DIR");
+    expect(smokeSource).toContain("exerciseConversationContinuity.toString()");
+    expect(smokeSource).toContain("verifyConversationRestart(");
+    expect(smokeSource).toContain("安全重试失败回复");
+    expect(smokeSource).toContain("providerAttributions");
+    expect(smokeSource).toContain("nonAgentProviderAttributionCount");
+    expect(smokeSource).toContain("currentProviderStatusVisible");
+    expect(smokeSource).toContain("SMOKE_APP_SUPPORT_DIR_ENV");
+    expect(smokeSource).toContain("SMOKE_HOME_ENV");
+    expect(planSource).toContain("SKFIY_SMOKE_ASSISTANT_RETRY_PROMPT");
+    expect(planSource).toContain("missing-conversation-continuity");
+  });
+
+  it("captures the packaged turn-scoped Browser Context source without refreshing Chrome", () => {
+    const smokeSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-product.mjs"), "utf8");
+    const planSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-plan.mjs"), "utf8");
+
+    expect(smokeSource).toContain("inspectBrowserContextSource.toString()");
+    expect(smokeSource).toContain('aria-label="Browser Context source"');
+    expect(smokeSource).toContain('aria-label="展开 Browser Context 来源"');
+    expect(smokeSource).toContain('aria-label="Browser Context controls"');
+    expect(smokeSource).toContain("rawContextVisible");
+    expect(smokeSource).not.toContain('button[aria-label="刷新 Browser Context"]?.click()');
+    expect(planSource).toContain("missing-browser-context-source");
+    expect(planSource).toContain("hasBrowserContextSourceEvidence");
   });
 
   it("records stop-turn task event summaries for product smoke diagnosis", () => {
@@ -122,7 +179,93 @@ describe("packaged UI product smoke script", () => {
     expect(smokeSource).toContain("taskEvents: summarizeTaskEvents(events)");
   });
 
-  it("classifies a real permission onboarding click as passed only with product-path evidence", async () => {
+  it("cleans only Ghostty sessions created by the packaged UI smoke", () => {
+    const smokeSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-product.mjs"), "utf8");
+
+    expect(smokeSource).toContain("baselineGhosttyProcessLines = await readSkfiyGhosttyProcesses()");
+    expect(smokeSource).toContain("freezeProvenProcessIdentities({");
+    expect(smokeSource).toContain("cleanupTrackedProcesses({");
+    expect(smokeSource).toContain("trackedProcessLines: ownedGhosttyProcessLines");
+    expect(smokeSource).toContain("createGhosttyOwnershipBindingExpression({");
+    expect(smokeSource).toContain("skfiyGhosttyOwnedProcessIdsAfterCleanup");
+    expect(smokeSource).toContain("ghostty-cleanup-failed");
+    expect(smokeSource).toContain("installSmokeSignalCleanup");
+    expect(smokeSource).toContain("forceCleanup: true");
+    expect(smokeSource).toContain("signalCleanup.dispose()");
+    expect(smokeSource).not.toContain("cleanupOwnedProcesses({");
+    expect(smokeSource).not.toContain('evidence.skfiyGhosttyCleanup = "kept-open"');
+  });
+
+  it("preserves pre-existing skfiy instances and cleans only frozen smoke-owned app processes", () => {
+    const smokeSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-product.mjs"), "utf8");
+    const cleanupStart = smokeSource.indexOf("async function performRunCleanup");
+    const cleanupEnd = smokeSource.indexOf("const signalCleanup", cleanupStart);
+    const cleanupSource = smokeSource.slice(cleanupStart, cleanupEnd);
+
+    expect(smokeSource).toContain("skfiyAppBaselineProcessIds");
+    expect(smokeSource).toContain("skfiyAppCdpPortConflictProcessIds");
+    expect(smokeSource).toContain("skfiyAppLaunchRootProcessIds");
+    expect(smokeSource).toContain("skfiyAppOwnedProcessIds");
+    expect(smokeSource).toContain("skfiyAppTargetedProcessIds");
+    expect(smokeSource).toContain("skfiyAppOwnedProcessIdsAfterCleanup");
+    expect(smokeSource).toContain("freezeOwnedSkfiyProcesses");
+    expect(smokeSource).toContain("waitForOwnedSkfiyLaunch");
+    expect(smokeSource).toContain("filterSkfiyLaunchRootProcessLines");
+    expect(smokeSource).toContain("findProcessTreeLines");
+    expect(smokeSource).toContain("cleanupTrackedProcesses");
+    expect(smokeSource).toContain("skfiy-app-cleanup-failed");
+    expect(cleanupSource).toContain("await freezeSkfiyOwnership();");
+    expect(cleanupSource.indexOf("await freezeSkfiyOwnership();"))
+      .toBeLessThan(cleanupSource.indexOf("await cleanupSkfiyOwnership();"));
+    expect(smokeSource).not.toContain("tell application id");
+  });
+
+  it("exercises local skin preview, apply, and reset through the packaged product API", () => {
+    const smokeSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-product.mjs"), "utf8");
+    const planSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-plan.mjs"), "utf8");
+
+    expect(planSource).toContain("SKFIY_SMOKE_PET_SKIN_SOURCE");
+    expect(planSource).toContain("missing-pet-skin-experience");
+    expect(smokeSource).toContain("exercisePetSkinExperience.toString()");
+    expect(smokeSource).toContain("petSkinExperience");
+    expect(smokeSource).toContain("previewDidNotApply");
+    expect(smokeSource).toContain("skinIdAfterApply");
+    expect(smokeSource).toContain("skinIdAfterReset");
+    expect(smokeSource).toContain("cancelledPreview");
+    expect(smokeSource).toContain("skinIdAfterCancel");
+  });
+
+  it("captures packaged Task Control plan, stop, replay, and blocked-route DOM evidence", () => {
+    const smokeSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-product.mjs"), "utf8");
+    const planSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-plan.mjs"), "utf8");
+
+    expect(smokeSource).toContain("readTaskControlDomEvidence.toString()");
+    expect(smokeSource).toContain('aria-label="Computer Use task control"');
+    expect(smokeSource).toContain('aria-label="Approve task plan"');
+    expect(smokeSource).toContain('aria-label="Stop task"');
+    expect(smokeSource).toContain('aria-label="Open task replay"');
+    expect(smokeSource).toContain('aria-label="本地回放"');
+    expect(smokeSource).toContain("Dispatched or completed actions, if any, were not undone.");
+    expect(smokeSource).toContain("blockedApproveVisible");
+    expect(planSource).toContain("approvalTaskControl");
+    expect(planSource).toContain("terminalTaskControl");
+    expect(planSource).toContain("blockedRoute");
+  });
+
+  it("opens pet settings by context menu and reads stable first-run step hooks", () => {
+    const smokeSource = readFileSync(path.join(process.cwd(), "scripts/smoke-ui-product.mjs"), "utf8");
+    const componentSource = readFileSync(path.join(process.cwd(), "src/renderer/app-components.tsx"), "utf8");
+
+    expect(smokeSource).toContain('new MouseEvent("contextmenu"');
+    expect(smokeSource).toContain('new KeyboardEvent("keydown"');
+    expect(smokeSource).toContain("exercisePetKeyboard.toString()");
+    expect(smokeSource).toContain('[aria-label="首次运行就绪检查"]');
+    expect(smokeSource).toContain('step.getAttribute("data-step-id")');
+    expect(smokeSource).toContain("Math.max(30_000, settleMs)");
+    expect(componentSource).toContain("data-step-id={step.id}");
+  });
+
+  it("passes canonical pet-first readiness while optional steps remain unready", async () => {
     const modulePath = path.join(process.cwd(), "scripts/smoke-ui-plan.mjs");
     const {
       classifyUiSmokeEvidence
@@ -131,9 +274,22 @@ describe("packaged UI product smoke script", () => {
     };
     const passedEvidence = {
       appLaunchViaOpen: true,
+      isolatedAppSupport: true,
+      isolatedHome: true,
       runnerHasTmux: false,
-      productPath: "LaunchServices -> renderer DOM -> React permission onboarding",
+      productPath: "LaunchServices -> renderer DOM -> React first-run readiness",
       petClicked: true,
+      petKeyboard: {
+        result: "passed",
+        source: "renderer-keyboard-pet-entry",
+        nativeButton: true,
+        chatShortcutFocused: true,
+        chatOpened: true,
+        settingsShortcutFocused: true,
+        settingsOpened: true,
+        restoredCompact: true,
+        shortcuts: "Enter Space Shift+F10"
+      },
       petDrag: {
         result: "passed",
         source: "renderer-pointer-events-window-bounds",
@@ -143,30 +299,30 @@ describe("packaged UI product smoke script", () => {
           {
             edge: "top",
             passed: true,
-            visiblePet: { x: 1212, y: 0, width: 90, height: 66, top: 0, right: 1302, bottom: 66, left: 1212 },
+            visiblePet: { x: 1212, y: 25, width: 90, height: 66, top: 25, right: 1302, bottom: 91, left: 1212 },
             displayBounds: { x: 0, y: 0, width: 1440, height: 900 },
-            usableBounds: { x: 0, y: 25, width: 1440, height: 875 }
+            usableBounds: { x: 48, y: 25, width: 1344, height: 835 }
           },
           {
             edge: "bottom",
             passed: true,
-            visiblePet: { x: 1212, y: 834, width: 90, height: 66, top: 834, right: 1302, bottom: 900, left: 1212 },
+            visiblePet: { x: 1212, y: 794, width: 90, height: 66, top: 794, right: 1302, bottom: 860, left: 1212 },
             displayBounds: { x: 0, y: 0, width: 1440, height: 900 },
-            usableBounds: { x: 0, y: 25, width: 1440, height: 875 }
+            usableBounds: { x: 48, y: 25, width: 1344, height: 835 }
           },
           {
             edge: "left",
             passed: true,
-            visiblePet: { x: 0, y: 732, width: 90, height: 66, top: 732, right: 90, bottom: 798, left: 0 },
+            visiblePet: { x: 48, y: 732, width: 90, height: 66, top: 732, right: 138, bottom: 798, left: 48 },
             displayBounds: { x: 0, y: 0, width: 1440, height: 900 },
-            usableBounds: { x: 0, y: 25, width: 1440, height: 875 }
+            usableBounds: { x: 48, y: 25, width: 1344, height: 835 }
           },
           {
             edge: "right",
             passed: true,
-            visiblePet: { x: 1350, y: 732, width: 90, height: 66, top: 732, right: 1440, bottom: 798, left: 1350 },
+            visiblePet: { x: 1302, y: 732, width: 90, height: 66, top: 732, right: 1392, bottom: 798, left: 1302 },
             displayBounds: { x: 0, y: 0, width: 1440, height: 900 },
-            usableBounds: { x: 0, y: 25, width: 1440, height: 875 }
+            usableBounds: { x: 48, y: 25, width: 1344, height: 835 }
           }
         ],
         moveEvents: [
@@ -178,23 +334,133 @@ describe("packaged UI product smoke script", () => {
         upwardMovement: true,
         suppressedClickAfterDrag: true
       },
-      onboardingVisible: true,
-      permissionRows: [
-        { label: "屏幕录制", stateText: "未授权" },
-        { label: "辅助功能", stateText: "未授权" }
+      petSkinExperience: {
+        result: "passed",
+        source: "renderer-pet-skin-settings-product-path",
+        initialSkinId: "skfiy-black-cat",
+        previewSkinId: "luoxiaohei-local",
+        skinIdBeforeApply: "skfiy-black-cat",
+        previewDidNotApply: true,
+        skinIdAfterApply: "luoxiaohei-local",
+        skinIdAfterReset: "skfiy-black-cat",
+        cancelledPreview: true,
+        skinIdAfterCancel: "skfiy-black-cat",
+        installedOptionPreserved: true,
+        localOnlyNoticeVisible: true,
+        controlsFocusable: true
+      },
+      settingsOpenedViaContextMenu: true,
+      firstRunReadinessVisible: true,
+      firstRunSummary: {
+        chatStatus: "普通聊天可用",
+        computerUseStatus: "Computer Use 可稍后设置",
+        resumeStepId: "screen-recording"
+      },
+      firstRunSteps: [
+        {
+          id: "background-agent",
+          requirement: "required-for-chat",
+          state: "ready",
+          stateText: "已就绪",
+          reason: "",
+          nextAction: "",
+          actionLabels: []
+        },
+        {
+          id: "screen-recording",
+          requirement: "computer-use",
+          state: "unknown",
+          stateText: "未知",
+          reason: "Screen Recording permission is unknown.",
+          nextAction: "Open Screen Recording settings.",
+          actionLabels: ["打开屏幕录制设置"]
+        },
+        {
+          id: "accessibility",
+          requirement: "computer-use",
+          state: "blocked",
+          stateText: "受阻",
+          reason: "Accessibility permission is blocked.",
+          nextAction: "Open Accessibility settings.",
+          actionLabels: ["打开辅助功能设置"]
+        },
+        {
+          id: "finder-automation",
+          requirement: "optional",
+          state: "unknown",
+          stateText: "未知",
+          reason: "Finder Automation has not been tested.",
+          nextAction: "Run the read-only Finder test.",
+          actionLabels: ["只读测试 Finder Automation"]
+        },
+        {
+          id: "browser-context",
+          requirement: "optional",
+          state: "action-required",
+          stateText: "需操作",
+          reason: "Browser Context is not connected.",
+          nextAction: "Connect the Chrome extension bridge.",
+          actionLabels: ["刷新 Browser Context"]
+        }
       ],
-      permissionSettingTargets: [
-        { label: "屏幕录制", target: "screen-recording", buttonLabel: "打开屏幕录制设置" },
-        { label: "辅助功能", target: "accessibility", buttonLabel: "打开辅助功能设置" }
+      firstRunActions: [
+        "刷新首次运行就绪状态",
+        "打开屏幕录制设置",
+        "打开辅助功能设置",
+        "只读测试 Finder Automation",
+        "刷新 Browser Context"
       ],
-      requiredPermissionLabels: ["屏幕录制", "辅助功能"],
       stopTurnBehavior: {
         result: "passed",
         source: "renderer-escape-key-product-path",
         command: "在 Ghostty 执行 mkdir skfiy-stop-smoke",
         beforeStatus: "approval_required",
         afterStatus: "cancelled",
-        afterMessage: "Task stopped."
+        afterMessage: "Task stopped. Dispatched or completed actions, if any, were not undone.",
+        sideEffectStateBeforeStop: "possible",
+        approvalTaskControl: {
+          visible: true,
+          phase: "approval",
+          status: "approval_required",
+          message: "Approval required: Command can create or modify local state.",
+          app: "Ghostty",
+          target: "skfiy-shell · 在 Ghostty 执行 mkdir skfiy-stop-smoke",
+          risk: "MediumCommand can create or modify local state.",
+          approval: "Required",
+          expectedVerification: "Confirm the owned Ghostty session remains active and observe the command completion marker.",
+          stopVisible: true,
+          approveVisible: true,
+          completionSummaryVisible: false,
+          completionSummaryText: "",
+          replayEntryVisible: false
+        },
+        terminalTaskControl: {
+          visible: true,
+          phase: "terminal",
+          status: "cancelled",
+          message: "Task stopped. Dispatched or completed actions, if any, were not undone.",
+          app: "Ghostty",
+          target: "skfiy-shell · 在 Ghostty 执行 mkdir skfiy-stop-smoke",
+          risk: "MediumCommand can create or modify local state.",
+          approval: "Required",
+          expectedVerification: "Confirm the owned Ghostty session remains active and observe the command completion marker.",
+          stopVisible: false,
+          approveVisible: false,
+          completionSummaryVisible: true,
+          completionSummaryText: "CancelledDispatched or completed actions, if any, were not undone.",
+          replayEntryVisible: true
+        },
+        replay: {
+          visible: true,
+          text: "cancelled: Task stopped. Dispatched or completed actions, if any, were not undone."
+        },
+        blockedRoute: {
+          command: "在 Ghostty 执行 rm -rf ~/Desktop/demo",
+          status: "blocked",
+          message: "Route policy blocks destructive or sensitive terminal commands before Computer Use.",
+          blockedApproveVisible: false,
+          legacyApproveVisible: false
+        }
       },
       assistantConversation: {
         result: "passed",
@@ -205,10 +471,49 @@ describe("packaged UI product smoke script", () => {
         inputReadyAfterReply: true,
         replyVisible: true,
         replyText: "你好，我在。"
+      },
+      browserContextSource: {
+        result: "passed",
+        source: "renderer-browser-context-source-product-path",
+        visible: true,
+        expanded: true,
+        state: "disconnected",
+        freshness: "unknown",
+        dataReady: false,
+        readyClaimVisible: false,
+        rawContextVisible: false,
+        actionLabels: ["刷新 Browser Context", "暂停 Browser Context", "清除当前轮 Browser Context", "断开 Browser Context"],
+        pauseDisabled: true,
+        clearDisabled: true,
+        disconnectDisabled: true,
+        tabListVisible: true
+      },
+      conversationContinuity: {
+        result: "passed",
+        source: "renderer-conversation-continuity-product-path",
+        typedMessageKinds: ["user-text", "agent-reply"],
+        sessionOperations: ["start", "switch", "rename", "archive", "restore", "delete", "restore"],
+        navigatorVisible: true,
+        safeRetryButtonVisible: true,
+        providerAttributions: [{
+          providerId: "codex",
+          providerLabel: "Codex",
+          matchesPersistedIdentity: true
+        }],
+        nonAgentProviderAttributionCount: 0,
+        currentProviderStatusVisible: true,
+        retryStatus: "completed",
+        retryAttemptCount: 1,
+        computerUseMessageCount: 0,
+        restartRestored: true
       }
     };
 
     expect(classifyUiSmokeEvidence(passedEvidence)).toBe("passed");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      petKeyboard: undefined
+    })).toBe("missing-pet-keyboard");
     expect(classifyUiSmokeEvidence({
       ...passedEvidence,
       runnerHasTmux: true
@@ -219,6 +524,21 @@ describe("packaged UI product smoke script", () => {
     })).toBe("missing-pet-drag");
     expect(classifyUiSmokeEvidence({
       ...passedEvidence,
+      petSkinExperience: undefined
+    })).toBe("missing-pet-skin-experience");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      browserContextSource: undefined
+    })).toBe("missing-browser-context-source");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      browserContextSource: {
+        ...passedEvidence.browserContextSource,
+        rawContextVisible: true
+      }
+    })).toBe("missing-browser-context-source");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
       petDrag: {
         ...(passedEvidence.petDrag as Record<string, unknown>),
         visibleEdgeChecks: []
@@ -227,6 +547,36 @@ describe("packaged UI product smoke script", () => {
     expect(classifyUiSmokeEvidence({
       ...passedEvidence,
       stopTurnBehavior: undefined
+    })).toBe("missing-stop-turn-behavior");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      stopTurnBehavior: {
+        ...passedEvidence.stopTurnBehavior,
+        approvalTaskControl: {
+          ...passedEvidence.stopTurnBehavior.approvalTaskControl,
+          approveVisible: false
+        }
+      }
+    })).toBe("missing-stop-turn-behavior");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      stopTurnBehavior: {
+        ...passedEvidence.stopTurnBehavior,
+        terminalTaskControl: {
+          ...passedEvidence.stopTurnBehavior.terminalTaskControl,
+          completionSummaryText: "Cancelled"
+        }
+      }
+    })).toBe("missing-stop-turn-behavior");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      stopTurnBehavior: {
+        ...passedEvidence.stopTurnBehavior,
+        blockedRoute: {
+          ...passedEvidence.stopTurnBehavior.blockedRoute,
+          blockedApproveVisible: true
+        }
+      }
     })).toBe("missing-stop-turn-behavior");
     expect(classifyUiSmokeEvidence({
       ...passedEvidence,
@@ -244,6 +594,43 @@ describe("packaged UI product smoke script", () => {
     })).toBe("missing-assistant-conversation");
     expect(classifyUiSmokeEvidence({
       ...passedEvidence,
+      conversationContinuity: undefined
+    })).toBe("missing-conversation-continuity");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      conversationContinuity: {
+        ...passedEvidence.conversationContinuity,
+        providerAttributions: [{
+          providerId: "codex",
+          providerLabel: "Hermes",
+          matchesPersistedIdentity: false
+        }]
+      }
+    })).toBe("missing-conversation-continuity");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      conversationContinuity: {
+        ...passedEvidence.conversationContinuity,
+        nonAgentProviderAttributionCount: 1
+      }
+    })).toBe("missing-conversation-continuity");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      conversationContinuity: {
+        ...passedEvidence.conversationContinuity,
+        currentProviderStatusVisible: false
+      }
+    })).toBe("missing-conversation-continuity");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      isolatedAppSupport: false
+    })).toBe("unsafe-conversation-smoke-storage");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      isolatedHome: false
+    })).toBe("unsafe-conversation-smoke-storage");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
       petDrag: {
         result: "passed",
         source: "renderer-pointer-events-window-bounds",
@@ -259,32 +646,90 @@ describe("packaged UI product smoke script", () => {
     })).toBe("missing-pet-drag");
     expect(classifyUiSmokeEvidence({
       ...passedEvidence,
-      permissionRows: [
-        { label: "屏幕录制", stateText: "未授权" }
+      firstRunReadinessVisible: false
+    })).toBe("missing-first-run-readiness");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      settingsOpenedViaContextMenu: false
+    })).toBe("missing-first-run-readiness");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      firstRunSteps: [
+        passedEvidence.firstRunSteps[0],
+        passedEvidence.firstRunSteps[2],
+        passedEvidence.firstRunSteps[1],
+        passedEvidence.firstRunSteps[3],
+        passedEvidence.firstRunSteps[4]
       ]
-    })).toBe("missing-permission-rows");
+    })).toBe("missing-first-run-steps");
     expect(classifyUiSmokeEvidence({
       ...passedEvidence,
-      permissionSettingTargets: [
-        { label: "屏幕录制", target: "screen-recording", buttonLabel: "打开屏幕录制设置" }
+      firstRunSteps: passedEvidence.firstRunSteps.map((step, index) => index === 3
+        ? { ...step, requirement: "computer-use" }
+        : step)
+    })).toBe("missing-first-run-steps");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      firstRunSteps: passedEvidence.firstRunSteps.map((step, index) => index === 1
+        ? { ...step, state: "unknown", stateText: "已就绪" }
+        : step)
+    })).toBe("missing-first-run-steps");
+    expect(classifyUiSmokeEvidence({
+      ...passedEvidence,
+      firstRunSteps: passedEvidence.firstRunSteps.map((step, index) => index === 1
+        ? { ...step, actionLabels: [] }
+        : step)
+    })).toBe("missing-first-run-actions");
+
+    const providerTestRequired = {
+      ...passedEvidence,
+      firstRunSummary: {
+        ...passedEvidence.firstRunSummary,
+        chatStatus: "Background Agent 需要处理",
+        resumeStepId: "background-agent"
+      },
+      firstRunSteps: passedEvidence.firstRunSteps.map((step, index) => index === 0
+        ? {
+            ...step,
+            state: "action-required",
+            stateText: "需操作",
+            reason: "Background Agent needs a safe test.",
+            nextAction: "Run a safe test turn.",
+            actionLabels: ["安全测试 Background Agent"]
+          }
+        : step),
+      firstRunActions: [
+        ...passedEvidence.firstRunActions,
+        "安全测试 Background Agent"
       ]
-    })).toBe("missing-permission-settings");
-    expect(classifyUiSmokeEvidence({
+    };
+    expect(classifyUiSmokeEvidence(providerTestRequired)).toBe("passed");
+
+    const blockedFinder = {
       ...passedEvidence,
-      onboardingVisible: false,
-      permissions: {
-        screenRecording: { state: "granted" },
-        accessibility: { state: "granted" }
-      }
-    })).toBe("no-onboarding");
+      firstRunSteps: passedEvidence.firstRunSteps.map((step, index) => index === 3
+        ? {
+            ...step,
+            state: "blocked",
+            stateText: "受阻",
+            actionLabels: ["只读测试 Finder Automation"]
+          }
+        : step)
+    };
+    expect(classifyUiSmokeEvidence(blockedFinder)).toBe("missing-first-run-actions");
     expect(classifyUiSmokeEvidence({
-      ...passedEvidence,
-      onboardingVisible: false,
-      permissions: {
-        screenRecording: { state: "granted" },
-        accessibility: { state: "denied" }
-      }
-    })).toBe("missing-onboarding");
+      ...blockedFinder,
+      firstRunSteps: blockedFinder.firstRunSteps.map((step, index) => index === 3
+        ? {
+            ...step,
+            actionLabels: ["打开 Finder Automation 设置", "只读测试 Finder Automation"]
+          }
+        : step),
+      firstRunActions: [
+        ...blockedFinder.firstRunActions,
+        "打开 Finder Automation 设置"
+      ]
+    })).toBe("passed");
   });
 
   it("infers full display origin from inset available screen bounds", async () => {
@@ -301,5 +746,113 @@ describe("packaged UI product smoke script", () => {
     expect(inferDisplayOrigin(1473, 949, 982)).toBe(1440);
     expect(inferDisplayOrigin(-1512, 949, 982)).toBe(-1545);
     expect(source).toContain("inferDisplayOrigin.toString()");
+  });
+
+  it("requires all visible pet edges to align with usable screen bounds", async () => {
+    const modulePath = path.join(process.cwd(), "scripts/smoke-ui-product.mjs");
+    const {
+      isVisibleEdgeAligned
+    } = await import(pathToFileURL(modulePath).href) as {
+      isVisibleEdgeAligned: (edge: string, snapshot: Record<string, unknown>) => boolean;
+    };
+    const screenBounds = {
+      displayBounds: { x: 0, y: 0, width: 1440, height: 900 },
+      usableBounds: { x: 48, y: 25, width: 1344, height: 835 }
+    };
+    const edgeCases = [
+      {
+        edge: "top",
+        usablePet: { top: 25, right: 290, bottom: 91, left: 200 },
+        displayPet: { top: 0, right: 290, bottom: 66, left: 200 }
+      },
+      {
+        edge: "bottom",
+        usablePet: { top: 794, right: 290, bottom: 860, left: 200 },
+        displayPet: { top: 834, right: 290, bottom: 900, left: 200 }
+      },
+      {
+        edge: "left",
+        usablePet: { top: 200, right: 138, bottom: 266, left: 48 },
+        displayPet: { top: 200, right: 90, bottom: 266, left: 0 }
+      },
+      {
+        edge: "right",
+        usablePet: { top: 200, right: 1392, bottom: 266, left: 1302 },
+        displayPet: { top: 200, right: 1440, bottom: 266, left: 1350 }
+      }
+    ];
+
+    for (const { edge, usablePet, displayPet } of edgeCases) {
+      expect(isVisibleEdgeAligned(edge, { visiblePet: usablePet, screenBounds }), edge).toBe(true);
+      expect(isVisibleEdgeAligned(edge, { visiblePet: displayPet, screenBounds }), edge).toBe(false);
+    }
+  });
+
+  it("requires pet hitboxes and visuals to remain inside the native window", async () => {
+    const modulePath = path.join(process.cwd(), "scripts/smoke-ui-product.mjs");
+    const {
+      isLocalRectContainedInWindow
+    } = await import(pathToFileURL(modulePath).href) as {
+      isLocalRectContainedInWindow: (
+        rect: Record<string, number>,
+        windowBounds: Record<string, number>
+      ) => boolean;
+    };
+    const compactBounds = { x: 1200, y: 700, width: 90, height: 90 };
+
+    expect(isLocalRectContainedInWindow(
+      { top: 1, right: 89, bottom: 89, left: 1 },
+      compactBounds
+    )).toBe(true);
+    expect(isLocalRectContainedInWindow(
+      { top: 1, right: 51, bottom: 89, left: -37 },
+      compactBounds
+    )).toBe(false);
+    expect(isLocalRectContainedInWindow(
+      { top: 7, right: 85, bottom: 91, left: 5 },
+      compactBounds
+    )).toBe(false);
+
+    const smokeSource = readFileSync(modulePath, "utf8");
+    expect(smokeSource).toContain('pet.querySelector(".pet-sprite-frame")');
+    expect(smokeSource).toContain("petContainedInWindow");
+    expect(smokeSource).toContain("visualContainedInWindow");
+  });
+
+  it("checks panel open and close without moving the screen-space pet anchor", async () => {
+    const modulePath = path.join(process.cwd(), "scripts/smoke-ui-product.mjs");
+    const {
+      isLocalRectContainedInWorkArea,
+      isPetAnchorStable
+    } = await import(pathToFileURL(modulePath).href) as {
+      isLocalRectContainedInWorkArea: (
+        rect: Record<string, number>,
+        windowBounds: Record<string, number>,
+        workArea: Record<string, number>
+      ) => boolean;
+      isPetAnchorStable: (
+        before: Record<string, number>,
+        after: Record<string, number>
+      ) => boolean;
+    };
+
+    expect(isPetAnchorStable(
+      { left: 1200, top: 700 },
+      { left: 1201.5, top: 698.5 }
+    )).toBe(true);
+    expect(isPetAnchorStable(
+      { left: 1200, top: 700 },
+      { left: 1203, top: 700 }
+    )).toBe(false);
+    expect(isLocalRectContainedInWorkArea(
+      { left: 6, top: 10, right: 274, bottom: 410 },
+      { x: 680, y: 320, width: 320, height: 500 },
+      { x: 0, y: 20, width: 1000, height: 800 }
+    )).toBe(true);
+    expect(isLocalRectContainedInWorkArea(
+      { left: 6, top: 10, right: 326, bottom: 410 },
+      { x: 680, y: 320, width: 320, height: 500 },
+      { x: 0, y: 20, width: 1000, height: 800 }
+    )).toBe(false);
   });
 });

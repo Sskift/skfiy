@@ -7,6 +7,7 @@ import type {
 import {
   readAssistantAgentSettingsResponse,
   readAssistantAgentSettingsUpdate,
+  testSelectedAssistantAgentSettingsResponse,
   updateAssistantAgentSettingsResponse,
   type AssistantAgentSettingsStoreLike
 } from "./main-assistant-agent-settings-response";
@@ -97,6 +98,30 @@ describe("main assistant agent settings response helpers", () => {
 
     expect(store.set).toHaveBeenCalledWith({ mode: "hermes", ignored: true });
     expect(readProviderStates).toHaveBeenCalledTimes(1);
+  });
+
+  it("tests provider readiness without changing the selected provider", async () => {
+    const store = createStore(codexSettings);
+    const testedProviderStates = providerStates.map((state) => ({
+      ...state,
+      readiness: "chat-ready" as const,
+      readinessDetail: "Codex answered a bounded dry-run prompt."
+    }));
+    const readProviderStates = vi.fn(async (settings: AssistantAgentSettings) => {
+      expect(settings).toBe(codexSettings);
+      return testedProviderStates;
+    });
+
+    await expect(testSelectedAssistantAgentSettingsResponse({
+      store,
+      readProviderStates
+    })).resolves.toEqual({
+      settings: codexSettings,
+      providers: testedProviderStates
+    });
+
+    expect(store.get).toHaveBeenCalledTimes(1);
+    expect(store.set).not.toHaveBeenCalled();
   });
 
   it("falls back to an empty settings update for invalid IPC payloads", () => {

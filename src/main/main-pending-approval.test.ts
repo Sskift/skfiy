@@ -6,15 +6,168 @@ import {
   createClearedPendingComputerUseTaskState,
   createStartedComputerUseTaskState,
   completeComputerUseToolCallState,
-  createPendingApproval,
+  createPendingApproval as createBoundPendingApproval,
   createPendingApprovalDeniedTaskEvent,
+  readApprovedPendingApprovalContinuation,
   readComputerUseRouteForToolCallState,
   readComputerUseToolCallIdentityToCancel,
   USER_DENIED_COMPUTER_USE_REASON
 } from "./main-pending-approval";
+import type {
+  ComputerUseCommandRoute,
+  CreatePendingApprovalInput,
+  PendingApproval
+} from "./main-pending-approval";
+import type { AssistantComputerUseToolIdentity } from "./assistant-computer-use-executor";
+import {
+  createFinderExecutionPlanBinding,
+  type FinderPlanPreview
+} from "./orchestrator/finder-task";
+import type { ManualMode } from "./task-control/task-event-view";
 import { CHROME_BUNDLE_ID, FINDER_BUNDLE_ID } from "./task-routing";
 
 describe("main pending approval helpers", () => {
+  it("binds action and Finder approvals to an explicit gate and plan id", () => {
+    const actionApproval = createPendingApproval({
+      command: "open Chrome",
+      mode: "active",
+      identity: {
+        turnId: "turn-plan-bound",
+        toolCallId: "tool-plan-bound"
+      },
+      route: {
+        kind: "chrome",
+        bundleId: CHROME_BUNDLE_ID
+      },
+      gate: "action-plan",
+      planId: "plan-action-123",
+      actionApproved: false,
+      finderPlanApproved: false
+    });
+
+    expect(actionApproval).toMatchObject({
+      gate: "action-plan",
+      planId: "plan-action-123",
+      actionApproved: false,
+      finderPlanApproved: false
+    });
+    expect(readApprovedPendingApprovalContinuation(actionApproval)).toEqual({
+      actionApproved: true,
+      finderPlanApproved: false,
+      chromeSubmitApproved: false
+    });
+
+    const finderApproval = createPendingApproval({
+      command: actionApproval.command,
+      mode: actionApproval.mode,
+      identity: {
+        turnId: actionApproval.turnId,
+        toolCallId: actionApproval.toolCallId
+      },
+      route: actionApproval.route,
+      gate: "finder-plan",
+      planId: "plan-finder-456",
+      actionApproved: false,
+      finderPlanApproved: false
+    });
+    expect(readApprovedPendingApprovalContinuation(finderApproval)).toEqual({
+      actionApproved: true,
+      finderPlanApproved: true,
+      chromeSubmitApproved: false
+    });
+  });
+
+  it("resumes a Chrome submit gate with both approvals and a value-free binding", () => {
+    const binding = {
+      schemaVersion: 1 as const,
+      url: "https://example.test/form",
+      fieldSelectors: ["#name"],
+      submitSelector: "#submit"
+    };
+    const approval = createBoundPendingApproval({
+      command: "fill Chrome form",
+      mode: "active",
+      identity: { turnId: "turn-chrome", toolCallId: "tool-chrome" },
+      route: { kind: "chrome", bundleId: CHROME_BUNDLE_ID },
+      gate: "chrome-submit",
+      planId: "plan-chrome:submit-derived",
+      actionApproved: true,
+      finderPlanApproved: false,
+      chromeSubmitApproved: false,
+      approvedChromeSubmitBinding: binding
+    });
+
+    expect(readApprovedPendingApprovalContinuation(approval)).toEqual({
+      actionApproved: true,
+      finderPlanApproved: false,
+      chromeSubmitApproved: true
+    });
+    expect(approval.approvedChromeSubmitBinding).toEqual(binding);
+    binding.fieldSelectors[0] = "#mutated";
+    expect(approval.approvedChromeSubmitBinding?.fieldSelectors).toEqual(["#name"]);
+  });
+
+  it("defensively owns the approved Finder execution binding and base plan", () => {
+    const executionPlan = createFinderExecutionPlanBinding(
+      "/tmp/Downloads",
+      "absolute_path",
+      [{
+        type: "move_file",
+        from: "/tmp/Downloads/photo.png",
+        to: "/tmp/Downloads/Images/photo.png"
+      }]
+    );
+    const preview = {
+      rootPath: "/tmp/Downloads",
+      operationCount: 1,
+      destructiveOperationCount: 0,
+      createFolders: [],
+      moveFiles: [{
+        from: "/tmp/Downloads/photo.png",
+        to: "/tmp/Downloads/Images/photo.png"
+      }]
+    };
+    const basePlan = {
+      planId: "finder-base-plan",
+      route: "finder" as const,
+      appName: "Finder",
+      target: "Selected Finder folder",
+      risk: {
+        level: "medium" as const,
+        reason: "Moves files.",
+        requiresApproval: true
+      },
+      approvalRequired: true,
+      expectedVerification: "Verify each operation.",
+      mutating: true
+    };
+    const approval = createBoundPendingApproval({
+      command: "整理 Finder 测试文件夹 /tmp/Downloads",
+      mode: "active",
+      identity: { turnId: "turn-binding", toolCallId: "tool-binding" },
+      route: { kind: "finder", bundleId: FINDER_BUNDLE_ID },
+      gate: "finder-plan",
+      planId: "finder-base-plan:derived",
+      actionApproved: false,
+      finderPlanApproved: false,
+      approvedPlanPreview: preview,
+      approvedExecutionPlan: executionPlan,
+      basePlan
+    });
+
+    preview.moveFiles[0].to = "/tmp/mutated";
+    if (executionPlan.operations[0].type === "move_file") {
+      executionPlan.operations[0].to = "/tmp/mutated";
+    }
+    basePlan.risk.reason = "mutated";
+    expect(approval.approvedPlanPreview?.moveFiles[0].to)
+      .toBe("/tmp/Downloads/Images/photo.png");
+    expect(approval.approvedExecutionPlan?.operations[0]).toMatchObject({
+      to: "/tmp/Downloads/Images/photo.png"
+    });
+    expect(approval.basePlan?.risk.reason).toBe("Moves files.");
+  });
+
   it("preserves assistant tool identity and route state for approval resumption", () => {
     const approvedPlanPreview = {
       rootPath: "/tmp/Downloads",
@@ -49,12 +202,16 @@ describe("main pending approval helpers", () => {
         kind: "finder",
         bundleId: FINDER_BUNDLE_ID
       },
-      planApproved: true,
+      gate: "finder-plan",
+      planId: "test-plan-tool-call-1",
+      actionApproved: true,
+      finderPlanApproved: false,
+      chromeSubmitApproved: false,
       approvedPlanPreview
     });
   });
 
-  it("omits planApproved unless the Finder plan has already been approved", () => {
+  it("keeps initial action approval explicit when a Finder plan is not involved", () => {
     expect(createPendingApproval(
       "open Chrome",
       "quiet",
@@ -74,7 +231,12 @@ describe("main pending approval helpers", () => {
       route: {
         kind: "chrome",
         bundleId: CHROME_BUNDLE_ID
-      }
+      },
+      gate: "action-plan",
+      planId: "test-plan-tool-call-2",
+      actionApproved: false,
+      finderPlanApproved: false,
+      chromeSubmitApproved: false
     });
   });
 
@@ -317,3 +479,37 @@ describe("main pending approval helpers", () => {
     });
   });
 });
+
+function createPendingApproval(input: CreatePendingApprovalInput): PendingApproval;
+function createPendingApproval(
+  command: string,
+  mode: ManualMode,
+  identity: AssistantComputerUseToolIdentity,
+  route: ComputerUseCommandRoute,
+  planApproved?: boolean,
+  approvedPlanPreview?: FinderPlanPreview
+): PendingApproval;
+function createPendingApproval(
+  inputOrCommand: CreatePendingApprovalInput | string,
+  mode?: ManualMode,
+  identity?: AssistantComputerUseToolIdentity,
+  route?: ComputerUseCommandRoute,
+  planApproved = false,
+  approvedPlanPreview?: FinderPlanPreview
+): PendingApproval {
+  if (typeof inputOrCommand !== "string") {
+    return createBoundPendingApproval(inputOrCommand);
+  }
+
+  return createBoundPendingApproval({
+    command: inputOrCommand,
+    mode: mode!,
+    identity: identity!,
+    route: route!,
+    gate: planApproved ? "finder-plan" : "action-plan",
+    planId: `test-plan-${identity!.toolCallId}`,
+    actionApproved: planApproved,
+    finderPlanApproved: false,
+    ...(approvedPlanPreview ? { approvedPlanPreview } : {})
+  });
+}

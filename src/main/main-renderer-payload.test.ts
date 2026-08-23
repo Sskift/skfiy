@@ -110,12 +110,16 @@ describe("main renderer payload helpers", () => {
     expect(createAssistantAgentTaskMessage(createTurn())).toBe("Codex: done");
     expect(createAssistantAgentTaskMessage(createTurn({
       status: "failed",
-      error: { message: "provider crashed" }
-    }))).toBe("Assistant agent failed: provider crashed");
+      error: { message: "provider crashed with prompt=private-context token=secret" }
+    }))).toBe("Codex failed to complete this reply. Check Background Agent readiness and retry.");
     expect(createAssistantAgentTaskMessage(createTurn({
       status: "failed",
       error: undefined
-    }))).toBe("Assistant agent failed: unknown error");
+    }))).toBe("Codex failed to complete this reply. Check Background Agent readiness and retry.");
+    expect(createAssistantAgentTaskMessage(createTurn({
+      status: "cancelled",
+      cancellation: { requested: true, reason: "private cancellation detail" }
+    }))).toBe("Codex turn stopped.");
   });
 
   it("reads the planned Computer Use tool call from an assistant turn", () => {
