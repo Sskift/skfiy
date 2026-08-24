@@ -51,6 +51,10 @@ at `src/shared/route-outcome.ts`:
 - `TaskStatus` (15 values) — task lifecycle states
 - `TurnTranscriptOutcome` (10 values) — transcript serialization vocabulary
 
+- Route outcome schema fixture and CI drift guard tests ensure vocabulary
+  drift is caught before merge. Round-trip regression validates serialization
+  stability across main, preload, renderer, and Dashboard surfaces.
+
 **Converged surfaces:**
 
 | Surface | Status |

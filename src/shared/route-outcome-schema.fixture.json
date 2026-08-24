@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "taskStatuses": [
+    "idle",
+    "planned",
+    "waiting",
+    "observing",
+    "executing",
+    "verifying",
+    "running",
+    "approval_required",
+    "needs_confirmation",
+    "needs_clarification",
+    "completed",
+    "denied",
+    "blocked",
+    "failed",
+    "cancelled"
+  ],
+  "turnTranscriptOutcomes": [
+    "completed",
+    "approval_required",
+    "needs_confirmation",
+    "needs_clarification",
+    "verification_failed",
+    "denied",
+    "blocked",
+    "cancelled",
+    "failed",
+    "running"
+  ],
+  "routeOutcomeKinds": [
+    "idle",
+    "running",
+    "approval_required",
+    "needs_confirmation",
+    "needs_clarification",
+    "app_policy_denied",
+    "chrome_host_policy_denied",
+    "user_denied",
+    "blocked",
+    "cancelled",
+    "stopped",
+    "failed",
+    "completed",
+    "unknown"
+  ],
+  "routeOutcomeTones": [
+    "success",
+    "warning",
+    "danger",
+    "neutral"
+  ],
+  "routeOutcomeFields": [
+    "kind",
+    "title",
+    "value",
+    "detail",
+    "tone",
+    "source",
+    "routeLabel",
+    "state",
+    "denialKind",
+    "policyKind"
+  ]
+}
